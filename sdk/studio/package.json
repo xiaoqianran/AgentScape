@@ -4,6 +4,11 @@
   "type": "module",
   "description": "Optional standalone AgentScape Studio website",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaoqianran/AgentScape.git",
+    "directory": "sdk/studio"
+  },
   "bin": {
     "agentscape3d-studio": "cli.mjs"
   },

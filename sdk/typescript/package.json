@@ -4,6 +4,11 @@
   "type": "module",
   "description": "A lightweight, open semantic and action extension for Three.js scenes",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaoqianran/AgentScape.git",
+    "directory": "sdk/typescript"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

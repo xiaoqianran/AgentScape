@@ -4,6 +4,11 @@
   "type": "module",
   "description": "Optional WorldRuntime, physics, assets, native scene and MCP integration for AgentScape",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaoqianran/AgentScape.git",
+    "directory": "sdk/engine"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
