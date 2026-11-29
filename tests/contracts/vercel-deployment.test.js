@@ -33,6 +33,13 @@ describe('Vercel deployment matches current Studio multi-page environment', () =
     expect(smokeScript).toContain('fetchOrFail(base,script,fetchFn)');
   });
 
+  it('uses a root-relative Starter module entry when dev routes alias the HTML', () => {
+    const entry = read('apps/starter/index.html').match(/<script type="module" src="([^"]+)"/)[1];
+    const resolved = new URL(entry, 'http://localhost/starter/');
+    expect(resolved.pathname).toBe('/apps/starter/main.js');
+    expect(read(resolved.pathname.slice(1))).toContain('import');
+  });
+
   it('has stable redirect aliases and does not rewrite API functions to static HTML', () => {
     for (const [source, destination] of Object.entries({
       '/studio': '/studio/',
