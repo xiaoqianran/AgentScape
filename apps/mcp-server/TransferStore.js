@@ -122,7 +122,7 @@ export class TransferStore {
   const directory=await mkdtemp(path.join(this.directory,'world-'));
   const disk=await new WorldDiskStorage(directory).initialize();
   const hashes=new Set();let bytes=0,disposed=false;
-  const storage=new WorldStorage({read:(...args)=>disk.read(...args),write:async(hash,data)=>{
+  const storage=new WorldStorage({createDigest:()=>disk.createDigest(),read:(...args)=>disk.read(...args),write:async(hash,data)=>{
    if(hashes.has(hash))return disk.write(hash,data);
    this.reserve(data.length);bytes+=data.length;
    try{await disk.write(hash,data);hashes.add(hash);}catch(error){this.bytes-=data.length;bytes-=data.length;throw error;}

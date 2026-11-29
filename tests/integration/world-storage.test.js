@@ -3,7 +3,7 @@ import { mkdtemp, rm, readdir, open, stat, writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { WorldStorage, WORLD_BLOCK_BYTES } from '../../application/scene/WorldStorage.js';
+import { WorldStorage, WORLD_BLOCK_BYTES, hashBytes } from '../../application/scene/WorldStorage.js';
 import { WorldDiskStorage } from '../../apps/shared/node/WorldDiskStorage.js';
 import { exportWorldArchive, importWorldArchive } from '../../application/scene/WorldArchive.js';
 
@@ -69,4 +69,55 @@ it('captures all entity poses before asynchronous page consumption',async()=>{
   };
   await writeWorldDocument(runtime,storage);
   expect(poses).toEqual([1,2]);
+});
+
+function memoryBackend() {
+  const blocks=new Map(), reads=[];
+  return {
+    blocks,reads,
+    async read(hash) { reads.push(hash); return blocks.get(hash)?.slice(); },
+    async write(hash,bytes) { blocks.set(hash,bytes.slice()); }
+  };
+}
+
+it('uses the same SHA-256 addresses and streaming resource digest on native and portable backends',async()=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'agentscape-world-digest-'));
+  try {
+    const native=new WorldStorage(await new WorldDiskStorage(directory).initialize());
+    const portable=new WorldStorage(memoryBackend());
+    const bytes=new Uint8Array(WORLD_BLOCK_BYTES);bytes.fill(37);
+    const tail=new Uint8Array([3,7,11]);
+    expect(native.hashBytes(bytes)).toBe(hashBytes(bytes));
+    async function* chunks(){yield bytes;yield tail;}
+    const nativeRef=await native.putResource(chunks());
+    expect(nativeRef).toEqual(await portable.putResource(chunks()));
+    const recovered=[];
+    for await(const chunk of native.resource(nativeRef))recovered.push(chunk);
+    expect(recovered).toEqual([bytes,tail]);
+    // Same-size corruption must still be rejected, even for an existing CAS block.
+    const ref=await native.put(tail);
+    await writeFile(path.join(directory,ref.hash),new Uint8Array([0,0,0]));
+    await expect(native.read(ref)).rejects.toThrow('WORLD_INTEGRITY_MISMATCH');
+    await expect(native.put(tail)).rejects.toThrow('WORLD_INTEGRITY_MISMATCH');
+  }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+it('reads each archive graph block only once and rejects a mismatched hash before writing bytes',async()=>{
+  const from=memoryBackend(), source=new WorldStorage(from);
+  const child=await source.put(new Uint8Array([1,2,3]));
+  const root=await source.putNode('world',{version:1},[child,child]);
+  const frames=[];
+  await exportWorldArchive(source,root,{write:async bytes=>frames.push(bytes.slice())});
+  expect(from.reads).toEqual([root.hash,child.hash]);
+  const to=memoryBackend(), destination=new WorldStorage(to);
+  async function* archive(){yield* frames;}
+  expect((await importWorldArchive(destination,archive())).root).toEqual(root);
+  expect(to.reads).toEqual([root.hash,child.hash]);
+  const broken=memoryBackend(), rejected=new WorldStorage(broken);
+  await expect(rejected.put(new Uint8Array([9,2,3]),{expectedHash:child.hash})).rejects.toThrow('WORLD_INTEGRITY_MISMATCH');
+  expect(broken.blocks.size).toBe(0);
+  const damaged=frames.map(bytes=>bytes.slice());damaged[5][0]^=1;
+  async function* corruptArchive(){yield* damaged;}
+  await expect(importWorldArchive(rejected,corruptArchive())).rejects.toThrow('WORLD_INTEGRITY_MISMATCH');
+  expect(broken.blocks.size).toBe(0);
 });

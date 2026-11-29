@@ -4,7 +4,7 @@ import { constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { WorldDiskStorage } from '../shared/node/WorldDiskStorage.js';
-import { WorldStorage, WORLD_BLOCK_BYTES, hashBytes, checkHash } from '../../application/scene/WorldStorage.js';
+import { WorldStorage, WORLD_BLOCK_BYTES, checkHash } from '../../application/scene/WorldStorage.js';
 import { parseCodeProject } from '../../application/native-scene/CodeProject.js';
 import { parseAuthoringDocument } from '../../application/world-authoring/AuthoringDocument.js';
 
@@ -222,7 +222,7 @@ export class WorldRepository {
     const bytes=new Uint8Array(pointer.totalBytes);
     let offset=0;
     for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
-    if(hashBytes(bytes)!==pointer.digest)throw fail('WORLD_REPOSITORY_INTEGRITY_MISMATCH',500);
+    if(this.storage.hashBytes(bytes)!==pointer.digest)throw fail('WORLD_REPOSITORY_INTEGRITY_MISMATCH',500);
     let content;
     try{content=JSON.parse(decoder.decode(bytes));}
     catch{throw fail('WORLD_REPOSITORY_CONTENT_INVALID',500);}
@@ -285,7 +285,7 @@ export class WorldRepository {
         schema:'agentscape.world-repository-entry',schemaVersion:1,
         id,kind,name:String(normalized.name||id).slice(0,128),
         version:(previous?.version||0)+1,createdAt:previous?.createdAt||this.now(),updatedAt:this.now(),
-        digest:hashBytes(bytes),totalBytes:bytes.length,blocks
+        digest:this.storage.hashBytes(bytes),totalBytes:bytes.length,blocks
       };
       // Archive the previous head first. The rename below is the ONLY commit point.
       // A crash after archiving but before rename leaves head unchanged, safely retryable.

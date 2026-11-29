@@ -289,11 +289,16 @@ export declare const stylePackSchema: { parse(input: unknown): unknown };
 export declare const officialStylePacks: Readonly<Record<'realistic' | 'toon' | 'low-poly', Record<string, unknown>>>;
 
 export interface WorldBlockRef { hash:string;bytes:number;kind?:string }
-export interface WorldBlockBackend { read(hash:string,expectedBytes:number):Promise<Uint8Array>;write(hash:string,bytes:Uint8Array):Promise<void> }
+export interface WorldBlockBackend {
+  read(hash:string,expectedBytes:number):Promise<Uint8Array>;
+  write(hash:string,bytes:Uint8Array):Promise<void>;
+  createDigest?():{update(bytes:Uint8Array):void;digestHex():string};
+}
 export interface PreparedWorld { summary:{entities:number;assets:number;activeEntities:number;dormantEntities:number;environment:string};commit():Promise<unknown>;dispose():void }
 export declare class WorldStorage {
   constructor(backend:WorldBlockBackend);
-  put(bytes:Uint8Array,options?:{signal?:AbortSignal}):Promise<WorldBlockRef>;
+  hashBytes(bytes:Uint8Array):string;
+  put(bytes:Uint8Array,options?:{signal?:AbortSignal;expectedHash?:string}):Promise<WorldBlockRef>;
   read(ref:WorldBlockRef,options?:{signal?:AbortSignal}):Promise<Uint8Array>;
   resource(ref:WorldBlockRef,options?:{signal?:AbortSignal}):AsyncIterable<Uint8Array>;
 }

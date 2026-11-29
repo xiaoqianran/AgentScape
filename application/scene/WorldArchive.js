@@ -1,4 +1,4 @@
-import { WORLD_BLOCK_BYTES, checkHash, hashBytes, checkCancelled, worldStorageError } from './WorldStorage.js';
+import { WORLD_BLOCK_BYTES, checkHash, checkCancelled, worldStorageError } from './WorldStorage.js';
 
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
 const MAGIC = encoder.encode('ASWORLD1');
@@ -16,11 +16,13 @@ export async function exportWorldArchive(storage, root, writer, { linked = false
     const ref = pending.pop();
     if (visited.has(ref.hash)) continue;
     visited.add(ref.hash);
-    const bytes = await storage.read(ref, { signal });
+    const { bytes, node } = ref.kind
+      ? await storage.readNode(ref, { signal })
+      : { bytes: await storage.read(ref, { signal }), node: null };
     const descriptor = encoder.encode(JSON.stringify(ref));
     if (descriptor.length > 4096) throw worldStorageError('WORLD_HEADER_BUDGET');
     await write(u32(descriptor.length)); await write(descriptor); await write(bytes);
-    if (ref.kind) pending.push(...(await storage.node(ref, { signal })).refs);
+    if (node) pending.push(...node.refs);
   }
   await write(u32(0));
   return { root, blocks: visited.size, linked };
@@ -69,8 +71,7 @@ export async function importWorldArchive(storage, source, { signal } = {}) {
       if (visited.has(ref.hash)) throw worldStorageError('WORLD_DUPLICATE_BLOCK');
       if (!Number.isSafeInteger(ref.bytes) || ref.bytes < 0 || ref.bytes > WORLD_BLOCK_BYTES) throw worldStorageError('WORLD_BLOCK_BUDGET');
       const bytes = await reader.take(ref.bytes);
-      if (hashBytes(bytes) !== ref.hash) throw worldStorageError('WORLD_INTEGRITY_MISMATCH');
-      await storage.put(bytes, { signal }); visited.add(ref.hash);
+      await storage.put(bytes, { signal, expectedHash: ref.hash }); visited.add(ref.hash);
     }
     await reader.end();
     // Validate all declared graph edges, including linked packages, before returning a usable root.
@@ -78,8 +79,9 @@ export async function importWorldArchive(storage, source, { signal } = {}) {
     while (pending.length) {
       const ref = pending.pop(); if (checked.has(ref.hash)) continue;
       if (!header.linked && !visited.has(ref.hash)) throw worldStorageError('WORLD_DEPENDENCY_MISSING');
-      checked.add(ref.hash); await storage.read(ref, { signal });
+      checked.add(ref.hash);
       if (ref.kind) pending.push(...(await storage.node(ref, { signal })).refs);
+      else await storage.read(ref, { signal });
     }
     if (!header.linked && checked.size !== visited.size) throw worldStorageError('WORLD_UNREFERENCED_BLOCK');
     return header;

@@ -1,12 +1,18 @@
 import { mkdir, open, lstat, rename, unlink } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
-import { checkHash, hashBytes, WORLD_BLOCK_BYTES, worldStorageError } from '../../../application/scene/WorldStorage.js';
+import { createHash, randomUUID } from 'node:crypto';
+import { checkHash, WORLD_BLOCK_BYTES, worldStorageError } from '../../../application/scene/WorldStorage.js';
+
+const hashBytes = bytes => createHash('sha256').update(bytes).digest('hex');
 
 /** Flat, content-addressed directory. No paths from imported files ever reach the filesystem. */
 export class WorldDiskStorage {
   constructor(directory) { this.directory = path.resolve(directory); }
+  createDigest() {
+    const digest = createHash('sha256');
+    return { update: bytes => digest.update(bytes), digestHex: () => digest.digest('hex') };
+  }
   async initialize() {
     await mkdir(this.directory, { recursive: true });
     const info = await lstat(this.directory);
