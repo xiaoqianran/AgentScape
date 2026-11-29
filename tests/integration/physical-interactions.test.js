@@ -1,3 +1,4 @@
+import {setImmediate as yieldToEventLoop} from 'node:timers/promises';
 import { it, expect, vi } from 'vitest';
 import { createSession } from '../../application/createSession.js';
 import { createMonumentHall } from '../../modules/world/content/monumentHall.js';
@@ -19,7 +20,7 @@ async function setup(mass = 1) {
 async function finish(scene, job, limit = 1200) {
   for (let n=0;n<limit && scene.getJob(job.id).status === 'running';n++) {
     scene.step();
-    if (n%12 === 0) await new Promise(resolve => setTimeout(resolve,0)); else await Promise.resolve();
+    if(n%12===0)await yieldToEventLoop(); else await Promise.resolve();
   }
   expect(scene.getJob(job.id).status).not.toBe('running');
   return scene.waitJob(job.id);

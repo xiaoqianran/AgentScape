@@ -1,3 +1,4 @@
+import {setImmediate as yieldToEventLoop} from 'node:timers/promises';
 import * as THREE from 'three';
 import {describe,it,expect,vi} from 'vitest';
 import {openCodeProject} from '../../application/native-scene/CodeProject.js';
@@ -11,7 +12,7 @@ const invoke=(scene,part,name,args)=>scene.interact({action:'invoke',actor:'acto
 const receipt=(scene,part,capability)=>scene.verify([{id:'receipt',kind:'interaction-verified',targetId:'machine',partName:part,capability,source:'native-physics'}]).verification.status;
 async function finish(scene,job,limit=1800){
   for(let n=0;n<limit&&scene.getJob(job.id).status==='running';n++){
-    scene.step();if(n%12===0)await new Promise(resolve=>setTimeout(resolve,0));else await Promise.resolve();
+    scene.step();if(n%12===0)await yieldToEventLoop();else await Promise.resolve();
   }
   expect(scene.getJob(job.id).status).not.toBe('running');return scene.waitJob(job.id);
 }

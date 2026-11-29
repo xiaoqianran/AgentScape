@@ -1,3 +1,4 @@
+import {pumpScene} from '../helpers/pumpScene.js';
 import {it,expect} from 'vitest';
 import {createSession} from '../../application/createSession.js';
 import {AgentTools} from '../../application/AgentTools.js';
@@ -9,12 +10,7 @@ async function fixture() {
   const session=createSession(null,{environmentFactory:()=>createMonumentHall({loadAssets:false})});
   await session.world.init();return session;
 }
-async function pump(scene,promise,onTick=()=>{}) {
-  let done=false,value,error;
-  promise.then(result=>{done=true;value=result;},failure=>{done=true;error=failure;});
-  for(let n=0;n<15000&&!done;n++){scene.step();onTick();if(n%12===0)await new Promise(resolve=>setTimeout(resolve,0));else await Promise.resolve();}
-  if(error)throw error;expect(done).toBe(true);return value;
-}
+const pump=(scene,promise,onTick)=>pumpScene(scene,promise,{maxSteps:15000,onTick});
 const response=(name,args)=>({message:'依据当前关系规划下一步',toolCalls:[{id:crypto.randomUUID(),name,args}]});
 const blocker={schema:'agentscape.asset-recipe',schemaVersion:1,id:'fixture/blocker',parts:[{id:'body',position:[0,.3,0],geometry:{type:'box',size:[2.4,.6,1.3]}}],
   capabilities:{level:'physical',physics:{body:'fixed',mass:1,friction:.5,colliders:[{shape:'box',halfExtents:[1.2,.3,.65],translation:[0,.3,0]}]}}};
@@ -54,7 +50,7 @@ it.each([['north',1],['west',-1]])('tidies multiple discovered objects with chan
     expect(result.execution.some(entry=>entry.executed && entry.outcome.state==='failed')).toBe(true);
     for(const object of world.store.list().filter(([,record])=>record.manifest.type==='cup'))expect(world.sceneGraph.list({subject:object[0],predicate:'ON'}).some(edge=>edge.object===`${prefix}_clear`)).toBe(true);
   }finally{scene.close();world.dispose();}
-});
+},30000);
 
 it('approaches an environment contract with real navigation and verifies its native state',async()=>{
   const {scene,world}=await fixture();

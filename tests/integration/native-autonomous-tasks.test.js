@@ -1,3 +1,4 @@
+import {pumpScene} from '../helpers/pumpScene.js';
 import * as THREE from 'three';
 import {it,expect} from 'vitest';
 import {attachNativeScene} from '../../application/native-scene/NativeSceneHost.js';
@@ -8,12 +9,7 @@ const box=(size,position)=>{
   const object=new THREE.Mesh(new THREE.BoxGeometry(...size),new THREE.MeshBasicMaterial());
   object.position.fromArray(position);return object;
 };
-async function pump(scene,promise){
-  let done=false,value,error;
-  promise.then(result=>{done=true;value=result;},failure=>{done=true;error=failure;});
-  for(let n=0;n<22000&&!done;n++){scene.step();if(n%12===0)await new Promise(resolve=>setTimeout(resolve,0));else await Promise.resolve();}
-  if(error)throw error;expect(done).toBe(true);return value;
-}
+const pump=(scene,promise)=>pumpScene(scene,promise,{maxSteps:22000});
 const response=(name,args)=>({message:'Plan from current evidence',toolCalls:[{id:crypto.randomUUID(),name,args}]});
 
 async function fixture(prefix,sign,{overhead=false,serial=false}={}){

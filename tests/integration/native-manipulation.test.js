@@ -1,3 +1,4 @@
+import {setImmediate as yieldToEventLoop} from 'node:timers/promises';
 import * as THREE from 'three';
 import {describe,it,expect,vi} from 'vitest';
 import {attachNativeScene} from '../../application/native-scene/NativeSceneHost.js';
@@ -23,7 +24,7 @@ async function fixture({x=.65,mass=1,enabled=true,wall=false,rotate=false,parent
 async function finish(scene,job,limit=1200){
   for(let n=0;n<limit&&scene.getJob(job.id).status==='running';n++){
     scene.step();
-    if(n%12===0)await new Promise(resolve=>setTimeout(resolve,0));else await Promise.resolve();
+    if(n%12===0)await yieldToEventLoop();else await Promise.resolve();
   }
   expect(scene.getJob(job.id).status).not.toBe('running');
   return scene.waitJob(job.id);

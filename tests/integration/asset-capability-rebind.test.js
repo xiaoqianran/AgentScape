@@ -1,3 +1,4 @@
+import {setImmediate as yieldToEventLoop} from 'node:timers/promises';
 import { it, expect } from 'vitest';
 import { createSession } from '../../application/createSession.js';
 import { createMonumentHall } from '../../modules/world/content/monumentHall.js';
@@ -48,7 +49,7 @@ it('rebinds only the reviewed capability after save and reopen', async () => {
     const finish = async (job) => {
       for (let n = 0; n < 1200 && reopened.getJob(job.id).status === 'running'; n++) {
         reopened.step();
-        if (n % 12 === 0) await new Promise(resolve => setTimeout(resolve, 0)); else await Promise.resolve();
+        if(n%12===0)await yieldToEventLoop(); else await Promise.resolve();
       }
       expect(reopened.getJob(job.id).status).not.toBe('running');
       return reopened.waitJob(job.id);
