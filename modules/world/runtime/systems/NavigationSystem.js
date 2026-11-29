@@ -188,7 +188,7 @@ export class NavigationSystem {
 
     this.environmentRoots.forEach((root, index) => collect(root, `environment:${index}`));
     for (const [id, record] of this.store?.entries?.() || []) {
-      if (!this.isStaticRecord(record)) continue;
+      if (record.active===false || !this.isStaticRecord(record)) continue;
       const excludedPartNodes = new Set(
         Object.values(record.manifest.parts || {})
           .filter((part) => part?.joint || (part?.physics?.body && part.physics.body !== 'fixed'))

@@ -215,7 +215,8 @@ export class WorldRuntime {
 
   invalidateNavigationForObject(id, reason = 'object-transformed') {
     if (!this.navigation || !id || !this.store.has(id)) return false;
-    return this.navigation.invalidateIfStatic(this.store.get(id), reason);
+    const record=this.store.get(id);
+    return record.active===false ? false : this.navigation.invalidateIfStatic(record, reason);
   }
 
   createEnvironmentSystems() {
@@ -397,7 +398,9 @@ export class WorldRuntime {
         record.object = old; record.active = false; this.entities?.setObject(id, old); throw error;
       }
     }
-    this.navigation?.invalidate('entity-activation'); this.sceneGraph?.invalidate();
+    // Dynamic/kinematic bodies are synchronized by the query-time obstacle path.
+    // A fixed body must invalidate on both activation and deactivation.
+    this.navigation?.invalidateIfStatic(record,'entity-activation'); this.sceneGraph?.invalidate();
     this.entities?.setPhase(id,active ? 'active' : 'inactive');
     this.events.emit('object.activation', { id, active });
   }

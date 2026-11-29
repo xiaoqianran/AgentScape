@@ -38,3 +38,24 @@ it('prepares separately, rejects budgets without mutation, and commits stable en
     await expect(prepared.commit(world)).rejects.toThrow('WORLD_PREPARED_STATE');
   } finally { scene.close(); world.dispose(); await rm(directory, { recursive: true, force: true }); }
 });
+
+it('keeps dynamic activation on the live obstacle path and invalidates fixed geometry only',async()=>{
+  const session=createSession(null,{environmentFactory:()=>createMonumentHall({loadAssets:false})});
+  await session.world.init();
+  const {world,scene}=session;
+  try{
+    await world.spawn('cup',{id:'dynamic',active:false});
+    await world.spawn('table',{id:'fixed',active:false});
+    expect(world.store.get('dynamic').manifest.physics.body).toBe('dynamic');
+    expect(world.store.get('fixed').manifest.physics.body).toBe('fixed');
+    const revision=world.navigation.revision;
+    await world.setObjectActive('dynamic',true);
+    expect(world.navigation.revision).toBe(revision);
+    await world.setObjectActive('dynamic',false);
+    expect(world.navigation.revision).toBe(revision);
+    await world.setObjectActive('fixed',true);
+    expect(world.navigation.revision).toBe(revision+1);
+    await world.setObjectActive('fixed',false);
+    expect(world.navigation.revision).toBe(revision+2);
+  }finally{scene.close();world.dispose();}
+});

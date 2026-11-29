@@ -23,6 +23,9 @@ const recastConfig=(semantic,tuning)=>({
   maxObstacles:tuning.maxObstacles
 });
 
+// One module initialization per JS realm; each backend owns its own query,
+// navmesh and tile cache. A failed initialization can be retried.
+let libraryPromise;
 export class RecastNavigationBackend extends NavigationBackend {
   constructor(tuning={}){
     super('recast-detour',{capabilities:['static-routing','route-query','dynamic-obstacles','obstacle-suppression','obstacle-replacement','debug-geometry']});
@@ -32,15 +35,14 @@ export class RecastNavigationBackend extends NavigationBackend {
     this.query=null;
     this.obstacles=new Map();
     this.tileCachePending=false;
-    this.libraryPromise=null;
     this.navMeshExtractor=null;
   }
 
   isReady(){ return Boolean(this.query); }
 
   async loadLibrary(){
-    if(!this.libraryPromise){
-      this.libraryPromise=Promise.all([
+    if(!libraryPromise){
+      libraryPromise=Promise.all([
         import('@recast-navigation/core'),
         import('@recast-navigation/generators')
       ]).then(async([core,generators])=>{
@@ -51,9 +53,9 @@ export class RecastNavigationBackend extends NavigationBackend {
           generateTileCache:generators.generateTileCache,
           mergePositionsAndIndices:generators.mergePositionsAndIndices
         };
-      });
+      }).catch(error=>{libraryPromise=undefined;throw error;});
     }
-    return this.libraryPromise;
+    return libraryPromise;
   }
 
   clear(){

@@ -84,6 +84,10 @@ const describeShape=(shape)=>{
   return {kind:'unknown',type:shape.type};
 };
 
+// Share only immutable WASM initialization, never a physics World.
+let rapierReady;
+const loadRapier=()=>rapierReady ??= Promise.resolve().then(()=>RAPIER.init()).catch(error=>{rapierReady=undefined;throw error;});
+
 export class RapierPhysicsBackend extends PhysicsBackend {
   constructor({ gravity={x:0,y:-9.81,z:0} } = {}) {
     super('rapier', PHYSICS_BACKEND_CAPABILITIES, {
@@ -93,7 +97,7 @@ export class RapierPhysicsBackend extends PhysicsBackend {
     this.gravity=gravity;
   }
 
-  async init() { await RAPIER.init(); return this; }
+  async init() { await loadRapier(); return this; }
   createWorld() { return new RAPIER.World(this.gravity); }
   step(world, dt) {
     world.timestep=dt;

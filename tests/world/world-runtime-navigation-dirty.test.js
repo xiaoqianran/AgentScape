@@ -15,3 +15,10 @@ it('invalidates static navigation when the editor commits a fixed-object transfo
   expect(runtime.navigation.invalidateIfStatic).toHaveBeenCalledWith(record,'editor.transform');
   expect(runtime.history.commit).toHaveBeenCalledOnce();
 });
+
+it('skips static navigation invalidation for dormant transforms',()=>{
+  const record={active:false,manifest:{physics:{body:'fixed'}}};
+  const runtime={store:{has:()=>true,get:()=>record},navigation:{invalidateIfStatic:vi.fn()}};
+  expect(WorldRuntime.prototype.invalidateNavigationForObject.call(runtime,'wall')).toBe(false);
+  expect(runtime.navigation.invalidateIfStatic).not.toHaveBeenCalled();
+});

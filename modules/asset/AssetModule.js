@@ -69,6 +69,7 @@ export function createAssetModule({
 
   let producer = null;
   let hydrated = false;
+  let hydrationPromise;
   let configuredCompilerProvider = null;
   let configuredCompiler = null;
   let configuredCompilerGetter = null;
@@ -331,20 +332,23 @@ export function createAssetModule({
 
     async hydrate() {
       if (hydrated) return { manifests:registry.size, restored:false };
-      if (!durableManifests?.list) {
+      if (!hydrationPromise) hydrationPromise = (async () => {
+        if (!durableManifests?.list) {
+          await library.hydrate();
+          hydrated = true;
+          return { manifests:registry.size, restored:false };
+        }
+        const persisted = await durableManifests.list();
+        let restored = 0;
+        for (const manifest of persisted) {
+          const changed = registry.registerManifest(manifest);
+          if (changed) restored += 1;
+        }
         await library.hydrate();
         hydrated = true;
-        return { manifests:registry.size, restored:false };
-      }
-      const persisted = await durableManifests.list();
-      let restored = 0;
-      for (const manifest of persisted) {
-        const changed = registry.registerManifest(manifest);
-        if (changed) restored += 1;
-      }
-      await library.hydrate();
-      hydrated = true;
-      return { manifests:persisted.length, restored };
+        return { manifests:persisted.length, restored };
+      })().finally(() => { hydrationPromise = undefined; });
+      return hydrationPromise;
     },
 
     async registerManifest(manifest, options = {}) {

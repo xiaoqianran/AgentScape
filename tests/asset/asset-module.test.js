@@ -60,3 +60,25 @@ describe('createAssetModule', () => {
     expect(manifestStore.put).not.toHaveBeenCalled();
   });
 });
+
+it('coalesces concurrent hydration without sharing registries across AssetModules',async()=>{
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const manifestStore={list:vi.fn(()=>pending),put:vi.fn()};
+  const first=createAssetModule({manifests:{},manifestStore,libraryStore:null});
+  const a=first.hydrate(),b=first.hydrate();
+  expect(manifestStore.list).toHaveBeenCalledOnce();
+  release([compiledManifest]);
+  expect(await Promise.all([a,b])).toEqual([{manifests:1,restored:1},{manifests:1,restored:1}]);
+  const second=createAssetModule({manifests:{},manifestStore,libraryStore:null});
+  await second.hydrate();
+  expect(second.registry).not.toBe(first.registry);
+  expect(manifestStore.list).toHaveBeenCalledTimes(2);
+});
+
+it('allows hydration to retry after a failed durable read',async()=>{
+  const manifestStore={list:vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([compiledManifest]),put:vi.fn()};
+  const assets=createAssetModule({manifests:{},manifestStore,libraryStore:null});
+  await expect(assets.hydrate()).rejects.toThrow('offline');
+  await expect(assets.hydrate()).resolves.toEqual({manifests:1,restored:1});
+});
