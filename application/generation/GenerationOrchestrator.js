@@ -282,13 +282,14 @@ export class GenerationOrchestrator {
       throw new GenerationOrchestrationError("GENERATION_ROUTE_UNAVAILABLE","No available capability route can produce a 3D asset from text",{provider:request.provider||null,imageProvider:request.imageProvider||null});
     }
     const wait={timeoutMs:request.timeoutMs??this.generationTimeoutMs,pollIntervalMs:request.pollIntervalMs??this.pollIntervalMs};
+    const compileOptions={assetId,label:request.label||prompt,...(request.authoringIntent ? {authoringIntent:request.authoringIntent} : {})};
     if (route.kind==="direct") {
       const job=await this.#runJobToSuccess({
         provider:route.asset.provider,operation:route.asset.operation,inputs:textInputs(route.asset,prompt),
         profile:preferredProfile(route.asset),options:request.options||{},outputRoles:requiredOutputRoles(route.asset),
         metadata:{purpose:"world-asset",assetId}
       },wait);
-      const produced=await this.generateAndCompileAsset({jobId:job.jobId,assetId,label:request.label||prompt});
+      const produced=await this.generateAndCompileAsset({jobId:job.jobId,...compileOptions});
       return {...produced,route:{kind:"direct",provider:route.asset.provider,operation:route.asset.operation},jobs:{asset:job.jobId}};
     }
 
@@ -317,7 +318,7 @@ export class GenerationOrchestrator {
       profile:preferredProfile(route.asset),options:request.options||{},outputRoles:requiredOutputRoles(route.asset),
       parent:{jobId:imageJob.jobId},metadata:{purpose:"world-asset",assetId}
     },wait);
-    const produced=await this.generateAndCompileAsset({jobId:assetJob.jobId,assetId,label:request.label||prompt});
+    const produced=await this.generateAndCompileAsset({jobId:assetJob.jobId,...compileOptions});
     return {
       ...produced,
       route:{kind:"text-image-3d",image:{provider:route.image.provider,operation:route.image.operation},asset:{provider:route.asset.provider,operation:route.asset.operation}},

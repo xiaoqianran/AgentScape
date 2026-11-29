@@ -34,11 +34,11 @@ export function registerAssetSkills(add,runtime) {
   add('inspectCompiledAsset', meta('读取已编译资产的编译报告。', ['asset.read'], ['assetId'], { assetId: string }), (a) => runtime.assetModule.getManifest(a.assetId).compiler || null);
   add('listAssets', meta('列出资产库。', ['asset.read']), () => runtime.assetModule.catalog.list());
   add('searchAssets', meta('按名称、类型、标签或别名搜索可复用资产。', ['asset.read'], ['query'], { query: string, limit: { type: 'integer', minimum: 1, maximum: 20 } }), (a) => runtime.assetModule.catalog.search(a.query, { limit: a.limit ?? 8 }));
-  add('generateAsset', meta('使用已配置的生成后端创建并注册缺失资产；调用前应先搜索。生成结果可能是 asset-provisional，不能因此假定世界已验证。', ['asset.write'], ['prompt'], { prompt: string }), async (a) => {
+  add('generateAsset', meta('使用已配置的生成后端创建并注册缺失资产；调用前应先搜索。生成结果可能是 asset-provisional，不能因此假定世界已验证。', ['asset.write'], ['prompt'], { prompt: string, authoringIntent:{type:'object',properties:{usage:{type:'string',enum:['static','movable','interactive']}},required:['usage'],additionalProperties:false} }), async (a) => {
     if(typeof runtime.generation?.generateAsset!=='function'){
       return {status:'generator_not_configured',prompt:a.prompt,hint:'Generation runtime is not configured.'};
     }
-    const result=await runtime.generation.generateAsset(a.prompt);
+    const result=await runtime.generation.generateAsset(a.prompt,{authoringIntent:a.authoringIntent});
     if (result.status==='image_input_required') return result;
     const status=result.admission?.status || (result.status==='generator_not_configured'?'not-configured':'provisional');
     return { ...result, status:result.status==='generator_not_configured'?result.status:`asset-${status}` };

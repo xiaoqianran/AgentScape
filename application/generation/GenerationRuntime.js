@@ -168,6 +168,7 @@ export class GenerationRuntime extends GenerationOrchestrator {
     const assetId=String(options.assetId || options.id || generatedAssetId(text,options.instanceId)).trim();
     const produced=await this.generateTextAsset({
       prompt:text,assetId,label:options.label || text,
+      ...(options.authoringIntent ? {authoringIntent:options.authoringIntent} : {}),
       ...(options.provider ? {provider:options.provider} : {}),
       ...(options.imageProvider ? {imageProvider:options.imageProvider} : {}),
       ...(options.timeoutMs != null ? {timeoutMs:options.timeoutMs} : {}),

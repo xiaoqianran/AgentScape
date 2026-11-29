@@ -105,7 +105,7 @@ describe('固定 GLB → Python Connector → WorldRuntime 协议集成', () => 
       })).resolves.toMatchObject({ status: 'generation-ready', providers: 2 });
 
       await runtime.spawn('table', { id: 'table_01', position: [0, 0, 0] });
-      const generated = await tools.call('generateAsset', { prompt: 'cup' });
+      const generated = await tools.call('generateAsset', { prompt:'cup', authoringIntent:{usage:'movable'} });
       expect(generated).toMatchObject({
         id: 'generated_cup',
         type: 'cup',
