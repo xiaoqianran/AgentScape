@@ -1,8 +1,8 @@
 import { rolldown } from 'rolldown';
 import { build as buildVite } from 'vite';
 import { readFile, writeFile, mkdir, copyFile, rm, lstat, cp, open, unlink } from 'node:fs/promises';
-import { resolve, dirname, basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve, dirname, basename, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const corePackage = new URL('sdk/typescript/', root);
@@ -66,23 +66,26 @@ async function bundleFile(input, output, options = {}) {
   }
 }
 
-// Contract tests build into unique snapshots while the build lock is held.
-async function snapshotSdkBuild(target) {
-  if (!target) return;
+// Contract tests write directly into isolated outputs. They neither contend
+// for the shared package build lock nor copy a second full runtime tree.
+async function resolveSnapshot(target) {
+  if (!target) return null;
   const directory = resolve(target);
   const parent = resolve(fileURLToPath(root));
   if (dirname(directory) !== parent ||
       !['.tmp-sdk-', '.tmp-sdk-journey-'].some(prefix => basename(directory).startsWith(prefix))) {
     throw new Error('SDK_SNAPSHOT_OUTSIDE_TEST_DIRECTORY');
   }
-  if (enabled('core')) await cp(new URL('dist/', corePackage), resolve(directory, 'core'), { recursive: true });
-  if (enabled('engine')) await cp(new URL('dist/', enginePackage), resolve(directory, 'dist'), { recursive: true });
-  if (enabled('studio')) await cp(new URL('site/', studioPackage), resolve(directory, 'site'), { recursive: true });
+  await mkdir(directory, { recursive: true });
+  const info = await lstat(directory);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('SDK_SNAPSHOT_DIRECTORY_INVALID');
+  return pathToFileURL(directory + sep);
 }
+const snapshotRoot = await resolveSnapshot(snapshot);
 
 async function buildCore() {
-  const dist = new URL('dist/', corePackage);
-  await cleanDirectory(dist, corePackage);
+  const dist = snapshotRoot ? new URL('core/', snapshotRoot) : new URL('dist/', corePackage);
+  await cleanDirectory(dist, snapshotRoot || corePackage);
   await bundleFile(new URL('src/core.js', corePackage), new URL('core.js', dist));
   await bundleFile(new URL('src/index.ts', corePackage), new URL('index.js', dist));
   await copyFile(new URL('src/core.d.ts', corePackage), new URL('core.d.ts', dist));
@@ -96,8 +99,8 @@ async function buildCore() {
 }
 
 async function buildEngine() {
-  const dist = new URL('dist/', enginePackage);
-  await cleanDirectory(dist, enginePackage);
+  const dist = new URL('dist/', snapshotRoot || enginePackage);
+  await cleanDirectory(dist, snapshotRoot || enginePackage);
   const manifest = JSON.parse(await readFile(new URL('package.json', enginePackage), 'utf8'));
   const rootManifest = JSON.parse(await readFile(new URL('package.json', root), 'utf8'));
   if (manifest.dependencies?.three) throw new Error('Engine must use host-provided Three.js');
@@ -134,19 +137,25 @@ async function buildEngine() {
 }
 
 async function buildStudio() {
-  const site = new URL('site/', studioPackage);
-  await buildVite({ root: fileURLToPath(root), configFile: fileURLToPath(new URL('vite.config.js', root)) });
-  await cleanDirectory(site, studioPackage);
-  await cp(new URL('dist/', root), site, { recursive: true });
+  const site = new URL('site/', snapshotRoot || studioPackage);
+  const viteOptions = { root: fileURLToPath(root), configFile: fileURLToPath(new URL('vite.config.js', root)) };
+  if (snapshotRoot) {
+    await cleanDirectory(site, snapshotRoot);
+    await buildVite({ ...viteOptions, build: { outDir: fileURLToPath(site), emptyOutDir: false } });
+  } else {
+    await buildVite(viteOptions);
+    await cleanDirectory(site, studioPackage);
+    await cp(new URL('dist/', root), site, { recursive: true });
+  }
   console.log('agentscape3d-studio static website built');
 }
 
-const release = await acquireBuildLock();
+const release = snapshotRoot ? null : await acquireBuildLock();
 try {
   if (enabled('core')) await buildCore();
   if (enabled('engine')) await buildEngine();
   if (enabled('studio')) await buildStudio();
-  await snapshotSdkBuild(snapshot);
+
 } finally {
-  await release();
+  await release?.();
 }

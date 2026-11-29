@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 // Keep test collection independent of dev servers, gateways and local secrets.
 const groups = {
-  core: ['agent', 'artifact', 'asset', 'contracts', 'generation', 'mcp'],
+  core: ['core', 'agent', 'agent-host', 'artifact', 'asset', 'contracts', 'generation', 'mcp', 'server'],
   ui: ['studio', 'observatory', 'rendering'],
   world: ['world', 'integration', 'e2e'],
 };
