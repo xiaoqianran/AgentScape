@@ -60,19 +60,29 @@ test('MCP stages coordinated changes, Studio reviews and applies them, then undo
 
   await page.getByRole('button',{name:'运行代码世界',exact:true}).click();
   await expect(page.locator('.studio-code-project-viewport canvas')).toBeVisible();
-  const observe=async()=>{
+  const observe=async(revision)=>{
+   // An old canvas may still be visible while the replacement project is compiling.
+   // Only accept evidence from the requested running revision.
    const response=await client.callTool({name:'scene_observe',arguments:{}});
-   expect(response.isError).toBeFalsy();
-   return JSON.parse(response.content[0].text);
+   const state=JSON.parse(response.content[0].text);
+   const transient=['PROJECT_BUSY','WORLD_RUNTIME_CHANGED','STUDIO_BUSY','STUDIO_NOT_CONNECTED','STUDIO_DISCONNECTED'];
+   if(response.isError&&transient.includes(state.code))return {ready:false};
+   expect(response.isError,JSON.stringify(state)).toBeFalsy();
+   const binding=state.projectBinding;
+   if(binding?.projectRevision!==revision||binding.runningRevision!==revision||!binding.runtimeId)return {ready:false};
+   const entity=state.project?.entities?.[0];
+   return entity?.state?{ready:true,configured:entity.state.configured}:{ready:false};
   };
-  await expect.poll(async()=> (await observe()).project.entities[0].state.configured).toBe(42);
+  await expect(page.locator('.code-project-revisions')).toContainText('运行 r2');
+  await expect.poll(()=>observe(2),{timeout:60000}).toEqual({ready:true,configured:42});
 
   await page.getByRole('button',{name:'撤销上一批修改',exact:true}).click();
   await expect(page.locator('.code-project-editor output').first()).toHaveText('已撤销上一批修改，请重新运行代码世界');
   expect((await call('studio_project','read')).revision).toBe(3);
   await expect(page.getByLabel('项目文件列表')).not.toContainText('lib/config.js');
   await page.getByRole('button',{name:'运行代码世界',exact:true}).click();
-  await expect.poll(async()=> (await observe()).project.entities[0].state.configured).toBeUndefined();
+  await expect(page.locator('.code-project-revisions')).toContainText('运行 r3');
+  await expect.poll(()=>observe(3),{timeout:60000}).toEqual({ready:true,configured:undefined});
 
   const discarded=await call('studio_files','preview_batch',{operations:[{
    kind:'resource',action:'add',path:'textures/private.txt',mime:'text/plain',base64:btoa('hidden-content')

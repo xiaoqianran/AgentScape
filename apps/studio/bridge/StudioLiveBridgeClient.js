@@ -132,6 +132,10 @@ export class StudioLiveBridgeClient {
     this.worldSync=(this.worldSync||Promise.resolve()).catch(()=>{}).then(()=>{
       if(this.session!==active)return null;
       return this.post('world-change',{...active,runtimeId:runtimeIdentity(this.world),worldId:String(this.world.environment?.id||worldId)},this.abort?.signal);
+    }).catch(error=>{
+      // Never keep advertising a stale runtime after a failed identity update.
+      if(this.session===active)this.disconnect(error.code||'WORLD_SYNC_FAILED');
+      throw error;
     });
     return this.worldSync;
   }
@@ -173,12 +177,12 @@ export class StudioLiveBridgeClient {
   // UI and MCP share the same session-scoped Forge and revision checks.
   recipeMaterial(id){
     try{
-      const entry=this.objectForge.get(this.world,id);
+      const entry=this.objectForge.editorEntry(this.world,id);
       if(entry.definition.schema!=='agentscape.asset-recipe')return null;
       const parts=entry.definition.parts.filter(part=>part.geometry).map(part=>({
         id:part.id,material:structuredClone(part.material||{color:'#aaaaaa',roughness:.7,metalness:0})
       }));
-      return parts.length?{assetId:entry.assetId,revision:entry.revision,parts}:null;
+      return parts.length?{assetId:entry.assetId,revision:entry.revision,parts,busy:Boolean(entry.applying)}:null;
     }catch(error){
       if(error.code==='OBJECT_DEFINITION_UNAVAILABLE')return null;
       throw error;
@@ -194,9 +198,9 @@ export class StudioLiveBridgeClient {
     return this.applyObjectDefinition(world,scene,id,revision,preview.previewId);
   }
   async applyObjectDefinition(world,scene,id,revision,previewId){
-    const result=await this.objectForge.apply(world,scene,id,revision,previewId);
-    this.emit({});
-    return result;
+    const pending=this.objectForge.apply(world,scene,id,revision,previewId);
+    try{return await pending;}
+    finally{this.emit({});}
   }
   async execute(request){
     const {method,args={}}=request;
@@ -246,7 +250,7 @@ export class StudioLiveBridgeClient {
         if(args.target)return this.scene.inspect(args.target,{actor:args.actor});
         const result=this.scene.observe({actor:args.actor,...(args.limit!=null?{limit:args.limit,offset:args.offset||0}:{})});
         const project=this.codeProjects;
-        if(args.limit!=null&&project?.session?.scene===this.scene&&project.draft){
+        if(project?.session?.scene===this.scene&&project.draft){
           return {...result,projectBinding:{projectId:project.draft.id,projectRevision:project.revision,
             runningRevision:project.runningRevision,runtimeId:project.runtimeId}};
         }
@@ -298,9 +302,13 @@ export class StudioLiveBridgeClient {
       }
       case 'objectDefinition':{
         const forge=this.objectForge;
-        if(args.operation==='inspect')return forge.inspect(this.world,args.objectId);
-        if(args.operation==='preview')return forge.preview(this.world,args.objectId,args.expectedRevision,args.changes);
-        if(args.operation==='apply')return this.applyObjectDefinition(this.world,this.scene,args.objectId,args.expectedRevision,args.previewId);
+        if(args.operation==='inspect'){
+          const inspected=await forge.inspectWhenReady(world,args.objectId);
+          if(this.world!==world||this.scene!==scene)throw failure('WORLD_RUNTIME_CHANGED');
+          return inspected;
+        }
+        if(args.operation==='preview')return forge.preview(world,args.objectId,args.expectedRevision,args.changes);
+        if(args.operation==='apply')return this.applyObjectDefinition(world,scene,args.objectId,args.expectedRevision,args.previewId);
         throw failure('STUDIO_METHOD_FORBIDDEN');
       }
       case 'importProject':{
@@ -347,12 +355,16 @@ export class StudioLiveBridgeClient {
     signal.addEventListener('abort',stopHeartbeat,{once:true});
     try{
       while(this.session===session&&!signal.aborted){
+        await this.worldSync?.catch(()=>{});
+        if(signal.aborted||this.session!==session)break;
         const {request}=await this.post('poll',credentials(),signal);
         if(!request)continue;
         if(signal.aborted||this.session!==session)break;
         let reply;
         try{reply={result:await this.executeOnce(request)};}
         catch(error){reply={error:{code:typeof error.code==='string'?error.code:'STUDIO_OPERATION_FAILED'}};}
+        // A successful project run must advertise the new runtime before its receipt.
+        await this.worldSync?.catch(()=>{});
         if(signal.aborted||this.session!==session)break;
         const payload=reply.result===undefined ? null : new Blob([JSON.stringify(reply.result)],{type:'application/json'});
         if(payload && payload.size>INLINE_WORLD_BYTES){

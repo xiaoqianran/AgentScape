@@ -234,3 +234,34 @@ it('retires a connected session when an executing request never replies',async()
     expect(bridge.sessions.has(id)).toBe(false);
   } finally {bridge.dispose();}
 });
+
+
+it('does not keep an authenticated session advertising the wrong runtime after a failed world sync',async()=>{
+ const client=new StudioLiveBridgeClient({world:{events:{on:()=>()=>{}}},scene:{observe(){},addModel(){}}});
+ try{
+  client.session={worldSessionId:'old',studioToken:'test'};
+  client.abort=new AbortController();
+  client.post=vi.fn(async route=>{
+   if(route==='world-change')throw Object.assign(new Error('sync failed'),{code:'WORLD_SYNC_FAILED'});
+   return {};
+  });
+  await expect(client.syncWorld()).rejects.toMatchObject({code:'WORLD_SYNC_FAILED'});
+  expect(client.session).toBeNull();
+  expect(client.snapshot()).toMatchObject({status:'disconnected',error:'WORLD_SYNC_FAILED'});
+ }finally{client.dispose();}
+});
+
+it('binds full and paginated scene observations to the same running code revision',async()=>{
+ const scene={observe:vi.fn(()=>({project:{entities:[]}})),addModel(){}};
+ const world={events:{on:()=>()=>{}}};
+ const client=new StudioLiveBridgeClient({scene,world});
+ client.codeProjects={session:{scene},draft:{id:'code-world'},revision:3,runningRevision:3,runtimeId:'runtime-c'};
+ try{
+  const full=await client.execute({method:'observe',args:{}});
+  const page=await client.execute({method:'observe',args:{limit:10}});
+  expect(full.projectBinding).toEqual({projectId:'code-world',projectRevision:3,runningRevision:3,runtimeId:'runtime-c'});
+  expect(page.projectBinding).toEqual(full.projectBinding);
+  client.codeProjects.busy=true;
+  await expect(client.execute({method:'observe',args:{}})).rejects.toMatchObject({code:'PROJECT_BUSY'});
+ }finally{client.dispose();}
+});

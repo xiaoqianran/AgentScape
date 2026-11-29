@@ -118,9 +118,23 @@ export class SceneObjectForge {
   }
   get(world,id){
     const entry=this.entries.get(id);
-    if(!entry || entry.world!==world || !world.store.has(id) || world.store.get(id).assetId!==entry.assetId)
-      throw fail('OBJECT_DEFINITION_UNAVAILABLE');
+    if(!entry || entry.world!==world)throw fail('OBJECT_DEFINITION_UNAVAILABLE');
+    if(!world.store.has(id) || world.store.get(id).assetId!==entry.assetId)
+      throw fail(entry.applying?'OBJECT_PATCH_BUSY':'OBJECT_DEFINITION_UNAVAILABLE');
     return entry;
+  }
+  // Editor may keep the last committed draft visible while a replacement is in flight.
+  // It must not be presented as a fresh runtime observation or used to submit edits.
+  editorEntry(world,id){
+    const entry=this.entries.get(id);
+    return entry?.world===world && entry.applying ? entry : this.get(world,id);
+  }
+  async inspectWhenReady(world,id){
+    const entry=this.entries.get(id);
+    if(entry?.world===world && entry.applyPromise){
+      try{await entry.applyPromise;}catch{/* Inspect the actual retained definition, or report its absence. */}
+    }
+    return this.inspect(world,id);
   }
   analyze(world,id,definition){
     const record=world.store.get(id);
@@ -168,7 +182,7 @@ export class SceneObjectForge {
       throw fail('OBJECT_PATCH_PREVIEW_NOT_FOUND');
     e.preview=null;
     e.applying=true;
-    try{
+    const operation=(async()=>{
       const next=pending.definition,module=world.assetModule;
       const level=module.getManifest(e.assetId).capabilityLevel||'physical';
       let assetId,admission,replaced;
@@ -198,7 +212,10 @@ export class SceneObjectForge {
         assetId,changes:pending.changes,
         verification:{status:'compiled-and-admitted',admission,
           runtimeActionVerification:'not-run'},replace:replaced.status};
-    }finally{e.applying=false;}
+    })();
+    e.applyPromise=operation;
+    try{return await operation;}
+    finally{e.applying=false;e.applyPromise=null;}
   }
 
   /** Export editable source only for objects still bound to their original immutable asset. */

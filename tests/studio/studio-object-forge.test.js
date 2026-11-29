@@ -76,3 +76,43 @@ it('uses one revision and write path for Studio material editing and MCP, reject
     expect(bridge.recipeMaterial('box_a')).toMatchObject({revision:3,parts:[{material:{color:'#334455'}}]});
   }finally{bridge.dispose();session.scene.close();session.world.dispose();}
 },30000);
+
+
+it('keeps the committed material editor visible and waits for a consistent MCP inspection during replacement',async()=>{
+  const oldId='asset_'+'a'.repeat(64),newId='asset_'+'b'.repeat(64);
+  const store=new Map([['box',{assetId:oldId}]]);
+  let replacementStarted,finishReplacement;
+  const started=new Promise(resolve=>{replacementStarted=resolve;});
+  const finish=new Promise(resolve=>{finishReplacement=resolve;});
+  const world={store,events:{on:()=>()=>{}},assetModule:{
+    getManifest:()=>({capabilityLevel:'visual'}),
+    importRecipe:async()=>({manifest:{id:newId},admission:{status:'accepted'}})
+  }};
+  const scene={observe:()=>({}),addModel:async()=>({status:'succeeded'}),
+    replaceAsset:async()=>{
+      store.set('box',{assetId:newId});
+      replacementStarted();
+      await finish;
+      return {status:'succeeded'};
+    }};
+  const bridge=new StudioLiveBridgeClient({scene,world});
+  const recipe={schema:'agentscape.asset-recipe',schemaVersion:1,id:'forge/material-race',
+    parts:[{id:'body',geometry:{type:'box',size:[1,.2,1]},material:{color:'#aa6633'}}]};
+  bridge.objectForge.record('box',recipe,oldId,world);
+  const input={id:'box',partId:'body',assetId:oldId,revision:1,material:{color:'#ffffff'}};
+  const editing=bridge.applyRecipeMaterial(input);
+  try{
+    await started;
+    expect(bridge.recipeMaterial('box')).toMatchObject({assetId:oldId,revision:1,busy:true});
+    let observed=false;
+    const inspection=bridge.execute({method:'objectDefinition',args:{operation:'inspect',objectId:'box'}})
+      .then(result=>{observed=true;return result;});
+    await Promise.resolve();
+    expect(observed).toBe(false);
+    await expect(bridge.applyRecipeMaterial(input)).rejects.toMatchObject({code:'OBJECT_PATCH_BUSY'});
+    finishReplacement();
+    await expect(editing).resolves.toMatchObject({assetId:newId,revision:2});
+    await expect(inspection).resolves.toMatchObject({assetId:newId,revision:2,definition:{parts:[{material:{color:'#ffffff'}}]}});
+    expect(bridge.recipeMaterial('box')).toMatchObject({assetId:newId,revision:2,busy:false});
+  }finally{finishReplacement();await editing.catch(()=>{});bridge.dispose();}
+});

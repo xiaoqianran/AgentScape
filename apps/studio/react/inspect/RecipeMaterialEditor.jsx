@@ -23,7 +23,8 @@ function Range({label,value,min=0,max=1,step=.01,onChange}){
 function MaterialDraft({controller,id,source,editing,log,partId,setPartId,opened,setOpened}){
   const part=source.parts.find(item=>item.id===partId)||source.parts[0];
   const [material,setMaterial]=useState(()=>structuredClone(part.material));
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [working,setBusy]=useState(false),[error,setError]=useState('');
+  const busy=working||source.busy;
   const dirty=JSON.stringify(material)!==JSON.stringify(part.material);
   const set=(key,value)=>setMaterial(current=>({...current,[key]:value}));
   const setTexture=(key,value)=>setMaterial(current=>({...current,texture:{...current.texture,[key]:value}}));
