@@ -181,6 +181,19 @@ export class ProjectCapabilities {
         ...(!attached ? { reason:'PROJECT_ATTACHMENT_TARGET_MISSING' } : {}),
         verification: action.verify ? 'project-defined' : 'unverified' })), physicsVerified: false };
   }
+  /** Structural discovery only; never execute project state or availability callbacks. */
+  catalog() {
+    this.assertOpen();
+    return { total:this.entities.size, entities:[...this.entities.values()].map(entry=>({
+      id:entry.id,label:entry.label,description:entry.description,source:'project',
+      actions:[...entry.actions.values()].map(action=>({
+        action:'custom',name:action.name,description:action.description,
+        parameters:projectJson(action.parameters),execution:'project-action',
+        available:false,reason:'LIVE_INSPECTION_REQUIRED',
+        verification:action.verify?'project-defined':'unverified'
+      }))
+    })) };
+  }
   list(options) { this.assertOpen(); return { total: this.entities.size, entities: [...this.entities.keys()].map(id => this.inspect(id, options)) }; }
   async execute({ target, name, args = {}, actor }, { signal } = {}) {
     this.assertOpen(); const entry = this.entities.get(target), action = entry?.actions.get(name);

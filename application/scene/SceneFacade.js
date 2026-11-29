@@ -6,13 +6,9 @@ import { sceneError, sceneInteractionSchema } from './SceneContracts.js';
 import { createSceneLifecycle } from './SceneLifecycle.js';
 import { SCENE_LEGACY_SKILLS } from './SceneSkillNames.js';
 import * as z from 'zod/v4';
-import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
-import { RenderingSystem } from '../../modules/world/runtime/systems/RenderingSystem.js';
 import { navigationRecoveryCandidate } from '../../modules/world/runtime/systems/NavigationSystem.js';
+import { nativePhysicalTarget } from '../../modules/world/runtime/interaction/NativePhysicalTarget.js';
 import { findEnvironment } from '../../modules/world/content/environments.js';
-import { createAssetModule } from '../../modules/asset/AssetModule.js';
-import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
-import { ArticulationVerifier } from '../../modules/world/verification/ArticulationVerifier.js';
 import { StyleSystem } from '../../modules/rendering/style/StyleSystem.js';
 import { compileWorldAcceptance, evaluateWorldAcceptance } from '../../modules/world/verification/WorldAcceptance.js';
 import { SkillRegistry } from '../skills/SkillRegistry.js';
@@ -117,6 +113,24 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       const inspection = inspectCapabilities(world, target, { actor });
       if (!inspection) throw sceneError('OBJECT_NOT_FOUND');
       return inspection;
+    },
+    // Local editor projection. Full MCP observation retains its existing schema
+    // and semantics; UI discovery does not need the graph or live affordances.
+    editorView() {
+      assertOpen();
+      const project=world.projectCapabilities.catalog();
+      return {
+        project:{...project,entities:project.entities.map(entry=>({
+          ...entry,capabilities:describeCapabilities(entry),
+          physics:Boolean(nativePhysicalTarget(world.entities,world.physics,entry.id))
+        }))},
+        objects:Array.from(world.store.entries(),([id,record])=>({
+          id,label:record.manifest.label||id,
+          transform:{position:record.object.position.toArray(),quaternion:record.object.quaternion.toArray(),scale:record.object.scale.x}
+        })),
+        ...(nativeEditables?{nativeEditables:nativeEditables.list()}:{}),
+        actors:facade.actors(),history:world.history.status()
+      };
     },
     observe(options = {}) {
       const { actor, offset, limit } = z.object({ actor: id.optional(),
@@ -296,16 +310,30 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
 /** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
 export async function openScene({ project, container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 0.75 } = {}) {
   const definition = parseSceneProject(project);
-  const assets = assetModule || createAssetModule({ volatile: true, manifests: Object.fromEntries(['agent', 'cup', 'table', 'chair'].map(key => [key, structuredClone(assetManifests[key])])), manifestStore: null, libraryStore: null });
   const environment = findEnvironment(definition.environment.id);
   if (!environment) throw sceneError('ENVIRONMENT_UNAVAILABLE');
   if (environment.cabin && typeof document === 'undefined') throw sceneError('ENVIRONMENT_REQUIRES_BROWSER');
-  const factory = await environment.load();
+  const [{WorldRuntime},{ArticulationVerifier},factory]=await Promise.all([
+    import('../../modules/world/runtime/WorldRuntime.js'),
+    import('../../modules/world/verification/ArticulationVerifier.js'),
+    environment.load()
+  ]);
+  let assets=assetModule;
+  if(!assets){
+    const [{createAssetModule},{assetManifests}]=await Promise.all([
+      import('../../modules/asset/AssetModule.js'),
+      import('../../modules/asset/registry/manifests/index.js')
+    ]);
+    assets=createAssetModule({volatile:true,manifests:Object.fromEntries(['agent','cup','table','chair'].map(key=>[key,structuredClone(assetManifests[key])])),manifestStore:null,libraryStore:null});
+  }
   if (typeof factory !== 'function') throw sceneError('ENVIRONMENT_FACTORY_INVALID');
   const environmentFactory = (options) => factory({ loadAssets: false, ...options });
   const world = new WorldRuntime({ assetModule: assets, environmentFactory });
   assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
-  if (container) world.attachRendering(new RenderingSystem({ container, scene: world.scene, events: world.events, rendererMode, pixelRatioScale }));
+  if (container) {
+    const {RenderingSystem}=await import('../../modules/world/runtime/systems/RenderingSystem.js');
+    world.attachRendering(new RenderingSystem({container,scene:world.scene,events:world.events,rendererMode,pixelRatioScale}));
+  }
   world.skills = new SkillRegistry({ policy: world.policy, trace: world.trace, runtime: world });
   const add = (name, options, handler) => world.skills.register({ name, ...options, handler });
   registerSceneSkills(add, world); registerSpatialSkills(add, world); registerInteractionSkills(add, world);

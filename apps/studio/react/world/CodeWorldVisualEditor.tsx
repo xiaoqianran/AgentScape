@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {emptyCodeSnapshot,emptyCodeSubscribe} from './CodeProjectWorkbench';
 import {CodeWorldTransformGizmo} from '../../editor/CodeWorldTransformGizmo.js';
+import {subscribeSceneRefresh} from '../../scene/SceneRefreshScheduler.js';
 import './CodeWorldVisualEditor.css';
 
 type VisualObject={id:string;label:string;source:'code'|'editor';properties:string[];transform:{
@@ -52,7 +53,7 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
   const refresh=()=>{
     const active=controller?.session;
     if(!active){setObjects([]);setMissing([]);setHistory({undo:0,redo:0,canUndo:false,canRedo:false});return;}
-    const view=active.scene.observe();
+    const view=active.scene.editorView();
     const native:VisualObject[]=(view.nativeEditables?.objects || []).map((record:any)=>({
       id:record.id,label:record.label,source:'code',
       properties:record.properties,transform:record.transform
@@ -82,9 +83,7 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
     refresh();
     const world=controller?.session?.world;
     if(!world?.events?.on)return;
-    const unsubscribe=['native.edit.changed','native.edit.registered','native.edit.unregistered','entity.registered','entity.removed','entity.phase-changed','history.changed','history.recorded','history.applied','scene.restored']
-      .map(event=>world.events.on(event,refresh));
-    return ()=>unsubscribe.forEach(stop=>stop?.());
+    return subscribeSceneRefresh(world.events,['native.edit.changed','native.edit.registered','native.edit.unregistered','entity.registered','entity.removed','entity.phase-changed','history.changed','history.recorded','history.applied','scene.restored'],refresh);
   },[controller,session,state.runningRevision,state.active]);
 
   useEffect(()=>{
@@ -106,7 +105,7 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
     const gizmo=new CodeWorldTransformGizmo({
       scene:native.scene,camera:native.camera,element,
       getObject:(id:string)=>controller.visualObject(id),
-      getRevision:()=>active.scene.observe().revision,
+      getRevision:()=>active.scene.getRevision(),
       onCommit:async({operation,expectedRevision}:any)=>{
         if(controller.session!==active)throw new Error('CODE_GIZMO_WORLD_CHANGED');
         const response=await active.scene.apply({expectedRevision,operations:[operation]});
@@ -190,7 +189,7 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
     finally{setBusy(false);}
   };
   const nativeRequest=()=>({expectedRevision:state.revision,expectedRuntimeId:state.runtimeId,
-    expectedSceneRevision:controller.scene.observe({limit:1}).revision});
+    expectedSceneRevision:controller.scene.getRevision()});
   const boundNativeRequest=()=>{
     if(!nativeMeta||nativeMeta.runtimeId!==state.runtimeId||nativeMeta.revision!==state.revision)
       throw new Error('NATIVE_INSPECT_SCENE_CONFLICT');
@@ -240,11 +239,11 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
       changes.visible=fields.visible;
     if(selectedObject.source==='code'){
       if(!Object.keys(changes).length)throw new Error('没有发生可保存的属性变化');
-      return controller.scene.apply({expectedRevision:controller.scene.observe().revision,
+      return controller.scene.apply({expectedRevision:controller.scene.getRevision(),
         operations:[{type:'editNative',id:selectedObject.id,changes}]});
     }
     if(scale.some(value=>Math.abs(value-scale[0])>1e-6))throw new Error('资源模型仅支持等比缩放');
-    return controller.scene.apply({expectedRevision:controller.scene.observe().revision,operations:[
+    return controller.scene.apply({expectedRevision:controller.scene.getRevision(),operations:[
       {type:'setTransform',id:selectedObject.id,transform:{position,quaternion,scale:scale[0]}}
     ]});
   },'已通过统一 Scene API 应用修改 · 尚未保存世界');
@@ -307,11 +306,11 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
         <button type="button" onClick={()=>void addBox()} disabled={busy||state.busy}>添加方块</button>
         <button type="button" disabled={!history.canUndo||busy||state.busy}
           onClick={()=>void execute(()=>controller.scene.history({
-            operation:'undo',expectedRevision:controller.scene.observe().revision
+            operation:'undo',expectedRevision:controller.scene.getRevision()
           }),'撤销已通过统一 Scene 历史提交 · 尚未保存世界')}>撤销</button>
         <button type="button" disabled={!history.canRedo||busy||state.busy}
           onClick={()=>void execute(()=>controller.scene.history({
-            operation:'redo',expectedRevision:controller.scene.observe().revision
+            operation:'redo',expectedRevision:controller.scene.getRevision()
           }),'重做已通过统一 Scene 历史提交 · 尚未保存世界')}>重做</button>
         <button type="button" onClick={refresh} disabled={busy}>刷新对象</button>
         <button type="button" onClick={()=>void execute(()=>controller.save(),'整个代码世界与编辑层已保存到当前浏览器')}

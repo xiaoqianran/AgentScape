@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields } from '../../apps/studio/react/world/ProjectActionArguments.js';
 
 const schema = {
@@ -44,7 +44,7 @@ describe('custom project action argument forms',()=>{
  });
 });
 
-import {parseActionJson,projectActionGroups} from '../../apps/studio/react/world/ProjectActionArguments.js';
+import {parseActionJson,projectActionGroups,sampleProjectInspections} from '../../apps/studio/react/world/ProjectActionArguments.js';
 describe('world action directory projection',()=>{
  it('lists custom actions across all registered entities, not physical operations',()=>{
   const projectAction={id:'a:go',name:'go',executor:'project-action',source:'project',available:true};
@@ -57,4 +57,17 @@ describe('world action directory projection',()=>{
   expect(parseActionJson('{"point":[1,2,3]}')).toEqual({point:[1,2,3]});
   for(const value of ['null','[]','123','"text"'])expect(()=>parseActionJson(value)).toThrow('JSON 对象');
  });
+});
+
+it('shares selected and visible inspections without duplicate queries and isolates missing entities',()=>{
+  const scene={inspect:vi.fn((id,options)=>{
+    if(id==='missing')throw new Error('OBJECT_NOT_FOUND');
+    return {id,actor:options.actor};
+  })};
+  const result=sampleProjectInspections(scene,['portal','portal','aurora','missing',''], 'worker');
+  expect(scene.inspect.mock.calls).toEqual([['portal',{actor:'worker'}],['aurora',{actor:'worker'}],['missing',{actor:'worker'}]]);
+  expect(result.portal).toEqual({id:'portal',actor:'worker'});
+  expect(result.aurora).toEqual({id:'aurora',actor:'worker'});
+  expect(result.missing).toBeNull();
+  expect(Object.hasOwn(result,'')).toBe(false);
 });

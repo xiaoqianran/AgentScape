@@ -3,7 +3,7 @@ import { AffordanceActionPanel } from '../inspect/AffordanceActionPanel';
 import { CodeWorldNavigation } from './CodeWorldNavigation';
 import { StudioIcon } from '../shared/StudioIcon';
 import './CodeProjectWorkbench.css';
-import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, parseActionJson, projectActionGroups } from './ProjectActionArguments.js';
+import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, parseActionJson, projectActionGroups, sampleProjectInspections } from './ProjectActionArguments.js';
 import { ProjectBatchReview } from './ProjectBatchReview.js';
 import { subscribeSceneRefresh } from '../../scene/SceneRefreshScheduler.js';
 
@@ -332,27 +332,7 @@ function ProjectAction({ controller, entity, action, refresh, disabled, actor, a
   </details>;
 }
 
-function ProjectInteractionDirectory({controller,session,groups,actor,refresh,disabled,acquire,onSelect}:any){
-  const [query,setQuery]=useState('');
-  const [page,setPage]=useState(0);
-  const [live,setLive]=useState<Record<string,any>>({});
-  const matches=useMemo(()=>groups.filter((group:any)=>[group.id,group.label,group.description,...group.actions.flatMap((action:any)=>[action.name,action.description])].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[groups,query]);
-  const pageSize=8,pageCount=Math.max(1,Math.ceil(matches.length/pageSize)),currentPage=Math.min(page,pageCount-1);
-  const visible=useMemo(()=>matches.slice(currentPage*pageSize,(currentPage+1)*pageSize),[matches,currentPage]);
-  useEffect(()=>{
-    if(!session)return;
-    let active=true;
-    const sample=()=>{
-      if(!active||controller.session!==session)return;
-      const next:Record<string,any>={};
-      for(const group of visible){
-        try{next[group.id]=session.scene.inspect(group.id,actor?{actor}:{});}catch{next[group.id]=null;}
-      }
-      setLive(next);
-    };
-    sample();const timer=setInterval(sample,500);
-    return ()=>{active=false;clearInterval(timer);};
-  },[session,visible,actor,controller]);
+function ProjectInteractionDirectory({controller,groups,actor,refresh,disabled,acquire,onSelect,query,setQuery,setPage,visible,live,pageCount,currentPage}:any){
   return <section className="code-interaction-directory" aria-label="世界动态交互">
     <div className="code-world-section-title"><h4>世界交互</h4><span>{groups.reduce((n:number,g:any)=>n+g.actions.length,0)} 个动作</span></div>
     <p className="code-interaction-hint">由当前世界实时公开的行为生成，无需为每个作品手写操作面板。</p>
@@ -417,7 +397,12 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
     customLock.current=true;setCustomPending(true);
     return ()=>{customLock.current=false;setCustomPending(false);};
   };
-  const [inspection,setInspection]=useState<any>(null);
+  const [query,setQuery]=useState('');
+  const [page,setPage]=useState(0);
+  const [sampled,setSampled]=useState<{session:any;actor:string|null;inspections:Record<string,any>}|null>(null);
+  const matches=useMemo(()=>groups.filter((group:any)=>[group.id,group.label,group.description,...group.actions.flatMap((action:any)=>[action.name,action.description])].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[groups,query]);
+  const pageSize=8,pageCount=Math.max(1,Math.ceil(matches.length/pageSize)),currentPage=Math.min(page,pageCount-1);
+  const visible=useMemo(()=>matches.slice(currentPage*pageSize,(currentPage+1)*pageSize),[matches,currentPage]);
   const [actors,setActors]=useState<{agents:{id:string}[];selected:string|null}>({agents:[],selected:null});
   const [history,setHistory]=useState({canUndo:false,canRedo:false,undo:0,redo:0});
   const [error,setError]=useState('');
@@ -426,15 +411,17 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
   const commands=controller.interactionCommands;
   const target=targets.find(item=>item.id===selected)||null;
   const actor=actors.selected;
+  const live:Record<string,any>=sampled&&sampled.session===session&&sampled.actor===actor?sampled.inspections:{};
+  const inspection=live[selected];
   const refresh=()=>{
     if(!session||controller.session!==session)return;
     try{
-      const view=session.scene.observe();
+      const view=session.scene.editorView();
       setTargets(targetSummaries(view));setGroups(projectActionGroups(view));setActors(view.actors);setHistory(view.history);setError('');
     }catch(cause){setError(cause instanceof Error?cause.message:String(cause));}
   };
   useEffect(()=>{
-    setTargets([]);setGroups([]);setInspection(null);setActors({agents:[],selected:null});setHistory({canUndo:false,canRedo:false,undo:0,redo:0});setHistoryFeedback('');
+    setTargets([]);setGroups([]);setSampled(null);setActors({agents:[],selected:null});setHistory({canUndo:false,canRedo:false,undo:0,redo:0});setHistoryFeedback('');
     if(!session)return;
     refresh();
     const stop=subscribeSceneRefresh(session.world.events,[
@@ -448,19 +435,17 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
     if(!targets.some(item=>item.id===selected)){const next=targets[0]?.id||'';if(next!==selected)onSelect(next);}
   },[targets,selected,onSelect]);
   useEffect(()=>{
-    setInspection(null);
-    if(!session||!selected)return;
-    let active=true;
+    if(!session)return;
+    const ids=[selected,...visible.map(group=>group.id)].filter(Boolean);
+    if(!ids.length)return;
     const sample=()=>{
-      if(!active||controller.session!==session)return;
-      try{setInspection(session.scene.inspect(selected,actor?{actor}:{}));}
-      catch{setInspection(null);}
+      if(controller.session!==session)return;
+      setSampled({session,actor,inspections:sampleProjectInspections(session.scene,ids,actor)});
     };
     sample();
-    // Only the selected entity is sampled, not the complete project graph.
     const timer=setInterval(sample,500);
-    return ()=>{active=false;clearInterval(timer);};
-  },[session,selected,actor,targets]);
+    return ()=>clearInterval(timer);
+  },[session,selected,actor,visible,controller]);
   const queueState=useSyncExternalStore(useMemo(()=>commands?(listener:()=>void)=>commands.subscribe(listener):emptyCodeSubscribe,[commands]),
     useMemo(()=>commands?()=>commands.state:()=>null,[commands]),()=>null);
   const anyBusy=Boolean(state.busy||historyBusy||customPending||queueState?.pending);
@@ -469,7 +454,7 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
     if(!session||anyBusy)return;
     setHistoryBusy(true);setError('');setHistoryFeedback('');
     try{
-      const result=await session.scene.history({operation,expectedRevision:session.scene.observe({limit:1}).revision});
+      const result=await session.scene.history({operation,expectedRevision:session.scene.getRevision()});
       setHistoryFeedback(result.value?.applied?(operation==='undo'?'已撤销':'已重做'):'无可用历史记录');refresh();
     }catch(cause){setError(cause instanceof Error?cause.message:String(cause));}
     finally{setHistoryBusy(false);}
@@ -482,7 +467,7 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
   return <div className="code-project-actions" aria-label="代码世界物理检查器">
     <h3>对象与交互</h3>
     {!session||!commands?<p>运行项目后，注册的对象和动作会显示在这里。</p>:<>
-      <ProjectInteractionDirectory controller={controller} session={session} groups={groups} actor={actor} refresh={refresh} disabled={anyBusy||actionsDisabled} acquire={acquireAction} onSelect={onSelect}/>
+      <ProjectInteractionDirectory controller={controller} groups={groups} actor={actor} refresh={refresh} disabled={anyBusy||actionsDisabled} acquire={acquireAction} onSelect={onSelect} query={query} setQuery={setQuery} setPage={setPage} visible={visible} live={live} pageCount={pageCount} currentPage={currentPage}/>
       <label className="code-world-target">场景对象
         <select aria-label="交互对象" value={selected} disabled={anyBusy} onChange={event=>onSelect(event.target.value)}>
           <option value="">请选择对象</option>

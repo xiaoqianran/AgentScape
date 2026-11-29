@@ -58,6 +58,16 @@ export function parseActionJson(text) {
   return value;
 }
 
+/** Sample each visible/selected entity once per refresh, even if it appears in both panels. */
+export function sampleProjectInspections(scene, ids, actor) {
+  const result=Object.create(null);
+  for(const id of new Set(ids.filter(Boolean))){
+    try{result[id]=scene.inspect(id,actor?{actor}:{});}
+    catch{result[id]=null;}
+  }
+  return result;
+}
+
 /** Project action groups are derived from the same SceneFacade capability projection used by MCP. */
 export function projectActionGroups(view) {
   return (view?.project?.entities||[]).map(entity=>({

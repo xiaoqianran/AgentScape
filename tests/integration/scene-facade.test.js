@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { openScene, createSceneFacade } from '../../application/scene/SceneFacade.js';
 import { createSession } from '../../application/createSession.js';
 import { createMonumentHall } from '../../modules/world/content/monumentHall.js';
@@ -185,4 +185,32 @@ describe('single Scene application service', () => {
       expect(scene.getJob(navigation.id).result.verification.status).not.toBe('verified');
     } finally { scene.close(); }
   }, 60000);
+});
+
+it('separates editor discovery from live observation and reflects runtime capability registration',async()=>{
+  const session=createSession(null,{environmentFactory:createBlankWorld});
+  await session.world.init();
+  const {scene,world}=session;
+  try{
+    const read=vi.fn(()=>({zone:'nexus'}));
+    const available=vi.fn(()=>true);
+    const dispose=scene.registerEntity({id:'portal',label:'Portal',read});
+    const unregister=scene.registerAction({target:'portal',name:'teleport',available,execute:()=>{}});
+    read.mockClear();
+    const graph=vi.spyOn(world.sceneGraph,'update');
+    const affordances=vi.spyOn(world.affordances,'list');
+    const entry=scene.editorView().project.entities.find(item=>item.id==='portal');
+    expect(entry).toMatchObject({id:'portal',capabilities:[{name:'teleport',available:false,reason:'LIVE_INSPECTION_REQUIRED'}]});
+    expect(read).not.toHaveBeenCalled();
+    expect(available).not.toHaveBeenCalled();
+    expect(graph).not.toHaveBeenCalled();
+    expect(affordances).not.toHaveBeenCalled();
+    expect(scene.inspect('portal')).toMatchObject({state:{zone:'nexus'},capabilities:[{name:'teleport',available:true}]});
+    expect(read).toHaveBeenCalledOnce();
+    expect(available).toHaveBeenCalledOnce();
+    unregister();
+    expect(scene.editorView().project.entities.find(item=>item.id==='portal').capabilities).toEqual([]);
+    dispose();
+    expect(scene.editorView().project.entities).toEqual([]);
+  }finally{scene.close();world.dispose();}
 });
