@@ -1,0 +1,8 @@
+{
+  "slug": "eldermere-academy",
+  "id": "world_2a1218753a07458db1cb39784010081f",
+  "name": "艾德米尔魔法学院 · Eldermere Academy",
+  "description": "哥特式魔法学院城堡、尖塔、石桥、湖泊、森林和可交互魔法灯光。",
+  "entry": "world.js",
+  "preview": "index.html"
+}

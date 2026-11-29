@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { PUBLISHED_CODE_WORLDS } from '../../apps/studio/code-project/PublishedCodeWorlds.js';
 import { DraftWorldRow, WorldsPage } from '../../apps/studio/react/worlds/WorldsPage.tsx';
 
 describe('WorldsPage contract',()=>{
@@ -36,7 +37,8 @@ describe('WorldsPage contract',()=>{
     expect(html).toContain('示例场景<span>2</span>');
     expect(html).toContain('我的草稿<span>1</span>');
     expect(html).toContain('已生成<span>1</span>');
-    expect(html).toContain('代码世界<span>1</span>');
+    expect(PUBLISHED_CODE_WORLDS.length).toBeGreaterThan(1);
+    expect(html).toContain('代码世界<span>'+PUBLISHED_CODE_WORLDS.length+'</span>');
     expect(html).toContain('aria-label="搜索世界"');
     expect(html).toContain('/previews/worlds/monument-hall.webp');
     expect(html).toContain('纪念大厅的场景预览');

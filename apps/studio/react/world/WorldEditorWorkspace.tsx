@@ -196,7 +196,7 @@ export function WorldEditorWorkspace({
             {codeMode==='visual' ? <CodeWorldVisualEditor controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : null}
           </> : content ? <SceneExplorerView {...content.sceneExplorer} /> : null}
         </aside>
-        {projectState.visible ? <div className="editor-toolbar code-world-toolbar"><strong>{projectState.project?.name || '完整代码项目'}</strong><span>{projectState.active ? (projectState.revision===projectState.runningRevision?'实时预览':'源码已更新 · 运行后预览') : '运行项目以预览世界'}</span></div> : <SceneToolbar bridgeState={bridgeState} />}
+        {projectState.visible ? <div className="editor-toolbar code-world-toolbar"><strong>{projectState.project?.name || '完整代码项目'}</strong><span>{projectState.active ? (projectState.revision===projectState.runningRevision?'实时预览':'源码已更新 · 运行后预览') : '运行项目以预览世界'}</span>{projectState.active?<button type="button" aria-label="打开世界交互面板" onClick={()=>commitLayoutChange(()=>openView('inspect'))}>世界交互</button>:null}</div> : <SceneToolbar bridgeState={bridgeState} />}
         <div id="viewport" className="viewport">
           {active && bridgeState.sceneControls && !projectState.visible ? <CreativeViewOverlay controls={bridgeState.sceneControls}/> : null}
           {active && content && !projectState.active ? <SelectionActionDock {...content.inspector} openInspect={()=>commitLayoutChange(()=>openView('inspect'))} /> : null}

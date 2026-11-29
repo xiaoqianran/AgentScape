@@ -184,3 +184,18 @@
 .code-world-route-preview small {opacity:.8;}
 .code-project-actions .affordance-panel {padding:0;}
 .code-project-actions .affordance-panel select,.code-project-actions .affordance-panel input {max-width:100%;min-width:0;}
+
+/* Live project actions: a compact, searchable directory above object inspection. */
+.code-interaction-directory {display:grid;gap:10px;}
+.code-interaction-directory .code-world-section-title {margin:0;}
+.code-interaction-hint {margin:0;font-size:12px;color:var(--studio-text-muted,inherit);opacity:.8;}
+.code-interaction-directory input[type=search] {width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid var(--studio-border-strong);border-radius:6px;background:var(--studio-surface-1);color:inherit;}
+.code-interaction-group {min-width:0;padding:10px;border:1px solid var(--studio-border);border-radius:8px;background:var(--studio-surface-1);}
+.code-interaction-group-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;}
+.code-interaction-group-heading strong {overflow-wrap:anywhere;}
+.code-interaction-group > small {display:block;opacity:.75;font-size:12px;}
+.code-interaction-group .code-project-action {margin:8px 0 0;padding:8px;border:1px solid var(--studio-border);border-radius:6px;}
+.code-interaction-group .code-project-action summary {cursor:pointer;font-size:12px;overflow-wrap:anywhere;}
+.code-action-availability {font-size:11px;opacity:.7;margin-inline-start:5px;}
+.code-action-availability.is-ready {color:var(--studio-success);opacity:1;}
+.code-project-action-result pre {max-height:180px;overflow:auto;}

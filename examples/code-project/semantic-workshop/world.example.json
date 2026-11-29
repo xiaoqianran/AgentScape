@@ -1,0 +1,7 @@
+{
+  "slug": "semantic-workshop",
+  "id": "world_05af84b8baaa4af59be5348493164001",
+  "name": "Semantic Workshop · 行为状态机",
+  "description": "声明式行为、条件、时间推进与可恢复状态。",
+  "entry": "main.js"
+}

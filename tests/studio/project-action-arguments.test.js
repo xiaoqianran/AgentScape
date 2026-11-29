@@ -43,3 +43,18 @@ describe('custom project action argument forms',()=>{
   ]) expect(formFieldsForAction(unsupported)).toBeNull();
  });
 });
+
+import {parseActionJson,projectActionGroups} from '../../apps/studio/react/world/ProjectActionArguments.js';
+describe('world action directory projection',()=>{
+ it('lists custom actions across all registered entities, not physical operations',()=>{
+  const projectAction={id:'a:go',name:'go',executor:'project-action',source:'project',available:true};
+  const physical={id:'b:move',executor:'interaction',source:'asset'};
+  const view={project:{entities:[{id:'a',label:'Gate',capabilities:[projectAction,physical]},{id:'b',capabilities:[physical]},{id:'c',capabilities:[{...projectAction,id:'c:go'}]}]}};
+  expect(projectActionGroups(view).map(g=>g.id)).toEqual(['a','c']);
+  expect(projectActionGroups(view)[0].actions).toEqual([projectAction]);
+ });
+ it('accepts only an object for complex JSON arguments',()=>{
+  expect(parseActionJson('{"point":[1,2,3]}')).toEqual({point:[1,2,3]});
+  for(const value of ['null','[]','123','"text"'])expect(()=>parseActionJson(value)).toThrow('JSON 对象');
+ });
+});

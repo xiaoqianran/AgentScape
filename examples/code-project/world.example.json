@@ -1,0 +1,8 @@
+{
+  "slug": "portal",
+  "id": "world_39bc2fa6c11242789abc2e5ccba5d410",
+  "name": "Portal · 粒子传送门",
+  "description": "多文件 Three.js、Shader、传送与动态光效。",
+  "entry": "project.js",
+  "preview": "index.html"
+}

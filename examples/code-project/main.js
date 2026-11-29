@@ -18,7 +18,7 @@ async function open(project) {
   status.textContent = '项目已运行，自定义动作已注册。'; show();
 }
 document.querySelector('#start').onclick = async () => {
-  try { const response = await fetch('/code-projects/portal.json'); if (!response.ok) throw new Error('PROJECT_LOAD_FAILED'); await open(await response.json()); }
+  try { const response = await fetch('/code-projects/catalog/portal.json'); if (!response.ok) throw new Error('PROJECT_LOAD_FAILED'); await open(await response.json()); }
   catch (error) { report(error); }
 };
 async function invoke(name, args) {

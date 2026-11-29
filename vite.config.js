@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { capabilityDevPlugin } from "./dev/capabilityDevPlugin.js";
 import { worldRepositoryPlugin } from "./dev/worldRepositoryPlugin.js";
 import { nativeScenePlugin } from "./dev/nativeScenePlugin.js";
+import { discoverExampleWorlds, exampleWorldPlugin } from "./dev/exampleWorldPlugin.js";
 import { startServer as startAgentGateway, loadEnvFile, DEFAULT_BASE_URL, DEFAULT_MODEL } from "./apps/server/openai-compatible-agent-gateway.mjs";
 
 // URL.pathname stays percent-encoded; fileURLToPath gives Rollup a real path on every OS.
@@ -113,9 +114,11 @@ export default defineConfig(({ mode }) => {
   const env = { ...process.env, ...loadEnv(mode, process.cwd(), "") };
   Object.assign(process.env, env);
   const devHost = String(env.AGENTSCAPE_DEV_HOST || "127.0.0.1").trim() || "127.0.0.1";
+  const exampleRoot = fromRoot("./");
+  const examples = discoverExampleWorlds(exampleRoot);
   return {
     base: "/",
-    plugins: [nativeScenePlugin({ projectRoots: ['examples/native-scene/project'] }), react(), observatoryRoutePlugin(), capabilityDevPlugin(), localAgentGatewayPlugin(env), worldRepositoryPlugin(env)],
+    plugins: [exampleWorldPlugin({root:exampleRoot,worlds:examples}), nativeScenePlugin({ projectRoots: ['examples/native-scene/project'] }), react(), observatoryRoutePlugin(), capabilityDevPlugin(), localAgentGatewayPlugin(env), worldRepositoryPlugin(env)],
     test: {
       include: ["tests/**/*.test.js"],
       // Physics/WASM world fixtures each own native resources; cap concurrent
@@ -136,11 +139,11 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         input: {
-          codeProject: fromRoot('./examples/code-project/index.html'),
+          examples: fromRoot('./examples/index.html'),
+          ...Object.fromEntries(examples.filter(world=>world.previewFile).map(world=>['example-'+world.slug,fromRoot('./'+world.previewFile)])),
           musicHall: fromRoot('./examples/music-hall/index.html'),
           nativeScene: fromRoot('./examples/native-scene/index.html'),
           codeExample: fromRoot('./examples/three-code/index.html'),
-          standardThree: fromRoot('./examples/code-project/standard-three/index.html'),
           starter: fromRoot('./apps/starter/index.html'),
           studio: fromRoot('./index.html'),
           observatory: fromRoot('./apps/observatory/index.html'),

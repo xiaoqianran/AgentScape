@@ -441,10 +441,11 @@ export function WorldsPage({ environments, presentation, resources=null, authori
           <div className="world-list-icon"><StudioIcon name="worlds" size={24} /></div>
           <div className="world-list-copy">
             <strong>{world.name}</strong>
-            <small className="world-list-meta"><span>已发布的完整 Three.js 代码世界</span><span>首次打开将导入当前浏览器</span></small>
+            <small className="world-list-meta"><span>{world.kind==='source'?'原生 Three.js 示例':'可移植代码作品'}</span><span>{localCodeWorlds.some(local=>local.id===world.id)?'已有本机编辑版本':'首次打开将导入当前浏览器'}</span></small>
             <small>{world.description}</small>
           </div>
           <div className="world-list-actions">
+            {world.previewUrl?<a className="world-list-preview-link" href={world.previewUrl} target="_blank" rel="noopener noreferrer">独立体验<StudioIcon name="arrow" size={14}/></a>:null}
             <button type="button" disabled={!!busyKey} onClick={()=>openCodeWorld(world.slug,null)}>在 Studio 中打开<StudioIcon name="arrow" size={16}/></button>
           </div>
         </article>)}

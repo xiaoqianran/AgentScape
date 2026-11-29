@@ -1,0 +1,8 @@
+{
+  "slug": "standard-three",
+  "id": "world_913adcbea266460e84d3f6aafec8bc6f",
+  "name": "Standard Three.js · 原生工程",
+  "description": "原生 ESM、Three.js Addons、BVH 与延迟加载模块。",
+  "entry": "main.js",
+  "preview": "index.html"
+}

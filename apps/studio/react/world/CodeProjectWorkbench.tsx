@@ -3,7 +3,7 @@ import { AffordanceActionPanel } from '../inspect/AffordanceActionPanel';
 import { CodeWorldNavigation } from './CodeWorldNavigation';
 import { StudioIcon } from '../shared/StudioIcon';
 import './CodeProjectWorkbench.css';
-import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields } from './ProjectActionArguments.js';
+import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, parseActionJson, projectActionGroups } from './ProjectActionArguments.js';
 import { ProjectBatchReview } from './ProjectBatchReview.js';
 import { subscribeSceneRefresh } from '../../scene/SceneRefreshScheduler.js';
 
@@ -255,7 +255,7 @@ export function CodeProjectEditor({ controller }: { controller:any }) {
   </div>;
 }
 
-function ProjectAction({ controller, entity, action, refresh, disabled }:any) {
+function ProjectAction({ controller, entity, action, refresh, disabled, actor, acquire }:any) {
   const fields = formFieldsForAction(action.parameters);
   const [values, setValues] = useState<Record<string,string>>(() => initialActionFieldValues(fields || []));
   const [rawArgs, setRawArgs] = useState('{}');
@@ -265,13 +265,21 @@ function ProjectAction({ controller, entity, action, refresh, disabled }:any) {
   const [busy, setBusy] = useState(false);
   const [jobId, setJobId] = useState<string|null>(null);
   const activeScene=useRef<any>(null);
+  const renderedSession=controller.session;
   const invoke = async () => {
+    if(busy||disabled||!action.available)return;
+    const release=acquire?.();if(!release)return;
     setBusy(true); setResult(''); setStatus('正在执行');
     try {
-      const args = fields && !advanced ? actionArgumentsFromFields(fields,values) : JSON.parse(rawArgs);
-      const api = controller.session.scene;
+      const args = fields && !advanced ? actionArgumentsFromFields(fields,values) : parseActionJson(rawArgs);
+      if(!renderedSession||controller.session!==renderedSession||controller.snapshot().busy||controller.snapshot().playback?.paused)
+        throw new Error('当前世界已切换或不可执行，请重新观察。');
+      const api = renderedSession.scene;
+      if(api.getLifecycleState?.()!=='ready')throw new Error('世界正在执行其他操作，请稍后重试。');
+      const live=api.inspect(entity.id,actor?{actor}:{}).capabilities.find((item:any)=>item.id===action.id&&item.executor==='project-action'&&item.source===action.source&&item.name===action.name&&item.partName===action.partName);
+      if(!live?.available||JSON.stringify(live.parameters)!==JSON.stringify(action.parameters))throw new Error('动作已变更或不可用，请重新观察。');
       activeScene.current=api;
-      const job = api.interact({action:'invoke',target:entity.id,name:action.name,source:action.source,partName:action.partName,args});
+      const job = api.interact({action:'invoke',target:entity.id,name:live.name,source:live.source,partName:live.partName,...(actor?{actor}:{}),args});
       setJobId(job.id);
       const terminal = await api.waitJob(job.id);
       setResult(JSON.stringify(terminal.result,null,2));
@@ -281,12 +289,13 @@ function ProjectAction({ controller, entity, action, refresh, disabled }:any) {
       if(controller.session?.scene===api)refresh();
     } catch(error) {
       setStatus('执行失败'); setResult(error instanceof Error ? error.message : String(error));
-    } finally { setBusy(false); setJobId(null); }
+    } finally { release();setBusy(false); setJobId(null); }
   };
   const useJson = !fields || advanced;
   return <details className="code-project-action">
-    <summary>{action.name} · {action.verification==='project-defined'?'项目验证':'未配置验证'}</summary>
+    <summary>{action.name} · {action.verification==='project-defined'?'项目验证':'未配置验证'} <span className={'code-action-availability '+(action.available?'is-ready':'')}>{action.available?'可执行':'暂不可用'}</span></summary>
     {action.description ? <p>{action.description}</p> : null}
+    {!action.available&&action.reason?<small className="affordance-reason">{action.reason}</small>:null}
     {!useJson ? <div className="code-project-action-fields">
       {fields.length===0 ? <small>无需填写参数</small> : fields.map(field=><label key={field.name}>
         <span>动作参数 {field.name}{field.required ? ' *' : ''}</span>
@@ -321,6 +330,46 @@ function ProjectAction({ controller, entity, action, refresh, disabled }:any) {
     {status ? <output role="status">{status}</output> : null}
     {result ? <details className="code-project-action-result"><summary>执行详情</summary><pre>{result}</pre></details> : null}
   </details>;
+}
+
+function ProjectInteractionDirectory({controller,session,groups,actor,refresh,disabled,acquire,onSelect}:any){
+  const [query,setQuery]=useState('');
+  const [page,setPage]=useState(0);
+  const [live,setLive]=useState<Record<string,any>>({});
+  const matches=useMemo(()=>groups.filter((group:any)=>[group.id,group.label,group.description,...group.actions.flatMap((action:any)=>[action.name,action.description])].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[groups,query]);
+  const pageSize=8,pageCount=Math.max(1,Math.ceil(matches.length/pageSize)),currentPage=Math.min(page,pageCount-1);
+  const visible=useMemo(()=>matches.slice(currentPage*pageSize,(currentPage+1)*pageSize),[matches,currentPage]);
+  useEffect(()=>{
+    if(!session)return;
+    let active=true;
+    const sample=()=>{
+      if(!active||controller.session!==session)return;
+      const next:Record<string,any>={};
+      for(const group of visible){
+        try{next[group.id]=session.scene.inspect(group.id,actor?{actor}:{});}catch{next[group.id]=null;}
+      }
+      setLive(next);
+    };
+    sample();const timer=setInterval(sample,500);
+    return ()=>{active=false;clearInterval(timer);};
+  },[session,visible,actor,controller]);
+  return <section className="code-interaction-directory" aria-label="世界动态交互">
+    <div className="code-world-section-title"><h4>世界交互</h4><span>{groups.reduce((n:number,g:any)=>n+g.actions.length,0)} 个动作</span></div>
+    <p className="code-interaction-hint">由当前世界实时公开的行为生成，无需为每个作品手写操作面板。</p>
+    {groups.length>1?<label>查找对象或动作<input type="search" aria-label="搜索世界动作" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>:null}
+    {!groups.length?<p className="muted-copy">当前世界没有注册自定义动作。</p>:!visible.length?<p className="muted-copy">没有匹配的动作。</p>:null}
+    {visible.map((group:any)=>{
+      const inspection=live[group.id];
+      const actions=Object.hasOwn(live,group.id)?(inspection?.capabilities||[]).filter((a:any)=>a.executor==='project-action'&&a.source==='project'):group.actions;
+      if(!actions.length)return null;
+      return <div className="code-interaction-group" data-project-action-target={group.id} key={group.id}>
+        <div className="code-interaction-group-heading"><strong>{group.label}</strong><button type="button" disabled={disabled} onClick={()=>onSelect(group.id)}>查看对象</button></div>
+        {group.description?<small>{group.description}</small>:null}
+        {actions.map((action:any)=><ProjectAction key={action.id+':'+JSON.stringify(action.parameters)} controller={controller} entity={group} action={action} refresh={refresh} disabled={disabled} actor={actor} acquire={acquire}/>)}
+      </div>;
+    })}
+    {pageCount>1?<div className="code-project-action-buttons"><button type="button" disabled={disabled||currentPage===0} onClick={()=>setPage(currentPage-1)}>上一页</button><small>{currentPage+1} / {pageCount}</small><button type="button" disabled={disabled||currentPage===pageCount-1} onClick={()=>setPage(currentPage+1)}>下一页</button></div>:null}
+  </section>;
 }
 
 type TargetSummary={id:string;label:string;source:string};
@@ -360,6 +409,14 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
   const state:any=useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot);
   const session=controller.session;
   const [targets,setTargets]=useState<TargetSummary[]>([]);
+  const [groups,setGroups]=useState<any[]>([]);
+  const [customPending,setCustomPending]=useState(false);
+  const customLock=useRef(false);
+  const acquireAction=()=>{
+    if(customLock.current)return null;
+    customLock.current=true;setCustomPending(true);
+    return ()=>{customLock.current=false;setCustomPending(false);};
+  };
   const [inspection,setInspection]=useState<any>(null);
   const [actors,setActors]=useState<{agents:{id:string}[];selected:string|null}>({agents:[],selected:null});
   const [history,setHistory]=useState({canUndo:false,canRedo:false,undo:0,redo:0});
@@ -373,22 +430,22 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
     if(!session||controller.session!==session)return;
     try{
       const view=session.scene.observe();
-      setTargets(targetSummaries(view));setActors(view.actors);setHistory(view.history);setError('');
+      setTargets(targetSummaries(view));setGroups(projectActionGroups(view));setActors(view.actors);setHistory(view.history);setError('');
     }catch(cause){setError(cause instanceof Error?cause.message:String(cause));}
   };
   useEffect(()=>{
-    setTargets([]);setInspection(null);setActors({agents:[],selected:null});setHistory({canUndo:false,canRedo:false,undo:0,redo:0});setHistoryFeedback('');
+    setTargets([]);setGroups([]);setInspection(null);setActors({agents:[],selected:null});setHistory({canUndo:false,canRedo:false,undo:0,redo:0});setHistoryFeedback('');
     if(!session)return;
     refresh();
     const stop=subscribeSceneRefresh(session.world.events,[
       'entity.registered','entity.removed','entity.phase-changed','object.spawned','object.removed',
-      'native.edit.registered','native.edit.unregistered','project.action.completed','project.machine.changed',
+      'native.edit.registered','native.edit.unregistered','project.capabilities.changed','project.action.completed','project.machine.changed',
       'scene.actor.selected','history.changed','scene.restored','locomotion.arrived','locomotion.blocked','studio.scene.action.changed'
     ],refresh);
     return stop;
   },[session,commands]);
   useEffect(()=>{
-    if(targets.length&&!targets.some(item=>item.id===selected))onSelect(targets[0].id);
+    if(!targets.some(item=>item.id===selected)){const next=targets[0]?.id||'';if(next!==selected)onSelect(next);}
   },[targets,selected,onSelect]);
   useEffect(()=>{
     setInspection(null);
@@ -406,7 +463,7 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
   },[session,selected,actor,targets]);
   const queueState=useSyncExternalStore(useMemo(()=>commands?(listener:()=>void)=>commands.subscribe(listener):emptyCodeSubscribe,[commands]),
     useMemo(()=>commands?()=>commands.state:()=>null,[commands]),()=>null);
-  const anyBusy=Boolean(state.busy||historyBusy||queueState?.pending);
+  const anyBusy=Boolean(state.busy||historyBusy||customPending||queueState?.pending);
   const actionsDisabled=Boolean(state.playback?.paused);
   const performHistory=async(operation:'undo'|'redo')=>{
     if(!session||anyBusy)return;
@@ -422,10 +479,10 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
   const physical=capabilities.filter((c:any)=>['interaction','world-action'].includes(c.executor)).map((c:any)=>({
     action:c.name,source:c.source,execution:c.executor,partName:c.partName,available:c.available,canApproach:c.canApproach,reason:c.reason,verification:c.verification,parameters:c.parameters
   }));
-  const custom=capabilities.filter((c:any)=>c.executor==='project-action');
   return <div className="code-project-actions" aria-label="代码世界物理检查器">
     <h3>对象与交互</h3>
     {!session||!commands?<p>运行项目后，注册的对象和动作会显示在这里。</p>:<>
+      <ProjectInteractionDirectory controller={controller} session={session} groups={groups} actor={actor} refresh={refresh} disabled={anyBusy||actionsDisabled} acquire={acquireAction} onSelect={onSelect}/>
       <label className="code-world-target">场景对象
         <select aria-label="交互对象" value={selected} disabled={anyBusy} onChange={event=>onSelect(event.target.value)}>
           <option value="">请选择对象</option>
@@ -451,9 +508,6 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
         </div>
         {historyFeedback?<output role="status">{historyFeedback}</output>:null}
       </section>
-      {custom.length?<section><h4>项目自定义动作</h4>
-        {custom.map((action:any)=><ProjectAction key={action.id+':'+JSON.stringify(action.parameters)} controller={controller} entity={target} action={action} refresh={refresh} disabled={anyBusy||actionsDisabled}/>)}
-      </section>:null}
       {current?<details open={!current.physics}><summary>实时状态</summary><pre>{JSON.stringify(current.state,null,2)}</pre></details>:target?<p className="muted-copy">当前对象未注册可执行能力。</p>:null}
     </>}
     {error?<p role="alert">{error}</p>:null}

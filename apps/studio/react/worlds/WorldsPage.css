@@ -746,3 +746,6 @@
   .shell[data-page="worlds"] .worlds-heading h1 { font-size:29px; }
   .shell[data-page="worlds"] .worlds-current-copy { padding:24px; }
 }
+
+.world-list-preview-link {display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 10px;color:var(--studio-text);text-decoration:none;border:1px solid var(--studio-border);border-radius:7px;font-size:13px;}
+.world-list-preview-link:hover,.world-list-preview-link:focus-visible {background:var(--studio-surface-2);text-decoration:underline;}

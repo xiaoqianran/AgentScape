@@ -28,7 +28,7 @@ export function initialActionFieldValues(fields) {
 }
 
 export function actionArgumentsFromFields(fields, values) {
-  const args = {};
+  const args = Object.create(null);
   for (const field of fields) {
     const raw = values[field.name] ?? '';
     if (raw === '') {
@@ -48,5 +48,20 @@ export function actionArgumentsFromFields(fields, values) {
     if (field.values && !field.values.includes(value)) throw new Error('动作参数不在允许值内：' + field.name);
     args[field.name] = value;
   }
-  return args;
+  return Object.fromEntries(Object.entries(args));
+}
+
+/** Advanced JSON is still subject to the authoritative Runtime schema validation. */
+export function parseActionJson(text) {
+  const value=JSON.parse(text);
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('动作参数必须是 JSON 对象');
+  return value;
+}
+
+/** Project action groups are derived from the same SceneFacade capability projection used by MCP. */
+export function projectActionGroups(view) {
+  return (view?.project?.entities||[]).map(entity=>({
+    id:entity.id,label:entity.label||entity.id,description:entity.description||'',
+    actions:(entity.capabilities||[]).filter(action=>action.executor==='project-action'&&action.source==='project')
+  })).filter(entity=>entity.actions.length>0);
 }

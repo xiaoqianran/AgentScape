@@ -1,0 +1,8 @@
+{
+  "slug": "beyond-reality",
+  "id": "world_d9c2a9a7db1a4dca8b3e3ab7aeae8501",
+  "name": "Beyond Reality · 超越现实",
+  "description": "穿越三座异空间岛屿，操控悬浮晶体并折叠阶梯。",
+  "entry": "project.js",
+  "preview": "index.html"
+}

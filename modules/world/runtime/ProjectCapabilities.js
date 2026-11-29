@@ -61,7 +61,12 @@ export class ProjectCapabilities {
       object, read, attachedTo: attachTo,
       ...(attachTo ? {attachedRecord:this.runtime.store.get(id)} : {}), actions: new Map() };
     this.read(entry); this.entities.set(id, entry);
-    return () => { if (this.entities.get(id) === entry) this.entities.delete(id); };
+    this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-registered'});
+    return () => {
+      if (this.entities.get(id)!==entry)return;
+      this.entities.delete(id);
+      this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-unregistered'});
+    };
   }
   registerAction({ target, name, description = '', parameters = { type: 'object', properties: {}, additionalProperties: false }, execute, verify, available, timeoutMs = 60_000 }) {
     this.assertOpen(); identifier.parse(name);
@@ -75,7 +80,12 @@ export class ProjectCapabilities {
     const action = { name, description: z.string().parse(description), parameters: schema,
       validate: z.fromJSONSchema(schema), execute, verify, available, timeoutMs };
     entry.actions.set(name, action);
-    return () => { if (entry.actions.get(name) === action) entry.actions.delete(name); };
+    this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-registered'});
+    return () => {
+      if (this.entities.get(target)!==entry||entry.actions.get(name)!==action)return;
+      entry.actions.delete(name);
+      this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-unregistered'});
+    };
   }
   /** One declarative entity, arbitrary guarded transitions, and an optional simulation clock. */
   registerStateMachine({ id, label = id, description = '', object = null, attachTo = null, initialState, transitions, timers, ranges, onChange, verifyVisual }) {
