@@ -23,9 +23,14 @@ jobs:
     if: github.repository == 'xiaoqianran/AgentScape' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/npm-v'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
+      artifact_id: ${{ steps.reuse.outputs.artifact_id || steps.upload.outputs.artifact-id }}
+      artifact_run_id: ${{ steps.reuse.outputs.run_id || github.run_id }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,36 +45,54 @@ jobs:
         id: release
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
-        run: |
-          node dev/publish-npm.mjs plan
-      - name: Install dependencies from official registry
-        run: |
-          npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=https://mirrors.cloud.tencent.com/npm/ --no-audit --no-fund
-      - run: npm run check
-      - run: npm run sdk:verify:packages
-      - name: Pack verified SDKs
-        run: |
-          node dev/publish-npm.mjs pack
-      - uses: actions/upload-artifact@v7
+        run: node dev/publish-npm.mjs plan
+      - name: Find same-commit verified release artifact
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node dev/find-npm-release-artifact.mjs
+      - uses: actions/setup-node@v6
+        if: steps.reuse.outputs.artifact_id == ''
         with:
-          name: npm-release-${{ steps.release.outputs.version }}
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies from official registry
+        if: steps.reuse.outputs.artifact_id == ''
+        run: npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=https://mirrors.cloud.tencent.com/npm/ --no-audit --no-fund
+      - if: steps.reuse.outputs.artifact_id == ''
+        run: npm run check
+      - if: steps.reuse.outputs.artifact_id == ''
+        run: npm run sdk:verify:packages
+      - name: Pack verified SDKs
+        if: steps.reuse.outputs.artifact_id == ''
+        run: node dev/publish-npm.mjs pack
+      - uses: actions/upload-artifact@v7
+        id: upload
+        if: steps.reuse.outputs.artifact_id == ''
+        with:
+          name: npm-release-${{ github.sha }}
           path: .tmp-npm-release/*.tgz
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
+          overwrite: true
 
   publish:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
+      actions: read
       id-token: write
+    outputs:
+      integrities: ${{ steps.publish.outputs.integrities }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -81,10 +104,35 @@ jobs:
           node -e 'const [major,minor,patch]=require("node:child_process").execFileSync("npm",["--version"],{encoding:"utf8"}).trim().split(".").map(Number);if(major<11||(major===11&&(minor<5||(minor===5&&patch<1))))process.exit(1)'
       - uses: actions/download-artifact@v7
         with:
-          name: npm-release-${{ needs.verify.outputs.version }}
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          run-id: ${{ needs.verify.outputs.artifact_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          merge-multiple: true
           path: .tmp-npm-release
       - name: Publish verified tarballs using OIDC
+        id: publish
         env:
           REQUESTED_VERSION: ${{ needs.verify.outputs.version }}
           RELEASE_TAG: ${{ needs.verify.outputs.tag }}
         run: node dev/publish-npm.mjs publish
+
+  confirm:
+    name: Confirm public npm visibility
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Confirm exact versions, tags and integrity
+        env:
+          REQUESTED_VERSION: ${{ needs.verify.outputs.version }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_INTEGRITIES: ${{ needs.publish.outputs.integrities }}
+        run: node dev/publish-npm.mjs confirm

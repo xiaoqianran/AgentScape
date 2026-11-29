@@ -74,5 +74,6 @@ node dev/build-sdk.mjs
 - npm 三个包分别绑定 GitHub Actions，账号 `xiaoqianran`，仓库 `AgentScape`，工作流文件名 `publish-npm.yml`，Environment 留空，授权 npm publish。
 - GitHub Actions 中选择 Publish npm packages，Run workflow，分支 main，version 输入三个 package.json 中一致的版本（当前 1.0.0-beta.3）。也可推送 npm-v1.0.0-beta.3 标签触发。不会因普通 push 自动发布。
 - 使用 GitHub 托管 Runner、Node 24、npm 11.5.1 或更新版本；仅发布阶段有 id-token: write 权限，不需要 NPM_TOKEN。依赖安装使用 npm 官方源并替换锁文件中的腾讯镜像 URL，不更改本地镜像配置。
-- 先运行完整检查和包边界验收，再上传三个 tarball，独立发布任务下载相同产物，依次发布并记录回执；三个包上传完成后并行核对精确版本和 Registry 标签（有界重试）。部分失败可重新运行；已存在版本不重复发布，标签不一致时报错，不自动覆盖。
+- 普通 main CI 在现有 SDK 构建上执行包边界验收并保存三个 tarball。发布优先复用同一 SHA 的既有发布工作流已通过 verify 的原始产物，其次复用成功 CI 的产物；找不到可信、未过期产物时自动执行完整检查与打包。依赖缓存仅缓存 npm 下载内容，不复用 node_modules。
+- OIDC 发布任务按实际 tarball 的 SHA-512 核对已存在的不可变版本，完全一致才跳过；不一致必须使用原始产物或新版本，不覆盖既有版本。发布回执成功后，由独立的只读 confirm 任务使用官方 dist-tags API 并行确认精确版本、标签和完整性。公开同步未完成时，只重跑失败的 confirm 任务（Re-run failed jobs），不重传 tarball、不重复测试；标签错误不会自动改写。
 - 正式版需统一更新三个 package.json 的 version 和 publishConfig.tag（latest）；预发布保留相应 alpha/beta/rc 标签。不要重复使用已发布版本。

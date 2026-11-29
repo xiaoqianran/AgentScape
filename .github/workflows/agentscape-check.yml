@@ -44,6 +44,21 @@ jobs:
           path: .tmp-release/
           include-hidden-files: true
           retention-days: 14
+      - name: Verify release package boundaries and pack existing SDK build
+        if: github.repository == 'xiaoqianran/AgentScape' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          npm run sdk:verify:boundaries
+          node dev/publish-npm.mjs pack
+      - name: Preserve verified release artifact
+        if: github.repository == 'xiaoqianran/AgentScape' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-release-${{ github.sha }}
+          path: .tmp-npm-release/*.tgz
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
 
   tests:
     name: Tests / ${{ matrix.group }}

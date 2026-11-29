@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { appendFileSync, createReadStream, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { confirmPublished } from './npm-release-confirmation.mjs';
+import { assertRegistryIntegrity, confirmPublished, lookupRegistry } from './npm-release-confirmation.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const registry = 'https://registry.npmjs.org/';
@@ -30,19 +31,19 @@ const npm = (args, cwd = root) => execFileSync(process.platform === 'win32' ? 'n
   { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
 const tarball = p => resolve(destination, p.name + '-' + version + '.tgz');
 
-async function metadata(name, selectedVersion) {
-  const url = registry + encodeURIComponent(name) + '/' + encodeURIComponent(selectedVersion);
-  let response;
-  try {
-    response = await fetch(url, { signal: AbortSignal.timeout(15000), cache: 'no-store',
-      headers: { 'cache-control': 'no-cache' } });
-  } catch (cause) {
-    throw Object.assign(new Error('Registry lookup failed: ' + name, { cause }), { retryable: true });
-  }
-  if (response.status === 404) return null;
-  if (!response.ok) throw Object.assign(new Error('Registry lookup failed: ' + name + ' HTTP ' + response.status),
-    { retryable: response.status === 429 || response.status >= 500 });
-  return response.json();
+const summary = text => {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
+};
+async function integrityOf(path) {
+  const hash = createHash('sha512');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return 'sha512-' + hash.digest('base64');
+}
+function requireIntegrities(input) {
+  if (!input || typeof input !== 'object' || Object.keys(input).length !== packages.length ||
+      packages.some(p => !/^sha512-[A-Za-z0-9+/]{86}==$/.test(input[p.name] ?? '')))
+    throw new Error('Missing or invalid release artifact integrity receipts');
+  return input;
 }
 
 const mode = process.argv[2];
@@ -71,8 +72,15 @@ if (mode === 'plan') {
   if (!requested) throw new Error('An explicit release version is required');
   // Check every artifact before making any irreversible registry changes.
   for (const p of packages) if (!existsSync(tarball(p))) throw new Error('Missing tarball: ' + p.name);
-  for (const p of packages) {
-    const existing = await metadata(p.name, version);
+  const integrities = requireIntegrities(Object.fromEntries(await Promise.all(packages.map(async p =>
+    [p.name, await integrityOf(tarball(p))]))));
+  const records = await Promise.all(packages.map(p => lookupRegistry(p.name, version)));
+  // Validate every immutable existing package before uploading any missing package.
+  for (const [index, p] of packages.entries()) {
+    if (records[index]) assertRegistryIntegrity(p.name, version, records[index], integrities[p.name]);
+  }
+  for (const [index, p] of packages.entries()) {
+    const existing = records[index];
     if (existing) {
       // A retry must not silently replace or promote an already published version.
       console.log('Already published:', p.name + '@' + version);
@@ -84,18 +92,21 @@ if (mode === 'plan') {
         throw new Error('Publish failed: ' + p.name);
       }
     }
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-      '- ' + p.name + '@' + version + ': publish acknowledged or already present\n');
+    summary('- ' + p.name + '@' + version + ': ' + (existing ? 'existing integrity verified' : 'publish acknowledged'));
   }
-  // Do not block another independent package upload on CDN/registry propagation.
-  // Confirm all tags in parallel, keeping every failure visible.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
+    'integrities=' + JSON.stringify(integrities) + '\n');
+  summary('Publication acknowledged; public visibility is checked by the separate confirm job.');
+} else if (mode === 'confirm') {
+  if (!requested) throw new Error('An explicit release version is required');
+  const integrities = requireIntegrities(JSON.parse(process.env.RELEASE_INTEGRITIES || 'null'));
   const results = await Promise.allSettled(packages.map(async p => {
-    await confirmPublished({ name: p.name, version, tag, lookup: metadata });
+    await confirmPublished({ name: p.name, version, tag, integrity: integrities[p.name] });
     console.log('Verified:', p.name + '@' + tag, version);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-      '- ' + p.name + '@' + version + ' (' + tag + '): verified\n');
+    summary('- ' + p.name + '@' + version + ' (' + tag + '): publicly visible and integrity verified');
   }));
   const failures = results.filter(item => item.status === 'rejected');
+  for (const item of failures) summary('- Confirmation incomplete: ' + item.reason.message);
   if (failures.length) throw new AggregateError(failures.map(item => item.reason),
-    'Registry confirmation incomplete; rerun the same release without republishing existing versions');
-} else throw new Error('Usage: node dev/publish-npm.mjs plan|pack|publish');
+    'Public registry confirmation incomplete; rerun the failed confirm job only, without uploading again');
+} else throw new Error('Usage: node dev/publish-npm.mjs plan|pack|publish|confirm');
