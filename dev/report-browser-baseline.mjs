@@ -15,7 +15,7 @@ function walk(suite) {
   for (const child of suite.suites || []) walk(child);
 }
 walk(results);
-if (!measurements.some(row => row.measurement === 'performance-baseline.json')) throw new Error('Missing passed performance measurement');
+if (!process.argv.includes('--partial') && !measurements.some(row => row.measurement === 'performance-baseline.json')) throw new Error('Missing passed performance measurement');
 const report = { generatedAt: new Date().toISOString(), version: JSON.parse(readFileSync('package.json')).version,
   environment: { os: platform(), release: release(), node: process.version, cpu: cpus()[0]?.model,
     logicalCpus: cpus().length, systemMemoryBytes: totalmem(), rendering: 'Chromium SwiftShader' },

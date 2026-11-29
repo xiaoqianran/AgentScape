@@ -7,21 +7,25 @@ export async function findVerifiedArtifact({ get, repo, sha, currentRun }) {
   const base = '/repos/' + repo + '/actions';
   // Prefer the original release build for a partial-publication retry; CI may
   // have packed different bytes on another supported Node/npm version.
-  // Main CI is eligible only after all its required jobs have succeeded.
+  // Main CI is eligible after the independent SDK release gate succeeds.
+  // Browser acceptance stays mandatory for its own CI result, not SDK publication.
   for (const source of [
     { file: 'publish-npm.yml', status: 'completed', mainCI: false },
-    { file: 'agentscape-check.yml', status: 'completed', mainCI: true }
+    { file: 'agentscape-check.yml', mainCI: true }
   ]) {
-    const query = new URLSearchParams({ head_sha: sha, status: source.status, per_page: '20' });
+    const query = new URLSearchParams({ head_sha: sha, per_page: '20' });
+    if (source.status) query.set('status', source.status);
     if (source.mainCI) { query.set('branch', 'main'); query.set('event', 'push'); }
     const { workflow_runs: runs } = await get(base + '/workflows/' + source.file + '/runs?' + query);
     for (const run of runs) {
-      if (String(run.id) === String(currentRun) || run.head_sha !== sha || run.status !== 'completed' ||
+      if (String(run.id) === String(currentRun) || run.head_sha !== sha ||
           run.repository?.full_name !== repo || run.head_repository?.full_name !== repo) continue;
       if (source.mainCI) {
-        if (run.conclusion !== 'success' || run.event !== 'push' || run.head_branch !== 'main') continue;
+        if (!['in_progress', 'completed'].includes(run.status) || run.event !== 'push' || run.head_branch !== 'main') continue;
+        const { jobs } = await get(base + '/runs/' + run.id + '/jobs?filter=latest&per_page=100');
+        if (!jobs.some(job => job.name === 'npm release gate' && job.status === 'completed' && job.conclusion === 'success')) continue;
       } else {
-        if (!['workflow_dispatch', 'push'].includes(run.event)) continue;
+        if (run.status !== 'completed' || !['workflow_dispatch', 'push'].includes(run.event)) continue;
         const { jobs } = await get(base + '/runs/' + run.id + '/jobs?filter=latest&per_page=100');
         if (!jobs.some(job => job.name === 'verify' && job.conclusion === 'success')) continue;
       }

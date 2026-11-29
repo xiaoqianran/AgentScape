@@ -8,6 +8,7 @@ const base = { id: 100, head_sha: sha, status: 'completed', conclusion: 'success
   repository: { full_name: repo }, head_repository: { full_name: repo }, event: 'push', head_branch: 'main' };
 const artifact = { id: 101, name: 'npm-release-' + sha, expired: false,
   size_in_bytes: 100, workflow_run: { head_sha: sha } };
+const gate = { name: 'npm release gate', status: 'completed', conclusion: 'success' };
 
 function fixtures({ ci = [], releases = [], artifacts = {}, jobs = {} } = {}) {
   return vi.fn(async path => {
@@ -23,14 +24,35 @@ function fixtures({ ci = [], releases = [], artifacts = {}, jobs = {} } = {}) {
 describe('trusted same-commit release artifact reuse', () => {
   const find = get => findVerifiedArtifact({ get, repo, sha, currentRun });
 
-  it('reuses an immutable artifact from successful main CI', async () => {
-    const get = fixtures({ ci: [base], artifacts: { 100: [artifact] } });
+  it('reuses an immutable artifact after the same-commit SDK gate succeeds', async () => {
+    const get = fixtures({ ci: [base], artifacts: { 100: [artifact] }, jobs: { 100: [gate] } });
     await expect(find(get)).resolves.toEqual({ runId: '100', artifactId: '101', source: 'agentscape-check.yml' });
-    expect(get).toHaveBeenCalledTimes(3);
+    expect(get).toHaveBeenCalledTimes(4);
     expect(get.mock.calls[0][0]).toContain('head_sha=' + sha);
   });
 
-  it('never trusts a failed, forked, wrong-commit, expired or current-run artifact', async () => {
+  it('does not wait for unrelated browser acceptance after a successful SDK gate', async () => {
+    for (const state of [
+      { status: 'in_progress', conclusion: null },
+      { status: 'completed', conclusion: 'failure' }
+    ]) {
+      const get = fixtures({ ci: [{ ...base, ...state }], artifacts: { 100: [artifact] },
+        jobs: { 100: [gate, { name: 'Studio browser acceptance (fixed protocol) (3)', ...state }] } });
+      await expect(find(get)).resolves.toEqual({ runId: '100', artifactId: '101', source: 'agentscape-check.yml' });
+    }
+  });
+
+  it('never reuses a main artifact until its independent release gate has succeeded', async () => {
+    for (const jobs of [[], [{ ...gate, status: 'in_progress', conclusion: null }],
+      [{ ...gate, conclusion: 'failure' }], [{ ...gate, conclusion: 'skipped' }]]) {
+      const get = fixtures({ ci: [{ ...base, status: 'in_progress', conclusion: null }],
+        artifacts: { 100: [artifact] }, jobs: { 100: jobs } });
+      await expect(find(get)).resolves.toBeNull();
+      expect(get.mock.calls.some(([path]) => path.includes('/artifacts?'))).toBe(false);
+    }
+  });
+
+  it('never trusts a failed SDK gate, forked, wrong-commit, expired or current-run artifact', async () => {
     const candidates = [
       { ...base, id: 101, conclusion: 'failure' },
       { ...base, id: 102, head_repository: { full_name: 'fork/AgentScape' } },
@@ -44,7 +66,7 @@ describe('trusted same-commit release artifact reuse', () => {
     const get = fixtures({ ci: candidates, artifacts: {
       106: [{ ...artifact, expired: true }],
       107: [{ ...artifact, workflow_run: { head_sha: 'b'.repeat(40) } }]
-    } });
+    }, jobs: { 101: [{ ...gate, conclusion: 'failure' }], 106: [gate], 107: [gate] } });
     await expect(find(get)).resolves.toBeNull();
     expect(get.mock.calls.filter(([p]) => p.includes('/artifacts?'))).toHaveLength(2);
   });
@@ -60,7 +82,7 @@ describe('trusted same-commit release artifact reuse', () => {
     const release = { ...base, id: 200, event: 'workflow_dispatch', conclusion: 'failure' };
     const get = fixtures({ ci: [base], releases: [release],
       artifacts: { 100: [artifact], 200: [{ ...artifact, id: 201 }] },
-      jobs: { 200: [{ name: 'verify', conclusion: 'success' }] } });
+      jobs: { 100: [gate], 200: [{ name: 'verify', conclusion: 'success' }] } });
     await expect(find(get)).resolves.toEqual({ runId: '200', artifactId: '201', source: 'publish-npm.yml' });
     expect(get.mock.calls.some(([path]) => path.includes('/workflows/agentscape-check.yml/'))).toBe(false);
   });
