@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { AudioSystem } from '../../modules/world/runtime/systems/AudioSystem.js';
 import { EntityCapabilityRegistry } from '../../modules/world/runtime/EntityCapabilityRegistry.js';
@@ -16,13 +16,8 @@ function createAudioFixture() {
   });
   const context = { currentTime: 10, createOscillator: oscillator, createGain: () => ({ gain: { setValueAtTime() {}, linearRampToValueAtTime() {} }, connect(target) { calls.push(['gain-connect', target]); }, disconnect() { calls.push(['gain-disconnect']); } }) };
   const listener = { context, getInput: () => node() };
-  class PositionalAudio extends THREE.Object3D {
-    constructor() { super(); this.isObject3D = true; this.panner = node(); }
-    setRefDistance(value) { this.refDistance = value; return this; }
-    setRolloffFactor(value) { this.rolloffFactor = value; return this; }
-    disconnect() { calls.push(['sound-disconnect']); return this; }
-  }
-  return { listener, three: { PositionalAudio }, calls };
+  context.createPanner = () => ({ ...node(), setPosition(...xyz) { calls.push(['position', ...xyz]); }, setOrientation() {} });
+  return { listener, calls };
 }
 
 describe('AudioSystem', () => {
@@ -40,7 +35,14 @@ describe('AudioSystem', () => {
     expect(note.entityId).toBe('bell');
     expect(fixture.calls).toEqual(expect.arrayContaining([['start', 10], ['stop', 10.5]]));
 
+    object.position.set(2,3,4);
+    object.updateMatrixWorld(true);
+    expect(fixture.calls).toContainEqual(['position',2,3,4]);
+    const disconnect = vi.spyOn(object.children[0].gain,'disconnect');
+    audio.scheduleNote('bell',{frequency:880});
     audio.dispose();
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(audio.notes.size).toBe(0);
     expect(object.children).toHaveLength(0);
     expect(registry.get('bell')).toMatchObject({ phase: 'visual-mounted', capabilities: [] });
     expect(() => audio.scheduleNote('bell', { frequency: 440 })).toThrow(expect.objectContaining({ code: 'AUDIO_RUNTIME_DISPOSED' }));
@@ -57,3 +59,32 @@ describe('AudioSystem', () => {
   });
 });
 
+
+it('preserves independent world mixes and rejects invalid emitter configuration before allocation',()=>{
+  const entities=new EntityCapabilityRegistry();
+  entities.register({id:'bell',object:new THREE.Group()});
+  const first=new AudioSystem({entities,...createAudioFixture()});
+  const second=new AudioSystem({entities:new EntityCapabilityRegistry(),...createAudioFixture()});
+  expect(()=>first.registerEmitter('bell',undefined,{refDistance:-1})).toThrow();
+  expect(first.buses.size).toBe(0);
+  first.setBusVolume('voice',.25);
+  second.restoreMix(first.snapshotMix());
+  first.restoreMix({});
+  expect(second.snapshotMix()).toEqual({voice:.25});
+  first.dispose();
+  second.dispose();
+});
+
+it('reclaims the oldest scheduled voice and releases the remaining budget on close',()=>{
+  const entities=new EntityCapabilityRegistry();
+  entities.register({id:'keys',object:new THREE.Group()});
+  const audio=new AudioSystem({entities,...createAudioFixture(),maxVoices:2});
+  audio.registerEmitter('keys');
+  const first=audio.scheduleNote('keys',{frequency:220});
+  audio.scheduleNote('keys',{frequency:330});
+  audio.scheduleNote('keys',{frequency:440});
+  expect(first.stop()).toBe(false);
+  expect(audio.voices.size).toBe(2);
+  audio.dispose();
+  expect(audio.voices.size).toBe(0);
+});

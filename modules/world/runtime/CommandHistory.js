@@ -1,6 +1,7 @@
 export class CommandHistory {
-  constructor({ apply, runExclusive = (operation) => operation(), limit = 100, events = null } = {}) {
+  constructor({ apply, runExclusive = (operation) => operation(), limit = 100, onCommit = () => {}, events = null } = {}) {
     this.apply = apply;
+    this.onCommit = onCommit;
     this.runExclusive = runExclusive;
     this.limit = limit;
     this.events = events;
@@ -11,22 +12,27 @@ export class CommandHistory {
     this.applying = false;
   }
 
-  begin(label, before) {
+  notify(type, payload) {
+    this.events?.emit(type, payload, { isolateListeners:true });
+  }
+
+  begin(label, before, beforePhysics) {
     if (this.suspended || this.pending) return false;
-    this.pending = { label, before };
+    this.pending = { label, before, beforePhysics };
     return true;
   }
 
-  commit(after, meta = {}) {
+  commit(after, meta = {}, afterPhysics) {
     if (this.suspended || !this.pending) return false;
-    const command = { ...this.pending, after, meta, at: Date.now() };
+    const command = { ...this.pending, after, afterPhysics, meta, at: Date.now() };
     this.pending = null;
-    if (JSON.stringify(command.before) === JSON.stringify(command.after)) return false;
+    if (JSON.stringify(command.before) === JSON.stringify(command.after) && JSON.stringify(command.beforePhysics) === JSON.stringify(afterPhysics)) return false;
     this.undoStack.push(command);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack.length = 0;
-    this.events?.emit('history.changed', this.status());
-    this.events?.emit('history.recorded', { label: command.label, meta });
+    this.onCommit();
+    this.notify('history.changed', this.status());
+    this.notify('history.recorded', { label: command.label, meta });
     return true;
   }
 
@@ -46,8 +52,9 @@ export class CommandHistory {
     this.undoStack.push({label,before:structuredClone(before),after:structuredClone(after),apply,meta,at:Date.now()});
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack.length = 0;
-    this.events?.emit('history.changed',this.status());
-    this.events?.emit('history.recorded',{label,meta});
+    this.onCommit();
+    this.notify('history.changed',this.status());
+    this.notify('history.recorded',{label,meta});
     return true;
   }
 
@@ -80,15 +87,18 @@ export class CommandHistory {
     this.applying = true;
     this.suspended = true;
     try {
-      await (command.apply || this.apply)(undoing ? command.before : command.after);
+      const state = undoing ? command.before : command.after;
+      if (command.apply) await command.apply(state);
+      else await this.apply(state, undoing ? command.beforePhysics : command.afterPhysics);
     } finally {
       this.suspended = false;
       this.applying = false;
     }
     from.pop();
     to.push(command);
-    this.events?.emit('history.changed', this.status());
-    this.events?.emit('history.applied', { direction, label: command.label });
+    this.onCommit();
+    this.notify('history.changed', this.status());
+    this.notify('history.applied', { direction, label: command.label });
     return command;
   }
 
@@ -96,6 +106,6 @@ export class CommandHistory {
     this.undoStack.length = 0;
     this.redoStack.length = 0;
     this.pending = null;
-    this.events?.emit('history.changed', this.status());
+    this.notify('history.changed', this.status());
   }
 }

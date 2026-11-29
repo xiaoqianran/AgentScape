@@ -9,6 +9,7 @@ const VALID_PHASES = Object.freeze([
   'spatial-registered',
   'audio-registered',
   'active',
+  'inactive',
   'removing',
   'removed',
 ]);
@@ -31,6 +32,7 @@ export class EntityCapabilityRegistry {
   constructor({ events = new EventBus() } = {}) {
     this.events = events;
     this.items = new Map();
+    this.bindings = new WeakMap();
   }
 
   register({
@@ -52,6 +54,7 @@ export class EntityCapabilityRegistry {
       error.code = 'ENTITY_ID_CONFLICT';
       throw error;
     }
+    this.checkBinding(id,object);
     const entity = {
       id,
       object,
@@ -65,7 +68,8 @@ export class EntityCapabilityRegistry {
       metadata: clone(metadata) || {},
     };
     this.items.set(id, entity);
-    this.events.emit('entity.registered', this.describe(id));
+    if (object) this.bindings.set(object,id);
+    this.events.emit('entity.registered', this.describe(id), {isolateListeners:true});
     return entity;
   }
 
@@ -79,8 +83,18 @@ export class EntityCapabilityRegistry {
       .map(entity => this.describe(entity.id));
   }
 
+  checkBinding(id,object) {
+    if (object==null) return;
+    if (typeof object!=='object') throw new TypeError('Entity binding requires an object');
+    const owner=this.bindings.get(object);
+    if (owner && owner!==id) throw Object.assign(new Error('Object already bound to '+owner),{code:'ENTITY_OBJECT_CONFLICT'});
+  }
+
   setObject(id, object) {
     const entity = this.require(id);
+    this.checkBinding(id,object);
+    if (entity.object) this.bindings.delete(entity.object);
+    if (object) this.bindings.set(object,id);
     entity.object = object;
     return entity;
   }
@@ -90,14 +104,14 @@ export class EntityCapabilityRegistry {
     if (!VALID_PHASES.includes(phase)) throw new TypeError(`Unknown entity lifecycle phase: ${phase}`);
     const previous = entity.phase;
     entity.phase = phase;
-    this.events.emit('entity.phase-changed', { id, previous, phase });
+    this.events.emit('entity.phase-changed', { id, previous, phase },{isolateListeners:true});
     return entity;
   }
 
   addCapabilities(id, capabilities) {
     const entity = this.require(id);
     entity.capabilities = normalizeCapabilities([...entity.capabilities, ...normalizeCapabilities(capabilities)]);
-    this.events.emit('entity.capabilities-changed', { id, capabilities: [...entity.capabilities] });
+    this.events.emit('entity.capabilities-changed', { id, capabilities: [...entity.capabilities] },{isolateListeners:true});
     return entity;
   }
 
@@ -105,7 +119,7 @@ export class EntityCapabilityRegistry {
     const entity = this.require(id);
     const removed = new Set(normalizeCapabilities(capabilities));
     entity.capabilities = entity.capabilities.filter(capability => !removed.has(capability));
-    this.events.emit('entity.capabilities-changed', { id, capabilities: [...entity.capabilities] });
+    this.events.emit('entity.capabilities-changed', { id, capabilities: [...entity.capabilities] },{isolateListeners:true});
     return entity;
   }
 
@@ -126,9 +140,10 @@ export class EntityCapabilityRegistry {
     const entity = this.items.get(id);
     if (!entity) return false;
     entity.phase = 'removing';
-    this.events.emit('entity.removing', { id, reason });
+    this.events.emit('entity.removing', { id, reason }, {isolateListeners:true});
+    if (entity.object) this.bindings.delete(entity.object);
     this.items.delete(id);
-    this.events.emit('entity.removed', { id, reason });
+    this.events.emit('entity.removed', { id, reason }, {isolateListeners:true});
     return true;
   }
 

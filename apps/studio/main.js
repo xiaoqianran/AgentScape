@@ -129,7 +129,7 @@ async function main() {
     history.replaceState(history.state,'',url.href);
     runtime.codeProjects.show();
   }
-  window.addEventListener('pagehide',()=>startup.dispose(),{ once:true });
+  window.addEventListener('pagehide',event=>{ if (!event.persisted) startup.dispose(); });
 }
 
 main().catch((error)=>{

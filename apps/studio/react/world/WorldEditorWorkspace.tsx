@@ -44,6 +44,21 @@ function AuthoringMenu({ controller }: { controller:any }) {
   );
 }
 
+function RuntimeCopies({controls}:{controls:any}) {
+  const [copies,setCopies]=useState<any>(null);
+  const refresh=async()=>setCopies(await controls.listCopies());
+  return <details onToggle={e=>{if(e.currentTarget.open) void guardAsync('读取冲突副本',refresh);}}>
+    <summary>本世界的存档副本</summary>
+    {copies && [{id:copies.base,name:'主存档'},...copies.rows].map(row=><div key={row.id}>
+      <button disabled={row.id===copies.active} onClick={()=>guardAsync('打开存档',async()=>{await controls.openCopy(row.id);await refresh();})}>{row.name}</button>
+      {row.id!==copies.base && <button onClick={()=>guardAsync('重命名副本',async()=>{
+        const name=window.prompt('副本名称',row.name);
+        if(name?.trim()){await controls.renameCopy(row.id,name,row.version);await refresh();}
+      })}>重命名</button>}
+    </div>)}
+  </details>;
+}
+
 function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authoring:any }) {
   const state:any = useSyncExternalStore(controls.subscribe,controls.snapshot,controls.snapshot);
   const importRef = useRef<HTMLInputElement|null>(null);
@@ -73,7 +88,8 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
         <div className="toolbar-menu">
           {authoring ? <AuthoringMenu controller={authoring} /> : null}
           <div className="toolbar-menu-label">运行时场景</div>
-          <button id="save-scene" type="button" onClick={()=>controls.saveScene()}>保存到本机</button>
+          <button id="save-scene" type="button" onClick={()=>guardAsync('保存本机场景', () => controls.saveScene())}>保存到本机</button>
+          <RuntimeCopies controls={controls} />
           <button id="load-scene" type="button" onClick={()=>guardAsync('加载本机存档', () => controls.loadScene())}>加载本机存档</button>
           <button id="export-scene" type="button" onClick={()=>controls.exportScene()}>导出 JSON</button>
           <button id="export-world-package" type="button" onClick={()=>guardAsync('导出世界包', () => controls.exportWorldPackage())}>导出世界包</button>

@@ -11,10 +11,11 @@ export { acceptedSceneChecks } from '../../application/agent/TaskEvidence.js';
 function unresolvedOperations(execution) {
   const unresolved = new Map();
   for (const entry of execution) {
-    const key = JSON.stringify([entry.tool,entry.operation || entry.targetId || '']);
+    const id = entry.operationId || entry.toolCallId;
+    const key = id ? JSON.stringify([entry.tool,id]) : Symbol();
     if (entry.outcome?.state === 'failed')
-      unresolved.set(key,{tool:entry.tool,reason:entry.outcome.reason || 'TOOL_FAILED'});
-    else unresolved.delete(key);
+      unresolved.set(key,{tool:entry.tool,operationId:id,reason:entry.outcome.reason || 'TOOL_FAILED'});
+    else if (entry.operationOutcome?.execution === 'succeeded') unresolved.delete(key);
   }
   return [...unresolved.values()];
 }
@@ -41,8 +42,16 @@ async function invoke(connection,name,args,signal) {
 export async function finalizeRun({output={},project=null,configuration,signal,expectedWorldSessionId=null,taskSpec=null,
   deferVisualReview=false,onVisualCapture=()=>{},mcpConnector=connectStudioMcp}={}) {
   const execution = Array.isArray(output.execution) ? output.execution : [];
-  const mutations = execution.filter(entry=>entry.mutates && entry.outcome?.state!=='failed');
+  const mutations = execution.filter(entry=>entry.mutates && (entry.outcome?.state!=='failed' || ['partial','committed'].includes(entry.operationOutcome?.mutation)));
   const unresolved = unresolvedOperations(execution);
+  const jobs = new Map();
+  let missingJob = false;
+  for (const entry of execution) {
+    if (entry.tool !== 'scene_interact') continue;
+    if (entry.operationOutcome?.execution !== 'running') continue;
+    if (!entry.jobId) missingJob = true;
+    else jobs.set(entry.jobId, entry);
+  }
   const verificationIndex = lastIndex(execution,entry=>entry.tool==='scene_verify');
   const verificationCall = execution[verificationIndex];
   const lastMutation = lastIndex(execution,entry=>entry.mutates);
@@ -62,7 +71,7 @@ export async function finalizeRun({output={},project=null,configuration,signal,e
     ...output,schema:'agentscape.agent-run',schemaVersion:1,taskStatus:status,
     ...(taskSpec?{taskSpec}:{}),
     verified:status==='completed',steps:execution.length,execution,
-    mutations:mutations.map(entry=>({tool:entry.tool,toolCallId:entry.toolCallId})),
+    mutations:mutations.map(entry=>({tool:entry.tool,toolCallId:entry.toolCallId,...(entry.appliedCount !== undefined ? {appliedCount:entry.appliedCount,failedIndex:entry.failedIndex,revision:entry.revision,mutation:entry.operationOutcome.mutation} : {})})),
     unresolvedMutations:status==='completed'||status==='no-mutation'?[]:
       [...unresolved,...(reason?[{reason}]:[])],
     worldSessionId,
@@ -94,6 +103,7 @@ export async function finalizeRun({output={},project=null,configuration,signal,e
   if(unresolved.some(entry=>entry.reason==='PROJECT_EXECUTION_REVIEW_REQUIRED')){
     status='awaiting-approval';reason='PROJECT_EXECUTION_REVIEW_REQUIRED';return format();
   }
+  if(missingJob){reason='SCENE_JOB_ID_MISSING';return format();}
   if(hasFailures){reason=output.finishReason==='length'?'MODEL_OUTPUT_TRUNCATED':'UNRESOLVED_TOOL_FAILURE';return format();}
   if(project && !mutations.length){reason='TASK_PROJECT_NOT_BUILT';return format();}
   if(taskSpec && taskSpec.status!=='ready'){reason=taskSpec.reason||'TASK_SPEC_REVIEW_REQUIRED';return format();}
@@ -114,6 +124,17 @@ export async function finalizeRun({output={},project=null,configuration,signal,e
       reason='WORLD_SESSION_CHANGED';return format();
     }
     worldSessionId=connection.worldSessionId;
+    // Query actual terminal receipts rather than treating a JobRef as completion.
+    for (const [jobId,entry] of jobs) {
+      let job;
+      try { job=await invoke(connection,'scene_job',{jobId},signal); }
+      catch(error) { if(signal?.aborted)throw error; reason='SCENE_JOB_UNAVAILABLE';return format(); }
+      if(job.id!==jobId || job.status!=='succeeded' || job.result?.status!=='succeeded') {
+        reason=job.id!==jobId?'SCENE_JOB_ID_MISMATCH':job.status==='running'?'SCENE_JOB_RUNNING':'SCENE_JOB_NOT_SUCCEEDED';
+        unresolved.push({tool:entry.tool,operationId:entry.operationId,jobId,reason});
+        return format();
+      }
+    }
     let projectState;
     if(project){
       projectState=await invoke(connection,'studio_project',{operation:'read'},signal);

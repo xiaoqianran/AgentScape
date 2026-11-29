@@ -39,7 +39,9 @@ export async function createStudioWorkspace({
     // Classic WebGL shaders cannot run on the WebGPURenderer WebGL backend.
     // Preserve local world state, then reopen through the existing Studio route.
     if (definition?.rendererMode === 'webgl-legacy' && !world.rendering?.renderer?.isWebGLRenderer) {
-      lifecycle.worldSession.autosave.flush();
+      if(world.mutationOwner || world.history?.pending || world.history?.suspended || scene?.getLifecycleState?.()==='executing') throw new Error("WORLD_MUTATION_BUSY");
+      await lifecycle.worldSession.autosave.flush();
+      await lifecycle.worldSession.autosave.flushPending?.();
       const target = new URL(builtInWorldUrl(currentHref(), id));
       target.searchParams.set('renderer', 'webgl-legacy');
       globalThis.location.assign(target.href);
@@ -95,6 +97,7 @@ export async function createStudioWorkspace({
     editor,
     taskPanel,
     openBuiltinWorld,
+    beforeNavigate:()=>lifecycle.autosave.flushPending(),
     openGeneratedWorld
   });
 

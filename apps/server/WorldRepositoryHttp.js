@@ -91,6 +91,6 @@ export async function handleWorldRepositoryHttp(req,res,repository,{publishToken
     return send(res,200,await repository.rollback({id,...body})),true;
   }catch(error){
     const code=/^[A-Z_]+$/.test(error.code||'') ? error.code:'WORLD_REPOSITORY_REQUEST_FAILED';
-    return send(res,error.status||400,{code}),true;
+    return send(res,error.status||400,{code,...(error.commitStatus?{commitStatus:error.commitStatus}:{})}),true;
   }
 }

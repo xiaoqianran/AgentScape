@@ -31,11 +31,11 @@ export class TransferStore {
  get(owner,id,state){
   const entry=this.entries.get(id);
   if(!entry||entry.owner!==owner||entry.state!==state)throw fail('TRANSFER_NOT_FOUND',404);
-  if(state==='pending'&&entry.expiresAt<=this.now())throw fail('TRANSFER_EXPIRED',410);
+  if(entry.expiresAt<=this.now())throw fail('TRANSFER_EXPIRED',410);
   return entry;
  }
  metadata(entry){return {id:entry.id,object:entry.state==='complete'?'file':'upload',bytes:entry.expected,
-   receivedBytes:entry.received,sha256:entry.digest??null,status:entry.state,
+   receivedBytes:entry.received,sha256:entry.digest??null,status:entry.state,expiresAt:entry.expiresAt,
    ...(entry.state==='pending'?{expiresAt:entry.expiresAt,parts:entry.parts.map(({id,bytes,sha256})=>({id,bytes,sha256}))}:{})};}
  async entry(owner,expected,state='pending'){
   if(this.entries.size>=this.maxEntries)throw fail('TRANSFER_ENTRY_LIMIT',429);
@@ -91,16 +91,17 @@ export class TransferStore {
    for(const part of parts){const check=sha();let count=0;for await(const chunk of createReadStream(part.file)){check.update(chunk);digest.update(chunk);count+=chunk.length;}if(count!==part.bytes||check.digest('hex')!==part.sha256)throw fail('TRANSFER_HASH_MISMATCH',422);size+=count;}
    const hash=digest.digest('hex');
    if(size!==entry.expected||(entry.expectedHash&&hash!==entry.expectedHash))throw fail('TRANSFER_HASH_MISMATCH',422);
-   this.entries.delete(entry.id);entry.id='file_'+randomUUID();entry.state='complete';entry.digest=hash;entry.parts=parts;this.entries.set(entry.id,entry);
+   this.entries.delete(entry.id);entry.id='file_'+randomUUID();entry.state='complete';entry.expiresAt=this.now()+this.ttlMs;entry.digest=hash;entry.parts=parts;this.entries.set(entry.id,entry);
    return this.metadata(entry);
   }finally{entry.busy=false;release();}
  }
  // Acquire the file before returning a stream. Deletion cannot race a download/import.
  lease(owner,id){
-  const entry=this.get(owner,id,'complete'),release=this.acquire();entry.readers++;
+  const entry=this.get(owner,id,'complete');if(entry.busy)throw fail('TRANSFER_BUSY',409);
+  const release=this.acquire();entry.readers++;
   let released=false;
   return {metadata:this.metadata(entry),source:async function*(){for(const part of entry.parts)yield* createReadStream(part.file,{highWaterMark:WORLD_BLOCK_BYTES});},
-   release:()=>{if(!released){released=true;entry.readers--;release();}}};
+   release:()=>{if(!released){released=true;entry.readers--;entry.expiresAt=this.now()+this.ttlMs;release();}}};
  }
  async createFile(owner,produce,signal){
   const release=this.acquire();let entry,handle;
@@ -112,7 +113,7 @@ export class TransferStore {
     this.reserve(bytes.length);entry.reserved+=bytes.length;await handle.writeFile(bytes);digest.update(bytes);entry.received+=bytes.length;
    }});
    abort(signal);await handle.sync();await handle.close();handle=null;
-   entry.expected=entry.received;entry.digest=digest.digest('hex');entry.parts=[{file,bytes:entry.received,sha256:entry.digest}];entry.state='complete';entry.busy=false;
+   entry.expected=entry.received;entry.digest=digest.digest('hex');entry.parts=[{file,bytes:entry.received,sha256:entry.digest}];entry.state='complete';entry.expiresAt=this.now()+this.ttlMs;entry.busy=false;
    return {file:this.metadata(entry),result};
   }catch(error){await handle?.close().catch(()=>{});if(entry)await this.drop(entry);throw error;}
   finally{release();}
@@ -128,6 +129,6 @@ export class TransferStore {
   }});
   return {storage,dispose:async()=>{if(disposed)return;await rm(directory,{recursive:true,force:true});disposed=true;this.bytes-=bytes;}};
  }
- async reap(){for(const entry of this.entries.values())if(entry.state==='pending'&&!entry.busy&&entry.expiresAt<=this.now()){entry.busy=true;try{await this.drop(entry);}catch(error){entry.busy=false;throw error;}}}
+ async reap(){for(const entry of this.entries.values())if(entry.state!=='staging'&&!entry.readers&&!entry.busy&&entry.expiresAt<=this.now()){entry.busy=true;try{await this.drop(entry);}catch(error){entry.busy=false;throw error;}}}
  async close(){clearInterval(this.timer);await rm(this.directory,{recursive:true,force:true});this.entries.clear();this.bytes=0;}
 }

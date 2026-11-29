@@ -207,3 +207,50 @@ it('cleans up a failed project setup and leaves another running project untouche
     expect((await working.scene.waitJob(job.id)).status).toBe('succeeded');
   } finally { working.close(); }
 });
+
+it('reports partial state and quarantines an uncooperative project action',async()=>{
+ const host=await openCodeProject({project:await fixture(),authorized:true,autoStart:false});
+ try{
+  let value=0;
+  host.scene.registerEntity({id:'probe',read:()=>({value})});
+  host.scene.registerAction({target:'probe',name:'fault',execute(){value++;throw Error('fault');}});
+  const revision=host.scene.getRevision();
+  const run=name=>host.scene.waitJob(host.scene.interact({action:'custom',target:'probe',name}).id);
+  expect((await run('fault')).result).toMatchObject({status:'failed',mutation:'partial',value:{before:{value:0},after:{value:1}}});
+  expect(host.scene.getRevision()).toBeGreaterThan(revision);
+  host.scene.registerAction({target:'probe',name:'hung',timeoutMs:20,execute:()=>new Promise(()=>{})});
+  expect((await run('hung')).status).toBe('quarantined');
+  expect(()=>host.scene.observe()).toThrow('PROJECT_RUNTIME_QUARANTINED');
+ }finally{host.close();}
+});
+
+it('checks final UTF-8 project bytes at save and open boundaries',async()=>{
+ const project=await fixture();
+ const host=await openCodeProject({project,authorized:true,autoStart:false});
+ let restricted;
+ try {
+  const {value}=await host.save();
+  const bytes=new TextEncoder().encode(JSON.stringify(value)).length;
+  await expect(parseCodeProject(value,{maxBytes:bytes})).resolves.toMatchObject({id:project.id});
+  await expect(parseCodeProject(JSON.stringify(value),{maxBytes:bytes-1})).rejects.toThrow('CODE_PROJECT_LIMIT');
+  restricted=await openCodeProject({project,authorized:true,autoStart:false,maxBytes:new TextEncoder().encode(JSON.stringify(project)).length});
+  await expect(restricted.save()).rejects.toThrow('CODE_PROJECT_LIMIT');
+ } finally {restricted?.close();host.close();}
+});
+
+it.each(['update','render'])('quarantines a failing project %s callback',async callback=>{
+ const instance={scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),
+  renderer:{render(){},extensions:{has:()=>false}},[callback](){throw Error('FRAME_PROBE');}};
+ const host=await openCodeProject({project:await fixture(),authorized:true,autoStart:false,loadModule:async()=>({createProject:()=>instance})});
+ const errors=[];
+ host.world.events.on('project.frame.failed',value=>errors.push(value));
+ try {
+  expect(()=>host.frame(100)).toThrow('FRAME_PROBE');
+  expect(host.world.faultCode).toBe('PROJECT_FRAME_FAILED');
+  expect(host.scene.getLifecycleState()).toBe('quarantined');
+  expect(host.world.simulation.running).toBe(false);
+  expect(()=>host.scene.observe()).toThrow('PROJECT_RUNTIME_QUARANTINED');
+  await expect(host.playback.control({command:'resume'})).rejects.toThrow('PROJECT_RUNTIME_QUARANTINED');
+  expect(errors).toEqual([{type:'project.frame.failed',at:expect.any(Number),message:'FRAME_PROBE'}]);
+ } finally {host.close();}
+});

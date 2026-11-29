@@ -5,7 +5,7 @@ import { compileWorldAcceptance } from '../../modules/world/verification/WorldAc
 import { definitionSchema, proceduralContract } from '../../application/programmatic-assets/ProgrammaticAssetContract.js';
 import { assetAdmission } from '../../modules/asset/model/admission.js';
 import { sceneObjectIdSchema, sceneTransformSchema, sceneVector3Schema } from '../../application/scene/SceneProject.js';
-import { recipeSchema } from '../../modules/asset/model/AssetInputContracts.js';
+import { portableAssetDefinition, recipeSchema } from '../../modules/asset/model/AssetInputContracts.js';
 import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { publicMcpError } from './errorDiagnostics.js';
 import { exportSceneGLB, sceneGLBOptions } from '../../application/world-authoring/SceneGLBExport.js';
@@ -79,7 +79,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
    if(method==='addModel' && typeof ref==='string' && /^asset:\/\/sha256\/[a-f0-9]{64}$/.test(ref)) {
     const published=await assets.repository.get(owner,`pa_${ref.slice('asset://sha256/'.length)}`,{published:true});
     const {id}=published.manifest;
-    const definition=Object.fromEntries(['type','label','actions','physics','parts','surfaces','receptacles','requiredNodes','interactionContract','capabilityLevel'].filter(key=>published.manifest[key]!=null).map(key=>[key,published.manifest[key]]));
+    const definition=portableAssetDefinition(published.manifest);
     args={...args,model:{...args.model,asset:{kind:'compiled-code',id,bytesBase64:Buffer.from(published.bytes).toString('base64'),definition}}};
    }
    return studioBridge.call(owner,target,method,args,{signal:extra?.signal,requestId:a.requestId});
@@ -114,6 +114,9 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
  }
  add('authoring_verify','Check entity physics and navigation. Unexercised interaction remains unverified; use action_execute to exercise it.',{...session,nodeId:id},(a,e)=>run(a,s=>s.host.tools.call('verifyAuthoringEntity',{nodeId:a.nodeId}),e));
  add('authoring_export','Save original successful code revisions, editable draft and promotion links. Does not bundle compiled assets or import a world.',session,(a,e)=>run(a,s=>manager.exportAuthoring(s),e));
+ add('agent_hear','Hear nearby active sounds from the session actor perspective.',session,(a,e)=>run(a,s=>({
+   tick:s.host.world.simulation.tick,sounds:s.host.world.timeline.observeSounds('agent_01')
+ }),e));
  add('world_observe','Observe bounded objects and physical relations.',{...session,offset:z.number().int().min(0).max(64).default(0),limit:z.number().int().min(1).max(50).default(25)},(a,e)=>run(a,s=>({worldSessionId:s.id,execution:s.host.world.mutationOwner?'running':'idle',...s.host.observe(a.offset,a.limit)}),e));
  add('object_inspect','Inspect a real object and articulation evidence.',{...session,id},(a,e)=>run(a,s=>s.host.inspect(a.id),e));
  add('skills_list','List audited remote actions and their argument schemas.',session,(a,e)=>run(a,()=>allowedSkills.map(name=>({name,inputSchema:z.toJSONSchema(actionSchemas[name])})),e));

@@ -1,4 +1,5 @@
 import { mkdir, lstat, readdir, open, rename, unlink, link } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -120,7 +121,7 @@ export class WorldRepository {
    * before publishing its replacement HEAD, including across sudden power loss.
    */
   async syncDirectory(directory) {
-    if(process.platform==='win32')return;
+    if(process.platform==='win32')return false;
     const handle=await open(directory,'r');
     try{await handle.sync();}finally{await handle.close();}
   }
@@ -151,24 +152,31 @@ export class WorldRepository {
   }
   async replaceHead(pointer) {
     const temporary=path.join(this.recordsDirectory,'.pending-'+randomUUID());
-    const handle=await open(temporary,'wx',0o600);
-    try{await handle.writeFile(JSON.stringify(pointer));await handle.sync();}
-    finally{await handle.close();}
-    try{
+    try {
+      const handle=await open(temporary,'wx',0o600);
+      try { await handle.writeFile(JSON.stringify(pointer)); await handle.sync(); }
+      finally { await handle.close(); }
       await rename(temporary,this.pointerPath(pointer.id));
-      await this.syncDirectory(this.recordsDirectory);
-    }finally{await unlink(temporary).catch(error=>{if(error.code!=='ENOENT')throw error;});}
+    } catch(error) {
+      await unlink(temporary).catch(()=>{});
+      error.commitStatus='not_committed';
+      throw error;
+    }
+    try { if(await this.syncDirectory(this.recordsDirectory)===false) return 'durability_unknown'; }
+    catch { return 'durability_unknown'; }
+    return 'committed';
   }
   async withWorldLock(id,callback) {
     await this.initialize();
-    const lockPath=path.join(this.recordsDirectory,this.validateId(id)+'.lock');
-    let lock;
-    try{lock=await open(lockPath,'wx',0o600);}
-    catch(error){if(error.code==='EEXIST')throw fail('WORLD_REPOSITORY_BUSY',409);throw error;}
-    try{return await callback();}
-    finally{
-      await lock.close();
-      await unlink(lockPath).catch(error=>{if(error.code!=='ENOENT')throw error;});
+    // SQLite holds an OS-backed file lock until this connection closes or its process exits.
+    const lock=new DatabaseSync(path.join(this.recordsDirectory,this.validateId(id)+'.mutex.sqlite'));
+    try {
+      try { lock.exec('BEGIN IMMEDIATE'); }
+      catch(error) { if(error.errcode===5)throw fail('WORLD_REPOSITORY_BUSY',409); throw error; }
+      return await callback();
+    } finally {
+      try { lock.close(); }
+      catch(error) { console.warn('World repository lock cleanup failed',error); }
     }
   }
   async listVersions(id,{offset=0,limit=20}={}) {
@@ -250,7 +258,11 @@ export class WorldRepository {
     }
     throw fail('WORLD_REPOSITORY_KIND_INVALID');
   }
-  async publish({id,kind,baseVersion,content}={}) {
+  async publish(input) {
+    try { return await this.#publish(input); }
+    catch(error) { error.commitStatus ??= 'not_committed'; throw error; }
+  }
+  async #publish({id,kind,baseVersion,content}={}) {
     this.validateId(id);
     if(baseVersion!==null && (!Number.isSafeInteger(baseVersion)||baseVersion<1))
       throw fail('WORLD_REPOSITORY_BASE_VERSION_REQUIRED');
@@ -278,15 +290,19 @@ export class WorldRepository {
       // Archive the previous head first. The rename below is the ONLY commit point.
       // A crash after archiving but before rename leaves head unchanged, safely retryable.
       if(previous)await this.archivePointer(previous);
-      await this.replaceHead(pointer);
-      return this.metadata(pointer);
+      const commitStatus=await this.replaceHead(pointer);
+      return {...this.metadata(pointer),commitStatus};
     });
   }
   /**
    * Rollback is a new immutable publication. Never delete history or rewrite
    * an old version. Content blocks are reused only after a full integrity check.
    */
-  async rollback({id,targetVersion,baseVersion}={}) {
+  async rollback(input) {
+    try { return await this.#rollback(input); }
+    catch(error) { error.commitStatus ??= 'not_committed'; throw error; }
+  }
+  async #rollback({id,targetVersion,baseVersion}={}) {
     this.validateId(id);
     if(!Number.isSafeInteger(targetVersion)||targetVersion<1)
       throw fail('WORLD_REPOSITORY_VERSION_INVALID');
@@ -315,8 +331,8 @@ export class WorldRepository {
       };
       if(historic.id!==id)throw fail('WORLD_REPOSITORY_ID_MISMATCH');
       await this.archivePointer(head);
-      await this.replaceHead(pointer);
-      return this.metadata(pointer);
+      const commitStatus=await this.replaceHead(pointer);
+      return {...this.metadata(pointer),commitStatus};
     });
   }
 }

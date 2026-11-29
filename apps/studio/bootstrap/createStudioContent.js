@@ -17,6 +17,7 @@ export function createStudioContent({
   studioTools,
   editor,
   taskPanel,
+  beforeNavigate,
   openBuiltinWorld,
   openGeneratedWorld
 }) {
@@ -104,6 +105,7 @@ export function createStudioContent({
   };
 
   ui.attachContent?.({
+    beforeNavigate,
     sceneExplorer:{
       world,
       editor,

@@ -28,33 +28,34 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
     if (!world.store.has(key)) throw sceneError('OBJECT_NOT_FOUND');
     if (world.store.get(key).state?.heldBy || world.interactions?.isHeld?.(key) || world.interactions?.carry?.agentHeld?.has(key)) throw sceneError('OBJECT_HELD');
   };
-  const executeEditOperation = async (op, batchSnapshots = null) => {
+  const executeEditOperation = async (op, batch = null) => {
     if(op.type==='editNative'){
-      if(!nativeEditables)throw sceneError('NATIVE_EDIT_UNAVAILABLE');
-      if(world.history.pending||world.history.suspended||world.history.applying)
-        throw sceneError('WORLD_MUTATION_BUSY');
-      const keys=Object.keys(op.changes);
-      const before=nativeEditables.captureEdit(op.id,keys);
-      let value;
-      try{
-        value=nativeEditables.edit(op.id,op.changes);
-        const after=nativeEditables.captureEdit(op.id,keys);
-        // This shares the Runtime history timeline with managed add/remove/transform.
-        // Undo/redo is one Runtime-exclusive operation and restores override ownership.
-        world.history.recordExternal('scene:editNative',before,after,
-          snapshot=>nativeEditables.restoreEdit(snapshot),{source:'scene-api',id:op.id});
-      }catch(error){
-        nativeEditables.restoreEdit(before);
-        throw error;
-      }
-      world.events.emit('native.edit.changed',{id:op.id,properties:keys});
-      return result(op.type,value,{id:op.id});
+      return world.exclusiveMutation('scene:editNative', () => {
+        if(!nativeEditables)throw sceneError('NATIVE_EDIT_UNAVAILABLE');
+        if(world.history.pending||world.history.suspended||world.history.applying)
+          throw sceneError('WORLD_MUTATION_BUSY');
+        const keys=Object.keys(op.changes);
+        const before=nativeEditables.captureEdit(op.id,keys);
+        let value;
+        try{
+          value=nativeEditables.edit(op.id,op.changes);
+          const after=nativeEditables.captureEdit(op.id,keys);
+          // This shares the Runtime history timeline with managed add/remove/transform.
+          // Undo/redo is one Runtime-exclusive operation and restores override ownership.
+          world.history.recordExternal('scene:editNative',before,after,
+            snapshot=>nativeEditables.restoreEdit(snapshot),{source:'scene-api',id:op.id});
+        }catch(error){
+          nativeEditables.restoreEdit(before);
+          throw error;
+        }
+        world.events.emit('native.edit.changed',{id:op.id,properties:keys},{isolateListeners:true});
+        return result(op.type,value,{id:op.id});
+      }, batch);
     }
     if (op.type === 'replaceAsset') {
       assertEditable(op.id); const key = resolveAssetId(op.asset, op.level);
-      return result(op.type, await world.commands.replaceAsset(op.id, key), { id: op.id, admission: assetAdmission(world.assetModule.getManifest(key)) });
+      return result(op.type, await world.commands.replaceAsset(op.id, key, batch), { id: op.id, admission: assetAdmission(world.assetModule.getManifest(key)) });
     }
-    const snapshotOptions = batchSnapshots?.options() || undefined;
     const value = await world.mutate(`scene:${op.type}`, async () => {
       if(op.type==='setPresentation')return world.presentation.replace(op.presentation);
       if (op.type === 'add') {
@@ -66,7 +67,7 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
       }
       assertEditable(op.id);
       return op.type === 'remove' ? world.commands.remove(op.id) : world.commands.transform(op.id, op.transform, { source: 'scene-api' });
-    }, {}, snapshotOptions);
+    }, {}, {batch,transformOnly:op.type === 'setTransform'});
     return result(op.type, value, { id: op.model?.id || op.id, admission: value?.admission || null });
   };
   const editor = {
@@ -75,40 +76,24 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
       const replay = requestWindow.replay(args.requestId, signature);
       if (replay) return structuredClone(await replay);
       if (args.requestId) requestWindow.ensureCapacity();
-      const promise = exclusive(async () => {
+      const promise = exclusive(() => world.withEditBatch(async batch => {
         if (args.expectedRevision != null && args.expectedRevision !== getRevision()) throw sceneError('REVISION_CONFLICT');
         for (const op of args.operations) if (op.type === 'add') resolveAssetId(op.model.asset, op.model.level); else if (op.type === 'replaceAsset') resolveAssetId(op.asset, op.level);
         // Keep the documented partial-result semantics while coalescing spatial
         // relation rebuilds. Explicit graph reads inside an operation still update.
         return world.sceneGraph.batch(async () => {
-          // Preserve per-operation history and partial failures. Reuse the
-          // preceding after-snapshot only while the simulation tick is unchanged.
-          let cachedSnapshot = null, cachedTick = null;
-          const batchSnapshots = {
-            options: () => ({
-              beforeSnapshot: cachedTick === world.simulation?.tick ? cachedSnapshot : null,
-              onSnapshot: snapshot => {
-                cachedSnapshot = snapshot;
-                cachedTick = world.simulation?.tick;
-              }
-            }),
-            invalidate: () => { cachedSnapshot = null; cachedTick = null; }
-          };
           const applied = [];
+          const initialRevision=getRevision();
           for (let i = 0; i < args.operations.length; i++) {
             try {
               const op = args.operations[i];
-              // replaceAsset has a nested Runtime transaction and must not reuse
-              // a snapshot captured before that transaction.
-              if (op.type === 'replaceAsset') batchSnapshots.invalidate();
-              applied.push(await executeEditOperation(op, batchSnapshots));
-              if (op.type === 'replaceAsset') batchSnapshots.invalidate();
+              applied.push(await executeEditOperation(op, batch));
             }
-            catch (error) { return result('apply', { applied, failed: { index: i, diagnostic: diagnostic(error) }, notRun: args.operations.slice(i + 1).map((_, n) => i + n + 1) }, { status: 'failed', diagnostics: [diagnostic(error)] }); }
+            catch (error) { return result('apply', { applied, failed: { index: i, diagnostic: diagnostic(error) }, notRun: args.operations.slice(i + 1).map((_, n) => i + n + 1) }, { status:'failed', mutation:world.faultCode ? 'unknown' : getRevision()!==initialRevision ? 'partial' : 'none', appliedCount:applied.length, failedIndex:i, diagnostics:[diagnostic(error)] }); }
           }
-          return result('apply', { applied, failed: null, notRun: [] });
+          return result('apply', { applied, failed: null, notRun: [] },{mutation:getRevision()!==initialRevision ? 'committed' : 'none',appliedCount:applied.length});
         });
-      });
+      }));
       if (args.requestId) requestWindow.track(args.requestId, signature, promise);
       return structuredClone(await promise);
     },
@@ -121,21 +106,23 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
       const glb=glbInputSchema.omit({review:true}).parse(source);
       return exclusive(()=>world.assetModule.screenInteraction({...glb,proposalId,hypothesisIds}));
     },
-    async addModel(input, { signal } = {}) {
-      assertIdle();
+    async addModel(input, { signal, switchToken } = {}) {
+      const switching=world.ownsWorldSwitch?.(switchToken);
+      if(!switching) assertIdle();
+      const prepare=operation=>switching ? operation(switchToken) : exclusive(()=>world.withEditBatch(operation));
       if (typeof input?.asset !== 'string') {
         const source = input?.asset;
         if (['three-code','compiled-code'].includes(source?.kind)) {
           const code = source.kind==='three-code' ? threeCodeInputSchema.parse(source) : compiledCodeInputSchema.parse(source);
           const model = modelSchema.parse({ ...input, asset:'builtin://pending', level:input.level ?? (code.definition?.capabilityLevel || (code.definition ? 'physical' : 'visual')) });
           if (world.store.has(model.id)) throw sceneError('DUPLICATE_ID');
-          return exclusive(async () => {
+          return prepare(async batch => {
             const prepared = code.kind==='three-code'
               ? await prepareThreeCodeAsset(world.assetModule, codeExecutor, code, { signal, gltfLoader:codeGLTFLoader })
               : await prepareEmbeddedCodeAsset(world.assetModule, code, {gltfLoader:codeGLTFLoader});
             return prepared.install(async () => {
               if (signal?.aborted) throw sceneError('BUILD_CANCELLED');
-              const added = await executeEditOperation({ type:'add', model:{...model,asset:prepared.asset} });
+              const added = await executeEditOperation({ type:'add', model:{...model,asset:prepared.asset} },batch);
               return {...added, execution:{status:code.kind==='three-code'?'succeeded':'not-requested'}, buildValidation:prepared.validation};
             });
           });
@@ -147,15 +134,16 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
         const model = modelSchema.parse({ ...input, asset: 'builtin://pending', level: requested });
         if (world.store.has(model.id)) throw sceneError('DUPLICATE_ID');
         const sourceEnvironment = world.environment;
-        return exclusive(async () => {
+        return prepare(async batch => {
           const resolved = machine ? await world.assetModule.importMechanicalDraft(machine)
             : glb ? await world.assetModule.importGLB({ ...glb, level: requested }) : await world.assetModule.importRecipe(recipe);
           if(world.environment!==sourceEnvironment)throw sceneError('SCENE_WORLD_CHANGED');
           const asset = machine ? 'asset://sha256/' + resolved.manifest.id.slice('asset_'.length) : resolved.asset;
-          return executeEditOperation({ type: 'add', model: { ...model, asset } });
+          return executeEditOperation({ type: 'add', model: { ...model, asset } },batch);
         });
       }
-      return applySingleOperation({ type: 'add', model: modelSchema.parse(input) });
+      const op={type:'add',model:modelSchema.parse(input)};
+      return switching ? executeEditOperation(op,switchToken) : applySingleOperation(op);
     },
     async setTransform(input) { return applySingleOperation(operations.parse({ ...input, type: 'setTransform' })); },
     async remove(input) { return applySingleOperation(operations.parse({ ...input, type: 'remove' })); },

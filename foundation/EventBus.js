@@ -7,10 +7,18 @@ export class EventBus {
     return () => this.listeners.get(type)?.delete(handler);
   }
 
-  emit(type, payload = {}) {
+  emit(type, payload = {}, { isolateListeners = false } = {}) {
     const event = { type, at: Date.now(), ...payload };
-    this.listeners.get(type)?.forEach((handler) => handler(event));
-    this.listeners.get('*')?.forEach((handler) => handler(event));
+    const notify = handler => {
+      if (!isolateListeners) return handler(event);
+      const report = error => console.error(`Event listener failed for ${type}`, error);
+      try {
+        const pending = handler(event);
+        if (pending?.then) Promise.resolve(pending).catch(report);
+      } catch (error) { report(error); }
+    };
+    this.listeners.get(type)?.forEach(notify);
+    this.listeners.get('*')?.forEach(notify);
     return event;
   }
 

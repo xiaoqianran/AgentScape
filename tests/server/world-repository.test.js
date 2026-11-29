@@ -88,3 +88,28 @@ describe('WorldRepository HTTP auth and publication',()=>{
   }finally{await new Promise(resolve=>server.close(resolve));}
  });
 });
+
+it('can publish after the lock holder is killed',async()=>{
+ const {spawn}=await import('node:child_process');
+ const {once}=await import('node:events');
+ const repo=await make();
+ const moduleUrl=new URL('../../apps/server/WorldRepository.js',import.meta.url).href;
+ const script=`import {WorldRepository} from ${JSON.stringify(moduleUrl)};
+ const repo=new WorldRepository({directory:process.argv[1]});
+ await repo.withWorldLock('world_a',()=>{process.send('locked');return new Promise(()=>setInterval(()=>{},10000));});`;
+ const child=spawn(process.execPath,['--input-type=module','-e',script,repo.directory],{stdio:['ignore','ignore','inherit','ipc']});
+ const exit=once(child,'exit');
+ try {
+  await Promise.race([once(child,'message'),exit.then(()=>{throw Error('Lock holder exited early');})]);
+  await expect(repo.withWorldLock('world_a',()=>{})).rejects.toMatchObject({code:'WORLD_REPOSITORY_BUSY'});
+ }finally{child.kill('SIGKILL');await exit;}
+ await expect(repo.publish({id:'world_a',kind:'code-project',baseVersion:null,content:project()})).resolves.toMatchObject({version:1});
+});
+
+it('returns the visible version and digest when directory sync fails after rename',async()=>{
+ const repo=await make(),id='sync_failure';
+ repo.syncDirectory=async()=>{throw Error('sync failed');};
+ const receipt=await repo.publish({id,kind:'code-project',baseVersion:null,content:project(id)});
+ expect(receipt.commitStatus).toBe('durability_unknown');
+ expect(await repo.load(id)).toMatchObject({version:receipt.version,digest:receipt.digest});
+});

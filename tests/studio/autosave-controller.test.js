@@ -8,7 +8,7 @@ it('writes a serialized scene when flushed', () => {
   const autosave = new AutosaveController({ runtime, store }).start();
   const scene = autosave.flush();
   expect(store.save).toHaveBeenCalledWith(scene);
-  expect(events.emit).toHaveBeenCalledWith('scene.autosaved', expect.any(Object));
+  expect(events.emit).toHaveBeenCalledWith('scene.autosaved', expect.any(Object),{isolateListeners:true});
   autosave.dispose();
 });
 
@@ -100,4 +100,50 @@ it('can cancel a pending save before a world identity switch', () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('defers a timer during a write and samples only the final revision',()=>{
+  vi.useFakeTimers();
+  try {
+    const runtime={events:{emit:vi.fn()},environment:{id:'alpha'},revision:4,mutationOwner:'editor',serialize:vi.fn(()=>({objects:[]}))};
+    const store={save:vi.fn()};
+    const controller=new AutosaveController({runtime,store,delayMs:10});
+    controller.schedule();
+    vi.advanceTimersByTime(20);
+    expect(runtime.serialize).not.toHaveBeenCalled();
+    expect(controller.retryCount).toBe(0);
+    runtime.mutationOwner=null;
+    runtime.revision++;
+    vi.advanceTimersByTime(10);
+    expect(store.save.mock.calls[0][0].metadata).toMatchObject({revision:5,worldId:'alpha'});
+    controller.dispose();
+  } finally {vi.useRealTimers();}
+});
+
+it('starts a write when disposed before debounce', async () => {
+  const store = {save:vi.fn(async()=>({status:'saved'}))};
+  const controller = new AutosaveController({runtime:{events:{emit:vi.fn()},serialize:()=>({objects:[]})},store});
+  controller.schedule();
+  expect(controller.state).toBe('dirty');
+  controller.dispose();
+  expect(store.save).toHaveBeenCalledTimes(1);
+  await controller.flushPending();
+  expect(controller.state).toBe('saved');
+});
+
+it('drains edits made while the previous snapshot is being persisted', async () => {
+  let finish;
+  const store = {save:vi.fn().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))};
+  const runtime = {events:{emit:vi.fn()},revision:1,serialize:()=>({objects:[]})};
+  const controller = new AutosaveController({runtime,store});
+  controller.schedule();
+  const leaving = controller.flushPending();
+  expect(controller.state).toBe('saving');
+  runtime.revision++;
+  controller.schedule();
+  finish();
+  await leaving;
+  expect(store.save.mock.calls.map(([scene])=>scene.metadata.revision)).toEqual([1,2]);
+  expect(controller.state).toBe('saved');
+  controller.dispose();
 });

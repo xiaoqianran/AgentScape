@@ -100,6 +100,13 @@ export class WorldStorage {
     if (blocks.length) await flushIndex();
     return this.putNode('resource', { sha256: digest.digestHex(), size, format, blocks: previous }, previous ? [previous] : [], { signal });
   }
+  async describeResource(ref,options={}) {
+    if (ref?.kind!=='resource') throw worldStorageError('WORLD_RESOURCE_INVALID');
+    const {data}=await this.node(ref,options);
+    checkHash(data.sha256);
+    if (!Number.isSafeInteger(data.size) || data.size<0 || typeof data.format!=='string' || !data.format) throw worldStorageError('WORLD_RESOURCE_INVALID');
+    return {sha256:data.sha256,byteLength:data.size,mediaType:data.format};
+  }
   async *resource(ref, options = {}) {
     if (ref?.kind !== 'resource') throw worldStorageError('WORLD_RESOURCE_INVALID');
     const { data, refs } = await this.node(ref, options);

@@ -17,6 +17,10 @@ export class SpatialSystem {
     this.raycaster = new THREE.Raycaster();
   }
 
+  snapshotObject(id) {
+    return spatialSnapshotEntry(id, this.store.get(id).object);
+  }
+
   snapshot() {
     const snapshot = new Map();
     for (const [id, record] of this.store.entries()) if (record.active !== false) snapshot.set(id, spatialSnapshotEntry(id, record.object));

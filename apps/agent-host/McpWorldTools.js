@@ -55,12 +55,12 @@ export async function connectStudioMcp({url='http://127.0.0.1:39015/agent-mcp',t
           if(result.isError)throw new Error(toLlmContent(result).filter(x=>x.type==='text').map(x=>x.text).join(' ').slice(0,500));
           const content=toLlmContent(result);
           const payload=JSON.parse(content.find(block=>block.type==='text').text);
-          if (['failed','rejected','interrupted'].includes(payload?.status) || payload?.state==='failed') {
+          if (item.name !== 'scene_job' && payload?.mutation !== 'partial' && (['failed','rejected','interrupted'].includes(payload?.status) || payload?.state==='failed')) {
             throw new Error(JSON.stringify({code:payload.error || payload.code || 'TOOL_FAILED',
               diagnostics:payload.diagnostics}).slice(0,500));
           }
           if(changesWorld(item.name,inputs))mutations.push({tool:item.name,requestId:inputs.requestId||null});
-          return {content,details:{tool:item.name,worldSessionId:state.worldSessionId}};
+          return {content,details:{tool:item.name,worldSessionId:state.worldSessionId,operationId:inputs.requestId || callId}};
         }
       };
     });

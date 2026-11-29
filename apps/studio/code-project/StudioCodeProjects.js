@@ -1,4 +1,4 @@
-import { openCodeProject, parseCodeProject } from '../../../application/native-scene/CodeProject.js';
+import { checkCodeProjectSize, openCodeProject, parseCodeProject } from '../../../application/native-scene/CodeProject.js';
 import { AgentTools } from '../../../application/AgentTools.js';
 import { EditorCommandQueue } from '../editor/EditorCommandQueue.js';
 import { SCENE_LEGACY_SKILLS } from '../../../application/scene/SceneFacade.js';
@@ -12,6 +12,13 @@ import { createSceneObserver } from '../../../application/native-scene/SceneObse
 
 const fail = code => Object.assign(new Error(code), { code });
 const clone = value => structuredClone(value);
+function freezeProject(value) {
+  if(value && typeof value==='object' && !Object.isFrozen(value)){
+    for(const child of Object.values(value))freezeProject(child);
+    Object.freeze(value);
+  }
+  return value;
+}
 const withoutIntegrity = ({ integrity, ...value }) => value;
 const mergeLiveState=(draft,live)=>{
   const next=withoutIntegrity(draft);
@@ -29,6 +36,7 @@ export class StudioCodeProjects {
     repository = new SharedWorldRepository() } = {}) {
     if (executionPolicy && typeof executionPolicy.beforeRun !== 'function') throw new TypeError('PROJECT_EXECUTION_POLICY_INVALID');
     Object.assign(this, { container, baseScene, baseWorld, store, open, onActivate, onShow, executionPolicy, repository });
+    this.storageVersions = new Map();
     this.session = null; this.draft = null; this.revision = 0; this.runningRevision = null;
     this.requiresExplicitRun = false;
     this.runtimeId = null;
@@ -67,8 +75,12 @@ export class StudioCodeProjects {
       || session.world.entities?.get(id)?.object || null;
   }
   emit(patch = {}) {
+    if(this.snapshotDraft!==this.draft){
+      this.snapshotDraft=this.draft;
+      this.snapshotProject=this.draft ? freezeProject(clone(this.draft)) : null;
+    }
     this.current = Object.freeze({ ...this.current, visible:this.visible, active:Boolean(this.session), busy:this.busy,
-      project:this.draft ? clone(this.draft) : null, revision:this.revision, runningRevision:this.runningRevision,
+      project:this.snapshotProject ?? null, revision:this.revision, runningRevision:this.runningRevision,
       requiresExplicitRun:this.requiresExplicitRun, runtimeId:this.runtimeId,
       playback:this.session?.playback?.status()||null,
       approval:this.approval ? { revision:this.approval.revision, digest:this.approval.digest.slice(0,12) } : null,
@@ -220,9 +232,13 @@ export class StudioCodeProjects {
     finally { this.busy = false; this.emit(); }
   }
   async persist(project = this.draft, revision = this.revision, requiresExplicitRun=this.draft?.id===project.id&&this.requiresExplicitRun) {
-    await this.store.save({ id:project.id, name:project.name, document:{ project, revision, requiresExplicitRun } });
+    checkCodeProjectSize(project);
+    const record = await this.store.save({ expectedVersion:this.storageVersions.get(project.id) ?? 0, id:project.id, name:project.name, document:{ project, revision, requiresExplicitRun } });
+    this.storageVersions.set(project.id,record.version);
     // Local edits must never wait for shared-network access or an offline repository.
-    await this.refresh({shared:false});
+    const {id,name,createdAt,updatedAt}=record;
+    const projects=[...(this.current.projects || []).filter(item=>item.id!==id),{id,name,createdAt,updatedAt}];
+    this.emit({projects:projects.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))});
   }
   async write({ project, source, name, expectedRevision, create = false, patch = null, requiresExplicitRun=false } = {}) {
     return this.exclusive(async () => {
@@ -261,54 +277,81 @@ export class StudioCodeProjects {
       return { id:this.draft.id, revision:this.revision, digest:digest.slice(0,12) };
     });
   }
-  async run({ expectedRevision } = {}) {
+  async withSavedProject(session, operation) {
+    let thaw;
+    try {
+      const receipt = session ? await session.save({retainFreeze:release => { thaw = release; }}) : null;
+      return await operation(receipt, () => { thaw?.(); thaw = null; });
+    } finally { thaw?.(); }
+  }
+
+  async run({ expectedRevision, recoverFromCheckpoint = false } = {}) {
     return this.exclusive(async () => {
       if (!this.draft) throw fail('PROJECT_REQUIRED');
       if (expectedRevision !== undefined && expectedRevision !== this.revision) throw fail('PROJECT_REVISION_CONFLICT');
       await this.executionPolicy?.beforeRun({ approval:this.approval, project:this.draft, revision:this.revision });
       // Saving acquires the Scene lock; pending actions must settle before replacement.
       const old = this.session;
-      const live = old ? (await old.save()).value : null;
-      if (!old && this.baseWorld.mutationOwner) throw fail('SCENE_BUSY');
-      const project = live && live.id === this.draft.id
-        ? mergeLiveState(this.draft,live) : this.draft;
-      const next = await this.open({ project, container:this.container, authorized:true });
-      let observation;
-      try {
-        // 新实例观察成功后再释放旧实例，防止失败时丢失运行状态。
-        observation = next.scene.observe();
-      } catch (error) {
-        next.close();
-        throw error;
+      const isolated = old?.scene.getLifecycleState?.() === 'quarantined';
+      if (isolated && !recoverFromCheckpoint) throw fail('PROJECT_RUNTIME_QUARANTINED');
+      let checkpoint;
+      if (isolated) {
+        const record = await this.store.load(this.draft.id);
+        if (!record) throw fail('PROJECT_CHECKPOINT_MISSING');
+        if ((record.version ?? 1) !== this.storageVersions.get(this.draft.id)) throw fail('PROJECT_STORAGE_CONFLICT');
+        checkpoint = await parseCodeProject(record.document.project);
+        await this.executionPolicy?.beforeRun({approval:this.approval,project:checkpoint,revision:this.revision});
       }
-      const previousRevision = this.runningRevision;
-      const previousTools = this.activeTools;
-      const previousFrameError = this.stopFrameError;
-      let nextFrameError = null;
-      try {
-        nextFrameError = next.world.events.on('project.frame.failed', ({ message }) => this.emit({ error:message }));
-        this.session = next;
-        this.runningRevision = this.revision;
-        this.activeTools = new AgentTools(next.world, { profile:'builder', source:'agent' });
-        // 先切换外部视图，再释放旧会话；失败时仍可恢复旧 World。
-        this.onActivate(next);
-        old?.close();
-      } catch (error) {
-        this.session = old;
-        this.runningRevision = previousRevision;
-        this.activeTools = previousTools;
-        nextFrameError?.();
-        try { this.onActivate(old); } catch { /* 保留首次错误 */ }
-        try { next.close(); } catch { /* 保留首次错误 */ }
-        throw error;
-      }
-      this.releaseInteractionCommands();
-      previousFrameError?.();
-      this.stopFrameError = nextFrameError;
-      this.runtimeId=crypto.randomUUID();
-      this.emit();
-      return { status:'project-running', id:project.id, revision:this.revision, runtimeId:this.runtimeId, observation,
-        ...(next.nativeRestore?{nativeRestore:next.nativeRestore}:{}) };
+      return this.withSavedProject(isolated ? null : old, async (saved, thaw) => {
+        const live = saved?.value;
+        if (!old && this.baseWorld.mutationOwner) throw fail('SCENE_BUSY');
+        const project = live && live.id === this.draft.id
+          ? mergeLiveState(this.draft,live) : checkpoint ?? this.draft;
+        const next = await this.open({ project, container:this.container, authorized:true });
+        let observation;
+        try {
+          // 新实例观察成功后再释放旧实例，防止失败时丢失运行状态。
+          observation = next.scene.observe();
+          if (old && !isolated && (old.scene.getRevision() !== saved.revision)) throw fail('SCENE_REVISION_CHANGED');
+        } catch (error) {
+          next.close();
+          throw error;
+        }
+        const previousRevision = this.runningRevision;
+        const previousTools = this.activeTools;
+        const previousFrameError = this.stopFrameError;
+        let nextFrameError = null;
+        try {
+          nextFrameError = next.world.events.on('project.frame.failed', ({ message }) => this.emit({ error:message }));
+          this.session = next;
+          this.runningRevision = this.revision;
+          this.activeTools = new AgentTools(next.world, { profile:'builder', source:'agent' });
+          // 先切换外部视图，再释放旧会话；失败时仍可恢复旧 World。
+          this.onActivate(next);
+          thaw();
+          old?.close();
+        } catch (error) {
+          this.session = old;
+          this.runningRevision = previousRevision;
+          this.activeTools = previousTools;
+          nextFrameError?.();
+          try { this.onActivate(old); } catch { /* 保留首次错误 */ }
+          try { next.close(); } catch { /* 保留首次错误 */ }
+          throw error;
+        }
+        this.releaseInteractionCommands();
+        if (isolated) {
+          this.draft = checkpoint;
+          this.pendingBatch = this.lastBatch = this.approval = null;
+          this.runningRevision = ++this.revision;
+        }
+        previousFrameError?.();
+        this.stopFrameError = nextFrameError;
+        this.runtimeId=crypto.randomUUID();
+        this.emit();
+        return { status:'project-running', id:project.id, revision:this.revision, runtimeId:this.runtimeId, observation,
+          ...(next.nativeRestore?{nativeRestore:next.nativeRestore}:{}) };
+      });
     });
   }
   /** Guard live runtime paths and prevent using a stale path after rerunning the same draft. */
@@ -317,18 +360,18 @@ export class StudioCodeProjects {
     if(expectedRevision!==this.revision||this.runningRevision!==this.revision)
       throw fail('PROJECT_REVISION_CONFLICT');
     if(expectedRuntimeId!==undefined&&expectedRuntimeId!==this.runtimeId)throw fail('PROJECT_RUNTIME_CONFLICT');
-    if(expectedSceneRevision!==undefined&&this.session?.scene.observe({limit:1}).revision!==expectedSceneRevision)
+    if(expectedSceneRevision!==undefined&&this.session?.scene.getRevision()!==expectedSceneRevision)
       throw fail('NATIVE_INSPECT_SCENE_CONFLICT');
   }
   /** One observer service for GUI and MCP, guarded by the live project revision. */
   observeNative(method,{expectedRevision,expectedRuntimeId,expectedSceneRevision,...options}={}){
     if(!this.session||!this.draft)throw fail(method==='capture'?'VISUAL_PROJECT_NOT_RUNNING':'NATIVE_INSPECT_UNAVAILABLE');
     this.requireRunningRevision(expectedRevision,expectedRuntimeId,expectedSceneRevision);
-    const session=this.session,sceneRevision=session.scene.observe({limit:1}).revision;
+    const session=this.session,sceneRevision=session.scene.getRevision();
     const observer=createSceneObserver(session.scene.native,{renderCurrent:()=>session.renderCurrent()});
     const evidence=observer[method](options);
     if(this.session!==session||this.runningRevision!==this.revision)throw fail('PROJECT_REVISION_CONFLICT');
-    if(session.scene.observe({limit:1}).revision!==sceneRevision)throw fail(method==='capture'?'SCENE_REVISION_CHANGED':'NATIVE_INSPECT_SCENE_CONFLICT');
+    if(session.scene.getRevision()!==sceneRevision)throw fail(method==='capture'?'SCENE_REVISION_CHANGED':'NATIVE_INSPECT_SCENE_CONFLICT');
     return {projectId:this.draft.id,revision:this.revision,runtimeId:this.runtimeId,sceneRevision,...evidence,
       ...((method==='inspect'||method==='capture')&&session.playback?{playback:session.playback.status()}: {})};
   }
@@ -338,7 +381,7 @@ export class StudioCodeProjects {
     if(!session?.playback||!this.draft)throw fail('PROJECT_SNAPSHOT_UNAVAILABLE');
     this.requireRunningRevision(this.revision,this.runtimeId);
     const expectedRevision=this.revision,expectedRuntimeId=this.runtimeId;
-    const expectedSceneRevision=session.scene.observe({limit:1}).revision;
+    const expectedSceneRevision=session.scene.getRevision();
     const frame=session.playback.status();
     const result=session.scene.verify(criteria);
     const options={expectedRevision,expectedRuntimeId,expectedSceneRevision};
@@ -360,7 +403,7 @@ export class StudioCodeProjects {
   /** Retry the entire sample, never attach a later frame to earlier checks. */
   async verifySnapshotWhenReady(criteria,mode){
     const revision=this.revision,runtimeId=this.runtimeId;
-    const sceneRevision=this.session?.scene.observe({limit:1}).revision;
+    const sceneRevision=this.session?.scene.getRevision();
     const deadline=performance.now()+2000;
     for(;;){
       this.requireRunningRevision(revision,runtimeId,sceneRevision);
@@ -381,7 +424,7 @@ export class StudioCodeProjects {
     const result=command==='status'?session.playback.status():await this.exclusive(()=>session.playback.control({command,steps}));
     if(this.session!==session||this.runningRevision!==this.revision)throw fail('PROJECT_RUNTIME_CONFLICT');
     return {status:'playback',projectId:this.draft.id,revision:this.revision,runtimeId:this.runtimeId,
-      sceneRevision:session.scene.observe({limit:1}).revision,...result};
+      sceneRevision:session.scene.getRevision(),...result};
   }
   capture(options){return this.observeNative('capture',options);}
   /** Wait only for a transient layout/backing-buffer initialization, never for a new world. */
@@ -414,6 +457,7 @@ export class StudioCodeProjects {
       if (!saved) throw fail('PROJECT_NOT_FOUND');
       const project = await parseCodeProject(saved.document.project);
       this.requiresExplicitRun=Boolean(saved.document.requiresExplicitRun ?? this.repository.versionOf?.(id));
+      this.storageVersions.set(id,saved.version ?? 1);
       this.draft = project; this.revision = Math.max(this.revision + 1, saved.document.revision); this.runningRevision = null; this.approval = null;
       this.pendingBatch = null; this.lastBatch = null;
       this.visible = true; this.onShow(); this.emit();
@@ -432,6 +476,7 @@ export class StudioCodeProjects {
       await this.closeProject();
       const revision = Math.max(this.revision + 1, saved?.document.revision || 0);
       const explicit=Boolean(saved?.document.requiresExplicitRun ?? this.repository.versionOf?.(id));
+      this.storageVersions.set(id,saved ? saved.version ?? 1 : 0);
       await this.persist(project, revision,explicit);
       this.requiresExplicitRun=explicit;
       this.draft = project;
@@ -447,21 +492,27 @@ export class StudioCodeProjects {
   }
   async closeProject() {
     if (this.session) {
-      const saved = (await this.session.save()).value;
-      // Preserve unrun edits and the last live state together on return to built-in worlds.
-      const project = this.runningRevision === this.revision ? saved : mergeLiveState(this.draft,saved);
-      await this.persist(project); this.draft = project;
       const previous = this.session;
-      // 返回内置 World 前先切换外部视图；回调失败仍保留原会话。
-      this.session = null;
-      try {
-        this.onActivate(null);
-        previous.close();
-      } catch (error) {
-        this.session = previous;
-        try { this.onActivate(previous); } catch { /* 保留首次错误 */ }
-        throw error;
-      }
+      const isolated = previous.scene.getLifecycleState?.() === 'quarantined';
+      await this.withSavedProject(isolated ? null : previous, async (receipt, thaw) => {
+        if (receipt) {
+          const project = this.runningRevision === this.revision ? receipt.value : mergeLiveState(this.draft,receipt.value);
+          await this.persist(project);
+          if (previous.scene.getRevision() !== receipt.revision) throw fail('SCENE_REVISION_CHANGED');
+          this.draft = project;
+        }
+        // 返回内置 World 前先切换外部视图；回调失败仍保留原会话。
+        this.session = null;
+        try {
+          this.onActivate(null);
+          thaw();
+          previous.close();
+        } catch (error) {
+          this.session = previous;
+          try { this.onActivate(previous); } catch { /* 保留首次错误 */ }
+          throw error;
+        }
+      });
       this.releaseInteractionCommands();
       this.runningRevision = null;
       this.runtimeId=null;
@@ -500,7 +551,7 @@ export class StudioCodeProjects {
         properties:{previewId:{type:'string'}},required:['previewId'],additionalProperties:false} },
       { name:'undoStudioProjectBatch', description:'Undo the last applied multi-file batch if no later edits occurred; retains current runtime state. Run separately.',parameters:{type:'object',
         properties:{expectedRevision:{type:'integer',minimum:0}},required:['expectedRevision'],additionalProperties:false} },
-      ...['run','save','open','close'].map(operation => ({ name:operation+'StudioProject', description:({run:'Run the current source draft in Studio, preserving live serialized state. Failed setup keeps old world.',save:'Save the running source, resources, current custom state and assets to local project library.',open:'Open a saved project draft by id; run separately.',close:'Save live state and return to built-in world.'})[operation], parameters:{ type:'object', properties:operation==='open'?{id:{type:'string'}}:operation==='run'?{expectedRevision:{type:'integer'}}:{}, ...(operation==='open'?{required:['id']}:{}), additionalProperties:false } }))
+      ...['run','save','open','close'].map(operation => ({ name:operation+'StudioProject', description:({run:'Run the current source draft in Studio, preserving live serialized state. Failed setup keeps old world.',save:'Save the running source, resources, current custom state and assets to local project library.',open:'Open a saved project draft by id; run separately.',close:'Save live state and return to built-in world.'})[operation], parameters:{ type:'object', properties:operation==='open'?{id:{type:'string'}}:operation==='run'?{expectedRevision:{type:'integer'},recoverFromCheckpoint:{type:'boolean'}}:{}, ...(operation==='open'?{required:['id']}:{}), additionalProperties:false } }))
     ];
     const names = new Set(definitions.map(item => item.name));
     return {

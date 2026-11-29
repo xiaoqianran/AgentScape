@@ -1,3 +1,4 @@
+import { createRequestWindow } from '../../application/scene/RequestWindow.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -6,37 +7,75 @@ import { SceneObjectForge } from '../../application/object-forge/SceneObjectForg
 import { INLINE_WORLD_BYTES } from './TransferLimits.js';
 export const DEFAULT_MAX_EXPORT_BYTES=INLINE_WORLD_BYTES;
 export class SessionManager {
- constructor({root,maxSessions=4,ttlMs=900000,maxExportBytes=DEFAULT_MAX_EXPORT_BYTES,hostOptions={},repository=null}={}) {
-  this.root=path.resolve(root); this.maxSessions=maxSessions; this.ttlMs=ttlMs; this.maxExportBytes=maxExportBytes; this.hostOptions=hostOptions; this.sessions=new Map(); this.pending=0;
+ constructor({root,maxSessions=4,maxRetiredHosts=maxSessions,ttlMs=900000,cleanupMs=500,maxExportBytes=DEFAULT_MAX_EXPORT_BYTES,hostOptions={},repository=null}={}) {
+  this.root=path.resolve(root); this.maxSessions=maxSessions; this.ttlMs=ttlMs; this.maxExportBytes=maxExportBytes; this.hostOptions=hostOptions; this.sessions=new Map(); this.pending=0; this.creating=new Set();
+  if(!Number.isSafeInteger(maxRetiredHosts)||maxRetiredHosts<0) throw new RangeError('Invalid retired host budget');
+  this.retiredHosts=new Set();
+  this.maxRetiredHosts=maxRetiredHosts;
+  this.cleanupMs=cleanupMs;
   this.timer=setInterval(()=>this.reap().catch(()=>{}),Math.min(ttlMs,30000)); this.timer.unref();
-  this.repository=repository;this.restoreRequests=new Map();
+  this.repository=repository;this.restoreRequests=createRequestWindow({limitCode:'RESTORE_REQUEST_LIMIT'});
  }
- async create(owner,{assetIds=[]}={}) {
+ create(owner,options={}) {
+  const promise=this.createSession(owner,options);
+  this.creating.add(promise);
+  promise.then(()=>this.creating.delete(promise),()=>this.creating.delete(promise));
+  return promise;
+ }
+ async createSession(owner,{assetIds=[]}={}) {
   if(this.disposed) throw new Error('MANAGER_CLOSED');
   if(this.sessions.size+this.pending>=this.maxSessions) throw new Error('SESSION_LIMIT');
+  if(this.sessions.size+this.pending+this.retiredHosts.size>=this.maxSessions+this.maxRetiredHosts) throw new Error('RETIRED_HOST_BUDGET');
   this.pending++;
-  let host;
+  let host,directory;
   try {
    host=await HeadlessWorldHost.create({...this.hostOptions,owner,repository:this.repository,assetIds});
    if(this.disposed) throw new Error('MANAGER_CLOSED');
-   const id=randomUUID(),directory=path.join(this.root,id); await mkdir(directory,{recursive:true});
-   this.sessions.set(id,{id,owner,host,forge:new SceneObjectForge(),directory,lastUsed:Date.now(),active:null,closing:false,requests:new Map()});
+   const id=randomUUID();directory=path.join(this.root,id); await mkdir(directory,{recursive:true});
+   if(this.disposed) throw new Error('MANAGER_CLOSED');
+   this.sessions.set(id,{id,owner,host,forge:new SceneObjectForge(),directory,lastUsed:Date.now(),active:null,closing:false,requests:createRequestWindow()});
    return this.status(owner,id);
-  } catch(e) { host?.close(); throw e; } finally { this.pending--; }
+  } catch(e) { try { host?.close(); } finally { if(directory)await rm(directory,{recursive:true,force:true}); } throw e; } finally { this.pending--; }
  }
  get(owner,id) { const s=this.sessions.get(id); if(!s || s.owner!==owner || s.closing) throw new Error('SESSION_NOT_FOUND'); s.lastUsed=Date.now(); return s; }
  status(owner,id) { const s=this.get(owner,id); return {worldSessionId:id,environmentId:s.host.world.environment.id,tick:s.host.world.simulation.tick,execution:s.active || s.host.world.mutationOwner?'running':'idle',expiresAt:s.lastUsed+this.ttlMs}; }
  async run(owner,id,operation,{requestId,fingerprint,signal}={}) {
   const s=this.get(owner,id);
-  if(requestId && s.requests.has(requestId)) {
-   const previous=s.requests.get(requestId); if(previous.fingerprint!==fingerprint) throw new Error('IDEMPOTENCY_CONFLICT'); return previous.promise;
-  }
+  const replay=s.requests.replay(requestId,fingerprint);
+  if(replay)return replay;
   if(s.active) throw new Error('SESSION_BUSY');
-  if(requestId && s.requests.size>=256) throw new Error('REQUEST_BUDGET_EXHAUSTED');
-  const controller=new AbortController(); const abort=()=>controller.abort(); signal?.addEventListener('abort',abort,{once:true}); if(signal?.aborted) abort();
-  const promise=Promise.resolve().then(()=>operation(s,controller.signal)); s.active={controller,promise};
-  if(requestId) s.requests.set(requestId,{fingerprint,promise});
-  try { return await promise; } finally { signal?.removeEventListener('abort',abort); s.active=null; s.lastUsed=Date.now(); }
+  if(requestId)s.requests.ensureCapacity();
+  const controller=new AbortController();
+  let deadline,grace;
+  const abort=()=>controller.abort(new Error('ACTION_CANCELLED'));
+  const interrupted=new Promise((_,reject)=>{
+   controller.signal.addEventListener('abort',()=>{
+    grace=setTimeout(()=>{
+     s.host.isolate();
+     reject(controller.signal.reason);
+    },this.cleanupMs);
+   },{once:true});
+  });
+  signal?.addEventListener('abort',abort,{once:true});
+  if(signal?.aborted) abort();
+  deadline=setTimeout(()=>controller.abort(new Error('ACTION_TIMEOUT')),s.host.timeoutMs);
+  const work=s.host.track(Promise.resolve().then(()=>{
+   controller.signal.throwIfAborted();
+   return operation(s,controller.signal);
+  }));
+  const promise=Promise.race([work,interrupted]).then(value=>{
+   controller.signal.throwIfAborted();
+   return value;
+  },error=>{throw controller.signal.aborted ? controller.signal.reason : error;});
+  s.active={controller,promise};
+  if(requestId) s.requests.track(requestId,fingerprint,promise);
+  try { return await promise; }
+  finally {
+   clearTimeout(deadline);clearTimeout(grace);
+   signal?.removeEventListener('abort',abort);
+   s.active=null;s.lastUsed=Date.now();
+   if(s.host.closed && !s.closing) await this.close(owner,id);
+  }
  }
  async export(s) {
   if(s.host.world.mutationOwner) throw new Error('SESSION_BUSY');
@@ -54,17 +93,17 @@ export class SessionManager {
  }
  async restore(owner,saveId,requestId) {
   if(!this.repository)throw new Error('PERSISTENCE_UNAVAILABLE');
-  const key=JSON.stringify([owner,requestId]);
-  const existing=this.restoreRequests.get(key);
-  if(existing){if(existing.saveId!==saveId)throw new Error('IDEMPOTENCY_CONFLICT');return existing.promise;}
-  if(this.restoreRequests.size>=256)throw new Error('RESTORE_REQUEST_LIMIT');
+  const key=requestId && JSON.stringify([owner,requestId]);
+  const replay=this.restoreRequests.replay(key,saveId);
+  if(replay)return this.status(owner,(await replay).worldSessionId);
+  if(key)this.restoreRequests.ensureCapacity();
   const promise=(async()=>{
    const data=await this.repository.loadWorld(owner,saveId);
    const session=await this.create(owner,{assetIds:data.dependencies.map(d=>d.assetId)});
    try{await this.run(owner,session.worldSessionId,s=>s.host.world.restoreSnapshot(data.snapshot));return this.status(owner,session.worldSessionId);}
    catch(error){await this.close(owner,session.worldSessionId);throw error;}
   })();
-  this.restoreRequests.set(key,{saveId,promise});return promise;
+  this.restoreRequests.track(key,saveId,promise);return promise;
  }
  async exportAuthoring(s) {
   const document=s.host.session.authoring.export();
@@ -76,7 +115,34 @@ export class SessionManager {
   finally {await rm(temporary,{force:true});}
   return {state:'exported',fileName,bytes:Buffer.byteLength(json),scope:'authoring-source-and-document-only',draft};
  }
- async close(owner,id) { const s=this.get(owner,id); s.closing=true; s.active?.controller.abort(); try { await s.active?.promise.catch(()=>{}); s.host.close(); } finally { this.sessions.delete(id); await s.archiveStorage?.dispose(); } return {worldSessionId:id,state:'closed'}; }
+ close(owner,id) {
+  const s=this.sessions.get(id);
+  if(!s || s.owner!==owner)return Promise.reject(new Error('SESSION_NOT_FOUND'));
+  if(s.closePromise)return s.closePromise;
+  s.closing=true;
+  s.closePromise=Promise.resolve().then(async()=>{
+   s.active?.controller.abort(new Error('ACTION_CANCELLED'));
+   try { await s.active?.promise.catch(()=>{}); s.host.close(); }
+   finally {
+    if(s.host.writers?.size) {
+     this.retiredHosts.add(s.host);
+     Promise.allSettled([...s.host.writers]).then(()=>this.retiredHosts.delete(s.host));
+    }
+    this.sessions.delete(id); try { await s.archiveStorage?.dispose(); } finally { await rm(s.directory,{recursive:true,force:true}); } }
+   return {worldSessionId:id,state:'closed'};
+  });
+  return s.closePromise;
+ }
  async reap() { for(const s of this.sessions.values()) if(s.host.closed || (!s.active && !s.host.world.mutationOwner && Date.now()-s.lastUsed>=this.ttlMs)) await this.close(s.owner,s.id); }
- async dispose() { this.disposed=true; clearInterval(this.timer); await Promise.all([...this.sessions.values()].map(s=>this.close(s.owner,s.id))); }
+ dispose() {
+  if(this.disposePromise)return this.disposePromise;
+  this.disposed=true; clearInterval(this.timer);
+  this.disposePromise=(async()=>{
+   await Promise.allSettled([...this.creating]);
+   const results=await Promise.allSettled([...this.sessions.values()].map(s=>this.close(s.owner,s.id)));
+   const errors=results.filter(r=>r.status==='rejected').map(r=>r.reason);
+   if(errors.length)throw new AggregateError(errors,'SESSION_CLEANUP_FAILED');
+  })();
+  return this.disposePromise;
+ }
 }

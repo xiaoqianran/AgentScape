@@ -134,3 +134,103 @@ it('normalizes a published compiled asset ID before forwarding it to SceneFacade
     expect(forwarded[1].id).toBe('asset_existing');
   }finally{client.dispose();}
 });
+
+it('recovers a dispatched receipt after the caller deadline',async()=>{
+ const bridge=new StudioLiveBridge({rpcTimeoutMs:15});
+ try{
+  const pair=bridge.pair('owner'),id=pair.worldSessionId;
+  const {studioToken}=bridge.connect(pair.pairCode);
+  const call=()=>bridge.call('owner',id,'edit',{}, {requestId:'move-1'});
+  const first=call();
+  const {request}=await bridge.poll(id,studioToken);
+  await expect(first).rejects.toMatchObject({code:'STUDIO_RESULT_UNKNOWN'});
+  bridge.reply(id,studioToken,{requestId:request.requestId,result:{revision:4}});
+  await expect(call()).resolves.toEqual({revision:4});
+  expect(bridge.ownerSession('owner',id).queue).toHaveLength(0);
+ }finally{bridge.dispose();}
+});
+
+it('replays a completed browser edit after automatic transport reconnection',async()=>{
+ const bridge=new StudioLiveBridge();
+ const instance=randomUUID();
+ const client=new StudioLiveBridgeClient({world:{events:{on:()=>()=>{}}},scene:{observe(){},addModel(){}}});
+ const {createRequestWindow}=await import('../../application/scene/RequestWindow.js');
+ client.receipts=createRequestWindow();
+ client.execute=vi.fn(()=>({revision:1}));
+ try {
+  let runtimeId;
+  client.post=async(_route,args)=>{runtimeId=args.runtimeId;return {};};
+  client.session={};
+  await client.syncWorld();
+  const first=bridge.registerAuto(instance,'world',runtimeId);
+  const call=s=>bridge.call('owner',s.worldSessionId,'edit',{x:1},{requestId:'edit-1'});
+  const work=call(first);
+  const poll=s=>bridge.poll(s.worldSessionId,s.studioToken);
+  const {request}=await poll(first);
+  await client.executeOnce(request);
+  bridge.disconnect(first.worldSessionId);
+  await expect(work).rejects.toMatchObject({code:'STUDIO_RESULT_UNKNOWN'});
+  const second=bridge.registerAuto(instance,'world',runtimeId);
+  const retry=call(second);
+  const next=(await poll(second)).request;
+  bridge.reply(second.worldSessionId,second.studioToken,{requestId:next.requestId,result:await client.executeOnce(next)});
+  await expect(retry).resolves.toEqual({revision:1});
+  client.world={};
+  expect(()=>client.executeOnce(next)).toThrow('WORLD_RUNTIME_CHANGED');
+  expect(client.execute).toHaveBeenCalledOnce();
+ } finally {bridge.dispose();}
+});
+
+it('invalidates queued work and receipts across runtime instances with the same world name',async()=>{
+ const bridge=new StudioLiveBridge();
+ const {worldSessionId:id,studioToken:token}=bridge.registerAuto(randomUUID(),'same','runtime-a');
+ try{
+  const call=()=>bridge.call('owner',id,'edit',{}, {requestId:'key'});
+  const a=call();
+  const request=(await bridge.poll(id,token)).request;
+  bridge.reply(id,token,{requestId:request.requestId,result:'a'});
+  expect(await a).toBe('a');
+  bridge.updateWorld(id,token,'same','runtime-b');
+  const b=call();
+  bridge.updateWorld(id,token,'same','runtime-c');
+  await expect(b).rejects.toMatchObject({code:'WORLD_RUNTIME_CHANGED'});
+  expect(bridge.ownerSession('owner',id).queue).toHaveLength(0);
+ }finally{bridge.dispose();}
+});
+
+it('keeps an executing Studio connected beyond its heartbeat window',async()=>{
+ vi.useFakeTimers();
+ const bridge=new StudioLiveBridge({heartbeatMs:60000,rpcTimeoutMs:120000});
+ const client=new StudioLiveBridgeClient({world:{events:{on:()=>()=>{}}},scene:{observe(){},addModel(){}}});
+ try {
+  const pair=bridge.pair('owner'),id=pair.worldSessionId;
+  const conn=bridge.connect(pair.pairCode),token=conn.studioToken;
+  const abort=new AbortController();
+  client.session=conn;
+  client.post=async(method,data)=>{
+   if(method==='poll')return bridge.poll(id,token);
+   if(method==='heartbeat')return bridge.heartbeat(id,token);
+   if(method==='reply'){const answer=bridge.reply(id,token,data);abort.abort();return answer;}
+  };
+  client.executeOnce=async()=>{await new Promise(done=>setTimeout(done,60001));return {ok:true};};
+  const work=bridge.call('owner',id,'edit',{}, {requestId:'long'});
+  const loop=client.run(conn,abort.signal,conn.heartbeatMs);
+  await vi.advanceTimersByTimeAsync(60001);
+  await expect(work).resolves.toEqual({ok:true});
+  await loop;
+  expect(bridge.sessions.size).toBe(1);
+ }finally{client.session=null;client.dispose();bridge.dispose();vi.useRealTimers();}
+});
+
+it('retires a connected session when an executing request never replies',async()=>{
+  const bridge=new StudioLiveBridge({rpcTimeoutMs:10,recoveryMs:15});
+  try {
+    const {worldSessionId:id,pairCode}=bridge.pair('owner');
+    const {studioToken}=bridge.connect(pairCode);
+    const first=bridge.call('owner',id,'edit',{}, {requestId:'stalled'});
+    await bridge.poll(id,studioToken);
+    await expect(first).rejects.toMatchObject({code:'STUDIO_RESULT_UNKNOWN'});
+    await new Promise(resolve=>setTimeout(resolve,35));
+    expect(bridge.sessions.has(id)).toBe(false);
+  } finally {bridge.dispose();}
+});

@@ -199,26 +199,19 @@ it('registers native components as spatial audio emitters only when host audio d
         connect: vi.fn(),
         disconnect: vi.fn(),
       })),
+      createPanner: () => ({connect:vi.fn(), disconnect:vi.fn()}),
       close: vi.fn(),
     },
     getInput: vi.fn(),
   };
-  class PositionalAudio extends THREE.Object3D {
-    constructor() {
-      super();
-      this.panner = { connect: vi.fn(), disconnect: vi.fn() };
-    }
-    setRefDistance() { return this; }
-    setRolloffFactor() { return this; }
-    disconnect() {}
-  }
+
 
   const host = await attachNativeScene({
     scene,
     camera: new THREE.PerspectiveCamera(),
     renderer: { render() {}, extensions: { has: () => false } },
     audioListener: listener,
-    audioThree: { PositionalAudio },
+
     autoStart: false,
   });
   const object = new THREE.Group();

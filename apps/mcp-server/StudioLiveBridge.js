@@ -17,11 +17,12 @@ export class StudioLiveBridge {
   // compiles measured above 30s) must not expire a live session, and one
   // legitimate Studio operation may run longer than 30s; dead-tab detection
   // stays bounded by the same 60s heartbeat.
-  constructor({now=()=>Date.now(),pairTtlMs=120000,heartbeatMs=60000,rpcTimeoutMs=60000}={}) {
+  constructor({now=()=>Date.now(),pairTtlMs=120000,heartbeatMs=60000,rpcTimeoutMs=60000,recoveryMs=60000}={}) {
     this.now=now;
     this.pairTtlMs=pairTtlMs;
     this.heartbeatMs=heartbeatMs;
     this.rpcTimeoutMs=rpcTimeoutMs;
+    this.recoveryMs=recoveryMs;
     this.sessions=new Map();
     this.autoByInstance=new Map();
     this.autoOwnerHistory=new Map(); // Short-lived tab binding across disconnect/reconnect.
@@ -42,7 +43,7 @@ export class StudioLiveBridge {
    * Loopback auto mode: an approved local Studio origin registers a live tab.
    * No MCP bearer is exposed to the browser; all Scene tools still require MCP auth.
    */
-  registerAuto(instanceId,worldId) {
+  registerAuto(instanceId,worldId,runtimeId=worldId) {
     if(typeof instanceId!=='string'||!/^[a-f0-9-]{36}$/i.test(instanceId))throw issue('STUDIO_INSTANCE_INVALID');
     if(typeof worldId!=='string'||worldId.length>128||!worldId.length)throw issue('STUDIO_WORLD_INVALID');
     for(const [id,session] of this.sessions) {
@@ -50,16 +51,17 @@ export class StudioLiveBridge {
     }
     const previous=this.autoByInstance.get(instanceId);
     for(const [key,entry] of this.autoOwnerHistory)if(entry.expiresAt<=this.now())this.autoOwnerHistory.delete(key);
+    const receiptScope=this.sessions.get(previous)?.receiptScope ?? this.autoOwnerHistory.get(instanceId)?.receiptScope ?? randomUUID();
     const previousOwner=(previous?this.sessions.get(previous)?.owner:null)??this.autoOwnerHistory.get(instanceId)?.owner??null;
     if(previous)this.disconnect(previous,'STUDIO_REPLACED');
     if(this.autoByInstance.size>=8)throw issue('STUDIO_TAB_LIMIT');
     const worldSessionId=randomUUID(),token=secret();
     this.sessions.set(worldSessionId,{
-      owner:previousOwner,auto:true,instanceId,worldId,pairCode:null,expiresAt:0,
+      owner:previousOwner,receiptScope,runtimeId,auto:true,instanceId,worldId,pairCode:null,expiresAt:0,
       token,connected:true,lastSeen:this.now(),pending:new Map(),requests:createRequestWindow({now:this.now}),queue:[],pollWaiter:null
     });
     this.autoByInstance.set(instanceId,worldSessionId);
-    return {worldSessionId,studioToken:token,status:'connected',mode:'automatic',worldId};
+    return {worldSessionId,studioToken:token,heartbeatMs:this.heartbeatMs,status:'connected',mode:'automatic',worldId};
   }
 
   /**
@@ -75,7 +77,7 @@ export class StudioLiveBridge {
         continue;
       }
       if(s.owner!=null && s.owner!==owner)continue;
-      active.push({worldSessionId:id,worldId:s.worldId||null,
+      active.push({worldSessionId:id,worldId:s.worldId||null,runtimeId:s.runtimeId||null,
         status:'connected',connected:true,mode:s.auto?'automatic':'paired'});
     }
     return active;
@@ -90,9 +92,17 @@ export class StudioLiveBridge {
     return active[0];
   }
   /** Keep stable worldSessionId while Studio switches its active code project. */
-  updateWorld(id,token,worldId) {
+  updateWorld(id,token,worldId,runtimeId=worldId) {
     const session=this.authorized(id,token);
     if(typeof worldId!=='string'||!worldId.length||worldId.length>128)throw issue('STUDIO_WORLD_INVALID');
+    if(session.runtimeId!==runtimeId || session.worldId!==worldId){
+      for(const request of session.queue.splice(0)){
+        session.pending.get(request.requestId)?.reject(issue('WORLD_RUNTIME_CHANGED'));
+        session.pending.delete(request.requestId);
+      }
+      session.requests=createRequestWindow({now:this.now});
+    }
+    session.runtimeId=runtimeId;
     session.worldId=worldId;
     return {worldSessionId:id,worldId,status:'connected'};
   }
@@ -106,25 +116,30 @@ export class StudioLiveBridge {
   status(owner,id) {
     const s=this.ownerSession(owner,id);
     if(s.connected&&this.now()-s.lastSeen>this.heartbeatMs)this.disconnect(id,'STUDIO_DISCONNECTED');
-    return {worldSessionId:id,mode:s.auto?'automatic':'paired',worldId:s.worldId||null,status:s.connected?'connected':s.pairCode&&this.now()<s.expiresAt?'awaiting-studio':'disconnected',
+    return {worldSessionId:id,mode:s.auto?'automatic':'paired',worldId:s.worldId||null,runtimeId:s.runtimeId||null,status:s.connected?'connected':s.pairCode&&this.now()<s.expiresAt?'awaiting-studio':'disconnected',
       connected:s.connected,lastSeen:s.lastSeen||null};
   }
-  connect(pairCode) {
+  connect(pairCode,runtimeId=null) {
     const candidate=[...this.sessions.entries()].find(([,s])=>s.pairCode&&equal(s.pairCode,pairCode));
     if(!candidate)throw issue('PAIR_CODE_INVALID');
     const [id,s]=candidate;
     if(this.now()>s.expiresAt) {this.disconnect(id,'PAIR_CODE_EXPIRED');throw issue('PAIR_CODE_EXPIRED');}
+    s.runtimeId=runtimeId;
     s.pairCode=null;
     s.token=secret();
     s.connected=true;
     s.lastSeen=this.now();
-    return {worldSessionId:id,studioToken:s.token,status:'connected'};
+    return {worldSessionId:id,studioToken:s.token,heartbeatMs:this.heartbeatMs,status:'connected'};
   }
   authorized(id,token) {
     const s=this.sessions.get(id);
     if(!s||!s.connected||!equal(s.token,token))throw issue('STUDIO_AUTH_FAILED');
     if(this.now()-s.lastSeen>this.heartbeatMs) {this.disconnect(id,'STUDIO_DISCONNECTED');throw issue('STUDIO_DISCONNECTED');}
     return s;
+  }
+  heartbeat(id,token) {
+    this.authorized(id,token).lastSeen=this.now();
+    return {status:'connected'};
   }
   async poll(id,token) {
     const s=this.authorized(id,token);
@@ -160,28 +175,15 @@ export class StudioLiveBridge {
     }
     const fingerprint=requestId?JSON.stringify([method,args]):null;
     const replay=s.requests.replay(requestId,fingerprint);
-    if(replay)return replay;
+    if(replay)return this.waitForReceipt(replay,signal);
     if(requestId)s.requests.ensureCapacity();
     if(s.pending.size>=1)throw issue('STUDIO_BUSY');
     if(signal?.aborted)throw issue('ACTION_CANCELLED');
     const transportId=randomUUID();
     const promise=new Promise((resolve,reject)=>{
-      const cancel=()=>{const item=s.pending.get(transportId);if(!item)return;clearTimeout(item.timer);s.pending.delete(transportId);s.queue=s.queue.filter(item=>item.requestId!==transportId);item.reject(issue('ACTION_CANCELLED'));};
-      const timer=setTimeout(()=>{
-        s.pending.delete(transportId);
-        s.queue=s.queue.filter(item=>item.requestId!==transportId);
-        signal?.removeEventListener('abort',cancel);
-        reject(issue('STUDIO_TIMEOUT'));
-      },this.rpcTimeoutMs);
-      timer.unref?.();
-      const pending={
-        timer,
-        resolve:value=>{signal?.removeEventListener('abort',cancel);resolve(value);},
-        reject:error=>{signal?.removeEventListener('abort',cancel);reject(error);}
-      };
-      s.pending.set(transportId,pending);
-      signal?.addEventListener('abort',cancel,{once:true});
-      const request={requestId:transportId,method,args};
+      s.pending.set(transportId,{resolve,reject});
+      const request={requestId:transportId,runtimeId:s.runtimeId,method,args};
+      if(requestId)request.receiptKey=JSON.stringify([s.receiptScope || id, s.runtimeId, requestId]);
       if(s.pollWaiter){
         clearTimeout(s.pollWaiter.timer);
         const waiter=s.pollWaiter;s.pollWaiter=null;
@@ -191,7 +193,35 @@ export class StudioLiveBridge {
     if(requestId){
       s.requests.track(requestId,fingerprint,promise);
     }
-    return promise;
+    return this.waitForReceipt(promise,signal,code=>{
+      const index=s.queue.findIndex(item=>item.requestId===transportId);
+      if(index<0){
+        const pending=s.pending.get(transportId);
+        if(pending && !pending.timer){
+          pending.timer=setTimeout(()=>this.disconnect(id,'STUDIO_RESULT_UNKNOWN'),this.recoveryMs);
+          pending.timer.unref?.();
+        }
+        return false;
+      }
+      s.queue.splice(index,1);
+      s.pending.get(transportId)?.reject(issue(code));
+      s.pending.delete(transportId);
+      return true;
+    });
+  }
+  waitForReceipt(receipt,signal,cancelQueued) {
+    return new Promise((resolve,reject)=>{
+      const stop=code=>reject(issue(cancelQueued?.(code)?code:'STUDIO_RESULT_UNKNOWN'));
+      const abort=()=>stop('ACTION_CANCELLED');
+      const timer=setTimeout(()=>stop('STUDIO_TIMEOUT'),this.rpcTimeoutMs);
+      timer.unref?.();
+      signal?.addEventListener('abort',abort,{once:true});
+      if(signal?.aborted)abort();
+      receipt.then(resolve,reject).finally(()=>{
+        clearTimeout(timer);
+        signal?.removeEventListener('abort',abort);
+      });
+    });
   }
   disconnect(id,reason='STUDIO_DISCONNECTED') {
     const s=this.sessions.get(id);
@@ -200,14 +230,14 @@ export class StudioLiveBridge {
     if(s.auto && this.autoByInstance.get(s.instanceId)===id)this.autoByInstance.delete(s.instanceId);
     if(s.auto && s.owner!=null){
       this.autoOwnerHistory.delete(s.instanceId);
-      this.autoOwnerHistory.set(s.instanceId,{owner:s.owner,expiresAt:this.now()+10*60_000});
+      this.autoOwnerHistory.set(s.instanceId,{owner:s.owner,receiptScope:s.receiptScope,expiresAt:this.now()+10*60_000});
       while(this.autoOwnerHistory.size>64)this.autoOwnerHistory.delete(this.autoOwnerHistory.keys().next().value);
     }
     s.connected=false;
     if(s.pollWaiter){
       clearTimeout(s.pollWaiter.timer);s.pollWaiter.resolve({request:null});s.pollWaiter=null;
     }
-    for(const pending of s.pending.values()){clearTimeout(pending.timer);pending.reject(issue(reason));}
+    for(const pending of s.pending.values()){clearTimeout(pending.timer);pending.reject(issue(s.queue.some(item=>s.pending.get(item.requestId)===pending)?reason:'STUDIO_RESULT_UNKNOWN'));}
     s.pending.clear();s.queue.length=0;
     return true;
   }

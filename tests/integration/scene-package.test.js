@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { openScene } from '../../application/scene/SceneFacade.js';
-import { openScenePackage } from '../../application/scene/ScenePackage.js';
+import { exportRuntimeState, openScenePackage } from '../../application/scene/ScenePackage.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { createHeadlessGLTFLoader } from '../../apps/mcp-server/HeadlessGLTFLoader.js';
 import { installHeadlessAssetIO } from '../../apps/mcp-server/HeadlessAssetIO.js';
@@ -32,4 +32,9 @@ it('carries real resource bytes into a fresh asset store and preserves the old w
     await expect(openScenePackage(corrupt)).rejects.toThrow('PROJECT_INTEGRITY_MISMATCH');
     expect(scene.observe().objects).toHaveLength(2);
   } finally { scene.close(); restored?.close(); importedInto?.close(); }
+});
+
+it('rejects a 33rd asset before fetching any bytes',async()=>{
+ const world={serialize:()=>({assets:Array.from({length:33},()=>({}))})};
+ await expect(exportRuntimeState(world)).rejects.toThrow('RESOURCE_LIMIT');
 });

@@ -3,7 +3,7 @@ export function bindAuthoringWorldControls({
   openWorld = (id) => controller.openWorld(id),
   newWorld = (options) => controller.newWorld(options),
   renameWorld = (id, name) => controller.renameWorld(id, name),
-  removeWorld = (id) => controller.removeWorld(id),
+  removeWorld = (id,version) => controller.removeWorld(id,version),
   onSaved = () => {},
   log = () => {},
   promptImpl = globalThis.prompt?.bind(globalThis),
@@ -12,7 +12,7 @@ export function bindAuthoringWorldControls({
   if (!controller) return { subscribe:()=>()=>{}, snapshot:()=>({worlds:[],status:null,loading:false}), dispose:()=>{} };
 
   const listeners = new Set();
-  let worlds = [];
+  let worlds = [], deletedWorlds=[];
   let status = controller.status();
   let disposed = false;
   let busy = false;
@@ -20,11 +20,11 @@ export function bindAuthoringWorldControls({
   let message = '';
   let fileError = '';
   const promotionState = () => ({ nodes:controller.promotion?.list() || [], busy, message });
-  let viewSnapshot = Object.freeze({ worlds, status, loading, fileError, ...promotionState() });
+  let viewSnapshot = Object.freeze({ worlds, deletedWorlds, status, loading, fileError, ...promotionState() });
 
   const emit = () => {
     status = controller.status();
-    viewSnapshot = Object.freeze({ worlds, status, loading, fileError, ...promotionState() });
+    viewSnapshot = Object.freeze({ worlds, deletedWorlds, status, loading, fileError, ...promotionState() });
     for (const listener of listeners) listener();
   };
   const subscribe = (listener) => {
@@ -39,6 +39,7 @@ export function bindAuthoringWorldControls({
     if (!disposed) emit();
     try {
       worlds = await controller.list();
+      deletedWorlds=await controller.store?.list?.({deleted:true}) ?? [];
       return worlds;
     } catch (error) {
       fileError=`读取草稿列表失败：${error.message}`;
@@ -142,11 +143,11 @@ export function bindAuthoringWorldControls({
     fileError='';emit();
     const current = worlds.find((world) => world.id === id);
     const confirmed = confirmImpl
-      ? confirmImpl(`确定删除草稿“${current?.name || id}”吗？删除后无法恢复。`)
+      ? confirmImpl(`确定删除草稿“${current?.name || id}”吗？可在已删除草稿中恢复。`)
       : false;
     if (!confirmed) return null;
     try {
-      const result = await removeWorld(id);
+      const result = await removeWorld(id,current?.version);
       await refresh();
       log(`已删除创作世界：${current?.name || id}`,'result');
       return result;
@@ -200,6 +201,7 @@ export function bindAuthoringWorldControls({
     saveAs,
     rename,
     remove,
+    async restoreDeleted(id,version) { await controller.store.restoreDeleted(id,version); await refresh(); },
     promote,
     renderStatus:emit,
     dispose() {

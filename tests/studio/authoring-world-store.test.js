@@ -45,7 +45,9 @@ describe('AuthoringWorldStore', () => {
     const loaded = await second.load('garden');
     expect(loaded.document.root.name).toBeUndefined();
 
+    await expect(second.save({id:'garden',document:loaded.document})).rejects.toMatchObject({code:'PROJECT_STORAGE_CONFLICT'});
     await second.save({
+      expectedVersion:loaded.version,
       id:'garden',
       name:'Garden v2',
       document:loaded.document
@@ -54,7 +56,7 @@ describe('AuthoringWorldStore', () => {
     const list = await second.list();
     expect(list).toEqual([{
       id:'garden',
-      name:'Garden v2',
+      name:'Garden v2',version:2,
       createdAt:'2026-09-18T00:00:00.000Z',
       updatedAt:'2026-09-18T00:00:01.000Z'
     }]);
@@ -71,8 +73,12 @@ describe('AuthoringWorldStore', () => {
     expect(await second.rename('missing', 'Missing')).toBeNull();
     await expect(second.rename('garden', '   ')).rejects.toThrow('requires name');
 
-    expect(await second.remove('garden')).toBe(true);
+    await expect(second.remove('garden',1)).rejects.toMatchObject({code:'PROJECT_STORAGE_CONFLICT'});
+    expect(await second.remove('garden',renamed.version)).toBe(true);
     expect(await second.load('garden')).toBeNull();
-    expect(await second.remove('garden')).toBe(false);
+    expect(await second.remove('garden',renamed.version)).toBe(false);
+    const [deleted]=await second.list({deleted:true});
+    await second.restoreDeleted('garden',deleted.version);
+    expect((await second.load('garden')).document).toEqual(loaded.document);
   });
 });

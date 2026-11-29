@@ -103,6 +103,7 @@ npm run mcp:serve
 | session_create | template: monument-hall（默认） | worldSessionId、tick、状态；预置 agent_01 / cabinet_01 / cup_01 / table_01，杯子位于柜内 |
 | session_status | worldSessionId | 世界与执行状态、闲置到期时间 |
 | session_close | worldSessionId | 取消执行并释放 Runtime |
+| agent_hear | worldSessionId | 当前角色 agent_01 的活跃声音、方向、距离、遮挡及可听度 |
 | world_observe | worldSessionId、offset=0、limit=25（最多50） | 有界对象、Agent、空间关系和分页游标 |
 | object_inspect | worldSessionId、id | 对象与关节、空间证据 |
 | skills_list | worldSessionId | 六个审核动作及各自 JSON Schema |
@@ -132,7 +133,9 @@ MCP Transport 使用无状态 HTTP；没有 MCP 协议会话 ID，worldSessionId
 
 以上动作参数还需添加 worldSessionId 和 requestId。之后执行 world_verify、world_export、session_close。调用成功不代表动作成功：读取 state（verified / unverified / blocked / failed / requested）和 result 中的最终证据。请求型返回不提升为 verified。
 
-单世界只允许一个操作，包括读取、验收和导出；并发返回 SESSION_BUSY。Runtime 负责事务、回滚和 History。requestId 绑定动作和参数，冲突拒绝；会话内最多保存256个动作幂等记录，不丢弃后重放。
+单世界只允许一个操作，包括读取、验收和导出；并发返回 SESSION_BUSY。Runtime 负责事务、回滚和 History。requestId 绑定动作和参数，冲突拒绝；每个会话最多保留 256 条请求记录，完成记录默认保留 5 分钟，容量紧张时可提前淘汰。窗口内使用相同 ID 和参数可重放结果，运行中的记录受保护。恢复请求使用独立的有界窗口，重放已关闭会话的恢复请求返回 SESSION_NOT_FOUND。
+
+Studio 命令绑定具体 Runtime 实例。切换世界会撤销排队命令；超过 8 MiB 的 Studio JSON 回执通过同一身份的 GET /files/:id/content 下载。已派发的操作超时会返回 STUDIO_RESULT_UNKNOWN。请使用原请求 ID 和相同参数重试以取得回执。自动连接在同一浏览器客户端和世界内重连时仍可重放。刷新页面或超过回执窗口后，应先检查世界状态。
 
 ## 安全与资源
 
@@ -216,7 +219,7 @@ Serial native barriers can now return a provisional `recommendation.progress` of
 | GET /files/:id/content | 流式下载，Content-Length 与 X-Content-SHA256 |
 | DELETE /files/:id | 删除未被使用的文件 |
 
-默认每文件 8,000,000,000 字节、每分片 64,000,000 字节、上传有效期 1 小时、最多 1024 分片。服务级暂存与世界块共享 24 GB 磁盘配额，最多 128 个文件/上传和 4 个并发传输。单个上传串行写入分片，完成时按指定顺序逐块重新校验，无需拼接整份文件。通过 startServer 的 security、managerOptions、transferOptions 可调整默认值。已完成文件仅在当前服务进程有效，正常关闭清理暂存；尚不支持重启恢复、跨进程共享或自动清理崩溃遗留目录。
+默认每文件 8,000,000,000 字节、每分片 64,000,000 字节、上传与完成文件的默认有效期均为 1 小时，活动下载租约阻止回收，释放后重新计时、最多 1024 分片。服务级暂存与世界块共享 24 GB 磁盘配额，最多 128 个文件/上传和 4 个并发传输。单个上传串行写入分片，完成时按指定顺序逐块重新校验，无需拼接整份文件。通过 startServer 的 security、managerOptions、transferOptions 可调整默认值。已完成文件仅在当前服务进程有效，正常关闭清理暂存；尚不支持重启恢复、跨进程共享或自动清理崩溃遗留目录。
 
 私有离线世界可调用 `scene_save({worldSessionId, format: "world-file"})` 获取 fileId、bytes、sha256，再通过 HTTP 下载 .asworld；`scene_import({worldSessionId, requestId, fileId})` 通过已有 WorldArchive/WorldStorage 校验并事务提交。导入后的资源块保留到世界替换或关闭，不受上传文件删除影响。使用每次操作独立的磁盘块存储；不接受依赖外部未提供资源块的 linked 包。Studio 桥接不支持此文件模式，原 inline 模式仍保留。.asworld 保存世界数据而非 Object Forge 编辑声明，后者使用 inline 包。资产解码预算和世界激活预算保持独立，不承诺单个 8 GB GLB 可加载。
 
@@ -263,3 +266,4 @@ Recipe 增加真实穿孔板几何（不使用黑色贴片或透明材质伪装�
 ```
 
 尺寸沿局部 X/Y/Z，孔中心沿 X/Z，沿 Y 贯穿；可借助部件 quaternion 旋转为垂直面板。圆孔有真实内壁，边缘与孔间必须保留正间距（至少 0.0001 m），半径最小 0.001 m，每部件最多 128 孔，每 Recipe 最多 256 孔。圆周为有界多边形近似。此为视觉几何，不自动生成开孔碰撞体；physical/interactive 仍须独立声明、验证碰撞体和能力。
+MCP 会话默认允许最多 `maxSessions` 个活跃世界。退出会话后仍有异步写入的宿主继续占用资源预算，直到写入结束。创建世界时同时计算活跃、正在创建及等待回收的宿主，总上限为 `maxSessions + maxRetiredHosts`。后者默认等于 `maxSessions`，达到上限返回 `RETIRED_HOST_BUDGET`。

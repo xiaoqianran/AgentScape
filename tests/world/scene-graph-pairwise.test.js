@@ -44,5 +44,31 @@ it.each([10, 0.8, 0.05])('matches a fresh graph after moving one object at spaci
     const fresh = new SceneGraph({store, spatial});
     fresh.update(snapshot);
     expect(graph.edges).toEqual(fresh.edges);
+    store.get('5').object.position.z += 1;
+    graph.invalidate('5');
+    graph.update();
+    const oracle = new SceneGraph({store,spatial});
+    oracle.update();
+    expect(graph.edges).toEqual(oracle.edges);
   }
+});
+
+it('drops inactive neighbors and reindexes reactivated objects and cleared graphs', () => {
+  const store = new ObjectStore();
+  for (const id of ['z','a','b']) {
+    const object = new THREE.Mesh(new THREE.BoxGeometry(.1,.1,.1));
+    store.add(id,{id,object,manifest:{actions:[]}});
+  }
+  const spatial = new SpatialSystem({store});
+  const graph = new SceneGraph({store,spatial});
+  for (const active of [true,false,true]) {
+    store.get('z').active = active;
+    graph.changed();
+    const fresh = new SceneGraph({store,spatial});
+    fresh.update();
+    expect(graph.edges).toEqual(fresh.edges);
+  }
+  graph.clear();
+  graph.changed();
+  expect(graph.list({predicate:'NEAR'})).toHaveLength(6);
 });

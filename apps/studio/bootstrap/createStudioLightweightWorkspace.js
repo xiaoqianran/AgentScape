@@ -16,7 +16,7 @@ export function createStudioLightweightWorkspace({ ui, environments, location = 
   const currentHref = () => location.href;
   const refresh = async () => {
     notify({ loading:true, fileError:'' });
-    try { notify({ worlds:await store.list(), loading:false }); return true; }
+    try { notify({ worlds:await store.list(), deletedWorlds:await store.list({deleted:true}), loading:false }); return true; }
     catch (error) { notify({ loading:false, fileError:error.message }); return false; }
   };
   const authoring = {
@@ -30,8 +30,9 @@ export function createStudioLightweightWorkspace({ ui, environments, location = 
       await refresh();
       return result;
     },
+    async restoreDeleted(id,version) { await store.restoreDeleted(id,version); await refresh(); },
     async remove(id) {
-      const result = await store.remove(id);
+      const result = await store.remove(id,state.worlds.find(row=>row.id===id)?.version);
       await refresh();
       return result;
     }

@@ -32,7 +32,7 @@ describe('Scene API batched edits',()=>{
       expect(applied.status).toBe('succeeded');
       expect(applied.value.applied).toHaveLength(3);
       expect(rebuild).toHaveBeenCalledTimes(1);
-      expect(snapshot).toHaveBeenCalledTimes(4);
+      expect(snapshot).toHaveBeenCalledTimes(6);
       expect(world.sceneGraph.batchDepth).toBe(0);
       expect(world.store.has('batch_cup_3')).toBe(true);
     }finally{
@@ -109,4 +109,48 @@ describe('Scene API batched edits',()=>{
       world.dispose();
     }
   });
+});
+
+it('holds the runtime reservation between batch operations and releases it on failure',async()=>{
+  const {world,scene}=createSession(null,{environmentFactory:()=>createBlankWorld({id:'batch-owner'})});
+  try {
+    await world.init();
+    await world.withEditBatch(async batch=>{
+      await world.mutate('first',()=>world.spawn('cup',{id:'one'}),{},{batch});
+      expect(world.beginMutation('editor')).toBe(false);
+      await expect(world.history.undo()).rejects.toMatchObject({code:'WORLD_MUTATION_BUSY'});
+      await expect(world.mutate('outsider',()=>true)).rejects.toMatchObject({code:'WORLD_MUTATION_BUSY'});
+      await expect(world.spawn('cup',{id:'outsider'})).rejects.toMatchObject({code:'WORLD_MUTATION_BUSY'});
+      await expect(world.mutate('second',()=>{throw Error('reject');},{},{batch})).rejects.toThrow('reject');
+    });
+    expect(world.mutationOwner).toBeNull();
+    await world.history.undo();
+    expect(world.store.size).toBe(0);
+  } finally {scene.close();world.dispose();}
+});
+
+it('takes the next rollback checkpoint after a same-tick native change',async()=>{
+  const {world,scene}=createSession(null,{environmentFactory:()=>createBlankWorld({id:'fresh-checkpoint'})});
+  try {
+    await world.init();
+    const mutate=world.mutate.bind(world);
+    let afterFirst=false;
+    vi.spyOn(world,'mutate').mockImplementation(async(...args)=>{
+      const result=await mutate(...args);
+      if(!afterFirst){
+        afterFirst=true;
+        // Project code can hold a Three.js reference outside the managed edit API.
+        world.store.get('one').object.position.y=2;
+      }
+      return result;
+    });
+    const tick=world.simulation.tick;
+    const outcome=await scene.apply({operations:[
+      {type:'add',model:{id:'one',asset:'builtin://cup',position:[0,0,0]}},
+      {type:'add',model:{id:'one',asset:'builtin://cup',position:[1,0,0]}}
+    ]});
+    expect(outcome.value.failed.index).toBe(1);
+    expect(world.simulation.tick).toBe(tick);
+    expect(world.store.get('one').object.position.y).toBe(2);
+  } finally {scene.close();world.dispose();}
 });

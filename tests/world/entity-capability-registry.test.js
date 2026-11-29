@@ -7,6 +7,7 @@ describe('EntityCapabilityRegistry', () => {
     const registry = new EntityCapabilityRegistry({ events });
     const object = {};
     registry.register({ id:'instrument-1', object, source:'native', capabilities:['semantic'] });
+    expect(()=>registry.register({id:'duplicate',object})).toThrow(expect.objectContaining({code:'ENTITY_OBJECT_CONFLICT'}));
     registry.addCapabilities('instrument-1', ['instrument', 'audio-emitter']);
     registry.setPhase('instrument-1', 'active');
 
@@ -16,7 +17,7 @@ describe('EntityCapabilityRegistry', () => {
     ]);
     expect(registry.unregister('instrument-1')).toBe(true);
     expect(registry.has('instrument-1')).toBe(false);
-    expect(events.emit).toHaveBeenCalledWith('entity.removed', { id:'instrument-1', reason:'removed' });
+    expect(events.emit).toHaveBeenCalledWith('entity.removed', { id:'instrument-1', reason:'removed' },{isolateListeners:true});
   });
 
   it('rejects duplicate ids and unknown lifecycle phases', () => {

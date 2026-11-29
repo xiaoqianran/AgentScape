@@ -39,7 +39,7 @@ export function createScenePersistence(world, { name, styles, assertIdle, exclus
         await world.restore(copy); return result('restore', { objects: copy.objects.length });
       });
     },
-    async setStyle(input, options = {}) { return exclusive(async () => result('setStyle', await styles.set(input, options))); },
+    async setStyle(input, options = {}) { return exclusive(async () => result('setStyle', await world.mutate('scene:setStyle',()=>styles.set(input, options)))); },
     async importProject(input, { gltfLoader } = {}) {
       return exclusive(async () => {
         const { importScenePackageInto } = await import('./ScenePackage.js');

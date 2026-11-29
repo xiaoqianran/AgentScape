@@ -53,6 +53,23 @@ export class HeadlessWorldHost {
   const result=await new WorldBuilder(this.world).run(ir);
   if(result.pipeline.state.reports.worldAdmission.status==='rejected') throw new Error('TEMPLATE_REJECTED');
  }
+ // Keep resources alive until the last asynchronous writer has unwound.
+ track(work) {
+  this.writers ??= new Set();
+  this.writers.add(work);
+  const finish=()=>{
+   this.writers.delete(work);
+   if(this.closed && !this.writers.size) this.disposeResources();
+  };
+  work.then(finish,finish);
+  return work;
+ }
+ isolate() {
+  if(!this.closed) {
+   this.world.quarantine('SESSION_RETIRED');
+   this.close();
+  }
+ }
  async execute(skill,args,signal) {
   if(this.closed) throw new Error('HOST_CLOSED');
   if(signal?.aborted)throw new Error('ACTION_CANCELLED');
@@ -61,31 +78,22 @@ export class HeadlessWorldHost {
   if(['spawnAsset','promoteAuthoringNode'].includes(skill) && this.world.store.list().length>=this.maxObjects) throw new Error('OBJECT_LIMIT');
   if(['prepareAuthoringAsset','promoteAuthoringNode','updateAuthoringEntity'].includes(skill) && this.world.assetModule.registry.size>=32) throw new Error('ASSET_LIMIT');
   if (skill==='runAuthoringCode' && this.authoringSources.reduce((n,s)=>n+s.code.length,0)+args.code.length>262144) throw new Error('AUTHORING_SOURCE_LIMIT');
-  if (authoringSkills.includes(skill)) {
-   if (signal?.aborted) throw new Error('ACTION_CANCELLED');
-   const cancel=()=>this.executor?.close();
-   signal?.addEventListener('abort',cancel,{once:true});
-   try {
-    const result=await this.tools.call(skill,args);
-    if (skill==='runAuthoringCode' && result.status==='authoring-code-applied') this.authoringSources.push({code:args.code,label:args.label,revision:result.revision});
-    // Authored asset admission and behavior evidence remain distinct from transport success.
-    return {state:this.tools.executionPolicy(skill,result).outcome.state,result,tick:this.world.simulation.tick};
-   } finally { signal?.removeEventListener('abort',cancel); }
-  }
-  let done=false,result,error;
-  const pending=this.scene.executeSkill(skill,args).then(v=>{done=true;result=v;},e=>{done=true;error=e;});
-  // 资源替换是异步结构事务，不需要推进物理帧；避免回滚时并发更新 World。
-  if(skill==='replaceAsset') await pending;
   const start=performance.now();
+  const authoring=authoringSkills.includes(skill);
+  const pump=!authoring && skill!=='replaceAsset';
+  let done=false,result,error;
+  const work=authoring ? this.tools.call(skill,args) : this.scene.executeSkill(skill,args);
+  this.track(work).then(v=>{done=true;result=v;},e=>{done=true;error=e;});
   let steps=0;
   let termination=null,cleanupSteps=0;
   while(!done) {
-   if(signal?.aborted || steps>=this.maxSteps || performance.now()-start>this.timeoutMs) termination ||= signal?.aborted?'ACTION_CANCELLED':'ACTION_TIMEOUT';
+   if(signal?.aborted || (pump && steps>=this.maxSteps) || performance.now()-start>this.timeoutMs) termination ||= signal?.aborted?'ACTION_CANCELLED':'ACTION_TIMEOUT';
    if(termination) {
     this.world.interactions.cancelPending('REMOTE_CANCELLED'); this.world.locomotion.cancelAll('REMOTE_CANCELLED');
     this.executor?.close();
-    if(++cleanupSteps>240) { this.close(); break; }
+    if(++cleanupSteps>240) { this.isolate(); break; }
    }
+   if(!pump){ await new Promise(resolve=>setTimeout(resolve,2)); continue; }
    this.world.simulation.step(); steps++;
    if(steps%12===0) await yieldLoop(); else await Promise.resolve();
   }
@@ -93,6 +101,11 @@ export class HeadlessWorldHost {
    this.unresolved.set(JSON.stringify([skill,args]),{tool:skill,args,state:'failed',reason:termination});
    this.world.lastTaskObservation={unresolvedMutations:[...this.unresolved.values()]};
    throw new Error(termination);
+  }
+  if(authoring){
+   if(error) throw error;
+   if(skill==='runAuthoringCode' && result.status==='authoring-code-applied') this.authoringSources.push({code:args.code,label:args.label,revision:result.revision});
+   return {state:this.tools.executionPolicy(skill,result).outcome.state,result,tick:this.world.simulation.tick};
   }
   const outcome=error?{state:'failed'}:this.tools.executionPolicy(skill,result).outcome;
   const key=JSON.stringify([skill,args]);
@@ -111,7 +124,19 @@ export class HeadlessWorldHost {
   const carry=this.world.queries.carryStatus('agent_01');
   return {state:evidence.status==='world-accepted' && (checks!==criteria || carry.status==='empty')?'verified':'unverified',evidence,carry};
  }
- close() { if(!this.closed) {this.closed=true; this.executor?.close(); this.session?.promotion?.dispose(); this.session?.authoring?.dispose(); this.world.dispose();} }
+ close() {
+  if(this.closed)return;
+  this.closed=true;
+  this.executor?.close();
+  if(!this.writers?.size) this.disposeResources();
+ }
+ disposeResources() {
+  if(this.disposed)return;
+  this.disposed=true;
+  this.session?.promotion?.dispose();
+  this.session?.authoring?.dispose();
+  this.world.dispose();
+ }
  get scene() { if(this.closed) throw new Error('HOST_CLOSED'); return this.session.scene; }
  startSceneInteraction(input) {
   const job=this.scene.interact(input);

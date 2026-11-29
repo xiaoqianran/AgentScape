@@ -8,6 +8,7 @@ export class SimulationSession {
     fixedDt = 1 / 60,
     maxSubSteps = 8,
     executeStep,
+    afterStep = null,
     snapshotWorld = null,
     restoreWorld = null,
     events = null
@@ -16,6 +17,7 @@ export class SimulationSession {
     if (snapshotWorld !== null && typeof snapshotWorld !== 'function') throw new TypeError('snapshotWorld must be a function');
     if (restoreWorld !== null && typeof restoreWorld !== 'function') throw new TypeError('restoreWorld must be a function');
     this.clock = new SimulationClock({ fixedDt, maxSubSteps });
+    this.afterStep = afterStep;
     this.executeStep = executeStep;
     this.snapshotWorld = snapshotWorld;
     this.restoreWorld = restoreWorld;
@@ -43,6 +45,7 @@ export class SimulationSession {
       return { tick:this.tick, time:this.time, dt:0, skipped:true };
     }
     this.clock.advance();
+    this.afterStep?.({tick,time});
     return { tick:this.tick, time:this.time, dt:this.fixedDt };
   }
 
@@ -67,6 +70,7 @@ export class SimulationSession {
   async restore(snapshot) {
     this.validateSnapshot(snapshot);
     if (!this.restoreWorld) throw new Error('SimulationSession restoreWorld is not configured');
+    const previousTick = this.tick;
     const wasRunning = this.running;
     this.pause();
     try {
@@ -79,7 +83,8 @@ export class SimulationSession {
       tick:this.tick,
       time:this.time,
       fixedDt:this.fixedDt,
-      exact:false
+      exact:false,
+      previousTick
     });
     return snapshot;
   }

@@ -89,6 +89,8 @@ export function toPlainValue(value, depth = 0, seen = new WeakSet()) {
 export const PHYSICS_API_EXCLUDED = Object.freeze({
   captureState:'WorldRuntime-owned transient rollback checkpoint, not a user physics command',
   restoreState:'WorldRuntime-owned restoration requires matching scene lifetime',
+  captureObjectState:'Runtime-owned per-object physics checkpoint',
+  restoreObjectState:'Runtime-owned per-object physics restore',
   captureArticulationPose:'SceneSerializer-owned articulation snapshot, not a user physics command',
   restoreArticulationPose:'SceneSerializer-owned pose restoration requires matching scene lifetime',
   manipulationBody:'InteractionSystem-owned solver body and collider metadata for capability checks',

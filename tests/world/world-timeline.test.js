@@ -1,0 +1,38 @@
+import {expect,it} from 'vitest';
+import {Group} from 'three';
+import {EventBus} from '../../foundation/EventBus.js';
+import {SimulationSession} from '../../modules/world/runtime/simulation/SimulationSession.js';
+import {WorldTimeline} from '../../modules/world/runtime/simulation/WorldTimeline.js';
+
+it('uses completed simulation steps to drive weather and actor-relative hearing without an audio device',()=>{
+  const drum=new Group(), actor=new Group();
+  drum.position.x=3;
+  const world={events:new EventBus(),store:new Map(),entities:new Map([['drum',{object:drum}],['actor',{object:actor}]])};
+  const timeline=new WorldTimeline(world);
+  let busy=true;
+  world.simulation=new SimulationSession({executeStep:()=>!busy,afterStep:({tick})=>timeline.advance(tick)});
+  const cue={kind:'sound',source:'drum',category:'drum.hit',radius:6,ticks:2};
+  timeline.schedule(1,cue);
+  timeline.schedule(1,{kind:'environment',weather:'rain',daylight:.4});
+  timeline.schedule(1,cue)();
+  world.simulation.step();
+  expect(timeline.observeSounds('actor')).toEqual([]);
+  busy=false;
+  world.simulation.step();
+  expect(timeline.environment).toEqual({weather:'rain',daylight:.4});
+  expect(timeline.observeSounds('actor')).toEqual([{occluded:false,source:'drum',category:'drum.hit',direction:[1,0,0],distance:3,audibility:.5}]);
+  world.physics={raycast:()=>({distance:1})};
+  expect(timeline.observeSounds('actor')[0]).toMatchObject({occluded:true,audibility:.175});
+  const checkpoint=timeline.snapshot();
+  timeline.reset();
+  timeline.restore(checkpoint);
+  expect(timeline.observeSounds('actor')[0].source).toBe('drum');
+  actor.rotation.y=Math.PI;
+  expect(timeline.observeSounds('actor')[0].direction[0]).toBeCloseTo(-1);
+  actor.position.x=12;
+  expect(timeline.observeSounds('actor')).toEqual([]);
+  actor.position.x=0;
+  world.simulation.step();
+  world.simulation.step();
+  expect(timeline.observeSounds('actor')).toEqual([]);
+});

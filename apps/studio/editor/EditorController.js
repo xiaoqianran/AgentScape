@@ -57,7 +57,7 @@ export class EditorController {
       const start=this.clickStart;
       if(start && Math.hypot(event.clientX-start.x,event.clientY-start.y)>=6)this.clickStart=null;
     };
-    this.onPointerCancel = () => { this.clickStart = null; };
+    this.onPointerCancel = () => { this.clickStart = null; this.cancelDrag(); };
     this.element.addEventListener('pointerdown', this.onPointerDown);
     this.element.addEventListener('pointerup', this.onPointerUp);
     this.element.addEventListener('pointermove', this.onPointerMove);
@@ -66,34 +66,57 @@ export class EditorController {
     this.transform.addEventListener('dragging-changed', ({ value }) => {
       this.controls.enabled = !value;
       const selectedId=this.selectedId;
-      if (!selectedId) return;
       if (value) {
+        if (!selectedId) return;
         this.dragBlocked = Boolean(runtime.store.get(selectedId).state?.heldBy || runtime.interactions?.isHeld?.(selectedId) || runtime.interactions?.carry?.agentHeld?.has(selectedId)) || !runtime.beginMutation('editor:' + this.transform.getMode());
         if (this.dragBlocked) {
           this.transform.reset();
           this.controls.enabled = true;
           return;
         }
-        runtime.commands.beginTransform(selectedId);
+        const object=runtime.store.get(selectedId).object;
+        this.drag={id:selectedId,pose:{position:object.position.toArray(),quaternion:object.quaternion.toArray(),scale:object.scale.x}};
+        try { runtime.commands.beginTransform(selectedId); }
+        catch(error) { this.cancelDrag(); throw error; }
       } else if (this.dragBlocked) {
         this.dragBlocked = false;
-      } else {
-        runtime.commands.endTransform(selectedId);
-        runtime.commitMutation({ source:'editor', id:selectedId, mode:this.transform.getMode() });
+      } else if (this.drag) {
+        const {id}=this.drag;
+        try {
+          runtime.commands.endTransform(id);
+          runtime.commitMutation({ source:'editor', id, mode:this.transform.getMode() });
+          this.drag=null;
+        } catch(error) { this.cancelDrag(); throw error; }
       }
     });
     this.transform.addEventListener('objectChange', () => {
-      const selectedId=this.selectedId;
+      const selectedId=this.drag?.id;
       if (!selectedId || this.dragBlocked) return;
       const object=runtime.store.get(selectedId).object;
-      runtime.commands.transform(selectedId,{
-        position:object.position.toArray(),
-        quaternion:object.quaternion.toArray(),
-        scale:object.scale.toArray()
-      },{source:'editor'});
-      runtime.events.emit('editor.transform', { id:selectedId, mode:this.transform.getMode() });
-      this.box.update();
+      try {
+        runtime.commands.transform(selectedId,{
+          position:object.position.toArray(),
+          quaternion:object.quaternion.toArray(),
+          scale:object.scale.toArray()
+        },{source:'editor'});
+        runtime.events.emit('editor.transform', { id:selectedId, mode:this.transform.getMode() });
+        this.box.update();
+      } catch (error) { this.cancelDrag(); throw error; }
     });
+  }
+
+  cancelDrag() {
+    if (!this.drag) return;
+    const {id,pose}=this.drag;
+    this.drag=null;
+    try {
+      this.transform.dragging=false;
+      this.runtime.commands.endTransform(id);
+      this.runtime.commands.transform(id,pose,{source:'editor-cancel'});
+    } finally {
+      this.runtime.cancelEditorMutation();
+      this.controls.enabled=true;
+    }
   }
 
   get selection() {
@@ -125,6 +148,7 @@ export class EditorController {
   selectSelection(next, { rebind=false } = {}) {
     if(next && !['runtime','environment','authoring'].includes(next.source))throw new TypeError('Unknown selection source');
     if(!rebind&&sameSelection(next,this.selection))return;
+    this.cancelDrag();
     this.transform.detach();this.box.visible=false;
     if(!rebind)this.setSelection(next);
     let object=null;
@@ -139,6 +163,7 @@ export class EditorController {
   }
 
   suspendSelectionBinding() {
+    this.cancelDrag();
     this.transform.detach();
     this.box.visible=false;
   }
@@ -191,6 +216,7 @@ export class EditorController {
   }
 
   dispose() {
+    this.cancelDrag();
     this.element.removeEventListener('pointerdown', this.onPointerDown);
     this.element.removeEventListener('pointerup', this.onPointerUp);
     this.element.removeEventListener('pointermove', this.onPointerMove);

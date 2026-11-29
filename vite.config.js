@@ -137,6 +137,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           codeProject: fromRoot('./examples/code-project/index.html'),
+          musicHall: fromRoot('./examples/music-hall/index.html'),
           nativeScene: fromRoot('./examples/native-scene/index.html'),
           codeExample: fromRoot('./examples/three-code/index.html'),
           standardThree: fromRoot('./examples/code-project/standard-three/index.html'),

@@ -37,7 +37,7 @@ test('browser A publishes a code world with independent visual edits; browser B 
     const record=await response.json();
     return Number.isSafeInteger(record.version)?record.version:0;
   },{timeout:120000}).toBeGreaterThanOrEqual(1);
-  await expect(editor.getByRole('status')).toContainText('已发布至共享 WorldRepository',{timeout:30000});
+  await expect(editor.getByRole('status')).toContainText(/已发布至共享 WorldRepository|共享版本 v\d+ 已提交，服务器尚未确认断电持久性/,{timeout:30000});
 
   await b.goto('/studio/?page=worlds');
   await b.getByRole('button',{name:/共享世界/}).first().click();
@@ -54,6 +54,7 @@ test('browser A publishes a code world with independent visual edits; browser B 
   await expect(visualB.getByLabel('可视化对象列表').locator('option[value="'+added+'"]')).toHaveCount(1);
   await visualB.getByLabel('可视化对象列表').selectOption('grand_keep');
   await expect(visualB.getByLabel('position X')).toHaveValue('9');
-  expect(await second.storageState()).not.toEqual(await first.storageState());
+  await a.evaluate(()=>localStorage.setItem('test.publisher-context','publisher'));
+  expect(await b.evaluate(()=>localStorage.getItem('test.publisher-context'))).toBeNull();
  }finally{await a.close();await b.close();await first.close();await second.close();}
 });

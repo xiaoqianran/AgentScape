@@ -27,7 +27,7 @@ export class AssetRegistry {
 
   assertCompatibleManifest(manifest) {
     const existing = this.manifests.get(manifest.id);
-    if (!existing) return this.registerManifest(manifest);
+    if (!existing) { validateAssetManifest(manifest); return true; }
     if (canonical(existing) !== canonical(manifest)) {
       throw Errors.invalidManifest(`Asset id conflict: ${manifest.id}`, { id: manifest.id });
     }

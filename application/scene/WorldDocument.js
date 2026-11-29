@@ -10,18 +10,17 @@ export async function writeWorldDocument(runtime, storage, { name = 'Untitled Wo
 }
 
 async function writeLocked(runtime, storage, { name, signal, includeCamera, includeStyle, includeEnvironmentState }) {
-  const header = runtime.serializer.serialize(runtime, { name, includeRelations: false, includeObjects: false });
+  const header = structuredClone(runtime.serializer.serialize(runtime, { name, includeRelations: false, includeObjects: false }));
   delete header.objects; delete header.assets;
   if (!includeCamera) delete header.camera;
   if (!includeStyle && header.metadata) delete header.metadata.stylePack;
   if (!includeEnvironmentState && header.metadata) delete header.metadata.environmentState;
   // Sample managed anchors in the same synchronous turn as native bodies.
-  // Keep the original streaming path for worlds without native physics.
-  const capturedEntities=header.nativePhysics?Array.from(runtime.serializer.objects(runtime)):null;
+  const capturedEntities=Array.from(runtime.serializer.objects(runtime),entity=>structuredClone(entity));
   const assets = new Set();
   async function* entities() {
     let ordinal = 0;
-    for (const entity of capturedEntities||runtime.serializer.objects(runtime)) {
+    for (const entity of capturedEntities) {
       assets.add(entity.assetId);
       yield { ...entity, ordinal: ordinal++ };
     }

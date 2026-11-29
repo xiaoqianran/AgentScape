@@ -186,22 +186,32 @@ export class ProjectCapabilities {
     if (signal?.aborted) throw fail('PROJECT_ACTION_CANCELLED');
     if (action.available && action.available(context) !== true) throw fail('PROJECT_ACTION_UNAVAILABLE');
     const before = this.read(entry);
-    const value = await action.execute(parsed.data, context);
-    if (signal?.aborted) throw fail('PROJECT_ACTION_CANCELLED');
-    if (this.entities.get(target) !== entry || entry.actions.get(name) !== action) throw fail('PROJECT_ACTION_CHANGED');
-    assertStable();
-    const after = this.read(entry), output = value === undefined ? null : projectJson(value);
-    const evidence = action.verify ? await action.verify({ args: parsed.data, before, after, value: output }, context) : null;
-    if (signal?.aborted) throw fail('PROJECT_ACTION_CANCELLED');
-    if (this.entities.get(target) !== entry || entry.actions.get(name) !== action) throw fail('PROJECT_ACTION_CHANGED');
-    assertStable();
-    const verified = evidence === true || (evidence?.verified === true);
-    const result = { status: 'project-action-completed', targetId: target, action: name,
-      executed: true, verified, physicsVerified: false, evidenceKind: action.verify ? 'project-defined' : 'none',
-      verificationRequested: Boolean(action.verify), before, after, value: output,
-      evidence: evidence == null ? null : projectJson(evidence) };
-    this.runtime.events.emit('project.action.completed', result);
-    return result;
+    try {
+      const value = await action.execute(parsed.data, context);
+      if (signal?.aborted) throw fail('PROJECT_ACTION_CANCELLED');
+      if (this.entities.get(target) !== entry || entry.actions.get(name) !== action) throw fail('PROJECT_ACTION_CHANGED');
+      assertStable();
+      const after = this.read(entry), output = value === undefined ? null : projectJson(value);
+      const evidence = action.verify ? await action.verify({ args: parsed.data, before, after, value: output }, context) : null;
+      if (signal?.aborted) throw fail('PROJECT_ACTION_CANCELLED');
+      if (this.entities.get(target) !== entry || entry.actions.get(name) !== action) throw fail('PROJECT_ACTION_CHANGED');
+      assertStable();
+      const verified = evidence === true || (evidence?.verified === true);
+      const result = { status: 'project-action-completed', targetId: target, action: name,
+        executed: true, verified, physicsVerified: false, evidenceKind: action.verify ? 'project-defined' : 'none',
+        verificationRequested: Boolean(action.verify), before, after, value: output,
+        evidence: evidence == null ? null : projectJson(evidence) };
+      this.runtime.events.emit('project.action.completed', result);
+      return result;
+    } catch(cause) {
+      let after=null;
+      try { after=this.read(entry); } catch { /* The action may have removed the entity. */ }
+      throw Object.assign(new Error(cause?.message || 'PROJECT_ACTION_FAILED',{cause}),{
+        code:cause?.code || 'PROJECT_ACTION_FAILED', projectMutation:{
+          mutation:JSON.stringify(before)!==JSON.stringify(after)?'partial':'unknown',before,after
+        }
+      });
+    }
   }
   dispose() { this.closed = true; this.stateMachines.clear(); this.entities.clear(); }
 }

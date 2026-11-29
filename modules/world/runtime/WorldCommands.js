@@ -12,7 +12,8 @@ export class WorldCommands {
     this.runtime = runtime;
   }
 
-  assertReady(command) {
+  assertReady(command, batch) {
+    this.runtime.assertWritable?.(batch);
     if (this.runtime.ready !== false) return;
     const assembled = this.runtime.sceneGraph
       && this.runtime.history
@@ -38,8 +39,8 @@ export class WorldCommands {
       : { status:'asset-provisional', id, assetId, admission };
   }
 
-  async replaceAsset(id, assetId) {
-    this.assertReady('replaceAsset');
+  async replaceAsset(id, assetId, batch = null) {
+    this.assertReady('replaceAsset', batch);
     const record=this.runtime.store.get(id);
     if(record.state?.heldBy)throw Object.assign(new Error('Put down the object before upgrading its asset'),{code:'ASSET_INSTANCE_HELD'});
     if(record.manifest.type==='agent')throw Object.assign(new Error('Agent embodiment upgrades are not supported'),{code:'ASSET_UPGRADE_AGENT_UNSUPPORTED'});
@@ -56,7 +57,7 @@ export class WorldCommands {
       const navigation=await this.runtime.navigation.ensureCurrent();
       if(!navigation.success || (manifest.capabilityLevel!=='visual' && !this.runtime.physics.getPosition(id)))throw Object.assign(new Error('New entity failed runtime registration'),{code:'ASSET_UPGRADE_FAILED'});
       return {status:'asset-instance-updated',id,assetId,previousAssetId,stateReset:true};
-    });
+    }, {}, {batch});
   }
 
   transform(id, transform = {}, options = {}) {

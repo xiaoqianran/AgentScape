@@ -30,13 +30,8 @@ function createAudioFixture() {
     }),
   };
   const listener = { context, getInput: () => node() };
-  class PositionalAudio extends THREE.Object3D {
-    constructor() { super(); this.isObject3D = true; this.panner = node(); }
-    setRefDistance(value) { this.refDistance = value; return this; }
-    setRolloffFactor(value) { this.rolloffFactor = value; return this; }
-    disconnect() { calls.push(['sound-disconnect']); return this; }
-  }
-  return { listener, three: { PositionalAudio }, calls };
+  context.createPanner = () => ({ ...node(), setPosition(...xyz) { calls.push(['position', ...xyz]); }, setOrientation() {} });
+  return { listener, calls };
 }
 
 function createInstrumentFixture() {

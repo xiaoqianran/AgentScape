@@ -50,3 +50,22 @@ describe('SceneGraph broad-phase',()=>{
     expect(graph.list({subject:'item',predicate:'ON',object:'support'})).toHaveLength(1);
   });
 });
+
+it('matches a complete graph when a support or receptacle moves across grid cells',()=>{
+  const store=new ObjectStore();
+  insert(store,'parent',[0,0.5,0],{size:[0.2,0.2,0.2],
+    surfaces:[{id:'top',localPosition:[8,0.1,0],size:[2,2]}],
+    receptacles:[{id:'bin',localPosition:[-8,0,0],size:[2,2,2]}]});
+  insert(store,'item',[8,0.75,0],{size:[0.2,0.2,0.2]});
+  const spatial=new SpatialSystem({store});
+  const graph=new SceneGraph({store,spatial});
+  graph.update();
+  for(const x of [16,80,0]){
+    store.get('parent').object.position.x=x;
+    graph.invalidate('parent');
+    graph.update();
+    const oracle=new SceneGraph({store,spatial});
+    oracle.update();
+    expect(graph.edges).toEqual(oracle.edges);
+  }
+});

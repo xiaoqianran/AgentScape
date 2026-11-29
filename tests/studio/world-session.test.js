@@ -216,3 +216,15 @@ describe('WorldSession',()=>{
     expect(session.current.id).toBe('external-world');
   });
 });
+
+it('keeps the original record when restore fails even if bootstrap could succeed',async()=>{
+  const h=harness({restore:async()=>{throw Error('asset temporarily unavailable');}});
+  const session=new WorldSession({...h,builtins:[builtin],fallback:builtin});
+  const original={objects:[{id:'important'}]};
+  h.store.save(original);
+  await expect(session.open()).rejects.toMatchObject({status:'restore-failed'});
+  expect(h.tools.call).not.toHaveBeenCalled();
+  expect(h.autosave.flush()).toBeNull();
+  expect(h.store.load()).toEqual(original);
+  session.dispose();
+});

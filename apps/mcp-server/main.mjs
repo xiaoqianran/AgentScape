@@ -34,7 +34,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
   let server;
   try {
    if(closing){res.writeHead(503,{Connection:"close"}).end();return;}
-   if(await handleStudioBridgeHttp(req,res,studioBridge,{...(studioOrigins?{origins:studioOrigins}:{})}))return;
+   if(await handleStudioBridgeHttp(req,res,studioBridge,{transfers,...(studioOrigins?{origins:studioOrigins}:{})}))return;
    if(await handleTransferHttp(req,res,authorize,transfers))return;
    if(req.url!=='/mcp' && req.url!=='/agent-mcp') {res.writeHead(404).end();return;}
    const {owner,body}=await authorize(req);

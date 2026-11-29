@@ -787,6 +787,12 @@ export class PhysicsSystem {
 
   // Portable body checkpoint, not an exact snapshot of the solver/contact caches.
   captureState() {
+    return Array.from(this.entries.keys(), id => this.captureObjectState(id));
+  }
+
+  captureObjectState(id) {
+    const entry = this.entries.get(id);
+    if (!entry) return null;
     const capture = (body, node) => ({
       position:node.position.toArray(), rotation:node.quaternion.toArray(),
       ...(body ? {
@@ -796,7 +802,7 @@ export class PhysicsSystem {
         ...(this.backend.bodyType(body) === 'kinematic' ? { nextPose:this.backend.bodyPose(body, { next:true }) } : {})
       } : {})
     });
-    return [...this.entries].map(([id, entry]) => ({
+    return {
       id,
       root:capture(entry.body, entry.root),
       held:entry.held === true,
@@ -804,7 +810,7 @@ export class PhysicsSystem {
       parts:[...entry.parts].map(([name, part]) => ({
         name, ...capture(part.body, part.node), motorTarget:part.motorTarget ?? null
       }))
-    }));
+    };
   }
 
   captureArticulationPose(id) {
@@ -817,7 +823,7 @@ export class PhysicsSystem {
   restoreArticulationPose(id, poses) {
     const entry = this.entries.get(id);
     if (!entry) throw new Error('ARTICULATION_PHYSICS_UNAVAILABLE');
-    const checkpoint = this.captureState().find(item => item.id === id);
+    const checkpoint = this.captureObjectState(id);
     for (const pose of poses) {
       const part = entry.parts.get(pose.partName);
       if (!part) throw new Error('ARTICULATION_PART_NOT_FOUND');
@@ -831,10 +837,15 @@ export class PhysicsSystem {
       value.position = pose.position; value.rotation = pose.quaternion; value.motorTarget = pose.motorTarget;
       if (value.pose) value.pose = { position:part.node.getWorldPosition(new THREE.Vector3()).toArray(), rotation:part.node.getWorldQuaternion(new THREE.Quaternion()).toArray() };
     }
-    this.restoreState([checkpoint]);
+    this.restoreObjectState(id, checkpoint);
   }
 
   restoreState(state) {
+    for (const item of state) this.restoreObjectState(item.id, item);
+  }
+
+  restoreObjectState(id, item) {
+    if (id !== item.id) throw new Error("Physics checkpoint id mismatch");
     const restore = (body, node, value) => {
       node.position.fromArray(value.position);
       node.quaternion.fromArray(value.rotation);
@@ -849,26 +860,24 @@ export class PhysicsSystem {
         else this.backend.wakeBody(body);
       }
     };
-    for (const item of state) {
-      const entry = this.entries.get(item.id);
-      if (!entry) throw new Error(`Physics checkpoint object missing: ${item.id}`);
-      entry.held = item.held;
-      if (item.heldOriginalType == null) delete entry.heldOriginalType;
-      else entry.heldOriginalType = item.heldOriginalType;
-      restore(entry.body, entry.root, item.root);
-      entry.root.getWorldPosition(entry.lastPosition);
-      entry.root.getWorldQuaternion(entry.lastRotation);
-      for (const value of item.parts) {
-        const part = entry.parts.get(value.name);
-        if (!part) throw new Error(`Physics checkpoint part missing: ${item.id}:${value.name}`);
-        if (part.joint && part.spec.joint.type !== 'fixed') {
-          this.backend.setJointTarget(part.joint, value.motorTarget, part.spec.joint.motor || {});
-        }
-        part.motorTarget = value.motorTarget;
-        restore(part.body, part.node, value);
-        part.lastLocalPosition.copy(part.node.position);
-        part.lastLocalRotation.copy(part.node.quaternion);
+    const entry = this.entries.get(item.id);
+    if (!entry) throw new Error(`Physics checkpoint object missing: ${item.id}`);
+    entry.held = item.held;
+    if (item.heldOriginalType == null) delete entry.heldOriginalType;
+    else entry.heldOriginalType = item.heldOriginalType;
+    restore(entry.body, entry.root, item.root);
+    entry.root.getWorldPosition(entry.lastPosition);
+    entry.root.getWorldQuaternion(entry.lastRotation);
+    for (const value of item.parts) {
+      const part = entry.parts.get(value.name);
+      if (!part) throw new Error(`Physics checkpoint part missing: ${item.id}:${value.name}`);
+      if (part.joint && part.spec.joint.type !== 'fixed') {
+        this.backend.setJointTarget(part.joint, value.motorTarget, part.spec.joint.motor || {});
       }
+      part.motorTarget = value.motorTarget;
+      restore(part.body, part.node, value);
+      part.lastLocalPosition.copy(part.node.position);
+      part.lastLocalRotation.copy(part.node.quaternion);
     }
   }
 

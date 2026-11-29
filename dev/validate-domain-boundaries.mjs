@@ -48,6 +48,28 @@ const worldCore = productJs.filter((file) => relative(file).startsWith("modules/
 const coreFiles = productJs.filter((file) => relative(file).startsWith("foundation/"));
 
 const failures = [];
+if (!fs.existsSync(path.join(root,'docs/architecture/target-architecture.md'))) failures.push('Missing target architecture decision');
+// Traverse the actual dependencies of the M0 domains, including indirect imports.
+for (const domain of ['WorldTimeline.js','AudioSystem.js','SceneExtensions.js']) {
+  const entry=worldCore.find(file=>path.basename(file)===domain);
+  if (!entry) continue;
+  const visited=new Set(), visiting=new Set();
+  function check(file) {
+    if (visiting.has(file)) { failures.push('Capability dependency cycle: '+relative(file)); return; }
+    if (visited.has(file)) return;
+    visiting.add(file);
+    for (const specifier of imports(file)) {
+      const target=resolveImport(file,specifier);
+      if (domain==='WorldTimeline.js' && (/AudioSystem|AudioListener|^tone$|^@tonejs/.test(specifier))) failures.push('Headless timeline depends on audio presentation: '+specifier);
+      if (target && /^(apps|application)\//.test(target)) failures.push('Capability depends on product orchestration: '+target);
+      if (target && productJs.includes(path.join(root,target))) check(path.join(root,target));
+    }
+    visiting.delete(file);
+    visited.add(file);
+  }
+  check(entry);
+}
+
 const functionalCoreFiles = productJs.filter((file) => {
   const name=relative(file);
   return name.startsWith("modules/world/spec/")

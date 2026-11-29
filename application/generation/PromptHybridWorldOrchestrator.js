@@ -195,6 +195,7 @@ export class PromptHybridWorldOrchestrator {
     if(!Number.isInteger(maxAttemptsRaw) || maxAttemptsRaw<1 || maxAttemptsRaw>3){const error=new TypeError('maxProposalAttempts must be an integer between 1 and 3');error.code='WORLD_PROPOSAL_ATTEMPTS_INVALID';throw error;}
     const maxAttempts=proposeFn?maxAttemptsRaw:1;
 
+    const sourceEnvironment=this.runtime.environment;
     const generation=await this.generateWorldArtifacts({
       prompt:environmentPrompt,
       ...(clean(request.imageProvider)?{imageProvider:clean(request.imageProvider)}:{}),
@@ -219,6 +220,7 @@ export class PromptHybridWorldOrchestrator {
       let outcome;
       try {
         outcome=await runtime.exclusiveMutation('prompt-hybrid-world',async()=>{
+          if(runtime.environment!==sourceEnvironment) throw Object.assign(new Error('WORLD_RUNTIME_CHANGED'),{code:'WORLD_RUNTIME_CHANGED'});
           transactionStarted=true;
       const beforeScene=runtime.snapshot();
       const authorityBefore=captureWorldAuthority(runtime);
@@ -255,13 +257,15 @@ export class PromptHybridWorldOrchestrator {
             admission:clone(built.admission),attempts:clone(built.attempts),proposalAttempts:attempt
           };
         }
-        previousEnvironment?.dispose?.();
-        return {
+        const committed={
           status:built.status,
           generation:generationEvidence(generation),environment:environmentEvidence(nextEnvironment),proposal:proposed.summary,
           worldRevisionId:proposed.summary.worldRevisionId,
           admission:clone(built.admission),attempts:clone(built.attempts),proposalAttempts:attempt,objects:runtime.queries.listObjects()
         };
+        try { previousEnvironment?.dispose?.(); }
+        catch(error) { console.warn("Previous environment disposal failed",error); }
+        return committed;
       } catch(error) {
         try { await rollback(); }
         catch(rollbackError){

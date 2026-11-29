@@ -1,3 +1,5 @@
+import { validateSceneExtensions, captureSceneExtensions, restoreSceneExtensions } from './SceneExtensions.js';
+import { timelineSnapshotSchema } from './simulation/WorldTimeline.js';
 import { parseScenePresentation } from './ScenePresentation.js';
 import { uniformScaleValue } from './ObjectTransform.js';
 import { thermalStateSchema,validateThermalStateForProfile } from '../../../foundation/simulation/SimulationProfile.js';
@@ -36,7 +38,7 @@ export class SceneSerializer {
     const nativePhysics=captureNativePhysics(runtime,{identity:nativeIdentity});
     const cameraState=runtime.rendering?.cameraState?.() || null;
     const presentation=runtime.presentation?.snapshot() || null;
-    const stylePack=runtime.rendering?.serializeStyle?.() || null;
+    const stylePack=runtime.rendering?.serializeStyle?.() ?? runtime.styleSystem?.export() ?? null;
     return {
       schema: SCENE_SCHEMA,
       schemaVersion: SCENE_VERSION,
@@ -49,10 +51,12 @@ export class SceneSerializer {
         ...(runtime.environment?.snapshot ? {environmentState:clone(runtime.environment.snapshot())} : {}),
         ...(worldRevision?{worldRevision}:{})
       },
+      ...captureSceneExtensions(runtime),
       assets,
       objects,
       ...(nativePhysics?{nativePhysics}:{}),
       configuration: {
+        ...(runtime.timeline ? {timeline:runtime.timeline.snapshot()} : {}),
         behaviorBundle: runtime.currentBehaviorBundle ? clone(runtime.currentBehaviorBundle) : null,
         physicsRequirements: runtime.currentPhysicsRequirements ? clone(runtime.currentPhysicsRequirements) : null
       },
@@ -63,13 +67,15 @@ export class SceneSerializer {
     };
   }
 
-  validate(scene) {
+  validate(scene,runtime) {
     if (!scene || typeof scene !== 'object') throw new Error('Scene must be an object');
     if (scene.schema !== SCENE_SCHEMA) throw new Error(`Unsupported scene schema: ${scene.schema || 'missing'}`);
     if (scene.schemaVersion !== SCENE_VERSION) throw new Error(`Unsupported scene version: ${scene.schemaVersion}`);
     if (!Array.isArray(scene.objects)) throw new Error('Scene objects must be an array');
     if (!Array.isArray(scene.assets)) throw new Error('Scene assets must be an array');
+    validateSceneExtensions(scene.extensions,runtime);
     if (scene.camera != null && (!isFiniteVec(scene.camera.position,3) || !isFiniteVec(scene.camera.target,3))) throw new Error('Scene camera requires finite position and target');
+    if (scene.configuration?.timeline != null) timelineSnapshotSchema.parse(scene.configuration.timeline);
     if (scene.presentation != null) parseScenePresentation(scene.presentation);
     if (scene.relations != null && !Array.isArray(scene.relations)) throw new Error('Scene relations must be an array');
     const worldRevision=scene.metadata?.worldRevision;
@@ -141,8 +147,8 @@ export class SceneSerializer {
     return scene;
   }
 
-  async restore(runtime, input) {
-    const scene = this.validate(clone(input));
+  async restore(runtime, input, physics) {
+    const scene = this.validate(clone(input),runtime);
     runtime.rendering?.validateStyle?.(scene.metadata?.stylePack || null);
     const sceneEnvironment = scene.metadata?.environment;
     const runtimeEnvironment = runtime.environment?.id;
@@ -151,11 +157,16 @@ export class SceneSerializer {
     }
 
     // 先完成所有不会破坏当前世界的检查。
-    for (const manifest of scene.assets) runtime.assetModule.assertCompatibleManifest(manifest);
+    const incoming = new Map();
+    for (const manifest of scene.assets) {
+      if (incoming.has(manifest.id)) throw new Error('Duplicate scene asset: ' + manifest.id);
+      runtime.assetModule.assertCompatibleManifest(manifest);
+      incoming.set(manifest.id, manifest);
+    }
     for (const item of scene.objects) {
-      if (!runtime.assetModule.hasAsset(item.assetId)) throw new Error(`Scene references unknown asset: ${item.assetId}`);
+      if (!incoming.has(item.assetId) && !runtime.assetModule.hasAsset(item.assetId)) throw new Error(`Scene references unknown asset: ${item.assetId}`);
       if(item.simulation){
-        const profile=runtime.assetModule.getManifest(item.assetId).simulation;
+        const profile=(incoming.get(item.assetId) ?? runtime.assetModule.getManifest(item.assetId)).simulation;
         if(!profile)throw new Error(`Scene has thermal state without a thermal asset: ${item.id}`);
         validateThermalStateForProfile(profile,item.simulation);
       }
@@ -170,16 +181,18 @@ export class SceneSerializer {
     const previousAuthority = captureWorldAuthority(runtime);
     const previousPhysics = runtime.physics?.captureState?.();
     const attachments = runtime.projectCapabilities?.captureAttachments?.() || [];
-    if (!previous) {
-      const applied = await this.applyScene(runtime, scene);
-      runtime.projectCapabilities?.rebindAttachments?.(attachments);
-      return applied;
-    }
+    const added = [];
     try {
+      for (const manifest of scene.assets) {
+        if (!runtime.assetModule.hasAsset(manifest.id) && runtime.assetModule.registry.registerManifest(manifest)) added.push(manifest.id);
+      }
       const applied = await this.applyScene(runtime, scene);
+      if (physics) { runtime.physics.restoreState(physics); runtime.sceneGraph?.invalidate(); }
       runtime.projectCapabilities?.rebindAttachments?.(attachments);
       return applied;
     } catch (error) {
+      for (const id of added) runtime.assetModule.registry.removeManifest(id);
+      if (!previous) throw error;
       try {
         await this.applyScene(runtime, previous);
         if (previousPhysics) {
@@ -191,6 +204,7 @@ export class SceneSerializer {
       } catch (rollbackError) {
         const failure = new AggregateError([error, rollbackError], 'Scene restore rollback failed', { cause:error });
         failure.code = 'SCENE_RESTORE_ROLLBACK_FAILED';
+        runtime.quarantine?.(failure.code);
         failure.rollbackError = rollbackError;
         throw failure;
       }
@@ -231,8 +245,7 @@ export class SceneSerializer {
         });
         const record = runtime.store.get(item.id);
         if(item.simulation)runtime.thermal.restore(item.id,item.simulation);
-        record.state = clone(item.state || {});
-        runtime.restoreObjectState(item.id, record.state);
+        runtime.restoreObjectState(item.id, clone(item.state || {}));
         if (item.articulation?.length) {
           if (record.active === false) record.dormantArticulation = clone(item.articulation);
           else runtime.physics.restoreArticulationPose(item.id, item.articulation);
@@ -247,7 +260,12 @@ export class SceneSerializer {
     runtime.navigation?.invalidate?.('scene-restored');
     if (scene.camera) runtime.rendering?.applyCameraState?.(scene.camera);
     runtime.presentation?.replace(scene.presentation??{});
-    await runtime.rendering?.restoreStyle?.(scene.metadata?.stylePack || null);
+    const style=scene.metadata?.stylePack ?? null;
+    if(runtime.rendering?.restoreStyle) await runtime.rendering.restoreStyle(style);
+    else if(runtime.styleSystem){
+      if(style) await runtime.styleSystem.set(style);
+      else runtime.styleSystem.clear();
+    }
     runtime.currentWorldRevision=scene.metadata?.worldRevision ? clone(scene.metadata.worldRevision) : null;
     runtime.restoredAcceptanceEvidence=scene.verification?.acceptanceEvidence ? clone(scene.verification.acceptanceEvidence) : null;
     runtime.lastAcceptanceBundle=null;
@@ -255,6 +273,8 @@ export class SceneSerializer {
     runtime.currentPhysicsRequirements=scene.configuration?.physicsRequirements ? clone(scene.configuration.physicsRequirements) : null;
     runtime.interactionEvidence?.clear?.();
     runtime.loadRuleGraph?.(runtime.currentBehaviorBundle?.ruleGraph || []);
+    restoreSceneExtensions(runtime,scene.extensions);
+    runtime.timeline?.restore(scene.configuration?.timeline);
     runtime.events.emit('scene.restored', { objects: scene.objects.length, worldRevisionId:runtime.currentWorldRevision?.revision?.id || null, hasAcceptanceEvidence:Boolean(runtime.restoredAcceptanceEvidence) });
     return scene;
   }

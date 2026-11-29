@@ -38,13 +38,13 @@ export async function prepareWorld(storage, root, {
           continue;
         }
         if (assets.hasAsset(item.id) || item.definition?.id !== item.id || item.definition?.source) throw worldStorageError('WORLD_ASSET_ID_CONFLICT');
-        const resource = await storage.node(item.resource, { signal });
-        if (resource.data.format !== 'model/gltf-binary') throw worldStorageError('WORLD_RESOURCE_FORMAT');
+        const resource = await storage.describeResource(item.resource, { signal });
+        if (resource.mediaType !== 'model/gltf-binary') throw worldStorageError('WORLD_RESOURCE_FORMAT');
         // Fully validate stream before any Runtime mutation, but retain no resource bytes.
         for await (const _chunk of storage.resource(item.resource, { signal })) checkCancelled(signal);
-        const key = resource.data.sha256;
+        const key = resource.sha256;
         if (!assets.compiledStore.sources.has(key)) assets.compiledStore.registerSource(key, {
-          bytes: resource.data.size, read: () => storage.resource(item.resource)
+          bytes: resource.byteLength, read: () => storage.resource(item.resource)
         });
         const manifest = { ...item.definition, source: { kind: 'compiled', key } };
         assets.registry.registerManifest(manifest); manifests.push(manifest);

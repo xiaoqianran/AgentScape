@@ -290,7 +290,21 @@ export async function attachNativeScene({
     };
     const addComponent = options => registerComponent(options);
     const bindComponent = options => registerComponent(options, false);
-    const native = { scene: nativeScene, renderer, camera, root: world.scene, addComponent, bindComponent, analyzePhysics, audio: world.audio,
+    const timeline = {
+      get tick() { return world.simulation.tick; },
+      schedule(tick,cue) {
+        if (closed) throw fail('SCENE_CLOSED');
+        lifecycle.assertIdle();
+        return world.timeline.schedule(tick,cue);
+      },
+      observeSounds:id=>world.timeline.observeSounds(id),
+      onCue(kind,handler) {
+        if (closed) throw fail('SCENE_CLOSED');
+        if (!['sound','environment'].includes(kind)) throw new TypeError('Unknown timeline cue');
+        return world.events.on('timeline.'+kind,handler);
+      }
+    };
+    const native = { timeline, scene: nativeScene, renderer, camera, root: world.scene, addComponent, bindComponent, analyzePhysics, audio: world.audio,
       editables:Object.freeze({register:options=>nativeEditables.register(options),list:()=>nativeEditables.list(),
         getObject:id=>nativeEditables.objectFor(id)}) };
     const close = () => {

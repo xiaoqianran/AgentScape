@@ -101,7 +101,7 @@ export class NativeEditableRegistry {
     try {apply(record.object,changes);}catch(error){apply(record.object,previous);throw error;}
     if(Object.keys(next).length)this.overrides.set(snapshot.id,next);
     else this.overrides.delete(snapshot.id);
-    this.world.events?.emit('native.edit.changed',{id:snapshot.id,properties:Object.keys(changes)});
+    this.world.events?.emit('native.edit.changed',{id:snapshot.id,properties:Object.keys(changes)},{isolateListeners:true});
     return this.read(snapshot.id);
   }
   /** Only SceneEditService may invoke edit; callers must pass the Scene lock/revision gate. */

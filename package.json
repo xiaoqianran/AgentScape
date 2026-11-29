@@ -68,6 +68,7 @@
     "@recast-navigation/core": "^0.44.0",
     "@recast-navigation/generators": "^0.44.0",
     "@sparkjsdev/spark": "~2.1.0",
+    "@tonejs/midi": "^2.0.28",
     "es-module-lexer": "^2.3.2",
     "jolt-physics": "1.1.1",
     "quickjs-emscripten": "0.32.0",

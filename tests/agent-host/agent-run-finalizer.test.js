@@ -255,3 +255,42 @@ describe('shared Pi / DSH execution and Host admission',()=>{
     expect(changed.verification.reason).toBe('TASK_PROJECT_CHANGED');
   });
 });
+
+it('preserves a partial batch and its failure after an unrelated successful edit',async()=>{
+ const execution=normalizeExecution('pi',[
+  tool('scene_apply',{operations:[{type:'remove',id:'a'}]},{status:'failed',mutation:'partial',revision:12,value:{applied:[{},{}],failed:{index:2}}},'first'),
+  tool('scene_apply',{operations:[{type:'remove',id:'b'}]},{status:'succeeded',revision:13},'second')
+ ]);
+ const run=await finalizeRun({output:{execution,worldSessionId:'world-session'}});
+ expect(run.verification.reason).toBe('UNRESOLVED_TOOL_FAILURE');
+ expect(run.mutations[0]).toMatchObject({mutation:'partial',appliedCount:2,failedIndex:2,revision:12});
+ expect(run.unresolvedMutations).toContainEqual(expect.objectContaining({operationId:'first',tool:'scene_apply'}));
+});
+
+it.each(['running','failed','cancelled','quarantined','succeeded'])('checks the live job receipt before final acceptance: %s',async status=>{
+ const execution=normalizeExecution('pi',[
+  tool('scene_interact',{interaction:{action:'custom',target:'tree',name:'grow'}},{id:'job_1',status:'running'},'start'),
+  tool('scene_verify',{criteria},accepted(criteria),'verify')
+ ]);
+ expect(execution[0].jobId).toBe('job_1');
+ const mock=fixture();
+ const run=await finalizeRun({output:{execution,worldSessionId:'world-session'},expectedWorldSessionId:'world-session',configuration:config,
+  mcpConnector:async options=>{
+   const conn=await mock.connection(options);
+   conn.tools.push({name:'scene_job',execute:async(_id,args)=>{
+    mock.invoked.push({name:'scene_job',args});
+    return result({id:'job_1',status,result:status==='running'?null:{status}});
+   }});
+   return conn;
+  }});
+ expect(mock.invoked[0]).toMatchObject({name:'scene_job',args:{jobId:'job_1'}});
+ expect(run.taskStatus).toBe(status==='succeeded'?'completed':'incomplete');
+ expect(run.verified).toBe(status==='succeeded');
+ if(status!=='succeeded')expect(run.unresolvedMutations).toContainEqual(expect.objectContaining({jobId:'job_1'}));
+});
+it('fails closed when a running interaction has no job identity',async()=>{
+ const execution=normalizeExecution('pi',[tool('scene_interact',{}, {status:'running'},'start'),tool('scene_verify',{criteria},accepted(criteria),'verify')]);
+ const {output,mock}=await finish('pi',execution);
+ expect(output.verification.reason).toBe('SCENE_JOB_ID_MISSING');
+ expect(mock.invoked).toHaveLength(0);
+});

@@ -55,8 +55,16 @@ instrument.dispose();
 
 音频系统拒绝不存在的实体、对象不匹配、重复注册和无效音符参数。没有宿主 `AudioListener` 时请求音频组件会返回 `NATIVE_AUDIO_UNAVAILABLE`。未知音符返回 `AUDIO_NOTE_UNKNOWN`，已销毁乐器返回 `AUDIO_INSTRUMENT_DISPOSED`，已销毁音频运行时返回 `AUDIO_RUNTIME_DISPOSED`。
 
-## 后续阶段
+## 文件声音槽与配乐
 
-当前闭环覆盖实体音频注册、空间定位、单音事件和显式乐器触发。`MusicDirector` 仍应建立在 `AudioSystem` 之上，负责基于区域、环境标签、时间、天气、玩家状态和活跃事件编排可取消的音乐事件。音频资源必须有明确加载、复用、暂停和释放路径，Runtime 关闭时按实体逆序清理。
+交互式音乐厅位于 `/examples/music-hall/`。示例包含三个本地合成的 PCM WAV 文件。宿主加载音频字节后调用 `audio.loadSlot(entityId,name,arrayBuffer,{loop:true})`。每个槽独立播放、暂停、续播和停止。实体通过 `audioOptions.bus` 选择 music、ambience、sfx 或 voice，默认使用 sfx。通过 `setBusVolume(name,volume)` 控制该世界的分组音量。
+
+`audio.createMusicDirector({calm,bright},{bpm:120,fade:0.25})` 接受已加载的声音槽。世界事件可以调用 `transition('bright')` 在下一拍交叉淡化，调用 `stop()` 停止所有乐段。
 
 宿主浏览器仍需遵守 Web Audio 的用户手势策略。Runtime 只使用宿主已创建的上下文，不在后台自动恢复或启动上下文。
+
+## 采样乐器与 MIDI
+
+宿主调用 `await audio.createSampleInstrument(entityId, bytes, {rootMidi:60})` 加载单音采样。每个音符独立移调、设置力度和时长，可同时发声。采样播放到文件末尾时自然结束。调用乐器的 `dispose()` 会停止其已调度的声部。
+
+音乐厅默认使用本地合成的中央 C 单音 WAV。选择「钢琴单音采样」可换入自己的中央 C 录音。选择 MIDI 文件后点击「播放 MIDI」，各轨的音符按文件中的速度变化和力度，由当前采样乐器演奏。「停止配乐」同时停止乐段和 MIDI。首版将各轨映射为同一音色，仅处理音符事件。

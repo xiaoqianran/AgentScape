@@ -55,8 +55,9 @@ function summarize(value:Preview) {
  * Rollback always creates a new HEAD under the server's optimistic version gate.
  */
 export function SharedWorldHistory({
-  world,repository,publishToken,onUpdated
+  world,repository,publishToken,onUpdated,navigateToWorld
 }:{
+  navigateToWorld?:(href:string)=>Promise<unknown>;
   world:Entry;
   repository:SharedWorldRepository;
   publishToken:string;
@@ -140,10 +141,10 @@ export function SharedWorldHistory({
     if(!accepted)return;
     setBusy(true);setError('');setMessage('');
     try{
-      const result:Version=await repository.rollback({
+      const result:Version & {commitStatus?:string}=await repository.rollback({
         id:world.id,targetVersion:version.version,baseVersion:head,token:publishToken
       });
-      setMessage(`已创建共享版本 v${result.version}，内容恢复自 v${version.version}。本机草稿保持不变。`);
+      setMessage(`已创建共享版本 v${result.version}，内容恢复自 v${version.version}。本机草稿保持不变。`+(result.commitStatus==='durability_unknown'?'服务器尚未确认断电持久性。':''));
       setVersions([]);setPreview(null);setComparison(null);setForkId(null);setHead(0);
       const data:Page=await repository.history(world.id,{limit:12});
       setVersions(data.versions);setHead(data.latestVersion);setTotal(data.total);
@@ -204,7 +205,11 @@ export function SharedWorldHistory({
           </select></label>
           <button type="button" disabled={busy||!compareTo||compareTo===preview.version} onClick={()=>void compare()}>比较版本</button>
           <button type="button" disabled={busy} onClick={()=>void fork()}>保存为独立本机草稿</button>
-          {forkId?<a href={codeWorldUrl(globalThis.location.href,{local:forkId})}>打开独立草稿（仅源码）</a>:null}
+          {forkId?<a href={codeWorldUrl(globalThis.location.href,{local:forkId})} onClick={event=>{
+            if (!navigateToWorld || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            void navigateToWorld(event.currentTarget.href);
+          }}>打开独立草稿（仅源码）</a>:null}
         </div>
         {comparison?<div aria-label="版本比较结果" className="shared-history-preview">
           <strong>v{comparison.fromVersion} → v{comparison.toVersion}</strong>

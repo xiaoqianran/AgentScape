@@ -59,3 +59,18 @@ it('rebinds the selected gizmo to the replacement mesh without clearing selectio
  expect(editor.selectedId).toBe('cup');expect(editor.box.visible).toBe(true);
  expect(editor.transform.attach).toHaveBeenLastCalledWith(replacement);
 });
+
+it('cancels the original drag before switching selection',()=>{
+ const {editor}=editorFixture();
+ editor.select('cup');
+ editor.controls={enabled:false};
+ editor.runtime.commands={endTransform:vi.fn(),transform:vi.fn()};
+ editor.runtime.cancelEditorMutation=vi.fn();
+ const pose={position:[0,0,1],quaternion:[0,0,0,1],scale:1};
+ editor.drag={id:'cup',pose};
+ editor.select('chair');
+ expect(editor.runtime.commands.transform).toHaveBeenCalledWith('cup',pose,{source:'editor-cancel'});
+ expect(editor.runtime.cancelEditorMutation).toHaveBeenCalledOnce();
+ expect(editor.drag).toBeNull();
+ expect(editor.controls.enabled).toBe(true);
+});

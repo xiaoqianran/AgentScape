@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 import { parseSceneProject } from './SceneProject.js';
-import { assetDigest, canonicalAssetJson, assertEmbeddedGLB } from '../../modules/asset/model/AssetInputContracts.js';
+import { portableAssetDefinition, assetDigest, canonicalAssetJson, assertEmbeddedGLB } from '../../modules/asset/model/AssetInputContracts.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { stylePackSchema } from '../../modules/rendering/style/StylePack.js';
@@ -8,12 +8,19 @@ import { RUNTIME_VERSION } from '../../foundation/version.js';
 import { ArticulationVerifier } from '../../modules/world/verification/ArticulationVerifier.js';
 import { SceneObjectForge } from '../object-forge/SceneObjectForge.js';
 
+const maxAssets = 32;
+const maxBundleBytes = 96 * 1024 * 1024;
+export function checkDocumentSize(input, limit, code) {
+  const text = typeof input === 'string' ? input : JSON.stringify(input);
+  if (text.length > limit || new Blob([text]).size > limit) throw Object.assign(new Error(code), {code});
+}
+
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const descriptor = z.object({ id: z.string().min(1).max(100), sha256: hash, bytes: z.string().max(45 * 1024 * 1024), definition: z.record(z.string(), z.unknown()) }).strict();
 const schema = z.object({ schema: z.literal('agentscape.project-bundle'), schemaVersion: z.literal(1),
   project: z.unknown(), snapshot: z.unknown(),
   lock: z.object({ engine: z.enum(['1.34.2', RUNTIME_VERSION]), builtins: hash, content: hash }).strict(),
-  assets: z.array(descriptor).max(32),
+  assets: z.array(descriptor).max(maxAssets),
   editable: z.array(z.object({id:z.string(),assetId:z.string(),revision:z.number().int(),definition:z.unknown(),originAssetId:z.string().optional()}).strict()).max(64).optional(),
   style: stylePackSchema.optional()
 }).strict();
@@ -24,14 +31,14 @@ const decode = text => {
   return Uint8Array.from(atob(text), c => c.charCodeAt(0));
 };
 const digestContent = value => assetDigest(new TextEncoder().encode(canonicalAssetJson(value)));
-const definitionOf = manifest => Object.fromEntries(['type', 'label', 'actions', 'physics', 'parts', 'surfaces', 'receptacles', 'requiredNodes', 'interactionContract', 'capabilityLevel'].filter(key => manifest[key] != null).map(key => [key, structuredClone(manifest[key])]));
 
 /** JSON transport for scene.json, lock, runtime snapshot and embedded resources.
  * Directory/ZIP adapters can encode these same bytes without executing sources.
  */
 export async function exportRuntimeState(world, { name = 'Untitled World', readResource = null } = {}) {
-  if (world.mutationOwner) throw new Error('SCENE_BUSY');
+  if (world.mutationOwner && !world.writesFrozen) throw new Error('SCENE_BUSY');
   const snapshot = world.serialize({ name }), assets = [], assetAliases = {};
+  if (snapshot.assets.length > maxAssets) throw new Error('RESOURCE_LIMIT');
   let total = 0;
   for (const manifest of snapshot.assets) {
     let bytes;
@@ -41,13 +48,13 @@ export async function exportRuntimeState(world, { name = 'Untitled World', readR
     if (!(bytes instanceof Uint8Array)) throw new Error('RESOURCE_UNAVAILABLE');
     bytes = bytes.slice(); assertEmbeddedGLB(bytes);
     total += bytes.length; if (total > 64 * 1024 * 1024) throw new Error('RESOURCE_LIMIT');
-    const sha256=await assetDigest(bytes),definition=definitionOf(manifest);
+    const sha256=await assetDigest(bytes),definition=portableAssetDefinition(manifest);
     // Portable bundles own the compiled bytes; never write into immutable owner-global pa_ storage.
     const portableId=/^pa_[a-f0-9]{64}$/.test(manifest.id)
       ? 'asset_'+await assetDigest(new TextEncoder().encode(canonicalAssetJson({globalId:manifest.id,sha256,definition})))
       : manifest.id;
     assetAliases[manifest.id]=portableId;
-    assets.push({ id:portableId, sha256, bytes: encode(bytes), definition });
+    assets.push(descriptor.parse({ id:portableId, sha256, bytes: encode(bytes), definition }));
   }
   snapshot.objects=snapshot.objects.map(object=>({
     ...object,assetId:assetAliases[object.assetId]||object.assetId
@@ -60,6 +67,7 @@ export async function exportRuntimeState(world, { name = 'Untitled World', readR
 export async function restoreRuntimeState(world, { snapshot, assets }, {deferNativePhysics=false}={}) {
   world.serializer.validate(snapshot);
   if (snapshot.assets.length || snapshot.metadata?.environment !== world.environment.id || !Array.isArray(assets)) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
+  if (assets.length > maxAssets) throw new Error('RESOURCE_LIMIT');
   const ids = new Set(), prepared = []; let total = 0;
   for (const item of assets) {
     if (ids.has(item.id) || assetManifests[item.id]?.source.kind === 'builtin') throw new Error('ASSET_ID_CONFLICT');
@@ -88,15 +96,17 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
   const payload = { project, snapshot, assets, ...(style ? { style: stylePackSchema.parse(style) } : {}),
     ...(checked !== undefined ? { editable:checked } : {}) };
   const content = await digestContent(payload);
-  return { schema: 'agentscape.project-bundle', schemaVersion: 1, ...payload,
+  const bundle = { schema: 'agentscape.project-bundle', schemaVersion: 1, ...payload,
     lock: { engine: RUNTIME_VERSION, builtins: await builtinHash(), content } };
+  checkDocumentSize(bundle,maxBundleBytes,'DOCUMENT_LIMIT');
+  return schema.parse(bundle);
 }
 
 /** Prepare entirely in a fresh Runtime. Failure never mutates the caller's world. */
 /** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
 export async function openScenePackage(input, { container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 0.75 } = {}) {
+  checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   if (typeof input === 'string') {
-    if (input.length > 96 * 1024 * 1024) throw new Error('DOCUMENT_LIMIT');
     input = JSON.parse(input);
   }
   const bundle = schema.parse(structuredClone(input)), project = parseSceneProject(bundle.project);

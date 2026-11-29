@@ -14,8 +14,7 @@ export function createProject({THREE}) {
   serialize(){return {count};},restore(s){count=s.count;}};
 }`;
 const project={schema:'agentscape.code-project',schemaVersion:1,id:'multi',name:'Multi',source:main,resources:{}};
-const store=new AuthoringWorldStore({indexedDBImpl:null});
-async function fixture() {
+async function fixture(store=new AuthoringWorldStore({indexedDBImpl:null})) {
  const base=await openCodeProject({project:{...project,id:'base',source:`export function createProject({THREE}) {return {
    scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),renderer:{render(){},extensions:{has:()=>false}}};}`},
    authorized:true,autoStart:false});
@@ -52,7 +51,7 @@ describe('Studio multi-file source and resource operations',()=>{
    const saved=await f.tools.call('saveStudioProject');
    expect(saved.value.files['lib/counter.js']).toContain('initial=7');
    await f.controller.close();
-   other=await fixture();
+   other=await fixture(f.controller.store);
    await other.controller.load(project.id);await runProject(other.controller,);
    expect(other.controller.scene.inspect('counter').state.count).toBe(7);
   }finally{other?.close();f.close();}

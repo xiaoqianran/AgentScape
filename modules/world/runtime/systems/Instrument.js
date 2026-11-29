@@ -23,7 +23,7 @@ export class Instrument {
     if (!resolved || typeof resolved !== 'object' || Array.isArray(resolved)) {
       throw fail('AUDIO_NOTE_UNKNOWN', `Instrument note is invalid: ${note}`);
     }
-    return this.audio.scheduleNote(this.entityId, { ...this.defaults, ...resolved, ...options });
+    return this.audio.scheduleNote(this.entityId, { ...this.defaults, ...resolved, ...options }, this);
   }
 
   trigger(note, options = {}) {
@@ -34,5 +34,6 @@ export class Instrument {
     if (this.disposed) return;
     this.disposed = true;
     this.audio.releaseInstrument(this);
+    this.sample = null;
   }
 }

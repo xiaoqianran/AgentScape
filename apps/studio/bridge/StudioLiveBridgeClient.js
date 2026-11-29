@@ -1,4 +1,11 @@
+import { INLINE_WORLD_BYTES } from '../../mcp-server/TransferLimits.js';
+import { createRequestWindow } from '../../../application/scene/RequestWindow.js';
 import { SceneObjectForge } from '../../../application/object-forge/SceneObjectForge.js';
+const runtimeIds=new WeakMap();
+function runtimeIdentity(world) {
+  if(!runtimeIds.has(world))runtimeIds.set(world,crypto.randomUUID());
+  return runtimeIds.get(world);
+}
 const localHost=host=>host==='127.0.0.1'||host==='localhost';
 const failure=code=>Object.assign(new Error(code),{code});
 const decode=bytes=>Uint8Array.from(atob(bytes),char=>char.charCodeAt(0));
@@ -32,6 +39,7 @@ export class StudioLiveBridgeClient {
     this.world=world;
     this.objectForge=new SceneObjectForge();
     this.instance=instance;
+    this.receipts=createRequestWindow();
     this.session=null;
     this.abort=null;
     this.registerAbort=null;
@@ -97,7 +105,7 @@ export class StudioLiveBridgeClient {
     this.emit({status:'connecting',error:null,mode:'automatic'});
     try{
       const response=await this.post('auto-register',{
-        instanceId:this.instance,
+        instanceId:this.instance,runtimeId:runtimeIdentity(this.world),
         worldId:String(this.world.environment?.id||'studio-world')
       },this.registerAbort.signal);
       if(!this.autoEnabled||this.disposed) {
@@ -123,7 +131,7 @@ export class StudioLiveBridgeClient {
     const worldId=String(this.world.environment?.id||'studio-world');
     this.worldSync=(this.worldSync||Promise.resolve()).catch(()=>{}).then(()=>{
       if(this.session!==active)return null;
-      return this.post('world-change',{...active,worldId:String(this.world.environment?.id||worldId)},this.abort?.signal);
+      return this.post('world-change',{...active,runtimeId:runtimeIdentity(this.world),worldId:String(this.world.environment?.id||worldId)},this.abort?.signal);
     });
     return this.worldSync;
   }
@@ -146,7 +154,7 @@ export class StudioLiveBridgeClient {
     this.session={worldSessionId:response.worldSessionId,studioToken:response.studioToken};
     this.abort=new AbortController();
     this.emit({status:'connected',worldSessionId:response.worldSessionId,error:null,mode});
-    void this.run(this.session,this.abort.signal);
+    void this.run(this.session,this.abort.signal,response.heartbeatMs);
     return this.snapshot();
   }
   async connect(pairCode) {
@@ -155,7 +163,7 @@ export class StudioLiveBridgeClient {
     if(typeof pairCode!=='string'||pairCode.length<32)throw failure('PAIR_CODE_INVALID');
     this.emit({status:'connecting',error:null});
     try{
-      const result=await this.post('connect',{pairCode:pairCode.trim()});
+      const result=await this.post('connect',{pairCode:pairCode.trim(),runtimeId:runtimeIdentity(this.world)});
       return this.activate(result,'paired');
     }catch(error){
       this.emit({status:'disconnected',worldSessionId:null,error:error.code||'BRIDGE_CONNECTION_FAILED'});
@@ -192,6 +200,7 @@ export class StudioLiveBridgeClient {
   }
   async execute(request){
     const {method,args={}}=request;
+    const world=this.world,scene=this.scene;
     const { expectedProjectId, ...inputArgs } = args;
     if (expectedProjectId && this.codeProjects?.draft?.id !== expectedProjectId)
       throw failure('TASK_PROJECT_CHANGED');
@@ -282,9 +291,9 @@ export class StudioLiveBridgeClient {
         if(args.mode==='prepare')return this.scene.prepareAsset(model.asset);
         if(args.mode==='screen')return this.scene.screenAsset({...model.asset,
           proposalId:model.proposalId,hypothesisIds:model.hypothesisIds});
-        const added=await this.scene.addModel(model);
-        if(added.status==='succeeded' && model.asset && typeof model.asset==='object' && this.world.store?.has(model.id))
-          {this.objectForge.record(model.id,model.asset,this.world.store.get(model.id).assetId,this.world);this.emit({});}
+        const added=await scene.addModel(model);
+        if(added.status==='succeeded' && model.asset && typeof model.asset==='object' && world.store?.has(model.id))
+          {this.objectForge.record(model.id,model.asset,world.store.get(model.id).assetId,world);this.emit({});}
         return added;
       }
       case 'objectDefinition':{
@@ -295,8 +304,8 @@ export class StudioLiveBridgeClient {
         throw failure('STUDIO_METHOD_FORBIDDEN');
       }
       case 'importProject':{
-        const imported=await this.scene.importProject(args.bundle);
-        this.objectForge.restore(this.world,imported.value.editable||[]);
+        const imported=await scene.importProject(args.bundle);
+        this.objectForge.restore(world,imported.value.editable||[]);
         this.emit({});
         return {...imported,value:{...imported.value,editableRestored:imported.value.editable?.length||0,editable:undefined}};
       }
@@ -305,21 +314,59 @@ export class StudioLiveBridgeClient {
       default:throw failure('STUDIO_METHOD_FORBIDDEN');
     }
   }
-  async run(session,signal){
+  executeOnce(request) {
+    const world=this.world;
+    if(request.runtimeId!==runtimeIdentity(world))throw failure('WORLD_RUNTIME_CHANGED');
+    const execute=()=>{
+      if(this.world!==world)throw failure('WORLD_RUNTIME_CHANGED');
+      return this.execute(request);
+    };
+    if(!request.receiptKey)return execute();
+    const fingerprint=JSON.stringify([request.method,request.args]);
+    const replay=this.receipts.replay(request.receiptKey,fingerprint);
+    if(replay)return replay;
+    this.receipts.ensureCapacity();
+    const receipt=Promise.resolve().then(execute);
+    this.receipts.track(request.receiptKey,fingerprint,receipt);
+    return receipt;
+  }
+  async run(session,signal,heartbeatMs=60000){
     const credentials=()=>({...session});
+    let sending=false;
+    const heartbeat=setInterval(async()=>{
+      if(sending || signal.aborted || this.session!==session)return;
+      sending=true;
+      try { await this.post("heartbeat",credentials(),signal); }
+      catch(error) {
+        if(this.session===session && ['STUDIO_AUTH_FAILED','STUDIO_DISCONNECTED'].includes(error.code))
+          this.disconnect(error.code);
+      }
+      finally { sending=false; }
+    },Math.max(1,Math.floor(heartbeatMs/4)));
+    const stopHeartbeat=()=>clearInterval(heartbeat);
+    signal.addEventListener('abort',stopHeartbeat,{once:true});
     try{
       while(this.session===session&&!signal.aborted){
         const {request}=await this.post('poll',credentials(),signal);
         if(!request)continue;
         if(signal.aborted||this.session!==session)break;
         let reply;
-        try{reply={result:await this.execute(request)};}
+        try{reply={result:await this.executeOnce(request)};}
         catch(error){reply={error:{code:typeof error.code==='string'?error.code:'STUDIO_OPERATION_FAILED'}};}
         if(signal.aborted||this.session!==session)break;
-        await this.post('reply',{...credentials(),requestId:request.requestId,...reply},signal);
+        const payload=reply.result===undefined ? null : new Blob([JSON.stringify(reply.result)],{type:'application/json'});
+        if(payload && payload.size>INLINE_WORLD_BYTES){
+          const response=await this.fetch(this.base+'/studio-bridge/reply-file',{method:'POST',signal,
+            headers:{'x-studio-session':session.worldSessionId,'x-studio-token':session.studioToken,'x-studio-request':request.requestId},
+            body:payload});
+          if(!response.ok)throw failure('BRIDGE_FILE_REPLY_FAILED');
+        }else await this.post('reply',{...credentials(),requestId:request.requestId,...reply},signal);
       }
     }catch(error){
       if(!signal.aborted&&this.session===session)this.disconnect(error.code||'BRIDGE_DISCONNECTED');
+    }finally{
+      stopHeartbeat();
+      signal.removeEventListener('abort',stopHeartbeat);
     }
   }
   disconnect(reason=null,{retry=true}={}){

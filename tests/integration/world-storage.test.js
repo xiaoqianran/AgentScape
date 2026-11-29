@@ -52,3 +52,21 @@ it('rejects unsafe paths, oversized chunks, invalid archives and cancellation', 
     expect(await readdir(directory)).toEqual([]);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+it('captures all entity poses before asynchronous page consumption',async()=>{
+  const {writeWorldDocument}=await import('../../application/scene/WorldDocument.js');
+  const entities=[{assetId:'cup',pose:[1]},{assetId:'cup',pose:[2]}];
+  const runtime={environment:{id:'test'},serializer:{serialize:()=>({}),objects:()=>entities},assetModule:{getManifest:()=>({source:{kind:'builtin'}})},exclusiveMutation:(_,op)=>op()};
+  const poses=[];
+  const storage={
+    async writePages(kind,entries){
+      for await(const entry of entries){
+        if(kind==='entities'){poses.push(entry.pose[0]);entities[1].pose[0]=99;}
+      }
+      return null;
+    },
+    putNode(){}
+  };
+  await writeWorldDocument(runtime,storage);
+  expect(poses).toEqual([1,2]);
+});

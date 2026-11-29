@@ -24,7 +24,7 @@ export class SharedWorldRepository {
     let body;
     try{body=await response.json();}
     catch{throw fail('WORLD_REPOSITORY_INVALID_RESPONSE');}
-    if(!response.ok)throw fail(body.code||'WORLD_REPOSITORY_REQUEST_FAILED');
+    if(!response.ok) throw Object.assign(fail(body.code||'WORLD_REPOSITORY_REQUEST_FAILED'),{commitStatus:body.commitStatus});
     return body;
   }
   async list({kind=null,offset=0,limit=50}={}) {
@@ -62,7 +62,7 @@ export class SharedWorldRepository {
     // Server HEAD now points to the restored snapshot, but the local IndexedDB
     // draft has NOT been updated. Do not advance its optimistic baseVersion:
     // a later local publish must conflict until the user explicitly reloads.
-    return value;
+    return this.confirmVisible(value);
   }
   versionKey(id){return 'agentscape.shared-world.version.'+encodeId(id);}
   versionOf(id) {
@@ -81,6 +81,13 @@ export class SharedWorldRepository {
     try{this.storage?.setItem(this.versionKey(id),JSON.stringify({version}));}catch{/* Keep in-memory ownership as fallback. */}
     return version;
   }
+  async confirmVisible(receipt) {
+    if(receipt.commitStatus!=='durability_unknown') return receipt;
+    try {
+      const version=await this.version(receipt.id,receipt.version);
+      return {...receipt,visibilityConfirmed:version.digest===receipt.digest};
+    } catch { return {...receipt,visibilityConfirmed:false}; }
+  }
   async publish({kind,content,token,baseVersion}={}) {
     if(typeof token!=='string'||!token.trim())throw fail('WORLD_REPOSITORY_AUTH_REQUIRED');
     const id=encodeId(content?.id);
@@ -90,6 +97,6 @@ export class SharedWorldRepository {
       body:JSON.stringify({kind,baseVersion:version,content})
     });
     this.remember(content.id,value.version);
-    return value;
+    return this.confirmVisible(value);
   }
 }

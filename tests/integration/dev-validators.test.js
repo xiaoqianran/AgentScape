@@ -64,6 +64,7 @@ describe('repository architecture validator (CI-008)', () => {
 describe('domain boundary validator (CI-009)', () => {
   it('accepts a minimal product tree that keeps generation orchestration in application', () => {
     const root = makeRoot();
+    write(root,'docs/architecture/target-architecture.md','# Target architecture');
     write(root, 'application/generation/GenerationOrchestrator.js', 'export {};\n');
     const { failures } = validateDomainBoundaries(root);
     expect(failures).toEqual([]);

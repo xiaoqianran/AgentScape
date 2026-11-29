@@ -31,6 +31,7 @@ export class AuthoringWorldController {
     this.resolveModel = resolveModel;
     this.idFactory = idFactory;
     this.currentId = null;
+    this.storageVersion = 0;
     this.currentName = 'Untitled World';
     this.authoringActive = false;
     this.statusListeners = new Set();
@@ -78,6 +79,7 @@ export class AuthoringWorldController {
       this.authoring.load(document, { label:'New world' });
       this.authoring.setPresentationMode?.('replace');
       this.currentId = null;
+      this.storageVersion = 0;
       this.currentName = String(name || 'Untitled World');
       this.authoringActive = true;
       this.notifyStatusChange();
@@ -107,6 +109,7 @@ export class AuthoringWorldController {
       this.promotion?.loadState(record.promotions);
 
       this.currentId = record.id;
+      this.storageVersion = record.version ?? 1;
       this.currentName = record.name || record.id;
       this.authoringActive = true;
       this.notifyStatusChange();
@@ -157,13 +160,14 @@ export class AuthoringWorldController {
       const document = this.authoring.export();
 
       const promotions = this.promotion?.exportState() || null;
-      const record = await this.store.save({ id, name:nextName, document, promotions });
+      const record = await this.store.save({ expectedVersion:this.storageVersion, id, name:nextName, document, promotions });
       this.authoring.commit({
         label:'Save ' + nextName,
         source:'save'
       });
 
       this.currentId = record.id;
+      this.storageVersion = record.version ?? 1;
       this.currentName = record.name;
       this.authoringActive = true;
       this.notifyStatusChange();
@@ -185,13 +189,14 @@ export class AuthoringWorldController {
       const document = this.authoring.export();
 
       const promotions = this.promotion?.exportState() || null;
-      const record = await this.store.save({ id:nextId, name:nextName, document, promotions });
+      const record = await this.store.save({ expectedVersion:0, id:nextId, name:nextName, document, promotions });
       this.authoring.commit({
         label:'Save As ' + nextName,
         source:'save'
       });
 
       this.currentId = record.id;
+      this.storageVersion = record.version ?? 1;
       this.currentName = record.name;
       this.authoringActive = true;
       this.notifyStatusChange();
@@ -212,16 +217,16 @@ export class AuthoringWorldController {
 
     this.fileBusy = true;
     try {
-      const record = await this.store.rename(worldId, name);
+      const record = await this.store.rename(worldId, name, this.currentId === worldId ? this.storageVersion : undefined);
       if (!record) throw new TypeError('Authoring world not found: ' + worldId);
-      if (this.currentId === record.id) this.currentName = record.name;
+      if (this.currentId === record.id) { this.currentName = record.name; this.storageVersion = record.version; }
       return clone(record);
     } finally {
       this.fileBusy = false;
     }
   }
 
-  async removeWorld(id) {
+  async removeWorld(id,expectedVersion) {
     if (this.fileBusy || this.promotion?.busy) throw new Error('创作存档或晋升操作尚未完成');
     if (!this.store.remove) throw new TypeError('AuthoringWorldStore does not support removing worlds');
 
@@ -233,7 +238,7 @@ export class AuthoringWorldController {
 
     this.fileBusy = true;
     try {
-      const removed = await this.store.remove(worldId);
+      const removed = await this.store.remove(worldId,expectedVersion);
       if (!removed) throw new TypeError('Authoring world not found: ' + worldId);
       return true;
     } finally {

@@ -160,7 +160,7 @@ async function recompileInitialState(runtime,{nextIR,compilation,before,previous
     try { await runtime.restoreSnapshot(before); restoreWorldAuthority(runtime,previous); }
     catch(rollbackError){
       const failure=new Error(`World revision incremental recompile failed and rollback failed: ${error.message}; rollback: ${rollbackError.message}`,{cause:error});
-      failure.code='WORLD_RECOMPILE_ROLLBACK_FAILED'; failure.rollbackError=rollbackError; throw failure;
+      failure.code='WORLD_RECOMPILE_ROLLBACK_FAILED'; runtime.quarantine?.(failure.code); failure.rollbackError=rollbackError; throw failure;
     }
     throw error;
   }
@@ -287,7 +287,7 @@ async function recompilePosition(runtime,{nextIR,compilation,before,previous,bas
     try { await runtime.restoreSnapshot(before); restoreWorldAuthority(runtime,previous); }
     catch(rollbackError){
       const failure=new Error(`World revision incremental position failed and rollback failed: ${error.message}; rollback: ${rollbackError.message}`,{cause:error});
-      failure.code='WORLD_RECOMPILE_ROLLBACK_FAILED'; failure.rollbackError=rollbackError; throw failure;
+      failure.code='WORLD_RECOMPILE_ROLLBACK_FAILED'; runtime.quarantine?.(failure.code); failure.rollbackError=rollbackError; throw failure;
     }
     throw error;
   }
@@ -322,7 +322,7 @@ async function recompileFull(runtime,{pipeline,nextIR,before,previous,baseRevisi
     try { await runtime.restoreSnapshot(before); restoreWorldAuthority(runtime,previous); }
     catch(rollbackError){
       const failure=new Error(`World revision recompile failed and rollback failed: ${error.message}; rollback: ${rollbackError.message}`,{cause:error});
-      failure.code='WORLD_RECOMPILE_ROLLBACK_FAILED'; failure.rollbackError=rollbackError; throw failure;
+      failure.code='WORLD_RECOMPILE_ROLLBACK_FAILED'; runtime.quarantine?.(failure.code); failure.rollbackError=rollbackError; throw failure;
     }
     throw error;
   }

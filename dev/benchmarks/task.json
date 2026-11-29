@@ -1,0 +1,44 @@
+{
+  "id": "AS-EMB-001",
+  "version": 1,
+  "template": "monument-hall",
+  "prompt": "Use the embodied agent to open the cabinet, retrieve the cup inside it, and place the cup stably on the table. Finish with empty hands. Directly editing the cup's position does not count as pickup or placement.",
+  "maxCalls": 32,
+  "scoreCriteria": ["open", "pickup", "place", "support"],
+  "criteria": [
+    {
+      "id": "valid",
+      "kind": "world-valid"
+    },
+    {
+      "id": "open",
+      "kind": "interaction-verified",
+      "targetId": "cabinet_01",
+      "capability": "OPEN"
+    },
+    {
+      "id": "pickup",
+      "kind": "interaction-verified",
+      "targetId": "cup_01",
+      "capability": "PICKUP"
+    },
+    {
+      "id": "place",
+      "kind": "interaction-verified",
+      "targetId": "table_01",
+      "capability": "PLACE"
+    },
+    {
+      "id": "support",
+      "kind": "relation-exists",
+      "subject": "cup_01",
+      "predicate": "ON",
+      "object": "table_01",
+      "surfaceId": "top"
+    },
+    {
+      "id": "no-unresolved",
+      "kind": "no-unresolved"
+    }
+  ]
+}

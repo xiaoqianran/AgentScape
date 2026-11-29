@@ -311,3 +311,73 @@ describe('Studio complete code project ownership',()=>{
  },30000);
 
 });
+
+it('rejects writes to the outgoing project while a replacement opens',async()=>{
+ const f=await fixture();
+ try {
+  await f.controller.write({create:true,project});
+  await runProject(f.controller);
+  const old=f.controller.session;
+  const openNext=f.controller.open;
+  f.controller.open=async options=>{
+   const next=await openNext(options);
+   await expect(old.world.mutate('concurrent spawn',()=>old.world.spawn('chair',{id:'during_open'}))).rejects.toMatchObject({code:'WORLD_MUTATION_BUSY'});
+   return next;
+  };
+  await runProject(f.controller);
+  expect(f.controller.session).not.toBe(old);
+  expect(f.controller.session.world.store.has('during_open')).toBe(false);
+ }finally{f.close();}
+});
+
+it('refuses a stale save from another project editor',async()=>{
+ const store=new AuthoringWorldStore({indexedDBImpl:null});
+ const a=await fixture(store),b=await fixture(store);
+ try {
+  await a.controller.write({create:true,project});
+  await b.controller.load(project.id);
+  await a.controller.write({name:'first',expectedRevision:a.controller.revision});
+  await expect(b.controller.write({name:'second',expectedRevision:b.controller.revision})).rejects.toMatchObject({code:'PROJECT_STORAGE_CONFLICT'});
+  expect((await store.load(project.id)).name).toBe('first');
+ }finally{a.close();b.close();}
+});
+
+it('rebuilds a quarantined project only from an explicitly selected saved checkpoint',async()=>{
+ const f=await fixture();
+ try{
+  const c=f.controller;
+  await c.write({create:true,project});
+  await c.run();
+  await c.save();
+  const prior=c.session;
+  const checkpoint=await c.store.load(project.id);
+  prior.scene.registerAction({target:'counter',name:'hung',timeoutMs:20,execute:()=>new Promise(()=>{})});
+  const job=prior.scene.interact({target:'counter',name:'hung',action:'custom'});
+  expect((await prior.scene.waitJob(job.id)).status).toBe('quarantined');
+  await expect(c.run()).rejects.toThrow('PROJECT_RUNTIME_QUARANTINED');
+  await c.run({recoverFromCheckpoint:true});
+  expect(prior.scene.getLifecycleState()).toBe('closed');
+  expect(c.session.scene.getLifecycleState()).toBe('ready');
+  expect(await c.store.load(project.id)).toEqual(checkpoint);
+ }finally{f.close();}
+});
+
+it('holds the final capture during persistence and thaws on a storage failure',async()=>{
+ const f=await fixture();
+ try {
+  const c=f.controller;
+  await c.write({create:true,project});await c.run();
+  const old=c.session;
+  const persist=vi.spyOn(c,'persist').mockImplementationOnce(async()=>{
+   await expect(old.world.mutate('late',()=>true)).rejects.toMatchObject({code:'WORLD_MUTATION_BUSY'});
+   expect(old.world.stepSimulation(1/60)).toBe(false);
+   throw Error('storage fault');
+  });
+  await expect(c.close()).rejects.toThrow('storage fault');
+  expect(c.session).toBe(old);
+  persist.mockRestore();
+  await old.world.mutate('resumed',()=>old.world.spawn('cup',{id:'resumed'}));
+  await c.close();
+  expect(c.session).toBeNull();
+ }finally{f.close();}
+});

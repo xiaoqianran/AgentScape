@@ -28,8 +28,8 @@ const sameValue = (left, right) => {
   return leftKeys.length === rightKeys.length && leftKeys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]));
 };
 
-const sameEdges = (left, right) => {
-  if (left.size !== right.size) return false;
+const sameEdges = (left, right, rebuiltKeys) => {
+  if (left.size !== rebuiltKeys.size) return false;
   for (const [key, edge] of left) {
     const other = right.get(key);
     if (!other) return false;
@@ -49,9 +49,12 @@ export class SceneGraph {
     this.events = events;
     this.edges = new Map();
     this.nearCenters = new Map();
-    this.nearPairs = new Map();
+    this.neighbors = new Map();
+    this.rebuiltKeys = new Set();
     this.environmentFacts = [];
     this.batchDepth = 0;
+    this.index = null;
+    this.dirtyObjects = new Set();
     this.dirty = true;
   }
 
@@ -59,13 +62,21 @@ export class SceneGraph {
 
   set(subject, predicate, object, meta = {}) {
     const edge = { subject, predicate, object, meta: { ...meta } };
-    this.edges.set(this.key(subject, predicate, object), edge);
+    const key = this.key(subject, predicate, object);
+    this.rebuiltKeys.add(key);
+    if (predicate === 'NEAR') this.nearCenters.delete(subject);
+    this.edges.set(key, edge);
     return edge;
   }
 
-  delete(subject, predicate, object) { return this.edges.delete(this.key(subject, predicate, object)); }
-  clear() { this.edges.clear(); }
-  reset() { this.nearCenters.clear(); this.nearPairs.clear(); this.edges.clear(); this.environmentFacts = []; this.dirty = false; this.batchDepth = 0; }
+  delete(subject, predicate, object) {
+    const key = this.key(subject, predicate, object);
+    this.rebuiltKeys.delete(key);
+    if (predicate === 'NEAR') this.nearCenters.delete(subject);
+    return this.edges.delete(key);
+  }
+  clear() { this.index = null; this.dirtyObjects.clear(); this.edges.clear(); this.neighbors.clear(); this.nearCenters.clear(); this.rebuiltKeys.clear(); }
+  reset() { this.clear(); this.environmentFacts = []; this.dirty = false; this.batchDepth = 0; }
 
 
   setEnvironmentSemantics(environmentId, value = null) {
@@ -75,9 +86,10 @@ export class SceneGraph {
   }
 
   removeObject(id) {
-    for (const [key, edge] of this.edges) {
-      if (edge.subject === id || edge.object === id) this.edges.delete(key);
+    for (const edge of this.edges.values()) {
+      if (edge.subject === id || edge.object === id) this.delete(edge.subject, edge.predicate, edge.object);
     }
+    this.nearCenters.delete(id);
   }
 
   list({ subject, predicate, object } = {}) {
@@ -88,7 +100,11 @@ export class SceneGraph {
     ).map((edge) => ({ ...edge, meta: { ...edge.meta } }));
   }
 
-  invalidate() { this.dirty = true; }
+  invalidate(id) {
+    if (id && this.index) this.dirtyObjects.add(id);
+    else { this.index = null; this.dirtyObjects.clear(); }
+    this.dirty = true;
+  }
 
   changed() {
     this.invalidate();
@@ -111,21 +127,29 @@ export class SceneGraph {
   }
 
   rebuild(snapshot = null) {
-    const previous = new Map(this.edges);
-    this.clear();
-    for (const fact of this.environmentFacts) this.set(fact.subject, fact.predicate, fact.object, fact.meta);
-    const records = this.store.list().filter(([, record]) => record.active !== false);
-    const spatialSnapshot = snapshot || this.spatial.snapshot();
-    const surfaces = new Map();
-    const containmentBounds = new Map();
-    const relationBounds = new Map();
+    const partial = !snapshot && this.index && this.dirtyObjects.size > 0 &&
+      [...this.dirtyObjects].every(id => this.store.has(id) && this.store.get(id).active !== false);
+    const previous = new Map();
+    for (const key of this.rebuiltKeys) {
+      const edge = this.edges.get(key);
+      if (partial && !this.dirtyObjects.has(edge.subject) && !this.dirtyObjects.has(edge.object)) continue;
+      previous.set(key, edge);
+      this.rebuiltKeys.delete(key);
+      this.edges.delete(key);
+    }
+    if (!partial) for (const fact of this.environmentFacts) this.set(fact.subject, fact.predicate, fact.object, fact.meta);
+    const records = partial ? [...this.dirtyObjects].map(id => [id,this.store.get(id)]) : this.store.list().filter(([, record]) => record.active !== false);
+    const spatialSnapshot = partial ? this.index.spatialSnapshot : snapshot || this.spatial.snapshot();
+    const { surfaces, containmentBounds, relationBounds, relationGrid, cells } = partial ? this.index : {
+      surfaces:new Map(), containmentBounds:new Map(), relationBounds:new Map(), relationGrid:new Map(), cells:new Map()
+    };
 
     // Keep the expensive exact geometry checks out of unrelated pairs. A target
     // can expose surfaces/receptacles outside its visual bounds, so index those
     // world-space regions as well as the object bounds.
     const cellSize = 4;
     const cellKey = (x, y, z) => `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)},${Math.floor(z / cellSize)}`;
-    const relationGrid = new Map();
+
     const addRelationBound = (id, box) => {
       if (!box) return;
       const bounds = relationBounds.get(id) || [];
@@ -139,10 +163,21 @@ export class SceneGraph {
         let bucket = relationGrid.get(key);
         if (!bucket) relationGrid.set(key, bucket = new Set());
         bucket.add(id);
+        cells.get(id).add(key);
       }
     };
 
     for (const [id, record] of records) {
+      if (partial) {
+        spatialSnapshot.set(id,this.spatial.snapshotObject(id));
+        for (const key of cells.get(id)) {
+          const bucket = relationGrid.get(key);
+          bucket.delete(id);
+          if (!bucket.size) relationGrid.delete(key);
+        }
+        relationBounds.delete(id);
+      }
+      cells.set(id,new Set());
       surfaces.set(id, (record.manifest.surfaces || [])
         .map((surface) => this.spatial.getSupportSurface(id, surface.id, spatialSnapshot))
         .filter(Boolean));
@@ -182,8 +217,8 @@ export class SceneGraph {
     };
 
     const candidates = new Set();
-    const nearDistances = new Map();
-    const centers = new Map();
+    let nearChanged = false;
+    const centers = partial ? this.nearCenters : new Map();
     const moved = new Set();
     for (const [id] of records) {
       const center = spatialSnapshot.get(id).center;
@@ -191,14 +226,23 @@ export class SceneGraph {
       if (!previousCenter?.equals(center)) moved.add(id);
       centers.set(id, moved.has(id) ? center.clone() : previousCenter);
     }
-    for (const [pair, distance] of this.nearPairs) {
-      const [left, right] = pair.split('\0');
-      if (centers.has(left) && centers.has(right) && !moved.has(left) && !moved.has(right)) {
-        nearDistances.set(pair, distance);
-      }
+    if (!partial) for (const id of this.neighbors.keys()) {
+      if (!centers.has(id)) moved.add(id);
     }
     for (const id of moved) {
       const a = spatialSnapshot.get(id);
+      const oldNeighbors = this.neighbors.get(id) || new Set();
+      if (!centers.has(id)) {
+        for (const other of oldNeighbors) {
+          this.edges.delete(this.key(id, 'NEAR', other));
+          this.edges.delete(this.key(other, 'NEAR', id));
+          this.neighbors.get(other)?.delete(id);
+          nearChanged = true;
+        }
+        this.neighbors.delete(id);
+        continue;
+      }
+      this.neighbors.set(id, oldNeighbors);
       const { x, y, z } = a.center;
       const neighbors = new Set();
       for (const dx of [-2, 0, 2]) for (const dy of [-2, 0, 2]) for (const dz of [-2, 0, 2]) {
@@ -207,29 +251,35 @@ export class SceneGraph {
           if (!moved.has(otherId) || id < otherId) neighbors.add(otherId);
         }
       }
-      for (const otherId of neighbors) {
-        const b = spatialSnapshot.get(otherId);
-        const distance = a.center.distanceTo(b.center);
-        if (distance <= 2) {
-          const pair = id < otherId ? `${id}\0${otherId}` : `${otherId}\0${id}`;
-          nearDistances.set(pair, distance);
-        }
+      for (const other of oldNeighbors) {
+        if (!moved.has(other) || id < other) neighbors.add(other);
       }
-    }
-    for (const [pair, distance] of nearDistances) {
-      const [left, right] = pair.split('\0');
-      const meta = { distance: Number(distance.toFixed(3)) };
-      for (const [subject, object] of [[left, right], [right, left]]) {
-        const key = this.key(subject, 'NEAR', object);
-        const existing = previous.get(key);
-        if (existing && sameValue(existing.meta, meta)) this.edges.set(key, existing);
-        else this.set(subject, 'NEAR', object, meta);
+      for (const other of neighbors) {
+        if (!centers.has(other)) continue;
+        const distance = a.center.distanceTo(spatialSnapshot.get(other).center);
+        const forward = this.key(id, 'NEAR', other);
+        const reverse = this.key(other, 'NEAR', id);
+        if (distance > 2) {
+          if (!oldNeighbors.delete(other)) continue;
+          this.neighbors.get(other)?.delete(id);
+          this.edges.delete(forward);
+          this.edges.delete(reverse);
+        } else {
+          const rounded = Number(distance.toFixed(3));
+          if (this.edges.get(forward)?.meta.distance === rounded && this.edges.get(reverse)?.meta.distance === rounded) continue;
+          oldNeighbors.add(other);
+          if (!this.neighbors.has(other)) this.neighbors.set(other, new Set());
+          this.neighbors.get(other).add(id);
+          this.edges.set(forward, {subject:id, predicate:'NEAR', object:other, meta:{distance:rounded}});
+          this.edges.set(reverse, {subject:other, predicate:'NEAR', object:id, meta:{distance:rounded}});
+        }
+        nearChanged = true;
       }
     }
     for (const [id] of records) {
       const a = spatialSnapshot.get(id);
       const seenTargets = new Set();
-      const box = a.box;
+      const box = partial ? relationBounds.get(id).reduce((region,bound)=>region.union(bound),a.box.clone()) : a.box;
       const minX = Math.floor((box.min.x - 0.12) / cellSize), maxX = Math.floor((box.max.x + 0.12) / cellSize);
       const minY = Math.floor((box.min.y - 0.12) / cellSize), maxY = Math.floor((box.max.y + 0.12) / cellSize);
       const minZ = Math.floor((box.min.z - 0.12) / cellSize), maxZ = Math.floor((box.max.z + 0.12) / cellSize);
@@ -251,10 +301,16 @@ export class SceneGraph {
       deriveDirected(otherId, b, id, a);
     }
 
+    this.index = {spatialSnapshot,surfaces,containmentBounds,relationBounds,relationGrid,cells};
+    const changedKeys = partial ? new Set([...this.rebuiltKeys].filter(key => {
+      const edge = this.edges.get(key);
+      return this.dirtyObjects.has(edge.subject) || this.dirtyObjects.has(edge.object);
+    })) : this.rebuiltKeys;
+    this.dirtyObjects.clear();
     this.nearCenters = centers;
-    this.nearPairs = nearDistances;
+
     this.dirty = false;
-    if (!sameEdges(previous, this.edges)) this.events?.emit('sceneGraph.updated', { edges: this.edges.size });
+    if (nearChanged || !sameEdges(previous, this.edges, changedKeys)) this.events?.emit('sceneGraph.updated', { edges: this.edges.size });
   }
 
   describe(id) {

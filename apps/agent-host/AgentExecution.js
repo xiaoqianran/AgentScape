@@ -5,7 +5,7 @@ import { acceptedSceneChecks } from '../../application/agent/TaskEvidence.js';
 // Reuse the actual server-side tool catalog; connection setup tools are read-only.
 const KNOWN_TOOLS = new Set([...STUDIO_TOOL_NAMES,'session_attach','studio_session_status']);
 const ASSET_WRITES = new Set(['asset_build_submit','asset_build_publish']);
-const TERMINAL_FAILURES = new Set(['failed','rejected','interrupted','error']);
+const TERMINAL_FAILURES = new Set(['failed','cancelled','quarantined','rejected','interrupted','error']);
 
 function decode(value) {
   if (typeof value !== 'string') return value && typeof value === 'object' ? value : {};
@@ -49,9 +49,24 @@ export function executionRecord({ name, callId, args, result, isError = false, d
     /^[a-f0-9]{64}$/.test(payload.value?.integrity||'')
     ?{projectId:payload.projectId,runtimeId:payload.runtimeId,projectRevision:payload.projectRevision,
       sceneRevision:payload.revision,digest:payload.value.integrity}:null;
+  const receipt = payload.result ?? payload;
+  const execution = ['running','succeeded','failed','cancelled','quarantined'].includes(payload.status)
+    ? payload.status : error ? 'failed' : 'unknown';
+  const mutates = allowed && (changesWorld(tool,input) || ASSET_WRITES.has(tool));
+  const mutation = ['none','committed','rolled-back','partial','unknown'].includes(receipt.mutation)
+    ? receipt.mutation : mutates || tool === 'scene_job' ? 'unknown' : 'none';
+  const verification = tool === 'scene_verify' ? (failedVerify || error ? 'unverified' : 'verified')
+    : ['verified','unverified'].includes(receipt.verification?.status) ? receipt.verification.status : 'not-requested';
+  const batch = tool === 'scene_apply' && Array.isArray(receipt.value?.applied) && Number.isInteger(receipt.value?.failed?.index);
+  const jobId = ['scene_interact','scene_job','scene_cancel'].includes(tool) ? (payload.id || input.jobId) : null;
+  const operationId = result?.details?.operationId || input.requestId || (tool === 'scene_job' ? input.jobId || payload.id : null) || callId;
   return {
+    ...(typeof operationId === 'string' ? {operationId} : {}),
+    ...(typeof jobId === 'string' && jobId ? {jobId} : {}),
+    ...(batch ? {appliedCount:receipt.value.applied.length, failedIndex:receipt.value.failed.index} : {}),
+    operationOutcome:{execution,mutation:batch && receipt.value.applied.length ? 'partial' : mutation,verification},
     tool, toolCallId:String(callId || ''), executed:true,
-    mutates:allowed && (changesWorld(tool,input) || ASSET_WRITES.has(tool)),
+    mutates,
     ...(Number.isFinite(durationMs) ? {durationMs} : {}),
     ...(tool==='scene_timeline'?{operation:input.command??'status'}:
       ((STUDIO_PROJECT_TOOL_SET.has(tool)||tool==='scene_history')&&typeof input.operation==='string'?{operation:input.operation}:{})),

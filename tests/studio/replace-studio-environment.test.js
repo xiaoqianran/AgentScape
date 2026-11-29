@@ -32,7 +32,7 @@ describe('replaceStudioEnvironment',()=>{
     expect(previous.dispose).toHaveBeenCalledOnce();
     expect(next.dispose).not.toHaveBeenCalled();
     expect(world.history.clear).toHaveBeenCalledOnce();
-    expect(world.events.emit).toHaveBeenCalledWith('scene.cleared',{count:2,reason:'test-open-world'});
+    expect(world.events.emit).toHaveBeenCalledWith('scene.cleared',{count:2,reason:'test-open-world'},{isolateListeners:true});
   });
 
   it('restores the previous scene and disposes the candidate environment when replacement fails',async()=>{

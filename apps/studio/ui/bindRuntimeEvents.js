@@ -6,10 +6,11 @@ export function bindRuntimeEvents({ world, editor, inspector, taskPanel, ui, aut
   };
   const log = (text,kind)=>taskPanel.log(text,kind);
 
-  listen('renderer.device-lost',({ api, reason, message })=>{
+  listen('renderer.device-lost',async ({ api, reason, message })=>{
     let saved=false;
     try {
-      saved=Boolean(autosave?.flush?.());
+      const result=autosave?.flush?.();
+      saved=Boolean(result?.then ? await result : result);
     } catch (error) {
       log(`渲染中断后的自动保存失败：${error.message}`,'error');
     }
@@ -18,6 +19,8 @@ export function bindRuntimeEvents({ world, editor, inspector, taskPanel, ui, aut
     ui.setRuntimeRecoveryAction?.(reload,'渲染已中断 · 点击恢复');
     log(`渲染设备丢失：${backend} · ${reason || 'unknown'} · ${message || 'unknown'}${saved ? ' · 场景已保存' : ''}`,'error');
   });
+  for(const event of ['world.session.ready','world.session.reset','world.session.changed'])
+    listen(event,()=>ui.setRuntimeStatus('ready','就绪'));
   listen('renderer.error',({ type, message })=>log(`渲染错误：${type || 'GPUError'} · ${message || 'unknown'}`,'error'));
   listen('renderer.generated-visual-ready',({ format, splatCount })=>{
     const count=Number.isFinite(splatCount) ? splatCount.toLocaleString() : '?';
@@ -64,8 +67,10 @@ export function bindRuntimeEvents({ world, editor, inspector, taskPanel, ui, aut
     log(`场景图 · ${edges} 条关系`,'graph');
     if (editor.selectedId && world.queries.hasObject(editor.selectedId)) inspector.render(editor.selectedId);
   });
+  listen('scene.autosave.forked',({name})=>log('另一标签页已保存主存档，当前编辑已转入 '+name,'result'));
   listen('scene.autosaved',({ objects })=>log(`已自动保存 · ${objects} 个对象`,'autosave'));
-  listen('scene.autosave.failed',({ code, stage })=>{
+  listen('scene.autosave.failed',({ code, stage, message })=>{
+    if(code==='PROJECT_STORAGE_CONFLICT'){log(message,'error');return;}
     const reason=code==='AUTOSAVE_QUOTA_EXCEEDED' ? '浏览器存储空间不足' : stage==='serialize' ? '场景序列化失败' : '浏览器保存失败';
     log(`自动保存失败：${reason} · 当前修改尚未持久化，请导出场景备份`,'error');
   });

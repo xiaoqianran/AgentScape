@@ -57,10 +57,12 @@ test('resource placement and saved runtime scene survive reload; corrupt import 
   expect(added).toBeTruthy();
   await openFiles(page);
   await page.locator('#save-scene').click();
+  await expect(page.locator('#scene-file-status')).toHaveText('已保存到本机');
   await page.reload();
   await waitForRuntimeReady(page);
   await openFiles(page);
   await page.locator('#load-scene').click();
+  await expect(page.locator('#scene-file-status')).toHaveText('本机场景已恢复');
   await expect(page.locator(`#scene-object-list [data-object-id="${added}"]`)).toBeVisible();
   const objects = await page.locator('#scene-object-list [data-object-id]').evaluateAll(elements => elements.map(element => element.dataset.objectId));
   await openFiles(page);

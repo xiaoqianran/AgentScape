@@ -1,3 +1,4 @@
+import {exportRuntimeState,restoreRuntimeState} from '../../application/scene/ScenePackage.js';
 import {it,expect} from 'vitest';
 import {createSession} from '../../application/createSession.js';
 import {createBlankWorld} from '../../modules/world/content/blankWorld.js';
@@ -71,6 +72,14 @@ it('compiles thermal assets, simulates independently, and restores heat states',
     expect(world.thermal.readState('cold_02').massKg).toBe(8);
     expect(world.thermal.readState('hot_01').temperatureK).toBeGreaterThan(293.15);
 
+    const portable=await exportRuntimeState(world);
+    const fresh=createSession(null,{assetModule:createAssetModule({gltfLoader:createHeadlessGLTFLoader()}),
+      environmentFactory:()=>createBlankWorld({id:'asset-forge-thermal-world'})});
+    try {
+      await fresh.world.init();
+      await restoreRuntimeState(fresh.world,portable);
+      expect(fresh.world.thermal.readState('hot_01')).toEqual(world.thermal.readState('hot_01'));
+    } finally { fresh.scene.close();fresh.world.dispose(); }
     const saved=world.serialize();
     const invalid=structuredClone(saved);
     invalid.objects.find(item=>item.id==='cold_01').simulation.temperatureK=-12;

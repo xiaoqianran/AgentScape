@@ -27,10 +27,18 @@ export async function activateStudioWorld({
       inspector,
       taskPanel,
       ui,
+      reload:async()=>{
+        try { await lifecycle.autosave.flushPending(); location.reload(); }
+        catch(error) { log(error.message,'error'); }
+      },
       autosave:lifecycle.autosave
     }));
 
-    await lifecycle.worldOpener.open({ kind:'current' });
+    try { await lifecycle.worldOpener.open({ kind:'current' }); }
+    catch(error) {
+      if(error.status!=='restore-failed') throw error;
+      log('恢复失败，原始存档已保留。可重新加载、导出或确认重置。','error');
+    }
     worldSurface.bindEnvironment({ identity:lifecycle.worldSession.current });
 
     const sceneControls = scope.add(bindSceneControls({
@@ -64,7 +72,8 @@ export async function activateStudioWorld({
       ? 'WebGPU'
       : (rendering.backend === 'webgl2' ? 'WebGL2' : '未知后端');
 
-    ui.setRuntimeStatus('ready',`就绪 · ${backend}`);
+    const restoreFailed=lifecycle.autosave?.blockedKey!=null && lifecycle.autosave.blockedKey===lifecycle.sceneStore?.key;
+    ui.setRuntimeStatus(restoreFailed?'error':'ready',restoreFailed?'恢复失败 · 原始存档已保留':`就绪 · ${backend}`);
     log(
       `场景已就绪 · ${world.queries.listObjects().length} 个对象 · ${rendering.renderer || 'Renderer'} / ${backend}${rendering.fallback ? ' fallback' : ''}`,
       'result'

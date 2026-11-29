@@ -54,7 +54,7 @@ export function CodeProjectEditor({ controller }: { controller:any }) {
 
   const run = async (operation:()=>Promise<any>,success:string) => {
     setWorking(true);setError('');setMessage('');
-    try { await operation();setMessage(success); }
+    try { const value:any=await operation();setMessage(value?.commitStatus==='durability_unknown' ? '共享版本 v'+value.version+' 已提交，服务器尚未确认断电持久性。' : success); }
     catch(cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setWorking(false); }
   };
@@ -77,7 +77,11 @@ export function CodeProjectEditor({ controller }: { controller:any }) {
   const conflict=dirty && revision!==state.revision;
   const canRun=Boolean(project) && !busy && !conflict && (!state.approvalRequired || (!dirty && state.approval?.revision===state.revision));
   const canSave=Boolean(project) && !busy && !dirty && state.active && state.revision===state.runningRevision;
-  const runWorld=()=>void run(async()=>{const expectedRevision=await apply();await controller.run({expectedRevision});},'代码世界运行中');
+  const runWorld=()=>void run(async()=>{const isolated=controller.session?.scene.getLifecycleState?.()==='quarantined';
+    if(isolated && !window.confirm('从最后保存点重新运行？未保存的运行状态和编辑可能丢失。'))return;
+    const expectedRevision=isolated ? state.revision : await apply();
+    await controller.run({expectedRevision,recoverFromCheckpoint:isolated});
+    if(isolated)setDirty(false);},'代码世界运行中');
   const statusLabel=busy?'正在处理':conflict?'版本冲突':dirty?'未保存编辑':!state.active?'尚未运行':state.runningRevision!==state.revision?'等待重新运行':state.playback?.paused?'已暂停':'运行中';
   const statusTone=conflict?'error':dirty||busy||(state.active&&state.runningRevision!==state.revision)?'pending':state.active?'ready':'idle';
   const errorText=error||state.error;

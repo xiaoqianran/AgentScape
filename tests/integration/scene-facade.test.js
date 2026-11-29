@@ -76,6 +76,7 @@ describe('single Scene application service', () => {
       id:'example/locked', parts:[{ id:'body', geometry:{ type:'box', size:[1,1,1] } }] } });
     try {
       expect(() => session.scene.close()).toThrow('SCENE_BUSY');
+      await expect(session.world.withWorldSwitch(()=>{})).rejects.toMatchObject({code:'WORLD_MUTATION_BUSY'});
       await expect(session.scene.save()).rejects.toMatchObject({ code:'SCENE_BUSY' });
       await expect(session.scene.addModel({ id:'cup', asset:'builtin://cup' })).rejects.toMatchObject({ code:'SCENE_BUSY' });
       release();
@@ -125,6 +126,7 @@ describe('single Scene application service', () => {
     try {
       const request = { requestId: 'add_cup', expectedRevision: 0, operations: [{ type: 'add', model: { id: 'cup', asset: 'builtin://cup' } }] };
       const added = await scene.apply(request);
+      expect(added).toMatchObject({mutation:'committed',verification:{status:'not-requested'}});
       expect(await scene.apply(request)).toEqual(added);
       expect(scene.observe().objects).toHaveLength(1);
       await expect(scene.apply({ ...request, expectedRevision: 1 })).rejects.toMatchObject({ code: 'REQUEST_CONFLICT' });

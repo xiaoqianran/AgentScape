@@ -29,7 +29,7 @@ export class WorldBuilder {
           'World build rollback failed',
           cause ? { cause } : undefined
         );
-        failure.code = 'WORLD_BUILD_ROLLBACK_FAILED';
+        failure.code = 'WORLD_BUILD_ROLLBACK_FAILED'; runtime.quarantine?.(failure.code);
         failure.rollbackError = rollbackError;
         throw failure;
       }

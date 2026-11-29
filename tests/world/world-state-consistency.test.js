@@ -502,3 +502,99 @@ it('preserves ordered opposite rule effects instead of filtering against the pre
   expect(transitions).toEqual([true,false]);
   expect(world.store.get('chair').state.enabled).toBe(false);
 });
+
+it('keeps history and world committed when a history listener throws',async()=>{
+ const world=await createWorld();
+ const later=vi.fn();
+ const log=vi.spyOn(console,'error').mockImplementation(()=>{});
+ try {
+  world.events.on('history.recorded',()=>{throw Error('UI failed');});
+  world.events.on('history.recorded',later);
+  await world.mutate('spawn',()=>world.spawn('chair',{id:'chair'}));
+  expect(world.store.has('chair')).toBe(true);
+  expect(world.history.status().undo).toBe(1);
+  expect(later).toHaveBeenCalledOnce();
+  await world.history.undo();
+  expect(world.store.has('chair')).toBe(false);
+ } finally {log.mockRestore();}
+});
+
+it('releases both editor guards when graph commit fails',async()=>{
+ const world=await createWorld();
+ expect(world.beginMutation('drag')).toBe(true);
+ vi.spyOn(world.sceneGraph,'changed').mockImplementationOnce(()=>{throw Error('graph failed');});
+ expect(()=>world.commitMutation()).toThrow('graph failed');
+ expect(world.history.pending).toBeNull();
+ expect(world.beginMutation('next drag')).toBe(true);
+ world.cancelEditorMutation();
+});
+
+it('quarantines the write owner when a failed edit cannot restore its checkpoint',async()=>{
+  const world=await createWorld();
+  await world.spawn('cup',{id:'cup'});
+  vi.spyOn(world,'restoreSnapshot').mockRejectedValueOnce(new Error('restore fault'));
+  await expect(world.mutate('fault',()=>{
+    world.applyObjectTransform('cup',{position:[8,0,0]});
+    throw new Error('edit fault');
+  })).rejects.toMatchObject({code:'WORLD_MUTATION_ROLLBACK_FAILED'});
+  await expect(world.mutate('later',()=>{})).rejects.toMatchObject({code:'PROJECT_RUNTIME_QUARANTINED'});
+  await expect(world.spawn('cup',{id:'later'})).rejects.toMatchObject({code:'PROJECT_RUNTIME_QUARANTINED'});
+  expect(world.stepSimulation(1/60)).toBe(false);
+});
+
+it('restores both Rapier velocities and commits one revision per undo or redo',async()=>{
+  const world=await createWorld();
+  await world.spawn('cup',{id:'cup'});
+  const motion=()=>world.physics.captureObjectState('cup').root.motion;
+  world.physics.backend.setBodyMotion(world.physics.entries.get('cup').body,{
+    linearVelocity:[1,2,3],angularVelocity:[0.1,0.2,0.3]
+  });
+  const before=motion(), revision=world.revision;
+  await world.mutate('move',()=>world.applyObjectTransform('cup',{position:[8,0,0]}));
+  const after=motion();
+  await world.history.undo();
+  expect(motion()).toEqual(before);
+  expect(world.revision).toBe(revision+2);
+  await world.history.redo();
+  expect(motion()).toEqual(after);
+  expect(world.revision).toBe(revision+3);
+  await expect(world.mutate('reject',()=>{
+    world.applyObjectTransform('cup',{position:[1,1,1]});
+    throw new Error('reject');
+  })).rejects.toThrow('reject');
+  expect(world.revision).toBe(revision+3);
+});
+
+it('rejects invalid transforms before acquiring any asset instance',async()=>{
+  const world=await createWorld();
+  const acquire=vi.spyOn(world.assetModule,'instantiate');
+  for(const options of [{position:[0,NaN,0]},{scale:0},{quaternion:[1]}])
+    await expect(world.spawn('cup',options)).rejects.toThrow();
+  expect(acquire).not.toHaveBeenCalled();
+});
+
+it('keeps incoming manifests out of the registry when preflight rejects an object reference',async()=>{
+  const world=await createWorld();
+  await world.spawn('cup',{id:'cup'});
+  const snapshot=world.snapshot();
+  snapshot.assets=[{...world.assetModule.getManifest('cup'),id:'incoming_cup'}];
+  snapshot.objects[0].assetId='missing_cup';
+  await expect(world.restore(snapshot)).rejects.toThrow('unknown asset');
+  expect(world.assetModule.hasAsset('incoming_cup')).toBe(false);
+});
+
+it('keeps the installed environment when cleanup and commit notification throw',async()=>{
+  const world=await createWorld();
+  const snapshot=world.snapshot();
+  const environment={id:world.environment.id,root:new THREE.Group(),colliders:[],dispose:vi.fn()};
+  world.environment.dispose=()=>{throw Error('cleanup');};
+  world.events.on('world.committed',()=>{throw Error('notification');});
+  const after=vi.fn();
+  world.events.on('world.committed',after);
+  const revision=world.revision;
+  await world.installWorld({snapshot,assetModule:world.assetModule,environment});
+  expect(world.environment).toBe(environment);
+  expect(environment.dispose).not.toHaveBeenCalled();
+  expect(after).toHaveBeenCalledOnce();
+  expect(world.revision).toBe(revision+1);
+});

@@ -93,7 +93,7 @@ describe('AuthoringWorldController', () => {
     expect(renamed.name).toBe('Garden Renamed');
     expect(controller.status().name).toBe('Garden Renamed');
     await expect(controller.removeWorld('world_a')).rejects.toThrow('当前正在编辑的草稿不能删除');
-    expect(await controller.removeWorld('world_b')).toBe(true);
+    expect(await controller.removeWorld('world_b',second.version)).toBe(true);
     expect((await controller.list()).map(item => item.id)).toEqual(['world_a']);
   });
   it('does not create a save revision when persistence fails', async () => {
@@ -124,4 +124,17 @@ describe('AuthoringWorldController', () => {
     });
   });
 
+});
+
+it('rejects stale editor saves and save-as collisions',async()=>{
+ const memory=new Map();
+ const editor=()=>new AuthoringWorldController({authoring:createAuthoring(),idFactory:()=>'shared',store:new AuthoringWorldStore({indexedDBImpl:null,memory})});
+ const a=editor(),b=editor();
+ await a.save({name:'initial'});
+ await b.openWorld('shared');
+ await a.save({name:'winner'});
+ await expect(b.save({name:'stale'})).rejects.toMatchObject({code:'PROJECT_STORAGE_CONFLICT'});
+ await expect(b.renameWorld('shared','stale')).rejects.toMatchObject({code:'PROJECT_STORAGE_CONFLICT'});
+ await expect(b.saveAs({id:'shared'})).rejects.toMatchObject({code:'PROJECT_STORAGE_CONFLICT'});
+ expect(memory.get('shared')).toMatchObject({version:2,name:'winner'});
 });

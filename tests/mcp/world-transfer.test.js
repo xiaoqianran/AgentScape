@@ -123,3 +123,45 @@ it('enforces part, disk, digest, expiry and reader lease limits without retainin
   const cancelled=await store.create('a',{bytes:16});await store.cancel('a',cancelled.id,'pending');expect(store.bytes).toBe(0);
  }finally{await store.close();await rm(root,{recursive:true,force:true});}
 });
+
+it('delivers inline and file-backed Studio receipts through HTTP',async()=>{
+ const root=await mkdtemp(path.join(tmpdir(),'bridge-file-'));
+ const token=randomBytes(32).toString('hex');
+ const app=await startServer({root,dataRoot:path.join(root,'assets'),port:0,tokens:[{identity:'a',token}]});
+ const url='http://127.0.0.1:'+app.port;
+ const bridge=app.studioBridge;
+ const {worldSessionId:id,studioToken}=bridge.registerAuto(randomUUID(),'test','runtime-test');
+ try{
+  for(const file of [false,true]){
+   const result={data:'x'.repeat(file?9*1024*1024:1200000)};
+   const pending=bridge.call('a',id,'save',{}, {requestId:String(file)});
+   const {request}=await bridge.poll(id,studioToken);
+   const res=await fetch(url+'/studio-bridge/'+(file?'reply-file':'reply'),{
+    method:'POST',headers:{Origin:'http://127.0.0.1:5173','content-type':'application/json',
+     'x-studio-session':id,'x-studio-token':studioToken,'x-studio-request':request.requestId},
+    body:JSON.stringify(file?result:{requestId:request.requestId,result,studioToken,worldSessionId:id})});
+   expect(res.status).toBe(200);
+   const receipt=await pending;
+   if(!file){expect(receipt.data.length).toBe(result.data.length);continue;}
+   const download=await fetch(url+'/files/'+receipt.fileId+'/content',{headers:{Authorization:'Bearer '+token}});
+   expect(download.status).toBe(200);
+   expect((await download.json()).data===result.data).toBe(true);
+  }
+ }finally{await app.close();await rm(root,{recursive:true,force:true});}
+});
+
+it('reaps completed files after the last download lease expires',async()=>{
+ const root=await mkdtemp(path.join(tmpdir(),'transfer-lease-'));
+ let now=0;
+ const store=await new TransferStore(root,{ttlMs:10,maxEntries:1,now:()=>now}).initialize();
+ try{
+  const write=()=>store.createFile('a',w=>w.write(Buffer.from('file')));
+  const {file}=await write();
+  const lease=store.lease('a',file.id);
+  now=20;await store.reap();
+  expect(store.entries.size).toBe(1);
+  lease.release();now=31;await store.reap();
+  expect(store.entries.size).toBe(0);
+  expect((await write()).file.bytes).toBe(4);
+ }finally{await store.close();await rm(root,{recursive:true,force:true});}
+});

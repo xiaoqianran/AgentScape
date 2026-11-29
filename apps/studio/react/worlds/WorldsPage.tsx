@@ -18,6 +18,7 @@ type AuthoringControls = {
   open:(id:string)=>Promise<unknown>;
   createNew:()=>Promise<unknown>;
   rename?:(id:string,name:string)=>Promise<unknown>;
+  restoreDeleted?:(id:string,version:number)=>Promise<unknown>;
   remove?:(id:string)=>Promise<unknown>;
 };
 type Props = {
@@ -26,6 +27,7 @@ type Props = {
   resources?:{ snapshot:()=>Record<string,WorldResource[]>; onChange:(listener:()=>void)=>(()=>void)|undefined }|null;
   authoring?:AuthoringControls|null;
   codeProjects?:{subscribe:(listener:()=>void)=>()=>void;snapshot:()=>any;refresh?:()=>Promise<unknown>}|null;
+  beforeNavigate?:()=>Promise<void>;
   openBuiltinWorld:(id:string)=>Promise<unknown>;
   openGeneratedWorld?:(id:string)=>Promise<unknown>;
   enterAuthoringEditor?:(id:string|null)=>void;
@@ -174,7 +176,7 @@ export function DraftWorldRow({
   );
 }
 
-export function WorldsPage({ environments, presentation, resources=null, authoring=null, codeProjects=null, openBuiltinWorld, openGeneratedWorld, enterAuthoringEditor=()=>{}, enterCurrentWorld, openCodeEditor, openBuild, onCollectionChange }:Props) {
+export function WorldsPage({ environments, presentation, resources=null, authoring=null, codeProjects=null, beforeNavigate, openBuiltinWorld, openGeneratedWorld, enterAuthoringEditor=()=>{}, enterCurrentWorld, openCodeEditor, openBuild, onCollectionChange }:Props) {
   const [resourceRevision,setResourceRevision] = useState(0);
   const [collection,setCollection] = useState<Collection>(()=>{
     const initial=new URLSearchParams(globalThis.location?.search || '').get('collection');
@@ -252,21 +254,26 @@ export function WorldsPage({ environments, presentation, resources=null, authori
     }
   };
 
+  const navigateToWorld=(href:string)=>run('navigate',async()=>{
+    await beforeNavigate?.();
+    globalThis.location.assign(href);
+  });
   const openCodeWorld=(published:string|null,local:string|null)=>{
-    globalThis.location.assign(codeWorldUrl(globalThis.location.href,{published,local}));
+    return navigateToWorld(codeWorldUrl(globalThis.location.href,{published,local}));
   };
   const openSharedWorld=(world:SharedEntry)=>{
     const href=world.kind==='code-project'
       ? codeWorldUrl(globalThis.location.href,{shared:world.id})
       : sharedAuthoringWorldUrl(globalThis.location.href,world.id);
-    globalThis.location.assign(href);
+    return navigateToWorld(href);
   };
   const publishDraft=async(id:string)=>{
     await run('publish:'+id,async()=>{
       if(!publishToken.trim())throw new Error('请先填写服务器发布授权令牌');
       const record=await new AuthoringWorldStore().load(id);
       if(!record)throw new Error('请先保存创作草稿');
-      await sharedRepo.publish({kind:'authoring-draft',content:record,token:publishToken});
+      const receipt=await sharedRepo.publish({kind:'authoring-draft',content:record,token:publishToken});
+      if(receipt.commitStatus==='durability_unknown') setError('共享版本 v'+receipt.version+' 已提交，服务器尚未确认断电持久性。');
       await refreshShared();
     });
   };
@@ -341,6 +348,9 @@ export function WorldsPage({ environments, presentation, resources=null, authori
       </div>
       {collection==='shared' ? <button className="worlds-refresh" type="button" onClick={()=>void refreshShared()}
         disabled={sharedLoading}>{sharedLoading?'正在刷新…':'刷新共享世界'}</button> : null}
+      {collection==='drafts' && authoring?.restoreDeleted && authoringState.deletedWorlds?.length>0 &&
+        <details><summary>已删除草稿</summary>{authoringState.deletedWorlds.map((draft:any)=>
+          <button key={draft.id} onClick={()=>run('restore:'+draft.id,()=>authoring.restoreDeleted!(draft.id,draft.version))}>恢复 {draft.name}</button>)}</details>}
       {collection==='drafts' && authoring?.refresh ? (
         <button className="worlds-refresh" type="button" disabled={!!busyKey || authoringLoading} onClick={()=>void refreshDrafts()}>
           {authoringLoading?'正在刷新…':'刷新草稿'}
@@ -421,7 +431,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
                 onClick={()=>openSharedWorld(world)}>{world.kind==='code-project'?'查看源码并选择运行':'导入并编辑'}<StudioIcon name="arrow" size={16}/></button>
             </div>
           </article>
-          {historyId===world.id?<SharedWorldHistory world={world} repository={sharedRepo}
+          {historyId===world.id?<SharedWorldHistory navigateToWorld={navigateToWorld} world={world} repository={sharedRepo}
             publishToken={publishToken} onUpdated={refreshShared}/>:null}
         </div>)}
       </div> : null}

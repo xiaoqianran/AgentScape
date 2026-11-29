@@ -24,6 +24,7 @@ describe('unified managed + code object history through SceneFacade',()=>{
     try {
       const scene=host.scene;
       expect(scene.observe().history).toMatchObject({undo:0,redo:0});
+      host.world.events.on('native.edit.changed',()=>{throw Error('observer failed');});
       const first=await scene.apply({operations:[{type:'editNative',id:'native_tower',changes:{position:[5,0,0]}}]});
       expect(first.status).toBe('succeeded');
       expect(scene.observe().history).toMatchObject({undo:1,redo:0});

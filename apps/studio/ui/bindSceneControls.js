@@ -135,27 +135,38 @@ export function bindSceneControls({
     }
   };
 
-  const saveScene=()=>{
-    const scene=world.serialize({ name:'AgentScape World' });
-    sceneStore.save(scene);
+  const saveScene=async()=>{
+    assertWorldIdle();
+    if(worldSession?.autosave?.blockedKey===sceneStore.key && sceneStore.key) throw new Error("WORLD_SESSION_RESTORE_FAILED");
+    const scene=worldSession?.autosave ? await worldSession.autosave.flush() : world.serialize({ name:'AgentScape World' });
+    if(!scene) throw new Error('WORLD_SAVE_UNAVAILABLE');
+    if(!worldSession?.autosave) await sceneStore.save(scene);
+    const receipt=worldSession?.autosave?.lastReceipt;
+    fileStatus=receipt?.status==='conflict-copy-saved' ? '已保存到 '+receipt.name : '已保存到本机'; emit();
     log(`场景已保存到本机 · ${scene.objects.length} 个对象`,'result');
     return scene;
   };
 
   const loadScene=async()=>{
     try {
-      const scene=sceneStore.load();
-      if (!scene) {
+      let scene=worldSession?.open ? null : await sceneStore.load();
+      if (!scene && !worldSession?.open) {
         log('尚无本机场景存档','error');
         return null;
       }
       assertWorldIdle();
       editor.select(null);
-      if (worldSession?.open) await worldSession.open();
+      if (worldSession?.open) {
+        const result=await worldSession.open(null,{requireSaved:true});
+        if(result.status==='missing'){log('尚无本机场景存档','error');return null;}
+        scene=result.restoration.scene;
+      }
       else await world.restore(scene);
-      log(`场景已恢复 · ${scene.objects.length} 个对象`,'result');
+      fileStatus='本机场景已恢复'; emit();
+      log(`场景已恢复 · ${world.queries.listObjects().length} 个对象`,'result');
       return scene;
     } catch (error) {
+      fileStatus='恢复失败：'+error.message; emit();
       log(`恢复错误：${error.message}`,'error');
       return null;
     }
@@ -196,6 +207,11 @@ export function bindSceneControls({
 
   const exportScene=async()=>{
     try {
+      if(sceneStore.key && worldSession?.autosave?.blockedKey===sceneStore.key){
+        const original=await sceneStore.originalText();
+        downloadBlob('agentscape-original.json',new Blob([original],{type:'application/json'}));
+        return original;
+      }
       const portable = world.environment?.id === 'monument-hall';
       const scene = portable ? (await sceneFacade.save({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)})).value : world.serialize({name:'AgentScape World'});
       downloadJson(`agentscape-${currentEnvironmentDefinition().id}.json`,scene);
@@ -212,10 +228,11 @@ export function bindSceneControls({
       const scene=JSON.parse(await file.text());
       assertWorldIdle();
       editor.select(null);
+      if(sceneStore.key && worldSession?.autosave?.blockedKey===sceneStore.key) throw new Error('WORLD_SESSION_RESTORE_FAILED');
       if(scene.schema==='agentscape.project-bundle') await sceneFacade.importProject(scene);
       else await world.restore(scene);
-      sceneStore.save(world.serialize({name:'AgentScape World'}));
-      fileStatus='项目已导入'; emit();
+      const receipt=await sceneStore.save(world.serialize({name:'AgentScape World'}));
+      fileStatus=receipt?.status==='conflict-copy-saved' ? '项目已导入到 '+receipt.name : '项目已导入'; emit();
       log(`场景已导入 · ${world.store?.list?.().length ?? scene.objects?.length ?? 0} 个对象`,'result');
       return scene;
     } catch (error) {
@@ -267,6 +284,9 @@ export function bindSceneControls({
     snapshot:getSnapshot,
     setMode,
     setPresentation,cameraFromView,setCreativeView,captureStill,exportGLB,
+    listCopies:async()=>({base:sceneStore.baseKey,active:sceneStore.key,rows:await sceneStore.copies()}),
+    openCopy:id=>worldSession.openCopy(id),
+    renameCopy:(id,name,version)=>sceneStore.renameCopy(id,name,version),
     resetWorld,
     saveScene,
     loadScene,

@@ -36,7 +36,7 @@ export interface Diagnostic { code: string; message: string; stage: string; retr
 export type AdmissionStatus = 'ready' | 'provisional' | 'rejected';
 export interface AdmissionLayer { status: AdmissionStatus; reasons: string[]; required: boolean }
 export interface AssetAdmission { status: AdmissionStatus; reasons: string[]; layers: { provider: AdmissionLayer; compiler: AdmissionLayer; runtime: AdmissionLayer } }
-export interface SceneResult<T = unknown> { schema: 'agentscape.scene-result'; schemaVersion: 1; operation: string; status: 'succeeded' | 'failed' | 'cancelled'; revision: number; id?: string; admission: AssetAdmission | null; verification: { status: 'not-requested' | 'verified' | 'unverified'; evidence: unknown }; diagnostics: Diagnostic[]; value: T }
+export interface SceneResult<T = unknown> { schema: 'agentscape.scene-result'; schemaVersion: 1; operation: string; status: 'succeeded' | 'failed' | 'cancelled'; mutation?:'none'|'committed'|'rolled-back'|'partial'|'unknown'; appliedCount?:number; revision: number; id?: string; admission: AssetAdmission | null; verification: { status: 'not-requested' | 'verified' | 'unverified'; evidence: unknown }; diagnostics: Diagnostic[]; value: T }
 export interface JobRef { id: string; status: 'running' | 'succeeded' | 'failed' | 'cancelled' }
 export interface AffordancePhysics { registered: boolean; body: 'fixed' | 'dynamic' | 'kinematic' | null; currentBody: 'fixed' | 'dynamic' | 'kinematic' | null; mass: number | null; friction: number | null; colliderCount: number }
 export interface AffordanceJoint { type: 'fixed' | 'revolute' | 'prismatic'; axis?: Vec3; limits?: [number, number]; parentAnchor?: Vec3; childAnchor?: Vec3; [key: string]: unknown }
@@ -132,7 +132,13 @@ export interface NativeAudioInstrument {
   trigger(note: string | AudioNoteOptions, options?: Partial<AudioNoteOptions>): NativeAudioNote;
   dispose(): void;
 }
+export type AudioBus = 'music' | 'ambience' | 'sfx' | 'voice';
+export interface NativeSoundSlot { play(options?:{at?:number;fade?:number}):void; fadeOut(at:number,duration:number):void; pause():void; stop():void }
 export interface NativeAudioRuntime {
+  createSampleInstrument(entityId:string, bytes:ArrayBuffer, options?:{rootMidi?:number}):Promise<NativeAudioInstrument>;
+  createMusicDirector(states:Record<string,NativeSoundSlot>, options?:{bpm?:number;fade?:number}):{transition(name:string):void;stop():void};
+  setBusVolume(bus:AudioBus, volume:number):void;
+  loadSlot(entityId:string, name:string, bytes:ArrayBuffer, options?:{loop?:boolean}):Promise<NativeSoundSlot>;
   scheduleNote(entityId: string, note: AudioNoteOptions): NativeAudioNote;
   createInstrument(entityId: string, options?: {
     notes?: Record<string, InstrumentNote>;
@@ -155,7 +161,7 @@ export interface NativeArticulationPart {
 export interface NativeSceneComponentInput {
   id: string; object: any; parent?: any;
   semantic?: { label?: string; description?: string; read?: () => Record<string, unknown>; capabilities?: string[] } | null;
-  audio?: boolean; audioOptions?: { refDistance?: number; rolloffFactor?: number };
+  audio?: boolean; audioOptions?: { bus?: AudioBus; refDistance?: number; rolloffFactor?: number };
   surfaces?:Array<{id:string;localPosition:Vec3;size:[number,number]}>;
   physics?: { body: 'fixed' | 'dynamic' | 'kinematic'; mass?: number; friction?: number; carryable?: boolean; manipulable?: boolean;
     lockTranslation?:[boolean,boolean,boolean];lockRotation?:[boolean,boolean,boolean];
@@ -165,7 +171,19 @@ export interface NativeSceneComponentInput {
   parts?:Record<string,NativeArticulationPart>;
   actions?: Array<Omit<ProjectActionDefinition, 'target'>>;
 }
+export type WorldCue =
+  | {kind:'environment';weather:'clear'|'rain'|'snow';daylight:number}
+  | {kind:'sound';source:string;category:string;radius:number;ticks:number};
+export interface HeardSound {
+  source:string; category:string; distance:number; direction:Vec3; audibility:number; occluded:boolean;
+}
 export interface NativeSceneNative {
+  timeline:{
+    readonly tick:number;
+    schedule(tick:number,cue:WorldCue):()=>void;
+    observeSounds(observerId:string):HeardSound[];
+    onCue<K extends WorldCue['kind']>(kind:K,handler:(cue:Extract<WorldCue,{kind:K}>&{tick:number})=>void):()=>void;
+  };
   scene: any; camera: any; renderer: any; root: any; audio: NativeAudioRuntime | null;
   addComponent(input: NativeSceneComponentInput): NativeSceneComponent;
   bindComponent(input: NativeSceneComponentInput): NativeSceneComponent;

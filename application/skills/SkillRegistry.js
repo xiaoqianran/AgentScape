@@ -168,7 +168,11 @@ export class SkillRegistry {
       let result;
       if (skill.mutates && !skill.manualMutation && !context.skipHistory) {
         if (skill.history === false && this.runtime?.exclusiveMutation) result=await this.runtime.exclusiveMutation(`skill:${name}`,execute);
-        else if (this.runtime?.mutate) result=await this.runtime.mutate(`skill:${name}`, execute, { source:actor, skill:name, input });
+        else if (this.runtime?.mutate) {
+          const args = ['skill:'+name, execute, { source:actor, skill:name, input }];
+          if (skill.transformOnly) args.push({transformOnly:true});
+          result = await this.runtime.mutate(...args);
+        }
         else result=await execute();
       } else result=await execute();
       this.trace?.emit('skill.executed', { skill:name, version:skill.version, input, result:result ?? { ok:true } }, { actor, causedBy:policyEvent ? [policyEvent.seq] : [] });

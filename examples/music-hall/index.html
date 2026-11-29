@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>交互式音乐厅</title>
+<style>body{margin:0;background:#16202b;color:white;font:16px system-ui}main{padding:1rem}button,input{margin:.3rem}canvas{width:100%;display:block}</style>
+<main><h1>交互式音乐厅</h1><button id="enable">启用声音</button>
+<fieldset disabled><legend>舞台</legend><button id="chord">钢琴和弦</button><button id="drum">击鼓</button>
+<button id="calm">平静乐段</button><button id="bright">明亮乐段</button><button id="stop">停止配乐</button>
+<label>钢琴单音采样（中央 C）<input id="sample" type="file" accept="audio/*"></label>
+<label>MIDI 文件 <input id="midi" type="file" accept=".mid,.midi"></label><button id="replay" disabled>播放 MIDI</button>
+<label>听众位置 <input id="position" type="range" min="-5" max="5" step=".1" value="0"></label>
+<label>配乐音量 <input id="volume" type="range" min="0" max="1" step=".05" value="0.5"></label></fieldset>
+<output role="status"></output></main><script type="module" src="./main.js"></script></html>

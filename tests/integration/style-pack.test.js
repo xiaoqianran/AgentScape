@@ -58,9 +58,13 @@ it('preserves Runtime facts across styles and carries the style dependency in po
     const original = scene.observe();
     for (const id of ['realistic', 'toon', 'low-poly']) {
       expect((await scene.setStyle(`builtin://${id}`)).value.status).toBe('deferred');
-      const { style, ...facts } = scene.observe();
-      expect(facts).toEqual(Object.fromEntries(Object.entries(original).filter(([key]) => key !== 'style')));
+      const { style, revision, history, ...facts } = scene.observe();
+      expect(revision).toBeGreaterThan(original.revision);
+      expect(facts).toEqual(Object.fromEntries(Object.entries(original).filter(([key]) => key !== 'style' && key !== 'revision' && key !== 'history')));
     }
+    await scene.history({operation:'undo'});
+    expect(scene.observe().style.id).toBe('builtin/toon');
+    await scene.history({operation:'redo'});
     const saved = await scene.save();
     expect(saved.value.style.id).toBe('builtin/low-poly');
     reopened = await openScenePackage(JSON.stringify(saved.value));

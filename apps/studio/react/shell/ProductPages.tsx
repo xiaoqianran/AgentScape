@@ -94,6 +94,7 @@ export function ProductPages({
           authoring={bridgeState.authoring}
           codeProjects={bridgeState.codeProjects}
           openCodeEditor={bridgeState.codeProjects ? ()=>bridgeState.codeProjects.show() : undefined}
+          beforeNavigate={content?.beforeNavigate}
           openBuiltinWorld={openBuiltinWorld}
           openGeneratedWorld={content?.resourceLibrary?.openGeneratedWorld}
           enterCurrentWorld={()=>navigate('world')}

@@ -11,7 +11,7 @@ export async function replaceStudioEnvironment(world,nextEnvironment,{reason='re
     await world.replaceEnvironment(nextEnvironment,{disposePrevious:false,reason});
   } catch (error) {
     try {
-      if(world.environment===previous) await world.restore(sceneBefore);
+      if(world.environment===previous) await (world.restoreSnapshot || world.restore).call(world,sceneBefore);
     } catch (rollbackError) {
       const failure=new AggregateError([error,rollbackError],'Studio environment replacement rollback failed',{cause:error});
       failure.code='STUDIO_ENVIRONMENT_REPLACE_ROLLBACK_FAILED';
@@ -28,7 +28,7 @@ export async function replaceStudioEnvironment(world,nextEnvironment,{reason='re
     catch (error) { disposeError=error; }
   }
   world.history?.clear?.();
-  world.events?.emit?.('scene.cleared',{count:objectCount,reason});
+  world.events?.emit?.('scene.cleared',{count:objectCount,reason},{isolateListeners:true});
   return {
     status:'world-opened',
     environmentId:nextEnvironment.id || null,

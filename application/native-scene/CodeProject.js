@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import * as z from 'zod/v4';
 import { nativeEditableSnapshotSchema } from '../scene/NativeEditableContracts.js';
 import { attachNativeScene } from './NativeSceneHost.js';
-import { exportRuntimeState, restoreRuntimeState } from '../scene/ScenePackage.js';
+import { checkDocumentSize, exportRuntimeState, restoreRuntimeState } from '../scene/ScenePackage.js';
 import { assetDigest, canonicalAssetJson } from '../../modules/asset/model/AssetInputContracts.js';
 import { projectJson } from '../../modules/world/runtime/ProjectCapabilities.js';
 import { compileCodeProjectModules, validateCodeFiles } from './CodeProjectModules.js';
 import { prepareNativePhysics,applyNativePhysics } from '../../modules/world/runtime/NativePhysicsSnapshot.js';
 
+export function checkCodeProjectSize(input,maxBytes=maxProjectBytes) {
+  checkDocumentSize(input,maxBytes,'CODE_PROJECT_LIMIT');
+}
+const maxProjectBytes = 64 * 1024 * 1024;
 const fail = code => Object.assign(new Error(code), { code });
 const schema = z.object({
   schema: z.literal('agentscape.code-project'), schemaVersion: z.literal(1),
@@ -24,10 +28,9 @@ const digest = value => assetDigest(new TextEncoder().encode(canonicalAssetJson(
 const sourceDigest=project=>digest({source:project.source,entry:project.entry||null,files:project.files||{},resources:project.resources});
 
 /** Parse and inspect without running any source. Budgets are host configuration. */
-export async function parseCodeProject(input, { maxBytes = 64 * 1024 * 1024 } = {}) {
-  const text = typeof input === 'string' ? input : JSON.stringify(input);
-  if (new TextEncoder().encode(text).byteLength > maxBytes) throw fail('CODE_PROJECT_LIMIT');
-  const project = schema.parse(typeof input === 'string' ? JSON.parse(text) : structuredClone(input));
+export async function parseCodeProject(input, { maxBytes = maxProjectBytes } = {}) {
+  checkCodeProjectSize(input,maxBytes);
+  const project = schema.parse(typeof input === 'string' ? JSON.parse(input) : structuredClone(input));
   const { integrity, ...payload } = project;
   if (integrity && await digest(payload) !== integrity) throw fail('CODE_PROJECT_INTEGRITY_MISMATCH');
   if ('state' in project) projectJson(project.state);
@@ -94,6 +97,13 @@ export async function openCodeProject({ project: input, container = null, author
       if(instance.render)instance.render({timestamp,dt});
       else instance.renderer.render(instance.scene,instance.camera);
     };
+    const faultFrame = error => {
+      if (!session.world.faultCode) {
+        session.world.quarantine('PROJECT_FRAME_FAILED');
+        session.world.revision++;
+        session.world.events.emit('project.frame.failed', { message: error.message }, {isolateListeners:true});
+      }
+    };
     const advance=(timestamp,dt,manual=false)=>{
       lastTime=timestamp;
       instance.update?.({timestamp,dt});
@@ -104,14 +114,17 @@ export async function openCodeProject({ project: input, container = null, author
       elapsedSeconds+=dt;frames++;
     };
     const frame = timestamp => {
+      session.scene.getRevision(); // Stop project frames when an unresponsive action quarantines this runtime.
       if (closed) throw fail('SCENE_CLOSED');
       if(!Number.isFinite(timestamp))throw fail('PROJECT_FRAME_TIME_INVALID');
-      if(capturing||paused){lastWallTime=null;return;}
+      if(session.world.writesFrozen||capturing||paused){lastWallTime=null;return;}
       const dt=lastWallTime===null?0:Math.max(0,(timestamp-lastWallTime)/1000);
       lastWallTime=timestamp;
       const logicalTime=lastTime===null?timestamp:lastTime+dt*1000;
-      advance(logicalTime,dt);
-      renderCurrent(logicalTime,dt);
+      try {
+        advance(logicalTime,dt);
+        renderCurrent(logicalTime,dt);
+      } catch(error) { faultFrame(error); throw error; }
     };
     const playbackStatus=()=>({
       paused,elapsedSeconds,frames,
@@ -122,6 +135,7 @@ export async function openCodeProject({ project: input, container = null, author
       status:playbackStatus,
       async control({command='status',steps=1}={}){
         if(closed)throw fail('SCENE_CLOSED');
+        if(command!=='status' && session.world.faultCode)throw fail('PROJECT_RUNTIME_QUARANTINED');
         if(command==='status')return playbackStatus();
         if(capturing)throw fail('PROJECT_BUSY');
         if(!['pause','resume','step'].includes(command)||!Number.isSafeInteger(steps)||steps<1||steps>120)
@@ -145,8 +159,10 @@ export async function openCodeProject({ project: input, container = null, author
           }else{
             if(!paused)throw fail('PROJECT_PLAYBACK_PAUSE_REQUIRED');
             const dt=session.world.simulation.fixedDt;
-            for(let i=0;i<steps;i++)advance((lastTime??0)+dt*1000,dt,true);
-            renderCurrent();
+            try {
+              for(let i=0;i<steps;i++)advance((lastTime??0)+dt*1000,dt,true);
+              renderCurrent();
+            } catch(error) { faultFrame(error); throw error; }
           }
           return playbackStatus();
         });
@@ -155,13 +171,14 @@ export async function openCodeProject({ project: input, container = null, author
     const tick = timestamp => {
       if (closed) return;
       try { frame(timestamp); frameId = requestAnimationFrame(tick); }
-      catch (error) { session.world.events.emit('project.frame.failed', { message: error.message }); }
+      catch (error) { faultFrame(error); }
     };
-    const save = () => session.scene.captureProjectState(async () => {
+    const save = ({retainFreeze} = {}) => session.scene.captureProjectState(async () => {
       if (closed) throw fail('SCENE_CLOSED');
+      let thaw = session.world.freezeWrites();
       capturing = true;
       try {
-        const revision=session.scene.observe().revision;
+        const revision=session.scene.getRevision();
         const state = projectJson(await instance.serialize?.() ?? null);
         const machines = session.world.projectCapabilities.exportStateMachines();
         const runtime = await exportRuntimeState(session.world, { name: project.name });
@@ -172,10 +189,12 @@ export async function openCodeProject({ project: input, container = null, author
           resources: project.resources, state, ...(machines ? {machines} : {}), runtime,
           ...(edits ? {edits} : {}) };
         const value = { ...payload, integrity: await digest(payload) };
-        if(session.scene.observe().revision!==revision)throw fail('SCENE_REVISION_CHANGED');
+        checkCodeProjectSize(value,maxBytes);
+        if(session.scene.getRevision()!==revision)throw fail('SCENE_REVISION_CHANGED');
+        if (retainFreeze) { retainFreeze(thaw); thaw = null; }
         return { schema: 'agentscape.scene-result', schemaVersion: 1, operation: 'save', status: 'succeeded', revision,
           verification: { status: 'not-requested', evidence: null }, diagnostics: [], value };
-      } finally { capturing = false; lastWallTime=null; }
+      } finally { thaw?.(); capturing = false; lastWallTime=null; }
     });
     const close = () => {
       if (closed) return;

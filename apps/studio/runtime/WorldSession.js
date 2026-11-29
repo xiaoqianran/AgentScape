@@ -20,7 +20,7 @@ export class WorldSession {
       throw new TypeError('WorldSession requires WorldRuntime');
     }
     if(!tools?.call) throw new TypeError('WorldSession requires AgentTools');
-    if(!store?.setKey || !store?.save || !store?.load || !store?.has || !store?.clear) {
+    if(!store?.setKey || !store?.save || !store?.load || !store?.has) {
       throw new TypeError('WorldSession requires a scene store');
     }
     if(!autosave?.flush || !autosave?.cancelPending) {
@@ -35,17 +35,22 @@ export class WorldSession {
     this.stopEnvironmentListener=world.events?.on?.('environment.replaced',()=>this.#adoptExternalEnvironment()) || null;
   }
 
-  async open(source=null,{reason='world-session-open'}={}) {
+  async open(source=null,{reason='world-session-open',requireSaved=false}={}) {
     this.#assertReady();
     if(source==null) return this.#runTransition(async()=>{
+      await this.autosave.flushPending?.({switchToken:this.switchToken});
       const identity=this.#syncIdentity();
-      const restoration=await this.#restoreOrBootstrap(identity);
+      const restoration=await this.#restoreOrBootstrap(identity,requireSaved);
+      if(restoration.mode==='missing') return {status:'missing',identity};
+      if(Number.isInteger(this.world.revision)) this.world.revision++;
       this.world.history?.clear?.();
+      if(restoration.mode==='bootstrapped') this.autosave.schedule?.();
+      this.world.events?.emit?.('world.session.ready',{id:identity.id},{isolateListeners:true});
       return {status:'world-ready',identity,restoration};
     });
 
     return this.#runTransition(async()=>{
-      this.autosave.flush();
+      await this.autosave.flush({switchToken:this.switchToken});
       const nextEnvironment=typeof source==='function' ? await source() : source;
       return this.#replace(nextEnvironment,{reason,flush:false});
     });
@@ -56,35 +61,64 @@ export class WorldSession {
     return this.#runTransition(()=>this.#replace(nextEnvironment,{reason,flush:true}));
   }
 
+  async openCopy(id) {
+    this.#assertReady();
+    return this.#runTransition(async()=>{
+      const previous=this.store.key;
+      const before=this.world.snapshot();
+      const blocked=this.autosave.blockedKey;
+      await this.autosave.flush({switchToken:this.switchToken});
+      const outgoing=this.store.key;
+      try {
+        this.store.selectCopy(id);
+        const restoration=await this.#restoreOrBootstrap(this.current,true);
+        if(restoration.mode==='missing') throw new Error('WORLD_COPY_MISSING');
+        this.world.revision++;
+        this.world.history.clear();
+      } catch(error) {
+        this.store.selectCopy(outgoing);
+        this.autosave.blockedKey=blocked===previous ? outgoing : blocked;
+        try { await this.world.restoreSnapshot(before); }
+        catch(rollbackError) {
+          this.autosave.blockedKey=outgoing;
+          throw new AggregateError([error,rollbackError],'World copy rollback failed',{cause:error});
+        }
+        throw error;
+      }
+    });
+  }
+
   async reset() {
     this.#assertReady();
     return this.#runTransition(async()=>{
       const sceneBefore=this.world.snapshot();
-      const storedBefore=this.store.has() ? this.store.load() : null;
+      const protectedKey=this.autosave.blockedKey;
       this.autosave.cancelPending();
-      this.store.clear();
+      this.autosave.blockedKey=null;
 
       try {
         await this.world.clearObjects();
-        await bootstrapWorld(this.tools,this.current?.bootstrap || {});
+        await bootstrapWorld(this.transitionTools || this.tools,this.current?.bootstrap || {});
         this.world.history?.clear?.();
-        this.autosave.flush();
-        this.world.events?.emit?.('world.session.reset',{id:this.current?.id || null});
+        if(Number.isInteger(this.world.revision)) this.world.revision++;
+        await this.autosave.flush({switchToken:this.switchToken,reset:true});
+        this.world.events?.emit?.('world.session.reset',{id:this.current?.id || null},{isolateListeners:true});
         return {
           status:'world-reset',
           identity:this.current,
           objects:this.world.queries?.listObjects?.().length ?? 0
         };
       } catch(error) {
+        this.autosave.blockedKey=protectedKey;
         try {
           this.autosave.cancelPending();
           await this.world.clearObjects({silent:true});
-          await this.world.restore(sceneBefore);
-          if(storedBefore) this.store.save(storedBefore); else this.store.clear();
+          await (this.world.restoreSnapshot || this.world.restore).call(this.world,sceneBefore);
           this.world.history?.clear?.();
         } catch(rollbackError) {
           const failure=new AggregateError([error,rollbackError],'WorldSession reset rollback failed',{cause:error});
           failure.code='WORLD_SESSION_RESET_ROLLBACK_FAILED';
+          this.autosave.blockedKey=this.store.key;
           failure.rollbackError=rollbackError;
           throw failure;
         }
@@ -105,8 +139,10 @@ export class WorldSession {
   async #replace(nextEnvironment,{reason,flush=true}) {
     if(!nextEnvironment) throw new TypeError('WorldSession replace requires nextEnvironment');
     if(nextEnvironment===this.world.environment) {
+      if(flush) await this.autosave.flushPending?.({switchToken:this.switchToken});
       const identity=this.#syncIdentity();
       const restoration=await this.#restoreOrBootstrap(identity);
+      if(Number.isInteger(this.world.revision)) this.world.revision++;
       this.world.history?.clear?.();
       return {status:'world-ready',identity,restoration,reused:true};
     }
@@ -114,12 +150,13 @@ export class WorldSession {
     const previousEnvironment=this.world.environment;
     const previousIdentity=this.current;
     const previousStoreKey=this.store.key;
+    const previousBlockedKey=this.autosave.blockedKey;
     const previousScene=this.world.snapshot();
     let replaced=false;
     let replacementStarted=false;
 
     try {
-      if(flush) this.autosave.flush();
+      if(flush) await this.autosave.flush({switchToken:this.switchToken});
       replacementStarted=true;
       const result=await replaceStudioEnvironment(this.world,nextEnvironment,{
         reason,
@@ -130,16 +167,17 @@ export class WorldSession {
       const identity=this.#syncIdentity();
       const restoration=await this.#restoreOrBootstrap(identity);
       this.world.history?.clear?.();
-      this.autosave.flush();
+      if(Number.isInteger(this.world.revision)) this.world.revision++;
+      await this.autosave.flush({switchToken:this.switchToken});
 
-      await this.onEnvironmentChange({
+      try { await this.onEnvironmentChange({
         phase:'commit',
         reason,
         previousEnvironment,
         environment:nextEnvironment,
         previousIdentity,
         identity
-      });
+      }); } catch(error) { this.log(asMessage(error),'error'); }
 
       let warning=result.warning || null;
       try { previousEnvironment?.dispose?.(); }
@@ -157,7 +195,7 @@ export class WorldSession {
         id:identity.id,
         previousId:previousIdentity?.id || null,
         reason
-      });
+      },{isolateListeners:true});
       return committed;
     } catch(error) {
       if(!replacementStarted) {
@@ -165,6 +203,7 @@ export class WorldSession {
         throw error;
       }
       if(!replaced) throw error;
+      this.autosave.blockedKey=previousBlockedKey;
       await this.#rollbackReplacement({
         error,
         reason,
@@ -198,7 +237,7 @@ export class WorldSession {
           reason:`${reason}:rollback`
         });
       }
-      await this.world.restore(previousScene);
+      await (this.world.restoreSnapshot || this.world.restore).call(this.world,previousScene);
       this.current=previousIdentity;
       this.onIdentityChange(previousIdentity);
       this.world.history?.clear?.();
@@ -223,47 +262,40 @@ export class WorldSession {
     if(rollbackError) {
       const failure=new AggregateError([error,rollbackError],'WorldSession replacement rollback failed',{cause:error});
       failure.code='WORLD_SESSION_ROLLBACK_FAILED';
+      this.autosave.blockedKey=this.store.key;
       failure.rollbackError=rollbackError;
       throw failure;
     }
   }
 
-  async #restoreOrBootstrap(identity) {
-    if(!this.store.has()) {
-      await bootstrapWorld(this.tools,identity?.bootstrap || {});
-      return {mode:'bootstrapped'};
-    }
-
+  async #restoreOrBootstrap(identity,requireSaved=false) {
     try {
-      const scene=this.store.load();
-      await this.world.restore(scene);
+      const scene=await this.store.load();
+      if(scene==null) {
+        if(requireSaved) return {mode:"missing"};
+        await bootstrapWorld(this.transitionTools || this.tools,identity?.bootstrap || {});
+        this.autosave.blockedKey=null;
+        return {mode:'bootstrapped'};
+      }
+
+      await (this.world.restoreSnapshot || this.world.restore).call(this.world,scene);
       this.log('已恢复自动保存','result');
       const hasAgent=this.world.queries?.listObjects?.().some((record)=>record.type==='agent') ?? true;
       if(!hasAgent && identity?.bootstrap?.agent) {
-        await this.tools.call('spawnAsset',{
+        await (this.transitionTools || this.tools).call('spawnAsset',{
           assetId:'agent',
           position:identity.bootstrap.agent,
           instanceId:'agent_01'
         });
         this.log('旧版自动保存已升级 · 已加入 agent_01','result');
       }
-      return {mode:'restored'};
+      this.autosave.blockedKey=null;
+      return requireSaved ? {mode:'restored',scene} : {mode:'restored'};
     } catch(error) {
       this.log(`恢复自动保存失败：${asMessage(error)}`,'error');
-      try {
-        await this.world.clearObjects({silent:true});
-        await bootstrapWorld(this.tools,identity?.bootstrap || {});
-        return {
-          mode:'bootstrapped',
-          warning:{code:'WORLD_SESSION_RESTORE_FAILED',message:asMessage(error)}
-        };
-      } catch(bootstrapError) {
-        const failure=new AggregateError([error,bootstrapError],'WorldSession restore and bootstrap failed',{cause:error});
-        failure.code='WORLD_SESSION_RESTORE_FAILED';
-        failure.restoreError=error;
-        failure.bootstrapError=bootstrapError;
-        throw failure;
-      }
+      this.autosave.cancelPending();
+      this.autosave.blockedKey=this.store.key;
+      throw Object.assign(new Error(asMessage(error),{cause:error}),{code:'WORLD_SESSION_RESTORE_FAILED',status:'restore-failed'});
     }
   }
 
@@ -311,7 +343,17 @@ export class WorldSession {
       throw error;
     }
     this.busy=true;
-    try { return await operation(); }
+    try {
+      if(!this.world.withWorldSwitch) return await operation();
+      if(this.tools.scene?.getLifecycleState()==='executing') throw Object.assign(new Error('WORLD_MUTATION_BUSY'),{code:'WORLD_MUTATION_BUSY'});
+      return await this.world.withWorldSwitch(async token=>{
+        this.switchToken=token;
+        this.transitionTools={call:(name,args)=> name==='spawnAsset'
+          ? this.world.commands.spawn(args.assetId,{position:args.position,id:args.instanceId})
+          : this.tools.scene.addModel(args.model,{switchToken:token})};
+        try {return await operation();} finally {this.transitionTools=null;this.switchToken=null;}
+      });
+    }
     finally { this.busy=false; }
   }
 

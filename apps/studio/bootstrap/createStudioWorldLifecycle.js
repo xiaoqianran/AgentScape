@@ -1,7 +1,7 @@
 import { materializePersistedWorldEnvironment } from '../../../application/generation/PromptHybridWorldOrchestrator.js';
 import { ENVIRONMENTS } from '../../../modules/world/content/environments.js';
 import { AutosaveController } from '../persistence/AutosaveController.js';
-import { LocalSceneStore } from '../persistence/LocalSceneStore.js';
+import { RuntimeSceneStore } from '../persistence/RuntimeSceneStore.js';
 import { StudioWorldOpener } from '../runtime/StudioWorldOpener.js';
 import { WorldSession } from '../runtime/WorldSession.js';
 
@@ -14,12 +14,24 @@ export function createStudioWorldLifecycle({
   worldSurface,
   taskPanel
 }) {
-  const sceneStore = new LocalSceneStore();
+  const sceneStore = new RuntimeSceneStore();
   const autosave = new AutosaveController({
     runtime:world,
     store:sceneStore,
     delayMs:600
   }).start();
+
+  const saveOnHide = () => {
+    if (document.visibilityState === 'hidden') autosave.flushPending().catch(()=>{});
+  };
+  const warnBeforeUnload = event => {
+    if (autosave.state === 'saved') return;
+    event.preventDefault();
+    event.returnValue = '';
+    autosave.flushPending().catch(()=>{});
+  };
+  document.addEventListener('visibilitychange',saveOnHide);
+  window.addEventListener('beforeunload',warnBeforeUnload);
 
   const worldSession = new WorldSession({
     world,
@@ -56,11 +68,6 @@ export function createStudioWorldLifecycle({
     return result;
   };
 
-  if (!worldSession.current.generated && worldSession.current.id === 'monument-hall' && !sceneStore.has()) {
-    const legacy = new LocalSceneStore();
-    if (legacy.has()) sceneStore.save(legacy.load());
-  }
-
   return {
     sceneStore,
     autosave,
@@ -69,6 +76,8 @@ export function createStudioWorldLifecycle({
     openGeneratedWorld,
     openBuiltinWorld,
     dispose() {
+      document.removeEventListener('visibilitychange',saveOnHide);
+      window.removeEventListener('beforeunload',warnBeforeUnload);
       worldSession.dispose();
     }
   };

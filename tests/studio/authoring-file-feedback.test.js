@@ -33,14 +33,14 @@ describe('Authoring file operation feedback',()=>{
  });
  it('exposes rename and remove through the same operation feedback channel',async()=>{
   const {view,controller}=setup({
-   list:vi.fn(async()=>[{id:'draft',name:'Draft'}])
+   list:vi.fn(async()=>[{id:'draft',name:'Draft',version:3}])
   }, { confirmImpl:()=>true });
   try {
    await new Promise((resolve)=>setTimeout(resolve,0));
    expect(await view.rename('draft','Renamed')).toMatchObject({id:'draft',name:'Renamed'});
    expect(controller.renameWorld).toHaveBeenCalledWith('draft','Renamed');
    expect(await view.remove('draft')).toBe(true);
-   expect(controller.removeWorld).toHaveBeenCalledWith('draft');
+   expect(controller.removeWorld).toHaveBeenCalledWith('draft',3);
   } finally {view.dispose()}
  });
 });

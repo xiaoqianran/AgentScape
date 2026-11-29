@@ -1,15 +1,14 @@
 import { sceneError } from './SceneContracts.js';
 
-const REVISION_EVENTS = ['history.recorded', 'history.applied', 'scene.restored'];
-
 /** Owns Scene API lifecycle state shared by mutation, jobs and persistence services. */
 export function createSceneLifecycle(world) {
   let busy = false;
   let closed = false;
-  let revision = 0;
-  const unsubscribe = REVISION_EVENTS.map(event => world.events.on(event, () => { revision++; }));
+  const isolated = () => Boolean(world.faultCode);
+  world.revision ??= 0;
 
   const assertOpen = () => {
+    if (isolated() && !closed) throw sceneError('PROJECT_RUNTIME_QUARANTINED');
     if (closed) throw sceneError('SCENE_CLOSED');
   };
   const assertIdle = () => {
@@ -30,7 +29,7 @@ export function createSceneLifecycle(world) {
     schemaVersion: 1,
     operation,
     status: 'succeeded',
-    revision,
+    revision:world.revision,
     admission: null,
     verification: { status: 'not-requested', evidence: null },
     diagnostics: [],
@@ -39,8 +38,10 @@ export function createSceneLifecycle(world) {
   });
 
   return {
-    getRevision: () => revision,
-    incrementRevision: () => { revision++; },
+    getState: () => closed ? 'closed' : isolated() ? 'quarantined' : busy || world.mutationOwner ? 'executing' : 'ready',
+    quarantine: () => { if (world.quarantine) world.quarantine(); else world.faultCode = 'PROJECT_RUNTIME_QUARANTINED'; world.revision++; },
+    getRevision: () => world.revision,
+    incrementRevision: () => { world.revision++; },
     setBusy: value => { busy = value; },
     assertOpen,
     assertIdle,
@@ -48,9 +49,8 @@ export function createSceneLifecycle(world) {
     result,
     close() {
       if (closed) return false;
-      assertIdle();
+      if (!isolated()) assertIdle();
       closed = true;
-      unsubscribe.forEach(fn => fn());
       return true;
     }
   };

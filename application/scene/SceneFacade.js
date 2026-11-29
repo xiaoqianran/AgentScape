@@ -35,10 +35,11 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   let selectedActor = null;
   const tools = new AgentTools(world, { profile: 'builder', source: 'scene-api' });
   const styles = new StyleSystem({ scene: world.scene, events: world.events, getRenderer: () => world.rendering?.renderer, getCamera: () => world.rendering?.camera });
+  world.styleSystem=styles;
   world.rendering?.attachStyleSystem?.(styles);
   const { assertOpen, assertIdle, exclusive, result } = lifecycle;
   const edit = createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision: lifecycle.getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables });
-  const jobController = createSceneJobController(world, { tools, assertOpen, assertIdle, setBusy: lifecycle.setBusy, actors: () => facade.actors(), onProjectAction: () => { lifecycle.incrementRevision(); }, result });
+  const jobController = createSceneJobController(world, { tools, assertOpen, assertIdle, setBusy: lifecycle.setBusy, quarantine:lifecycle.quarantine, actors: () => facade.actors(), onProjectAction: () => { lifecycle.incrementRevision(); }, result });
   const persistence = createScenePersistence(world, { name, styles, assertIdle, exclusive, result });
   const withListingCapabilities = (listing, actor) => ({ ...listing,
     entities:listing.entities.map(entry => {
@@ -53,10 +54,12 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         ...(world.thermal.has(entry.id) ? {simulation:world.thermal.inspect(entry.id)} : {}) };
     }) });
   const facade = {
+    getLifecycleState: lifecycle.getState,
+    getRevision() { assertOpen(); return lifecycle.getRevision(); },
     captureProjectState(capture) { return exclusive(capture); },
-    registerEntity(definition) { assertOpen(); return world.projectCapabilities.registerEntity(definition); },
-    registerAction(definition) { assertOpen(); return world.projectCapabilities.registerAction(definition); },
-    registerStateMachine(definition) { assertOpen(); return world.projectCapabilities.registerStateMachine(definition); },
+    registerEntity(definition) { assertOpen(); world.assertWritable(); return world.projectCapabilities.registerEntity(definition); },
+    registerAction(definition) { assertOpen(); world.assertWritable(); return world.projectCapabilities.registerAction(definition); },
+    registerStateMachine(definition) { assertOpen(); world.assertWritable(); return world.projectCapabilities.registerStateMachine(definition); },
     actors() {
       assertOpen();
       const agents=world.store.list().filter(([,record])=>record.manifest?.type==='agent').map(([id])=>({id,position:world.physics.getPosition(id)}));
@@ -248,6 +251,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       for (const name of facadeSkills) world.skills?.unregister?.(name);
       edit.dispose();
       styles.dispose();
+      if(world.styleSystem===styles) world.styleSystem=null;
       if (world.rendering?.styleSystem === styles) world.rendering.attachStyleSystem(null);
       codeExecutor?.close();
       if (ownsWorld) world.dispose();
