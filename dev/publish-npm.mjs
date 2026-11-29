@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { confirmPublished } from './npm-release-confirmation.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const registry = 'https://registry.npmjs.org/';
@@ -31,9 +32,16 @@ const tarball = p => resolve(destination, p.name + '-' + version + '.tgz');
 
 async function metadata(name, selectedVersion) {
   const url = registry + encodeURIComponent(name) + '/' + encodeURIComponent(selectedVersion);
-  const response = await fetch(url, { signal: AbortSignal.timeout(30000), cache: 'no-store' });
+  let response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(15000), cache: 'no-store',
+      headers: { 'cache-control': 'no-cache' } });
+  } catch (cause) {
+    throw Object.assign(new Error('Registry lookup failed: ' + name, { cause }), { retryable: true });
+  }
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error('Registry lookup failed: ' + name + ' HTTP ' + response.status);
+  if (!response.ok) throw Object.assign(new Error('Registry lookup failed: ' + name + ' HTTP ' + response.status),
+    { retryable: response.status === 429 || response.status >= 500 });
   return response.json();
 }
 
@@ -76,14 +84,18 @@ if (mode === 'plan') {
         throw new Error('Publish failed: ' + p.name);
       }
     }
-    let verified = false;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const current = await metadata(p.name, tag);
-      if (current?.version === version) { verified = true; break; }
-      await new Promise(resolve => setTimeout(resolve, 3000));
-    }
-    if (!verified) throw new Error('Registry tag verification failed: ' + p.name + '@' + tag);
-    console.log('Verified:', p.name + '@' + tag, version);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, '- ' + p.name + '@' + version + ' (' + tag + '): verified\n');
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+      '- ' + p.name + '@' + version + ': publish acknowledged or already present\n');
   }
+  // Do not block another independent package upload on CDN/registry propagation.
+  // Confirm all tags in parallel, keeping every failure visible.
+  const results = await Promise.allSettled(packages.map(async p => {
+    await confirmPublished({ name: p.name, version, tag, lookup: metadata });
+    console.log('Verified:', p.name + '@' + tag, version);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+      '- ' + p.name + '@' + version + ' (' + tag + '): verified\n');
+  }));
+  const failures = results.filter(item => item.status === 'rejected');
+  if (failures.length) throw new AggregateError(failures.map(item => item.reason),
+    'Registry confirmation incomplete; rerun the same release without republishing existing versions');
 } else throw new Error('Usage: node dev/publish-npm.mjs plan|pack|publish');

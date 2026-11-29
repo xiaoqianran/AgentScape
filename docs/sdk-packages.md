@@ -74,5 +74,5 @@ node dev/build-sdk.mjs
 - npm 三个包分别绑定 GitHub Actions，账号 `xiaoqianran`，仓库 `AgentScape`，工作流文件名 `publish-npm.yml`，Environment 留空，授权 npm publish。
 - GitHub Actions 中选择 Publish npm packages，Run workflow，分支 main，version 输入三个 package.json 中一致的版本（当前 1.0.0-beta.3）。也可推送 npm-v1.0.0-beta.3 标签触发。不会因普通 push 自动发布。
 - 使用 GitHub 托管 Runner、Node 24、npm 11.5.1 或更新版本；仅发布阶段有 id-token: write 权限，不需要 NPM_TOKEN。依赖安装使用 npm 官方源并替换锁文件中的腾讯镜像 URL，不更改本地镜像配置。
-- 先运行完整检查和包边界验收，再上传三个 tarball，独立发布任务下载相同产物，依次发布并核对 Registry 标签。部分失败可重新运行；已存在版本不重复发布，标签不一致时报错，不自动覆盖。
+- 先运行完整检查和包边界验收，再上传三个 tarball，独立发布任务下载相同产物，依次发布并记录回执；三个包上传完成后并行核对精确版本和 Registry 标签（有界重试）。部分失败可重新运行；已存在版本不重复发布，标签不一致时报错，不自动覆盖。
 - 正式版需统一更新三个 package.json 的 version 和 publishConfig.tag（latest）；预发布保留相应 alpha/beta/rc 标签。不要重复使用已发布版本。
