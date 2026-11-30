@@ -1,5 +1,13 @@
 export const ENVIRONMENTS = Object.freeze([
   Object.freeze({
+    id:'alien-frontier',number:'世界 09',title:'宇宙孤独 · 荒星边境',
+    headline:'在程序化荒星中自由探索与创作。',
+    description:'确定性分块地形、真实地表碰撞与导航、分级实例化晶石；无预置家具。',
+    facts:['96 × 96 米','64 地形区块','真实物理与导航'],worldFirst:true,
+    load:()=>import('./alienFrontier.js').then(module=>module.createAlienFrontier),
+    bootstrap:{agent:[0,0,0]},coffeeCorner:{}
+  }),
+  Object.freeze({
     id:'suzhou-garden',number:'世界 08',title:'吴苑澄观 · 苏州园林',
     headline:'探索程序化江南园林与山水建筑。',
     description:'CNB wk/002 移植：亭台楼阁、太湖石、池水、植被、天气与观景点，原生 AgentScape Runtime。',

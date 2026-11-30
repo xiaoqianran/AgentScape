@@ -292,6 +292,7 @@ export async function attachNativeScene({
     const bindComponent = options => registerComponent(options, false);
     const timeline = {
       get tick() { return world.simulation.tick; },
+      get environment() { return world.timeline.environmentState(); },
       schedule(tick,cue) {
         if (closed) throw fail('SCENE_CLOSED');
         lifecycle.assertIdle();

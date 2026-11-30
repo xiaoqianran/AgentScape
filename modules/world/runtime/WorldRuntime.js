@@ -127,11 +127,12 @@ export class WorldRuntime {
     this.thermal = new ThermalSystem({physics:this.physics,
       isActive:id=>this.store.has(id) && this.store.get(id).active!==false});
     this.timeline = new WorldTimeline(this);
+    this.events.on('timeline.environment-state',({state,tick})=>this.environment?.applyTimelineEnvironment?.(state,tick));
     this.events.on('simulation.restored',({tick,previousTick})=>this.timeline.rebase(tick-previousTick));
     this.events.on('simulation.reset',()=>this.timeline.reset());
     this.simulation = new SimulationSession({
       fixedDt:1/60,
-      executeStep:(dt)=>this.stepSimulation(dt),
+      executeStep:(dt,context)=>this.stepSimulation(dt,context),
       afterStep:({tick})=>this.timeline.advance(tick),
       snapshotWorld:()=>this.snapshot(),
       restoreWorld:(scene)=>this.restore(scene),
@@ -206,6 +207,7 @@ export class WorldRuntime {
     this.scene.add(environment.root);
     this.rendering?.applyEnvironment(environment);
     this.physics.addEnvironment(environment.colliders,{id:environment.id});
+    this.timeline.publishEnvironment();
     const characterOptions = environment.physics?.characterController || environment.characterController || null;
     if (characterOptions && typeof this.physics.setCharacterControllerOptions === 'function') {
       this.physics.setCharacterControllerOptions(characterOptions);
@@ -760,9 +762,9 @@ export class WorldRuntime {
     return duplicateId;
   }
 
-  stepSimulation(dt) {
+  stepSimulation(dt, { tick } = {}) {
     if (this.writesFrozen || switchOwners.has(this) || batchOwners.has(this) || this.restoring || this.faultCode) return false;
-    this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation});
+    this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation,tick});
     this.affordances?.update(dt);
     this.locomotion?.update(dt);
     if (this.physics.step(dt, this.store)) this.sceneGraph.invalidate();

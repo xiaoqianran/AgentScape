@@ -30,6 +30,32 @@ const createHarness = () => {
 };
 
 describe('RenderingSystem', () => {
+  it('uses the active render camera for residency and detaches the previous environment hook',async()=>{
+    const h=createHarness(),scene=new THREE.Scene();
+    const rendering=new RenderingSystem({container:h.container,scene,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});
+    await rendering.init();
+    const status=vi.fn(()=>({resident:3}));
+    const updateVisualResidency=vi.fn();
+    try {
+      rendering.applyEnvironment({updateVisualResidency,visualPartition:{status},camera:{position:[2,3,4]}});
+      rendering.render(1);
+      expect(updateVisualResidency).toHaveBeenLastCalledWith(rendering.camera);
+      expect(rendering.diagnostics().visualResidency).toEqual({resident:3});
+      const camera=new THREE.PerspectiveCamera();
+      rendering.setPresentation({},camera);
+      rendering.setCreativeView(true);
+      rendering.render(2);
+      expect(updateVisualResidency).toHaveBeenLastCalledWith(rendering.previewCamera);
+      rendering.setCreativeView(false);
+      const replacement=new THREE.Scene();rendering.addAuthoringScene(replacement,{mode:'replace'});
+      updateVisualResidency.mockClear();
+      rendering.render(3);expect(updateVisualResidency).not.toHaveBeenCalled();
+      rendering.removeAuthoringScene(replacement);
+      rendering.applyEnvironment({});
+      rendering.render(4);expect(updateVisualResidency).not.toHaveBeenCalled();
+      expect(rendering.diagnostics()).not.toHaveProperty('visualResidency');
+    } finally {rendering.dispose();}
+  });
   it('supports an opt-in pixel-ratio scale while preserving the viewport layout',async()=>{
     const h=createHarness();
     const rendering=new RenderingSystem({

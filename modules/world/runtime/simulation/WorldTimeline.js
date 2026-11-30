@@ -2,7 +2,17 @@ import { z } from 'zod';
 import { Vector3, Quaternion } from 'three';
 
 const positiveTicks=z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-const environment=z.object({weather:z.enum(['clear','rain','snow']),daylight:z.number().min(0).max(1)});
+const unit=z.number().min(0).max(1);
+const windComponent=z.number().min(-100).max(100);
+export const timelineEnvironmentSchema=z.object({
+  weather:z.enum(['clear','rain','snow','fog','storm','dust']),daylight:unit,
+  wind:z.tuple([windComponent,windComponent,windComponent]).optional(),
+  precipitation:unit.optional(),humidity:unit.optional(),
+  temperatureC:z.number().min(-273.15).max(1000).optional(),
+  sunAzimuth:z.number().min(0).max(360).optional(),
+  sunElevation:z.number().min(-90).max(90).optional()
+});
+const environment=timelineEnvironmentSchema;
 const sound=z.object({kind:z.literal('sound'),source:z.string().min(1).max(256),category:z.string().min(1).max(256),
   radius:z.number().positive(),ticks:positiveTicks});
 const cueSchema=z.discriminatedUnion('kind',[sound,environment.extend({kind:z.literal('environment')})]);
@@ -15,13 +25,21 @@ export const timelineSnapshotSchema=z.object({
 export class WorldTimeline {
   constructor(world) {
     this.world = world;
-    this.reset();
+    this.reset(false);
   }
 
-  reset() {
+  reset(notify=true) {
     this.cues = [];
     this.sounds = [];
     this.environment = {weather:'clear', daylight:1};
+    if(notify)this.publishEnvironment();
+  }
+
+  environmentState() { return structuredClone(this.environment); }
+
+  // One canonical state; rendering consumes a copy and can never write it.
+  publishEnvironment(tick=this.world.simulation?.tick??0) {
+    this.world.events?.emit('timeline.environment-state',{state:this.environmentState(),tick},{isolateListeners:true});
   }
 
   schedule(tick, cue) {
@@ -38,8 +56,8 @@ export class WorldTimeline {
 
   snapshot() {
     const now=this.world.simulation.tick;
-    return {version:1,environment:{...this.environment},
-      cues:this.cues.map(({tick,cue})=>({after:tick-now,cue:{...cue}})),
+    return {version:1,environment:this.environmentState(),
+      cues:this.cues.map(({tick,cue})=>({after:tick-now,cue:structuredClone(cue)})),
       sounds:this.sounds.filter(s=>s.until>now && this.object(s.source)===s.object)
         .map(({object,until,...cue})=>({remaining:until-now,cue}))};
   }
@@ -47,12 +65,13 @@ export class WorldTimeline {
   rebase(delta) {
     for (const entry of this.cues) entry.tick+=delta;
     for (const sound of this.sounds) sound.until+=delta;
+    this.publishEnvironment();
   }
 
   restore(saved) {
     const state=saved && timelineSnapshotSchema.parse(saved);
-    this.reset();
-    if (!state) return;
+    this.reset(false);
+    if (!state) {this.publishEnvironment();return;}
     const now=this.world.simulation.tick;
     this.environment=state.environment;
     for (const {after,cue} of state.cues) this.schedule(now+after,cue);
@@ -60,6 +79,7 @@ export class WorldTimeline {
       const object=this.object(cue.source);
       if (object) this.sounds.push({...cue,object,until:now+remaining});
     }
+    this.publishEnvironment(now);
   }
 
   object(id) {
@@ -77,14 +97,16 @@ export class WorldTimeline {
     while (this.cues.length && this.cues[0].tick<=tick) due.push(this.cues.shift());
     for (const {cue} of due) {
       if (cue.kind==='environment') {
-        this.environment={weather:cue.weather,daylight:cue.daylight};
+        const {kind:_,...state}=cue;
+        this.environment=structuredClone(state);
+        this.publishEnvironment(tick);
       } else {
         const object=this.object(cue.source);
         if (!object) continue;
         if (this.sounds.length===256) this.sounds.shift();
         this.sounds.push({...cue,object,until:tick+cue.ticks});
       }
-      this.world.events.emit('timeline.'+cue.kind,{...cue,tick},{isolateListeners:true});
+      this.world.events.emit('timeline.'+cue.kind,{...structuredClone(cue),tick},{isolateListeners:true});
     }
   }
 

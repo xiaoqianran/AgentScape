@@ -171,8 +171,12 @@ export interface NativeSceneComponentInput {
   parts?:Record<string,NativeArticulationPart>;
   actions?: Array<Omit<ProjectActionDefinition, 'target'>>;
 }
+export interface TimelineEnvironmentState {
+  weather:'clear'|'rain'|'snow'|'fog'|'storm'|'dust';daylight:number;
+  wind?:Vec3; precipitation?:number; humidity?:number; temperatureC?:number; sunAzimuth?:number; sunElevation?:number;
+}
 export type WorldCue =
-  | {kind:'environment';weather:'clear'|'rain'|'snow';daylight:number}
+  | ({kind:'environment'} & TimelineEnvironmentState)
   | {kind:'sound';source:string;category:string;radius:number;ticks:number};
 export interface HeardSound {
   source:string; category:string; distance:number; direction:Vec3; audibility:number; occluded:boolean;
@@ -180,6 +184,7 @@ export interface HeardSound {
 export interface NativeSceneNative {
   timeline:{
     readonly tick:number;
+    readonly environment:TimelineEnvironmentState;
     schedule(tick:number,cue:WorldCue):()=>void;
     observeSounds(observerId:string):HeardSound[];
     onCue<K extends WorldCue['kind']>(kind:K,handler:(cue:Extract<WorldCue,{kind:K}>&{tick:number})=>void):()=>void;

@@ -7,7 +7,7 @@ it('restores active sounds and future cues through both scene and simulation sav
     const {world}=host;
     const {timeline,simulation}=world;
     timeline.schedule(simulation.tick+1,{kind:'sound',source:'cabinet_01',category:'alarm',ticks:3,radius:30});
-    timeline.schedule(simulation.tick+2,{kind:'environment',weather:'rain',daylight:.5});
+    timeline.schedule(simulation.tick+2,{kind:'environment',weather:'rain',daylight:.5,wind:[3,0,-2],humidity:.8,precipitation:.6,temperatureC:12});
     simulation.step();
     const checkpoint=simulation.snapshot();
     const scene=JSON.parse(JSON.stringify(checkpoint.world));
@@ -17,7 +17,8 @@ it('restores active sounds and future cues through both scene and simulation sav
     await world.restore(scene);
     expect(heard()).toEqual(['alarm']);
     simulation.step();
-    expect(timeline.environment.weather).toBe('rain');
+    expect(timeline.environment).toEqual({weather:'rain',daylight:.5,wind:[3,0,-2],humidity:.8,precipitation:.6,temperatureC:12});
+    const weatherScene=world.snapshot();
     await simulation.restore(checkpoint);
     expect(timeline.environment.weather).toBe('clear');
     expect(heard()).toEqual(['alarm']);
@@ -26,6 +27,8 @@ it('restores active sounds and future cues through both scene and simulation sav
     simulation.step();
     simulation.step();
     expect(heard()).toEqual([]);
+    await world.restore(weatherScene);
+    expect(timeline.environmentState().wind).toEqual([3,0,-2]);
     delete scene.configuration.timeline;
     await world.restore(scene);
     expect(timeline.environment.weather).toBe('clear');

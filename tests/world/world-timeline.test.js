@@ -36,3 +36,29 @@ it('uses completed simulation steps to drive weather and actor-relative hearing 
   world.simulation.step();
   expect(timeline.observeSounds('actor')).toEqual([]);
 });
+
+it('persists complete bounded weather state without leaking mutable references',()=>{
+  const world={events:new EventBus(),store:new Map(),entities:new Map()};
+  const timeline=new WorldTimeline(world);
+  world.simulation=new SimulationSession({executeStep:()=>true,afterStep:({tick})=>timeline.advance(tick)});
+  const states=[];
+  world.events.on('timeline.environment-state',({state,tick})=>{states.push({state:structuredClone(state),tick});if(state.wind)state.wind[0]=99;});
+  const cue={kind:'environment',weather:'dust',daylight:.4,wind:[2,0,-3],precipitation:.8,humidity:.2,temperatureC:-15,sunAzimuth:25,sunElevation:12};
+  timeline.schedule(1,cue);
+  cue.wind[0]=40;
+  const pending=timeline.snapshot();pending.cues[0].cue.wind[0]=50;
+  world.simulation.step();
+  expect(timeline.environmentState().wind).toEqual([2,0,-3]);
+  expect(states.at(-1).tick).toBe(1);
+  const saved=timeline.snapshot();saved.environment.wind[0]=60;
+  expect(timeline.environmentState().wind).toEqual([2,0,-3]);
+  const checkpoint=timeline.snapshot();
+  timeline.reset();
+  timeline.restore(checkpoint);
+  expect(timeline.environmentState()).toEqual(checkpoint.environment);
+  expect(states.at(-1).state).toEqual(checkpoint.environment);
+  expect(()=>timeline.schedule(2,{kind:'environment',weather:'rain',daylight:1,wind:[101,0,0]})).toThrow();
+  expect(()=>timeline.schedule(2,{kind:'environment',weather:'rain',daylight:1,humidity:1.1})).toThrow();
+  timeline.schedule(2,{kind:'environment',weather:'clear',daylight:1});world.simulation.step();
+  expect(timeline.environmentState()).toEqual({weather:'clear',daylight:1});
+});

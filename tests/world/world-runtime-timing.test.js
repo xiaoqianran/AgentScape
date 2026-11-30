@@ -4,8 +4,8 @@ import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
 describe('WorldRuntime simulation boundary', () => {
   it('advances environment interactions before locomotion and physics in the same fixed tick',()=>{
     const order=[];
-    const runtime={environment:{step:(dt,systems)=>{expect(dt).toBe(1/60);expect(systems.physics).toBe(runtime.physics);order.push('environment');}},locomotion:{update:()=>order.push('locomotion')},physics:{step:()=>{order.push('physics');return false;}},store:{}};
-    WorldRuntime.prototype.stepSimulation.call(runtime,1/60);
+    const runtime={environment:{step:(dt,systems)=>{expect(dt).toBe(1/60);expect(systems.physics).toBe(runtime.physics);expect(systems.tick).toBe(42);order.push('environment');}},locomotion:{update:()=>order.push('locomotion')},physics:{step:()=>{order.push('physics');return false;}},store:{}};
+    WorldRuntime.prototype.stepSimulation.call(runtime,1/60,{tick:42});
     expect(order).toEqual(['environment','locomotion','physics']);
   });
   it('preserves locomotion → physics → interaction order inside one fixed simulation tick', () => {

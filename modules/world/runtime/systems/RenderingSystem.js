@@ -69,6 +69,7 @@ export class RenderingSystem {
     this.probe = null;
     this.environmentTexture = null;
     this.environmentVersion = 0;
+    this.visualEnvironment = null;
     this.lightingVersion = 0;
     this.baseLighting = null;
     this.presentationLighting = null;
@@ -192,6 +193,7 @@ export class RenderingSystem {
   }
 
   applyEnvironment(environment = {}) {
+    this.visualEnvironment=environment.updateVisualResidency?environment:null;
     const version = ++this.environmentVersion;
     this.releaseEnvironmentTexture();
     this.releaseGeneratedVisual();
@@ -331,7 +333,9 @@ export class RenderingSystem {
     if(this.generatedVisual)throw new Error('STILL_GENERATED_VISUAL_UNSUPPORTED');
     if([...this.authoringScenes.values()].includes('replace')||[...this.authoringScenes].some(([scene,mode])=>mode==='overlay'&&scene.children.length))
       throw new Error('STILL_AUTHORING_SCENE_UNSUPPORTED');
-    return captureStill({scene:this.scene,camera:this.creativeCamera||this.camera,
+    const camera=this.creativeCamera||this.camera;
+    this.visualEnvironment?.updateVisualResidency(camera,{complete:true});
+    return captureStill({scene:this.scene,camera,
       decoration:this.decorationRoot,excludedRoot,exposure:this.renderer.toneMappingExposure,longEdge});
   }
 
@@ -410,6 +414,7 @@ export class RenderingSystem {
       // Never write the saved camera aspect or the navigation camera pose.
       const camera=this.previewCamera;
       if(camera.aspect!==this.camera.aspect){camera.aspect=this.camera.aspect;camera.updateProjectionMatrix();}
+      this.visualEnvironment?.updateVisualResidency(camera);
       const visible=this.decorationRoot.visible;this.decorationRoot.visible=false;
       try{this.renderer.render(this.scene,camera);}
       finally{this.decorationRoot.visible=visible;}
@@ -420,6 +425,7 @@ export class RenderingSystem {
     const overlays = entries.filter(([scene, mode]) => mode === 'overlay' && scene.children.length > 0);
     const replacement = entries.findLast?.(([, mode]) => mode === 'replace')
       || [...entries].reverse().find(([, mode]) => mode === 'replace');
+    if(!replacement)this.visualEnvironment?.updateVisualResidency(this.camera);
     if (replacement) {
       this.renderer.render(replacement[0], this.camera);
       if (this.authoringStageEnabled && replacement[0].children.length === 0) {
@@ -488,7 +494,8 @@ export class RenderingSystem {
     return {
       ...base,
       postfx:this.postFx?.diagnostics?.() || { enabled:false, effects:[] },
-      generatedVisual:{...this.generatedVisualState}
+      generatedVisual:{...this.generatedVisualState},
+      ...(this.visualEnvironment?.visualPartition?{visualResidency:this.visualEnvironment.visualPartition.status()}: {})
     };
   }
 
@@ -498,6 +505,7 @@ export class RenderingSystem {
     this.resizeObserver?.disconnect?.();
     this.resizeObserver = null;
     this.environmentVersion += 1;
+    this.visualEnvironment=null;
     this.lightingVersion += 1;
     this.releaseEnvironmentTexture();
     this.releaseGeneratedVisual();
