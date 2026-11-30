@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { visualComponentBounds } from '../spatial/VisualMeshBounds.js';
 import { nativeCarryRecord } from '../interaction/NativePhysicalTarget.js';
+import { SpatialCenterQuery } from '../spatial/SpatialCenterQuery.js';
 import {
   boxesOverlap,
   objectWorldPosition,
@@ -70,19 +71,19 @@ export class SpatialSystem {
     };
   }
 
+  captureCenterQuery({snapshot=this.snapshot(),indexed=true}={}){
+    return new SpatialCenterQuery(snapshot,{indexed});
+  }
+
   findNearby(id, radius = 2, snapshot = null) {
     const localSnapshot = snapshot || this.snapshot();
     const source = localSnapshot.get(id);
-    if (!source) return [];
-    const results = [];
-    for (const [otherId, record] of this.store.entries()) {
-      if (otherId === id) continue;
-      const other = localSnapshot.get(otherId);
-      if (!other) continue;
-      const distance = source.center.distanceTo(other.center);
-      if (distance <= radius) results.push({ id: otherId, asset: record.assetId, distance: Number(distance.toFixed(3)) });
-    }
-    return results.sort((left, right) => left.distance - right.distance);
+    if (!source||!Number.isFinite(radius)||radius<0) return [];
+    const query=this.captureCenterQuery({snapshot:localSnapshot,indexed:false});
+    return query.within(source.center.toArray(),radius,{excludeId:id})
+      .filter(({id:otherId})=>this.store.has(otherId))
+      .map(({id:otherId,distance})=>({id:otherId,asset:this.store.get(otherId).assetId,distance:Number(distance.toFixed(3))}))
+      .sort((left,right)=>left.distance-right.distance);
   }
 
   raycast(origin, direction, maxDistance = 100) {

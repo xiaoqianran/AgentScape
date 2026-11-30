@@ -6,6 +6,8 @@ import {NavigationSystem} from '../../modules/world/runtime/systems/NavigationSy
 import {RecastNavigationBackend} from '../../modules/navigation/RecastNavigationBackend.js';
 import {createRapierPhysicsSystem} from '../helpers/createRapierPhysicsSystem.js';
 import {openScene} from '../../application/scene/SceneFacade.js';
+import {WorldRuntime} from '../../modules/world/runtime/WorldRuntime.js';
+import {createAssetModule} from '../../modules/asset/AssetModule.js';
 import {openScenePackage} from '../../application/scene/ScenePackage.js';
 
 describe('Mistwood sanctuary', {timeout:60000},()=>{
@@ -78,4 +80,27 @@ describe('Mistwood sanctuary', {timeout:60000},()=>{
       expect(restored.snapshot().metadata.environment).toBe('mistwood-sanctuary');
     }finally{restored?.close();scene.close();}
   });
+  it('exposes a real bidirectional portal pair in the default forest with physics and navigation verification',async()=>{
+    const world=new WorldRuntime({assetModule:createAssetModule({manifestStore:null,libraryStore:null}),
+      environmentFactory:()=>createMistwoodSanctuary({undergrowth:0})});
+    await world.init();
+    try{
+      const portals=world.queries.listPortals();
+      expect(portals).toHaveLength(2);
+      const north=portals.find(p=>p.id==='mistwood:north-to-clearing');
+      const south=portals.find(p=>p.id==='mistwood:clearing-to-north');
+      expect(north.exit).toEqual(south.entry);expect(south.exit).toEqual(north.entry);
+      expect(world.environment.root.getObjectByName('MistwoodNorthPortal')).toBeTruthy();
+      expect(world.environment.root.getObjectByName('MistwoodClearingPortal')).toBeTruthy();
+      await world.spawn('agent',{id:'explorer',position:[south.entry[0],south.entry[1]+.05,south.entry[2]]});
+      world.stepSimulation(1/60);
+      expect(await world.commands.traversePortal('explorer',south.id)).toMatchObject({status:'portal-traversed',walked:false});
+      const position=world.physics.getPosition('explorer');
+      expect(Math.hypot(position[0]-south.exit[0],position[2]-south.exit[2])).toBeLessThan(.4);
+      expect(await world.commands.traversePortal('explorer',north.id)).toMatchObject({status:'portal-traversed',walked:false});
+      world.stepSimulation(1/60);
+      expect(Math.hypot(world.physics.getPosition('explorer')[0],world.physics.getPosition('explorer')[2])).toBeLessThan(.4);
+    }finally{world.dispose();}
+  },60000);
+
 });

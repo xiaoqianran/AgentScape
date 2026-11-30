@@ -38,6 +38,7 @@ export class WorldAgentSystem {
     return this.runtime.commands.navigate(id,target,options);
   }
   observe(id,options={}){return this.perception.observe(id,options);}
+  observeMany(ids,options={}){return this.perception.observeMany(ids,options);}
   canSee(id,targetId,options={}){return this.perception.canSee(id,targetId,options);}
 
   reserveTarget(actorId,targetId,kind='interaction'){

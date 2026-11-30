@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 const DEFAULTS=Object.freeze({radius:12,horizontalFov:120,verticalFov:90,maxResults:32,includeOccluded:false});
 const RAYCAST_CANDIDATE_LIMIT=256;
+export const MAX_PERCEPTION_BATCH_ACTORS=16;
+export const MAX_PERCEPTION_BATCH_RESULTS=512;
 const round=value=>Number(value.toFixed(3));
 const roundVec=value=>value.map(round);
 const fail=(code,message=code)=>Object.assign(new Error(message),{code});
@@ -38,7 +40,7 @@ function normalizeForward(rotation){
 export class WorldPerception {
   constructor(runtime){if(!runtime)throw new TypeError('WorldPerception requires a WorldRuntime');this.runtime=runtime;}
 
-  actorPose(actorId,options){
+  actorPose(actorId,options,query=null){
     const runtime=this.runtime;
     if(!runtime.store?.has?.(actorId))return {status:'actor-not-found'};
     const actor=runtime.store.get(actorId);
@@ -47,7 +49,7 @@ export class WorldPerception {
     const position=runtime.physics?.getPosition?.(actorId)||actor.object?.getWorldPosition?.(new THREE.Vector3())?.toArray?.();
     const rotation=runtime.physics?.getRotation?.(actorId)||actor.object?.getWorldQuaternion?.(new THREE.Quaternion())?.toArray?.();
     if(!finiteVec(position,3)||!finiteVec(rotation,4))return {status:'actor-pose-unavailable'};
-    const actorBounds=runtime.spatial?.getBounds?.(actorId);
+    const actorBounds=query?.getBounds(actorId)||runtime.spatial?.getBounds?.(actorId);
     const eye=[position[0],position[1]+eyeHeight(actor,actorBounds),position[2]];
     const physics=runtime.physics;
     // PhysicsSystem returns null both for an empty ray and for an unavailable
@@ -60,12 +62,12 @@ export class WorldPerception {
       halfVertical:THREE.MathUtils.degToRad(options.verticalFov*.5)};
   }
 
-  candidate(actorId,id,record,pose,options){
+  candidate(actorId,id,record,pose,options,capturedBounds=null){
     if(id===actorId)return {reason:'SELF'};
     if(!record)return {reason:'TARGET_NOT_FOUND'};
     if(record.active===false)return {reason:'TARGET_INACTIVE'};
     const runtime=this.runtime;
-    const bounds=runtime.spatial?.getBounds?.(id);
+    const bounds=capturedBounds||runtime.spatial?.getBounds?.(id);
     const target=bounds?.center||runtime.physics?.getPosition?.(id)||record.object?.getWorldPosition?.(new THREE.Vector3())?.toArray?.();
     if(!finiteVec(target,3))return {reason:'TARGET_POSE_UNAVAILABLE'};
     const {eye,forward,halfHorizontal,halfVertical}=pose;
@@ -100,14 +102,36 @@ export class WorldPerception {
   }
 
   observe(actorId,options={}){
+    return this.observePrepared(actorId,readOptions(options));
+  }
+
+  observeMany(actorIds,options={}){
     const settings=readOptions(options);
-    const pose=this.actorPose(actorId,settings);
+    if(!Array.isArray(actorIds)||actorIds.length<1||actorIds.length>MAX_PERCEPTION_BATCH_ACTORS||
+      actorIds.some(id=>typeof id!=='string'||!id.trim())||new Set(actorIds).size!==actorIds.length||
+      actorIds.length*settings.maxResults>MAX_PERCEPTION_BATCH_RESULTS)
+      throw fail('PERCEPTION_BATCH_INVALID');
+    const query=this.runtime.spatial?.captureCenterQuery?.();
+    return {schema:'agentscape.perception-batch.v1',
+      observations:actorIds.map(id=>this.observePrepared(id,settings,query))};
+  }
+
+  observePrepared(actorId,settings,query=null){
+    const pose=this.actorPose(actorId,settings,query);
     const base={schema:'agentscape.perception.v1',status:pose.status,actorId};
     if(pose.status!=='observed')return base;
     const candidates=[];
-    for(const [id,record] of this.runtime.store.entries()){
-      const candidate=this.candidate(actorId,id,record,pose,settings);
-      if(!candidate.reason)candidates.push(candidate);
+    const store=this.runtime.store;
+    if(query){
+      for(const {id,bounds} of query.within(pose.eye,settings.radius,{rounded:true,excludeId:actorId})){
+        const candidate=this.candidate(actorId,id,store.has(id)?store.get(id):null,pose,settings,bounds);
+        if(!candidate.reason)candidates.push(candidate);
+      }
+    }else{
+      for(const [id,record] of store.entries()){
+        const candidate=this.candidate(actorId,id,record,pose,settings);
+        if(!candidate.reason)candidates.push(candidate);
+      }
     }
     candidates.sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
     const observations=[];

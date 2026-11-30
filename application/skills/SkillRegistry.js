@@ -45,6 +45,12 @@ function classifyResult(result) {
     const toolError = typeof result.error === 'string'
       || (result.error && typeof result.error === 'object' && (result.error.code || result.code));
     if (toolError) return { state:'error', verified:false, reason:result.code || result.error?.code || 'TOOL_ERROR' };
+    if(result.status==='portal-blocked'&&result.committed===false)return {state:'blocked',verified:false,status:result.status,reason:result.reason||null};
+    if(result.status==='portal-traversed'){
+      const pose=value=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite);
+      const verified=result.committed===true&&result.physicsVerified===true&&result.movement==='portal'&&result.walked===false&&pose(result.from)&&pose(result.to);
+      return {state:verified?'verified':'unverified',verified,status:result.status,...(!verified?{reason:'POST_CONDITION_NOT_VERIFIED'}:{})};
+    }
     if (result.committed === false || result.rolledBack === true) return { state:'failed', verified:false, reason:result.reason || 'BATCH_NOT_COMMITTED' };
     if (result.accepted === false) return { state:'failed', verified:false, reason:result.reason || 'RESULT_NOT_ACCEPTED' };
     if (result.committed === true && result.rolledBack === false) return { state:'verified', verified:true, status:'committed' };

@@ -76,3 +76,28 @@ it('does not confuse missing scene-query support with a clear physical ray',()=>
   expect(f.perception.canSee('agent_a','visible')).toMatchObject({visible:false,visibility:'unknown',reason:'physics-query-unavailable'});
   expect(f.physics.raycast).not.toHaveBeenCalled();
 });
+
+it('shares exactly one spatial snapshot across a bounded batch with identical individual results',()=>{
+  const f=fixture();
+  const object=new THREE.Mesh(new THREE.BoxGeometry(.7,1.7,.7));
+  object.position.set(2,0,0);
+  f.positions.set('agent_b',[2,0,0]);
+  f.store.add('agent_b',{id:'agent_b',object,active:true,state:{},manifest:{type:'agent',actions:[]}});
+  for(let i=0;i<130;i++){
+    const id='remote_'+i,object=new THREE.Mesh(new THREE.BoxGeometry(.1,.1,.1));
+    object.position.set(i+25,.5,-2);
+    f.store.add(id,{id,object,active:true,state:{},manifest:{type:'prop'}});
+  }
+  const options={radius:10,includeOccluded:true};
+  const expected=['agent_a','agent_b'].map(id=>f.perception.observe(id,options));
+  const capture=vi.spyOn(f.runtime.spatial,'snapshot');
+  const batch=f.perception.observeMany(['agent_a','agent_b'],options);
+  expect(batch.observations).toEqual(expected);
+  expect(capture).toHaveBeenCalledOnce();
+  expect(f.perception.observeMany(['agent_b','missing'],options).observations[1]).toMatchObject({status:'actor-not-found'});
+  expect(()=>f.perception.observeMany(['agent_a','agent_a'])).toThrow('PERCEPTION_BATCH_INVALID');
+  expect(()=>f.perception.observeMany(Array.from({length:17},(_,i)=>'a'+i))).toThrow('PERCEPTION_BATCH_INVALID');
+  expect(()=>f.perception.observeMany(Array.from({length:5},(_,i)=>'a'+i),{maxResults:128})).toThrow('PERCEPTION_BATCH_INVALID');
+  f.store.get('visible').object.position.z=-30;
+  expect(f.perception.observeMany(['agent_a'],options).observations[0].observations.map(x=>x.id)).not.toContain('visible');
+});

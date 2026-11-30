@@ -1,8 +1,8 @@
 export const ENVIRONMENTS = Object.freeze([
   Object.freeze({
     id:'mistwood-sanctuary',number:'世界 10',title:'雾隐森境 · 古林遗迹',
-    headline:'穿越真实可导航的幽静古林，寻找远方的石环遗迹。',
-    description:'确定性林地、永久可见的实体树干、分块草木和古老石环；所有树干碰撞不随视觉驻留改变。',
+    headline:'穿越真实可导航的幽静古林，探索连接中央空地与远方石环的传送门。',
+    description:'确定性林地、实体树干、分块草木和双向石环传送门；树干碰撞不随视觉驻留改变，穿越传送门需要显式动作。',
     facts:['144 × 144 米','144 地形区块','十万级植被候选'],worldFirst:true,
     load:()=>import('./mistwoodSanctuary.js').then(module=>module.createMistwoodSanctuary),
     bootstrap:{agent:[0,0,0]},coffeeCorner:{}

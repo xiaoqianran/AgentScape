@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import {describe,it,expect} from 'vitest';
+import {ObjectStore} from '../../modules/world/runtime/ObjectStore.js';
+import {LocomotionSystem} from '../../modules/world/runtime/systems/LocomotionSystem.js';
+import {SpatialSystem} from '../../modules/world/runtime/systems/SpatialSystem.js';
+import {WorldPerception} from '../../modules/world/runtime/WorldPerception.js';
+import {createRapierPhysicsSystem} from '../helpers/createRapierPhysicsSystem.js';
+import {createRecastNavigationSystem} from '../helpers/createRecastNavigationSystem.js';
+
+const agentManifest={id:'agent',type:'agent',source:{kind:'builtin'},actions:['navigate'],
+  physics:{body:'kinematic',navigationObstacle:false,colliders:[{shape:'capsule',halfHeight:.53,radius:.32,translation:[0,.85,0]}]}};
+
+async function setup(){
+  const physics=createRapierPhysicsSystem();await physics.init();
+  const store=new ObjectStore();
+  const floor=new THREE.Mesh(new THREE.BoxGeometry(12,.2,12));floor.position.y=-.1;floor.updateMatrixWorld(true);
+  physics.addEnvironment([{shape:'box',halfExtents:[6,.1,6],translation:[0,-.1,0]}]);
+  const add=(id,manifest,position,size,offsetY)=>{
+    const object=new THREE.Group(),mesh=new THREE.Mesh(new THREE.BoxGeometry(...size));
+    mesh.position.y=offsetY;object.add(mesh);object.position.fromArray(position);object.updateMatrixWorld(true);
+    store.add(id,{id,assetId:manifest.id,manifest,object,state:{},active:true});
+    physics.addObject(id,manifest,object);
+  };
+  const navigation=createRecastNavigationSystem({store,environmentRoots:[floor]});
+  const locomotion=new LocomotionSystem({store,physics,navigation});
+  const spatial=new SpatialSystem({store,physics});
+  const perception=new WorldPerception({store,physics,spatial});
+  const step=()=>{locomotion.update(1/60);physics.step(1/60,store);};
+  const dispose=()=>{locomotion.cancelAll();navigation.dispose();physics.dispose();for(const record of store.values())record.object.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});floor.geometry.dispose();floor.material.dispose();};
+  return {physics,store,add,navigation,locomotion,perception,step,dispose};
+}
+
+describe('real Rapier + Recast multi-agent',()=>{
+  it('walks two head-on characters to their opposite goals without substantial body overlap',async()=>{
+    const f=await setup();
+    try{
+      f.add('a',agentManifest,[0,.05,3],[.64,1.7,.64],.85);
+      f.add('b',agentManifest,[0,.05,-3],[.64,1.7,.64],.85);
+      for(let i=0;i<15;i++)f.step();
+      await f.navigation.ensureCurrent();
+      const first=f.locomotion.navigate('a',[0,0,-3],{speed:1.8,timeout:15});
+      const second=f.locomotion.navigate('b',[0,0,3],{speed:1.8,timeout:15});
+      let results=null;const done=Promise.all([first,second]).then(value=>results=value);
+      let minimum=Infinity,avoided=false;
+      for(let i=0;i<60*18&&!results;i++){
+        if(i%10===0)await new Promise(resolve=>setImmediate(resolve));
+        f.step();
+        const a=f.physics.getPosition('a'),b=f.physics.getPosition('b');
+        minimum=Math.min(minimum,Math.hypot(a[0]-b[0],a[2]-b[2]));
+        avoided||=f.locomotion.status('a').avoidanceCount>0||f.locomotion.status('b').avoidanceCount>0;
+      }
+      if(!results)f.locomotion.cancelAll();
+      await done;
+      expect(results.map(result=>result.status)).toEqual(['arrived','arrived']);
+      expect(avoided).toBe(true);
+      expect(minimum).toBeGreaterThan(.58);
+      expect(f.physics.getPosition('a')[2]).toBeLessThan(-2.7);
+      expect(f.physics.getPosition('b')[2]).toBeGreaterThan(2.7);
+    }finally{f.dispose();}
+  },30000);
+
+  it('uses live physical ray evidence for batch perception across a wall',async()=>{
+    const f=await setup();
+    try{
+      f.add('a',agentManifest,[0,0,2],[.64,1.7,.64],.85);
+      f.add('b',agentManifest,[0,0,-2],[.64,1.7,.64],.85);
+      const wall={id:'wall',type:'prop',actions:[],physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[2,1.25,.15],translation:[0,1.25,0]}]}};
+      f.add('wall',wall,[0,0,0],[4,2.5,.3],1.25);
+      f.step();
+      const report=f.perception.observeMany(['a','b'],{radius:8,horizontalFov:360,includeOccluded:true});
+      for(const [i,target] of [[0,'b'],[1,'a']]){
+        expect(report.observations[i].observations.find(x=>x.id===target)).toMatchObject({visibility:'occluded',occluder:{id:'wall'}});
+      }
+      f.physics.removeObject('wall');const record=f.store.get('wall');f.store.delete('wall');record.object.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});f.step();
+      expect(f.perception.canSee('a','b',{horizontalFov:360})).toMatchObject({visible:true,reason:'VISIBLE'});
+    }finally{f.dispose();}
+  },15000);
+});

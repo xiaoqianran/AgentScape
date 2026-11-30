@@ -84,6 +84,8 @@ export class LocomotionSystem {
     });
   }
 
+  isBusy(id){return this.tasks.has(id)||this.pendingRoutes.has(id);}
+
   status(id) {
     if (this.tasks.has(id)) {
       const task = this.tasks.get(id);

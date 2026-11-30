@@ -37,6 +37,7 @@ import { AnimationSystem } from './systems/AnimationSystem.js';
 import { SemanticWorldView } from './semantic/SemanticWorldView.js';
 import { EntityCapabilityRegistry } from './EntityCapabilityRegistry.js';
 import { WorldAgentSystem, MAX_RUNTIME_AGENTS } from './WorldAgentSystem.js';
+import { WorldPortalSystem, portalDefinitions } from './WorldPortalSystem.js';
 import { RUNTIME_VERSION } from '../../../foundation/version.js';
 
 const mutationResultCommitted=(result)=>!(
@@ -115,6 +116,7 @@ export class WorldRuntime {
     this.commands = new WorldCommands(this);
     this.recovery = new WorldRecovery(this);
     this.agents = new WorldAgentSystem(this);
+    this.portals = new WorldPortalSystem(this);
     this.perception = this.agents.perception;
     this.physicsFactory = physicsFactory;
     this.navigationBackendFactory = navigationBackendFactory;
@@ -206,6 +208,7 @@ export class WorldRuntime {
       error.code='ENVIRONMENT_INVALID';
       throw error;
     }
+    portalDefinitions(environment);
     this.environment = environment;
     this.environmentFloor = environment.floor || null;
     this.sceneGraph?.setEnvironmentSemantics(environment.id, environment.semantics);

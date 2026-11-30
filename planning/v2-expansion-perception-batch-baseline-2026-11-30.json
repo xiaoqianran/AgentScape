@@ -1,0 +1,57 @@
+{
+  "schema": "agentscape.perception-benchmark.v1",
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+  "node": "v24.18.0",
+  "objects": 2016,
+  "actors": 16,
+  "options": {
+    "radius": 8,
+    "horizontalFov": 360,
+    "maxResults": 16
+  },
+  "warmup": 5,
+  "rounds": 15,
+  "raycast": "stub-no-hit (CPU bounds and selection benchmark only)",
+  "separate": {
+    "p50": 66.986,
+    "p95": 106.251,
+    "samples": [
+      70.077,
+      65.591,
+      69.568,
+      67.471,
+      64.842,
+      65.316,
+      65.466,
+      71.229,
+      89.641,
+      106.251,
+      78.128,
+      64.638,
+      66.461,
+      66.986,
+      64.081
+    ]
+  },
+  "batch": {
+    "p50": 6.069,
+    "p95": 7.265,
+    "samples": [
+      6.776,
+      6.141,
+      5.555,
+      6.367,
+      4.976,
+      6.069,
+      5.504,
+      5.66,
+      6.466,
+      6.71,
+      5.957,
+      5.044,
+      6.19,
+      7.265,
+      5.793
+    ]
+  }
+}

@@ -14,6 +14,13 @@ export function registerAgentSkills(add,runtime){
     horizontalFov:{type:'number',minimum:1,maximum:360},verticalFov:{type:'number',minimum:1,maximum:180},
     maxResults:integer,includeOccluded:bool
   }),(a,execution)=>runtime.agents.observe(a.actorId||execution?.context?.actor||null,a));
+  add('observeAgents',meta('在同一次同步空间快照上批量感知多个 Agent；最多 16 个，且 actorIds.length * maxResults 不得超过 512。每个角色仍独立验证视场与物理射线。',['world.read','spatial.read'],['actorIds'],{
+    actorIds:{type:'array',items:string,minItems:1,maxItems:16,uniqueItems:true},radius:{type:'number',minimum:.25,maximum:50},
+    horizontalFov:{type:'number',minimum:1,maximum:360},verticalFov:{type:'number',minimum:1,maximum:180},
+    maxResults:integer,includeOccluded:bool
+  }),a=>runtime.queries.observeAgents(a.actorIds,a));
+  add('listPortals',meta('列出当前世界显式声明的传送门方向、入口位置、出口位置与入口半径。普通导航不会自动瞬移。',['world.read','spatial.read']),()=>runtime.queries.listPortals());
+  add('traversePortal',{...meta('角色抵达已声明的入口后显式穿越传送门。必须空手、停止移动、入口视线畅通，出口经导航与物理碰撞验证。不表示步行，也不可传入任意坐标。',['world.write','spatial.read','physics.read'],['actorId','portalId'],{actorId:string,portalId:string}),mutates:true,manualMutation:true,batchable:false},a=>runtime.commands.traversePortal(a.actorId,a.portalId));
   add('getAgentVisibility',meta('检查一个 Agent 是否能在当前视距和视场内真实看见目标；返回物理射线遮挡者。',['world.read','spatial.read'],['actorId','targetId'],{
     actorId:string,targetId:string,radius:{type:'number',minimum:.25,maximum:50},
     horizontalFov:{type:'number',minimum:1,maximum:360},verticalFov:{type:'number',minimum:1,maximum:180}

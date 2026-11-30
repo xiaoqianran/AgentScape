@@ -183,7 +183,7 @@ export function createMistwoodSanctuary({seed=2718,chunks=12,chunkSize=12,segmen
   }
   if(!streaming)partition.update(0,0);
 
-  // Ancient stone ring is a landmark, not a fabricated teleport mechanic.
+  // The old landmark and central clearing now form an explicit portal pair.
   const monument=new THREE.Group();monument.name='AncientStoneRing';
   const portalZ=-span*.31,portalY=terrain.heightAt(0,portalZ);
   monument.position.set(0,portalY,portalZ);
@@ -197,6 +197,16 @@ export function createMistwoodSanctuary({seed=2718,chunks=12,chunkSize=12,segmen
   }
   // Ring itself is elevated decorative geometry; supports have native proxies.
   monument.userData.navigationIgnore=true;root.add(monument);
+  const homeY=terrain.heightAt(0,0);
+  const portalMaterial=new THREE.MeshStandardMaterial({color:0x4ecfb2,emissive:0x2ca88e,emissiveIntensity:1.8,roughness:.36});
+  const portalGeometry=new THREE.TorusGeometry(1.27,.075,8,48);
+  const gate=(name,y,z)=>{
+    const marker=decoration(new THREE.Mesh(portalGeometry,portalMaterial));
+    marker.name=name;marker.position.set(0,y+1.36,z);root.add(marker);return marker;
+  };
+  gate('MistwoodNorthPortal',portalY,portalZ);gate('MistwoodClearingPortal',homeY,0);
+  const portals=[{id:'mistwood:north-to-clearing',label:'古林石环 → 中央林间空地',entry:[0,portalY,portalZ],exit:[0,homeY,0],entryRadius:1.2},
+    {id:'mistwood:clearing-to-north',label:'中央林间空地 → 古林石环',entry:[0,homeY,0],exit:[0,portalY,portalZ],entryRadius:1.2}];
   const hemi=new THREE.HemisphereLight(0xc9dfd1,0x394432,1.8),sun=new THREE.DirectionalLight(0xffe7bb,3.1),fill=new THREE.DirectionalLight(0x91c6d2,.8);
   sun.position.set(-36,35,-22);fill.position.set(20,17,30);root.add(hemi,sun,fill);
   function applyTimelineEnvironment(state){
@@ -209,7 +219,7 @@ export function createMistwoodSanctuary({seed=2718,chunks=12,chunkSize=12,segmen
     }else sun.position.set(-36,35,-22);
   }
   let disposed=false;
-  return {id:'mistwood-sanctuary',root,floor,terrain,trees:layout.trees,colliders,navigationColliders:colliders,
+  return {id:'mistwood-sanctuary',root,floor,terrain,trees:layout.trees,colliders,navigationColliders:colliders,portals,
     layout:{bounds:{min:[-span/2+1,-span/2+1],max:[span/2-1,span/2-1]},groundY:0,margin:1},
     camera:{position:[11,7,15],target:[0,3,-span*.22],far:span*2.5},
     rendering:{background:0xc9d9d1,exposure:1.04,fog:{color:0xc1d3c8,near:span*.23,far:span*.86}},

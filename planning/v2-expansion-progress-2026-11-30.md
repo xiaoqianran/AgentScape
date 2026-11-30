@@ -115,3 +115,12 @@
 - 角色避障使用统一 tick 快照、稳定执行顺序、身体缩放及垂直重叠过滤。64 个角色上限下采用有界扫描。
 - 专项回归 36/36；npm run check 通过：仓库架构、资产、世界可用性、类型、499 个测试文件（2509 通过、4 跳过、0 失败）、Vite 构建。默认测试命令排除 generated-cup-runtime-e2e.test.js，构建仍有既有大 chunk 警告。
 - 本阶段未覆盖独立浏览器多角色硬件验收、真实人群导航性能、附近感知共享空间索引、所有 Native/affordance 入口与多智能体历史事务并发；不将 V2-EXP-ACTOR 标为 DONE。
+
+## 多智能体空间查询与显式传送门 · 第二阶段
+
+- 保留单角色原有直接查询路径，SpatialSystem 提供短生命周期共享中心点快照；大批量查询选择跨度最大的轴排序，以二分缩小候选范围，随后执行精确三维距离判断。不维护跨 Tick 陈旧缓存。observeAgents 限 16 角色与总 512 条返回预算，每个角色独立视场及射线验证。
+- [CPU 感知基准](v2-expansion-perception-batch-baseline-2026-11-30.json)：i5-12400F / Node 24.18.0，2016 对象 / 16 角色，5 次预热、15 轮交替测量；逐角色 P50 66.986ms、P95 106.251ms，批量 P50 6.069ms、P95 7.265ms，结果一致。射线为无命中测试桩，非完整物理/GPU 加速证据。
+- 真实 Rapier/Recast 两角色相向运动抵达目标且无明显身体重叠；真实物理墙遮挡及删除后可见性恢复通过。暂不宣称多人拥挤场景或浏览器硬件性能已验收。
+- 新增 WorldPortalSystem：有界显式定向环境链接；入口距离、射线、角色空手及空闲、当前 NavMesh 出口、支撑射线和实际身体碰撞验证。Runtime 事务发布位姿并重置 kinematic next pose；成功回执明确 movement=portal / walked=false。断开岛屿普通导航不可达、双向传送、占用出口、离网、超距、预约冲突、撤销重做及下一物理 Tick 验收通过。
+- 雾隐森境现有北侧石环与中央空地加入双向门及独立视觉标志，不增加物理障碍；真实默认尺度森林双向穿越通过。listPortals、traversePortal、observeAgents 经 SkillRegistry 接入。传送门回执独立判定物理验证状态。尚无 Studio 专属交互面板、公共 Scene SDK 或远程 Headless MCP allowlist/模板接入；不自动把传送门加入 Recast 路线，也不支持跨 Runtime 迁移或持物穿越。
+- 专项 31/31；完整 npm run check exit 0，502 个测试文件通过、2518 tests passed、4 skipped（原生成 E2E 仍排除）、Vite build 成功（既有大 chunk 提示）。随后补充回执分类及技能调用覆盖，37 项针对性复测和类型检查再次通过。未降低里程碑门禁。
