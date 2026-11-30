@@ -1,0 +1,55 @@
+# V2 扩展实施记录 · 2026-11-30
+
+基线：PC2 `193e9c5`，在原有规划工作树上开发。扩展路线仍以 [研究蓝图](v2-expansion-research-2026-11-30.md) 和 `V2-EXP-*` 依赖链为准。本记录不替代任务权威状态。
+
+## 本轮增量（已实现并通过专项测试）
+
+### 大世界与视觉 LOD
+- 新增 `modules/world/content/alienFrontier.js` 与环境目录条目。默认 seed=73、96×96m、8×8 区块，每区块 8×8 网格。全局 Float32 lattice 为相邻视觉块和完整 trimesh 碰撞/导航代理共同数据源，法线与颜色在共享边界相同。
+- 用现有 Rapier/Recast/Three LOD；固定地表 8192 三角面不随摄像机改变，装饰晶石分区实例化、近/中/远 LOD，绝不作为可交互实体或物理障碍。默认 2261 逻辑实例。确定性远景行星和星空。无家具；Studio 引导只创建角色。
+- 真实 Studio WebGL Legacy/SwiftShader 预览：`public/previews/worlds/alien-frontier.webp`，960×540、9012 字节，图像标准差 34.4；初次误用主页入口超时，重试正确 /studio/ 入口通过。该结果不代表硬件 WebGPU 性能。
+- 资源由环境 dispose 幂等释放实例缓冲及几何/材质，并脱离场景；既有 Runtime 仍为物理和导航所有者。
+- 支持公开的内部工厂参数供程序化内容使用；内置环境保存/恢复使用固定定义，尚不支持在 SceneProject 中持久化任意自定义种子/尺寸。
+
+### 离线资产 LOD
+- `AssetCompiler.compileVisualLods({bytes,ratios,error})` 显式调用 `StaticVisualLods.js`，复用锁定 Three.js 发行中的 MeshoptSimplifier WASM；未新增 npm 依赖。
+- 源 bytes 复制和 SHA-256；最多三档、下降比例、有限误差、锁定拓扑边界；按克隆文档编译，检查三角形模式、节点/材质/primitive 数量、场景 bounds 公差。拒绝骨骼、动画、morph 和非三角形输入；未获得更小三角数和字节数时返回 skipped，不伪造 LOD。
+- 原件及当前 asset store 不被替换，输出独立 GLB 和 SHA-256。现阶段是离线视觉衍生 API，不自动注册/发布多档资源，不改变碰撞/关节。几何误差和 bounds 门禁不等于所有真实模型的视觉质量保证；需要继续增加真实资产集、感知质量与拓扑验证。
+
+### 统一环境状态及创作能力
+- `WorldTimeline` 继续为 simulation tick 驱动的唯一权威：兼容旧 clear/rain/snow + daylight，新增 fog/storm/dust、可选 wind（m/s）、precipitation、humidity、temperatureC、sunAzimuth/sunElevation（度）。每个 cue 是完整状态，未提供的可选字段不延续上次值。
+- `environmentState()` 返回复制，cue/快照/事件深复制；reset/restore/rebase 发布独立状态通知，环境视觉 hook 不获得写入权。Native timeline 暴露只读 getter，SDK 类型同步。
+- 荒星环境按 tick 计算最多 768 颗视觉天气粒子，消费风、降水和光照；目前 fog 仅为降低光照的表现档，温湿度为持久化观测参数，不改变热学求解或碰撞/导航。尚未引入 Quarks 或高阶体积大气。
+
+## 验收证据
+
+- 首轮 terrain + environment catalog + SceneProject：34 tests passed。
+- 资产 LOD + 原有 asset compiler + glTF 扩展 + terrain：8 tests passed。
+- 环境时间轴 + Native/MCP 保存 + Studio 设计契约 + 开放世界实验 + asset LOD：26 tests passed；typecheck 通过。
+- `dev/scripts/benchmark-expansion.mjs` 可生成 [CPU 实测报告](v2-expansion-cpu-baseline-2026-11-30.json)。i5-12400F / Node 24.18.0；固定 seed=73、相机路径、20 次热态构建/清理、480 次视觉 CPU 更新、20 次热导航查询、10 次热 GLB 编译。报告明确工作树 dirty。
+- 全量首跑发现固定步长桩的 tick 读取兼容问题；已改为从 SimulationSession 显式传入 step context，并补充 tick 传递断言。9 项针对性复测通过。
+- 最终 `npm run check` 退出码 0（87.963 秒）：architecture、assets、world viability、typecheck、Vitest、Vite build 全部通过；480 个测试文件通过、1 个跳过，2423 个测试通过、4 个跳过、0 失败。默认 test 命令另排除 generated-cup-runtime-e2e.test.js；不将其计为已通过。构建仍有大 chunk 提示。`planning:validate` 1195 条任务，`git diff --check` 通过。
+- 真实 PC2 RTX4060 帧耗时、GPU memory、独立浏览器全套、完整依赖发布版本验证仍未完成，不能将 BASE 标为 DONE。原完整发布门禁保持。
+
+## WorldPartition 增量 · 2026-11-30
+
+- `modules/rendering/VisualChunkResidency.js` 是仅管理视觉资源的区块驻留控制器。以稳定 ID、距离优先级和迟滞保留区选择目标，默认 48m 半径、12m 迟滞、24 个驻留区块、256 KiB 实例缓冲预算、2 个异步在途、每次更新最多启动 4 个。预算计入未结束的请求；迟到结果必须销毁。异常资源拒绝、显式 retry、离开范围后重新申请；释放失败时停止继续分配。
+- 荒星边境默认延迟创建晶石实例，按摄像机分块加载和卸载；共享几何与材质由环境最终释放，区块仅释放自己持有的实例缓冲。地表 64 个低成本区块及完整碰撞/导航代理始终保留，视觉不改变物理、导航、语义或存档。专有装饰根排除在 StyleSystem 材质事务之外，避免记录已卸载网格；其材质保持环境自有风格。headless 默认无装饰驻留；`streaming:false` 只用于全量对照。普通/创作相机与静态截图接入 RenderingSystem，替换式创作场景不更新后台世界。
+- [驻留 CPU 对照](v2-expansion-residency-baseline-2026-11-30.json) 与 `dev/scripts/benchmark-visual-residency.mjs`：固定 152 采样路径（含快速跳转），两组各 21 次创建销毁、20 次热态统计。峰值 64→24 区块、2261→843 逻辑实例、578816→215808 字节预算；创建 P95 12.842→4.194ms、相机 CPU 更新 P95 .017→.129ms、清理 P95 .277→.082ms。缓冲预算只估算实例矩阵 CPU/名义 GPU payload，不包括地表、共享资产、驱动实际显存。
+- 故障注入：取消信号被忽略、异步迟到、离开后重新进入同 ID、关闭后回调、超预算、失败重试及释放错误 fail-closed；真实 Rapier/Recast 跨区、同 seed 实例重载、共享资源释放与相机切换通过。65 项专项通过；`npm run check` exit 0，2432 passed / 4 skipped，481 files passed / 1 skipped，构建成功（既有大 chunk 提示）。最终审查补充 StyleSystem 隔离标记后，36 项针对性测试和生产构建再次通过。
+- PC2 Playwright 扩展实际浏览器：独立本地端口 15185、Studio WebGPU ready（1016×597 canvas），纪念大厅→荒星→遗迹庭院→荒星四次切换均 ready、canvas=1，荒星实体 1/1；测试未启动 MCP Bridge 39015 和健康服务 8789，11 条连接拒绝错误均来自这两处。独立浏览器上下文不受支持，使用新测试标签页；已关闭该标签页并停止专用 Vite。未测真实 GPU 帧耗时/显存，未跑完整浏览器套件。
+- 当前仅本地程序化装饰的实际分区驻留；支持可取消异步 provider 契约并做故障注入，但未接远端 GLB/3D Tiles 下载、解码/上传独立队列、实际 GPU 预算、动态导航 tile rebuild 或地形可视高精度资源流式加载。WORLD/BASE 综合验收仍不标记 DONE，未新增依赖、未提交推送。
+
+## 下一批工作（未完成）
+
+| 里程碑 | 剩余关键能力 |
+|---|---|
+| V2-EXP-BASE | Ego Lite 实际硬件渲染性能/冷启动基线、第三方稳定版本/许可与依赖 POC |
+| V2-EXP-WORLD | 真正的视觉资源按区块加载、预算和卸载；可取消队列；Recast dirty tile worker；植被与资产衍生资源的持久化/LOD 自动选择 |
+| V2-EXP-CREATIVE | 可选 Quarks/大气、Prefab、关键帧编辑与轨道、专业 Studio 工作区、跨渲染后端性能验证 |
+| V2-EXP-ACTOR | 感知范围/遮挡、角色控制、NPC/Crowd、传送门和本地多角色仲裁 |
+| V2-EXP-BENCH | 复用现有开放世界实验，运行多类真实 Creator/Explorer/Evaluator episode、恢复和负例 |
+| V2-EXP-RELEASE | 原 V2-PR-09、完整发布与硬件浏览器验收 |
+| V2-EXP-ADVANCED | 科学电路、车辆、软体、多人、XR 等按需求独立设计 |
+
+不降低任何整体里程碑验收标准。未安装新依赖、未发布版本；实际功能验收范围与报告一致。

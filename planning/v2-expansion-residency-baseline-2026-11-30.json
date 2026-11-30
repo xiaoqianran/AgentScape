@@ -1,0 +1,87 @@
+{
+  "schema": "agentscape.visual-residency-cpu-comparison",
+  "version": 1,
+  "generatedAt": "2026-11-30T09:40:20.404Z",
+  "scope": "CPU-only procedural decoration residency; buffer payload estimate counts CPU and nominal GPU copies of instance matrices, not actual VRAM, shared assets or allocator overhead. No rendering or remote fetch is measured.",
+  "source": {
+    "head": "193e9c5a6ed53996e246eaf4bbed37e735cb26b5",
+    "dirty": true
+  },
+  "environment": {
+    "node": "v24.18.0",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "platform": "win32"
+  },
+  "fixture": {
+    "seed": 73,
+    "chunks": 8,
+    "chunkSize": 12,
+    "segments": 8,
+    "scatter": 36
+  },
+  "pathSamples": 152,
+  "eager": {
+    "initialInstances": 2261,
+    "initialReservedBytes": 578816,
+    "peakResident": 64,
+    "peakLogicalInstances": 2261,
+    "peakReservedBytes": 578816,
+    "warmCreationMs": {
+      "samples": 20,
+      "p50": 6.961,
+      "p95": 12.842,
+      "p99": 13.687,
+      "max": 13.687
+    },
+    "cpuCameraUpdateMs": {
+      "samples": 3040,
+      "p50": 0.008,
+      "p95": 0.017,
+      "p99": 0.031,
+      "max": 0.699
+    },
+    "disposalMs": {
+      "samples": 20,
+      "p50": 0.101,
+      "p95": 0.277,
+      "p99": 0.369,
+      "max": 0.369
+    },
+    "settledResident": 64,
+    "loadedPerRun": 64,
+    "evictedPerRun": 0,
+    "closedWorlds": 21
+  },
+  "streamed": {
+    "initialInstances": 0,
+    "initialReservedBytes": 0,
+    "peakResident": 24,
+    "peakLogicalInstances": 843,
+    "peakReservedBytes": 215808,
+    "warmCreationMs": {
+      "samples": 20,
+      "p50": 3.215,
+      "p95": 4.194,
+      "p99": 4.381,
+      "max": 4.381
+    },
+    "cpuCameraUpdateMs": {
+      "samples": 3040,
+      "p50": 0.036,
+      "p95": 0.129,
+      "p99": 0.262,
+      "max": 0.965
+    },
+    "disposalMs": {
+      "samples": 20,
+      "p50": 0.058,
+      "p95": 0.082,
+      "p99": 0.098,
+      "max": 0.098
+    },
+    "settledResident": 24,
+    "loadedPerRun": 202,
+    "evictedPerRun": 178,
+    "closedWorlds": 21
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "schema": "agentscape.expansion-cpu-baseline",
+  "version": 1,
+  "generatedAt": "2026-11-30T09:27:57.918Z",
+  "scope": "CPU-only terrain construction, LOD selection + precipitation updates, resource teardown, Recast navigation, synthetic GLB simplification. Excludes browser frames, GPU memory and real-world GLB visual quality.",
+  "source": {
+    "head": "193e9c5a6ed53996e246eaf4bbed37e735cb26b5",
+    "dirty": true
+  },
+  "environment": {
+    "node": "v24.18.0",
+    "platform": "win32",
+    "arch": "x64",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "memoryBytes": 34205974528
+  },
+  "fixture": {
+    "seed": 73,
+    "chunks": 8,
+    "chunkSize": 12,
+    "segments": 8,
+    "scatter": 36
+  },
+  "geometry": {
+    "chunks": 64,
+    "colliderTriangles": 8192,
+    "decorativeLodGroups": 64,
+    "logicalScatterInstances": 2261,
+    "enabledScatterInstances": {
+      "min": 1541,
+      "max": 1685
+    }
+  },
+  "terrain": {
+    "coldCreationMs": 23.67,
+    "warmCreationMs": {
+      "samples": 20,
+      "p50": 6.517,
+      "p95": 9.987,
+      "p99": 11.959,
+      "max": 11.959
+    },
+    "cpuUpdateMs": {
+      "samples": 480,
+      "p50": 0.044,
+      "p95": 0.075,
+      "p99": 0.125,
+      "max": 0.309
+    },
+    "disposalMs": {
+      "samples": 20,
+      "p50": 0.103,
+      "p95": 0.158,
+      "p99": 0.196,
+      "max": 0.196
+    },
+    "closedWorlds": 21
+  },
+  "navigation": {
+    "coldBuildAndQueryMs": 169.012,
+    "warmQueryMs": {
+      "samples": 20,
+      "p50": 0.06,
+      "p95": 0.19,
+      "p99": 0.211,
+      "max": 0.211
+    },
+    "distanceM": 72.002,
+    "points": 4
+  },
+  "asset": {
+    "originalTriangles": 8192,
+    "originalBytes": 185208,
+    "levels": [
+      {
+        "ratio": 0.5,
+        "status": "generated",
+        "triangles": 4096,
+        "byteLength": 95092,
+        "hash": "0593c4fa0c1809d295523a328e4ec45882fc8937c64d98d668aa9f520adafd47"
+      },
+      {
+        "ratio": 0.2,
+        "status": "generated",
+        "triangles": 1638,
+        "byteLength": 41008,
+        "hash": "7bfa0ce39757b2820b02e050eeaf6e93e52fab1bf680519f7b32712661b48d8f"
+      }
+    ],
+    "warmCompilationMs": {
+      "samples": 10,
+      "p50": 10.26,
+      "p95": 12.457,
+      "p99": 12.457,
+      "max": 12.457
+    }
+  }
+}

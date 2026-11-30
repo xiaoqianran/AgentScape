@@ -1,0 +1,163 @@
+[
+  {
+    "name": "playcanvas-engine",
+    "repo": "https://github.com/playcanvas/engine",
+    "commit": "3077c94ae933630739f514d009efd64c1743c885",
+    "date": null,
+    "status": "source-files-only"
+  },
+  {
+    "name": "playcanvas-editor",
+    "repo": "https://github.com/playcanvas/editor",
+    "commit": "fc607a21ec50f41401ea62f69ef1fda41b9bcca3",
+    "date": "2026-11-29",
+    "status": "cloned"
+  },
+  {
+    "name": "supersplat",
+    "repo": "https://github.com/playcanvas/supersplat",
+    "commit": "70bbed773cc8fb52753dc1f602f9254905a52d6a",
+    "date": "2026-11-27",
+    "status": "cloned"
+  },
+  {
+    "name": "3d-tiles",
+    "repo": "https://github.com/NASA-AMMOS/3DTilesRendererJS",
+    "commit": "3b6baf2fb837ae36d5fba9b4a34a2d2d977cd705",
+    "date": "2026-11-29",
+    "status": "cloned"
+  },
+  {
+    "name": "meshoptimizer",
+    "repo": "https://github.com/zeux/meshoptimizer",
+    "commit": "2111560a8f647c51d0707b5e677019753e6ea080",
+    "date": "2026-11-25",
+    "status": "cloned"
+  },
+  {
+    "name": "three-quarks",
+    "repo": "https://github.com/Alchemist0823/three.quarks",
+    "commit": "9d0445c5949c7da570f412ad7007efecd0357886",
+    "date": "2026-11-16",
+    "status": "cloned"
+  },
+  {
+    "name": "ecctrl",
+    "repo": "https://github.com/pmndrs/ecctrl",
+    "commit": "e2cab804f9f15661a642e76f52d09f0b2db63f35",
+    "date": "2026-09-06",
+    "status": "cloned"
+  },
+  {
+    "name": "yuka",
+    "repo": "https://github.com/Mugen87/yuka",
+    "commit": "10591304811222d6856020d5de129b39ef43b58d",
+    "date": "2023-01-16",
+    "status": "cloned"
+  },
+  {
+    "name": "theatre",
+    "repo": "https://github.com/theatre-js/theatre",
+    "commit": "6ea82b938ea49609489f6377ded693ccc6ee8f5b",
+    "date": "2024-04-11",
+    "status": "cloned"
+  },
+  {
+    "name": "colyseus",
+    "repo": "https://github.com/colyseus/colyseus",
+    "commit": "7ec712e979e46ccb4cfeb0ceb30d6f5cc52a94f1",
+    "date": "2026-11-27",
+    "status": "cloned"
+  },
+  {
+    "name": "yjs",
+    "repo": "https://github.com/yjs/yjs",
+    "commit": "15b0a622be2523d5060f78c57c4f7dba6a5e7132",
+    "date": "2026-11-23",
+    "status": "cloned"
+  },
+  {
+    "name": "geospatial",
+    "repo": "https://github.com/takram-design-engineering/three-geospatial",
+    "commit": "b012ad06d858fc035d88aacfd73f092f93c994e4",
+    "date": "2026-05-27",
+    "status": "cloned"
+  },
+  {
+    "name": "habitat-lab",
+    "repo": "https://github.com/facebookresearch/habitat-lab",
+    "commit": "0fb6f43ffe806a8088a171b036336c093bcf604e",
+    "date": "2026-05-07",
+    "status": "cloned"
+  },
+  {
+    "name": "minigrid",
+    "repo": "https://github.com/Farama-Foundation/Minigrid",
+    "commit": "da7e110393873741e4466e7491c2fb0ae05d03be",
+    "date": "2026-11-28",
+    "status": "cloned"
+  },
+  {
+    "name": "dockview",
+    "repo": "https://github.com/mathuo/dockview",
+    "commit": "ba28be41ee7cd0d80d1b33cc894dfab8ce05e8f2",
+    "date": "2026-11-29",
+    "status": "cloned"
+  },
+  {
+    "name": "terrain",
+    "repo": "https://github.com/IceCreamYou/THREE.Terrain",
+    "commit": "f4140c18e6718afa9ba06b69b4a308550af4daed",
+    "date": "2026-11-18",
+    "status": "cloned"
+  },
+  {
+    "name": "recast",
+    "repo": "https://github.com/isaac-mason/recast-navigation-js",
+    "commit": "8a2ece9f8b4947fcb328e17c7ac76c41744021b3",
+    "date": "2026-10-30",
+    "status": "cloned"
+  },
+  {
+    "name": "splat-transform",
+    "repo": "https://github.com/playcanvas/splat-transform",
+    "commit": "325309a32269b389c51f7b65ba5723f0db40140f",
+    "date": "2026-11-29",
+    "status": "cloned"
+  },
+  {
+    "name": "rapier-js",
+    "repo": "https://github.com/dimforge/rapier.js",
+    "commit": "9f638c5384c282a8abd22515973ac7c82ccfbc43",
+    "date": "2026-07-12",
+    "status": "cloned"
+  },
+  {
+    "name": "jolt-js",
+    "repo": "https://github.com/jrouwe/JoltPhysics.js",
+    "commit": "9d1d7aa73729b726c05402a28cbdbe129e5e2e43",
+    "date": "2026-11-21",
+    "status": "cloned"
+  },
+  {
+    "name": "pathtracer",
+    "repo": "https://github.com/gkjohnson/three-gpu-pathtracer",
+    "commit": "c8d2faa636d1dd4dc2506a203d9a4a760bcf4ed4",
+    "date": "2026-11-29",
+    "status": "cloned"
+  },
+  {
+    "name": "ez-tree",
+    "repo": "https://github.com/dgreenheck/ez-tree",
+    "commit": "dcf309bd86bd521083d9c70f01f2de45fdc7c457",
+    "date": "2026-07-16",
+    "status": "cloned"
+  },
+  {
+    "name": "circuitjs1",
+    "repo": "https://github.com/sharpie7/circuitjs1",
+    "commit": "dd47cf43a1baa91e2d6ae0f5884ccf0f589989bf",
+    "date": "2022-11-04",
+    "status": "cloned"
+  }
+]
