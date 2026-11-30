@@ -317,7 +317,10 @@ export async function loadGeneratedWorldManifest(manifest) {
     collision:artifactSource(artifacts.collision),
     visualChunks:artifacts.visualChunks == null ? null : {
       ...artifacts.visualChunks,
-      tiles:artifacts.visualChunks.tiles.map(tile => ({ ...tile, source:artifactSource(tile) }))
+      tiles:artifacts.visualChunks.tiles.map(tile => ({
+        ...tile, source:artifactSource(tile),
+        lods:tile.lods?.map(lod => ({ ...lod, source:artifactSource(lod) }))
+      }))
     },
     coordinateSystem:data.coordinateSystem || 'y-up',
     metersPerUnit:data.metersPerUnit ?? 1,
