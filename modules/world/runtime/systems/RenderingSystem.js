@@ -414,12 +414,12 @@ export class RenderingSystem {
 
   render(timestamp = performance.now()) {
     const started=performance.now();
-    this.visualChunks?.update(this.creativeView && this.creativeCamera ? this.previewCamera.position : this.camera.position);
     if(this.creativeView&&this.creativeCamera){
       // Never write the saved camera aspect or the navigation camera pose.
       const camera=this.previewCamera;
       if(camera.aspect!==this.camera.aspect){camera.aspect=this.camera.aspect;camera.updateProjectionMatrix();}
       this.visualEnvironment?.updateVisualResidency(camera);
+      this.visualChunks?.update(camera.getWorldPosition(new THREE.Vector3()));
       const visible=this.decorationRoot.visible;this.decorationRoot.visible=false;
       try{this.renderer.render(this.scene,camera);}
       finally{this.decorationRoot.visible=visible;}
@@ -430,7 +430,10 @@ export class RenderingSystem {
     const overlays = entries.filter(([scene, mode]) => mode === 'overlay' && scene.children.length > 0);
     const replacement = entries.findLast?.(([, mode]) => mode === 'replace')
       || [...entries].reverse().find(([, mode]) => mode === 'replace');
-    if(!replacement)this.visualEnvironment?.updateVisualResidency(this.camera);
+    if(!replacement){
+      this.visualEnvironment?.updateVisualResidency(this.camera);
+      this.visualChunks?.update(this.camera.getWorldPosition(new THREE.Vector3()));
+    }
     if (replacement) {
       this.renderer.render(replacement[0], this.camera);
       if (this.authoringStageEnabled && replacement[0].children.length === 0) {
@@ -500,7 +503,8 @@ export class RenderingSystem {
       ...base,
       postfx:this.postFx?.diagnostics?.() || { enabled:false, effects:[] },
       generatedVisual:{...this.generatedVisualState},
-      ...(this.visualEnvironment?.visualPartition?{visualResidency:this.visualEnvironment.visualPartition.status()}: {})
+      ...(this.visualEnvironment?.visualPartition?{visualResidency:this.visualEnvironment.visualPartition.status()}: {}),
+      ...(this.visualChunks?.status?{generatedVisualResidency:this.visualChunks.status()}: {})
     };
   }
 
