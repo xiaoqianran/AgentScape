@@ -51,8 +51,9 @@ export class SimulationSession {
 
   pump(timestampMs = performance.now()) {
     const count = this.clock.consume(timestampMs);
-    for (let index = 0; index < count; index += 1) this.step();
-    return count;
+    let advanced=0;
+    for (let index = 0; index < count && this.running; index += 1) { if(this.step().skipped)break; advanced++; }
+    return advanced;
   }
 
   snapshot() {

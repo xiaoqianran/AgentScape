@@ -81,3 +81,20 @@ it('does not advance the clock when the runtime refuses a destructive-restore ti
   expect(session.step()).toMatchObject({ tick:0, dt:0, skipped:true });
   expect(session.time).toBe(0);
 });
+
+it('ignores backward timestamps and repeated play calls',()=>{
+ const session=new SimulationSession({executeStep:()=>{}});
+ session.play();session.pump(1000);session.pump(1010);session.play();
+ expect(session.pump(1005)).toBe(0);
+ expect(session.pump(1017)).toBe(1);
+ expect(session.tick).toBe(1);
+});
+
+it('reports only executed steps and stops pumping on a refused tick',()=>{
+ const executeStep=vi.fn(()=>false);
+ const session=new SimulationSession({executeStep});
+ session.play();session.pump(1000);
+ expect(session.pump(1100)).toBe(0);
+ expect(executeStep).toHaveBeenCalledOnce();
+ expect(session.tick).toBe(0);
+});

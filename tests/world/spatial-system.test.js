@@ -199,3 +199,11 @@ it('refines disconnected material-batched indexed solids without splitting norma
  store.get('probe').manifest.capabilityLevel='physical';
  expect(spatial.visualOverlapDisproved('batch','probe')).toBe(false);
 });
+
+it('excludes inactive objects from raycasts',()=>{
+ const store=new ObjectStore();
+ const a=boxObject([1,1,1],[0,0,0]);a.userData.instanceId='a';a.updateMatrixWorld(true);
+ const b=boxObject([1,1,1],[0,0,2]);b.userData.instanceId='b';b.updateMatrixWorld(true);
+ store.add('a',{object:a,active:false});store.add('b',{object:b,active:true});
+ expect(new SpatialSystem({store}).raycast([0,0,-3],[0,0,1]).map(hit=>hit.id)).toEqual(['b']);
+});

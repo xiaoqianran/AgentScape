@@ -574,6 +574,7 @@ export class NavigationSystem {
   }
 
   dispose() {
+    if(this.disposed)return;
     this.disposed = true;
     this.revision += 1;
     this.backend.dispose?.();

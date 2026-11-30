@@ -21,6 +21,7 @@ export class SimulationClock {
   }
 
   play() {
+    if(this.running)return true;
     this.running = true;
     this.lastTimestamp = null;
     return true;
@@ -40,7 +41,8 @@ export class SimulationClock {
       return 0;
     }
 
-    const elapsed = Math.min(Math.max((timestampMs - this.lastTimestamp) / 1000, 0), this.maxFrameDelta);
+    if(timestampMs<this.lastTimestamp)return 0;
+    const elapsed = Math.min((timestampMs - this.lastTimestamp) / 1000, this.maxFrameDelta);
     this.lastTimestamp = timestampMs;
     this.accumulator += elapsed;
 
@@ -74,7 +76,7 @@ export class SimulationClock {
       error.code = 'SIMULATION_FIXED_DT_MISMATCH';
       throw error;
     }
-    if (!Number.isInteger(snapshot.tick) || snapshot.tick < 0) throw new TypeError('SimulationClock snapshot tick must be a non-negative integer');
+    if (!Number.isSafeInteger(snapshot.tick) || snapshot.tick < 0) throw new TypeError('SimulationClock snapshot tick must be a non-negative integer');
     return snapshot;
   }
 

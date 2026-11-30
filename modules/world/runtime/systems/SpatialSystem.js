@@ -91,7 +91,7 @@ export class SpatialSystem {
     const rayDirection = new THREE.Vector3(...direction).normalize();
     this.raycaster.set(rayOrigin, rayDirection);
     this.raycaster.far = maxDistance;
-    const roots = this.store.list().map(([, record]) => record.object);
+    const roots = [...this.store.values()].filter(record=>record.active!==false).map(record=>record.object);
     const hits = this.raycaster.intersectObjects(roots, true);
     const results = [];
     const seen = new Set();
