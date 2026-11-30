@@ -94,7 +94,7 @@ export class HeadlessWorldHost {
    if(signal?.aborted || (pump && steps>=this.maxSteps) || performance.now()-start>this.timeoutMs) termination ||= signal?.aborted?'ACTION_CANCELLED':'ACTION_TIMEOUT';
    if(termination) {
     this.world.interactions.cancelPending('REMOTE_CANCELLED'); this.world.locomotion.cancelAll('REMOTE_CANCELLED');
-    this.executor?.close();
+    this.release(()=>this.executor?.close());
     if(++cleanupSteps>240) { this.isolate(); break; }
    }
    if(!pump){ await new Promise(resolve=>setTimeout(resolve,2)); continue; }
@@ -131,16 +131,17 @@ export class HeadlessWorldHost {
  close() {
   if(this.closed)return;
   this.closed=true;
-  this.executor?.close();
+  this.release(()=>this.executor?.close());
   if(!this.writers?.size) this.disposeResources();
  }
  disposeResources() {
   if(this.disposed)return;
   this.disposed=true;
-  this.session?.promotion?.dispose();
-  this.session?.authoring?.dispose();
-  this.world.dispose();
+  this.release(()=>this.session?.promotion?.dispose());
+  this.release(()=>this.session?.authoring?.dispose());
+  this.release(()=>this.world.dispose());
  }
+ release(fn) { try{fn();}catch(error){(this.disposalErrors??=[]).push(error);} }
  get scene() { if(this.closed) throw new Error('HOST_CLOSED'); return this.session.scene; }
  startSceneInteraction(input) {
   const job=this.scene.interact(input);

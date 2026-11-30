@@ -129,11 +129,12 @@ export class SessionManager {
      Promise.allSettled([...s.host.writers]).then(()=>this.retiredHosts.delete(s.host));
     }
     this.sessions.delete(id); try { await s.archiveStorage?.dispose(); } finally { await rm(s.directory,{recursive:true,force:true}); } }
+   if(s.host.disposalErrors?.length)throw new AggregateError(s.host.disposalErrors,'SESSION_CLEANUP_FAILED');
    return {worldSessionId:id,state:'closed'};
   });
   return s.closePromise;
  }
- async reap() { for(const s of this.sessions.values()) if(s.host.closed || (!s.active && !s.host.world.mutationOwner && Date.now()-s.lastUsed>=this.ttlMs)) await this.close(s.owner,s.id); }
+ async reap() { const results=await Promise.allSettled([...this.sessions.values()].filter(s=>s.host.closed || (!s.active && !s.host.world.mutationOwner && Date.now()-s.lastUsed>=this.ttlMs)).map(s=>this.close(s.owner,s.id)));const errors=results.filter(r=>r.status==="rejected").map(r=>r.reason);if(errors.length)throw new AggregateError(errors,"SESSION_CLEANUP_FAILED"); }
  dispose() {
   if(this.disposePromise)return this.disposePromise;
   this.disposed=true; clearInterval(this.timer);

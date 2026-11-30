@@ -116,3 +116,18 @@ it('retires a replacement whose loader ignores abort and admits another world',a
   expect(spawned).toEqual([]);
  }finally{await manager.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+it('reaps all expired sessions even if one host cleanup fails',async()=>{
+ const root=await mkdtemp(path.join(tmpdir(),'mcp-reap-fault-'));
+ const manager=new SessionManager({root});
+ try{
+  const a=manager.get('owner',(await manager.create('owner')).worldSessionId);
+  const b=manager.get('owner',(await manager.create('owner')).worldSessionId);
+  a.host.executor.close=()=>{throw Error('executor cleanup fault');};
+  a.lastUsed=b.lastUsed=0;
+  await expect(manager.reap()).rejects.toThrow('SESSION_CLEANUP_FAILED');
+  expect(manager.sessions.size).toBe(0);
+  expect(a.host.world.physics.world).toBeNull();
+  expect(b.host.world.physics.world).toBeNull();
+ }finally{await manager.dispose();await rm(root,{recursive:true,force:true});}
+});
