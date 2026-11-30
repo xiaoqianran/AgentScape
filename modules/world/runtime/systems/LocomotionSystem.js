@@ -26,7 +26,7 @@ export class LocomotionSystem {
     this.agentPositions=new Map();
   }
 
-  async navigate(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45 } = {}) {
+  async navigate(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45, owner = null } = {}) {
     if (!this.store?.has(id)) throw new Error(`Object not found: ${id}`);
     if (!finiteVec3(target)) throw new Error('navigate target requires finite [3]');
     if (!Number.isFinite(speed) || speed <= 0 || speed > 8) throw new Error('navigate speed must be within (0, 8]');
@@ -45,7 +45,7 @@ export class LocomotionSystem {
     // Route construction can yield across multiple frames. A newer request,
     // removal, or world reset must not allow an older route to start moving.
     this.cancel(id,'REPLACED');
-    const request={target:[...target],reason:null};
+    const request={target:[...target],reason:null,owner};
     const epoch=this.navigationEpoch;
     this.pendingRoutes.set(id,request);
     let route;
@@ -76,7 +76,7 @@ export class LocomotionSystem {
 
     return new Promise((resolve) => {
       this.tasks.set(id, {
-        id, target:[...target], speed, accel, turn, replans, stop, waypointTolerance, timeout,
+        id, target:[...target], speed, accel, turn, replans, stop, waypointTolerance, timeout, owner,
         path, route, step:1, v:0, time:0, stuck:0, vy:-0.5,
         grounded:null, hits:[], avoidanceCount:0, replanning:false, replanCount:0, replanWait:0,
         resolve
@@ -356,6 +356,11 @@ export class LocomotionSystem {
     const task=this.tasks.get(id);
     if(task)this.finish(task,'cancelled',{reason});
     return Boolean(pending||task);
+  }
+
+  cancelOwned(id, owner, reason = 'CANCELLED') {
+    const active=this.pendingRoutes.get(id)||this.tasks.get(id);
+    return Boolean(active&&owner&&active.owner===owner&&this.cancel(id,reason));
   }
 
   cancelAll(reason = 'RUNTIME_DISPOSED') {

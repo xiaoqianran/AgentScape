@@ -80,3 +80,33 @@ nonphysical managed visual transforms are supported. Seek samples those
 channels without rewinding physics. Physical actors, rigid bodies and
 native/GLB animation-owned objects cannot be animated by transform tracks.
 The timeline is part of the existing scene snapshot and history.
+
+### Autonomous NPC policies
+
+Configure a managed navigable actor (spawn it first), then let the existing
+simulation clock drive its behavior. No model API or second animation loop is
+required.
+
+```js
+await handle.npc({operation:'set',actorId:'agent_01',config:{
+  goal:{kind:'patrol',waypoints:[[0,0,0],[3,0,0],[3,0,3]],dwellTicks:60},
+  intervalTicks:30,speed:1.6
+}});
+const {value}=await handle.npc({operation:'status'});
+// Headless only when explicit simulation advancement is desired:
+await handle.npc({operation:'step',steps:120});
+await handle.npc({operation:'remove',actorId:'agent_01'});
+```
+
+Goals: `patrol` (1–32 waypoints), `watch` (targetId), `follow`
+(targetId, horizontal stand-off distance 1–10 m). Watch and follow use physical
+line-of-sight queries with a bounded radius; only observed positions enter
+short-term memory. A follow leg is planned from the last observed position;
+memory expiry prevents new legs without fresh observations, not completion
+of an already admitted route. The scheduler admits at most four decisions
+per tick and eight concurrent autonomous navigation actions. Manual routes
+take priority and cannot be cancelled by a stale NPC action. NPC policy edits
+are undoable; saved actor records retain policy, cursor, cooldown, memory and
+last outcome, but not active route promises or reservation handles. On restore,
+the current leg is planned again. `step` advances the entire simulation,
+including other actors and keyframes. It does not create an undo entry.

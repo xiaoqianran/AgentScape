@@ -36,6 +36,7 @@ import { AudioSystem } from './systems/AudioSystem.js';
 import { AnimationSystem } from './systems/AnimationSystem.js';
 import { SemanticWorldView } from './semantic/SemanticWorldView.js';
 import { EntityCapabilityRegistry } from './EntityCapabilityRegistry.js';
+import { WorldNpcSystem } from './WorldNpcSystem.js';
 import { WorldAgentSystem, MAX_RUNTIME_AGENTS } from './WorldAgentSystem.js';
 import { WorldPortalSystem, portalDefinitions } from './WorldPortalSystem.js';
 import { RUNTIME_VERSION } from '../../../foundation/version.js';
@@ -116,6 +117,7 @@ export class WorldRuntime {
     this.commands = new WorldCommands(this);
     this.recovery = new WorldRecovery(this);
     this.agents = new WorldAgentSystem(this);
+    this.npcs = new WorldNpcSystem(this);
     this.portals = new WorldPortalSystem(this);
     this.perception = this.agents.perception;
     this.physicsFactory = physicsFactory;
@@ -247,6 +249,7 @@ export class WorldRuntime {
   }
 
   teardownEnvironmentSystems(reason='ENVIRONMENT_REPLACED') {
+    this.npcs?.clear();
     this.agents?.clear();
     this.affordances?.cancel(reason);
     this.interactions?.cancelPending(reason);
@@ -383,6 +386,7 @@ export class WorldRuntime {
     const old = record.object;
     if (!active) {
       if(this.interactions?.heldByAgent?.(id))throw new Error('AGENT_HANDS_FULL');
+      this.npcs?.stop(id,'OBJECT_DEACTIVATED');
       this.agents?.releaseAgent(id);this.agents?.releaseTarget(id);
       this.timeline?.keyframes.removeTarget(id);
       this.audio?.unregisterEmitter(id);
@@ -748,6 +752,7 @@ export class WorldRuntime {
   remove(id,{silent=false,replacing=false}={}) {
     assertWorldWritable(this);
     const record = this.store.get(id);
+    this.npcs?.forget(id);
     this.agents?.releaseAgent(id);this.agents?.releaseTarget(id);
     this.timeline?.keyframes.removeTarget(id);
     this.events.emit('object.removing', { id });
@@ -785,6 +790,7 @@ export class WorldRuntime {
     if (this.writesFrozen || switchOwners.has(this) || batchOwners.has(this) || this.restoring || this.faultCode) return false;
     this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation,tick});
     this.affordances?.update(dt);
+    this.npcs?.update();
     this.locomotion?.update(dt);
     if (this.physics.step(dt, this.store)) this.sceneGraph.invalidate();
     this.animations?.update(dt);
@@ -794,6 +800,8 @@ export class WorldRuntime {
   dispose() {
     if (this.disposed) return;
     this.disposed=true;
+    this.npcs?.clear();
+    this.npcs?.configured.clear();
     this.agents?.clear();
     this.ready = false;
     this.events?.emit?.('world.disposing');

@@ -1,4 +1,5 @@
 import { validateSceneExtensions, captureSceneExtensions, restoreSceneExtensions } from './SceneExtensions.js';
+import { npcStateSchema } from './WorldNpcSystem.js';
 import { timelineSnapshotSchema } from './simulation/WorldTimeline.js';
 import {validateKeyframeSnapshotTargets} from './simulation/WorldKeyframes.js';
 import { parseScenePresentation } from './ScenePresentation.js';
@@ -21,7 +22,7 @@ export class SceneSerializer {
       const articulation = runtime.physics?.captureArticulationPose?.(id) || [];
       yield { id, assetId: record.assetId,
         transform: { position: object.position.toArray(), quaternion: object.quaternion.toArray(), scale: object.scale.toArray() },
-        state: clone(record.state || {}), ...(runtime.thermal?.capture?.(id) ? { simulation:runtime.thermal.capture(id) } : {}),
+        state: clone(record.state || {}), ...(record.npc?{npc:clone(record.npc)}:{}), ...(runtime.thermal?.capture?.(id) ? { simulation:runtime.thermal.capture(id) } : {}),
         ...(record.active === false ? { active: false } : {}),
         ...(articulation.length ? { articulation } : record.dormantArticulation?.length ? { articulation: clone(record.dormantArticulation) } : {}) };
     }
@@ -113,6 +114,7 @@ export class SceneSerializer {
     for (const object of scene.objects) {
       if (!object.id || !object.assetId) throw new Error('Scene object requires id and assetId');
       if (object.active != null && typeof object.active !== 'boolean') throw new Error('Invalid entity activation');
+      if(object.npc!=null)npcStateSchema.parse(object.npc);
       if (object.simulation != null) {
         if(!thermalStateSchema.safeParse(object.simulation).success)
           throw new Error('Invalid entity thermal state');
@@ -166,6 +168,10 @@ export class SceneSerializer {
     }
     for (const item of scene.objects) {
       if (!incoming.has(item.assetId) && !runtime.assetModule.hasAsset(item.assetId)) throw new Error(`Scene references unknown asset: ${item.assetId}`);
+      if(item.npc!=null){
+        const manifest=incoming.get(item.assetId)??runtime.assetModule.getManifest(item.assetId);
+        if(manifest.type!=='agent'||!manifest.actions?.includes('navigate'))throw new Error('NPC_ACTOR_NOT_NAVIGABLE');
+      }
       if(item.simulation){
         const profile=(incoming.get(item.assetId) ?? runtime.assetModule.getManifest(item.assetId)).simulation;
         if(!profile)throw new Error(`Scene has thermal state without a thermal asset: ${item.id}`);
@@ -221,6 +227,7 @@ export class SceneSerializer {
   async applyScene(runtime, scene) {
     const nativePhysics=scene.nativePhysics??captureNativePhysics(runtime,{identity:true});
     const preparedNative=nativePhysics?prepareNativePhysics(runtime,nativePhysics,scene.objects):null;
+    runtime.npcs?.clear();
     runtime.affordances?.cancel('SCENE_RESTORE');
 
     if (typeof runtime.physics?.resetWorld === 'function') {
@@ -251,6 +258,7 @@ export class SceneSerializer {
         const record = runtime.store.get(item.id);
         if(item.simulation)runtime.thermal.restore(item.id,item.simulation);
         runtime.restoreObjectState(item.id, clone(item.state || {}));
+        if(item.npc!=null)runtime.npcs.restore(item.id,item.npc);
         if (item.articulation?.length) {
           if (record.active === false) record.dormantArticulation = clone(item.articulation);
           else runtime.physics.restoreArticulationPose(item.id, item.articulation);

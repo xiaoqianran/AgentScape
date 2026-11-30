@@ -76,6 +76,10 @@ export type PhysicalInteraction = { action: 'push' | 'drag'; actor: string; targ
   | { action: 'rotateJoint'; actor: string; target: string; args: { part: string } & ({ target: number; angle?: never } | { angle: number; target?: never }) };
 export interface KeyframeEnvironment {weather:'clear'|'rain'|'snow'|'fog'|'storm'|'dust';daylight:number;wind?:Vec3;precipitation?:number;humidity?:number;temperatureC?:number;sunAzimuth?:number;sunElevation?:number}
 export type KeyframeTrack = {id:string;interpolation?:'linear'|'smooth'|'step'} & ({kind:'environment';keyframes:Array<{tick:number;value:KeyframeEnvironment}>}|{kind:'visualTransform';targetId:string;keyframes:Array<{tick:number;value:Required<Transform>}>});
+export type NpcGoal={kind:'patrol';waypoints:Vec3[];dwellTicks?:number}|{kind:'watch';targetId:string}|{kind:'follow';targetId:string;distance?:number};
+export interface NpcConfig {goal:NpcGoal;enabled?:boolean;intervalTicks?:number;memoryTicks?:number;speed?:number;radius?:number}
+export type NpcCommand={operation:'status'}|{operation:'set';actorId:string;config:NpcConfig}|{operation:'remove';actorId:string}|{operation:'step';steps:number};
+export interface NpcStatus {tickRate:number;maxDecisionsPerTick:number;maxInFlight:number;advanced?:number;actors:Array<{actorId:string;active:boolean;config:NpcConfig;cursor:number;delay:number;memory:{position:Vec3;ageTicks:number}|null;outcome:'idle'|'arrived'|'unreachable'|'blocked'|'cancelled'|'error'|'observed'|'not-visible'|'holding';inFlight:boolean}>}
 export type KeyframeCommand={operation:'status'|'play'|'pause'}|{operation:'replace';tracks:KeyframeTrack[]}|{operation:'seek';tick:number}|{operation:'step';steps:number};
 export interface KeyframeStatus {tracks:KeyframeTrack[];playhead:number;playing:boolean;duration:number;tickRate:number;environment:KeyframeEnvironment;environmentRendered:boolean;lastError:string|null;advanced?:number}
 export interface PrefabMember {id:string;asset:string;level:CapabilityLevel;transform:Transform}
@@ -110,6 +114,7 @@ export interface SceneHandle {
   setTransform(input: { id: string; transform: Transform }): Promise<SceneResult>;
   remove(input: { id: string }): Promise<SceneResult>;
   replaceAsset(input: { id: string; asset: string; level?: CapabilityLevel }): Promise<SceneResult>;
+  npc(input:NpcCommand,options?:{requestId?:string;expectedRevision?:number}):Promise<SceneResult<NpcStatus>>;
   keyframes(input:KeyframeCommand,options?:{requestId?:string;expectedRevision?:number}):Promise<SceneResult<KeyframeStatus>>;
   subscribeKeyframes(listener:(event:unknown)=>void):()=>void;
   prefab(input:PrefabCapture):Promise<SceneResult<PrefabDocument>>;

@@ -152,3 +152,12 @@
 - SceneFacade.keyframes、SDK 类型、MCP scene_keyframes（工具总数 54）和 Studio live bridge 共享契约；headless play 后显式 step 1–600 ticks，实际推进固定步长世界模拟、非新历史编辑，末帧自动停止。Studio 普通/代码世界共用 KeyframePanel：JSON 草稿、天气样例、选中对象轨道样例、轨道标记、播放头和显式 seek，编辑保存提供 revision 防止覆盖陈旧草稿；轨道状态事件刷新，只有面板可见且播放时每 200ms 读取本地状态。
 - 专项真实 Runtime 回归 6 项（含故障注入、轨道与物理权限、保存精确续播），HTTP MCP 及 live bridge 所有权和幂等通过。PC2 playwright-extension 打开雾隐森境 10 秒 smooth 天气示例，后台标签页 rAF 停止，使用 chrome-devtools bringToFront 恢复正常前台模拟：第 412 tick 约 6.87s、fog/daylight 59%；第 600 tick 正确停在 10.00s、clear/daylight 100%，WebGPU ready、1 Canvas。浏览器未验收视觉对象轨道或存档重开及 Code Project 面板；真实 Runtime 测试已覆盖视觉对象和保存恢复。浏览器 seek 追加尝试时页面面板不可用，未计为通过；真实 SDK/MCP seek 测试通过。辅助服务连接错误仍存在。
 - 最终 npm run check exit 0：506 个测试文件通过，2535 tests passed、4 skipped，类型检查和 Vite build 通过，既有 chunk 大小告警。无新增第三方依赖，未覆盖主工作区。摄像机轨道、物理/骨骼动画创作、轨道拖拽编辑、多渲染后端专项测试、NPC/Benchmark 等仍未达到 CREATIVE 全部门禁。
+
+## NPC 自主行为基础 · 第六阶段
+
+- 新增 WorldNpcSystem，沿用世界 60 Hz 固定步长、现有 Recast/Rapier 导航与角色碰撞。支持 patrol、watch、follow，短期感知记忆、冷却和有限重试。每 tick 最多 4 次新决策，最多 8 个自主导航任务在途；轮转公平调度，不另设动画循环或依赖 LLM。
+- 自主导航具有独立动作所有权；手动导航优先，角色删除、停用、场景恢复与 Runtime 销毁清除旧动作，避免迟到回执污染。
+- 场景持久化保存 NPC 策略、巡逻游标、冷却、记忆与结果；恢复时重新规划尚未完成的路段，不承诺物理模拟逐帧一致。配置操作纳入世界事务与撤销/重做。
+- SceneFacade / SDK / Studio Bridge / HTTP MCP 统一提供 npc 接口。MCP scene_npc 支持 status/set/remove/step，变更及推进需要 requestId，沿用身份隔离、预期版本与幂等保护。
+- 新增 9 项专项测试全部通过，覆盖真实物理巡逻/跟随、保存恢复、感知记忆、手动接管、调度容量、迟到回执、非法状态及 HTTP 权限隔离。全量 npm run check 退出码 0（约 142 秒），架构、资产、世界可用性、类型、测试与生产构建通过；构建存在非阻塞的模块外部化与大 chunk 警告。新增第三方依赖 0。
+- 当前 watch/follow 采用全向物理视线与有限距离查询，尚未模拟自然视锥/转头；尚未实现多角色任务分配、共享目标、跨门户自主规划、Studio 专用交互面板及浏览器 WebGPU 多角色压力验收。

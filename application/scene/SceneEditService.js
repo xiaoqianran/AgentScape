@@ -6,6 +6,7 @@ import { prepareThreeCodeAsset, prepareEmbeddedCodeAsset } from '../programmatic
 import { sceneTransformSchema } from './SceneProject.js';
 import { applySchema, modelSchema, operations, ref, sceneError, diagnostic } from './SceneContracts.js';
 import { capturePrefab, planPrefab, prefabRequestSchema } from './ScenePrefab.js';
+import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
 import { keyframeCommandSchema } from '../../modules/world/runtime/simulation/WorldKeyframes.js';
 
 /** Scene edit operations and request deduplication. All mutations remain in WorldRuntime. */
@@ -73,6 +74,32 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
     return result(op.type, value, { id: op.model?.id || op.id, admission: value?.admission || null });
   };
   const editor = {
+    async npc(input,{requestId,expectedRevision}={}){
+      const args=npcCommandSchema.parse(input);assertOpen();
+      if(args.operation==='status')return result('npc.status',world.npcs.status());
+      const signature=JSON.stringify({npc:args,expectedRevision}),replay=requestWindow.replay(requestId,signature);
+      if(replay)return structuredClone(await replay);
+      if(requestId)requestWindow.ensureCapacity();
+      const promise=exclusive(async()=>{
+        if(expectedRevision!=null&&expectedRevision!==getRevision())throw sceneError('REVISION_CONFLICT');
+        const revision=getRevision();
+        if(args.operation==='step'){
+          const wasRunning=world.simulation.running;world.simulation.pause();let advanced=0;
+          try{
+            for(;advanced<args.steps;advanced++){
+              if(world.disposed||world.simulation.step().skipped)break;
+              if((advanced+1)%12===0)await new Promise(resolve=>setTimeout(resolve,0));
+              else await Promise.resolve();
+            }
+          }finally{if(wasRunning&&!world.disposed&&!world.faultCode)world.simulation.play();}
+          return result('npc.step',{...world.npcs.status(),advanced},{mutation:'none'});
+        }
+        const value=await world.mutate('scene:npc:'+args.operation,()=>world.npcs.command(args),{source:'npc',actorId:args.actorId});
+        return result('npc.'+args.operation,value,{mutation:getRevision()===revision?'none':'committed'});
+      });
+      if(requestId)requestWindow.track(requestId,signature,promise);
+      return structuredClone(await promise);
+    },
     async keyframes(input,{requestId,expectedRevision}={}){
       const args=keyframeCommandSchema.parse(input);assertOpen();
       const keyframes=world.timeline.keyframes;

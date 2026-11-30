@@ -1,0 +1,161 @@
+import {z} from 'zod';
+
+const id=z.string().min(1).max(128);
+const vec3=z.tuple([z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000)]);
+const ticks=z.number().int().min(0).max(3600);
+const goal=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('patrol'),waypoints:z.array(vec3).min(1).max(32),dwellTicks:ticks.default(60)}).strict(),
+  z.object({kind:z.literal('watch'),targetId:id}).strict(),
+  z.object({kind:z.literal('follow'),targetId:id,distance:z.number().min(1).max(10).default(2)}).strict()
+]);
+export const npcConfigSchema=z.object({
+  goal,enabled:z.boolean().default(true),intervalTicks:z.number().int().min(6).max(600).default(30),
+  memoryTicks:z.number().int().min(1).max(3600).default(300),speed:z.number().positive().max(4).default(1.6),
+  radius:z.number().min(.25).max(50).default(12)
+}).strict();
+export const npcStateSchema=z.object({
+  config:npcConfigSchema,cursor:z.number().int().min(0).max(31),delay:ticks,
+  memory:z.object({position:vec3,ageTicks:ticks}).strict().nullable(),
+  outcome:z.enum(['idle','arrived','unreachable','blocked','cancelled','error','observed','not-visible','holding'])
+}).strict().refine(s=>s.cursor<(s.config.goal.kind==='patrol'?s.config.goal.waypoints.length:1)&&
+  (!s.memory||(s.config.goal.kind!=='patrol'&&s.memory.ageTicks<s.config.memoryTicks)),'Invalid NPC progress');
+export const npcCommandSchema=z.discriminatedUnion('operation',[
+  z.object({operation:z.literal('status')}).strict(),
+  z.object({operation:z.literal('set'),actorId:id,config:npcConfigSchema}).strict(),
+  z.object({operation:z.literal('remove'),actorId:id}).strict(),
+  z.object({operation:z.literal('step'),steps:z.number().int().min(1).max(600)}).strict()
+]);
+
+const MAX_DECISIONS_PER_TICK=4;
+const MAX_IN_FLIGHT=8;
+const ROUTE_DEADLINE_TICKS=3600;
+const fail=code=>Object.assign(new Error(code),{code});
+const outcomes=new Set(['arrived','unreachable','blocked','cancelled']);
+const isAgent=record=>record?.manifest?.type==='agent'&&record.manifest.actions?.includes('navigate');
+
+/**
+ * Declarative NPC policies. Durable progress lives on managed actor records;
+ * promises and ownership tokens belong exclusively to this Runtime.
+ * Only SimulationSession ticks run decisions; only LocomotionSystem moves bodies.
+ */
+export class WorldNpcSystem {
+  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.nextActor=null;}
+  actor(actorId){
+    const record=this.world.store.has(actorId)?this.world.store.get(actorId):null;
+    if(!isAgent(record))throw fail('NPC_ACTOR_NOT_NAVIGABLE');
+    return record;
+  }
+  command(input){
+    const args=npcCommandSchema.parse(input);
+    if(args.operation==='status')return this.status();
+    if(args.operation==='step')throw fail('NPC_STEP_REQUIRES_SCENE');
+    this.world.assertWritable();
+    const record=this.actor(args.actorId);
+    if(args.operation==='set'){
+      const {goal}=args.config;
+      if(goal.kind!=='patrol'&&(goal.targetId===args.actorId||!this.world.store.has(goal.targetId)))throw fail('NPC_TARGET_INVALID');
+      this.stop(args.actorId,'NPC_RECONFIGURED');
+      record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle'};
+      this.configured.set(args.actorId,record);
+    }else{
+      this.stop(args.actorId,'NPC_REMOVED');
+      delete record.npc;
+      this.configured.delete(args.actorId);
+    }
+    return this.status();
+  }
+  entries(){
+    return [...this.configured].sort(([a],[b])=>a.localeCompare(b));
+  }
+  restore(actorId,state){
+    const record=this.actor(actorId);
+    record.npc=npcStateSchema.parse(state);
+    this.configured.set(actorId,record);
+  }
+  forget(actorId){this.stop(actorId,'OBJECT_REMOVED');this.configured.delete(actorId);}
+  status(){
+    return {tickRate:60,maxDecisionsPerTick:MAX_DECISIONS_PER_TICK,maxInFlight:MAX_IN_FLIGHT,
+      actors:this.entries().map(([actorId,r])=>({actorId,active:r.active!==false,...structuredClone(r.npc),
+        inFlight:this.pending.has(actorId)}))};
+  }
+  stop(actorId,reason){
+    const action=this.pending.get(actorId);
+    if(!action)return;
+    this.pending.delete(actorId);
+    action.locomotion.cancelOwned(actorId,action,reason);
+  }
+  clear(){
+    for(const actorId of [...this.pending.keys()])this.stop(actorId,'NPC_WORLD_CHANGED');
+    this.nextActor=null;
+  }
+  reserved(actorId){
+    try{this.world.agents.assertAvailable(actorId);return false;}catch{return true;}
+  }
+  update(){
+    const world=this.world;
+    if(!this.configured.size||!world.ready||world.restoring||world.mutationOwner||world.history?.pending||world.history?.suspended||world.history?.applying||!world.locomotion)return;
+    const entries=this.entries();
+    for(const [actorId,record] of entries){
+      const state=record.npc;
+      if(record.active===false||!state.config.enabled){this.stop(actorId,'NPC_DISABLED');continue;}
+      if(state.delay>0)state.delay--;
+      if(state.memory&&++state.memory.ageTicks>=state.config.memoryTicks)state.memory=null;
+      const action=this.pending.get(actorId);
+      if(!action)continue;
+      if(action.state!==state||action.record!==record||action.locomotion!==world.locomotion){this.stop(actorId,'NPC_WORLD_CHANGED');continue;}
+      if(this.reserved(actorId)||--action.remaining<=0){
+        this.stop(actorId,'NPC_INTERRUPTED');state.outcome='cancelled';state.delay=state.config.intervalTicks;continue;
+      }
+      if(!action.settled)continue;
+      this.pending.delete(actorId);
+      state.outcome=outcomes.has(action.result?.status)?action.result.status:'error';
+      if(state.outcome==='arrived'&&state.config.goal.kind==='patrol'){
+        state.cursor=(state.cursor+1)%state.config.goal.waypoints.length;
+        state.delay=Math.max(state.config.intervalTicks,state.config.goal.dwellTicks);
+      }else state.delay=Math.max(state.config.intervalTicks,['blocked','unreachable','error'].includes(state.outcome)?60:0);
+    }
+    // Stable round-robin fairness even when actors are added/removed.
+    if(!entries.length){this.nextActor=null;return;}
+    let start=entries.findIndex(([id])=>this.nextActor===null||id.localeCompare(this.nextActor)>=0);
+    if(start<0)start=0;
+    let decisions=0;
+    for(let i=0;i<entries.length&&decisions<MAX_DECISIONS_PER_TICK;i++){
+      const index=(start+i)%entries.length,[actorId,record]=entries[index],state=record.npc;
+      if(record.active===false||!state.config.enabled||state.delay||this.pending.has(actorId)||
+        world.locomotion.isBusy(actorId)||this.reserved(actorId))continue;
+      if(state.config.goal.kind!=='watch'&&this.pending.size>=MAX_IN_FLIGHT)continue;
+      this.nextActor=entries[(index+1)%entries.length][0];decisions++;
+      try{this.decide(actorId,record,state);}catch{state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);}
+    }
+  }
+  decide(actorId,record,state){
+    const {config}=state,{goal}=config;
+    let target;
+    if(goal.kind==='patrol')target=goal.waypoints[state.cursor];
+    else{
+      // Memory is updated only by physical visibility evidence, never by
+      // reading the hidden target's current world transform.
+      const seen=this.world.agents.canSee(actorId,goal.targetId,{radius:config.radius,horizontalFov:360,verticalFov:180});
+      if(seen.visible&&vec3.safeParse(seen.position).success)state.memory={position:[...seen.position],ageTicks:0};
+      state.outcome=seen.visible?'observed':'not-visible';
+      state.delay=config.intervalTicks;
+      if(goal.kind==='watch'||!state.memory)return;
+      const own=this.world.physics.getPosition(actorId);
+      if(!vec3.safeParse(own).success)return;
+      const [x,,z]=state.memory.position,dx=x-own[0],dz=z-own[2],d=Math.hypot(dx,dz);
+      if(d<=goal.distance){state.outcome='holding';return;}
+      target=[x-dx/d*goal.distance,own[1],z-dz/d*goal.distance];
+    }
+    const locomotion=this.world.locomotion;
+    const action={record,state,locomotion,remaining:ROUTE_DEADLINE_TICKS,settled:false,result:null};
+    this.pending.set(actorId,action);
+    const settle=result=>{
+      if(this.pending.get(actorId)!==action)return;
+      action.settled=true;action.result=result;
+    };
+    try{
+      Promise.resolve(this.world.commands.navigate(actorId,target,{speed:config.speed,owner:action}))
+        .then(settle,()=>settle({status:'error'}));
+    }catch{settle({status:'error'});}
+  }
+}

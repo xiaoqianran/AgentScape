@@ -300,3 +300,15 @@ MCP 会话默认允许最多 `maxSessions` 个活跃世界。退出会话后仍�
 ```
 
 使用 play、pause、seek（tick）控制时间轴；离屏 headless 世界使用 play 后的 step（steps: 1–600）显式推进真实固定步长模拟。视觉变换轨道 kind=visualTransform 需 targetId，关键帧 value 为完整 position/quaternion/scale；拒绝物理刚体、Agent、动画骨骼对象及原生节点。跳转不会倒放物理，播放帧不会单独创建历史，编辑和播放控制可用 scene_history 撤销。旧环境 cue 与环境关键帧不可同时拥有环境写入权。
+
+### NPC 自主行为（scene_npc）
+
+- status：读取独立角色的目标、巡逻游标、记忆、结果及在途状态。
+- set：设置巡逻、观察或跟随策略；actorId 必须是受管可导航角色。配置变更可撤销。
+- remove：移除策略，只取消其自身所有的导航，不取消人工接管后的任务。
+- step：推进共享固定步长模拟 1–600 tick（包括物理与时间轴），用于 Headless；不是只推进 NPC。
+- 写入与 step 必须提供 requestId，支持 expectedRevision 与幂等保护，沿用世界会话权限。
+
+示例 request：`{"operation":"set","actorId":"agent_01","config":{"goal":{"kind":"patrol","waypoints":[[0,0,0],[3,0,0]],"dwellTicks":60},"intervalTicks":30}}`。
+watch/follow 的 targetId 必须引用当前受管实体，follow 可指定 distance（水平间距）。
+只保存最后一次真实可见的位置；被遮挡后不会读取隐藏目标的当前位置。记忆到期禁止开启新的追踪路段，已开始的路段可以完成。所有移动由原 Recast/Rapier 路径执行。

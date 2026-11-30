@@ -1,0 +1,108 @@
+import {describe,it,expect} from 'vitest';
+import {randomUUID} from 'node:crypto';
+import {createSession} from '../../application/createSession.js';
+import {createBlankWorld} from '../../modules/world/content/blankWorld.js';
+
+async function fixture(){
+ const f=createSession(null,{environmentFactory:()=>createBlankWorld({id:'npc-test'})});
+ await f.world.init();return f;
+}
+const patrol=(waypoints)=>({goal:{kind:'patrol',waypoints,dwellTicks:60},intervalTicks:6,speed:2});
+const set=(f,actorId,config)=>f.scene.npc({operation:'set',actorId,config});
+const add=(f,id,position)=>f.scene.addModel({id,asset:'builtin://agent',position});
+const status=async(f)=>(await f.scene.npc({operation:'status'})).value.actors;
+const step=async(f,steps)=>f.scene.npc({operation:'step',steps});
+const pos=(f,id)=>f.world.physics.getPosition(id);
+const close=f=>{f.scene.close();f.world.dispose();};
+describe('NPC fixed-step autonomy',()=>{
+ it('walks real Rapier/Recast routes on the shared clock and preserves patrol cursor across restore',async()=>{
+   const f=await fixture();
+   try{
+     await add(f,'patroller',[0,0,0]);
+     await f.world.navigation.ensureCurrent();
+     const initial=f.world.simulation.tick,revision=f.scene.getRevision(),requestId=randomUUID();
+     const request={operation:'set',actorId:'patroller',config:patrol([[3,0,0],[3,0,3]])};
+     const first=await f.scene.npc(request,{requestId,expectedRevision:revision});
+     expect(await f.scene.npc(request,{requestId,expectedRevision:revision})).toEqual(first);
+     expect(first.mutation).toBe('committed');
+     const advanced=await step(f,140);
+     expect(advanced.value.advanced).toBe(140);
+     expect(f.world.simulation.tick).toBe(initial+140);
+     expect(pos(f,'patroller')[0]).toBeGreaterThan(2.5);
+     expect((await status(f))[0]).toMatchObject({cursor:1,outcome:'arrived',inFlight:false});
+     const saved=f.world.snapshot(),before=(await status(f))[0];
+     await f.world.restore(saved);
+     expect((await status(f))[0]).toEqual(before);
+     for(let i=0;i<30;i++){
+       await step(f,12);
+       const actor=(await status(f))[0];
+       if(actor.cursor===0&&actor.outcome==='arrived'&&!actor.inFlight)break;
+     }
+     expect((await status(f))[0]).toMatchObject({cursor:0,outcome:'arrived',inFlight:false});
+     expect(pos(f,'patroller')[2]).toBeGreaterThan(2.5);
+   }finally{close(f);}
+ },30000);
+ it('does not cancel a manual route when removing an NPC whose route was replaced',async()=>{
+   const f=await fixture();
+   try{
+     await add(f,'patroller',[0,0,0]);await f.world.navigation.ensureCurrent();
+     await set(f,'patroller',patrol([[8,0,0]]));await step(f,24);
+     expect((await status(f))[0].inFlight).toBe(true);
+     const manual=f.world.commands.navigate('patroller',[0,0,4],{speed:2});
+     await f.scene.npc({operation:'remove',actorId:'patroller'});
+     expect(await status(f)).toEqual([]);
+     await step(f,240);
+     expect(await manual).toMatchObject({status:'arrived'});
+     expect(pos(f,'patroller')[2]).toBeGreaterThan(3.5);
+   }finally{close(f);}
+ },30000);
+ it('keeps last physically visible position, expires memory, and does not read hidden pose',async()=>{
+   const f=await fixture();
+   try{
+     await add(f,'watcher',[0,0,0]);await add(f,'target',[0,0,-3]);
+     await set(f,'watcher',{goal:{kind:'watch',targetId:'target'},intervalTicks:6,memoryTicks:24,radius:6});
+     await step(f,1);
+     const first=(await status(f))[0];
+     expect(first.outcome).toBe('observed');expect(first.memory.position[2]).toBeCloseTo(-3,1);
+     await f.scene.setTransform({id:'target',transform:{position:[10,0,0]}});
+     await step(f,7);
+     const lost=(await status(f))[0];
+     expect(lost.outcome).toBe('not-visible');expect(lost.memory.position).toEqual(first.memory.position);
+     await step(f,24);expect((await status(f))[0].memory).toBeNull();
+     expect(pos(f,'watcher')[0]).toBeCloseTo(0,1);
+   }finally{close(f);}
+ });
+ it('follows using physical perception and navigates to a stand-off rather than teleporting',async()=>{
+   const f=await fixture();
+   try{
+     await add(f,'follower',[0,0,0]);await add(f,'leader',[0,0,-5]);
+     await f.world.navigation.ensureCurrent();
+     await set(f,'follower',{goal:{kind:'follow',targetId:'leader',distance:2},intervalTicks:6,speed:2});
+     await step(f,1);
+     expect((await status(f))[0]).toMatchObject({inFlight:true,outcome:'observed'});
+     expect(Math.abs(pos(f,'follower')[2])).toBeLessThan(.1);
+     for(let i=0;i<30;i++){
+       await step(f,12);
+       if((await status(f))[0].outcome==='holding')break;
+     }
+     const gap=Math.abs(pos(f,'follower')[2]-pos(f,'leader')[2]);
+     expect(gap).toBeGreaterThan(1.5);expect(gap).toBeLessThan(2.4);
+   }finally{close(f);}
+ },30000);
+ it('rejects invalid actor, self target, invalid saved state and stale revision without mutation',async()=>{
+   const f=await fixture();
+   try{
+     await add(f,'actor',[0,0,0]);
+     await expect(set(f,'missing',patrol([[1,0,0]]))).rejects.toMatchObject({code:'NPC_ACTOR_NOT_NAVIGABLE'});
+     await expect(set(f,'actor',{goal:{kind:'watch',targetId:'actor'}})).rejects.toMatchObject({code:'NPC_TARGET_INVALID'});
+     await set(f,'actor',patrol([[1,0,0]]));
+     await expect(f.scene.npc({operation:'remove',actorId:'actor'},{expectedRevision:0})).rejects.toMatchObject({code:'REVISION_CONFLICT'});
+     const before=await status(f),bad=f.world.snapshot();
+     bad.objects.find(o=>o.id==='actor').npc.cursor=31;
+     await expect(f.world.restore(bad)).rejects.toThrow();
+     expect(await status(f)).toEqual(before);
+     await f.scene.remove({id:'actor'});expect(await status(f)).toEqual([]);
+     await f.scene.history({operation:'undo'});expect(await status(f)).toEqual(before);
+   }finally{close(f);}
+ });
+});

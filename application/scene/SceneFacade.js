@@ -215,6 +215,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         });
       });
     },
+    npc: (input,options) => edit.npc(input,options),
     keyframes: (input,options) => edit.keyframes(input,options),
     subscribeKeyframes(listener){
       assertOpen();

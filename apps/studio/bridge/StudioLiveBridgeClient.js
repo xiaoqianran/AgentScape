@@ -256,6 +256,7 @@ export class StudioLiveBridgeClient {
         }
         return result;
       }
+      case 'npc':return this.scene.npc(args.request,{requestId:args.requestId,expectedRevision:args.expectedRevision});
       case 'keyframes':return this.scene.keyframes(args.request,{requestId:args.requestId,expectedRevision:args.expectedRevision});
       case 'prefab':return this.scene.prefab(args.request);
       case 'perception':return this.scene.observeAgents(Object.fromEntries(Object.entries(args).filter(([key])=>key!=='expectedProjectId')));
