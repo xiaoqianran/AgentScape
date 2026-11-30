@@ -65,12 +65,20 @@
 - 最终 `npm run check` 退出码 0（85.266 秒）：2460 tests passed / 4 skipped / 0 failed，490 files passed / 1 skipped，生产构建成功（既有大 chunk 提示）；默认 generated-cup-runtime-e2e.test.js 排除项不变，planning:validate 1195 条及 git diff --check 通过。
 - [8 轮真实 Chromium 对照](v2-expansion-navigation-worker-browser-baseline-2026-11-30.json)：96m、32780 三角面、400 格，局部编辑最大 rAF 间隔 P95 27.6→5.8ms，首次 22.2→5.9ms、不变 22.3→5.7ms；端到端 P50 分别为首次 109.8→171.7ms、编辑 29.6→33.7ms、不变 19.9→40.6ms。两组均无 ≥50ms Long Task 记录。测试为可见独立标签页，非复杂世界 GPU 帧基准；冷启动与消息传输开销真实存在。主线程仍做几何提取、预判和副本复制，以及完整 Detour 组装；WASM 实际峰值、复杂多层世界、GPU 负载综合验收待推进。
 
+## 视觉资产分阶段加载与首次绘制准入 · 2026-11-30
+
+- 基于 origin/main `84e0b35`。保留 VisualChunkStream 作为统一驻留所有者，新增 VisualChunkPipeline 独立下载/解码许可、编码缓冲预算与有界在途任务。旧 concurrency 清单兼容；默认下载 2、解码 1；取消未结束的 provider 保留许可/字节至真实 settle，迟到几何释放，释放失败闭锁。已知长度 HTTP 直接填充最终缓冲；未知长度仍有界读取并校验。
+- GeneratedVisualChunks 在真实 Runtime renderer 下先隐藏新解码 mesh，按 active camera 视锥与距离、每帧首绘制数量（默认 2）及估计几何字节（默认 16 MiB）准入。单个合法超预算 chunk 独占一帧，明确计数。旧 LOD 资源保留至新 mesh 的当前 renderer onAfterRender 回调后再释放。headless 附件兼容；诊断 pipeline 和 presentation 分别显示编码预算、阶段、等待首绘制与实际回调。无新增依赖。
+- 37 项原相关测试、10 项阶段/取消/远程 HTTP/LOD 专项通过；最终 `npm run check` 退出码 0（84.027 秒），2466 tests passed / 4 skipped / 0 failed，491 files passed / 1 skipped，生产构建通过（既有大 chunk 警告；默认 generated-cup-runtime-e2e.test.js 排除项不变）。
+- [真实 WebGPU 对照](v2-expansion-visual-pipeline-browser-baseline-2026-11-30.json)：PC2 Chromium 158，WebGPURenderer backend webgpu 无回退，960×540，12 个同源 HTTP GLB，393216 三角面，8760404 编码字节。每组预热一次，3 轮交替测量；先在视锥外完成解码，再转向。burst 每帧 12 块、1 帧，bounded 每帧 2 块、6 帧全部首绘制；峰值估算几何上传字节 8749440→1458240（-83.33%），三个样本最大 CPU render 调用时长的中位数 4.2→2.3ms，非 GPU fence 时间。下载峰值 4、解码 1、编码峰值 3650172 / 6291456 字节；所有试验正常回收，驻留及编码预算归零。WebGLRenderer/WebGL2 另测 1 轮同样 12→2 块、1→6 帧且释放成功。
+- 当前 GLTF/PLY 解码尚未卸载至独立 Worker；首次绘制准入不是独立底层 GPU copy queue，不保证 GPU fence 或驱动显存预算。预算不覆盖解码临时分配及浏览器网络栈；真实 CDN、跨世界内容寻址缓存、3D Tiles 与复杂完整硬件场景仍未验收。Still 捕捉当前可见内容，不保证未加载细节。
+
 ## 下一批工作（未完成）
 
 | 里程碑 | 剩余关键能力 |
 |---|---|
 | V2-EXP-BASE | Ego Lite 实际硬件渲染性能/冷启动基线、第三方稳定版本/许可与依赖 POC |
-| V2-EXP-WORLD | 远程 GLB 基础驻留与分块导航已实现；继续独立解码/upload 队列、真实 CDN 与 GPU 性能、3D Tiles、Recast 脏区压缩层增量重建已实现，独立浏览器 Worker 已实现，WASM 峰值验收、植被与资产衍生持久化待推进 |
+| V2-EXP-WORLD | 远程 GLB 驻留、独立下载/解码队列、渲染首绘制准入、分块导航/增量重建/导航 Worker 已实现；继续独立解码 Worker、内容寻址缓存、真实 CDN 与 GPU/WASM 峰值验收、3D Tiles、植被与资产衍生持久化 |
 | V2-EXP-CREATIVE | 可选 Quarks/大气、Prefab、关键帧编辑与轨道、专业 Studio 工作区、跨渲染后端性能验证 |
 | V2-EXP-ACTOR | 感知范围/遮挡、角色控制、NPC/Crowd、传送门和本地多角色仲裁 |
 | V2-EXP-BENCH | 复用现有开放世界实验，运行多类真实 Creator/Explorer/Evaluator episode、恢复和负例 |

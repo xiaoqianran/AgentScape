@@ -1,0 +1,272 @@
+{
+  "schema": "agentscape.visual-pipeline-browser-baseline",
+  "version": 1,
+  "generatedAt": "2026-11-30T10:35:31.735Z",
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "renderer": {
+      "renderer": "WebGPURenderer",
+      "requestedMode": "webgpu",
+      "backend": "webgpu",
+      "fallback": false
+    }
+  },
+  "fixture": {
+    "tiles": 12,
+    "trianglesPerTile": 32768,
+    "totalTriangles": 393216,
+    "samples": 3,
+    "encodedBytes": 8760404
+  },
+  "scope": "Visible Chromium tab; real same-origin HTTP GLB reads, static geometry decode, actual Three renderer first-draw callbacks. Predecode all tiles offscreen before turning camera; one warmup per variant, then alternating first draw burst vs bounded admission. CPU render submission time is not GPU completion time.",
+  "reports": {
+    "burst": [
+      {
+        "loadMs": 78.8,
+        "loadFrames": 9,
+        "drawFrames": [
+          {
+            "admitted": 12,
+            "estimatedUploadBytes": 8749440,
+            "firstDraws": 12,
+            "submitMs": 4.2
+          }
+        ],
+        "peakFirstDraws": 12,
+        "peakEstimatedUploadBytes": 8749440,
+        "maxRenderSubmitMs": 4.2,
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172,
+          "maxEncodedBytes": 6291456,
+          "downloaded": 12,
+          "decoded": 12
+        },
+        "reservedBytes": 17498880,
+        "released": true
+      },
+      {
+        "loadMs": 80.6,
+        "loadFrames": 8,
+        "drawFrames": [
+          {
+            "admitted": 12,
+            "estimatedUploadBytes": 8749440,
+            "firstDraws": 12,
+            "submitMs": 4.1
+          }
+        ],
+        "peakFirstDraws": 12,
+        "peakEstimatedUploadBytes": 8749440,
+        "maxRenderSubmitMs": 4.1,
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172,
+          "maxEncodedBytes": 6291456,
+          "downloaded": 12,
+          "decoded": 12
+        },
+        "reservedBytes": 17498880,
+        "released": true
+      },
+      {
+        "loadMs": 74.4,
+        "loadFrames": 9,
+        "drawFrames": [
+          {
+            "admitted": 12,
+            "estimatedUploadBytes": 8749440,
+            "firstDraws": 12,
+            "submitMs": 7
+          }
+        ],
+        "peakFirstDraws": 12,
+        "peakEstimatedUploadBytes": 8749440,
+        "maxRenderSubmitMs": 7,
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172,
+          "maxEncodedBytes": 6291456,
+          "downloaded": 12,
+          "decoded": 12
+        },
+        "reservedBytes": 17498880,
+        "released": true
+      }
+    ],
+    "bounded": [
+      {
+        "loadMs": 80.2,
+        "loadFrames": 10,
+        "drawFrames": [
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 2.9
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 0.9
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 1.3
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 1.5
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 1.1
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 1.5
+          }
+        ],
+        "peakFirstDraws": 2,
+        "peakEstimatedUploadBytes": 1458240,
+        "maxRenderSubmitMs": 2.9,
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172,
+          "maxEncodedBytes": 6291456,
+          "downloaded": 12,
+          "decoded": 12
+        },
+        "reservedBytes": 17498880,
+        "released": true
+      },
+      {
+        "loadMs": 77.8,
+        "loadFrames": 8,
+        "drawFrames": [
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 2.2
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 0.8
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 0.9
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 0.9
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 1
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 1.1
+          }
+        ],
+        "peakFirstDraws": 2,
+        "peakEstimatedUploadBytes": 1458240,
+        "maxRenderSubmitMs": 2.2,
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172,
+          "maxEncodedBytes": 6291456,
+          "downloaded": 12,
+          "decoded": 12
+        },
+        "reservedBytes": 17498880,
+        "released": true
+      },
+      {
+        "loadMs": 82.1,
+        "loadFrames": 9,
+        "drawFrames": [
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 2.3
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 0.9
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 0.8
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 0.9
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 1
+          },
+          {
+            "admitted": 2,
+            "estimatedUploadBytes": 1458240,
+            "firstDraws": 2,
+            "submitMs": 1.1
+          }
+        ],
+        "peakFirstDraws": 2,
+        "peakEstimatedUploadBytes": 1458240,
+        "maxRenderSubmitMs": 2.3,
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172,
+          "maxEncodedBytes": 6291456,
+          "downloaded": 12,
+          "decoded": 12
+        },
+        "reservedBytes": 17498880,
+        "released": true
+      }
+    ]
+  },
+  "source": {
+    "head": "84e0b35298c9998e71c97dd904a6ecdf7bfb3c19",
+    "dirty": true
+  }
+}

@@ -122,13 +122,21 @@ v1 scene/project-bundle 继续按原格式读取。v2 必须独立版本分派�
 
 荒星程序化装饰与生成世界复用同一 `VisualChunkStream`，区别仅在区块选择和资源生成方式。生成世界的每个视觉 level 可提供 `bytes`（或等值 `byteLength`）与小写 64 位十六进制 `sha256`。建议生产清单设置 `requireIntegrity: true`，每个 tile 及其 lod 均须声明长度、哈希；旧清单默认 false，已有声明始终校验，不伪称缺失哈希的来源已通过完整性验证。
 
-- `maxInputBytes` 默认/硬上限 32 MiB，逐块读取 HTTP body；超限立即取消，不退化为不受限的 arrayBuffer。默认下载超时 30 秒，跨区/关闭会传播取消信号。
+- `maxInputBytes` 默认/硬上限 32 MiB，逐块读取 HTTP body；超限立即取消，不退化为不受限的 arrayBuffer。清单长度或未编码 HTTP 长度已知时直接填充最终缓冲，避免完整分块集合与拼接缓冲同时驻留。默认下载超时 30 秒，跨区/关闭会传播取消信号。
 - `maxResidentBytes` 默认 256 MiB（硬上限 512 MiB）；`maxChunkBytes` 默认 32 MiB（硬上限 128 MiB），计算为 geometry CPU buffer 与名义 GPU upload payload 之和，不等同于真实 VRAM。默认 `maxTiles=4`，最多 128，且 maxTiles × 2 × maxChunkBytes ≤ maxResidentBytes，为每块新旧 LOD 并存预留空间。
-- `concurrency` 默认 2，最多 8；取消未结束的任务继续占有预算。加载优先选择距离最近的块；外圈仅保留已加载或在途块。新 level 到达前保留当前可见 level。失败按进入周期记录，不每帧重试。
+- `downloadConcurrency` 默认 2，最多 8（旧 `concurrency` 仍是默认别名）；`decodeConcurrency` 默认 1，最多 4。`maxEncodedBytes` 默认 min(256 MiB, maxInputBytes × 两阶段并发之和)，至少 maxInputBytes，硬上限 256 MiB。已声明长度按声明预留，未知长度按 maxInputBytes 预留，下载完按实际长度缩减，解码结束才释放。总在途数限制为 min(maxTiles × 2, downloadConcurrency + decodeConcurrency + 2)，同时服从 VisualChunkStream 的几何预算。优先消化已下载输入；取消未结束的任务继续占有许可及预算。加载按距离优先；外圈仅保留已有或在途 level。失败按进入周期记录，不每帧重试。
 - GLB 细节块仅允许嵌入式静态三角几何、顶点颜色、Meshopt 及声明支持的几何扩展；拒绝外部 URI、图像/纹理、骨骼、动画、morph、GPU instancing 和解码前检测到的超大缓冲区或展开网格。PLY 保留兼容，输入和解码后几何预算有效；尚未实施与 GLB 同等级的解码前复杂度检查。基础地形、碰撞和导航加载沿用原路径。
-- Stream 关闭后不再挂载异步迟到资源；可通过 RenderingSystem diagnostics 的 generatedVisualResidency 查看 pending、resident、reservedBytes、failed 等，不序列化原始下载数据。视觉根不参与 StyleSystem 材质事务，不会成为物理或导航权威。当前预算不覆盖浏览器网络栈、解码临时复制、驱动实际分配；尚无独立 GPU upload 队列、远端内容缓存、3D Tiles 或硬件远程场景帧耗时验收。
+- 下载/解码由 `VisualChunkPipeline` 调度，VisualChunkStream 继续独占驻留与场景资源。关闭后不挂载迟到结果，解码忽略取消时释放迟到几何；诊断 `generatedVisualResidency.pipeline` 提供阶段并发、排队、编码字节及峰值。视觉根不参与 StyleSystem 材质事务，不成为物理或导航权威。当前预算不覆盖浏览器网络栈、未知长度拼接、解码临时复制或驱动实际分配；解码仍通过既有 GLTF/PLY loader，尚未卸载到独立 Worker。
 
-真实本地 HTTP Meshopt 往返、LOD 交替、SHA-256 不匹配拒绝、慢连接取消、长度超限和 GLB 解码膨胀故障注入见 `tests/world/generated-remote-visual-chunks.test.js`。
+真实本地 HTTP Meshopt 往返、LOD 交替、SHA-256 不匹配拒绝、慢连接取消、长度超限和 GLB 解码膨胀故障注入见 `tests/world/generated-remote-visual-chunks.test.js`。阶段重叠、编码预算、忽略取消的迟到输出释放及故障闭锁见 `tests/rendering/visual-chunk-pipeline.test.js`。
+
+### 渲染帧首次绘制准入
+
+渲染 Runtime 传入实际 renderer 与当前活动 camera；新解码 mesh 先作为隐藏 resident，首次绘制时按视锥、距离、`maxFirstDrawsPerFrame`（默认 2，最多 16）及 `maxFirstDrawBytesPerFrame`（默认 16 MiB，最多 128 MiB）准入。估算上传量为几何属性和索引缓冲的去重 CPU 字节量。单个超字节门槛的合法 chunk 可独占一帧，避免永久饥饿，显式记录 oversizeFrames。只有当前 renderer 的 onAfterRender 确认首次绘制；新 LOD 获准呈现时旧 LOD 隐藏但保留资源，收到绘制回调后下一次更新释放旧级别。已绘制 mesh 不重复占用准入许可。相机转向预解码的场景仍限流；无 renderer 的直接调用保留旧附件语义。diagnostics 的 `presentation` 区分 resident 与 awaitingFirstDraw，ready 表示 CPU 驻留而非 GPU 完成。Still 仍捕捉当前可见内容，不保证补齐所有未加载细节。
+
+Three.js 仍负责实际缓冲创建、shader 与驱动提交；这是首绘制准入而非独立底层 GPU copy queue 或 fence 完成证明。GPU reset、纹理上传、驱动显存和实际 GPU 执行时长未纳入预算。内容寻址缓存、3D Tiles、远程 CDN 性能、复杂真实世界硬件基线仍待推进。
+
+复现实验：`node dev/experiments/world/create-visual-pipeline-fixture.mjs`，在可见浏览器标签页打开 `/dev/experiments/world/visual-pipeline-baseline.html`，执行 `window.runVisualPipelineBaseline()`。12 个不同位置真实 GLB、每块 32768 三角面，总计 393216。先在视锥外完成解码，再转向场景，对比一帧全部准入与每帧 2 块；先各预热一轮，再交替记录。 PC2 Chromium 158 实际 WebGPU 三轮：单帧首绘制 12→2 块，估算几何上传峰值 8749440→1458240 B，1→6 帧完整呈现；每轮最大 CPU render 调用时长的中位数 4.2→2.3 ms。编码峰值 3650172 B（预算 6291456 B），下载/解码实际峰值 4/1，全部回收。WebGL2 另测一轮同样满足数量门禁及回收。原始数据 `planning/v2-expansion-visual-pipeline-browser-baseline-2026-11-30.json`。同源本地 HTTP 有缓存影响；不代表 CDN 下载或实际 GPU 执行时间。
 
 ### 静态导航增量重建
 
