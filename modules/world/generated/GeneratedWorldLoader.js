@@ -1,5 +1,6 @@
 import { disposeObject3D } from '../../rendering/disposeObject3D.js';
 import { prepareVisualChunks } from './GeneratedVisualChunks.js';
+import { readVisualTileset } from './VisualTileset.js';
 import { readVisualChunkBytes } from './VisualChunkSource.js';
 import { VisualDecodeClient } from './VisualDecodeClient.js';
 import { sharedVisualContentCache } from './VisualContentCache.js';
@@ -156,6 +157,7 @@ export async function loadGeneratedWorld({
   navigation = null,
   collision = null,
   visualChunks = null,
+  visualTileset = null,
   coordinateSystem = 'y-up',
   metersPerUnit = 1,
   layout = null,
@@ -177,7 +179,20 @@ export async function loadGeneratedWorld({
     .map(tile => asSource(tile, 'navigation'));
   const navigationDescriptor = tiledNavigation ? { tiles: navigationSources.map(sourceDescriptor) } : sourceDescriptor(navigationSources[0]);
   const collisionSource = asSource(collision, 'collision');
-  const createVisualChunks = visualChunks == null ? null : prepareVisualChunks(visualChunks, coordinateSystem, metersPerUnit,
+  if(visualChunks?.hierarchy||visualChunks&&visualTileset)throw new TypeError('VISUAL_TILESET_AND_CHUNKS_CONFLICT');
+  if(visualTileset?.replaceBaseVisual!=null&&typeof visualTileset.replaceBaseVisual!=='boolean')throw new TypeError('VISUAL_TILESET_BASE_VISUAL_INVALID');
+  let spec=visualChunks,tilesetDescriptor=null;
+  if(visualTileset){
+    const {source:input,...settings}=visualTileset;
+    const source=asSource(input,'visual tileset');
+    if(!source)throw new TypeError('VISUAL_TILESET_SOURCE_REQUIRED');
+    const baseUrl=source.baseUrl||source.url;
+    const normalized=await readVisualTileset(source,{...settings,baseUrl});
+    spec={loadRadius:2000,retainRadius:2200,...settings,...normalized};
+    tilesetDescriptor=sourceDescriptor(source);
+  }
+  const decodeCoordinates=visualTileset?'y-up':coordinateSystem,decodeScale=visualTileset?1:metersPerUnit;
+  const createVisualChunks = spec == null ? null : prepareVisualChunks(spec, decodeCoordinates, decodeScale,
     {
       async download(input,signal,options){
         const source=asSource(input,'visual chunk');
@@ -189,7 +204,7 @@ export async function loadGeneratedWorld({
       cacheStatus:()=>sharedVisualContentCache.status(),
       createDecoder({decodeConcurrency,decodeWorker,maxGeometryBytes}){
         const client=new VisualDecodeClient({concurrency:decodeConcurrency,useWorker:decodeWorker});
-        return {decode:(source,signal)=>client.decode(source,signal,{coordinateSystem,metersPerUnit,maxGeometryBytes}),
+        return {decode:(source,signal)=>client.decode(source,signal,{coordinateSystem:decodeCoordinates,metersPerUnit:decodeScale,maxGeometryBytes}),
           prepare:()=>client.prepare(),status:()=>client.status(),dispose:()=>client.dispose()};
       }
     });
@@ -234,13 +249,27 @@ export async function loadGeneratedWorld({
   floor.receiveShadow = true;
   root.add(floor);
 
+  // Some tilesets cover the entire base proxy, others decorate only part
+  // of it. Only explicit full-cover sources may replace its presentation.
+  // Keep node.visible and the geometry intact for static navigation input.
+  const createVisualLayer=visualTileset?.replaceBaseVisual&&createVisualChunks
+    ?(scene,onError,options)=>{
+      const stream=createVisualChunks(scene,onError,options);
+      const originalVisibility=floor.material.visible;
+      return {...stream,update(...args){
+        const state=stream.update(...args);
+        floor.material.visible=originalVisibility&&!state.hierarchy.published;
+        return state;
+      },dispose(){try{stream.dispose();}finally{floor.material.visible=originalVisibility;}}};
+    }:createVisualChunks;
+
   return {
     id,
     root,
     floor,
     ...(navigationRoot ? { navigationRoot } : {}),
     colliders:[collider],
-    ...(createVisualChunks ? { createVisualChunks } : {}),
+    ...(createVisualLayer ? { createVisualChunks:createVisualLayer } : {}),
     ...(layout ? { layout:structuredClone(layout) } : {}),
     camera:camera ? structuredClone(camera) : deriveCameraFromGeometry(geometry),
     ...(rendering ? { rendering:structuredClone(rendering) } : {}),
@@ -252,6 +281,7 @@ export async function loadGeneratedWorld({
       navigation:navigationDescriptor ? { ...navigationDescriptor, locomotionGround:true } : null,
       ...(collisionSource ? { collision: sourceDescriptor(collisionSource) } : {}),
       collisionGeometry:collisionSource ? 'proxy' : 'environment',
+      ...(tilesetDescriptor?{visualTileset:tilesetDescriptor}:{}),
       coordinateSystem,
       metersPerUnit
     },
@@ -304,6 +334,7 @@ export async function loadGeneratedWorldManifest(manifest) {
         lods:tile.lods?.map(lod => ({ ...lod, source:artifactSource(lod) }))
       }))
     },
+    visualTileset:artifacts.visualTileset==null?null:{...artifacts.visualTileset,source:artifactSource(artifacts.visualTileset)},
     coordinateSystem:data.coordinateSystem || 'y-up',
     metersPerUnit:data.metersPerUnit ?? 1,
     layout:data.layout || null,
