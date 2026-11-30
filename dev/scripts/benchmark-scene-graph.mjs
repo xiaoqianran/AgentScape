@@ -1,3 +1,4 @@
+import { summarizeDurations } from './benchmark-samples.mjs';
 import { readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
@@ -37,16 +38,18 @@ for(const count of counts){
     const elapsed=performance.now()-start;
     if(i>0)samples.push(elapsed);
   }
-  samples.sort((a,b)=>a-b);
+  const timings = summarizeDurations(samples);
   results.push({
     objects:count,
     testedPairs:count*(count-1)/2,
     theoreticalExactContainmentCallsWithoutBroadPhase:count*(count-1),
     actualExactContainmentCalls:exactContainmentCalls,
     relations:graph.list().length,
-    rebuildMs:{median:Number(samples[Math.floor(samples.length/2)].toFixed(2)),
-      p95:Number(samples[Math.ceil(samples.length*.95)-1].toFixed(2)),
-      max:Number(samples[samples.length-1].toFixed(2))}
+    rebuildMs:{median:Number([...samples].sort((a,b)=>a-b)[Math.floor(samples.length/2)].toFixed(2)),
+      p50:Number(timings.p50.toFixed(2)),
+      p95:Number(timings.p95.toFixed(2)),
+      p99:Number(timings.p99.toFixed(2)),
+      max:Number(timings.max.toFixed(2))}
   });
   geometry.dispose();
   material.dispose();
