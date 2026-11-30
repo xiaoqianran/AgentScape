@@ -1,4 +1,5 @@
 import { NavigationBackend } from './NavigationBackend.js';
+import { planStaticTiles, stageStaticTiles } from './StaticTileCache.js';
 
 const point=(value)=>Array.isArray(value)?{x:value[0],y:value[1],z:value[2]}:value;
 const voxelCeil=(value,cell)=>Math.ceil(value/cell-1e-9);
@@ -11,7 +12,7 @@ const sameObstacle=(a,b)=>a?.shape===b?.shape&&a?.sourceShape===b?.sourceShape&&
     : near(a?.radius||0,b?.radius||0,.002)&&near(a?.height||0,b?.height||0,.002)
 );
 
-const DEFAULT_RECAST_TUNING=Object.freeze({cellSize:.15,cellHeight:.1,tileSize:32,maxObstacles:128});
+const DEFAULT_RECAST_TUNING=Object.freeze({cellSize:.15,cellHeight:.1,tileSize:32,maxObstacles:128,incrementalMinTiles:64});
 const recastConfig=(semantic,tuning)=>({
   cs:tuning.cellSize,
   ch:tuning.cellHeight,
@@ -28,7 +29,7 @@ const recastConfig=(semantic,tuning)=>({
 let libraryPromise;
 export class RecastNavigationBackend extends NavigationBackend {
   constructor(tuning={}){
-    super('recast-detour',{capabilities:['static-routing','route-query','dynamic-obstacles','obstacle-suppression','obstacle-replacement','debug-geometry']});
+    super('recast-detour',{capabilities:['static-routing','route-query','dynamic-obstacles','obstacle-suppression','obstacle-replacement','debug-geometry','incremental-static-tiles','staged-build']});
     this.tuning={...DEFAULT_RECAST_TUNING,...tuning};
     this.navMesh=null;
     this.tileCache=null;
@@ -36,6 +37,9 @@ export class RecastNavigationBackend extends NavigationBackend {
     this.obstacles=new Map();
     this.tileCachePending=false;
     this.navMeshExtractor=null;
+    this.staticPlan=null;
+    this.stagedOwner=null;
+    this.buildEpoch=0;
   }
 
   isReady(){ return Boolean(this.query); }
@@ -48,6 +52,7 @@ export class RecastNavigationBackend extends NavigationBackend {
       ]).then(async([core,generators])=>{
         await core.init();
         return {
+          core,generators,
           NavMeshQuery:core.NavMeshQuery,
           getNavMeshPositionsAndIndices:core.getNavMeshPositionsAndIndices,
           generateTileCache:generators.generateTileCache,
@@ -58,46 +63,77 @@ export class RecastNavigationBackend extends NavigationBackend {
     return libraryPromise;
   }
 
-  clear(){
-    this.query?.destroy();
-    this.tileCache?.destroy();
-    this.navMesh?.destroy();
+  releaseActive(){
+    const owner=this.stagedOwner,query=this.query,tileCache=this.tileCache,navMesh=this.navMesh;
+    this.stagedOwner=null;
+    this.staticPlan=null;
     this.query=null;
     this.tileCache=null;
     this.navMesh=null;
     this.obstacles.clear();
     this.tileCachePending=false;
+    if(owner)owner.dispose();
+    else {
+      try{query?.destroy();}finally{try{tileCache?.destroy();}finally{navMesh?.destroy();}}
+    }
   }
 
-  async build(staticGeometry,config){
-    if(!Array.isArray(staticGeometry)||!staticGeometry.length){
-      this.clear();
-      return {success:false,code:'NAVMESH_EMPTY'};
-    }
-    try{
-      const {NavMeshQuery,getNavMeshPositionsAndIndices,generateTileCache,mergePositionsAndIndices}=await this.loadLibrary();
-      const [positions,indices]=mergePositionsAndIndices(staticGeometry);
-      const built=generateTileCache(positions,indices,recastConfig(config,this.tuning));
-      if(!built.success){
-        this.clear();
-        return {success:false,code:'NAVMESH_BUILD_FAILED',error:built.error||'Navigation backend build failed'};
+  clear(){
+    this.buildEpoch+=1;
+    this.releaseActive();
+  }
+
+  async build(staticGeometry,config,{isCurrent=()=>true}={}){
+    const epoch=++this.buildEpoch;
+    const current=()=>epoch===this.buildEpoch&&isCurrent();
+    const changed=()=>({success:false,code:'NAVMESH_CHANGED_DURING_BUILD'});
+    if(!Array.isArray(staticGeometry)||!staticGeometry.length)return {success:false,code:'NAVMESH_EMPTY'};
+    let staged,built,query;
+    const releaseCandidate=()=>{
+      if(staged){staged.dispose();staged=null;}
+      else{
+        query?.destroy();built?.tileCache?.destroy?.();built?.navMesh?.destroy?.();
+        built=null;query=null;
       }
+    };
+    try{
+      const {core,generators,NavMeshQuery,getNavMeshPositionsAndIndices,generateTileCache,mergePositionsAndIndices}=await this.loadLibrary();
+      if(!current())return changed();
+      const [positions,indices]=mergePositionsAndIndices(staticGeometry);
+      const settings=recastConfig(config,this.tuning);
+      const plan=planStaticTiles(positions,indices,settings,this.staticPlan,this.tuning.incrementalMinTiles);
+      if(plan){
+        // No geometry changed: keep the existing cache and obstacle state.
+        if(!plan.dirty.length&&this.query&&this.stagedOwner){
+          return {success:true,metrics:{mode:'unchanged',totalTiles:plan.bins.length,rasterizedTiles:0,reusedTiles:plan.bins.length,compressedBytes:this.stagedOwner.metrics.compressedBytes,rasterMs:0,assemblyMs:0}};
+        }
+        staged=await stageStaticTiles(core,generators,plan,settings,current);
+        if(!current()){releaseCandidate();return changed();}
+        this.releaseActive();
+        this.stagedOwner=staged;this.staticPlan=staged.plan;
+        this.navMesh=staged.navMesh;this.tileCache=staged.tileCache;this.query=staged.query;
+        this.navMeshExtractor=getNavMeshPositionsAndIndices;
+        const metrics=staged.metrics;staged=null;
+        return {success:true,metrics};
+      }
+      built=generateTileCache(positions,indices,settings);
+      if(!built.success)return {success:false,code:'NAVMESH_BUILD_FAILED',error:built.error||'Navigation backend build failed'};
       const [navPositions,navIndices]=getNavMeshPositionsAndIndices(built.navMesh);
       if(!navPositions?.length||!navIndices?.length){
-        built.tileCache?.destroy?.();
-        built.navMesh?.destroy?.();
-        this.clear();
+        releaseCandidate();
         return {success:false,code:'NAVMESH_EMPTY'};
       }
-      const query=new NavMeshQuery(built.navMesh);
-      this.clear();
-      this.navMesh=built.navMesh;
-      this.tileCache=built.tileCache;
-      this.query=query;
+      query=new NavMeshQuery(built.navMesh);
+      if(!current()){releaseCandidate();return changed();}
+      this.releaseActive();
+      this.navMesh=built.navMesh;this.tileCache=built.tileCache;this.query=query;
       this.navMeshExtractor=getNavMeshPositionsAndIndices;
-      return {success:true};
+      built=null;query=null;
+      return {success:true,metrics:{mode:'legacy-full'}};
     }catch(error){
-      this.clear();
+      releaseCandidate();
+      if(!current()||error.code==='NAVMESH_CHANGED_DURING_BUILD')return changed();
+      if(error.code==='NAVMESH_EMPTY')return {success:false,code:'NAVMESH_EMPTY'};
       return {success:false,code:'NAVMESH_BUILD_FAILED',error:error.message};
     }
   }

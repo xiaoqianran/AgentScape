@@ -26,7 +26,7 @@ const geometryInputs=(meshes)=>{
     const positions=new Float32Array(attribute.count*3);
     for(let i=0;i<attribute.count;i++) vertex.fromBufferAttribute(attribute,i).applyMatrix4(mesh.matrixWorld).toArray(positions,i*3);
     const sourceIndices=mesh.geometry.getIndex();
-    const indices=sourceIndices?.array||Uint32Array.from({length:attribute.count},(_,i)=>i);
+    const indices=sourceIndices?Uint32Array.from(sourceIndices.array):Uint32Array.from({length:attribute.count},(_,i)=>i);
     inputs.push({positions,indices});
   }
   return inputs;
@@ -200,9 +200,20 @@ export class NavigationSystem {
     return { meshes, skipped };
   }
 
-  async rebuild() {
-    if (this.disposed) return { success:false, code:'NAVIGATION_DISPOSED' };
-    const revision=this.revision;
+  rebuild() {
+    if(this.disposed)return Promise.resolve({success:false,code:'NAVIGATION_DISPOSED'});
+    if(!this.buildPromise){
+      const revision=this.revision;
+      this.dirty=true;
+      this.buildPromise=this.rebuildRevision(revision).finally(()=>{this.buildPromise=null;});
+    }
+    return this.buildPromise;
+  }
+
+  async rebuildRevision(revision) {
+    const isCurrent=()=>!this.disposed&&revision===this.revision;
+    const staged=this.backend.hasCapability?.('staged-build')===true;
+    const clearFailed=()=>{if(!staged){this.backend.clear?.();this.obstacles.clear();}};
     const startedAt=Date.now();
     const {meshes,skipped}=this.collectStaticMeshes();
     let inputs,nativeInputCount=0;
@@ -213,25 +224,23 @@ export class NavigationSystem {
       inputs=[...geometryInputs(meshes),...nativeInputs];
       if(this.nativeEnvironmentColliders!==null||nativeInputCount)validateNativeNavigationInputs(inputs);
     }catch(error){
-      this.backend.clear?.();this.obstacles.clear();
+      clearFailed();
       this.lastBuild={success:false,code:error.code||'NATIVE_NAVIGATION_GEOMETRY_INVALID',meshCount:meshes.length,skipped,at:new Date().toISOString()};
       return this.lastBuild;
     }
     if(!inputs.length){
-      this.backend.clear?.();
-      this.obstacles.clear();
+      clearFailed();
       this.lastBuild={success:false,code:'NAVMESH_EMPTY',meshCount:0,skipped,at:new Date().toISOString()};
       return this.lastBuild;
     }
 
-    const result=await this.backend.build(inputs,this.config);
-    if(this.disposed||revision!==this.revision){
-      this.backend.clear?.();
-      this.obstacles.clear();
+    const result=await this.backend.build(inputs,this.config,{isCurrent});
+    if(!isCurrent()){
+      clearFailed();
       return {success:false,code:'NAVMESH_CHANGED_DURING_BUILD'};
     }
     if(!result?.success){
-      this.obstacles.clear();
+      clearFailed();
       this.lastBuild={
         success:false,
         code:result?.code||'NAVMESH_BUILD_FAILED',
@@ -247,6 +256,7 @@ export class NavigationSystem {
     this.lastBuild={
       success:true,
       buildVersion:this.buildVersion,
+      ...(result.metrics?{metrics:structuredClone(result.metrics)}:{}),
       meshCount:meshes.length+nativeInputCount,
       ...(nativeInputCount?{nativeColliderCount:nativeInputCount}:{}),
       skipped,
@@ -258,9 +268,9 @@ export class NavigationSystem {
 
   async ensureBuilt() {
     if(this.disposed) return {success:false,code:'NAVIGATION_DISPOSED'};
+    if(this.buildPromise)return this.buildPromise;
     if(!this.dirty&&this.backend.isReady?.()) return this.lastBuild;
-    if(!this.buildPromise) this.buildPromise=this.rebuild().finally(()=>{this.buildPromise=null;});
-    return this.buildPromise;
+    return this.rebuild();
   }
 
   reconcileDynamicObstacles() {
@@ -300,9 +310,18 @@ export class NavigationSystem {
   async ensureCurrent() {
     const build=await this.ensureBuilt();
     if(!build?.success||!this.backend.isReady?.()) return {success:false,code:build?.code||'NAVMESH_UNAVAILABLE',build};
+    if(!this.isCurrentBuild(build))return {success:false,code:'NAVMESH_CHANGED_DURING_BUILD',build};
     const obstacles=this.reconcileDynamicObstacles();
     if(!obstacles.success) return {success:false,code:obstacles.code,build,obstacles};
     return {success:true,build,obstacles};
+  }
+
+  isCurrentBuild(build){
+    return !this.disposed&&!this.dirty&&this.backend.isReady?.()===true&&build===this.lastBuild&&build?.success===true;
+  }
+
+  isRouteCurrent(route){
+    return !this.disposed&&!this.dirty&&this.backend.isReady?.()===true&&route?.buildVersion===this.buildVersion;
   }
 
   queryHalfExtents(maxSnapDistance) {
@@ -311,6 +330,8 @@ export class NavigationSystem {
   }
 
   queryReadyPath(start,end,{maxSnapDistance,endTolerance,scope,build,dynamicObstacles,suppressedObstacleIds=[],replacementObstacles=null}) {
+    if(!this.isCurrentBuild(build||this.lastBuild))
+      return {reachable:false,scope,reason:'NAVIGATION_ROUTE_STALE',sameIsland:null,path:[],cost:null,buildVersion:this.buildVersion,dynamicObstacles};
     const raw=this.backend.queryPath(start,end,{halfExtents:this.queryHalfExtents(maxSnapDistance),suppressedObstacleIds,...(replacementObstacles?{replacementObstacles}:{})});
     if(!raw?.success){
       return {reachable:false,scope,reason:raw?.code||'NAVIGATION_QUERY_FAILED',sameIsland:null,path:[],cost:null,buildVersion:build?.buildVersion||this.buildVersion,dynamicObstacles};
@@ -437,7 +458,8 @@ export class NavigationSystem {
   async suggestActions(start, end, { maxSnapDistance = this.config.maxSnapDistance, maxCandidates = 6 } = {}) {
     const endTolerance = this.config.endTolerance;
     const current = await this.findPath(start, end, { maxSnapDistance, endTolerance });
-    if (current.reachable) return { status:'reachable', current, candidates:[], recommendation:null };
+    if (current.reachable&&this.isRouteCurrent(current)) return { status:'reachable', current, candidates:[], recommendation:null };
+    if(!this.isRouteCurrent(current))return {status:'unresolved',current:{...current,reachable:false,path:[],cost:null,reason:current.reachable?'NAVIGATION_ROUTE_STALE':current.reason},candidates:[],recommendation:null};
     if (!['PARTIAL_PATH','NO_PATH'].includes(current.reason)) return { status:'unresolved', current, candidates:[], recommendation:null };
 
     const anchor = current.path.at(-1) || start;
