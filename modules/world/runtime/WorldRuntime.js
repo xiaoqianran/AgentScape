@@ -33,6 +33,7 @@ import { WorldCommands } from './WorldCommands.js';
 import { WorldRecovery } from './WorldRecovery.js';
 import { ProjectCapabilities } from './ProjectCapabilities.js';
 import { AudioSystem } from './systems/AudioSystem.js';
+import { AnimationSystem } from './systems/AnimationSystem.js';
 import { SemanticWorldView } from './semantic/SemanticWorldView.js';
 import { EntityCapabilityRegistry } from './EntityCapabilityRegistry.js';
 import { RUNTIME_VERSION } from '../../../foundation/version.js';
@@ -124,6 +125,7 @@ export class WorldRuntime {
     this.projectCapabilities = new ProjectCapabilities(this);
     this.audio = audioListener ? new AudioSystem({ entities: this.entities, listener: audioListener, three: audioThree }) : null;
     this.semantic = new SemanticWorldView(this);
+    this.animations = new AnimationSystem({ store:this.store });
     this.thermal = new ThermalSystem({physics:this.physics,
       isActive:id=>this.store.has(id) && this.store.get(id).active!==false});
     this.timeline = new WorldTimeline(this);
@@ -768,6 +770,7 @@ export class WorldRuntime {
     this.affordances?.update(dt);
     this.locomotion?.update(dt);
     if (this.physics.step(dt, this.store)) this.sceneGraph.invalidate();
+    this.animations?.update(dt);
     this.thermal?.step?.(dt);
     this.interactions?.update(dt);
   }
@@ -791,6 +794,7 @@ export class WorldRuntime {
       this.entities?.unregister(id, { reason:'runtime-disposed' });
     }
     this.sceneGraph.reset();
+    this.animations?.dispose();
     this.locomotion?.cancelAll();
     this.locomotion = null;
     this.environment?.dispose();

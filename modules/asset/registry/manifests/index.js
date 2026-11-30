@@ -1,7 +1,7 @@
 export const assetManifests = {
 
   agent: {
-    id: 'agent', type: 'agent', label: 'Embodied Agent', tags: ['agent', 'character', 'navigator', '智能体'], aliases: ['robot', 'avatar'], source: { kind: 'builtin' },
+    id: 'agent', type: 'agent', label: 'Embodied Agent', tags: ['agent', 'character', 'navigator', 'knight', '智能体', '骑士'], aliases: ['robot', 'avatar', 'knight'], source: { kind: 'glb', url: '/assets/agent-knight.glb' },
     actions: ['navigate'],
     embodiment: { holdAnchor: { translation:[0,0.95,-0.62], rotation:[0,0,0,1] } },
     physics: {

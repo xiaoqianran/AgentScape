@@ -85,6 +85,9 @@ export class AssetLoader {
       if (signal?.aborted) throw Object.assign(new Error('ASSET_CANCELLED'), { code: 'ASSET_CANCELLED' });
       this.validateNodes(root, manifest);
       const object = cloneSkeleton(root), materials = new Map();
+      // SkeletonUtils.clone does not carry the loader-attached clip list;
+      // skinned instances keep their animations so AnimationSystem can play them.
+      object.animations = [...(root.animations || [])];
       object.traverse(node => {
         if (!node.material) return;
         const copy = material => { if (!materials.has(material)) materials.set(material, material.clone()); return materials.get(material); };

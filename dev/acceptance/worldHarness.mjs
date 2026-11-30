@@ -25,6 +25,9 @@ export async function createTaskRuntime(worldId) {
   const manifests = structuredClone(assetManifests);
   const bytes = await readFile(new URL('../../public/assets/cabinet.glb',import.meta.url));
   manifests.cabinet.source = {kind:'glb',url:`data:model/gltf-binary;base64,${bytes.toString('base64')}`};
+  // Headless harness never renders: keep the procedural builtin placeholder
+  // for the agent (its GLB atlas needs a DOM decoder); behavior is identical.
+  manifests.agent.source = {kind:'builtin'};
   const runtime = new WorldRuntime({
     environmentFactory:factories[worldId],
     assetModule:createAssetModule({manifests,manifestStore:null,libraryStore:null})

@@ -25,6 +25,10 @@ export class HeadlessWorldHost {
   const manifests=structuredClone(assetManifests);
   const bytes=await readFile(new URL('../../public/assets/cabinet.glb',import.meta.url));
   manifests.cabinet.source={kind:'glb',url:`data:model/gltf-binary;base64,${bytes.toString('base64')}`};
+  // Headless hosts never render: the agent keeps the procedural builtin
+  // placeholder because its GLB atlas cannot be decoded without a DOM.
+  // Physics, navigation and interaction semantics are identical.
+  manifests.agent.source={kind:'builtin'};
   // Start with trusted template assets; later assets are compiled within this session.
   const local=Object.fromEntries(['agent','cabinet','cup','table'].map(id=>[id,manifests[id]]));
   const executor=options.executorFactory ? options.executorFactory() : createCodeExecutor({...options.codeExecution,configPath:options.sandboxConfig || 'D:/AgentScapeData/mcp-assets/sandbox.json'});
