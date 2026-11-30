@@ -14,20 +14,21 @@ export class VisualChunkStream {
     this.closed = false;
   }
 
-  update(keys) {
+  update(keys, retainKeys = []) {
     if (this.closed) return;
     const desired = new Set(keys);
+    const retained = new Set([...desired, ...retainKeys]);
     for (const [key, controller] of this.pending) {
-      if (!desired.has(key)) controller.abort();
+      if (!retained.has(key)) controller.abort();
     }
     for (const [key, chunk] of this.resident) {
-      if (!desired.has(key)) {
+      if (!retained.has(key)) {
         this.resident.delete(key);
         chunk.removeFromParent();
         this.release(chunk);
       }
     }
-    for (const key of this.failed) if (!desired.has(key)) this.failed.delete(key);
+    for (const key of this.failed) if (!retained.has(key)) this.failed.delete(key);
     for (const key of desired) {
       if (this.pending.size >= this.concurrency) break;
       if (this.resident.has(key) || this.pending.has(key) || this.failed.has(key)) continue;

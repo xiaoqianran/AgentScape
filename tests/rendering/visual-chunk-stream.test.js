@@ -49,3 +49,18 @@ it('reports failures once per visit and permits loading on re-entry', async () =
   expect(stream.parent.children).toHaveLength(1);
   stream.dispose();
 });
+
+it('keeps boundary chunks without allocating unvisited neighbors', async () => {
+  const load = vi.fn(() => Promise.resolve(new Group()));
+  const release = vi.fn();
+  const stream = new VisualChunkStream({ parent: new Group(), load, release });
+  stream.update(['west']);
+  stream.update([], ['west', 'east']);
+  await Promise.resolve();
+  stream.update(['west'], ['east']);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(stream.parent.children).toHaveLength(1);
+  stream.update([], ['east']);
+  expect(release).toHaveBeenCalledTimes(1);
+  stream.dispose();
+});

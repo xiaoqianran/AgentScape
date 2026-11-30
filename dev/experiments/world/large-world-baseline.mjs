@@ -9,7 +9,8 @@ async function measure() {
   const material = new THREE.MeshBasicMaterial({ color: 0x89af98 });
   const chunks = 64;
   const instances = 100000;
-  const streamed = new URLSearchParams(location.search).get('mode') === 'stream';
+  const mode = new URLSearchParams(location.search).get('mode');
+  const streamed = mode === 'stream' || mode === 'retain';
   const nextSeed = seed => (Math.imul(seed, 1664525) + 1013904223) >>> 0;
   const tiles = [];
   let seed = 1;
@@ -59,7 +60,8 @@ async function measure() {
         if (loadError) throw loadError;
         const distance = tile => Math.hypot(tile.x + 16 - camera.position.x, tile.z + 16 - camera.position.z);
         const nearby = tiles.filter(tile => distance(tile) <= 96).sort((a, b) => distance(a) - distance(b));
-        stream.update(nearby.map(tile => tile.id));
+        const retainKeys = mode === 'retain' ? tiles.filter(tile => distance(tile) <= 112).map(tile => tile.id) : [];
+        stream.update(nearby.map(tile => tile.id), retainKeys);
         await Promise.resolve();
         if (loadError) throw loadError;
       }
@@ -79,7 +81,7 @@ async function measure() {
     return { scope: 'Static instanced vegetation, WebGL2', three: THREE.REVISION,
       browser: navigator.userAgent, gpu: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : null,
       resolution: [gl.drawingBufferWidth, gl.drawingBufferHeight], seed: 1, chunks, instances,
-      mode: streamed ? 'nearby' : 'all', residentChunks: [Math.min(...residentCounts), Math.max(...residentCounts)],
+      mode: streamed ? mode : 'all', residentChunks: [Math.min(...residentCounts), Math.max(...residentCounts)],
       loadedChunks: streamed ? loaded : chunks, releasedDuringRun: released,
       samples: frameMs.length, frameMs: summarizeDurations(frameMs),
       renderCallMs: summarizeDurations(renderCallMs), drawCalls: [Math.min(...drawCalls), Math.max(...drawCalls)] };
