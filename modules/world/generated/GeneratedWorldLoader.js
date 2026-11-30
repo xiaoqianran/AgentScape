@@ -1,5 +1,8 @@
+import { disposeObject3D } from '../../rendering/disposeObject3D.js';
+import { prepareVisualChunks } from './GeneratedVisualChunks.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyGeneratedWorldGeometryTransform, transformGeneratedWorldBounds, transformGeneratedWorldPoint, validateGeneratedWorldCoordinates } from './GeneratedWorldCoordinates.js';
@@ -164,15 +167,42 @@ async function loadMesh(source, coordinateSystem, metersPerUnit) {
       : await loader.loadAsync(source.url);
   } else {
     const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
     const gltf = source.data
       ? await loader.parseAsync(source.data.buffer.slice(source.data.byteOffset, source.data.byteOffset + source.data.byteLength), '')
       : await loader.loadAsync(source.url);
-    geometry = glbGeometry(gltf.scene);
+    try { geometry = glbGeometry(gltf.scene); }
+    finally { disposeObject3D(gltf.scene); }
   }
   applyGeneratedWorldGeometryTransform(geometry, coordinateSystem, metersPerUnit);
   if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
   ensureGpuCompatibleAttributes(geometry);
   return geometry;
+}
+
+async function loadNavigationRoot(sources, coordinateSystem, metersPerUnit) {
+  if (!sources.length) return null;
+  const root = new THREE.Group();
+  root.name = 'GeneratedWorldNavigation';
+  try {
+    for (let offset = 0; offset < sources.length; offset += 2) {
+      const batch = sources.slice(offset, offset + 2);
+      const results = await Promise.allSettled(batch.map(source => loadMesh(source, coordinateSystem, metersPerUnit)));
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          const mesh = new THREE.Mesh(result.value, new THREE.MeshBasicMaterial({ visible:false }));
+          mesh.name = 'GeneratedWorldNavigationMesh';
+          root.add(mesh);
+        }
+      }
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
+    }
+    return root;
+  } catch (error) {
+    disposeObject3D(root);
+    throw error;
+  }
 }
 
 /**
@@ -186,6 +216,8 @@ export async function loadGeneratedWorld({
   visual = null,
   semantics = null,
   navigation = null,
+  collision = null,
+  visualChunks = null,
   coordinateSystem = 'y-up',
   metersPerUnit = 1,
   layout = null,
@@ -198,14 +230,53 @@ export async function loadGeneratedWorld({
 
   const visualSource = asSource(visual, 'visual');
   const semanticsSource = asSource(semantics, 'semantics');
-  const navigationSource = asSource(navigation, 'navigation');
-  const [geometry, semanticData, navigationGeometry] = await Promise.all([
+  const tiledNavigation = navigation != null && typeof navigation === 'object' && 'tiles' in navigation;
+  if (tiledNavigation && (!Array.isArray(navigation.tiles) || !navigation.tiles.length ||
+      navigation.tiles.some(tile => !tile) || navigation.url || navigation.data)) {
+    throw new TypeError('Expected nonempty navigation tiles without a single navigation source');
+  }
+  const navigationSources = (tiledNavigation ? navigation.tiles : navigation == null ? [] : [navigation])
+    .map(tile => asSource(tile, 'navigation'));
+  const navigationDescriptor = tiledNavigation ? { tiles: navigationSources.map(sourceDescriptor) } : sourceDescriptor(navigationSources[0]);
+  const collisionSource = asSource(collision, 'collision');
+  const createVisualChunks = visualChunks == null ? null : prepareVisualChunks(visualChunks, coordinateSystem, metersPerUnit,
+    async (input, signal) => {
+      const source = asSource(input, 'visual chunk');
+      if (!source.data) {
+        const response = await fetch(source.url, { signal });
+        if (!response.ok) throw new Error('Visual chunk download failed: HTTP ' + response.status);
+        source.data = new Uint8Array(await response.arrayBuffer());
+      }
+      signal.throwIfAborted();
+      return loadMesh(source, coordinateSystem, metersPerUnit);
+    });
+  let proxyCollider;
+  if (collisionSource) {
+    const proxy = await loadMesh(collisionSource, coordinateSystem, metersPerUnit);
+    try {
+      proxyCollider = geometryToTrimeshCollider(proxy);
+    } finally {
+      proxy.dispose();
+    }
+  }
+  const [meshResult, semanticsResult, navigationResult] = await Promise.allSettled([
     loadMesh(meshSource, coordinateSystem, metersPerUnit),
     loadSemantics(semanticsSource, coordinateSystem, metersPerUnit),
-    navigationSource ? loadMesh(navigationSource, coordinateSystem, metersPerUnit) : Promise.resolve(null)
+    loadNavigationRoot(navigationSources, coordinateSystem, metersPerUnit)
   ]);
-
-  const collider = geometryToTrimeshCollider(geometry);
+  let collider;
+  const geometry = meshResult.value;
+  const navigationRoot = navigationResult.value;
+  try {
+    const failure = [meshResult, semanticsResult, navigationResult].find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
+    collider = proxyCollider ?? geometryToTrimeshCollider(geometry);
+  } catch (error) {
+    geometry?.dispose();
+    if (navigationRoot) disposeObject3D(navigationRoot);
+    throw error;
+  }
+  const semanticData = semanticsResult.value;
   const root = new THREE.Group();
   root.name = 'GeneratedWorld';
   root.userData.generatedSemantics = semanticData;
@@ -220,21 +291,13 @@ export async function loadGeneratedWorld({
   floor.receiveShadow = true;
   root.add(floor);
 
-  let navigationRoot = null;
-  if (navigationGeometry) {
-    navigationRoot = new THREE.Group();
-    navigationRoot.name = 'GeneratedWorldNavigation';
-    const navigationMesh = new THREE.Mesh(navigationGeometry, new THREE.MeshBasicMaterial({ visible:false }));
-    navigationMesh.name = 'GeneratedWorldNavigationMesh';
-    navigationRoot.add(navigationMesh);
-  }
-
   return {
     id,
     root,
     floor,
     ...(navigationRoot ? { navigationRoot } : {}),
     colliders:[collider],
+    ...(createVisualChunks ? { createVisualChunks } : {}),
     ...(layout ? { layout:structuredClone(layout) } : {}),
     camera:camera ? structuredClone(camera) : deriveCameraFromGeometry(geometry),
     ...(rendering ? { rendering:structuredClone(rendering) } : {}),
@@ -243,8 +306,9 @@ export async function loadGeneratedWorld({
       mesh:sourceDescriptor(meshSource),
       visual:visualSource ? { ...sourceDescriptor(visualSource), source:visualSource, status:'deferred' } : null,
       semantics:semanticsSource ? { ...sourceDescriptor(semanticsSource), data:semanticData } : null,
-      navigation:navigationSource ? { ...sourceDescriptor(navigationSource), locomotionGround:true } : null,
-      collisionGeometry:'environment',
+      navigation:navigationDescriptor ? { ...navigationDescriptor, locomotionGround:true } : null,
+      ...(collisionSource ? { collision: sourceDescriptor(collisionSource) } : {}),
+      collisionGeometry:collisionSource ? 'proxy' : 'environment',
       coordinateSystem,
       metersPerUnit
     },
@@ -275,12 +339,25 @@ export async function loadGeneratedWorldManifest(manifest) {
     ...(artifact.format ? { format:artifact.format } : {})
   } : null;
 
+  if (artifacts.collision != null && !artifacts.collision.path) {
+    throw new TypeError('Generated world collision proxy requires artifacts.collision.path');
+  }
   const loaded = await loadGeneratedWorld({
     id:data.id || 'generated-world',
     mesh:artifactSource(environment),
     visual:artifactSource(artifacts.visual),
     semantics:artifactSource(artifacts.semantics),
-    navigation:artifactSource(artifacts.navigation),
+    navigation:artifacts.navigation?.tiles === undefined ? artifactSource(artifacts.navigation) : {
+      url:artifacts.navigation.path, tiles:artifacts.navigation.tiles.map(artifactSource)
+    },
+    collision:artifactSource(artifacts.collision),
+    visualChunks:artifacts.visualChunks == null ? null : {
+      ...artifacts.visualChunks,
+      tiles:artifacts.visualChunks.tiles.map(tile => ({
+        ...tile, source:artifactSource(tile),
+        lods:tile.lods?.map(lod => ({ ...lod, source:artifactSource(lod) }))
+      }))
+    },
     coordinateSystem:data.coordinateSystem || 'y-up',
     metersPerUnit:data.metersPerUnit ?? 1,
     layout:data.layout || null,

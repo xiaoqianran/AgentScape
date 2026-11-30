@@ -1,0 +1,302 @@
+{
+  "staticAndNearCommit": "482712d",
+  "nearAndRetainCommit": "e06887a",
+  "staticAndNear": [
+    {
+      "mode": "all",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resident": [
+        64,
+        64
+      ],
+      "loads": 64,
+      "released": 0,
+      "p95": 5.600000000000364,
+      "p99": 5.600000000000364
+    },
+    {
+      "mode": "stream",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resident": [
+        21,
+        25
+      ],
+      "loads": 86,
+      "released": 64,
+      "p95": 5.699999999999932,
+      "p99": 5.7000000000000455
+    },
+    {
+      "mode": "all",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resident": [
+        64,
+        64
+      ],
+      "loads": 64,
+      "released": 0,
+      "p95": 5.699999999999932,
+      "p99": 5.7000000000000455
+    },
+    {
+      "mode": "stream",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resident": [
+        21,
+        25
+      ],
+      "loads": 86,
+      "released": 64,
+      "p95": 5.600000000000023,
+      "p99": 5.7000000000000455
+    },
+    {
+      "mode": "all",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resident": [
+        64,
+        64
+      ],
+      "loads": 64,
+      "released": 0,
+      "p95": 5.699999999999932,
+      "p99": 5.7000000000000455
+    },
+    {
+      "mode": "stream",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resident": [
+        21,
+        25
+      ],
+      "loads": 86,
+      "released": 64,
+      "p95": 5.699999999999932,
+      "p99": 5.7000000000000455
+    }
+  ],
+  "nearAndRetain": [
+    {
+      "scope": "Static instanced vegetation, WebGL2",
+      "three": "187",
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "seed": 1,
+      "chunks": 64,
+      "instances": 100000,
+      "mode": "stream",
+      "residentChunks": [
+        21,
+        25
+      ],
+      "loadedChunks": 86,
+      "releasedDuringRun": 64,
+      "samples": 120,
+      "frameMs": {
+        "p50": 5.599999999999909,
+        "p95": 5.600000000000136,
+        "p99": 5.7000000000000455,
+        "max": 5.7000000000000455
+      },
+      "renderCallMs": {
+        "p50": 0.10000000149011612,
+        "p95": 0.30000000074505806,
+        "p99": 0.3999999985098839,
+        "max": 0.6000000014901161
+      },
+      "drawCalls": [
+        10,
+        14
+      ]
+    },
+    {
+      "scope": "Static instanced vegetation, WebGL2",
+      "three": "187",
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "seed": 1,
+      "chunks": 64,
+      "instances": 100000,
+      "mode": "retain",
+      "residentChunks": [
+        22,
+        28
+      ],
+      "loadedChunks": 84,
+      "releasedDuringRun": 58,
+      "samples": 120,
+      "frameMs": {
+        "p50": 5.599999999999909,
+        "p95": 5.600000000000023,
+        "p99": 5.7000000000000455,
+        "max": 5.7000000000000455
+      },
+      "renderCallMs": {
+        "p50": 0.10000000149011612,
+        "p95": 0.30000000074505806,
+        "p99": 0.3999999985098839,
+        "max": 0.6000000014901161
+      },
+      "drawCalls": [
+        10,
+        18
+      ]
+    },
+    {
+      "scope": "Static instanced vegetation, WebGL2",
+      "three": "187",
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "seed": 1,
+      "chunks": 64,
+      "instances": 100000,
+      "mode": "stream",
+      "residentChunks": [
+        21,
+        25
+      ],
+      "loadedChunks": 86,
+      "releasedDuringRun": 64,
+      "samples": 120,
+      "frameMs": {
+        "p50": 5.599999999999909,
+        "p95": 5.699999999999989,
+        "p99": 5.7000000000000455,
+        "max": 5.800000000000011
+      },
+      "renderCallMs": {
+        "p50": 0.10000000149011612,
+        "p95": 0.30000000074505806,
+        "p99": 0.3999999985098839,
+        "max": 0.4000000022351742
+      },
+      "drawCalls": [
+        10,
+        14
+      ]
+    },
+    {
+      "scope": "Static instanced vegetation, WebGL2",
+      "three": "187",
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "seed": 1,
+      "chunks": 64,
+      "instances": 100000,
+      "mode": "retain",
+      "residentChunks": [
+        22,
+        28
+      ],
+      "loadedChunks": 84,
+      "releasedDuringRun": 58,
+      "samples": 120,
+      "frameMs": {
+        "p50": 5.599999999999909,
+        "p95": 5.699999999999932,
+        "p99": 5.7000000000000455,
+        "max": 5.7000000000000455
+      },
+      "renderCallMs": {
+        "p50": 0.10000000149011612,
+        "p95": 0.30000000074505806,
+        "p99": 0.30000000074505806,
+        "max": 0.4000000022351742
+      },
+      "drawCalls": [
+        10,
+        18
+      ]
+    },
+    {
+      "scope": "Static instanced vegetation, WebGL2",
+      "three": "187",
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "seed": 1,
+      "chunks": 64,
+      "instances": 100000,
+      "mode": "stream",
+      "residentChunks": [
+        21,
+        25
+      ],
+      "loadedChunks": 86,
+      "releasedDuringRun": 64,
+      "samples": 120,
+      "frameMs": {
+        "p50": 5.599999999999909,
+        "p95": 5.699999999999932,
+        "p99": 5.7000000000000455,
+        "max": 5.900000000000091
+      },
+      "renderCallMs": {
+        "p50": 0.10000000149011612,
+        "p95": 0.29999999701976776,
+        "p99": 0.30000000074505806,
+        "max": 0.3999999985098839
+      },
+      "drawCalls": [
+        10,
+        14
+      ]
+    },
+    {
+      "scope": "Static instanced vegetation, WebGL2",
+      "three": "187",
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "seed": 1,
+      "chunks": 64,
+      "instances": 100000,
+      "mode": "retain",
+      "residentChunks": [
+        22,
+        28
+      ],
+      "loadedChunks": 84,
+      "releasedDuringRun": 58,
+      "samples": 120,
+      "frameMs": {
+        "p50": 5.599999999999966,
+        "p95": 5.700000000000017,
+        "p99": 5.7000000000000455,
+        "max": 5.7000000000000455
+      },
+      "renderCallMs": {
+        "p50": 0.10000000149011612,
+        "p95": 0.20000000298023224,
+        "p99": 0.3999999985098839,
+        "max": 0.3999999985098839
+      },
+      "drawCalls": [
+        10,
+        18
+      ]
+    }
+  ]
+}
