@@ -196,6 +196,10 @@ export class RenderingSystem {
     this.releaseEnvironmentTexture();
     this.releaseGeneratedVisual();
 
+    this.visualChunks?.dispose();
+    this.visualChunks = environment.createVisualChunks?.(this.scene, (tile, error) =>
+      this.events?.emit?.('renderer.visual-chunk-error', { id: tile.id, message: error.message }));
+
     const rendering = environment.rendering || {};
     const background = rendering.background ?? 0x080b10;
     this.scene.background = new THREE.Color(background);
@@ -406,6 +410,7 @@ export class RenderingSystem {
 
   render(timestamp = performance.now()) {
     const started=performance.now();
+    this.visualChunks?.update(this.creativeView && this.creativeCamera ? this.previewCamera.position : this.camera.position);
     if(this.creativeView&&this.creativeCamera){
       // Never write the saved camera aspect or the navigation camera pose.
       const camera=this.previewCamera;
@@ -493,6 +498,8 @@ export class RenderingSystem {
   }
 
   dispose() {
+    this.visualChunks?.dispose();
+    this.visualChunks = null;
     this.styleSystem?.dispose();
     this.styleSystem = null;
     this.resizeObserver?.disconnect?.();

@@ -1,3 +1,5 @@
+import { disposeObject3D } from '../../rendering/disposeObject3D.js';
+import { prepareVisualChunks } from './GeneratedVisualChunks.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -169,7 +171,8 @@ async function loadMesh(source, coordinateSystem, metersPerUnit) {
     const gltf = source.data
       ? await loader.parseAsync(source.data.buffer.slice(source.data.byteOffset, source.data.byteOffset + source.data.byteLength), '')
       : await loader.loadAsync(source.url);
-    geometry = glbGeometry(gltf.scene);
+    try { geometry = glbGeometry(gltf.scene); }
+    finally { disposeObject3D(gltf.scene); }
   }
   applyGeneratedWorldGeometryTransform(geometry, coordinateSystem, metersPerUnit);
   if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
@@ -189,6 +192,7 @@ export async function loadGeneratedWorld({
   semantics = null,
   navigation = null,
   collision = null,
+  visualChunks = null,
   coordinateSystem = 'y-up',
   metersPerUnit = 1,
   layout = null,
@@ -203,6 +207,17 @@ export async function loadGeneratedWorld({
   const semanticsSource = asSource(semantics, 'semantics');
   const navigationSource = asSource(navigation, 'navigation');
   const collisionSource = asSource(collision, 'collision');
+  const createVisualChunks = visualChunks == null ? null : prepareVisualChunks(visualChunks, coordinateSystem, metersPerUnit,
+    async (input, signal) => {
+      const source = asSource(input, 'visual chunk');
+      if (!source.data) {
+        const response = await fetch(source.url, { signal });
+        if (!response.ok) throw new Error('Visual chunk download failed: HTTP ' + response.status);
+        source.data = new Uint8Array(await response.arrayBuffer());
+      }
+      signal.throwIfAborted();
+      return loadMesh(source, coordinateSystem, metersPerUnit);
+    });
   let proxyCollider;
   if (collisionSource) {
     const proxy = await loadMesh(collisionSource, coordinateSystem, metersPerUnit);
@@ -248,6 +263,7 @@ export async function loadGeneratedWorld({
     floor,
     ...(navigationRoot ? { navigationRoot } : {}),
     colliders:[collider],
+    ...(createVisualChunks ? { createVisualChunks } : {}),
     ...(layout ? { layout:structuredClone(layout) } : {}),
     camera:camera ? structuredClone(camera) : deriveCameraFromGeometry(geometry),
     ...(rendering ? { rendering:structuredClone(rendering) } : {}),
@@ -299,6 +315,10 @@ export async function loadGeneratedWorldManifest(manifest) {
     semantics:artifactSource(artifacts.semantics),
     navigation:artifactSource(artifacts.navigation),
     collision:artifactSource(artifacts.collision),
+    visualChunks:artifacts.visualChunks == null ? null : {
+      ...artifacts.visualChunks,
+      tiles:artifacts.visualChunks.tiles.map(tile => ({ ...tile, source:artifactSource(tile) }))
+    },
     coordinateSystem:data.coordinateSystem || 'y-up',
     metersPerUnit:data.metersPerUnit ?? 1,
     layout:data.layout || null,

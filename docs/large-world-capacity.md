@@ -99,3 +99,15 @@ v1 scene/project-bundle 继续按原格式读取。v2 必须独立版本分派�
 `?mode=retain` 使用相同加载半径 96，并把释放半径扩大到 112。缓冲带只保留已加载或正在加载的块，首次经过缓冲带不会触发构建。可与 stream 模式对照累计构建数及峰值常驻数。
 
 生成世界的 v1 runtime/world.json 可通过可选字段 `artifacts.collision.path` 引用独立 GLB/PLY 三角网格，路径相对清单解析。直接调用 `loadGeneratedWorld` 时传 `collision`。代理与视觉地形共用坐标轴和单位变换，只用于创建碰撞体。导航继续读取 `artifacts.navigation`，省略碰撞代理的旧世界继续从环境网格生成碰撞体。GLB 地形、碰撞代理和导航网格均支持 EXT_meshopt_compression。
+
+生成世界可以在清单内声明 `artifacts.visualChunks`。以下片段把近区细节挂到渲染场景，导航和物理仍从各自的网格读取数据。区块支持带顶点颜色的静态 GLB/PLY 几何；网格使用世界坐标。bounds 与原件使用相同坐标系和单位，半径单位为米。Headless 加载清单时不会请求视觉块。
+
+```json
+{
+  "loadRadius": 96,
+  "retainRadius": 112,
+  "tiles": [
+    { "id": "west-ridge", "path": "tiles/west.glb", "bounds": { "min": [-64, 0, 0], "max": [0, 24, 64] } }
+  ]
+}
+```
