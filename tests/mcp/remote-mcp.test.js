@@ -21,10 +21,11 @@ describe('Remote MCP real HTTP and physics',()=>{
    await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${token}`}}}));
    await bob.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${other}`}}}));
    const discovered = (await client.listTools()).tools;
-   expect(discovered).toHaveLength(51);
+   expect(discovered).toHaveLength(52);
+   expect(discovered.find(tool=>tool.name==='scene_perception')?.inputSchema.required).toContain('actorIds');
    expect(discovered.filter(tool => !tool.name.startsWith('scene_'))).toHaveLength(33);
    expect(discovered.map(tool=>tool.name)).toEqual(expect.arrayContaining(['session_create','action_execute','world_observe','world_save','world_restore','scene_apply','scene_history','scene_import','scene_interact','scene_job','scene_thermal','studio_project','studio_files','scene_query','scene_capture','scene_timeline','scene_navigation','scene_export_glb']));
-   expect(new Set(discovered.map(tool=>tool.name)).size).toBe(51);
+   expect(new Set(discovered.map(tool=>tool.name)).size).toBe(discovered.length);
    const a=await call(client,'session_create'),b=await call(bob,'session_create');
    const args={worldSessionId:a.worldSessionId};
    expect(a.worldSessionId).toBeTruthy();

@@ -102,9 +102,9 @@ export class WorldCommands {
     return this.runtime.remove(id, options);
   }
 
-  traversePortal(actorId,portalId){
+  traversePortal(actorId,portalId,options={}){
     this.assertReady('traversePortal');
-    return this.runtime.mutate('portal:traverse',()=>this.runtime.portals.traverse(actorId,portalId),{actorId,portalId});
+    return this.runtime.mutate('portal:traverse',()=>this.runtime.portals.traverse(actorId,portalId,options),{actorId,portalId});
   }
 
   navigate(id, end, options = {}) {

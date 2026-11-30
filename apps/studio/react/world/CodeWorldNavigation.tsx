@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {useActionOperation} from '../inspect/useActionOperation';
 import {guardAsync} from '../shared/guardAsync';
+import {PortalPanel} from './PortalPanel';
 
 type Point=[number,number,number];
 type Route={reachable:boolean;reason?:string|null;path:Point[];cost:number|null;buildVersion?:number};
@@ -63,6 +64,7 @@ export function CodeWorldNavigation({session,actor,commands,disabled,refresh}:{s
       <button type="button" disabled={locked} onClick={navigate}>{running?'导航中…':'开始导航'}</button>
       {running?<button type="button" onClick={()=>{try{commands.cancelAffordance(actor);}catch(cause){setError(String(cause));}}}>取消导航</button>:null}
     </div>
+    <PortalPanel commands={commands} disabled={disabled||running||previewing}/>
     {route?<RoutePreview route={route}/>:null}
     {feedback?<p className="affordance-feedback" role="status">{feedback}</p>:null}
     {error||operationError?<p className="affordance-reason" role="alert">{error||operationError}</p>:null}

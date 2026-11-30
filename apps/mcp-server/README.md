@@ -267,3 +267,10 @@ Recipe 增加真实穿孔板几何（不使用黑色贴片或透明材质伪装�
 
 尺寸沿局部 X/Y/Z，孔中心沿 X/Z，沿 Y 贯穿；可借助部件 quaternion 旋转为垂直面板。圆孔有真实内壁，边缘与孔间必须保留正间距（至少 0.0001 m），半径最小 0.001 m，每部件最多 128 孔，每 Recipe 最多 256 孔。圆周为有界多边形近似。此为视觉几何，不自动生成开孔碰撞体；physical/interactive 仍须独立声明、验证碰撞体和能力。
 MCP 会话默认允许最多 `maxSessions` 个活跃世界。退出会话后仍有异步写入的宿主继续占用资源预算，直到写入结束。创建世界时同时计算活跃、正在创建及等待回收的宿主，总上限为 `maxSessions + maxRetiredHosts`。后者默认等于 `maxSessions`，达到上限返回 `RETIRED_HOST_BUDGET`。
+
+### 具身感知与显式传送门
+
+- `scene_observe` 的完整场景返回包含 `portals`（入口、出口、方向、入口半径）；分页对象观察不加载该列表。
+- `scene_perception({worldSessionId,actorIds:["agent_01"],radius:12,maxResults:32})` 是只读批量感知。最多 16 个角色，且角色数乘以 maxResults 不超过 512；每个角色独立进行物理射线验证。
+- 先用 `scene_interact` 的 `navigate` 到声明的入口，等待 Job 成功，再调用 `scene_interact({worldSessionId,requestId,interaction:{action:"portal",actor:"agent_01",portalId:"mistwood:clearing-to-north"}})`，并通过 `scene_job` 取得最终回执。远程默认纪念大厅模板没有传送门；连接已打开雾隐森境或有显式 portals 的代码世界即可发现它们。
+- 传送动作验证通过后返回 `movement:"portal", walked:false, physicsVerified:true`。任意坐标瞬移、持物穿越和跨 Runtime 转移不在当前契约内。

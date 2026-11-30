@@ -74,7 +74,10 @@ export type PhysicalInteraction = { action: 'push' | 'drag'; actor: string; targ
   | { action: 'rotate'; actor: string; target: string; args: { axis: Vec3; angle: number; maxTorque?: number } }
   | { action: 'slide'; actor: string; target: string; args: { part: string } & ({ target: number; distance?: never } | { distance: number; target?: never }) }
   | { action: 'rotateJoint'; actor: string; target: string; args: { part: string } & ({ target: number; angle?: never } | { angle: number; target?: never }) };
-export type Interaction = { action: 'invoke'; target: string; name: string; actor?: string; partName?: string; source?:'asset'|'environment'|'project'|'native-physics'; args?: Record<string, unknown> } | { action: 'custom'; target: string; name: string; args?: Record<string, unknown>; actor?: string } | PhysicalInteraction | { action: 'navigate'; actor: string; position: Vec3 } | { action: 'pickup' | 'drop'; actor: string; target: string } | { action: 'place'; actor: string; target: string; surfaceId?: string } | { action: 'open' | 'close'; actor: string; target: string; partName?: string }
+export interface PortalLink {id:string;label:string;entry:Vec3;exit:Vec3;entryRadius:number}
+export interface AgentPerceptionInput {actorIds:string[];radius?:number;horizontalFov?:number;verticalFov?:number;maxResults?:number;includeOccluded?:boolean}
+export interface AgentPerceptionBatch {schema:'agentscape.perception-batch.v1';observations:Array<{schema:string;status:string;actorId:string;observations?:Array<{id:string;position:Vec3;visibility:'visible'|'occluded';distance:number;[key:string]:unknown}>;[key:string]:unknown}>}
+export type Interaction = {action:'portal';actor:string;portalId:string} | { action: 'invoke'; target: string; name: string; actor?: string; partName?: string; source?:'asset'|'environment'|'project'|'native-physics'; args?: Record<string, unknown> } | { action: 'custom'; target: string; name: string; args?: Record<string, unknown>; actor?: string } | PhysicalInteraction | { action: 'navigate'; actor: string; position: Vec3 } | { action: 'pickup' | 'drop'; actor: string; target: string } | { action: 'place'; actor: string; target: string; surfaceId?: string } | { action: 'open' | 'close'; actor: string; target: string; partName?: string }
   | { action: 'turn_on' | 'turn_off' | 'pull_out' | 'return'; actor: string; target: string }
   | { action: 'write'; actor: string; target: string; args: { text: string } };
 export interface SceneHandle {
@@ -82,6 +85,8 @@ export interface SceneHandle {
   registerAction(definition: ProjectActionDefinition): () => void;
   registerStateMachine(definition: ProjectStateMachineDefinition): ProjectStateMachineHandle;
   actors():{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
+  listPortals():PortalLink[];
+  observeAgents(input:AgentPerceptionInput):AgentPerceptionBatch;
   previewNavigation(input:{actor:string;position:Vec3}):Promise<{reachable:boolean;reason?:string|null;path:Vec3[];cost:number|null;buildVersion?:number}>;
   diagnoseNavigation(input:{actor:string;position:Vec3}):Promise<{status:string;actor:string;position:Vec3;current:{reachable:boolean;reason?:string|null;path:Vec3[]};candidates:Array<{objectId:string;partName:string;source?:string;action:string;target?:number;eligibility:{eligible:boolean;reason?:string};actorEligibility:{eligible:boolean;reason?:string|null;approachChecked?:boolean;pose?:{position:Vec3;routeCost:number|null}};counterfactual:{provisional:true;assumption:string;reachable:boolean;finalDistance?:number|null;progress?:NavigationRecoveryProgress}}>;recommendation:{interaction:Interaction;provisional:true;then:{actor:string;position:Vec3};progress?:NavigationRecoveryProgress;instruction:string}|null}>;
   selectActor(actor:string):{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
@@ -91,7 +96,7 @@ export interface SceneHandle {
   inspect(target: string, options?: { actor?: string }): ObjectAffordances | ProjectEntityObservation;
   /** Object-only page in live insertion order. Restart after mutations; no global graph work. */
   observe(options: { actor?: string; offset?: number; limit: number }): { schema: 'agentscape.scene-object-page'; schemaVersion: 1; revision: number; total: number; offset: number; nextOffset: number | null; objects: Array<{ id: string; type: string; asset: string; position: Vec3; state: Record<string, unknown>; transform: Transform; physicsRegistered: boolean }> };
-  observe(options?: { actor?: string }): { schema: string; schemaVersion: 1; revision: number; actors: ReturnType<SceneHandle['actors']>; style: Record<string, unknown> | null; presentation:ScenePresentation|null; affordances: AffordanceListing; project: { total: number; entities: ProjectEntityObservation[] }; objects: Array<{ id: string; type: string; asset: string; position: Vec3; state: Record<string, unknown>; transform: Transform; physicsRegistered: boolean }>; relations: unknown[] };
+  observe(options?: { actor?: string }): { schema: string; schemaVersion: 1; revision: number; actors: ReturnType<SceneHandle['actors']>; portals:PortalLink[]; style: Record<string, unknown> | null; presentation:ScenePresentation|null; affordances: AffordanceListing; project: { total: number; entities: ProjectEntityObservation[] }; objects: Array<{ id: string; type: string; asset: string; position: Vec3; state: Record<string, unknown>; transform: Transform; physicsRegistered: boolean }>; relations: unknown[] };
   addModel(input: ModelInput, options?:{signal?:AbortSignal}): Promise<SceneResult>;
   setTransform(input: { id: string; transform: Transform }): Promise<SceneResult>;
   remove(input: { id: string }): Promise<SceneResult>;
@@ -112,6 +117,7 @@ export interface SceneHandle {
 export interface NativeSceneOptions {
   scene: any; camera: any; renderer: any; three?: any; name?: string;
   environmentId?: string; colliders?: Record<string, unknown>[]; navigationRoot?: any;
+  portals?:Array<Omit<PortalLink,'label'|'entryRadius'> & {label?:string;entryRadius?:number}>;
   /** Static mesh or group roots; share collision triangles with native navigation. */
   staticMeshes?: any[]; walkableMesh?: any; hostProjectId?: string; hostRevision?: string;
   assetModule?: any; audioListener?: any; audioThree?: any; autoStart?: boolean; codeExecutor?: any; codeGLTFLoader?: any; assetBaseUrl?: string | null;

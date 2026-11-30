@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {WorldRuntime} from '../../modules/world/runtime/WorldRuntime.js';
 import {createAssetModule} from '../../modules/asset/AssetModule.js';
 import {portalDefinitions} from '../../modules/world/runtime/WorldPortalSystem.js';
 import {SkillRegistry} from '../../application/skills/SkillRegistry.js';
+import {createSceneFacade} from '../../application/scene/SceneFacade.js';
 import {registerAgentSkills} from '../../application/skills/packs/agentSkills.js';
 
 async function createWorld(){
@@ -82,3 +83,36 @@ describe('explicit world portals',()=>{
     }finally{world.dispose();}
   },30000);
 });
+
+it('exposes declared links through SceneFacade and cooperatively cancels before portal publication',async()=>{
+  const world=await createWorld();
+  world.skills=new SkillRegistry({runtime:world});
+  const scene=createSceneFacade(world);
+  try{
+    await world.spawn('agent',{id:'actor',position:[-6,.05,0]});
+    world.stepSimulation(1/60);
+    expect(scene.observe().portals).toEqual(scene.listPortals());
+    expect(scene.observeAgents({actorIds:['actor']}).observations[0]).toMatchObject({actorId:'actor',status:'observed'});
+    expect(()=>scene.observeAgents({actorIds:['actor','actor']})).toThrow();
+    expect(()=>scene.interact({action:'portal',actor:'actor',portalId:'east',position:[6,0,0]})).toThrow();
+    const original=world.navigation.findPath.bind(world.navigation);
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    const route=vi.spyOn(world.navigation,'findPath').mockImplementation(async(...args)=>{await gate;return original(...args);});
+    const before=world.physics.getPosition('actor'),revision=scene.getRevision();
+    const job=scene.interact({action:'portal',actor:'actor',portalId:'east'});
+    expect(job.status).toBe('running');
+    expect(()=>scene.interact({action:'portal',actor:'actor',portalId:'east'})).toThrow('SCENE_BUSY');
+    expect(scene.cancelJob(job.id).cancellationRequested).toBe(true);
+    release();
+    expect(await scene.waitJob(job.id)).toMatchObject({status:'cancelled',result:{value:{committed:false,reason:'ACTION_CANCELLED'}}});
+    expect(world.physics.getPosition('actor')).toEqual(before);
+    expect(scene.getRevision()).toBe(revision);
+    route.mockRestore();
+    const next=scene.interact({action:'portal',actor:'actor',portalId:'east'});
+    const completed=await scene.waitJob(next.id);
+    expect(completed).toMatchObject({status:'succeeded',result:{verification:{status:'verified'},value:{movement:'portal',walked:false,physicsVerified:true}}});
+    expect(scene.getRevision()).toBe(revision+1);
+    expect(world.physics.getPosition('actor')[0]).toBeCloseTo(6,3);
+  }finally{scene.close();world.dispose();}
+},30000);

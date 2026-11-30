@@ -256,6 +256,7 @@ export class StudioLiveBridgeClient {
         }
         return result;
       }
+      case 'perception':return this.scene.observeAgents(Object.fromEntries(Object.entries(args).filter(([key])=>key!=='expectedProjectId')));
       case 'navigation':return this.scene.diagnoseNavigation({actor:args.actor,position:args.position});
       case 'apply':return this.scene.apply({requestId:args.requestId,expectedRevision:args.expectedRevision,operations:args.operations});
       case 'history':return this.scene.history(args);

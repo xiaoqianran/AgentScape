@@ -51,3 +51,19 @@ it('clears completed evidence on a restore without abandoning an active job',asy
   expect(queue.actionSnapshot('agent','cup').status).toBe('succeeded');
   queue.actions.clearCompleted();expect(queue.actionSnapshot('agent','cup')).toBeNull();
 });
+
+it('routes portal clicks through the verified Scene Job without inspecting a portal as an object',async()=>{
+ const {scene,release,queue}=harness();
+ scene.inspect=vi.fn(()=>{throw new Error('Not an entity');});
+ scene.listPortals=()=>[{id:'east'}];
+ scene.cancelJob=vi.fn();
+ expect(queue.listPortals()).toEqual([{id:'east'}]);
+ const first=queue.executePortal({actor:'agent',portalId:'east'});
+ expect(queue.executePortal({actor:'agent',portalId:'east'})).toBe(first);
+ await Promise.resolve();await Promise.resolve();
+ expect(scene.inspect).not.toHaveBeenCalled();
+ expect(scene.interact).toHaveBeenCalledWith({action:'portal',actor:'agent',portalId:'east'});
+ release({status:'succeeded',result:{verification:{status:'verified'},value:{physicsVerified:true,movement:'portal'}}});
+ await first;
+ expect(queue.actionSnapshot('agent','$portal:east')).toMatchObject({status:'succeeded',feedback:'物理状态已验证'});
+});

@@ -77,7 +77,7 @@ export async function openCodeProject({ project: input, container = null, author
     if (instance.update != null && typeof instance.update !== 'function') throw fail('CODE_PROJECT_UPDATE_INVALID');
     session = await attachNativeScene({ scene: instance.scene, camera: instance.camera, renderer: instance.renderer,
       environmentId: `code-project:${project.id}`, name: project.name,
-      colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes,
+      colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes, portals:instance.portals,
       walkableMesh:instance.walkableMesh, autoStart: false, assetBaseUrl, assetModule });
     const nativePhysics=project.runtime?await restoreRuntimeState(session.world,project.runtime,{deferNativePhysics:true}):null;
     await instance.setup?.({ scene: session.scene, world: session.world, signal: controller.signal });

@@ -555,3 +555,20 @@ it('discovers native components without explicit semantics and removes their pro
     expect(object.parent).toBe(scene);
   } finally { host.close(); }
 });
+
+it('accepts explicit native portal definitions without inventing editor teleport access',async()=>{
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),renderer={render(){},extensions:{has:()=>false}};
+  const portals=[{id:'east',entry:[-4,0,0],exit:[4,0,0]}];
+  const host=await attachNativeScene({scene,camera,renderer,autoStart:false,portals,
+    colliders:[{shape:'box',halfExtents:[10,.1,10],translation:[0,-.1,0]}]});
+  try{
+    expect(host.scene.listPortals()).toEqual([{...portals[0],label:'east',entryRadius:1.2}]);
+    portals[0].entry[0]=99;
+    expect(host.scene.listPortals()[0].entry[0]).toBe(-4);
+    await host.world.spawn('agent',{id:'traveller',position:[-4,.05,0]});
+    host.scene.step();
+    const job=host.scene.interact({action:'portal',actor:'traveller',portalId:'east'});
+    expect(await host.scene.waitJob(job.id)).toMatchObject({status:'succeeded',result:{value:{movement:'portal',physicsVerified:true}}});
+    expect(host.world.physics.getPosition('traveller')[0]).toBeCloseTo(4,3);
+  }finally{host.close();}
+},30000);

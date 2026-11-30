@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as z from 'zod/v4';
 import { assetPhysicsSchema, canonicalAssetJson } from '../../modules/asset/model/AssetInputContracts.js';
 import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
+import { portalDefinitions } from '../../modules/world/runtime/WorldPortalSystem.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { ArticulationVerifier } from '../../modules/world/verification/ArticulationVerifier.js';
 import { clearInteractionEvidenceForTarget } from '../../modules/world/verification/InteractionEvidence.js';
@@ -13,6 +14,7 @@ import { SkillRegistry } from '../skills/SkillRegistry.js';
 import { registerSceneSkills } from '../skills/packs/sceneSkills.js';
 import { registerSpatialSkills } from '../skills/packs/spatialSkills.js';
 import { registerInteractionSkills } from '../skills/packs/interactionSkills.js';
+import { registerAgentSkills } from '../skills/packs/agentSkills.js';
 import { NativeEditableRegistry } from './NativeEditableRegistry.js';
 import { parseNativeArticulation } from './NativeArticulation.js';
 import { extractNativeStaticColliders } from './NativeEnvironmentGeometry.js';
@@ -50,7 +52,7 @@ const nativePhysicsSchema = assetPhysicsSchema.extend({
  */
 export async function attachNativeScene({
   scene: nativeScene, camera, renderer, three = THREE, name = 'Native scene',
-  environmentId = 'native-scene', colliders = [], navigationRoot = null,
+  environmentId = 'native-scene', colliders = [], navigationRoot = null, portals = [],
   staticMeshes = [], walkableMesh = null, hostProjectId = null, hostRevision = null,
   assetModule = null, audioListener = null, audioThree = THREE, autoStart = true, codeExecutor = null, codeGLTFLoader,
   assetBaseUrl = globalThis.location?.origin ? globalThis.location.origin + '/' : null,
@@ -69,6 +71,7 @@ export async function attachNativeScene({
   if (onAttach != null && typeof onAttach !== 'function') throw fail('NATIVE_ATTACH_HOOK_INVALID');
   const extractedColliders = extractNativeStaticColliders(nativeScene, { staticMeshes, walkableMesh });
   const environmentColliders = [...structuredClone(colliders), ...extractedColliders];
+  const environmentPortals = portalDefinitions({portals});
   // Explicit navigationRoot is a caller-authored proxy. Otherwise derive
   // navigation from the very same frozen physical environment inputs.
   const environmentNavigation = navigationRoot;
@@ -98,7 +101,7 @@ export async function attachNativeScene({
     const environmentRoot = new THREE.Group();
     environmentRoot.name = 'AgentScapeEnvironment';
     world = new WorldRuntime({ assetModule: assets, audioListener, audioThree, environmentFactory: () => ({
-      id: environmentId, root: environmentRoot, colliders: environmentColliders,
+      id: environmentId, root: environmentRoot, colliders: environmentColliders, portals:environmentPortals,
       ...(environmentNavigation ? { navigationRoot: environmentNavigation } : {navigationColliders}), dispose() {},
     }) });
     world.scene.name = 'AgentScapeRoot';
@@ -114,7 +117,7 @@ export async function attachNativeScene({
     const add = (name, options, handler) => world.skills.register({ name, ...options, handler });
     registerSceneSkills(add, world);
     registerSpatialSkills(add, world);
-    registerInteractionSkills(add, world);
+    registerInteractionSkills(add, world); registerAgentSkills(add, world);
     await world.init();
     const lifecycle = createSceneLifecycle(world);
     const nativeEditables = new NativeEditableRegistry(nativeScene,world);

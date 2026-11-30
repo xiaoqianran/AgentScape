@@ -96,6 +96,10 @@ describe('Studio Live Bridge through real MCP HTTP',()=>{
       expect(thermalList.value).toEqual([]);
       const initial=await call(client,'scene_observe',{worldSessionId});
       expect(initial.objects).toHaveLength(0);
+      expect(initial.portals).toEqual([]);
+      const perception=await call(client,'scene_perception',{worldSessionId,actorIds:['missing']});
+      expect(perception).toMatchObject({isError:false,schema:'agentscape.perception-batch.v1',observations:[{actorId:'missing',status:'actor-not-found'}]});
+      expect((await call(bob,'scene_perception',{worldSessionId,actorIds:['missing']})).code).toBe('SESSION_NOT_FOUND');
       const added=await call(client,'scene_add_model',{worldSessionId,requestId:randomUUID(),
         model:{id:'live_cup',asset:'builtin://cup',position:[0,0,0]}});
       expect(added.id).toBe('live_cup');

@@ -93,6 +93,11 @@ export class EditorCommandQueue {
     const job=this.activeSceneJobs.get(target);
     return job?this.scene.cancelJob(job):null;
   }
+  listPortals(){return this.scene?.listPortals?.()||[];}
+  executePortal({actor,portalId}){
+    if(!actor||!portalId)throw new TypeError('Portal requires an actor and declared link');
+    return this.executeSceneAction({actor,target:'$portal:'+portalId,action:'portal'},{action:'portal',actor,portalId});
+  }
   executeNavigation({actor,position}) {
     if(!actor)throw new TypeError('Navigation requires an actor');
     return this.executeSceneAction({actor,target:actor,action:'navigate',position},{actor,action:'navigate',position});
@@ -103,7 +108,7 @@ export class EditorCommandQueue {
     return this.executeSceneAction(interaction,interaction);
   }
   executeSceneAction(interaction,request) {
-    const source=this.scene.inspect?.(interaction.target)?.source === 'environment' ? 'environment' : 'runtime';
+    const source=interaction.action==='portal'?'environment':this.scene.inspect?.(interaction.target)?.source === 'environment' ? 'environment' : 'runtime';
     return this.actions.execute(interaction,(isCurrent)=>this.enqueue(
       { type:'scene-interaction', source, id:interaction.target, action:interaction.action },
       async () => {

@@ -124,3 +124,11 @@
 - 新增 WorldPortalSystem：有界显式定向环境链接；入口距离、射线、角色空手及空闲、当前 NavMesh 出口、支撑射线和实际身体碰撞验证。Runtime 事务发布位姿并重置 kinematic next pose；成功回执明确 movement=portal / walked=false。断开岛屿普通导航不可达、双向传送、占用出口、离网、超距、预约冲突、撤销重做及下一物理 Tick 验收通过。
 - 雾隐森境现有北侧石环与中央空地加入双向门及独立视觉标志，不增加物理障碍；真实默认尺度森林双向穿越通过。listPortals、traversePortal、observeAgents 经 SkillRegistry 接入。传送门回执独立判定物理验证状态。尚无 Studio 专属交互面板、公共 Scene SDK 或远程 Headless MCP allowlist/模板接入；不自动把传送门加入 Recast 路线，也不支持跨 Runtime 迁移或持物穿越。
 - 专项 31/31；完整 npm run check exit 0，502 个测试文件通过、2518 tests passed、4 skipped（原生成 E2E 仍排除）、Vite build 成功（既有大 chunk 提示）。随后补充回执分类及技能调用覆盖，37 项针对性复测和类型检查再次通过。未降低里程碑门禁。
+
+## 具身感知与传送门公共接口 · 第三阶段
+
+- SceneFacade 完整观察与 editorView 暴露 portals，observeAgents 采用统一的 Zod 预算验证。Scene Job action=portal 共用事务和物理回执；等待异步导航期间取消不会提交位姿，取消不会批量停止其他角色的动作，已完成的提交不被迟到取消改写。
+- Engine SDK 类型声明、可信原生 Three.js host 和 Code Project factory 支持显式 portals。MCP scene_perception 复用 Scene 查询和现有所有权/项目绑定；scene_interact 支持 portal Job，未开放任意坐标瞬移。现代及旧 MCP 目录均为 52 项；HTTP 实测批量感知、传送、幂等和会话隔离通过。默认远程纪念大厅没有门。
+- Studio 普通世界与代码世界共用 PortalPanel、EditorCommandQueue、ActionController；入口导航、方向选择、穿越、取消和验证反馈均通过已有接口。PC2 playwright-extension 真实浏览器进入默认雾隐森境：WebGPU ready、1 Canvas；初始选择远端入口被 PORTAL_OUT_OF_REACH 拒绝；中央空地→石环后距原入口 44.72m，石环入口距离 0.08m；返回后距石环入口 44.70m；两次都显示物理状态已验证。鼠标点击等待超时，实际验收使用 DOM 事件触发真实 Studio 控件；本地未启动 MCP 自动连接和 health 服务，存在相应连接拒绝控制台消息；不宣称全部浏览器测试无误。
+- 6 文件专项 49/49，新增协议工具后修正 2 个旧目录计数断言并重新全量执行。最终 npm run check exit 0，502 个测试文件通过、2521 tests passed、4 skipped（默认排除生成 E2E），架构/资产/真实世界/类型/Vite build 通过，既有大 chunk 警告。未安装新依赖，未修改原 main 工作区。
+- Prefab、动画轨道、自动跨门寻路、持物穿越、跨 Runtime、多角色真实拥挤场景及发布验收仍待实施；不降低 V2-EXP-ACTOR 或 CREATIVE 门禁。

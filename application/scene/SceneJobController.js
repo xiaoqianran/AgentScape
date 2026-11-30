@@ -11,7 +11,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
   // dispatched by executor, with arbitrary articulated names read from manifests.
   const physicalActions = new Set(['push', 'drag', 'rotate', 'slide', 'rotateJoint']);
   const cancelPending = () => {
-    if ([...jobs.values()].some(job => job.status === 'running' && job.cancelled && !job.controller)) {
+    if ([...jobs.values()].some(job => job.status === 'running' && job.cancelled && !job.controller && !job.cooperativeCancel)) {
       world.interactions.cancelPending('SCENE_CANCELLED');
       world.locomotion.cancelAll('SCENE_CANCELLED');
       world.affordances.cancel('SCENE_CANCELLED');
@@ -22,6 +22,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     interact(input) {
       const args = sceneInteractionSchema.parse(input);
       assertIdle();
+      if (args.action === 'portal') return startPortalAction(args);
       if (args.action === 'custom') return startProjectAction(args);
       if (args.action === 'invoke') return startInvocation(args);
       return startLegacyAction(args);
@@ -53,11 +54,22 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
           },250);
           job.graceTimer.unref?.();
         }
-        if (!job.controller) cancelPending();
+        if (!job.controller && !job.cooperativeCancel) cancelPending();
       }
       return { id: job.id, status: job.status, cancellationRequested: Boolean(job.cancelled) };
     }
   };
+
+  function startPortalAction({actor,portalId}){
+    return startJob({immediate:true,cooperativeCancel:true,commitWinsCancellation:true,
+      execute:job=>world.commands.traversePortal(actor,portalId,{isCancelled:()=>job.cancelled}),
+      settle:(value,job)=>{
+        const outcome=tools.executionPolicy('traversePortal',value).outcome;
+        const verified=!job.cancelled&&outcome.verified===true;
+        return {status:verified?'succeeded':'failed',verification:{status:verified?'verified':'unverified',evidence:value},outcome:{...outcome,verified,physicsVerified:verified&&value.physicsVerified===true}};
+      }
+    });
+  }
 
   // The historical intent-based API continues to use its existing runtime
   // commands, actor checks, policy and verification semantics unchanged.
@@ -268,13 +280,13 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     });
   }
 
-  function startJob({ execute, settle, timeoutMs = 60_000, abortable = false, immediate = false }) {
+  function startJob({ execute, settle, timeoutMs = 60_000, abortable = false, immediate = false, cooperativeCancel=false,commitWinsCancellation=false }) {
     if (jobs.size >= 128) {
       const terminal = [...jobs].find(([, item]) => item.status !== 'running');
       if (terminal) jobs.delete(terminal[0]);
       else throw sceneError('JOB_LIMIT');
     }
-    const job = { id:'job_' + crypto.randomUUID(), status:'running', result:null };
+    const job = { id:'job_' + crypto.randomUUID(), status:'running', result:null,cooperativeCancel };
     if (abortable) job.controller = new AbortController();
     jobs.set(job.id, job);
     setBusy(true);
@@ -286,6 +298,8 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     }
     const completionPromise = pending.then(value => {
       if(job.status==='quarantined')return;
+      // Cancellation cannot undo an already committed atomic portal action.
+      if(commitWinsCancellation&&value?.committed===true)job.cancelled=false;
       const completion = settle(value, job);
       job.status = job.cancelled ? 'cancelled' : completion.status;
       job.result = result('interact', value, { ...completion, status:job.status });

@@ -21,7 +21,9 @@ export const operations = z.discriminatedUnion('type', [
 export const applySchema = z.object({ requestId: z.union([id,z.uuid()]).optional(), expectedRevision: z.number().int().nonnegative().optional(), operations: z.array(operations).min(1).max(32) }).strict();
 const operationVector = sceneVector3Schema.refine(value => Math.hypot(...value) > 1e-6, 'Direction must be nonzero');
 const affordanceTarget = z.string().regex(/^[A-Za-z][A-Za-z0-9_:-]{0,255}$/);
+export const scenePerceptionSchema = z.object({actorIds:z.array(id).min(1).max(16),radius:z.number().min(.25).max(50).optional(),horizontalFov:z.number().min(1).max(360).optional(),verticalFov:z.number().min(1).max(180).optional(),maxResults:z.number().int().min(1).max(128).optional(),includeOccluded:z.boolean().optional()}).strict().refine(v=>new Set(v.actorIds).size===v.actorIds.length&&v.actorIds.length*(v.maxResults??32)<=512,'Invalid perception batch budget');
 export const sceneInteractionSchema = z.discriminatedUnion('action', [
+  z.object({action:z.literal('portal'),actor:id,portalId:z.string().min(1).max(128)}).strict(),
   z.object({ action:z.literal('invoke'), target:z.string().min(1).max(256), name:z.string().min(1).max(256), actor:id.optional(), partName:id.optional(), source:z.enum(['asset','environment','project','native-physics']).optional(), args:z.record(z.string(),z.unknown()).default({}) }).strict(),
   z.object({ action: z.literal('custom'), target: z.string().min(1).max(256), name: z.string().min(1).max(256), actor: id.optional(), args: z.record(z.string(), z.unknown()).default({}) }).strict(),
   z.object({ action: z.literal('navigate'), actor: id, position: sceneVector3Schema }).strict(),

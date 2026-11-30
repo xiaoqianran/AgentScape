@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist.js';
+import { scenePerceptionSchema } from '../../application/scene/SceneContracts.js';
 import { allowedSkills } from './HeadlessWorldHost.js';
 import { compileWorldAcceptance } from '../../modules/world/verification/WorldAcceptance.js';
 import { definitionSchema, proceduralContract } from '../../application/programmatic-assets/ProgrammaticAssetContract.js';
@@ -142,6 +143,11 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   const query={actor:a.actor,...(a.limit!=null?{limit:a.limit,offset:a.offset||0}:{})};
   return sceneRun(a,'observe',{target:a.target,...query},s=>a.target?s.host.scene.inspect(a.target,{actor:a.actor}):s.host.scene.observe(query),e);
  });
+ add('scene_perception','Observe a bounded batch of actors from a shared spatial snapshot; physical ray evidence is independent per actor. Discover portal links in scene_observe, and traverse only through scene_interact action=portal.',{...sceneSession,...scenePerceptionSchema.shape},(a,e)=>{
+  const {worldSessionId,...input}=a;
+  const query=scenePerceptionSchema.parse(input);
+  return sceneRun(a,'perception',query,s=>s.host.scene.observeAgents(query),e);
+ });
  add('scene_navigation','Read-only live route and actor-eligible provisional articulation recovery. Partial-route-progress may advance a blocked route without making the destination reachable. Hypothetical target-pose routing does not move the actor or joint. After executing a justified recommended interaction, query again before navigating.',{
   ...sceneSession,actor:id,position:vec
  },(a,e)=>sceneRun(a,'navigation',{actor:a.actor,position:a.position},s=>s.host.scene.diagnoseNavigation({actor:a.actor,position:a.position}),e));
@@ -166,7 +172,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   return sceneRun(a,'history',{operation:a.operation,expectedRevision:a.expectedRevision},
     s=>s.host.scene.history({operation:a.operation,expectedRevision:a.expectedRevision}),e);
  });
- add('scene_interact','Start a real action and return a queryable JobRef immediately.',{...sceneSession,requestId:z.uuid(),interaction:z.record(z.string(),z.unknown())},(a,e)=>sceneRun(a,'interact',{interaction:a.interaction},s=>s.host.startSceneInteraction(a.interaction),e));
+ add('scene_interact','Start a real action and return a queryable JobRef immediately. For a declared portal use interaction={action:portal,actor,portalId} after walking to its entry; never supplies arbitrary teleport coordinates.',{...sceneSession,requestId:z.uuid(),interaction:z.record(z.string(),z.unknown())},(a,e)=>sceneRun(a,'interact',{interaction:a.interaction},s=>s.host.startSceneInteraction(a.interaction),e));
  const job={...sceneSession,jobId:z.string().regex(/^job_[a-f0-9-]+$/)};
  add('scene_job','Read task completion and physical verification separately.',job,(a,e)=>sceneRun(a,'job',{jobId:a.jobId},s=>s.host.scene.getJob(a.jobId),e));
  add('scene_cancel','Request task cancellation and query until terminal.',job,(a,e)=>sceneRun(a,'cancel',{jobId:a.jobId},s=>s.host.scene.cancelJob(a.jobId),e));

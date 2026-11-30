@@ -26,9 +26,11 @@ export class WorldPortalSystem {
 
   list(){return portalDefinitions(this.runtime.environment);}
 
-  async traverse(actorId,portalId){
+  async traverse(actorId,portalId,{signal,isCancelled=()=>false}={}){
     const runtime=this.runtime,environment=runtime.environment,navigation=runtime.navigation,physics=runtime.physics;
     const blocked=(reason,evidence={})=>({status:'portal-blocked',committed:false,actorId,portalId,reason,...evidence});
+    const cancelled=()=>signal?.aborted||isCancelled();
+    if(cancelled())return blocked('ACTION_CANCELLED');
     const portal=this.list().find(value=>value.id===portalId);
     if(!portal)return blocked('PORTAL_NOT_FOUND');
     const record=runtime.store.has(actorId)?runtime.store.get(actorId):null;
@@ -61,6 +63,7 @@ export class WorldPortalSystem {
     // A zero-distance path on the exit island verifies projection without
     // requiring the islands to be connected by ordinary walkable geometry.
     const route=await navigation.findPath(portal.exit,portal.exit,{maxSnapDistance:MAX_SNAP,endTolerance:.2});
+    if(cancelled())return blocked('ACTION_CANCELLED');
     if(!current())return blocked('WORLD_OR_ACTOR_CHANGED');
     if(!route.reachable||!vec3(route.end?.snapped)||!navigation.isRouteCurrent(route))
       return blocked('PORTAL_EXIT_OFF_NAVMESH',{navigationReason:route.reason||'NAVIGATION_ROUTE_STALE'});
@@ -73,6 +76,7 @@ export class WorldPortalSystem {
     if(!ground)return blocked('PORTAL_EXIT_UNSUPPORTED');
     const clearance=physics.checkBodyPose(actorId,destination,now.rotation);
     if(!clearance?.clear)return blocked('PORTAL_EXIT_BLOCKED',{clearance});
+    if(cancelled())return blocked('ACTION_CANCELLED');
     runtime.assertWritable();
     // Existing Runtime transform and history path owns publication. Reset the
     // kinematic next pose as well, so the following physics tick cannot snap back.

@@ -2,7 +2,7 @@ import { createSceneEditService } from './SceneEditService.js';
 import { describeCapabilities, inspectCapabilities } from './CapabilityResolver.js';
 import { createSceneJobController } from './SceneJobController.js';
 import { createScenePersistence } from './ScenePersistence.js';
-import { sceneError, sceneInteractionSchema } from './SceneContracts.js';
+import { sceneError, sceneInteractionSchema, scenePerceptionSchema } from './SceneContracts.js';
 import { createSceneLifecycle } from './SceneLifecycle.js';
 import { SCENE_LEGACY_SKILLS } from './SceneSkillNames.js';
 import * as z from 'zod/v4';
@@ -15,6 +15,7 @@ import { SkillRegistry } from '../skills/SkillRegistry.js';
 import { registerSceneSkills } from '../skills/packs/sceneSkills.js';
 import { registerSpatialSkills } from '../skills/packs/spatialSkills.js';
 import { registerInteractionSkills } from '../skills/packs/interactionSkills.js';
+import { registerAgentSkills } from '../skills/packs/agentSkills.js';
 import { AgentTools } from '../AgentTools.js';
 import { parseSceneProject, sceneObjectIdSchema as id } from './SceneProject.js';
 
@@ -61,6 +62,8 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       const agents=world.store.list().filter(([,record])=>record.manifest?.type==='agent').map(([id])=>({id,position:world.physics.getPosition(id)}));
       return {agents,selected:agents.some(agent=>agent.id===selectedActor)?selectedActor:agents.length===1?agents[0].id:null};
     },
+    listPortals(){assertOpen();return world.queries?.listPortals?.()||[];},
+    observeAgents(input){assertOpen();const {actorIds,...options}=scenePerceptionSchema.parse(input);return world.queries.observeAgents(actorIds,options);},
     selectActor(actor) {
       assertIdle();id.parse(actor);
       if(!facade.actors().agents.some(agent=>agent.id===actor))throw sceneError('ACTOR_NOT_AGENT');
@@ -129,7 +132,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
           transform:{position:record.object.position.toArray(),quaternion:record.object.quaternion.toArray(),scale:record.object.scale.x}
         })),
         ...(nativeEditables?{nativeEditables:nativeEditables.list()}:{}),
-        actors:facade.actors(),history:world.history.status()
+        actors:facade.actors(),portals:facade.listPortals(),history:world.history.status()
       };
     },
     observe(options = {}) {
@@ -151,7 +154,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       world.sceneGraph.update();
       const native = world.queries?.listEnvironmentInteractables?.({actorId:actor,radius:20});
       return { schema: 'agentscape.scene-observation', schemaVersion: 1, revision: lifecycle.getRevision(),
-        style: styles.export(), presentation:world.presentation?.snapshot()||null, actors:facade.actors(), affordances: withListingCapabilities(world.affordances.list({ actorId: actor, limit: 100 }), actor),
+        style: styles.export(), presentation:world.presentation?.snapshot()||null, actors:facade.actors(), portals:facade.listPortals(), affordances: withListingCapabilities(world.affordances.list({ actorId: actor, limit: 100 }), actor),
         project: withListingCapabilities(world.projectCapabilities.list({ actor }), actor),
         ...(nativeEditables ? {nativeEditables:nativeEditables.list()} : {}),
         history:world.history.status(),
@@ -336,7 +339,7 @@ export async function openScene({ project, container = null, assetModule = null,
   }
   world.skills = new SkillRegistry({ policy: world.policy, trace: world.trace, runtime: world });
   const add = (name, options, handler) => world.skills.register({ name, ...options, handler });
-  registerSceneSkills(add, world); registerSpatialSkills(add, world); registerInteractionSkills(add, world);
+  registerSceneSkills(add, world); registerSpatialSkills(add, world); registerInteractionSkills(add, world); registerAgentSkills(add, world);
   const scene = createSceneFacade(world, { ownsWorld: true, name: definition.name, codeExecutor, codeGLTFLoader });
   try {
     await world.init();

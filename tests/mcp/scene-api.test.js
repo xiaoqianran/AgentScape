@@ -35,6 +35,11 @@ it('shares Scene edits with legacy observation and returns real asynchronous job
     const initialFull=await call('scene_observe',base);
     expect(initialFull.objects).toHaveLength(4);
     expect(initialFull).toHaveProperty('relations');
+    expect(initialFull.portals).toEqual([]);
+    const perception=await call('scene_perception',{...base,actorIds:['agent_01'],maxResults:4});
+    expect(perception).toMatchObject({schema:'agentscape.perception-batch.v1',observations:[{actorId:'agent_01',status:'observed'}]});
+    const badBatch=await client.callTool({name:'scene_perception',arguments:{...base,actorIds:['agent_01','agent_01']}});
+    expect(badBatch.isError).toBe(true);
     const missing = await client.callTool({ name: 'scene_observe', arguments: { ...base, target: 'missing' } });
     expect(missing.isError).toBe(true);
     expect(missing.content[0].text).toContain('OBJECT_NOT_FOUND');
@@ -143,6 +148,21 @@ it('shares Scene edits with legacy observation and returns real asynchronous job
     }
     expect(observed.status).not.toBe('running');
     expect(observed.result.verification).toHaveProperty('status');
+    // Production Scene Job path through HTTP, with an explicitly declared environment link.
+    const entry=host.world.physics.getPosition('agent_01');
+    host.world.environment.portals=[{id:'test:return',entry,exit:[0,0,1]}];
+    expect((await call('scene_observe',base)).portals[0].id).toBe('test:return');
+    const requestId=randomUUID(),interaction={action:'portal',actor:'agent_01',portalId:'test:return'};
+    const portalJob=await call('scene_interact',{...base,requestId,interaction});
+    expect((await call('scene_interact',{...base,requestId,interaction})).id).toBe(portalJob.id);
+    let portalResult;
+    for(let poll=0;poll<100;poll++){
+      portalResult=await call('scene_job',{...base,jobId:portalJob.id});
+      if(portalResult.status!=='running')break;
+      await new Promise(resolve=>setTimeout(resolve,5));
+    }
+    expect(portalResult,JSON.stringify(portalResult)).toMatchObject({status:'succeeded',result:{verification:{status:'verified'},value:{physicsVerified:true,movement:'portal',walked:false}}});
+    expect(host.world.physics.getPosition('agent_01')[2]).toBeCloseTo(1,1);
     await call('session_close', base);
   } finally {
     await client.close().catch(() => {}); await app.close();
