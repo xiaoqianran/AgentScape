@@ -1,0 +1,117 @@
+import {describe,it,expect,vi} from 'vitest';
+import {randomUUID} from 'node:crypto';
+import {createSession} from '../../application/createSession.js';
+import {createBlankWorld} from '../../modules/world/content/blankWorld.js';
+import {openScene} from '../../application/scene/SceneFacade.js';
+import {openScenePackage} from '../../application/scene/ScenePackage.js';
+
+const pose=(position,scale=1,quaternion=[0,0,0,1])=>({position,quaternion,scale});
+const document={schema:'agentscape.prefab',schemaVersion:1,name:'Observation station',members:[
+  {id:'observer',asset:'builtin://agent',level:'physical',transform:pose([0,0,0])},
+  {id:'seat',asset:'builtin://chair',level:'physical',transform:pose([2,0,0])}
+]};
+async function fixture(){
+  const session=createSession(null,{environmentFactory:()=>createBlankWorld({id:'prefab-test'})});
+  await session.world.init();
+  return {...session,dispose(){session.scene.close();session.world.dispose();}};
+}
+const input=(extra={})=>({operation:'instantiate',prefab:document,instanceId:'station',...extra});
+describe('managed reference-only scene prefab',()=>{
+  it('instantiates the group as one revision with rotated/scaled local positions, ID overrides and a single undo/redo',async()=>{
+    const f=await fixture();
+    try{
+      const revision=f.scene.getRevision(),requestId=randomUUID();
+      const request=input({requestId,expectedRevision:revision,transform:pose([4,0,4],2,[0,Math.SQRT1_2,0,Math.SQRT1_2]),overrides:[{memberId:'seat',id:'seat_custom',transform:pose([3,0,0],.5)}]});
+      const [first,replay]=await Promise.all([f.scene.prefab(request),f.scene.prefab(request)]);
+      expect(first).toEqual(replay);
+      expect(first).toMatchObject({status:'succeeded',mutation:'committed',appliedCount:2,value:{committed:true,instances:[{memberId:'observer',id:'station_observer'},{memberId:'seat',id:'seat_custom'}]}});
+      expect(f.scene.getRevision()).toBe(revision+1);
+      expect(f.world.history.status().undo).toBe(1);
+      expect(f.world.store.get('station_observer').object.scale.x).toBe(2);
+      const position=f.world.physics.getPosition('seat_custom');
+      expect(position[0]).toBeCloseTo(4,5);expect(position[2]).toBeCloseTo(-2,5);
+      expect(f.world.store.get('seat_custom').object.scale.x).toBe(1);
+      await expect(f.scene.prefab({...request,instanceId:'other'})).rejects.toMatchObject({code:'REQUEST_CONFLICT'});
+      await f.scene.history({operation:'undo'});
+      expect(f.world.store.size).toBe(0);
+      await f.scene.history({operation:'redo'});
+      expect(f.world.store.has('station_observer')).toBe(true);
+      expect(f.world.physics.getPosition('seat_custom')[2]).toBeCloseTo(-2,5);
+      const captured=(await f.scene.prefab({operation:'capture',name:'Station copy',ids:['station_observer','seat_custom']})).value;
+      expect(captured.members[0].transform.position).toEqual([0,0,0]);
+      expect(captured.members[1].transform.position[2]).toBeCloseTo(-6,5);
+      expect(f.scene.getRevision()).toBe(revision+3);
+    }finally{f.dispose();}
+  });
+  it('rejects invalid IDs, references, overrides and stale revisions before starting any spawn',async()=>{
+    const f=await fixture();
+    try{
+      const spy=vi.spyOn(f.world.commands,'spawn'),revision=f.scene.getRevision();
+      const invalid=[
+        [input({overrides:[{memberId:'missing',id:'other'}]}),'PREFAB_OVERRIDE_INVALID'],
+        [input({overrides:[{memberId:'seat',id:'station_observer'}]}),'DUPLICATE_ID'],
+        [input({prefab:{...document,members:[...document.members.slice(0,1),{...document.members[1],asset:'builtin://not_available'}]}}),'ASSET_UNAVAILABLE'],
+        [input({expectedRevision:revision+1}),'REVISION_CONFLICT'],
+        [input({instanceId:'a'.repeat(64)}),'PREFAB_INSTANCE_ID_INVALID']
+      ];
+      for(const [request,code] of invalid)await expect(f.scene.prefab(request)).rejects.toMatchObject({code});
+      await expect(f.scene.prefab(input({prefab:{...document,members:[document.members[0],document.members[0]]}}))).rejects.toThrow();
+      expect(spy).not.toHaveBeenCalled();
+      expect(f.world.store.size).toBe(0);expect(f.scene.getRevision()).toBe(revision);
+      await f.scene.prefab(input());
+      const oldCount=spy.mock.calls.length;
+      await expect(f.scene.prefab(input())).rejects.toMatchObject({code:'DUPLICATE_ID'});
+      expect(spy).toHaveBeenCalledTimes(oldCount);
+    }finally{f.dispose();}
+  });
+  it('rolls back a later member failure including physics, history and revision',async()=>{
+    const f=await fixture();
+    try{
+      await f.scene.addModel({id:'existing',asset:'builtin://chair',position:[-4,0,0]});
+      const revision=f.scene.getRevision(),before=f.world.physics.captureState(),history=f.world.history.status();
+      const spawn=f.world.commands.spawn.bind(f.world.commands);
+      const injected=vi.spyOn(f.world.commands,'spawn').mockImplementation(async(asset,options)=>{
+        if(options.id==='station_seat')throw Object.assign(new Error('Injected second member failure'),{code:'PREFAB_TEST_FAILURE'});
+        return spawn(asset,options);
+      });
+      await expect(f.scene.prefab(input())).rejects.toMatchObject({code:'PREFAB_TEST_FAILURE'});
+      expect(f.world.store.list().map(([id])=>id)).toEqual(['existing']);
+      expect(f.world.entities.has('station_observer')).toBe(false);
+      expect(f.world.physics.getPosition('station_observer')).toBeFalsy();
+      expect(f.world.physics.captureState()).toEqual(before);
+      expect(f.world.history.status()).toEqual(history);expect(f.scene.getRevision()).toBe(revision);
+      injected.mockRestore();
+      expect((await f.scene.prefab(input())).value.committed).toBe(true);
+    }finally{f.dispose();}
+  });
+  it('ports a JSON prefab to another real scene, preserves instances after scene package save/reopen and keeps instances independent',async()=>{
+    const project={schema:'agentscape.scene-project',schemaVersion:1,name:'Station',environment:{type:'builtin',id:'monument-hall'},objects:[]};
+    const source=await openScene({project}),target=await openScene({project});
+    let restored;
+    try{
+      await source.prefab(input());
+      const captured=JSON.parse(JSON.stringify((await source.prefab({operation:'capture',name:'Observation station',ids:['station_observer','station_seat']})).value));
+      await target.prefab({operation:'instantiate',prefab:captured,instanceId:'alpha',transform:pose([-5,0,0])});
+      await target.prefab({operation:'instantiate',prefab:captured,instanceId:'beta',transform:pose([5,0,0])});
+      await target.setTransform({id:'alpha_station_seat',transform:pose([-2,0,2])});
+      expect(target.observe().objects.find(x=>x.id==='beta_station_seat').transform.position).toEqual([7,0,0]);
+      expect(source.observe().objects.find(x=>x.id==='station_seat').transform.position).toEqual([2,0,0]);
+      const saved=await target.save();restored=await openScenePackage(saved.value);
+      expect(restored.observe().objects.map(x=>x.id).sort()).toEqual(['alpha_station_observer','alpha_station_seat','beta_station_observer','beta_station_seat']);
+      expect(restored.observe().objects.find(x=>x.id==='alpha_station_seat').transform.position).toEqual([-2,0,2]);
+    }finally{restored?.close();target.close();source.close();}
+  },30000);
+  it('captures generated immutable asset references and requires the dependency in a separate registry',async()=>{
+    const a=await fixture(),b=await fixture();
+    const recipe={schema:'agentscape.asset-recipe',schemaVersion:1,id:'test/weather_station',parts:[{id:'sensor',geometry:{type:'box',size:[.3,.4,.3]}}]};
+    try{
+      await a.scene.addModel({id:'sensor',asset:recipe,position:[0,1,0]});
+      const {value:prefab}=await a.scene.prefab({operation:'capture',name:'Weather station',ids:['sensor']});
+      expect(prefab.members[0].asset).toMatch(/^asset:\/\/sha256\/[a-f0-9]{64}$/);
+      await expect(b.scene.prefab({operation:'instantiate',prefab,instanceId:'weather'})).rejects.toMatchObject({code:'ASSET_UNAVAILABLE'});
+      await b.scene.addModel({id:'source_sensor',asset:recipe,position:[0,1,0]});
+      expect((await b.scene.prefab({operation:'instantiate',prefab,instanceId:'weather',transform:pose([2,1,0])})).value.committed).toBe(true);
+      expect(b.world.store.get('weather_sensor').assetId).toBe(a.world.store.get('sensor').assetId);
+    }finally{a.dispose();b.dispose();}
+  },30000);
+});

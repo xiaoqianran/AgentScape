@@ -105,6 +105,12 @@ describe('Studio Live Bridge through real MCP HTTP',()=>{
       expect(added.id).toBe('live_cup');
       expect(session.world.store.has('live_cup')).toBe(true);
       expect((await call(client,'scene_observe',{worldSessionId,target:'live_cup'})).source).toBe('asset');
+      const captured=await call(client,'scene_prefab',{worldSessionId,request:{operation:'capture',name:'Bridge prefab',ids:['live_cup']}});
+      expect(captured).toMatchObject({isError:false,value:{schema:'agentscape.prefab'}});
+      const clone=await call(client,'scene_prefab',{worldSessionId,requestId:randomUUID(),request:{operation:'instantiate',prefab:captured.value,instanceId:'bridge_copy',transform:{position:[3,0,0]}}});
+      expect(clone).toMatchObject({isError:false,mutation:'committed',appliedCount:1});
+      expect(session.world.store.has('bridge_copy_live_cup')).toBe(true);
+      expect((await call(bob,'scene_prefab',{worldSessionId,request:{operation:'capture',name:'Denied',ids:['live_cup']}})).code).toBe('SESSION_NOT_FOUND');
       const verified=await call(client,'scene_verify',{worldSessionId,criteria:[{id:'cup',kind:'object-exists',targetId:'live_cup'}]});
       expect(verified.verification.status).toBe('verified');
       expect((await call(bob,'scene_observe',{worldSessionId})).code).toBe('SESSION_NOT_FOUND');

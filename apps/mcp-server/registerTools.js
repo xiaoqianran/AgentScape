@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist.js';
 import { scenePerceptionSchema } from '../../application/scene/SceneContracts.js';
+import { capturePrefabSchema,instantiatePrefabSchema } from '../../application/scene/ScenePrefab.js';
 import { allowedSkills } from './HeadlessWorldHost.js';
 import { compileWorldAcceptance } from '../../modules/world/verification/WorldAcceptance.js';
 import { definitionSchema, proceduralContract } from '../../application/programmatic-assets/ProgrammaticAssetContract.js';
@@ -162,6 +163,15 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   if(['setPower','run'].includes(a.operation)&&!a.requestId)throw new Error('REQUEST_ID_REQUIRED');
   const args=Object.fromEntries(Object.entries(a).filter(([key,value])=>!['worldSessionId','requestId'].includes(key)&&value!==undefined));
   return sceneRun(a,'thermal',args,s=>s.host.scene.thermalExperiment(args),e);
+ });
+ add('scene_prefab','Capture managed objects as a portable reference-only prefab or instantiate a complete group in one undoable transaction. Fresh instance state; asset dependencies must be available. Instantiate requires requestId. No arbitrary source execution.',{...sceneSession,requestId:z.uuid().optional(),request:z.discriminatedUnion('operation',[capturePrefabSchema,instantiatePrefabSchema.omit({requestId:true})])},(a,e)=>{
+  if(a.request.operation==='instantiate'&&!a.requestId)throw new Error('REQUEST_ID_REQUIRED');
+  if(a.request.operation==='capture'&&a.requestId)throw new Error('PREFAB_CAPTURE_IS_READ_ONLY');
+  const request=a.request.operation==='instantiate'?{...a.request,requestId:a.requestId}:a.request;
+  return sceneRun(a,'prefab',{request},async s=>{
+    if(request.operation==='instantiate')await attachSceneAssets(s,request.prefab.members.map(member=>member.asset));
+    return s.host.scene.prefab(request);
+  },e);
  });
  add('scene_apply','Apply structured scene edits with revision protection and explicit partial results. Use type=setPresentation with presentation={camera,lights} to replace the saved creative camera and punctual lights; an empty presentation clears the rig.',{...sceneSession,requestId:z.uuid(),expectedRevision:z.number().int().nonnegative().optional(),operations:z.array(z.record(z.string(),z.unknown())).min(1).max(32)},(a,e)=>sceneRun(a,'apply',{requestId:a.requestId,expectedRevision:a.expectedRevision,operations:a.operations},async s=>{await attachSceneAssets(s,a.operations.map(op=>op.type==='add'?op.model?.asset:op.asset));return s.host.scene.apply({expectedRevision:a.expectedRevision,operations:a.operations});},e));
  add('scene_history','Read or undo/redo the shared Scene history. One timeline for Studio GUI changes, native Three.js registered properties, native physics interactions and managed Scene edits. Supply the current scene_observe revision for mutations to reject stale requests.',{

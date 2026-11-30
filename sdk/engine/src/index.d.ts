@@ -74,6 +74,11 @@ export type PhysicalInteraction = { action: 'push' | 'drag'; actor: string; targ
   | { action: 'rotate'; actor: string; target: string; args: { axis: Vec3; angle: number; maxTorque?: number } }
   | { action: 'slide'; actor: string; target: string; args: { part: string } & ({ target: number; distance?: never } | { distance: number; target?: never }) }
   | { action: 'rotateJoint'; actor: string; target: string; args: { part: string } & ({ target: number; angle?: never } | { angle: number; target?: never }) };
+export interface PrefabMember {id:string;asset:string;level:CapabilityLevel;transform:Transform}
+export interface PrefabDocument {schema:'agentscape.prefab';schemaVersion:1;name:string;members:PrefabMember[]}
+export interface PrefabInstance {schema:'agentscape.prefab-instance';schemaVersion:1;instanceId:string;committed:true;instances:Array<{memberId:string;id:string;asset:string;admission:unknown}>}
+export type PrefabCapture = {operation:'capture';name:string;ids:string[];origin?:Vec3};
+export type PrefabInstantiate = {operation:'instantiate';prefab:PrefabDocument;instanceId:string;transform?:Transform;overrides?:Array<{memberId:string;id?:string;transform?:Transform}>;requestId?:string;expectedRevision?:number};
 export interface PortalLink {id:string;label:string;entry:Vec3;exit:Vec3;entryRadius:number}
 export interface AgentPerceptionInput {actorIds:string[];radius?:number;horizontalFov?:number;verticalFov?:number;maxResults?:number;includeOccluded?:boolean}
 export interface AgentPerceptionBatch {schema:'agentscape.perception-batch.v1';observations:Array<{schema:string;status:string;actorId:string;observations?:Array<{id:string;position:Vec3;visibility:'visible'|'occluded';distance:number;[key:string]:unknown}>;[key:string]:unknown}>}
@@ -101,6 +106,8 @@ export interface SceneHandle {
   setTransform(input: { id: string; transform: Transform }): Promise<SceneResult>;
   remove(input: { id: string }): Promise<SceneResult>;
   replaceAsset(input: { id: string; asset: string; level?: CapabilityLevel }): Promise<SceneResult>;
+  prefab(input:PrefabCapture):Promise<SceneResult<PrefabDocument>>;
+  prefab(input:PrefabInstantiate):Promise<SceneResult<PrefabInstance>>;
   apply(input: { requestId?: string; expectedRevision?: number; operations: Edit[] }): Promise<SceneResult>;
   interact(input: Interaction): JobRef;
   getJob(id: string): JobRef & { result: SceneResult | null };

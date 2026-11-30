@@ -215,6 +215,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         });
       });
     },
+    prefab: input => edit.prefab(input),
     apply: input => edit.apply(input),
     /** One history timeline for code-owned native edits and managed entities. */
     history(input = {operation:'status'}) {

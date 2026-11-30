@@ -132,3 +132,13 @@
 - Studio 普通世界与代码世界共用 PortalPanel、EditorCommandQueue、ActionController；入口导航、方向选择、穿越、取消和验证反馈均通过已有接口。PC2 playwright-extension 真实浏览器进入默认雾隐森境：WebGPU ready、1 Canvas；初始选择远端入口被 PORTAL_OUT_OF_REACH 拒绝；中央空地→石环后距原入口 44.72m，石环入口距离 0.08m；返回后距石环入口 44.70m；两次都显示物理状态已验证。鼠标点击等待超时，实际验收使用 DOM 事件触发真实 Studio 控件；本地未启动 MCP 自动连接和 health 服务，存在相应连接拒绝控制台消息；不宣称全部浏览器测试无误。
 - 6 文件专项 49/49，新增协议工具后修正 2 个旧目录计数断言并重新全量执行。最终 npm run check exit 0，502 个测试文件通过、2521 tests passed、4 skipped（默认排除生成 E2E），架构/资产/真实世界/类型/Vite build 通过，既有大 chunk 警告。未安装新依赖，未修改原 main 工作区。
 - Prefab、动画轨道、自动跨门寻路、持物穿越、跨 Runtime、多角色真实拥挤场景及发布验收仍待实施；不降低 V2-EXP-ACTOR 或 CREATIVE 门禁。
+
+## Prefab 受管场景组合 · 第四阶段
+
+- 新增 ScenePrefab v1 引用型文档：最多 32 个受管成员，局部位姿、稳定成员 ID、builtin 或 content-addressed asset 引用；捕获默认以首成员位置为原点，拒绝活动交互/持有/休眠对象及不支持的资产引用。
+- 实例化预检全部成员、资产准入、重复/冲突 ID、覆盖、坐标和世界版本；统一根变换与成员局部变换组合；复用 WorldRuntime.mutate、SceneGraph batch、CommandHistory、RequestWindow。任何成员失败回滚整组物理与场景状态，成功只产生一条历史及一次 revision。不同实例独立，不复制旧运行状态、验证回执和执行中的任务。此为事务回滚原子性，不承诺每个异步成员创建期间渲染或事件观察完全隔离。
+- SceneFacade.prefab、Engine SDK、scene_prefab MCP（支持 HTTP headless 和已授权 Studio live bridge；工具总数 53）共享相同入口。Studio 普通世界与 Code Project 面板可捕获、导入/下载 JSON、按坐标实例化，整组撤销重做。模板不嵌入二进制资产；跨世界时目标资产必须已安装，远程 headless 复用既有 published asset attach 机制。不存在隐藏的模板全局数据库。
+- 专项验证覆盖局部变换组合、冲突及过期版本、幂等、第二成员故障完整回滚（含物理和 revision）、不同世界实例独立、ScenePackage 保存恢复、生成资产依赖；真实 HTTP MCP、所有权隔离、Studio bridge、历史操作通过。早期 HTTP 测试使用 headless 模板未注册的 chair，改为已注册 table，未放宽生产资产约束。
+- PC2 真实浏览器 WebGPU 雾隐森境，DOM 事件操作 Studio：捕获 agent_01 并在 X=3 实例化；再次捕获 2 个角色并在 X=6 实例化，场景 4 个角色；切换编辑后整组撤销 4→2，重做 2→4，均保持 1 Canvas、WebGPU ready。控制台存在未启动本地 MCP auto-register 与 health 服务连接拒绝，未见 Prefab 运行异常。未实测 GUI 文件下载/上传、浏览器存档恢复及 Code Project 面板实际交互，存档恢复有真实 Runtime 回归。
+- 最终 npm run check exit 0：504 个测试文件通过、2528 tests passed、4 skipped，架构/资产/真实世界/类型/Vite build 均通过，既有大 chunk 提示。未新增第三方依赖，未覆盖 main 的未提交修改。
+- 当前模板是显式复制，不是长期链接的 Prefab 实例树；嵌套模板、版本升级 diff/冲突、原生 Three.js 节点图捕获、模板资源包自包含、关键帧/NPC/自动跨门导航仍待后续设计和验收，不降低 V2-EXP-CREATIVE 门禁。

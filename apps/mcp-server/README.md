@@ -274,3 +274,14 @@ MCP 会话默认允许最多 `maxSessions` 个活跃世界。退出会话后仍�
 - `scene_perception({worldSessionId,actorIds:["agent_01"],radius:12,maxResults:32})` 是只读批量感知。最多 16 个角色，且角色数乘以 maxResults 不超过 512；每个角色独立进行物理射线验证。
 - 先用 `scene_interact` 的 `navigate` 到声明的入口，等待 Job 成功，再调用 `scene_interact({worldSessionId,requestId,interaction:{action:"portal",actor:"agent_01",portalId:"mistwood:clearing-to-north"}})`，并通过 `scene_job` 取得最终回执。远程默认纪念大厅模板没有传送门；连接已打开雾隐森境或有显式 portals 的代码世界即可发现它们。
 - 传送动作验证通过后返回 `movement:"portal", walked:false, physicsVerified:true`。任意坐标瞬移、持物穿越和跨 Runtime 转移不在当前契约内。
+
+### Prefab 场景组合
+
+`scene_prefab` 使用同一 Scene Runtime：
+```js
+// 只读捕获，返回 result.value（agentscape.prefab v1）
+{worldSessionId, request:{operation:"capture",name:"Observation station",ids:["agent_01","station_platform"]}}
+// 实例化，必须提供 requestId，建议使用 scene_observe 返回的当前 revision
+{worldSessionId,requestId,request:{operation:"instantiate",prefab,instanceId:"expedition",expectedRevision:revision,transform:{position:[4,0,0],quaternion:[0,0,0,1],scale:1}}}
+```
+单个模板最多 32 个受管对象；实例成员 ID 默认是 `instanceId_memberId`，可通过 `overrides:[{memberId,id,transform}]` 显式替换 ID 或局部变换。失败回滚整组，成功可用 `scene_history` 一次撤销/重做。模板仅含引用与布局，目标世界需要具备相应资产。不会复制物理运行状态，不执行任意代码，也不捕获 native host 节点。

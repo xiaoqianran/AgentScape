@@ -69,3 +69,13 @@ describe('EditorCommandQueue',()=>{
     expect(queue.snapshot()).toMatchObject({pending:0,revision:1,lastError:null});
   });
 });
+
+it('routes prefab capture and instantiate through the shared Scene transaction and revision',async()=>{
+  const prefab={schema:'agentscape.prefab',schemaVersion:1,name:'Station',members:[]};
+  const scene={getRevision:()=>7,prefab:vi.fn(async request=>({status:'succeeded',value:request.operation==='capture'?prefab:{committed:true}}))};
+  const queue=new EditorCommandQueue({tools:{call:vi.fn()},scene});
+  expect((await queue.capturePrefab({name:'Station',ids:['sensor']})).value).toBe(prefab);
+  await queue.instantiatePrefab({prefab,instanceId:'station'});
+  expect(scene.prefab).toHaveBeenLastCalledWith(expect.objectContaining({operation:'instantiate',instanceId:'station',expectedRevision:7,requestId:expect.any(String)}));
+  expect(queue.snapshot().revision).toBe(1);
+});

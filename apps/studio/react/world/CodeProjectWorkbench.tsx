@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AffordanceActionPanel } from '../inspect/AffordanceActionPanel';
 import { CodeWorldNavigation } from './CodeWorldNavigation';
+import { PrefabPanel } from './PrefabPanel';
 import { StudioIcon } from '../shared/StudioIcon';
 import './CodeProjectWorkbench.css';
 import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, parseActionJson, projectActionGroups, sampleProjectInspections } from './ProjectActionArguments.js';
@@ -484,6 +485,7 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
             evidenceKind:current.evidenceKind||'unverified',physicsVerified:false,actions:physical}:null}
           commands={commands} log={()=>{}} disabled={actionsDisabled||(anyBusy&&!commands.isActionPending(selected))}/>
       </section>
+      <PrefabPanel commands={commands} selectedId={selected} disabled={anyBusy||actionsDisabled}/>
       <CodeWorldNavigation session={session} actor={actor} commands={commands} refresh={refresh} disabled={actionsDisabled||(anyBusy&&!commands.isActionPending(actor||''))}/>
       <section className="code-world-history" aria-label="共享历史">
         <h4>共享历史</h4>

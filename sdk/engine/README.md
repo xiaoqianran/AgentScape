@@ -40,3 +40,21 @@ Portal actions require an idle empty-handed actor near the declared entry, clear
 line of sight, a current navigable and physically clear destination, and support.
 They are recorded in the same history as other Scene operations; they are not
 walking. The Scene loop must continue to run for ordinary navigation jobs.
+
+### Managed scene prefabs
+
+```js
+const { value: prefab } = await handle.prefab({
+  operation: 'capture', name: 'Observation station', ids: ['observer', 'platform']
+});
+const instance = await handle.prefab({
+  operation: 'instantiate', prefab, instanceId: 'expedition',
+  expectedRevision: handle.getRevision(),
+  transform: { position: [4, 0, 0], quaternion: [0, 0, 0, 1], scale: 1 }
+});
+```
+Capture is read-only. Instantiate validates the complete plan and uses one
+Runtime history transaction; failures roll back all members. Templates store
+only portable asset references and local transforms, not live physics state.
+Save the JSON independently and ensure the referenced assets are available in
+the destination scene. Instances are independent copies, not linked templates.

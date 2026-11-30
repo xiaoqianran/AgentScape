@@ -93,6 +93,11 @@ export class EditorCommandQueue {
     const job=this.activeSceneJobs.get(target);
     return job?this.scene.cancelJob(job):null;
   }
+  capturePrefab({name,ids,origin}){return this.scene.prefab({operation:'capture',name,ids,...(origin?{origin}:{})});}
+  instantiatePrefab(input){
+    const request={...input,operation:'instantiate',requestId:crypto.randomUUID(),expectedRevision:this.scene.getRevision()};
+    return this.enqueue({type:'prefab-instantiate',id:request.instanceId},()=>this.scene.prefab(request));
+  }
   listPortals(){return this.scene?.listPortals?.()||[];}
   executePortal({actor,portalId}){
     if(!actor||!portalId)throw new TypeError('Portal requires an actor and declared link');

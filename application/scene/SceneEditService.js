@@ -5,6 +5,7 @@ import { mechanicalDraftSchema } from '../../modules/asset/model/MechanicalAsset
 import { prepareThreeCodeAsset, prepareEmbeddedCodeAsset } from '../programmatic-assets/ThreeCodeAsset.js';
 import { sceneTransformSchema } from './SceneProject.js';
 import { applySchema, modelSchema, operations, ref, sceneError, diagnostic } from './SceneContracts.js';
+import { capturePrefab, planPrefab, prefabRequestSchema } from './ScenePrefab.js';
 
 /** Scene edit operations and request deduplication. All mutations remain in WorldRuntime. */
 export function createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables = null }) {
@@ -71,6 +72,31 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
     return result(op.type, value, { id: op.model?.id || op.id, admission: value?.admission || null });
   };
   const editor = {
+    async prefab(input) {
+      const args=prefabRequestSchema.parse(input);assertOpen();
+      if(args.operation==='capture'){
+        assertIdle();return result('prefab.capture',capturePrefab(world,args,resolveAssetId));
+      }
+      const signature=JSON.stringify(args),replay=requestWindow.replay(args.requestId,signature);
+      if(replay)return structuredClone(await replay);
+      if(args.requestId)requestWindow.ensureCapacity();
+      const promise=exclusive(async()=>{
+        if(args.expectedRevision!=null&&args.expectedRevision!==getRevision())throw sceneError('REVISION_CONFLICT');
+        const plan=planPrefab(world,args,resolveAssetId);
+        const value=await world.mutate('scene:instantiatePrefab',async()=>{
+          const instances=[];
+          for(const item of plan){
+            const spawned=await world.commands.spawn(item.assetId,{id:item.id,...item.pose});
+            if(!world.store.has(item.id)||world.store.get(item.id).assetId!==item.assetId||spawned?.status==='asset-rejected')throw sceneError('PREFAB_SPAWN_FAILED');
+            instances.push({memberId:item.memberId,id:item.id,asset:item.asset,admission:item.admission});
+          }
+          return {schema:'agentscape.prefab-instance',schemaVersion:1,instanceId:args.instanceId,committed:true,instances};
+        },{prefab:args.prefab.name,instanceId:args.instanceId});
+        return result('prefab.instantiate',value,{mutation:'committed',appliedCount:plan.length});
+      });
+      if(args.requestId)requestWindow.track(args.requestId,signature,promise);
+      return structuredClone(await promise);
+    },
     async apply(input) {
       const args = applySchema.parse(input), signature = JSON.stringify(args); assertOpen();
       const replay = requestWindow.replay(args.requestId, signature);
