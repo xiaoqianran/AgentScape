@@ -115,3 +115,5 @@ v1 scene/project-bundle 继续按原格式读取。v2 必须独立版本分派�
 运行 `node dev/experiments/asset/build-terrain-lods.mjs INPUT.glb OUTPUT_PARENT` 可为单个静态地形块离线生成三级视觉网格。输出父目录需已存在，每次创建独立子目录，LOD0 逐字节保留原件。LOD1/2 独立从原件生成，目标三角形比例为 50%/25%，锁定开放边界，实际数量、字节和 SHA-256 见 levels.json。初版接受既有嵌入式 GLB 输入预算内的无扩展、无动画、无蒙皮、无变形目标的三角网格；物理代理由清单单独指定。
 
 每个块可选配 `"lods": [{"distance": 32, "path": "tiles/west-lod1.glb"}, {"distance": 64, "path": "tiles/west-lod2.glb"}]`。距离从相机到该块包围盒计算，按米严格递增。新级别加载期间继续显示已有级别；成功后切换并释放旧几何。没有 lods 的单网格清单继续工作。
+
+`artifacts.navigation.tiles` 可列出多个带 path 的 GLB/PLY 文件，各块使用同一世界坐标。打开世界时每批并发读取两个，失败时清理已创建网格。全部读完后交给既有 Recast tile cache 统一建图，相邻地面能跨文件寻路。当前导航常驻，与相机驱动的视觉流送独立。
