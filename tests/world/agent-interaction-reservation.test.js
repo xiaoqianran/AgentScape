@@ -61,3 +61,28 @@ it('blocks low-level pickup and joint commands while an embodied action owns the
   system.setArticulationAction('object','open',{},lease);
   expect(system.articulationRuntime.execute).toHaveBeenCalledOnce();
 });
+
+it('does not allow a revoked pickup to resume navigation or release a new reservation',async()=>{
+  const store=new ObjectStore();
+  store.add('agent_a',{manifest:{type:'agent'},active:true});
+  store.add('agent_b',{manifest:{type:'agent'},active:true});
+  const target={manifest:{type:'cup'},active:true,state:{}};
+  store.add('target',target);
+  const agents=new WorldAgentSystem({store,ready:true});
+  const system=Object.create(InteractionSystem.prototype);
+  system.agentCoordinator=agents;
+  system.manipulationEpoch=0;
+  system.assertAgentCarryable=()=>target;
+  const plan=deferred();
+  system.findPickupPlan=()=>plan.promise;
+  system.navigateToPose=vi.fn();
+  const pending=system.approachAndPickup('agent_a','target');
+  agents.releaseAgent('agent_a');
+  const replacement=agents.reserveTarget('agent_b','target','pickup');
+  expect(replacement.acquired).toBe(true);
+  plan.resolve({pose:{position:[0,0,0]}});
+  await expect(pending).resolves.toMatchObject({status:'pickup-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED'});
+  expect(system.navigateToPose).not.toHaveBeenCalled();
+  expect(replacement.isCurrent()).toBe(true);
+  replacement.release();
+});

@@ -64,3 +64,12 @@ it('rejects concurrent actions for the same actor and cannot reuse a stale lease
   runtime.store.get('agent_b').active=false;
   expect(second.isCurrent()).toBe(false);
 });
+
+it('rejects reservations by inactive agents and for inactive targets',()=>{
+  const f=fixture();
+  f.runtime.store.get('agent_a').active=false;
+  expect(f.agents.reserveTarget('agent_a','cup_01')).toMatchObject({acquired:false,reason:'ACTOR_INACTIVE'});
+  f.runtime.store.get('cup_01').active=false;
+  expect(f.agents.reserveTarget('agent_b','cup_01')).toMatchObject({acquired:false,reason:'TARGET_INACTIVE'});
+  expect(f.agents.status().reservations).toEqual([]);
+});
