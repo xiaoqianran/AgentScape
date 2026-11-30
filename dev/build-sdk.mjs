@@ -57,10 +57,10 @@ async function cleanDirectory(directory, parent) {
   await mkdir(target, { recursive: true });
 }
 
-async function bundleFile(input, output, options = {}) {
+async function bundleFile(input, output, options = {}, outputOptions = {}) {
   const build = await rolldown({ input: fileURLToPath(input), ...options });
   try {
-    await build.write({ file: fileURLToPath(output), format: 'es', sourcemap: true });
+    await build.write({ file: fileURLToPath(output), format: 'es', sourcemap: true, ...outputOptions });
   } finally {
     await build.close();
   }
@@ -129,6 +129,7 @@ async function buildEngine() {
   await copyFile(new URL('src/node.mjs', enginePackage), new URL('node.js', dist));
   await writeFile(new URL('mcp.js', dist), "export { startServer } from './runtime/apps/mcp-server/main.mjs';\n");
   await bundleFile(new URL('application/code-execution/BrowserCodeWorker.js', root), new URL('BrowserCodeWorker.js', dist));
+  await bundleFile(new URL('modules/navigation/StaticTileWorker.js', root), new URL('StaticTileWorker.js', dist), {}, {codeSplitting:false});
   await copyFile(new URL('src/index.d.ts', enginePackage), new URL('index.d.ts', dist));
   await copyFile(new URL('src/core.d.ts', corePackage), new URL('core.d.ts', dist));
   await copyFile(new URL('src/node.d.ts', enginePackage), new URL('node.d.ts', dist));
