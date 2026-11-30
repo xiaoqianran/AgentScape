@@ -188,6 +188,7 @@ export async function loadGeneratedWorld({
   visual = null,
   semantics = null,
   navigation = null,
+  collision = null,
   coordinateSystem = 'y-up',
   metersPerUnit = 1,
   layout = null,
@@ -201,13 +202,23 @@ export async function loadGeneratedWorld({
   const visualSource = asSource(visual, 'visual');
   const semanticsSource = asSource(semantics, 'semantics');
   const navigationSource = asSource(navigation, 'navigation');
+  const collisionSource = asSource(collision, 'collision');
+  let proxyCollider;
+  if (collisionSource) {
+    const proxy = await loadMesh(collisionSource, coordinateSystem, metersPerUnit);
+    try {
+      proxyCollider = geometryToTrimeshCollider(proxy);
+    } finally {
+      proxy.dispose();
+    }
+  }
   const [geometry, semanticData, navigationGeometry] = await Promise.all([
     loadMesh(meshSource, coordinateSystem, metersPerUnit),
     loadSemantics(semanticsSource, coordinateSystem, metersPerUnit),
     navigationSource ? loadMesh(navigationSource, coordinateSystem, metersPerUnit) : Promise.resolve(null)
   ]);
 
-  const collider = geometryToTrimeshCollider(geometry);
+  const collider = proxyCollider ?? geometryToTrimeshCollider(geometry);
   const root = new THREE.Group();
   root.name = 'GeneratedWorld';
   root.userData.generatedSemantics = semanticData;
@@ -246,7 +257,8 @@ export async function loadGeneratedWorld({
       visual:visualSource ? { ...sourceDescriptor(visualSource), source:visualSource, status:'deferred' } : null,
       semantics:semanticsSource ? { ...sourceDescriptor(semanticsSource), data:semanticData } : null,
       navigation:navigationSource ? { ...sourceDescriptor(navigationSource), locomotionGround:true } : null,
-      collisionGeometry:'environment',
+      ...(collisionSource ? { collision: sourceDescriptor(collisionSource) } : {}),
+      collisionGeometry:collisionSource ? 'proxy' : 'environment',
       coordinateSystem,
       metersPerUnit
     },
@@ -277,12 +289,16 @@ export async function loadGeneratedWorldManifest(manifest) {
     ...(artifact.format ? { format:artifact.format } : {})
   } : null;
 
+  if (artifacts.collision != null && !artifacts.collision.path) {
+    throw new TypeError('Generated world collision proxy requires artifacts.collision.path');
+  }
   const loaded = await loadGeneratedWorld({
     id:data.id || 'generated-world',
     mesh:artifactSource(environment),
     visual:artifactSource(artifacts.visual),
     semantics:artifactSource(artifacts.semantics),
     navigation:artifactSource(artifacts.navigation),
+    collision:artifactSource(artifacts.collision),
     coordinateSystem:data.coordinateSystem || 'y-up',
     metersPerUnit:data.metersPerUnit ?? 1,
     layout:data.layout || null,

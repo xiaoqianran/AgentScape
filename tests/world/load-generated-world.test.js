@@ -237,3 +237,17 @@ end_header
   });
 
 });
+
+it('keeps the collision proxy independent of rendered and navigation geometry', async () => {
+  const world = await loadGeneratedWorld({
+    mesh: '/world/detail.ply',
+    navigation: '/world/walkable.ply',
+    collision: { data: new Uint8Array(1), format: 'ply' },
+    metersPerUnit: 2
+  });
+  expect(world.floor.geometry.attributes.position.count).toBe(4);
+  expect(world.navigationRoot.children[0].geometry.attributes.position.count).toBe(4);
+  expect(world.colliders[0]).toEqual({ shape: 'trimesh', vertices: [0,0,0,2,0,0,0,0,2], indices: [0,2,1] });
+  expect(world.generated.collisionGeometry).toBe('proxy');
+  world.dispose();
+});
