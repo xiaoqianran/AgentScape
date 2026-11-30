@@ -229,10 +229,11 @@ export class SceneSerializer {
     const preparedNative=nativePhysics?prepareNativePhysics(runtime,nativePhysics,scene.objects):null;
     runtime.npcs?.clear();
     runtime.affordances?.cancel('SCENE_RESTORE');
+    runtime.agents?.clear();
+    runtime.locomotion?.cancelAll?.('SCENE_RESTORE');
+    runtime.interactions?.cancelPending?.('SCENE_RESTORE');
 
     if (typeof runtime.physics?.resetWorld === 'function') {
-      runtime.locomotion?.cancelAll?.();
-      runtime.interactions?.cancelPending?.('SCENE_RESTORE');
       runtime.physics.resetWorld();
       if (runtime.environment?.colliders?.length) {
         runtime.physics.addEnvironment(runtime.environment.colliders,{id:runtime.environment.id});

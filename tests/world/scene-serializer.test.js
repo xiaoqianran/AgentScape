@@ -203,3 +203,19 @@ it('restores the previous world when applying a loaded scene fails midway', asyn
   expect(runtime.clearObjects).toHaveBeenCalledTimes(2);
   expect(runtime.spawn).toHaveBeenCalledTimes(1);
 });
+
+it('cancels outstanding actions before restoring even without a physics reset capability',async()=>{
+  const serializer=new SceneSerializer();
+  const runtime={
+    environment:null,physics:{},agents:{clear:vi.fn()},npcs:{clear:vi.fn()},
+    locomotion:{cancelAll:vi.fn()},interactions:{cancelPending:vi.fn(),rebuildHeldOwnership:vi.fn()},
+    sceneGraph:{batch:async operation=>operation(),changed:vi.fn()},
+    clearObjects:vi.fn(async()=>{}),events:{emit:vi.fn()}
+  };
+  await serializer.applyScene(runtime,{objects:[]});
+  expect(runtime.agents.clear).toHaveBeenCalledBefore(runtime.clearObjects);
+  expect(runtime.npcs.clear).toHaveBeenCalledBefore(runtime.clearObjects);
+  expect(runtime.locomotion.cancelAll).toHaveBeenCalledWith('SCENE_RESTORE');
+  expect(runtime.interactions.cancelPending).toHaveBeenCalledWith('SCENE_RESTORE');
+  expect(runtime.interactions.cancelPending).toHaveBeenCalledBefore(runtime.clearObjects);
+});
