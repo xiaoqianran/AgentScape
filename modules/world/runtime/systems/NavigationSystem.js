@@ -105,6 +105,7 @@ export class NavigationSystem {
   invalidate(reason = 'world-changed') {
     this.dirty = true;
     this.revision += 1;
+    this.backend.cancelPendingBuild?.();
     this.lastInvalidation = reason;
   }
 

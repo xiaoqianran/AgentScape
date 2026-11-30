@@ -124,11 +124,40 @@ function rasterize(core,context,vertices,plan,index,config,compressor){
   }
 }
 
+// Rasterization is independent of the live Detour owner. Only dirty layer
+// bytes need cross the worker boundary; the geometry comparison state stays
+// with the producer.
+export async function rasterizeStaticLayers(core,plan,config,isCurrent,{cooperative=true}={}){
+  const started=performance.now();
+  let compressor,vertices,context;
+  let bytes=0;
+  try{
+    compressor=new core.Raw.RecastFastLZCompressor();
+    vertices=new core.VerticesArray();vertices.copy(plan.positions);
+    context=new core.RecastBuildContext(false);
+    for(let i=0;i<plan.dirty.length;i++){
+      check(isCurrent);
+      const index=plan.dirty[i];
+      plan.layers[index]=rasterize(core,context,vertices,plan,index,config,compressor);
+      for(const layer of plan.layers[index]){
+        bytes+=layer.byteLength;
+        if(bytes>MAX_LAYER_BYTES)throw new Error('NAVIGATION_LAYER_BUDGET');
+      }
+      if(cooperative&&(i+1)%16===0)await pause();
+    }
+    return performance.now()-started;
+  }finally{
+    context?.destroy();vertices?.destroy();
+    if(compressor)core.Raw.destroy(compressor);
+  }
+}
+
 // Cache data uses flags=0: the stream owns its WASM buffers explicitly until
 // the native TileCache has been destroyed. No ambiguous ownership transfer.
-export async function stageStaticTiles(core,generators,plan,config,isCurrent){
+export async function stageStaticTiles(core,generators,plan,config,isCurrent,{rasterizedMs=null}={}){
+  const rasterMs=rasterizedMs??await rasterizeStaticLayers(core,plan,config,isCurrent);
   const started=performance.now();
-  let compressor,vertices,context,allocator,meshProcess,tileCache,navMesh,query,cacheParams,navParams,initialized=false;
+  let compressor,allocator,meshProcess,tileCache,navMesh,query,cacheParams,navParams,initialized=false;
   const owned=[];
   let released=false;
   function dispose(){
@@ -144,20 +173,11 @@ export async function stageStaticTiles(core,generators,plan,config,isCurrent){
   }
   try{
     compressor=new core.Raw.RecastFastLZCompressor();
-    vertices=new core.VerticesArray();vertices.copy(plan.positions);
-    context=new core.RecastBuildContext(false);
-    for(let i=0;i<plan.dirty.length;i++){
-      check(isCurrent);
-      const index=plan.dirty[i];
-      plan.layers[index]=rasterize(core,context,vertices,plan,index,config,compressor);
-      if((i+1)%16===0)await pause();
-    }
-    const rasterMs=performance.now()-started;
     let count=0,compressedBytes=0;
     for(const layers of plan.layers)for(const bytes of layers){count++;compressedBytes+=bytes.byteLength;}
     if(compressedBytes>MAX_LAYER_BYTES||count>16384)throw new Error('NAVIGATION_LAYER_BUDGET');
     check(isCurrent);
-    const maxTiles=2**Math.ceil(Math.log2(Math.max(4,plan.bins.length*4,count)));
+    const maxTiles=2**Math.ceil(Math.log2(Math.max(4,plan.layers.length*4,count)));
     const maxPolys=2**(22-Math.log2(maxTiles));
     const {cs,ch,tileSize,walkableHeight,walkableRadius,walkableClimb,maxObstacles}=config;
     cacheParams=core.DetourTileCacheParams.create({orig:plan.origin,cs,ch,width:tileSize,height:tileSize,
@@ -189,11 +209,10 @@ export async function stageStaticTiles(core,generators,plan,config,isCurrent){
     if(!positions?.length||!indices?.length)throw Object.assign(new Error('NAVMESH_EMPTY'),{code:'NAVMESH_EMPTY'});
     query=new core.NavMeshQuery(navMesh);
     return {navMesh,tileCache,query,dispose,plan,metrics:{mode:plan.compatible?'incremental':'full-tiled',
-      totalTiles:plan.bins.length,rasterizedTiles:plan.dirty.length,reusedTiles:plan.bins.length-plan.dirty.length,
-      compressedBytes,rasterMs,assemblyMs:performance.now()-started-rasterMs}};
+      totalTiles:plan.layers.length,rasterizedTiles:plan.dirty.length,reusedTiles:plan.layers.length-plan.dirty.length,
+      compressedBytes,rasterMs,assemblyMs:performance.now()-started}};
   }catch(error){dispose();throw error;}
   finally{
-    context?.destroy();vertices?.destroy();
     if(cacheParams)core.Raw.destroy(cacheParams.raw);
     if(navParams)core.Raw.destroy(navParams.raw);
   }

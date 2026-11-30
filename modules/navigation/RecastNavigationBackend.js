@@ -1,5 +1,6 @@
 import { NavigationBackend } from './NavigationBackend.js';
 import { planStaticTiles, stageStaticTiles } from './StaticTileCache.js';
+import { shouldUseStaticWorker, StaticTileWorkerClient } from './StaticTileWorkerClient.js';
 
 const point=(value)=>Array.isArray(value)?{x:value[0],y:value[1],z:value[2]}:value;
 const voxelCeil=(value,cell)=>Math.ceil(value/cell-1e-9);
@@ -12,7 +13,7 @@ const sameObstacle=(a,b)=>a?.shape===b?.shape&&a?.sourceShape===b?.sourceShape&&
     : near(a?.radius||0,b?.radius||0,.002)&&near(a?.height||0,b?.height||0,.002)
 );
 
-const DEFAULT_RECAST_TUNING=Object.freeze({cellSize:.15,cellHeight:.1,tileSize:32,maxObstacles:128,incrementalMinTiles:64});
+const DEFAULT_RECAST_TUNING=Object.freeze({cellSize:.15,cellHeight:.1,tileSize:32,maxObstacles:128,incrementalMinTiles:64,staticWorker:true});
 const recastConfig=(semantic,tuning)=>({
   cs:tuning.cellSize,
   ch:tuning.cellHeight,
@@ -40,6 +41,7 @@ export class RecastNavigationBackend extends NavigationBackend {
     this.staticPlan=null;
     this.stagedOwner=null;
     this.buildEpoch=0;
+    this.staticWorker=null;
   }
 
   isReady(){ return Boolean(this.query); }
@@ -78,13 +80,20 @@ export class RecastNavigationBackend extends NavigationBackend {
     }
   }
 
-  clear(){
+  cancelPendingBuild(){
     this.buildEpoch+=1;
+    this.staticWorker?.cancel();
+  }
+
+  clear(){
+    this.cancelPendingBuild();
+    this.staticWorker?.dispose();this.staticWorker=null;
     this.releaseActive();
   }
 
   async build(staticGeometry,config,{isCurrent=()=>true}={}){
-    const epoch=++this.buildEpoch;
+    this.cancelPendingBuild();
+    const epoch=this.buildEpoch;
     const current=()=>epoch===this.buildEpoch&&isCurrent();
     const changed=()=>({success:false,code:'NAVMESH_CHANGED_DURING_BUILD'});
     if(!Array.isArray(staticGeometry)||!staticGeometry.length)return {success:false,code:'NAVMESH_EMPTY'};
@@ -99,23 +108,38 @@ export class RecastNavigationBackend extends NavigationBackend {
     try{
       const {core,generators,NavMeshQuery,getNavMeshPositionsAndIndices,generateTileCache,mergePositionsAndIndices}=await this.loadLibrary();
       if(!current())return changed();
-      const [positions,indices]=mergePositionsAndIndices(staticGeometry);
       const settings=recastConfig(config,this.tuning);
-      const plan=planStaticTiles(positions,indices,settings,this.staticPlan,this.tuning.incrementalMinTiles);
+      let plan,prepared,positions,indices;
+      const useWorker=this.tuning.staticWorker&&shouldUseStaticWorker(staticGeometry,settings,this.tuning.incrementalMinTiles);
+      if(useWorker){
+        this.staticWorker??=new StaticTileWorkerClient();
+        prepared=await this.staticWorker.prepare(staticGeometry,settings,this.tuning.incrementalMinTiles,this.staticPlan);
+        if(!current())return changed();
+        plan=prepared?.plan;
+      }else{
+        this.staticWorker?.dispose();this.staticWorker=null;
+        [positions,indices]=mergePositionsAndIndices(staticGeometry);
+        plan=planStaticTiles(positions,indices,settings,this.staticPlan?.bins?this.staticPlan:null,this.tuning.incrementalMinTiles);
+      }
       if(plan){
         // No geometry changed: keep the existing cache and obstacle state.
         if(!plan.dirty.length&&this.query&&this.stagedOwner){
-          return {success:true,metrics:{mode:'unchanged',totalTiles:plan.bins.length,rasterizedTiles:0,reusedTiles:plan.bins.length,compressedBytes:this.stagedOwner.metrics.compressedBytes,rasterMs:0,assemblyMs:0}};
+          // Advance the worker comparison token even when the live Detour
+          // owner does not need replacement.
+          this.staticPlan=plan;
+          return {success:true,metrics:{mode:'unchanged',totalTiles:plan.layers.length,rasterizedTiles:0,reusedTiles:plan.layers.length,compressedBytes:this.stagedOwner.metrics.compressedBytes,rasterMs:0,assemblyMs:0,execution:prepared?'worker':'local',...(prepared?{planMs:prepared.planMs,workerRoundTripMs:prepared.workerRoundTripMs}:{})}};
         }
-        staged=await stageStaticTiles(core,generators,plan,settings,current);
+        staged=await stageStaticTiles(core,generators,plan,settings,current,prepared?{rasterizedMs:prepared.rasterMs}:{});
         if(!current()){releaseCandidate();return changed();}
         this.releaseActive();
         this.stagedOwner=staged;this.staticPlan=staged.plan;
         this.navMesh=staged.navMesh;this.tileCache=staged.tileCache;this.query=staged.query;
         this.navMeshExtractor=getNavMeshPositionsAndIndices;
-        const metrics=staged.metrics;staged=null;
+        const metrics={...staged.metrics,execution:prepared?'worker':'local',...(prepared?{planMs:prepared.planMs,workerRoundTripMs:prepared.workerRoundTripMs}:{})};staged=null;
         return {success:true,metrics};
       }
+      this.staticWorker?.dispose();this.staticWorker=null;
+      if(!positions)[positions,indices]=mergePositionsAndIndices(staticGeometry);
       built=generateTileCache(positions,indices,settings);
       if(!built.success)return {success:false,code:'NAVMESH_BUILD_FAILED',error:built.error||'Navigation backend build failed'};
       const [navPositions,navIndices]=getNavMeshPositionsAndIndices(built.navMesh);
@@ -129,7 +153,7 @@ export class RecastNavigationBackend extends NavigationBackend {
       this.navMesh=built.navMesh;this.tileCache=built.tileCache;this.query=query;
       this.navMeshExtractor=getNavMeshPositionsAndIndices;
       built=null;query=null;
-      return {success:true,metrics:{mode:'legacy-full'}};
+      return {success:true,metrics:{mode:'legacy-full',execution:'local'}};
     }catch(error){
       releaseCandidate();
       if(!current()||error.code==='NAVMESH_CHANGED_DURING_BUILD')return changed();
