@@ -38,3 +38,6 @@ agentscape_cnb_key.pub
 
 # Local shared world catalog and immutable project blocks (never commit project data or tokens)
 .studio-world-repository/
+
+# Private open-world experiment artifacts
+artifacts/open-world/
