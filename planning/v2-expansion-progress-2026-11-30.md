@@ -73,12 +73,21 @@
 - [真实 WebGPU 对照](v2-expansion-visual-pipeline-browser-baseline-2026-11-30.json)：PC2 Chromium 158，WebGPURenderer backend webgpu 无回退，960×540，12 个同源 HTTP GLB，393216 三角面，8760404 编码字节。每组预热一次，3 轮交替测量；先在视锥外完成解码，再转向。burst 每帧 12 块、1 帧，bounded 每帧 2 块、6 帧全部首绘制；峰值估算几何上传字节 8749440→1458240（-83.33%），三个样本最大 CPU render 调用时长的中位数 4.2→2.3ms，非 GPU fence 时间。下载峰值 4、解码 1、编码峰值 3650172 / 6291456 字节；所有试验正常回收，驻留及编码预算归零。WebGLRenderer/WebGL2 另测 1 轮同样 12→2 块、1→6 帧且释放成功。
 - 当前 GLTF/PLY 解码尚未卸载至独立 Worker；首次绘制准入不是独立底层 GPU copy queue，不保证 GPU fence 或驱动显存预算。预算不覆盖解码临时分配及浏览器网络栈；真实 CDN、跨世界内容寻址缓存、3D Tiles 与复杂完整硬件场景仍未验收。Still 捕捉当前可见内容，不保证未加载细节。
 
+## 独立视觉解码 Worker 与内容寻址缓存 · 2026-11-30
+
+- 初始基于 `7dc6940`，实施过程中共享工作区其他任务独立提交推送 `efadf8e`（KayKit 骑士与动画）。最终浏览器复测与回归以该 HEAD 为基础，只暂存本轮文件。提取 GeneratedMeshLoader 复用原 loader；新增 VisualDecodePacket、VisualDecodeClient/Worker、VisualPlyPreflight。支持 Worker 的浏览器默认按 decodeConcurrency 创建 bounded producer，首下载启动预热；实际解码、几何规范化与验证、包围体计算卸载，输入/输出采用 transfer list；取消/超时/错误终止，不发布迟到结果，Node/headless 同契约本地路径。PLY 增加头部、元素、三角/四边形列表及索引前置检查，GLB 增加场景根与 Meshopt 元数据校验。
+- VisualContentCache 使用 hash:length 作为 immutable encoded content key，浏览器默认启用、Node 默认关闭。64MiB（resident + 共享在途 reservation）、256 条 LRU、8 并发共享 fetch/32 订阅者；独立消费者副本，单订阅取消隔离，最后一人取消才 abort；资源/哈希错误不缓存，饱和绕过且服从既有每世界队列。未增加依赖、未共享可变 GPU/Three 资源、未持久化。
+- 首轮全量 check 在新骑士提交的 Node world:viability 阶段遇到 ERR_INVALID_URL。初步 loader 代理修复后 viability 通过，但第二轮 11 项保存/恢复与 SDK 集成测试暴露同一资产身份问题：内置 agent 被改成外部 GLB，导出错误要求远程资源字节。最终恢复 canonical builtin://agent/source.kind=builtin，将浏览器 GLB 独立为 builtinVisualSources，保留模型文件、标签、动画和 HoldAnchor/碰撞契约；headless 使用原有 factory。资产校验仍扫描骑士及柜子 GLB。25 项相关集成专项通过；真实浏览器加载骑士验证 6 个蒙皮网格、5 个动画片段（Idle、Interact、PickUp、Running_A、Walking_A）。独立 engine snapshot 的 VisualDecodeWorker.js 实际 Chromium HTTP 200，Meshopt 三角返回 position/normal 各 9 个分量和正确包围球。
+- 34 项既有相关回归和架构检查通过，17 项专项含真实 HTTP 镜像共用、缓存污染/转移、LRU、取消保留预算、Worker 启动/复用/超时/迟到 packet、真实 Meshopt 与 ASCII/二进制 PLY；实际 Chromium WebGPU 烟雾保留 12→2 首绘制门禁。
+- 最终 `npm run check` 退出码 0（88.437 秒）：2477 tests passed / 4 skipped / 0 failed，493 files passed / 1 skipped；资产校验、world viability、类型检查及生产构建通过（既有大 chunk 警告，默认 generated-cup-runtime-e2e.test.js 排除项不变）。独立 SDK snapshot 构建成功并实际 Chromium 验证。
+- [实际 WebGPU 五轮](v2-expansion-visual-decode-cache-browser-baseline-2026-11-30.json)，12 GLB、393216 三角面：最大 rAF 间隔 P95 27.8→5.7ms、加载 P50 105.5→172.4ms、主线程解码 60→0，两组无 ≥50ms Long Task。两次不同 URL 世界加载细节 fetch 12→0，12 缓存命中，避免重复请求 8760404 B，单次 161.3→149.9ms；真实 Meshopt/PLY Worker 取消、重新创建、释放通过。Worker 明显减少主线程阻塞，但端到端开销增加；本地同源实验非 CDN/真实完整世界 GPU/WASM 峰值证明。
+
 ## 下一批工作（未完成）
 
 | 里程碑 | 剩余关键能力 |
 |---|---|
 | V2-EXP-BASE | Ego Lite 实际硬件渲染性能/冷启动基线、第三方稳定版本/许可与依赖 POC |
-| V2-EXP-WORLD | 远程 GLB 驻留、独立下载/解码队列、渲染首绘制准入、分块导航/增量重建/导航 Worker 已实现；继续独立解码 Worker、内容寻址缓存、真实 CDN 与 GPU/WASM 峰值验收、3D Tiles、植被与资产衍生持久化 |
+| V2-EXP-WORLD | 远程 GLB 驻留、独立下载/解码队列、渲染首绘制准入、分块导航/增量重建/导航 Worker 已实现；独立解码 Worker 与 realm-local 内容寻址缓存已实现；继续真实 CDN 与 GPU/WASM 峰值验收、3D Tiles、植被与资产衍生持久化（跨标签页持久缓存按需） |
 | V2-EXP-CREATIVE | 可选 Quarks/大气、Prefab、关键帧编辑与轨道、专业 Studio 工作区、跨渲染后端性能验证 |
 | V2-EXP-ACTOR | 感知范围/遮挡、角色控制、NPC/Crowd、传送门和本地多角色仲裁 |
 | V2-EXP-BENCH | 复用现有开放世界实验，运行多类真实 Creator/Explorer/Evaluator episode、恢复和负例 |

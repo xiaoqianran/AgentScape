@@ -1,0 +1,481 @@
+{
+  "schema": "agentscape.visual-decode-cache-browser-baseline",
+  "version": 1,
+  "generatedAt": "2026-11-30T10:47:11.538Z",
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "renderer": {
+      "renderer": "WebGPURenderer",
+      "requestedMode": "webgpu",
+      "backend": "webgpu",
+      "fallback": false
+    }
+  },
+  "fixture": {
+    "tiles": 12,
+    "triangles": 393216,
+    "encodedBytes": 8760404,
+    "samples": 5
+  },
+  "scope": "Actual same-origin HTTP GLB, visible browser, offscreen preload and actual WebGPU first draws. One warmup per variant. Frame gaps are event-loop responsiveness during decode, not GPU execution; cache disabled for decoder comparison. Cold/warm separate worlds use distinct URL query strings with identical SHA-256.",
+  "summary": {
+    "local": {
+      "loadMs": {
+        "samples": 5,
+        "p50": 105.5,
+        "p95": 107.9,
+        "max": 107.9
+      },
+      "maxFrameGapMs": {
+        "samples": 5,
+        "p50": 27.7,
+        "p95": 27.8,
+        "max": 27.8
+      },
+      "longTasks": 0,
+      "workerDecoded": 0,
+      "localDecoded": 60
+    },
+    "worker": {
+      "loadMs": {
+        "samples": 5,
+        "p50": 172.4,
+        "p95": 178,
+        "max": 178
+      },
+      "maxFrameGapMs": {
+        "samples": 5,
+        "p50": 5.7,
+        "p95": 5.7,
+        "max": 5.7
+      },
+      "longTasks": 0,
+      "workerDecoded": 60,
+      "localDecoded": 0
+    }
+  },
+  "results": {
+    "local": [
+      {
+        "loadMs": 104.3,
+        "maxFrameGapMs": 27.8,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "local",
+          "closed": false,
+          "workers": 0,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 0,
+          "localDecoded": 12,
+          "workerStarts": 0,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 69.79999999701977,
+          "roundTripMs": 0
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172
+        },
+        "released": true
+      },
+      {
+        "loadMs": 107.4,
+        "maxFrameGapMs": 27.7,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "local",
+          "closed": false,
+          "workers": 0,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 0,
+          "localDecoded": 12,
+          "workerStarts": 0,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 73,
+          "roundTripMs": 0
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172
+        },
+        "released": true
+      },
+      {
+        "loadMs": 105.5,
+        "maxFrameGapMs": 27.7,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "local",
+          "closed": false,
+          "workers": 0,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 0,
+          "localDecoded": 12,
+          "workerStarts": 0,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 70.70000001043081,
+          "roundTripMs": 0
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172
+        },
+        "released": true
+      },
+      {
+        "loadMs": 107.9,
+        "maxFrameGapMs": 27.8,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "local",
+          "closed": false,
+          "workers": 0,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 0,
+          "localDecoded": 12,
+          "workerStarts": 0,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 72.39999999850988,
+          "roundTripMs": 0
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172
+        },
+        "released": true
+      },
+      {
+        "loadMs": 101.9,
+        "maxFrameGapMs": 22.4,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "local",
+          "closed": false,
+          "workers": 0,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 0,
+          "localDecoded": 12,
+          "workerStarts": 0,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 68.50000000745058,
+          "roundTripMs": 0
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 3650172
+        },
+        "released": true
+      }
+    ],
+    "worker": [
+      {
+        "loadMs": 177.9,
+        "maxFrameGapMs": 5.7,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "worker",
+          "closed": false,
+          "workers": 1,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 12,
+          "localDecoded": 0,
+          "workerStarts": 1,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 77.70000001043081,
+          "roundTripMs": 166.40000000596046
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 5110240
+        },
+        "released": true
+      },
+      {
+        "loadMs": 166.7,
+        "maxFrameGapMs": 5.7,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "worker",
+          "closed": false,
+          "workers": 1,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 12,
+          "localDecoded": 0,
+          "workerStarts": 1,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 74.59999999403954,
+          "roundTripMs": 145.59999999403954
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 5110240
+        },
+        "released": true
+      },
+      {
+        "loadMs": 178,
+        "maxFrameGapMs": 5.7,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "worker",
+          "closed": false,
+          "workers": 1,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 12,
+          "localDecoded": 0,
+          "workerStarts": 1,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 75.2999999821186,
+          "roundTripMs": 159.49999999254942
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 5110240
+        },
+        "released": true
+      },
+      {
+        "loadMs": 172.4,
+        "maxFrameGapMs": 5.7,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "worker",
+          "closed": false,
+          "workers": 1,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 12,
+          "localDecoded": 0,
+          "workerStarts": 1,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 76.90000000596046,
+          "roundTripMs": 152.50000000745058
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 5110240
+        },
+        "released": true
+      },
+      {
+        "loadMs": 166.6,
+        "maxFrameGapMs": 5.6,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "detailRequests": 12,
+        "drawFrames": 6,
+        "decoder": {
+          "mode": "worker",
+          "closed": false,
+          "workers": 1,
+          "busy": 0,
+          "concurrency": 1,
+          "workerDecoded": 12,
+          "localDecoded": 0,
+          "workerStarts": 1,
+          "workerTerminations": 0,
+          "canceled": 0,
+          "errors": 0,
+          "decodeMs": 76.3999999910593,
+          "roundTripMs": 150.29999999701977
+        },
+        "pipeline": {
+          "peakDownloading": 4,
+          "peakDecoding": 1,
+          "peakEncodedBytes": 5110240
+        },
+        "released": true
+      }
+    ]
+  },
+  "cacheRuns": [
+    {
+      "loadMs": 161.3,
+      "maxFrameGapMs": 5.7,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "detailRequests": 12,
+      "drawFrames": 6,
+      "decoder": {
+        "mode": "worker",
+        "closed": false,
+        "workers": 1,
+        "busy": 0,
+        "concurrency": 1,
+        "workerDecoded": 12,
+        "localDecoded": 0,
+        "workerStarts": 1,
+        "workerTerminations": 0,
+        "canceled": 0,
+        "errors": 0,
+        "decodeMs": 72.90000000596046,
+        "roundTripMs": 143.50000000745058
+      },
+      "pipeline": {
+        "peakDownloading": 4,
+        "peakDecoding": 1,
+        "peakEncodedBytes": 5110240
+      },
+      "contentCache": {
+        "scope": "realm",
+        "entries": 12,
+        "inFlight": 0,
+        "bytes": 8760404,
+        "reservedBytes": 0,
+        "totalBytes": 8760404,
+        "maxBytes": 67108864,
+        "maxEntries": 256,
+        "maxFlights": 8,
+        "hits": 0,
+        "misses": 12,
+        "coalesced": 0,
+        "bypassed": 0,
+        "networkLoads": 12,
+        "evictions": 0,
+        "failed": 0,
+        "canceled": 0,
+        "avoidedNetworkBytes": 0,
+        "peakBytes": 8760404
+      },
+      "released": true
+    },
+    {
+      "loadMs": 149.9,
+      "maxFrameGapMs": 5.7,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "detailRequests": 0,
+      "drawFrames": 6,
+      "decoder": {
+        "mode": "worker",
+        "closed": false,
+        "workers": 1,
+        "busy": 0,
+        "concurrency": 1,
+        "workerDecoded": 12,
+        "localDecoded": 0,
+        "workerStarts": 1,
+        "workerTerminations": 0,
+        "canceled": 0,
+        "errors": 0,
+        "decodeMs": 68.59999999403954,
+        "roundTripMs": 145.59999999403954
+      },
+      "pipeline": {
+        "peakDownloading": 4,
+        "peakDecoding": 1,
+        "peakEncodedBytes": 5110236
+      },
+      "contentCache": {
+        "scope": "realm",
+        "entries": 12,
+        "inFlight": 0,
+        "bytes": 8760404,
+        "reservedBytes": 0,
+        "totalBytes": 8760404,
+        "maxBytes": 67108864,
+        "maxEntries": 256,
+        "maxFlights": 8,
+        "hits": 12,
+        "misses": 12,
+        "coalesced": 0,
+        "bypassed": 0,
+        "networkLoads": 12,
+        "evictions": 0,
+        "failed": 0,
+        "canceled": 0,
+        "avoidedNetworkBytes": 8760404,
+        "peakBytes": 8760404
+      },
+      "released": true
+    }
+  ],
+  "workerSmoke": {
+    "canceled": true,
+    "verified": [
+      "glb",
+      "ply"
+    ],
+    "closed": {
+      "mode": "worker",
+      "closed": true,
+      "workers": 0,
+      "busy": 0,
+      "concurrency": 1,
+      "workerDecoded": 2,
+      "localDecoded": 0,
+      "workerStarts": 2,
+      "workerTerminations": 2,
+      "canceled": 1,
+      "errors": 0,
+      "decodeMs": 7.5999999940395355,
+      "roundTripMs": 83.09999999403954
+    }
+  },
+  "source": {
+    "head": "efadf8efe982ad8e1b90584483f8062ec1bf5682",
+    "dirty": true
+  }
+}
