@@ -29,6 +29,7 @@ vi.mock('three/examples/jsm/loaders/PLYLoader.js',()=>({
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js',()=>({
   GLTFLoader:class {
+    setMeshoptDecoder() {}
     async parseAsync(){
       const scene=new THREE.Group();
       const mesh=new THREE.Mesh(new THREE.BufferGeometry());
