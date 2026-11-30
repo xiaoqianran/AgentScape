@@ -72,8 +72,10 @@ export class TransferStore {
     if(size>this.maxPartBytes||entry.received+size>entry.expected)throw fail('TRANSFER_PART_LIMIT',413);
     digest.update(chunk);await handle.writeFile(chunk);
    }
+   abort(signal);
    if(!size)throw fail('TRANSFER_EMPTY_PART');
    await handle.sync();await handle.close();handle=null;
+   abort(signal);
    const part={id:partId,bytes:size,sha256:digest.digest('hex'),file};
    entry.parts.push(part);entry.received+=size;
    return {id:part.id,bytes:size,sha256:part.sha256};
@@ -112,7 +114,7 @@ export class TransferStore {
     abort(signal);if(entry.received+bytes.length>this.maxFileBytes)throw fail('TRANSFER_FILE_LIMIT',413);
     this.reserve(bytes.length);entry.reserved+=bytes.length;await handle.writeFile(bytes);digest.update(bytes);entry.received+=bytes.length;
    }});
-   abort(signal);await handle.sync();await handle.close();handle=null;
+   abort(signal);await handle.sync();await handle.close();handle=null;abort(signal);
    entry.expected=entry.received;entry.digest=digest.digest('hex');entry.parts=[{file,bytes:entry.received,sha256:entry.digest}];entry.state='complete';entry.expiresAt=this.now()+this.ttlMs;entry.busy=false;
    return {file:this.metadata(entry),result};
   }catch(error){await handle?.close().catch(()=>{});if(entry)await this.drop(entry);throw error;}
@@ -121,13 +123,23 @@ export class TransferStore {
  async worldStorage(){
   const directory=await mkdtemp(path.join(this.directory,'world-'));
   const disk=await new WorldDiskStorage(directory).initialize();
-  const hashes=new Set();let bytes=0,disposed=false;
+  const hashes=new Set(),pending=new Map();let bytes=0,disposePromise;
   const storage=new WorldStorage({createDigest:()=>disk.createDigest(),read:(...args)=>disk.read(...args),write:async(hash,data)=>{
+   if(disposePromise)throw fail('TRANSFER_STORAGE_CLOSED',409);
+   if(pending.has(hash))return pending.get(hash);
    if(hashes.has(hash))return disk.write(hash,data);
    this.reserve(data.length);bytes+=data.length;
-   try{await disk.write(hash,data);hashes.add(hash);}catch(error){this.bytes-=data.length;bytes-=data.length;throw error;}
+   const work=(async()=>{
+    try{await disk.write(hash,data);hashes.add(hash);}
+    catch(error){this.bytes-=data.length;bytes-=data.length;throw error;}
+    finally{pending.delete(hash);}
+   })();
+   pending.set(hash,work);return work;
   }});
-  return {storage,dispose:async()=>{if(disposed)return;await rm(directory,{recursive:true,force:true});disposed=true;this.bytes-=bytes;}};
+  return {storage,dispose:()=>disposePromise??=(async()=>{
+   await Promise.allSettled([...pending.values()]);
+   await rm(directory,{recursive:true,force:true});this.bytes-=bytes;
+  })()};
  }
  async reap(){for(const entry of this.entries.values())if(entry.state!=='staging'&&!entry.readers&&!entry.busy&&entry.expiresAt<=this.now()){entry.busy=true;try{await this.drop(entry);}catch(error){entry.busy=false;throw error;}}}
  async close(){clearInterval(this.timer);await rm(this.directory,{recursive:true,force:true});this.entries.clear();this.bytes=0;}
