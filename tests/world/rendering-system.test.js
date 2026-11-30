@@ -30,6 +30,29 @@ const createHarness = () => {
 };
 
 describe('RenderingSystem', () => {
+  it('passes the real renderer and active camera to generated chunk admission',async()=>{
+    const h=createHarness(),scene=new THREE.Scene();
+    const rendering=new RenderingSystem({container:h.container,scene,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});
+    await rendering.init();
+    const update=vi.fn(),dispose=vi.fn(),status=vi.fn(()=>({presentation:{firstDraws:2}}));
+    const createVisualChunks=vi.fn(()=>({update,dispose,status}));
+    try{
+      rendering.applyEnvironment({createVisualChunks});
+      expect(createVisualChunks).toHaveBeenCalledWith(scene,expect.any(Function),{renderer:h.renderer});
+      rendering.render(1);
+      expect(update).toHaveBeenLastCalledWith(expect.any(THREE.Vector3),{camera:rendering.camera});
+      expect(rendering.diagnostics().generatedVisualResidency).toEqual({presentation:{firstDraws:2}});
+      const camera=new THREE.PerspectiveCamera();
+      rendering.setPresentation({},camera);rendering.setCreativeView(true);
+      rendering.render(2);
+      expect(update).toHaveBeenLastCalledWith(expect.any(THREE.Vector3),{camera:rendering.previewCamera});
+      rendering.setCreativeView(false);
+      rendering.applyEnvironment({});
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect(rendering.diagnostics()).not.toHaveProperty('generatedVisualResidency');
+    }finally{rendering.dispose();}
+  });
+
   it('uses the active render camera for residency and detaches the previous environment hook',async()=>{
     const h=createHarness(),scene=new THREE.Scene();
     const rendering=new RenderingSystem({container:h.container,scene,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});

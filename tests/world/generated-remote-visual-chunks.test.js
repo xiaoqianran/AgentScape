@@ -111,3 +111,15 @@ it('rejects external GLB resources and decode expansion before invoking a decode
   expect(()=>preflightVisualGLB(glbHeader({asset:{version:'2.0'},bufferViews:[view]}),4096)).toThrow('VISUAL_CHUNK_DECODE_LIMIT');
   expect(()=>preflightVisualGLB(glbHeader({asset:{version:'2.0'},accessors:[{type:'VEC3',componentType:5126,count:100000000}]}),4096)).toThrow('VISUAL_CHUNK_DECODE_LIMIT');
 });
+
+it('fills the final encoded buffer from chunked known-length bodies and rejects length mismatch',async()=>{
+  const data=new Uint8Array([1,2,3,4,5,6]);
+  const response=()=>new Response(new ReadableStream({start(controller){
+    controller.enqueue(data.subarray(0,2));controller.enqueue(data.subarray(2));controller.close();
+  }}));
+  vi.stubGlobal('fetch',vi.fn(async()=>response()));
+  await expect(readVisualChunkBytes({url:'https://example.invalid/detail.glb',bytes:6,sha256:sha(data)},{requireIntegrity:true,maxInputBytes:8})).resolves.toEqual(data);
+  await expect(readVisualChunkBytes({url:'https://example.invalid/detail.glb',bytes:7},{maxInputBytes:8})).rejects.toMatchObject({code:'VISUAL_CHUNK_LENGTH_MISMATCH'});
+  vi.stubGlobal('fetch',vi.fn(async()=>new Response(data,{headers:{'content-length':'5'}})));
+  await expect(readVisualChunkBytes({url:'https://example.invalid/detail.glb'},{maxInputBytes:8})).rejects.toMatchObject({code:'VISUAL_CHUNK_LENGTH_MISMATCH'});
+});

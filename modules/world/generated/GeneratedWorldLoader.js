@@ -255,19 +255,22 @@ export async function loadGeneratedWorld({
   const navigationDescriptor = tiledNavigation ? { tiles: navigationSources.map(sourceDescriptor) } : sourceDescriptor(navigationSources[0]);
   const collisionSource = asSource(collision, 'collision');
   const createVisualChunks = visualChunks == null ? null : prepareVisualChunks(visualChunks, coordinateSystem, metersPerUnit,
-    async (input, signal, options) => {
-      const source=asSource(input,'visual chunk');
-      const format=sourceFormat(source);
-      if(!SUPPORTED_MESH_FORMATS.has(format))throw new Error('VISUAL_CHUNK_FORMAT_UNSUPPORTED');
-      const data=await readVisualChunkBytes(source,{...options,signal});
-      if(format==='glb')preflightVisualGLB(data,options.maxGeometryBytes);
-      signal.throwIfAborted();
-      const geometry=await loadMesh({...source,data,format},coordinateSystem,metersPerUnit);
-      try{
+    {
+      async download(input,signal,options){
+        const source=asSource(input,'visual chunk');
+        const format=sourceFormat(source);
+        if(!SUPPORTED_MESH_FORMATS.has(format))throw new Error('VISUAL_CHUNK_FORMAT_UNSUPPORTED');
+        return {data:await readVisualChunkBytes(source,{...options,signal}),format};
+      },
+      async decode(source,signal,options){
+        if(source.format==='glb')preflightVisualGLB(source.data,options.maxGeometryBytes);
         signal.throwIfAborted();
-        if(geometryPayloadBytes(geometry)>options.maxGeometryBytes*2)throw new Error('VISUAL_CHUNK_DECODE_LIMIT');
-        return geometry;
-      }catch(error){geometry.dispose();throw error;}
+        const geometry=await loadMesh(source,coordinateSystem,metersPerUnit);
+        try{
+          if(geometryPayloadBytes(geometry)>options.maxGeometryBytes*2)throw new Error('VISUAL_CHUNK_DECODE_LIMIT');
+          return geometry;
+        }catch(error){geometry.dispose();throw error;}
+      }
     });
   let proxyCollider;
   if (collisionSource) {

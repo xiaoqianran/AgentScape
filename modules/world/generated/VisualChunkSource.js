@@ -36,28 +36,40 @@ export async function readVisualChunkBytes(source,{signal,maxInputBytes=VISUAL_I
       if(!response.ok)throw error('VISUAL_CHUNK_HTTP_'+response.status);
       const declared=response.headers?.get('content-length');
       const encoding=response.headers?.get('content-encoding');
+      let expected=size;
       if(declared!=null&&(!encoding||encoding.toLowerCase()==='identity')){
         if(!/^\d+$/.test(declared)||!Number.isSafeInteger(Number(declared)))throw error('VISUAL_CHUNK_LENGTH_INVALID');
         if(Number(declared)>limit)throw error('VISUAL_CHUNK_INPUT_LIMIT');
         if(size!=null&&Number(declared)!==size)throw error('VISUAL_CHUNK_LENGTH_MISMATCH');
+        expected??=Number(declared);
       }
       if(!response.body?.getReader)throw error('VISUAL_CHUNK_STREAM_REQUIRED');
       reader=response.body.getReader();
       combined.addEventListener('abort',cancel,{once:true});
-      const chunks=[];let total=0;
+      // With a manifest length (or unencoded HTTP length), fill the final
+      // buffer directly instead of retaining every network chunk and then
+      // allocating a second payload. The unknown-length path stays bounded.
+      if(expected!=null)bytes=new Uint8Array(expected);
+      const chunks=[];let total=0,count=0;
       while(true){
         combined.throwIfAborted();
         const {done,value}=await reader.read();
         combined.throwIfAborted();
         if(done)break;
-        if(!(value instanceof Uint8Array)||chunks.length>=65536)throw error('VISUAL_CHUNK_STREAM_INVALID');
-        total+=value.byteLength;
-        if(total>limit)throw error('VISUAL_CHUNK_INPUT_LIMIT');
-        chunks.push(value);
+        if(!(value instanceof Uint8Array)||++count>65536)throw error('VISUAL_CHUNK_STREAM_INVALID');
+        const next=total+value.byteLength;
+        if(next>limit)throw error('VISUAL_CHUNK_INPUT_LIMIT');
+        if(expected!=null){
+          if(next>expected)throw error('VISUAL_CHUNK_LENGTH_MISMATCH');
+          bytes.set(value,total);
+        }else chunks.push(value);
+        total=next;
       }
-      if(size!=null&&total!==size)throw error('VISUAL_CHUNK_LENGTH_MISMATCH');
-      bytes=new Uint8Array(total);
-      let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+      if(expected!=null&&total!==expected)throw error('VISUAL_CHUNK_LENGTH_MISMATCH');
+      if(expected==null){
+        bytes=new Uint8Array(total);
+        let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+      }
       complete=true;
     }finally{
       combined.removeEventListener('abort',cancel);

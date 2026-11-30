@@ -1,24 +1,33 @@
 import * as THREE from 'three';
 import { VisualChunkStream } from '../../rendering/spatial/VisualChunkStream.js';
+import { VisualChunkPipeline } from '../../rendering/spatial/VisualChunkPipeline.js';
 import { transformGeneratedWorldBounds } from './GeneratedWorldCoordinates.js';
 import { geometryPayloadBytes, validateVisualSource, VISUAL_INPUT_LIMIT } from './VisualChunkSource.js';
 
 const MiB=1024*1024;
 const positive=v=>Number.isSafeInteger(v)&&v>0;
 
-// Bounds use source coordinates. Activation distances use runtime meters.
-// Reserve two levels per selected tile so LOD replacement can complete
-// without dropping its old visible mesh or overrunning residency limits.
-export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loadGeometry) {
+// Activation distances use runtime meters. Reserve two levels per selected
+// tile; encoded network input has its own budget and decode permits.
+export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loader) {
   const {loadRadius,retainRadius=loadRadius,tiles,requireIntegrity=false,
     maxInputBytes=VISUAL_INPUT_LIMIT,maxResidentBytes=256*MiB,maxChunkBytes=Math.min(32*MiB,Math.floor(maxResidentBytes/2)),
-    maxTiles=Math.min(24,Math.floor(maxResidentBytes/(2*maxChunkBytes))),concurrency=2}=spec;
+    maxTiles=Math.min(24,Math.floor(maxResidentBytes/(2*maxChunkBytes))),concurrency=2,
+    downloadConcurrency=concurrency,decodeConcurrency=1,
+    maxEncodedBytes=Math.min(256*MiB,maxInputBytes*(downloadConcurrency+decodeConcurrency)),
+    maxFirstDrawsPerFrame=2,maxFirstDrawBytesPerFrame=16*MiB}=spec;
   if(!Number.isFinite(loadRadius)||loadRadius<=0||!Number.isFinite(retainRadius)||retainRadius<loadRadius||
      !Array.isArray(tiles)||tiles.length>16384)throw new TypeError('Invalid visual chunk range or tiles');
-  if(typeof requireIntegrity!=='boolean'||![maxInputBytes,maxResidentBytes,maxChunkBytes,maxTiles,concurrency].every(positive)||
+  if(typeof requireIntegrity!=='boolean'||![maxInputBytes,maxResidentBytes,maxChunkBytes,maxTiles,concurrency,
+    downloadConcurrency,decodeConcurrency,maxEncodedBytes,maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame].every(positive)||
      maxInputBytes>VISUAL_INPUT_LIMIT||maxResidentBytes>512*MiB||maxChunkBytes>128*MiB||
-     maxTiles>128||concurrency>8||maxTiles*2*maxChunkBytes>maxResidentBytes)throw new RangeError('Invalid visual chunk budget');
+     maxTiles>128||concurrency>8||downloadConcurrency>8||decodeConcurrency>4||
+     maxEncodedBytes<maxInputBytes||maxEncodedBytes>256*MiB||
+     maxFirstDrawsPerFrame>16||maxFirstDrawBytesPerFrame>128*MiB||
+     maxTiles*2*maxChunkBytes>maxResidentBytes)throw new RangeError('Invalid visual chunk budget');
+  if(typeof loader?.download!=='function'||typeof loader?.decode!=='function')throw new TypeError('Invalid visual chunk loader');
   const options={requireIntegrity,maxInputBytes,maxGeometryBytes:Math.floor(maxChunkBytes/2)};
+  const maxPending=Math.min(maxTiles*2,downloadConcurrency+decodeConcurrency+2);
   const ids=new Set();
   const entries=tiles.map(tile=>{
     if(!tile||typeof tile.id!=='string'||!tile.id||ids.has(tile.id)||!tile.source)throw new TypeError('Visual chunk requires a unique id and mesh source');
@@ -27,8 +36,8 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loadG
     if(tile.bounds.min.some((value,i)=>value>tile.bounds.max[i])||![...bounds.min,...bounds.max].every(Number.isFinite))throw new TypeError('Invalid visual chunk bounds');
     const levels=[];
     function add(source,distance){
-      validateVisualSource(typeof source==='string'?{url:source}:source,options);
-      levels.push({id:tile.id,source,distance});
+      const {size}=validateVisualSource(typeof source==='string'?{url:source}:source,options);
+      levels.push({id:tile.id,source,distance,encodedReservation:size??maxInputBytes});
     }
     add(tile.source,0);
     if(tile.lods!=null&&(!Array.isArray(tile.lods)||tile.lods.length>8))throw new TypeError('Invalid visual chunk LODs');
@@ -39,29 +48,53 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loadG
     }
     return {levels,box:new THREE.Box3(new THREE.Vector3(...bounds.min),new THREE.Vector3(...bounds.max))};
   });
-  return (scene,onError)=>{
+  return (scene,onError,{renderer=null}={})=>{
     const group=new THREE.Group();group.name='GeneratedVisualChunks';
     group.userData.visualDecorationRoot=true;group.userData.navigationIgnore=true;
     scene.add(group);
-    const stream=new VisualChunkStream({parent:group,onError,concurrency,maxStarts:concurrency,
+    const pipeline=new VisualChunkPipeline({downloadConcurrency,decodeConcurrency,maxEncodedBytes,maxJobs:maxPending,
+      download:(source,signal)=>loader.download(source,signal,options),
+      decode:(source,signal)=>loader.decode(source,signal,options),
+      releaseDecoded:geometry=>geometry?.dispose()});
+    const drawn=new WeakSet();
+    const frustum=new THREE.Frustum(),projection=new THREE.Matrix4();
+    let frameStats={admitted:0,estimatedUploadBytes:0,oversize:false},firstDraws=0,oversizeFrames=0,peakFirstDraws=0,peakFirstDrawBytes=0;
+    const stream=new VisualChunkStream({parent:group,onError,concurrency:maxPending,maxStarts:maxPending,
       maxChunks:maxTiles*2,maxBytes:maxResidentBytes,estimateBytes:()=>maxChunkBytes,
       measureBytes:mesh=>geometryPayloadBytes(mesh.geometry),
       async load(tile,signal){
-        const geometry=await loadGeometry(tile.source,signal,options);
+        const geometry=await pipeline.load(tile.source,signal,tile.encodedReservation);
         let material;
         try{
           signal.throwIfAborted();
           if(geometryPayloadBytes(geometry)>maxChunkBytes)throw new Error('VISUAL_CHUNK_DECODE_LIMIT');
           material=new THREE.MeshBasicMaterial({vertexColors:Boolean(geometry.getAttribute('color')),side:THREE.DoubleSide});
           const mesh=new THREE.Mesh(geometry,material);
-          mesh.name=tile.id;mesh.visible=!group.getObjectByName(tile.id);
+          mesh.name=tile.id;mesh.visible=!renderer&&!group.getObjectByName(tile.id);
           mesh.userData.navigationIgnore=true;
+          if(renderer){
+            geometry.computeBoundingSphere();
+            mesh.onAfterRender=activeRenderer=>{
+              if(activeRenderer===renderer&&!drawn.has(mesh)){drawn.add(mesh);firstDraws++;}
+            };
+          }
           return mesh;
         }catch(error){geometry.dispose();material?.dispose();throw error;}
       },
-      release(mesh){mesh.geometry.dispose();mesh.material.dispose();}
+      release(mesh){mesh.onAfterRender=()=>{};mesh.geometry.dispose();mesh.material.dispose();}
     });
-    function update(position){
+
+    // Three uploads vertex/index buffers lazily on first render. Admit
+    // previously undrawn meshes only at a frame boundary, even if a camera
+    // turns toward many decoded meshes. This is a draw-admission budget,
+    // not a claim about GPU fences, driver memory or upload completion.
+    function update(position,{camera=null}={}){
+      frameStats={admitted:0,estimatedUploadBytes:0,oversize:false};
+      if(renderer&&camera){
+        camera.updateMatrixWorld();
+        projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+        frustum.setFromProjectionMatrix(projection,camera.coordinateSystem,camera.reversedDepth);
+      }
       const nearby=[];
       for(const tile of entries){
         const distance=tile.box.distanceToPoint(position);
@@ -75,24 +108,50 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loadG
       for(const {tile,distance} of nearby.slice(0,maxTiles)){
         const selected=tile.levels.findLast(level=>distance>=level.distance);
         const selectedMesh=stream.resident.get(selected);
-        const fallback=tile.levels.find(level=>stream.resident.get(level)?.visible);
-        const visible=selectedMesh?selected:fallback;
+        const fallback=renderer
+          ?tile.levels.find(level=>level!==selected&&drawn.has(stream.resident.get(level)))
+          :tile.levels.find(level=>stream.resident.get(level)?.visible);
+        let visible=fallback;
+        if(selectedMesh&&(!renderer||drawn.has(selectedMesh)))visible=selected;
+        else if(renderer&&camera&&selectedMesh){
+          selectedMesh.updateWorldMatrix(true,false);
+          const bytes=geometryPayloadBytes(selectedMesh.geometry)/2;
+          const fits=frameStats.admitted<maxFirstDrawsPerFrame&&frameStats.estimatedUploadBytes+bytes<=maxFirstDrawBytesPerFrame;
+          // A valid large chunk cannot starve forever: allow one oversize
+          // first draw, with no additional admissions that frame.
+          if(frustum.intersectsObject(selectedMesh)&&(fits||frameStats.admitted===0)){
+            visible=selected;frameStats.admitted++;frameStats.estimatedUploadBytes+=bytes;
+            frameStats.oversize=frameStats.estimatedUploadBytes>maxFirstDrawBytesPerFrame;
+          }
+        }
         for(const level of tile.levels){
           const mesh=stream.resident.get(level);
           if(mesh)mesh.visible=level===visible;
         }
         if(distance<=loadRadius)desired.push(selected);
         else if(stream.resident.has(selected)||stream.pending.has(selected))retained.push(selected);
-        if(visible&&visible!==selected)retained.push(visible);
+        if(fallback&&fallback!==selected&&(!selectedMesh||!renderer||!drawn.has(selectedMesh))){
+          // Keep the old drawn LOD until the selected level has actually
+          // been rendered. In headless mode attachment is the commit point.
+          if(renderer||!selectedMesh)retained.push(fallback);
+        }
       }
-      return stream.update(desired,retained);
+      if(frameStats.oversize)oversizeFrames++;
+      peakFirstDraws=Math.max(peakFirstDraws,frameStats.admitted);
+      peakFirstDrawBytes=Math.max(peakFirstDrawBytes,frameStats.estimatedUploadBytes);
+      stream.update(desired,retained);
+      return status();
     }
     const keyLabel=key=>key.id+'@'+key.distance;
-    return {
-      update,
-      status(){const status=stream.status();return {...status,totalTiles:entries.length,maxTiles,
-        residentIds:status.residentIds.map(keyLabel),pendingIds:status.pendingIds.map(keyLabel),failed:status.failed.map(keyLabel)};},
-      dispose(){stream.dispose();group.removeFromParent();}
-    };
+    function status(){
+      const current=stream.status();
+      let awaitingFirstDraw=0;
+      if(renderer)for(const mesh of stream.resident.values())if(!drawn.has(mesh))awaitingFirstDraw++;
+      return {...current,totalTiles:entries.length,maxTiles,
+        residentIds:current.residentIds.map(keyLabel),pendingIds:current.pendingIds.map(keyLabel),failed:current.failed.map(keyLabel),
+        pipeline:pipeline.status(),presentation:{frameAdmission:Boolean(renderer),awaitingFirstDraw,firstDraws,
+          maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame,lastFrame:{...frameStats},oversizeFrames,peakFirstDraws,peakFirstDrawBytes}};
+    }
+    return {update,status,dispose(){stream.dispose();pipeline.dispose();group.removeFromParent();}};
   };
 }

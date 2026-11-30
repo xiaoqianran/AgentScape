@@ -200,7 +200,7 @@ export class RenderingSystem {
 
     this.visualChunks?.dispose();
     this.visualChunks = environment.createVisualChunks?.(this.scene, (tile, error) =>
-      this.events?.emit?.('renderer.visual-chunk-error', { id: tile.id, message: error.message }));
+      this.events?.emit?.('renderer.visual-chunk-error', { id: tile.id, message: error.message }), {renderer:this.renderer});
 
     const rendering = environment.rendering || {};
     const background = rendering.background ?? 0x080b10;
@@ -419,7 +419,7 @@ export class RenderingSystem {
       const camera=this.previewCamera;
       if(camera.aspect!==this.camera.aspect){camera.aspect=this.camera.aspect;camera.updateProjectionMatrix();}
       this.visualEnvironment?.updateVisualResidency(camera);
-      this.visualChunks?.update(camera.getWorldPosition(new THREE.Vector3()));
+      this.visualChunks?.update(camera.getWorldPosition(new THREE.Vector3()),{camera});
       const visible=this.decorationRoot.visible;this.decorationRoot.visible=false;
       try{this.renderer.render(this.scene,camera);}
       finally{this.decorationRoot.visible=visible;}
@@ -432,7 +432,7 @@ export class RenderingSystem {
       || [...entries].reverse().find(([, mode]) => mode === 'replace');
     if(!replacement){
       this.visualEnvironment?.updateVisualResidency(this.camera);
-      this.visualChunks?.update(this.camera.getWorldPosition(new THREE.Vector3()));
+      this.visualChunks?.update(this.camera.getWorldPosition(new THREE.Vector3()),{camera:this.camera});
     }
     if (replacement) {
       this.renderer.render(replacement[0], this.camera);
