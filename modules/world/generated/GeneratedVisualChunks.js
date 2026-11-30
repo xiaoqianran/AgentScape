@@ -13,20 +13,20 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
   const {loadRadius,retainRadius=loadRadius,tiles,requireIntegrity=false,
     maxInputBytes=VISUAL_INPUT_LIMIT,maxResidentBytes=256*MiB,maxChunkBytes=Math.min(32*MiB,Math.floor(maxResidentBytes/2)),
     maxTiles=Math.min(24,Math.floor(maxResidentBytes/(2*maxChunkBytes))),concurrency=2,
-    downloadConcurrency=concurrency,decodeConcurrency=1,
+    downloadConcurrency=concurrency,decodeConcurrency=1,decodeWorker=true,contentCache=typeof globalThis.window!=='undefined',
     maxEncodedBytes=Math.min(256*MiB,maxInputBytes*(downloadConcurrency+decodeConcurrency)),
     maxFirstDrawsPerFrame=2,maxFirstDrawBytesPerFrame=16*MiB}=spec;
   if(!Number.isFinite(loadRadius)||loadRadius<=0||!Number.isFinite(retainRadius)||retainRadius<loadRadius||
      !Array.isArray(tiles)||tiles.length>16384)throw new TypeError('Invalid visual chunk range or tiles');
-  if(typeof requireIntegrity!=='boolean'||![maxInputBytes,maxResidentBytes,maxChunkBytes,maxTiles,concurrency,
+  if(typeof requireIntegrity!=='boolean'||typeof decodeWorker!=='boolean'||typeof contentCache!=='boolean'||![maxInputBytes,maxResidentBytes,maxChunkBytes,maxTiles,concurrency,
     downloadConcurrency,decodeConcurrency,maxEncodedBytes,maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame].every(positive)||
      maxInputBytes>VISUAL_INPUT_LIMIT||maxResidentBytes>512*MiB||maxChunkBytes>128*MiB||
      maxTiles>128||concurrency>8||downloadConcurrency>8||decodeConcurrency>4||
      maxEncodedBytes<maxInputBytes||maxEncodedBytes>256*MiB||
      maxFirstDrawsPerFrame>16||maxFirstDrawBytesPerFrame>128*MiB||
      maxTiles*2*maxChunkBytes>maxResidentBytes)throw new RangeError('Invalid visual chunk budget');
-  if(typeof loader?.download!=='function'||typeof loader?.decode!=='function')throw new TypeError('Invalid visual chunk loader');
-  const options={requireIntegrity,maxInputBytes,maxGeometryBytes:Math.floor(maxChunkBytes/2)};
+  if(typeof loader?.download!=='function'||(typeof loader?.decode!=='function'&&typeof loader?.createDecoder!=='function'))throw new TypeError('Invalid visual chunk loader');
+  const options={requireIntegrity,maxInputBytes,maxGeometryBytes:Math.floor(maxChunkBytes/2),contentCache};
   const maxPending=Math.min(maxTiles*2,downloadConcurrency+decodeConcurrency+2);
   const ids=new Set();
   const entries=tiles.map(tile=>{
@@ -52,9 +52,10 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     const group=new THREE.Group();group.name='GeneratedVisualChunks';
     group.userData.visualDecorationRoot=true;group.userData.navigationIgnore=true;
     scene.add(group);
+    const decoder=loader.createDecoder?.({...options,decodeConcurrency,decodeWorker})??loader;
     const pipeline=new VisualChunkPipeline({downloadConcurrency,decodeConcurrency,maxEncodedBytes,maxJobs:maxPending,
-      download:(source,signal)=>loader.download(source,signal,options),
-      decode:(source,signal)=>loader.decode(source,signal,options),
+      download:(source,signal)=>{decoder.prepare?.();return loader.download(source,signal,options);},
+      decode:(source,signal)=>decoder.decode(source,signal,options),
       releaseDecoded:geometry=>geometry?.dispose()});
     const drawn=new WeakSet();
     const frustum=new THREE.Frustum(),projection=new THREE.Matrix4();
@@ -73,7 +74,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
           mesh.name=tile.id;mesh.visible=!renderer&&!group.getObjectByName(tile.id);
           mesh.userData.navigationIgnore=true;
           if(renderer){
-            geometry.computeBoundingSphere();
+            if(!geometry.boundingSphere)geometry.computeBoundingSphere();
             mesh.onAfterRender=activeRenderer=>{
               if(activeRenderer===renderer&&!drawn.has(mesh)){drawn.add(mesh);firstDraws++;}
             };
@@ -149,9 +150,9 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       if(renderer)for(const mesh of stream.resident.values())if(!drawn.has(mesh))awaitingFirstDraw++;
       return {...current,totalTiles:entries.length,maxTiles,
         residentIds:current.residentIds.map(keyLabel),pendingIds:current.pendingIds.map(keyLabel),failed:current.failed.map(keyLabel),
-        pipeline:pipeline.status(),presentation:{frameAdmission:Boolean(renderer),awaitingFirstDraw,firstDraws,
+        pipeline:pipeline.status(),...(decoder.status?{decoder:decoder.status()}:{}),...(contentCache&&loader.cacheStatus?{contentCache:loader.cacheStatus()}:{}),presentation:{frameAdmission:Boolean(renderer),awaitingFirstDraw,firstDraws,
           maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame,lastFrame:{...frameStats},oversizeFrames,peakFirstDraws,peakFirstDrawBytes}};
     }
-    return {update,status,dispose(){stream.dispose();pipeline.dispose();group.removeFromParent();}};
+    return {update,status,dispose(){stream.dispose();pipeline.dispose();decoder.dispose?.();group.removeFromParent();}};
   };
 }

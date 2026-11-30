@@ -99,6 +99,12 @@ export function preflightVisualGLB(bytes,maxGeometryBytes){
     throw error('VISUAL_CHUNK_STATIC_GEOMETRY_REQUIRED');
   const allowed=new Set(['EXT_meshopt_compression','KHR_mesh_quantization','KHR_materials_unlit']);
   if((doc.extensionsRequired??[]).some(x=>!allowed.has(x)))throw error('VISUAL_CHUNK_EXTENSION_UNSUPPORTED');
+  const nodes=doc.nodes??[],scenes=doc.scenes??[];
+  const childNodes=new Set(nodes.flatMap(node=>node.children??[]));
+  if(scenes.length>16||scenes.some(scene=>{
+    const roots=scene.nodes??[];
+    return !Array.isArray(roots)||new Set(roots).size!==roots.length||roots.some(id=>!Number.isInteger(id)||!nodes[id]||childNodes.has(id));
+  }))throw error('VISUAL_CHUNK_NODE_INVALID');
   let decoded=0;
   for(const view of doc.bufferViews??[]){
     const compressed=view.extensions?.EXT_meshopt_compression;
@@ -106,6 +112,18 @@ export function preflightVisualGLB(bytes,maxGeometryBytes){
     if(!positive(length)||!positive(view.byteLength)||compressed&&length!==view.byteLength)throw error('VISUAL_CHUNK_DECODE_LIMIT');
     decoded+=length;
     if(decoded>maxGeometryBytes)throw error('VISUAL_CHUNK_DECODE_LIMIT');
+    if(compressed){
+      const {count,byteStride,buffer,byteOffset=0,byteLength,mode,filter='NONE'}=compressed;
+      const source=doc.buffers?.[buffer];
+      if(!positive(count)||!positive(byteStride)||byteStride>256||!Number.isInteger(buffer)||buffer!==0||
+         !Number.isSafeInteger(byteOffset)||byteOffset<0||!positive(byteLength)||!source||
+         byteOffset+byteLength>source.byteLength||byteOffset+byteLength>bytes.byteLength||
+         !['ATTRIBUTES','TRIANGLES','INDICES'].includes(mode)||
+         !['NONE','OCTAHEDRAL','QUATERNION','EXPONENTIAL','COLOR'].includes(filter))
+        throw error('VISUAL_CHUNK_MESHOPT_INVALID');
+      if(mode==='ATTRIBUTES'&&byteStride%4||mode!=='ATTRIBUTES'&&![2,4].includes(byteStride))
+        throw error('VISUAL_CHUNK_MESHOPT_INVALID');
+    }
   }
   let accessors=0;
   for(const a of doc.accessors??[]){

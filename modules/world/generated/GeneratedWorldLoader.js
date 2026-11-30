@@ -1,14 +1,12 @@
 import { disposeObject3D } from '../../rendering/disposeObject3D.js';
 import { prepareVisualChunks } from './GeneratedVisualChunks.js';
-import { readVisualChunkBytes, preflightVisualGLB, geometryPayloadBytes } from './VisualChunkSource.js';
+import { readVisualChunkBytes } from './VisualChunkSource.js';
+import { VisualDecodeClient } from './VisualDecodeClient.js';
+import { sharedVisualContentCache } from './VisualContentCache.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { applyGeneratedWorldGeometryTransform, transformGeneratedWorldBounds, transformGeneratedWorldPoint, validateGeneratedWorldCoordinates } from './GeneratedWorldCoordinates.js';
+import { transformGeneratedWorldBounds, transformGeneratedWorldPoint, validateGeneratedWorldCoordinates } from './GeneratedWorldCoordinates.js';
 
-const SUPPORTED_MESH_FORMATS = new Set(['glb', 'ply']);
+import { loadMesh, sourceFormat, SUPPORTED_MESH_FORMATS } from './GeneratedMeshLoader.js';
 
 const asBytes = (value) => {
   if (value instanceof Uint8Array) return value;
@@ -27,13 +25,6 @@ const asSource = (value, name) => {
   throw new TypeError(`${name} must be a URL string, { url }, or { data, format }`);
 };
 
-const sourceFormat = (source) => {
-  const explicit = source.format?.toLowerCase();
-  if (explicit) return explicit;
-  const path = source.url?.split(/[?#]/, 1)[0] || '';
-  return path.slice(path.lastIndexOf('.') + 1).toLowerCase();
-};
-
 const sourceDescriptor = (source) => {
   if (!source) return null;
   const format = sourceFormat(source);
@@ -43,26 +34,6 @@ const sourceDescriptor = (source) => {
     ...(source.data ? { bytes:source.data.byteLength } : source.byteLength!=null||source.bytes!=null?{bytes:source.byteLength??source.bytes}:{}),
     ...(source.sha256?{sha256:source.sha256}:{})
   };
-};
-
-const glbGeometry = (scene) => {
-  const geometries = [];
-  let result;
-  try {
-    scene.updateWorldMatrix(true, true);
-    scene.traverse((node) => {
-      if (!node.isMesh || !node.geometry?.getAttribute?.('position')) return;
-      const geometry = node.geometry.clone();
-      geometries.push(geometry);
-      geometry.applyMatrix4(node.matrixWorld);
-    });
-    if (!geometries.length) throw new TypeError('Generated world GLB contains no triangle mesh');
-    result = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries, false);
-    if (!result) throw new TypeError('Generated world GLB meshes could not be merged');
-    return result;
-  } finally {
-    geometries.forEach(item => { if (item !== result) item.dispose(); });
-  }
 };
 
 const loadSemantics = async (source, coordinateSystem, metersPerUnit) => {
@@ -133,21 +104,6 @@ const loadJsonSource = async (value, name) => {
   return { data:await response.json(), source, baseUrl:response.url || source.url };
 };
 
-const ensureGpuCompatibleAttributes = (geometry) => {
-  for (const [name, attribute] of Object.entries(geometry.attributes || {})) {
-    if (!(attribute?.array instanceof Float64Array)) continue;
-    const replacement = new THREE.BufferAttribute(
-      Float32Array.from(attribute.array),
-      attribute.itemSize,
-      attribute.normalized
-    );
-    replacement.name = attribute.name;
-    replacement.setUsage(attribute.usage);
-    geometry.setAttribute(name, replacement);
-  }
-  return geometry;
-};
-
 export function geometryToTrimeshCollider(geometry) {
   const position = geometry?.getAttribute?.('position');
   if (!position || position.itemSize !== 3 || position.count < 3) throw new TypeError('Generated world mesh requires triangle positions');
@@ -160,39 +116,6 @@ export function geometryToTrimeshCollider(geometry) {
     throw new TypeError('Generated world mesh requires valid triangle indices');
   }
   return { shape:'trimesh', vertices, indices };
-}
-
-async function loadMesh(source, coordinateSystem, metersPerUnit) {
-  const format = sourceFormat(source);
-  if (!SUPPORTED_MESH_FORMATS.has(format)) throw new TypeError(`Unsupported generated world mesh format: ${format || 'unknown'}`);
-  let geometry;
-  if (format === 'ply') {
-    const loader = new PLYLoader();
-    geometry = source.data
-      ? loader.parse(source.data.buffer.slice(source.data.byteOffset, source.data.byteOffset + source.data.byteLength))
-      : await loader.loadAsync(source.url);
-  } else {
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    const gltf = source.data
-      ? await loader.parseAsync(source.data.buffer.slice(source.data.byteOffset, source.data.byteOffset + source.data.byteLength), '')
-      : await loader.loadAsync(source.url);
-    try { geometry = glbGeometry(gltf.scene); }
-    finally {
-      const resources = new THREE.Group();
-      resources.add(...(gltf.scenes?.length ? gltf.scenes : [gltf.scene]));
-      disposeObject3D(resources);
-    }
-  }
-  try {
-    applyGeneratedWorldGeometryTransform(geometry, coordinateSystem, metersPerUnit);
-    if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
-    ensureGpuCompatibleAttributes(geometry);
-    return geometry;
-  } catch(error) {
-    geometry.dispose();
-    throw error;
-  }
 }
 
 async function loadNavigationRoot(sources, coordinateSystem, metersPerUnit) {
@@ -260,16 +183,14 @@ export async function loadGeneratedWorld({
         const source=asSource(input,'visual chunk');
         const format=sourceFormat(source);
         if(!SUPPORTED_MESH_FORMATS.has(format))throw new Error('VISUAL_CHUNK_FORMAT_UNSUPPORTED');
-        return {data:await readVisualChunkBytes(source,{...options,signal}),format};
+        const data=options.contentCache?await sharedVisualContentCache.read(source,{...options,signal}):await readVisualChunkBytes(source,{...options,signal});
+        return {data,format};
       },
-      async decode(source,signal,options){
-        if(source.format==='glb')preflightVisualGLB(source.data,options.maxGeometryBytes);
-        signal.throwIfAborted();
-        const geometry=await loadMesh(source,coordinateSystem,metersPerUnit);
-        try{
-          if(geometryPayloadBytes(geometry)>options.maxGeometryBytes*2)throw new Error('VISUAL_CHUNK_DECODE_LIMIT');
-          return geometry;
-        }catch(error){geometry.dispose();throw error;}
+      cacheStatus:()=>sharedVisualContentCache.status(),
+      createDecoder({decodeConcurrency,decodeWorker,maxGeometryBytes}){
+        const client=new VisualDecodeClient({concurrency:decodeConcurrency,useWorker:decodeWorker});
+        return {decode:(source,signal)=>client.decode(source,signal,{coordinateSystem,metersPerUnit,maxGeometryBytes}),
+          prepare:()=>client.prepare(),status:()=>client.status(),dispose:()=>client.dispose()};
       }
     });
   let proxyCollider;
