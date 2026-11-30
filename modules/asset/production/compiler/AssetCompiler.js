@@ -26,10 +26,15 @@ import { ExplicitDefinitionPass } from './passes/ExplicitDefinitionPass.js';
 import { assertEmbeddedGLB, interactionReviewSchema, assetDigest, canonicalAssetJson } from '../../model/AssetInputContracts.js';
 
 export class AssetCompiler {
-  async compileVisual({ bytes, assetId, label = 'Imported model', persist = true }) {
+  async compileVisual({ bytes, assetId, label = 'Imported model', persist = true, signal }) {
+    signal?.throwIfAborted();
     assertEmbeddedGLB(bytes);
     let context = { bytes, assetId, authoringIntent: { usage: 'static' }, compilerVersion: this.version };
-    for (const pass of [new GLTFInspectPass({ io: this.io }), new StructurePass(), new GeometryPass(), new OptimizeGLBPass({ io: this.io }), new ResourceBudgetPass()]) context = await pass.run(context);
+    for (const pass of [new GLTFInspectPass({ io: this.io }), new StructurePass(), new GeometryPass(), new OptimizeGLBPass({ io: this.io }), new ResourceBudgetPass()]) {
+      signal?.throwIfAborted();
+      context = await pass.run(context);
+    }
+    signal?.throwIfAborted();
     const hard = [...context.geometry.warnings.filter(w => w.severity === 'hard'), ...context.resources.hard];
     const advisory = [...context.geometry.warnings.filter(w => w.severity !== 'hard'), ...context.resources.advisory];
     const quality = { status: hard.length ? 'rejected' : advisory.length ? 'provisional' : 'ready', hard, advisory };
@@ -68,8 +73,9 @@ export class AssetCompiler {
     ];
   }
 
-  async fetchBytes(url) {
-    const response = await fetch(url);
+  async fetchBytes(url, signal) {
+    signal?.throwIfAborted();
+    const response = await fetch(url, { signal });
     if (!response.ok) throw new Error(`Failed to fetch GLB: HTTP ${response.status}`);
     const declared = Number(response.headers.get('content-length') || 0);
     if (declared > RESOURCE_BUDGET.maxInputBytes) throw Object.assign(new Error(`GLB exceeds input limit: ${declared}`), { code: 'ASSET_INPUT_TOO_LARGE' });
@@ -123,10 +129,11 @@ export class AssetCompiler {
   }
 
   async compile({ url, bytes, sourceName, assetId, label, partProposal = null, partSegmentation = null, providerEvidence = null, authoringIntent = null, definition = null,
-    interactionProposal=false,interactionReview=null,persist=true } = {}) {
+    interactionProposal=false,interactionReview=null,persist=true,signal } = {}) {
+    signal?.throwIfAborted();
     if(interactionReview) interactionReview=interactionReviewSchema.parse(interactionReview);
     if (!bytes && !url) throw new Error('AssetCompiler requires url or bytes');
-    const inputBytes = bytes instanceof Uint8Array ? bytes : bytes ? new Uint8Array(bytes) : await this.fetchBytes(url);
+    const inputBytes = bytes instanceof Uint8Array ? bytes : bytes ? new Uint8Array(bytes) : await this.fetchBytes(url, signal);
     if (inputBytes.byteLength > RESOURCE_BUDGET.maxInputBytes) {
       const error = new Error(`GLB exceeds input limit: ${inputBytes.byteLength} > ${RESOURCE_BUDGET.maxInputBytes}`);
       error.code = 'ASSET_INPUT_TOO_LARGE';
@@ -135,11 +142,13 @@ export class AssetCompiler {
     const name = sourceName || (url ? new URL(url, globalThis.location?.href || 'http://localhost').pathname.split('/').pop() : 'asset.glb');
     let context = { bytes:inputBytes, sourceUrl:url || null, sourceName:name, assetId, label, partProposal, partSegmentation, providerEvidence, authoringIntent, definition, interactionProposal,interactionReview, compilerVersion:this.version };
     for (const pass of this.passes) {
+      signal?.throwIfAborted();
       const started = performance.now();
       this.events?.emit('assetCompiler.pass.started', { pass: pass.constructor.name, sourceName: name });
       context = await pass.run(context);
       this.events?.emit('assetCompiler.pass.completed', { pass: pass.constructor.name, elapsedMs: Math.round(performance.now()-started) });
     }
+    signal?.throwIfAborted();
     validateAssetManifest(context.manifest);
     if (context.quality.status === 'rejected') {
       const error = new Error('Asset compilation rejected by quality gate');
