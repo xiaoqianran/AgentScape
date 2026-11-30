@@ -111,3 +111,5 @@ v1 scene/project-bundle 继续按原格式读取。v2 必须独立版本分派�
   ]
 }
 ```
+
+运行 `node dev/experiments/asset/build-terrain-lods.mjs INPUT.glb OUTPUT_PARENT` 可为单个静态地形块离线生成三级视觉网格。输出父目录需已存在，每次创建独立子目录，LOD0 逐字节保留原件。LOD1/2 独立从原件生成，目标三角形比例为 50%/25%，锁定开放边界，实际数量、字节和 SHA-256 见 levels.json。初版接受既有嵌入式 GLB 输入预算内的无扩展、无动画、无蒙皮、无变形目标的三角网格；物理代理由清单单独指定。
