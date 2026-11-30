@@ -39,7 +39,7 @@ const isAgent=record=>record?.manifest?.type==='agent'&&record.manifest.actions?
  * Only SimulationSession ticks run decisions; only LocomotionSystem moves bodies.
  */
 export class WorldNpcSystem {
-  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.nextActor=null;}
+  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.nextActor=null;}
   actor(actorId){
     const record=this.world.store.has(actorId)?this.world.store.get(actorId):null;
     if(!isAgent(record))throw fail('NPC_ACTOR_NOT_NAVIGABLE');
@@ -56,23 +56,23 @@ export class WorldNpcSystem {
       if(goal.kind!=='patrol'&&(goal.targetId===args.actorId||!this.world.store.has(goal.targetId)))throw fail('NPC_TARGET_INVALID');
       this.stop(args.actorId,'NPC_RECONFIGURED');
       record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle'};
-      this.configured.set(args.actorId,record);
+      this.configured.set(args.actorId,record);this.ordered=null;
     }else{
       this.stop(args.actorId,'NPC_REMOVED');
       delete record.npc;
-      this.configured.delete(args.actorId);
+      this.configured.delete(args.actorId);this.ordered=null;
     }
     return this.status();
   }
   entries(){
-    return [...this.configured].sort(([a],[b])=>a.localeCompare(b));
+    return this.ordered??=[...this.configured].sort(([a],[b])=>a.localeCompare(b));
   }
   restore(actorId,state){
     const record=this.actor(actorId);
     record.npc=npcStateSchema.parse(state);
-    this.configured.set(actorId,record);
+    this.configured.set(actorId,record);this.ordered=null;
   }
-  forget(actorId){this.stop(actorId,'OBJECT_REMOVED');this.configured.delete(actorId);}
+  forget(actorId){this.stop(actorId,'OBJECT_REMOVED');this.configured.delete(actorId);this.ordered=null;}
   status(){
     return {tickRate:60,maxDecisionsPerTick:MAX_DECISIONS_PER_TICK,maxInFlight:MAX_IN_FLIGHT,
       actors:this.entries().map(([actorId,r])=>({actorId,active:r.active!==false,...structuredClone(r.npc),
@@ -88,6 +88,7 @@ export class WorldNpcSystem {
     for(const actorId of [...this.pending.keys()])this.stop(actorId,'NPC_WORLD_CHANGED');
     this.nextActor=null;
   }
+  reset(){this.configured.clear();this.ordered=null;this.nextActor=null;}
   reserved(actorId){
     try{this.world.agents.assertAvailable(actorId);return false;}catch{return true;}
   }

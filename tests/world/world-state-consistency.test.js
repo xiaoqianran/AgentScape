@@ -598,3 +598,64 @@ it('keeps the installed environment when cleanup and commit notification throw',
   expect(after).toHaveBeenCalledOnce();
   expect(world.revision).toBe(revision+1);
 });
+
+it('never advances simulation after runtime disposal',async()=>{
+ const world=await createWorld();
+ const tick=world.simulation.tick;
+ world.dispose();
+ expect(world.stepSimulation(1/60)).toBe(false);
+ expect(world.simulation.step()).toMatchObject({tick,skipped:true});
+});
+
+it('coalesces concurrent runtime initialization and does not rebuild a ready world',async()=>{
+ const factory=vi.fn(()=>({id:'init-test',root:new THREE.Group(),colliders:[],dispose:vi.fn()}));
+ const world=new WorldRuntime({assetModule:createAssetModule({manifestStore:null,libraryStore:null}),environmentFactory:factory});
+ worlds.push(world);
+ await Promise.all([world.init(),world.init()]);
+ const physics=world.physics.world;
+ await world.init();
+ expect(factory).toHaveBeenCalledOnce();
+ expect(world.physics.world).toBe(physics);
+});
+
+it('disposes a late environment and never revives a closed runtime',async()=>{
+ const gate=deferred(),entered=deferred();
+ const environment={id:'late-env',root:new THREE.Group(),colliders:[],dispose:vi.fn()};
+ const world=new WorldRuntime({assetModule:createAssetModule({manifestStore:null,libraryStore:null}),environmentFactory:async()=>{entered.resolve();await gate.promise;return environment;}});
+ worlds.push(world);
+ const initializing=world.init();
+ const result=expect(initializing).rejects.toMatchObject({code:'WORLD_RUNTIME_DISPOSED'});
+ await entered.promise;
+ world.dispose();gate.resolve();
+ await result;
+ expect(environment.dispose).toHaveBeenCalledOnce();
+ expect(world.ready).toBe(false);
+ expect(world.physics.world).toBeNull();
+ expect(world.navigation).toBeNull();
+ await expect(world.init()).rejects.toMatchObject({code:'WORLD_RUNTIME_DISPOSED'});
+});
+
+it('releases remaining runtime resources even when an environment disposer throws',async()=>{
+ const world=await createWorld();
+ const failure=new Error('environment cleanup failed');
+ world.environment.dispose=()=>{throw failure;};
+ const navigation=vi.spyOn(world.navigation,'dispose');
+ const rendering={dispose:vi.fn()};world.rendering=rendering;
+ expect(()=>world.dispose()).toThrow(expect.objectContaining({code:'WORLD_DISPOSAL_FAILED',errors:[failure]}));
+ expect(navigation).toHaveBeenCalledOnce();
+ expect(rendering.dispose).toHaveBeenCalledOnce();
+ expect(world.physics.world).toBeNull();
+ expect(world.events.listeners.size).toBe(0);
+ expect(()=>world.dispose()).not.toThrow();
+});
+
+it('preserves initialization failure even when cleanup also fails',async()=>{
+ const failure=new Error('environment creation failed'),cleanup=new Error('renderer cleanup failed');
+ const world=new WorldRuntime({assetModule:createAssetModule({manifestStore:null,libraryStore:null}),environmentFactory:()=>{throw failure;}});
+ worlds.push(world);
+ world.attachRendering({init:async()=>{},dispose:()=>{throw cleanup;}});
+ await expect(world.init()).rejects.toBe(failure);
+ expect(world.physics.world).toBeNull();
+ expect(world.rendering).toBeNull();
+ expect(world.disposalErrors).toContain(cleanup);
+});

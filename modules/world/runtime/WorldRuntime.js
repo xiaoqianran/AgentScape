@@ -171,16 +171,38 @@ export class WorldRuntime {
     this.rendering = rendering;
     return rendering;
   }
-  async init() {
+  init() {
+    if (this.disposed) return Promise.reject(Object.assign(new Error('WORLD_RUNTIME_DISPOSED'),{code:'WORLD_RUNTIME_DISPOSED'}));
+    if (this.initializing) return this.initializing;
+    if (this.ready) return Promise.resolve(this);
+    this.initializing=Promise.resolve().then(()=>this.initialize()).catch(error=>{
+      this.disposed=true;
+      this.ready=false;
+      this.releaseResources();
+      throw error;
+    }).finally(()=>{this.initializing=null;});
+    return this.initializing;
+  }
+  assertInitializing() {
+    if(this.disposed)throw Object.assign(new Error('WORLD_RUNTIME_DISPOSED'),{code:'WORLD_RUNTIME_DISPOSED'});
+  }
+  async initialize() {
+    this.assertInitializing();
     await this.assetModule.hydrate?.();
+    this.assertInitializing();
     this.events.emit('runtime.init.phase',{stage:'assets-ready'});
+    this.assertInitializing();
     await this.physics.init();
+    this.assertInitializing();
     this.events.emit('runtime.init.phase',{stage:'physics-ready'});
     if (this.rendering) {
+      this.assertInitializing();
       await this.rendering.init();
+      this.assertInitializing();
       this.events.emit('runtime.init.phase',{stage:'renderer-ready'});
       if (this.rendering.renderer) this.assetModule.configureRenderer?.(this.rendering.renderer);
     }
+    this.assertInitializing();
     this.spatial = new SpatialSystem({ store:this.store,entities:this.entities,physics:this.physics });
     this.sceneGraph = new SceneGraph({ store: this.store, spatial: this.spatial, events: this.events });
     this.history = new CommandHistory({
@@ -191,15 +213,18 @@ export class WorldRuntime {
     });
     this.validator = new WorldValidator(this); this.repair = new RepairEngine(this);
     await this.addEnvironment();
+    this.assertInitializing();
     this.events.emit('runtime.init.phase',{stage:'environment-ready'});
+    this.assertInitializing();
     this.createEnvironmentSystems();
     this.ruleRuntime.start();
     this.ready = true;
-    const rendering=this.rendering?.diagnostics?.() || null; this.trace.emit('runtime.ready', { version: this.version, rendering }); this.events.emit('runtime.ready', { rendering }); return this;
+    const rendering=this.rendering?.diagnostics?.() || null; this.trace.emit('runtime.ready', { version: this.version, rendering }); this.events.emit('runtime.ready', { rendering }); this.assertInitializing(); return this;
   }
   async addEnvironment() {
     if (!this.environmentFactory) throw new Error('WorldRuntime requires an environmentFactory');
     const environment = await this.environmentFactory({ scene:this.scene, renderer:this.rendering?.renderer || null });
+    if(this.disposed){environment?.dispose?.();this.assertInitializing();}
     this.installEnvironment(environment);
     return environment;
   }
@@ -787,7 +812,7 @@ export class WorldRuntime {
   }
 
   stepSimulation(dt, { tick } = {}) {
-    if (this.writesFrozen || switchOwners.has(this) || batchOwners.has(this) || this.restoring || this.faultCode) return false;
+    if (this.disposed || !this.ready || this.writesFrozen || switchOwners.has(this) || batchOwners.has(this) || this.restoring || this.faultCode) return false;
     this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation,tick});
     this.affordances?.update(dt);
     this.npcs?.update();
@@ -800,39 +825,49 @@ export class WorldRuntime {
   dispose() {
     if (this.disposed) return;
     this.disposed=true;
-    this.npcs?.clear();
-    this.npcs?.configured.clear();
-    this.agents?.clear();
-    this.ready = false;
-    this.events?.emit?.('world.disposing');
-    this.timeline?.reset();
-    this.audio?.dispose();
-    this.projectCapabilities?.dispose();
-    this.thermal?.clear?.();
-    this.ruleRuntime?.stop();
-    this.affordances?.cancel('RUNTIME_DISPOSED');
-    this.interactions?.cancelPending('RUNTIME_DISPOSED');
-    for (const [id, record] of this.store.list()) {
-      this.physics.removeObject(id);
-      this.scene.remove(record.object);
-      disposeObject3D(record.object);
-      this.store.delete(id);
-      this.entities?.unregister(id, { reason:'runtime-disposed' });
-    }
-    this.sceneGraph.reset();
-    this.animations?.dispose();
-    this.locomotion?.cancelAll();
-    this.locomotion = null;
-    this.environment?.dispose();
-    this.environment = null;
-    this.presentation?.dispose();
-    disposeObject3D(this.scene);
-    this.navigation?.dispose();
-    this.navigation = null;
-    this.physics.dispose();
+    this.ready=false;
     this.simulation?.pause();
-    this.rendering?.dispose?.();
-    this.rendering = null;
-    this.events.clear();
+    if(this.initializing)return;
+    const errors=this.releaseResources();
+    if(errors.length)throw Object.assign(new AggregateError(errors,'World runtime disposal failed'),{code:'WORLD_DISPOSAL_FAILED'});
+  }
+  releaseResources() {
+    const errors=this.disposalErrors??=[];
+    const release=fn=>{try{fn();}catch(error){errors.push(error);}};
+    this.ready=false;
+    release(()=>this.simulation?.pause());
+    release(()=>this.npcs?.clear());
+    release(()=>this.npcs?.reset());
+    release(()=>this.agents?.clear());
+    release(()=>this.events?.emit?.('world.disposing',{}, {isolateListeners:true}));
+    release(()=>this.timeline?.reset());
+    release(()=>this.audio?.dispose());
+    release(()=>this.projectCapabilities?.dispose());
+    release(()=>this.thermal?.clear?.());
+    release(()=>this.ruleRuntime?.stop());
+    release(()=>this.affordances?.cancel('RUNTIME_DISPOSED'));
+    release(()=>this.interactions?.cancelPending('RUNTIME_DISPOSED'));
+    release(()=>this.locomotion?.cancelAll());
+    this.locomotion=null;
+    for (const [id, record] of this.store.list()) {
+      release(()=>this.physics.removeObject(id));
+      release(()=>this.scene.remove(record.object));
+      release(()=>disposeObject3D(record.object));
+      release(()=>this.store.delete(id));
+      release(()=>this.entities?.unregister(id,{reason:'runtime-disposed'}));
+    }
+    release(()=>this.sceneGraph?.reset());
+    release(()=>this.animations?.dispose());
+    release(()=>this.environment?.dispose());
+    this.environment=null;
+    release(()=>this.presentation?.dispose());
+    release(()=>disposeObject3D(this.scene));
+    release(()=>this.navigation?.dispose());
+    this.navigation=null;
+    release(()=>this.physics.dispose());
+    release(()=>this.rendering?.dispose?.());
+    this.rendering=null;
+    release(()=>this.events.clear());
+    return errors;
   }
 }

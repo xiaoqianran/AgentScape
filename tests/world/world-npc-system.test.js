@@ -50,3 +50,13 @@ describe('NPC scheduler admission and cancellation',()=>{
    expect(npcs.status().actors[0]).toMatchObject({outcome:'cancelled',inFlight:false});
  });
 });
+
+it('reuses the ordered NPC schedule until membership changes',()=>{
+ const {npcs}=fixture(12);
+ const before=npcs.entries();
+ for(let i=0;i<100;i++)npcs.update();
+ expect(npcs.entries()).toBe(before);
+ npcs.forget('actor_00');
+ expect(npcs.entries()).not.toBe(before);
+ expect(npcs.entries().map(([id])=>id)).not.toContain('actor_00');
+});
