@@ -31,6 +31,51 @@ const settle = async() => {
 };
 
 describe('LocomotionSystem', () => {
+  it('does not execute a stale route after static navigation changes',async()=>{
+    const {system,physics,navigation}=createHarness();
+    navigation.isRouteCurrent=vi.fn(()=>true);
+    const pending=system.navigate('agent',[10,0,0],{replans:0});
+    await settle();
+    navigation.isRouteCurrent.mockReturnValue(false);
+    system.update(.1);
+    expect(physics.moveCharacter).not.toHaveBeenCalled();
+    expect(physics.cancelCharacterMovement).toHaveBeenCalledWith('agent');
+    await expect(pending).resolves.toMatchObject({status:'blocked',reason:'NAVIGATION_ROUTE_STALE'});
+  });
+
+  it('replans before moving when a static route becomes stale',async()=>{
+    const {system,physics,navigation}=createHarness();
+    navigation.findPath.mockResolvedValueOnce({reachable:true,path:[[0,0,0],[10,0,0]],cost:10,buildVersion:1});
+    navigation.isRouteCurrent=route=>route.buildVersion===1;
+    const pending=system.navigate('agent',[10,0,0],{replans:1});
+    await settle();
+    navigation.isRouteCurrent=route=>route.buildVersion===2;
+    navigation.findPath.mockResolvedValueOnce({reachable:true,path:[[0,0,0],[0,0,2],[10,0,0]],cost:12,buildVersion:2});
+    system.update(.1);
+    expect(physics.moveCharacter).not.toHaveBeenCalled();
+    await settle();
+    expect(system.tasks.get('agent').route.buildVersion).toBe(2);
+    system.update(.1);
+    expect(physics.moveCharacter).toHaveBeenCalledTimes(1);
+    system.cancel('agent');await pending;
+  });
+
+  it('isolates route requests that finish after replacement or cancellation',async()=>{
+    const {system,navigation}=createHarness();
+    let resolveFirst,resolveSecond;
+    navigation.findPath.mockImplementationOnce(()=>new Promise(resolve=>resolveFirst=resolve))
+      .mockImplementationOnce(()=>new Promise(resolve=>resolveSecond=resolve));
+    const first=system.navigate('agent',[2,0,0]);
+    const second=system.navigate('agent',[3,0,0]);
+    resolveFirst({reachable:true,path:[[0,0,0],[2,0,0]],cost:2});
+    await expect(first).resolves.toMatchObject({status:'cancelled',reason:'REPLACED'});
+    expect(system.tasks.size).toBe(0);
+    expect(system.cancel('agent')).toBe(true);
+    resolveSecond({reachable:true,path:[[0,0,0],[3,0,0]],cost:3});
+    await expect(second).resolves.toMatchObject({status:'cancelled',reason:'CANCELLED'});
+    expect(system.tasks.size).toBe(0);expect(system.pendingRoutes.size).toBe(0);
+  });
+
   it('replaces an active task for the same actor', async() => {
     const { system } = createHarness();
     const first = system.navigate('agent',[2,0,0]);

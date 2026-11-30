@@ -22,6 +22,7 @@ export class LocomotionSystem {
     this.nativeHeldBy=nativeHeldBy;
     this.navigationEpoch=0;
     this.tasks = new Map();
+    this.pendingRoutes = new Map();
   }
 
   async navigate(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45 } = {}) {
@@ -34,18 +35,33 @@ export class LocomotionSystem {
     if (!Number.isFinite(waypointTolerance) || waypointTolerance <= 0) throw new Error('navigate waypointTolerance must be > 0');
     if (!Number.isFinite(stop) || stop <= 0) throw new Error('navigate stop must be > 0');
     if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('navigate timeout must be > 0');
-    if (this.tasks.has(id)) this.cancel(id, 'REPLACED');
-
     const record = this.store.get(id);
     if (record.manifest.type !== 'agent' || !record.manifest.actions?.includes('navigate')) throw new Error(`Object is not a navigable agent: ${id}`);
     if (record.manifest.physics?.body !== 'kinematic') throw new Error(`Navigable agent must use a kinematic body: ${id}`);
     const start = this.physics.getPosition(id);
     if (!start) throw new Error(`Physics body not available: ${id}`);
 
+    // Route construction can yield across multiple frames. A newer request,
+    // removal, or world reset must not allow an older route to start moving.
+    this.cancel(id,'REPLACED');
+    const request={target:[...target],reason:null};
     const epoch=this.navigationEpoch;
-    const route = await this.navigation.findPath(start, target);
-    if(epoch!==this.navigationEpoch)return {status:'cancelled',id,target:[...target],reason:'ACTION_CANCELLED'};
+    this.pendingRoutes.set(id,request);
+    let route;
+    try{
+      route=await this.navigation.findPath(start,request.target);
+    }catch(error){
+      if(!request.reason&&epoch===this.navigationEpoch)throw error;
+    }finally{
+      if(this.pendingRoutes.get(id)===request)this.pendingRoutes.delete(id);
+    }
+    if(request.reason||epoch!==this.navigationEpoch)
+      return {status:'cancelled',id,target:request.target,reason:request.reason||'ACTION_CANCELLED'};
+    if(!this.store.has(id)||this.store.get(id)!==record)
+      return {status:'cancelled',id,target:request.target,reason:'OBJECT_REMOVED'};
+    target=request.target;
     if (!route.reachable) return { status:'unreachable', id, target:[...target], reason:route.reason || 'NO_PATH', route };
+    if(this.navigation.isRouteCurrent?.(route)===false)return {status:'unreachable',id,target:[...target],reason:'NAVIGATION_ROUTE_STALE',route};
 
     const path = route.path;
     if (goalReached(start,route.end?.snapped||target,stop)) {
@@ -103,6 +119,12 @@ export class LocomotionSystem {
     }
 
     let current = this.physics.getPosition(task.id);
+    if(this.navigation.isRouteCurrent?.(task.route)===false){
+      this.physics.cancelCharacterMovement?.(task.id);
+      if(task.replanCount<task.replans)this.replan(task,current);
+      else this.finish(task,'blocked',{reason:'NAVIGATION_ROUTE_STALE',position:current});
+      return;
+    }
     this.advanceStep(task, current);
 
     if (task.step >= task.path.length) {
@@ -203,14 +225,17 @@ export class LocomotionSystem {
   }
 
   async replan(task, current) {
-    if (!this.tasks.has(task.id) || task.replanning || task.replanCount >= task.replans) return false;
+    if (this.tasks.get(task.id)!==task || task.replanning || task.replanCount >= task.replans) return false;
     task.replanning = true;
     task.replanCount += 1;
     task.replanWait = 0;
     this.physics.cancelCharacterMovement?.(task.id);
     try {
       const route = await this.navigation.findPath(current, task.target);
-      if (!this.tasks.has(task.id)) return false;
+      if (this.tasks.get(task.id)!==task) return false;
+      if(route.reachable&&this.navigation.isRouteCurrent?.(route)===false){
+        this.finish(task,'blocked',{reason:'NAVIGATION_ROUTE_STALE',position:current});return false;
+      }
       if (!route.reachable || !Array.isArray(route.path) || route.path.length <= 1) {
         this.finish(task, 'blocked', {
           reason:route.reason || 'REPLAN_FAILED',
@@ -234,7 +259,7 @@ export class LocomotionSystem {
       this.events?.emit('locomotion.replanned', { id:task.id, target:[...task.target], count:task.replanCount, pathCost:route.cost, waypoints:route.path.length });
       return true;
     } catch (error) {
-      if (this.tasks.has(task.id)) this.finish(task, 'blocked', { reason:'REPLAN_FAILED', position:current, hits:task.hits });
+      if (this.tasks.get(task.id)===task) this.finish(task, 'blocked', { reason:'REPLAN_FAILED', position:current, hits:task.hits });
       return false;
     } finally {
       task.replanning = false;
@@ -242,7 +267,7 @@ export class LocomotionSystem {
   }
 
   finish(task, status, details = {}) {
-    if (!this.tasks.has(task.id)) return;
+    if (this.tasks.get(task.id)!==task) return;
     this.physics.cancelCharacterMovement?.(task.id);
     this.tasks.delete(task.id);
     const position = this.physics.getPosition(task.id) || details.position || null;
@@ -268,14 +293,15 @@ export class LocomotionSystem {
   }
 
   cancel(id, reason = 'CANCELLED') {
-    const task = this.tasks.get(id);
-    if (!task) return false;
-    this.finish(task, 'cancelled', { reason });
-    return true;
+    const pending=this.pendingRoutes.get(id);
+    if(pending){pending.reason=reason;this.pendingRoutes.delete(id);}
+    const task=this.tasks.get(id);
+    if(task)this.finish(task,'cancelled',{reason});
+    return Boolean(pending||task);
   }
 
   cancelAll(reason = 'RUNTIME_DISPOSED') {
     this.navigationEpoch++;
-    for (const id of [...this.tasks.keys()]) this.cancel(id, reason);
+    for(const id of new Set([...this.pendingRoutes.keys(),...this.tasks.keys()]))this.cancel(id,reason);
   }
 }
