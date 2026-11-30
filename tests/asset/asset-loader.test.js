@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { AssetRegistry } from '../../modules/asset/registry/AssetRegistry.js';
 import { AssetLoader } from '../../modules/asset/loading/AssetLoader.js';
+import { disposeObject3D } from '../../modules/rendering/disposeObject3D.js';
 
 const manifest = (overrides = {}) => ({
   id:'fixture',
@@ -12,6 +13,21 @@ const manifest = (overrides = {}) => ({
 });
 
 describe('AssetLoader', () => {
+  it('uses the official knight headless proxy without changing its canonical manifest',async()=>{
+    const registry=new AssetRegistry(),gltfLoader={loadScene:vi.fn(async()=>new THREE.Group())};
+    const loader=new AssetLoader({registry,gltfLoader,headless:true});
+    const loaded=await loader.instantiate('agent');
+    expect(gltfLoader.loadScene).not.toHaveBeenCalled();
+    expect(loaded.object.getObjectByName('HoldAnchor')).toBeTruthy();
+    expect(loaded.manifest.source).toEqual({kind:'builtin'});
+    expect(registry.getManifest('agent')).toEqual(loaded.manifest);
+    const browserLoader=new AssetLoader({registry,gltfLoader,headless:false});
+    const visual=await browserLoader.instantiate('agent');
+    expect(gltfLoader.loadScene).toHaveBeenCalledWith('/assets/agent-knight.glb');
+    expect(visual.manifest.source).toEqual({kind:'builtin'});
+    disposeObject3D(loaded.object);disposeObject3D(visual.object);
+  });
+
   it('materializes through a registered factory and attaches asset metadata', async () => {
     const registry = new AssetRegistry({ manifests:{ fixture:manifest() } });
     const loader = new AssetLoader({ registry, factories:{} });

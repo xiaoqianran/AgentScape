@@ -3,15 +3,17 @@ import { Errors } from '../model/errors.js';
 import { disposeObject3D, RELEASE_RESOURCE } from '../../rendering/disposeObject3D.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { builtinAssetFactories } from './builtins/BuiltinAssets.js';
+import { builtinVisualSources } from '../registry/manifests/index.js';
 
 export class AssetLoader {
-  constructor({ registry, compiledStore = null, gltfLoader = new GltfAssetLoader(), factories = builtinAssetFactories, maxResidentBytes = 256 * 1024 * 1024 } = {}) {
+  constructor({ registry, compiledStore = null, gltfLoader = new GltfAssetLoader(), factories = builtinAssetFactories, maxResidentBytes = 256 * 1024 * 1024, headless = typeof globalThis.window === 'undefined' || typeof globalThis.document === 'undefined' } = {}) {
     if (!registry?.getManifest || !registry?.has) throw new TypeError('AssetLoader requires an AssetRegistry');
     if (!gltfLoader || typeof gltfLoader.loadScene !== 'function') throw new TypeError('AssetLoader requires a glTF asset loader');
     this.registry = registry;
     this.compiledStore = compiledStore;
     this.gltfLoader = gltfLoader;
     this.factories = new Map(Object.entries(factories || {}));
+    this.headless = headless;
     this.shared = new Map();
     this.residentBytes = 0;
     this.maxResidentBytes = maxResidentBytes;
@@ -29,7 +31,11 @@ export class AssetLoader {
   async instantiate(assetId, { signal } = {}) {
     const manifest = this.registry.getManifest(assetId);
     let object;
-    if (['glb', 'compiled'].includes(manifest.source?.kind)) object = await this.instantiateShared(manifest, signal);
+    // A builtin remains portable without embedded GLB bytes. Its browser
+    // presentation can be a shared skinned model; headless uses its factory.
+    const visualSource=manifest.source?.kind==='builtin'&&!this.headless?builtinVisualSources[manifest.id]:null;
+    if (visualSource) object=await this.instantiateShared({...manifest,source:visualSource},signal);
+    else if (['glb', 'compiled'].includes(manifest.source?.kind)) object = await this.instantiateShared(manifest, signal);
     else {
       const factory = this.factories.get(assetId);
       if (!factory) throw Errors.assetNotFound(assetId);

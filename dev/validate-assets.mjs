@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { assetManifests } from '../modules/asset/registry/manifests/index.js';
+import { assetManifests, builtinVisualSources } from '../modules/asset/registry/manifests/index.js';
 import { validateAssetManifest } from '../modules/asset/model/schema.js';
 
 function readGlbNodes(buffer) {
@@ -23,8 +23,9 @@ export async function validateAssetManifests(manifests, { readGlbFile = readFile
   for (const manifest of Object.values(manifests)) {
     try {
       validateAssetManifest(manifest);
-      if (manifest.source.kind !== 'glb') continue;
-      const url = manifest.source.url.replace(/^\//, '');
+      const source = manifest.source.kind === 'builtin' ? builtinVisualSources[manifest.id] : manifest.source;
+      if (source?.kind !== 'glb') continue;
+      const url = source.url.replace(/^\//, '');
       const file = resolve('public', url);
       const nodes = readGlbNodes(await readGlbFile(file));
       const missing = (manifest.requiredNodes || []).filter((name) => !nodes.has(name));
@@ -32,7 +33,7 @@ export async function validateAssetManifests(manifests, { readGlbFile = readFile
       log(`✓ ${manifest.id}: ${file} (${nodes.size} named nodes)`);
       checked++;
     } catch (error) {
-      const source = manifest?.source?.url || 'unknown source url';
+      const source = manifest?.source?.url || builtinVisualSources[manifest?.id]?.url || 'unknown source url';
       failures.push(`${manifest?.id || '<unnamed manifest>'} (${source}): ${error.message}`);
     }
   }
