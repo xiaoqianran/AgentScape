@@ -130,6 +130,7 @@ async function buildEngine() {
   await writeFile(new URL('mcp.js', dist), "export { startServer } from './runtime/apps/mcp-server/main.mjs';\n");
   await bundleFile(new URL('application/code-execution/BrowserCodeWorker.js', root), new URL('BrowserCodeWorker.js', dist));
   await bundleFile(new URL('modules/navigation/StaticTileWorker.js', root), new URL('StaticTileWorker.js', dist), {}, {codeSplitting:false});
+  await bundleFile(new URL('modules/world/generated/VisualDecodeWorker.js', root), new URL('VisualDecodeWorker.js', dist), {}, {codeSplitting:false});
   await copyFile(new URL('src/index.d.ts', enginePackage), new URL('index.d.ts', dist));
   await copyFile(new URL('src/core.d.ts', corePackage), new URL('core.d.ts', dist));
   await copyFile(new URL('src/node.d.ts', enginePackage), new URL('node.d.ts', dist));
