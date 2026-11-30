@@ -285,3 +285,18 @@ MCP 会话默认允许最多 `maxSessions` 个活跃世界。退出会话后仍�
 {worldSessionId,requestId,request:{operation:"instantiate",prefab,instanceId:"expedition",expectedRevision:revision,transform:{position:[4,0,0],quaternion:[0,0,0,1],scale:1}}}
 ```
 单个模板最多 32 个受管对象；实例成员 ID 默认是 `instanceId_memberId`，可通过 `overrides:[{memberId,id,transform}]` 显式替换 ID 或局部变换。失败回滚整组，成功可用 `scene_history` 一次撤销/重做。模板仅含引用与布局，目标世界需要具备相应资产。不会复制物理运行状态，不执行任意代码，也不捕获 native host 节点。
+
+### 关键帧时间轴
+
+`scene_keyframes({worldSessionId,request:{operation:"status"}})` 返回已提交轨道、playhead、duration、tickRate、环境及播放状态。写操作需要 requestId，建议传 expectedRevision。
+
+```js
+{worldSessionId,requestId,request:{operation:"replace",tracks:[
+  {id:"dusk",kind:"environment",interpolation:"smooth",keyframes:[
+    {tick:0,value:{weather:"clear",daylight:1}},
+    {tick:600,value:{weather:"fog",daylight:0.4}}
+  ]}
+]}}
+```
+
+使用 play、pause、seek（tick）控制时间轴；离屏 headless 世界使用 play 后的 step（steps: 1–600）显式推进真实固定步长模拟。视觉变换轨道 kind=visualTransform 需 targetId，关键帧 value 为完整 position/quaternion/scale；拒绝物理刚体、Agent、动画骨骼对象及原生节点。跳转不会倒放物理，播放帧不会单独创建历史，编辑和播放控制可用 scene_history 撤销。旧环境 cue 与环境关键帧不可同时拥有环境写入权。

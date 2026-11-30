@@ -92,6 +92,15 @@ describe('Studio Live Bridge through real MCP HTTP',()=>{
       expect((await requestJson(`http://127.0.0.1:${app.port}/studio-bridge/connect`,
         {pairCode:pair.pairCode})).status).toBe(400);
 
+      const keyframes=await call(client,'scene_keyframes',{worldSessionId,request:{operation:'status'}});
+      expect(keyframes).toMatchObject({isError:false,value:{duration:0}});
+      const track={id:'sky',kind:'environment',keyframes:[{tick:0,value:{weather:'clear',daylight:1}},{tick:60,value:{weather:'fog',daylight:0}}]};
+      const replacement=await call(client,'scene_keyframes',{worldSessionId,requestId:randomUUID(),request:{operation:'replace',tracks:[track]}});
+      expect(replacement).toMatchObject({isError:false,value:{duration:60}});
+      const seek=await call(client,'scene_keyframes',{worldSessionId,requestId:randomUUID(),request:{operation:'seek',tick:30}});
+      expect(seek).toMatchObject({isError:false,value:{playhead:30,environment:{daylight:.5}}});
+      expect(session.world.timeline.environmentState().daylight).toBe(.5);
+      expect((await call(bob,'scene_keyframes',{worldSessionId,request:{operation:'status'}})).code).toBe('SESSION_NOT_FOUND');
       const thermalList=await call(client,'scene_thermal',{worldSessionId,operation:'list'});
       expect(thermalList.value).toEqual([]);
       const initial=await call(client,'scene_observe',{worldSessionId});

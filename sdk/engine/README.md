@@ -58,3 +58,25 @@ Runtime history transaction; failures roll back all members. Templates store
 only portable asset references and local transforms, not live physics state.
 Save the JSON independently and ensure the referenced assets are available in
 the destination scene. Instances are independent copies, not linked templates.
+
+### Fixed-tick keyframes
+
+```js
+await handle.keyframes({operation:'replace',tracks:[
+  {id:'dusk',kind:'environment',interpolation:'smooth',keyframes:[
+    {tick:0,value:{weather:'clear',daylight:1}},
+    {tick:600,value:{weather:'fog',daylight:0.4}}
+  ]}
+]},{expectedRevision:handle.getRevision()});
+await handle.keyframes({operation:'play'});
+// Browser playback uses the existing scene simulation loop.
+// For headless scenes explicitly advance simulation:
+await handle.keyframes({operation:'step',steps:60});
+const {value}=await handle.keyframes({operation:'status'});
+```
+
+Tracks use a fixed 60 Hz playhead and bounded keyframes. Environment and
+nonphysical managed visual transforms are supported. Seek samples those
+channels without rewinding physics. Physical actors, rigid bodies and
+native/GLB animation-owned objects cannot be animated by transform tracks.
+The timeline is part of the existing scene snapshot and history.

@@ -93,6 +93,13 @@ export class EditorCommandQueue {
     const job=this.activeSceneJobs.get(target);
     return job?this.scene.cancelJob(job):null;
   }
+  subscribeKeyframes(listener){return this.scene?.subscribeKeyframes?.(listener)||(()=>{});}
+  keyframePose(id){return this.scene?.editorView().objects.find(object=>object.id===id)?.transform||null;}
+  keyframes(request,{expectedRevision}={}){
+    if(request.operation==='status')return this.scene.keyframes(request);
+    const options={requestId:crypto.randomUUID(),expectedRevision:expectedRevision??this.scene.getRevision()};
+    return this.enqueue({type:'keyframes',id:request.operation},()=>this.scene.keyframes(request,options));
+  }
   capturePrefab({name,ids,origin}){return this.scene.prefab({operation:'capture',name,ids,...(origin?{origin}:{})});}
   instantiatePrefab(input){
     const request={...input,operation:'instantiate',requestId:crypto.randomUUID(),expectedRevision:this.scene.getRevision()};

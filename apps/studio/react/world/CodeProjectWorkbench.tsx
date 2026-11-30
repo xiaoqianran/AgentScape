@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { AffordanceActionPanel } from '../inspect/AffordanceActionPanel';
 import { CodeWorldNavigation } from './CodeWorldNavigation';
 import { PrefabPanel } from './PrefabPanel';
+import { KeyframePanel } from './KeyframePanel';
 import { StudioIcon } from '../shared/StudioIcon';
 import './CodeProjectWorkbench.css';
 import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, parseActionJson, projectActionGroups, sampleProjectInspections } from './ProjectActionArguments.js';
@@ -486,6 +487,7 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
           commands={commands} log={()=>{}} disabled={actionsDisabled||(anyBusy&&!commands.isActionPending(selected))}/>
       </section>
       <PrefabPanel commands={commands} selectedId={selected} disabled={anyBusy||actionsDisabled}/>
+      <KeyframePanel commands={commands} selectedId={selected} disabled={anyBusy}/>
       <CodeWorldNavigation session={session} actor={actor} commands={commands} refresh={refresh} disabled={actionsDisabled||(anyBusy&&!commands.isActionPending(actor||''))}/>
       <section className="code-world-history" aria-label="共享历史">
         <h4>共享历史</h4>

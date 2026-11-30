@@ -384,6 +384,7 @@ export class WorldRuntime {
     if (!active) {
       if(this.interactions?.heldByAgent?.(id))throw new Error('AGENT_HANDS_FULL');
       this.agents?.releaseAgent(id);this.agents?.releaseTarget(id);
+      this.timeline?.keyframes.removeTarget(id);
       this.audio?.unregisterEmitter(id);
       record.dormantArticulation = this.physics.captureArticulationPose(id);
       this.locomotion?.cancel(id, 'OBJECT_DEACTIVATED');
@@ -748,6 +749,7 @@ export class WorldRuntime {
     assertWorldWritable(this);
     const record = this.store.get(id);
     this.agents?.releaseAgent(id);this.agents?.releaseTarget(id);
+    this.timeline?.keyframes.removeTarget(id);
     this.events.emit('object.removing', { id });
     this.locomotion?.cancel(id, 'OBJECT_REMOVED');
     this.interactions?.beforeRemove(id,{silent});

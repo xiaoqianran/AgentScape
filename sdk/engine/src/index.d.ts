@@ -74,6 +74,10 @@ export type PhysicalInteraction = { action: 'push' | 'drag'; actor: string; targ
   | { action: 'rotate'; actor: string; target: string; args: { axis: Vec3; angle: number; maxTorque?: number } }
   | { action: 'slide'; actor: string; target: string; args: { part: string } & ({ target: number; distance?: never } | { distance: number; target?: never }) }
   | { action: 'rotateJoint'; actor: string; target: string; args: { part: string } & ({ target: number; angle?: never } | { angle: number; target?: never }) };
+export interface KeyframeEnvironment {weather:'clear'|'rain'|'snow'|'fog'|'storm'|'dust';daylight:number;wind?:Vec3;precipitation?:number;humidity?:number;temperatureC?:number;sunAzimuth?:number;sunElevation?:number}
+export type KeyframeTrack = {id:string;interpolation?:'linear'|'smooth'|'step'} & ({kind:'environment';keyframes:Array<{tick:number;value:KeyframeEnvironment}>}|{kind:'visualTransform';targetId:string;keyframes:Array<{tick:number;value:Required<Transform>}>});
+export type KeyframeCommand={operation:'status'|'play'|'pause'}|{operation:'replace';tracks:KeyframeTrack[]}|{operation:'seek';tick:number}|{operation:'step';steps:number};
+export interface KeyframeStatus {tracks:KeyframeTrack[];playhead:number;playing:boolean;duration:number;tickRate:number;environment:KeyframeEnvironment;environmentRendered:boolean;lastError:string|null;advanced?:number}
 export interface PrefabMember {id:string;asset:string;level:CapabilityLevel;transform:Transform}
 export interface PrefabDocument {schema:'agentscape.prefab';schemaVersion:1;name:string;members:PrefabMember[]}
 export interface PrefabInstance {schema:'agentscape.prefab-instance';schemaVersion:1;instanceId:string;committed:true;instances:Array<{memberId:string;id:string;asset:string;admission:unknown}>}
@@ -106,6 +110,8 @@ export interface SceneHandle {
   setTransform(input: { id: string; transform: Transform }): Promise<SceneResult>;
   remove(input: { id: string }): Promise<SceneResult>;
   replaceAsset(input: { id: string; asset: string; level?: CapabilityLevel }): Promise<SceneResult>;
+  keyframes(input:KeyframeCommand,options?:{requestId?:string;expectedRevision?:number}):Promise<SceneResult<KeyframeStatus>>;
+  subscribeKeyframes(listener:(event:unknown)=>void):()=>void;
   prefab(input:PrefabCapture):Promise<SceneResult<PrefabDocument>>;
   prefab(input:PrefabInstantiate):Promise<SceneResult<PrefabInstance>>;
   apply(input: { requestId?: string; expectedRevision?: number; operations: Edit[] }): Promise<SceneResult>;

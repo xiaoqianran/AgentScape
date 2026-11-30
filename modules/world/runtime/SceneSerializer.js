@@ -1,5 +1,6 @@
 import { validateSceneExtensions, captureSceneExtensions, restoreSceneExtensions } from './SceneExtensions.js';
 import { timelineSnapshotSchema } from './simulation/WorldTimeline.js';
+import {validateKeyframeSnapshotTargets} from './simulation/WorldKeyframes.js';
 import { parseScenePresentation } from './ScenePresentation.js';
 import { uniformScaleValue } from './ObjectTransform.js';
 import { thermalStateSchema,validateThermalStateForProfile } from '../../../foundation/simulation/SimulationProfile.js';
@@ -171,6 +172,10 @@ export class SceneSerializer {
         validateThermalStateForProfile(profile,item.simulation);
       }
     }
+    const savedObjects=new Map(scene.objects.map(item=>[item.id,item]));
+    validateKeyframeSnapshotTargets(scene.configuration?.timeline?.keyframes,id=>{
+      const item=savedObjects.get(id);return item&&{active:item.active,manifest:incoming.get(item.assetId)??runtime.assetModule.getManifest(item.assetId)};
+    });
     if(scene.metadata?.environmentState)runtime.environment?.validateSnapshot?.(scene.metadata.environmentState);
     // Legacy snapshots preserve existing native bindings rather than dropping them.
     const nativePhysics=scene.nativePhysics??captureNativePhysics(runtime,{identity:true});

@@ -256,6 +256,7 @@ export class StudioLiveBridgeClient {
         }
         return result;
       }
+      case 'keyframes':return this.scene.keyframes(args.request,{requestId:args.requestId,expectedRevision:args.expectedRevision});
       case 'prefab':return this.scene.prefab(args.request);
       case 'perception':return this.scene.observeAgents(Object.fromEntries(Object.entries(args).filter(([key])=>key!=='expectedProjectId')));
       case 'navigation':return this.scene.diagnoseNavigation({actor:args.actor,position:args.position});

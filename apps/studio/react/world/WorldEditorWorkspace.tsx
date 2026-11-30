@@ -2,6 +2,7 @@ import { ScenePresentationEditor, CreativeViewOverlay } from './ScenePresentatio
 import { SelectionActionDock } from './SelectionActionDock';
 import { PortalPanel } from './PortalPanel';
 import { PrefabPanel } from './PrefabPanel';
+import { KeyframePanel } from './KeyframePanel';
 import { StudioMcpConnection } from './StudioMcpConnection';
 import { StudioIcon } from '../shared/StudioIcon';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -214,7 +215,7 @@ export function WorldEditorWorkspace({
           {contextView==='task' ? <div className="world-task-content">
             {active && bridgeState.agent ? <><TaskPanelView controller={bridgeState.agent.taskPanel} /><CommandBar taskPanel={bridgeState.agent.taskPanel} inputRef={commandInputRef} draft={bridgeState.commandDraft} /></> : <p role="status">任务面板启动中…</p>}
           </div> : <section className="inspector">
-            {active && contextOpen && projectState.visible ? <CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : active && contextOpen && content ? <><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /></> : null}
+            {active && contextOpen && projectState.visible ? <CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : active && contextOpen && content ? <><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><KeyframePanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /></> : null}
           </section>}
         </aside>
         <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '完整代码项目 · 动态动作可由 AI 调用' : selection ? '已选中 '+selection.id : '点击画布或左侧列表选择对象'}</span></div>

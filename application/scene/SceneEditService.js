@@ -6,6 +6,7 @@ import { prepareThreeCodeAsset, prepareEmbeddedCodeAsset } from '../programmatic
 import { sceneTransformSchema } from './SceneProject.js';
 import { applySchema, modelSchema, operations, ref, sceneError, diagnostic } from './SceneContracts.js';
 import { capturePrefab, planPrefab, prefabRequestSchema } from './ScenePrefab.js';
+import { keyframeCommandSchema } from '../../modules/world/runtime/simulation/WorldKeyframes.js';
 
 /** Scene edit operations and request deduplication. All mutations remain in WorldRuntime. */
 export function createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables = null }) {
@@ -72,6 +73,30 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
     return result(op.type, value, { id: op.model?.id || op.id, admission: value?.admission || null });
   };
   const editor = {
+    async keyframes(input,{requestId,expectedRevision}={}){
+      const args=keyframeCommandSchema.parse(input);assertOpen();
+      const keyframes=world.timeline.keyframes;
+      if(args.operation==='status')return result('keyframes.status',keyframes.status());
+      const signature=JSON.stringify({keyframes:args,expectedRevision}),replay=requestWindow.replay(requestId,signature);
+      if(replay)return structuredClone(await replay);
+      if(requestId)requestWindow.ensureCapacity();
+      const promise=exclusive(async()=>{
+        if(expectedRevision!=null&&expectedRevision!==getRevision())throw sceneError('REVISION_CONFLICT');
+        const revision=getRevision();
+        if(args.operation==='step'){
+          if(!keyframes.playing)throw sceneError('KEYFRAME_NOT_PLAYING');
+          let advanced=0;
+          for(;advanced<args.steps&&keyframes.playing;advanced++){
+            if(world.simulation.step().skipped)break;
+          }
+          return result('keyframes.step',{...keyframes.status(),advanced},{mutation:'none'});
+        }
+        const value=await world.mutate('scene:keyframes:'+args.operation,()=>keyframes.command(args),{source:'keyframes'});
+        return result('keyframes.'+args.operation,value,{mutation:getRevision()===revision?'none':'committed'});
+      });
+      if(requestId)requestWindow.track(requestId,signature,promise);
+      return structuredClone(await promise);
+    },
     async prefab(input) {
       const args=prefabRequestSchema.parse(input);assertOpen();
       if(args.operation==='capture'){

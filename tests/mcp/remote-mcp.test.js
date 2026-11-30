@@ -21,7 +21,8 @@ describe('Remote MCP real HTTP and physics',()=>{
    await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${token}`}}}));
    await bob.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${other}`}}}));
    const discovered = (await client.listTools()).tools;
-   expect(discovered).toHaveLength(53);
+   expect(discovered).toHaveLength(54);
+   expect(discovered.find(tool=>tool.name==='scene_keyframes')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_prefab')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_perception')?.inputSchema.required).toContain('actorIds');
    expect(discovered.filter(tool => !tool.name.startsWith('scene_'))).toHaveLength(33);

@@ -142,3 +142,13 @@
 - PC2 真实浏览器 WebGPU 雾隐森境，DOM 事件操作 Studio：捕获 agent_01 并在 X=3 实例化；再次捕获 2 个角色并在 X=6 实例化，场景 4 个角色；切换编辑后整组撤销 4→2，重做 2→4，均保持 1 Canvas、WebGPU ready。控制台存在未启动本地 MCP auto-register 与 health 服务连接拒绝，未见 Prefab 运行异常。未实测 GUI 文件下载/上传、浏览器存档恢复及 Code Project 面板实际交互，存档恢复有真实 Runtime 回归。
 - 最终 npm run check exit 0：504 个测试文件通过、2528 tests passed、4 skipped，架构/资产/真实世界/类型/Vite build 均通过，既有大 chunk 提示。未新增第三方依赖，未覆盖 main 的未提交修改。
 - 当前模板是显式复制，不是长期链接的 Prefab 实例树；嵌套模板、版本升级 diff/冲突、原生 Three.js 节点图捕获、模板资源包自包含、关键帧/NPC/自动跨门导航仍待后续设计和验收，不降低 V2-EXP-CREATIVE 门禁。
+
+## 世界时间轴与关键帧 · 第五阶段
+
+- WorldTimeline 继续拥有世界固定 60 Hz simulation tick、离散天气/声音 cue 和快照；WorldKeyframes 只作为其有界轨道传输与采样模块，不新增定时渲染循环。最多 32 轨、每轨 128 帧、总计 1024 帧、最长 216000 tick（60 Hz 下 1 小时）。严格递增且首帧 0；轨道 ID 与目标不重复。
+- 环境完整状态轨道支持线性、smoothstep、阶跃，天气枚举在边界离散切换，日光/风场/降水/湿度/温度/太阳高度数值插值，太阳方位走最短圆弧；可选字段只在双端存在时插值。与旧环境 cue 明确互斥，声音 cue 保留。无环境视觉适配器的世界仍可观察语义状态。
+- visualTransform 只针对活跃受管、无物理注册、无热学状态、非 Agent 且没有自身骨骼/GLB 动画的 visual asset，位置和统一缩放插值、四元数 slerp。物理刚体和 native host 不受关键帧写入；删除/停用自动移除目标轨道，撤销恢复。跳转只是采样，不回放或倒退物理时间。
+- replace/seek/play/pause 共用 Scene 生命周期、请求窗口、世界 revision 与 history transaction；自动采样不为每帧创建历史记录，不在 Runtime mutation 中推进；失败恢复前一次视觉/环境采样，回滚失败隔离世界。轨道状态可随现有 SceneSerializer/ScenePackage 保存和恢复；旧 v1 时间轴不含轨道时保持兼容。
+- SceneFacade.keyframes、SDK 类型、MCP scene_keyframes（工具总数 54）和 Studio live bridge 共享契约；headless play 后显式 step 1–600 ticks，实际推进固定步长世界模拟、非新历史编辑，末帧自动停止。Studio 普通/代码世界共用 KeyframePanel：JSON 草稿、天气样例、选中对象轨道样例、轨道标记、播放头和显式 seek，编辑保存提供 revision 防止覆盖陈旧草稿；轨道状态事件刷新，只有面板可见且播放时每 200ms 读取本地状态。
+- 专项真实 Runtime 回归 6 项（含故障注入、轨道与物理权限、保存精确续播），HTTP MCP 及 live bridge 所有权和幂等通过。PC2 playwright-extension 打开雾隐森境 10 秒 smooth 天气示例，后台标签页 rAF 停止，使用 chrome-devtools bringToFront 恢复正常前台模拟：第 412 tick 约 6.87s、fog/daylight 59%；第 600 tick 正确停在 10.00s、clear/daylight 100%，WebGPU ready、1 Canvas。浏览器未验收视觉对象轨道或存档重开及 Code Project 面板；真实 Runtime 测试已覆盖视觉对象和保存恢复。浏览器 seek 追加尝试时页面面板不可用，未计为通过；真实 SDK/MCP seek 测试通过。辅助服务连接错误仍存在。
+- 最终 npm run check exit 0：506 个测试文件通过，2535 tests passed、4 skipped，类型检查和 Vite build 通过，既有 chunk 大小告警。无新增第三方依赖，未覆盖主工作区。摄像机轨道、物理/骨骼动画创作、轨道拖拽编辑、多渲染后端专项测试、NPC/Benchmark 等仍未达到 CREATIVE 全部门禁。

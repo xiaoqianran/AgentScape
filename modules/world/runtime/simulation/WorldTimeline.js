@@ -2,33 +2,29 @@ import { z } from 'zod';
 import { Vector3, Quaternion } from 'three';
 
 const positiveTicks=z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-const unit=z.number().min(0).max(1);
-const windComponent=z.number().min(-100).max(100);
-export const timelineEnvironmentSchema=z.object({
-  weather:z.enum(['clear','rain','snow','fog','storm','dust']),daylight:unit,
-  wind:z.tuple([windComponent,windComponent,windComponent]).optional(),
-  precipitation:unit.optional(),humidity:unit.optional(),
-  temperatureC:z.number().min(-273.15).max(1000).optional(),
-  sunAzimuth:z.number().min(0).max(360).optional(),
-  sunElevation:z.number().min(-90).max(90).optional()
-});
+import { timelineEnvironmentSchema } from './TimelineEnvironment.js';
+import { WorldKeyframes,keyframeStateSchema } from './WorldKeyframes.js';
+export {timelineEnvironmentSchema};
 const environment=timelineEnvironmentSchema;
 const sound=z.object({kind:z.literal('sound'),source:z.string().min(1).max(256),category:z.string().min(1).max(256),
   radius:z.number().positive(),ticks:positiveTicks});
 const cueSchema=z.discriminatedUnion('kind',[sound,environment.extend({kind:z.literal('environment')})]);
 export const timelineSnapshotSchema=z.object({
   version:z.literal(1),environment,cues:z.array(z.object({after:positiveTicks,cue:cueSchema})).max(4096),
-  sounds:z.array(z.object({remaining:positiveTicks,cue:sound})).max(256)
-});
+  sounds:z.array(z.object({remaining:positiveTicks,cue:sound})).max(256),
+  keyframes:keyframeStateSchema.optional()
+}).refine(state=>!state.keyframes?.tracks.some(track=>track.kind==='environment')||!state.cues.some(entry=>entry.cue.kind==='environment'),'Environment cue and keyframe conflict');
 
 /** Simulation cues and sensory observations scoped to one simulation session. */
 export class WorldTimeline {
   constructor(world) {
     this.world = world;
+    this.keyframes=new WorldKeyframes(this);
     this.reset(false);
   }
 
   reset(notify=true) {
+    this.keyframes.reset();
     this.cues = [];
     this.sounds = [];
     this.environment = {weather:'clear', daylight:1};
@@ -46,6 +42,7 @@ export class WorldTimeline {
     if (!Number.isSafeInteger(tick) || tick <= this.world.simulation.tick) throw new RangeError('Expected a future simulation tick');
     if (this.cues.length >= 4096) throw new RangeError('Timeline cue limit exceeded');
     const entry = {tick,cue:cueSchema.parse(cue)};
+    if(entry.cue.kind==='environment'&&this.keyframes.hasEnvironment())throw Object.assign(new Error('KEYFRAME_ENVIRONMENT_CUE_CONFLICT'),{code:'KEYFRAME_ENVIRONMENT_CUE_CONFLICT'});
     this.cues.push(entry);
     this.cues.sort((a,b)=>a.tick-b.tick);
     return () => {
@@ -59,7 +56,8 @@ export class WorldTimeline {
     return {version:1,environment:this.environmentState(),
       cues:this.cues.map(({tick,cue})=>({after:tick-now,cue:structuredClone(cue)})),
       sounds:this.sounds.filter(s=>s.until>now && this.object(s.source)===s.object)
-        .map(({object,until,...cue})=>({remaining:until-now,cue}))};
+        .map(({object,until,...cue})=>({remaining:until-now,cue})),
+      ...(this.keyframes.tracks.length?{keyframes:this.keyframes.snapshot()}:{})};
   }
 
   rebase(delta) {
@@ -79,6 +77,7 @@ export class WorldTimeline {
       const object=this.object(cue.source);
       if (object) this.sounds.push({...cue,object,until:now+remaining});
     }
+    this.keyframes.restore(state.keyframes);
     this.publishEnvironment(now);
   }
 
@@ -91,6 +90,7 @@ export class WorldTimeline {
   }
 
   advance(tick) {
+    this.keyframes.advance(tick);
     if (this.sounds.length) this.sounds = this.sounds.filter(sound=>sound.until>tick);
     if (!this.cues.length || this.cues[0].tick>tick) return;
     const due=[];

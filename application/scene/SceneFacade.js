@@ -215,6 +215,13 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         });
       });
     },
+    keyframes: (input,options) => edit.keyframes(input,options),
+    subscribeKeyframes(listener){
+      assertOpen();
+      if(typeof listener!=='function')throw new TypeError('Expected keyframe listener');
+      const stops=['timeline.keyframes.changed','scene.restored','simulation.reset','environment.replaced'].map(event=>world.events.on(event,listener));
+      return ()=>stops.forEach(stop=>stop());
+    },
     prefab: input => edit.prefab(input),
     apply: input => edit.apply(input),
     /** One history timeline for code-owned native edits and managed entities. */

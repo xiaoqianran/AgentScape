@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist.js';
 import { scenePerceptionSchema } from '../../application/scene/SceneContracts.js';
+import {keyframeCommandSchema} from '../../modules/world/runtime/simulation/WorldKeyframes.js';
 import { capturePrefabSchema,instantiatePrefabSchema } from '../../application/scene/ScenePrefab.js';
 import { allowedSkills } from './HeadlessWorldHost.js';
 import { compileWorldAcceptance } from '../../modules/world/verification/WorldAcceptance.js';
@@ -163,6 +164,11 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   if(['setPower','run'].includes(a.operation)&&!a.requestId)throw new Error('REQUEST_ID_REQUIRED');
   const args=Object.fromEntries(Object.entries(a).filter(([key,value])=>!['worldSessionId','requestId'].includes(key)&&value!==undefined));
   return sceneRun(a,'thermal',args,s=>s.host.scene.thermalExperiment(args),e);
+ });
+ add('scene_keyframes','Read or edit fixed-tick environment and nonphysical visual transform tracks, seek, play or pause. Mutation requires requestId; tracks do not control physical actors. Playback progresses with simulation ticks, not wall time. In a headless session use step with 1–600 ticks after play.',{...sceneSession,requestId:z.uuid().optional(),expectedRevision:z.number().int().nonnegative().optional(),request:keyframeCommandSchema},(a,e)=>{
+  if(a.request.operation!=='status'&&!a.requestId)throw new Error('REQUEST_ID_REQUIRED');
+  const options={requestId:a.requestId,expectedRevision:a.expectedRevision};
+  return sceneRun(a,'keyframes',{request:a.request,...options},s=>s.host.scene.keyframes(a.request,options),e);
  });
  add('scene_prefab','Capture managed objects as a portable reference-only prefab or instantiate a complete group in one undoable transaction. Fresh instance state; asset dependencies must be available. Instantiate requires requestId. No arbitrary source execution.',{...sceneSession,requestId:z.uuid().optional(),request:z.discriminatedUnion('operation',[capturePrefabSchema,instantiatePrefabSchema.omit({requestId:true})])},(a,e)=>{
   if(a.request.operation==='instantiate'&&!a.requestId)throw new Error('REQUEST_ID_REQUIRED');
