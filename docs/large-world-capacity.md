@@ -136,8 +136,10 @@ RecastNavigationBackend 对符合容量限制的大场景默认尝试增量静�
 
 未修改 Recast/Detour 私有序列化布局。使用 Recast 0.44.0 公开底层接口，仅对脏区重新体素化、生成并压缩高度场层；其他层复用已提交的字节。新 TileCache/NavMesh 在独立阶段完整装配，查询对象验证成功且 world revision/build epoch 仍匹配时才替换活动缓存。取消和失败释放候选，旧缓存仅供诊断；运行时 dirty 时禁止把旧路径当作当前结果。导航仍是常驻资源，不受视觉区块卸载影响。动态障碍物保持查询时同步。
 
-当前装配仍会重新创建全部 Detour tiles，输入合并、空间分桶及精确比较仍扫描当前几何；不宣称为常数时间的原位更新。采用 scheduler.yield、Node setImmediate 或 MessageChannel 分批让出任务，避免 Windows/nested timer 延迟；尚未把栅格化移入 Worker。压缩层容量限制为 64 MiB，候选及活动缓存可能短时并存，尚未测量实际 WASM 峰值或浏览器长任务。
+当前装配仍会重新创建全部 Detour tiles，输入合并、空间分桶及精确比较仍扫描当前几何；不宣称为常数时间的原位更新。支持 Worker 的浏览器在满足大场景门槛时默认将合并、分桶、脏区比较和栅格化卸载至独立模块 Worker（`staticWorker:false` 禁用）。Worker 持有几何比较快照，按上次成功发布的 token 复用比较状态，只传输脏区压缩层；主线程仍独占 Detour 查询、障碍物及候选装配。输入传输独立副本，不剥离调用者缓冲。新编辑取消在途 Worker、下一次重建重新初始化；旧缓存保留但 dirty 时不得执行旧路线。Worker 错误或 30 秒超时终止且拒绝发布，不悄悄退化为大规模同步计算。小场景、不支持 Worker 的环境、显式关闭或精确规划不满足容量时保留已有本地路径，使用 scheduler.yield、Node setImmediate 或 MessageChannel 分批让出任务。压缩层限制 64 MiB，候选及活动缓存可能短时并存；主线程仍有几何提取、范围预判、快照复制、装配与查询成本，尚未测量实际 WASM 峰值。
 
 实测 `node dev/scripts/benchmark-navigation-tiles.mjs planning/v2-expansion-navigation-baseline-2026-11-30.json`：PC2 i5-12400F/Node 24.18.0，96×96m、32,780 三角面，12 组交替对照。移动墙后 10/400 格重建、390 格复用；P50 159.890→36.363ms、P95 175.227→63.493ms。不变几何 P50 158.532→27.517ms，首次构建 P50 152.120→110.014ms。初版 setTimeout(0) 让出任务导致移动 P50 213.242ms（旧版 158.666ms）；优化调度后才获得最终结果。数据是 CPU 端到端合成场景实验，不代表浏览器或全部地形性能。
+
+PC2 可见 Chromium 158 独立标签页 8 轮交替对照（`dev/experiments/world/navigation-worker-baseline.html` / `window.runNavigationWorkerBaseline()`）：96m、32,780 三角面、400 格，局部编辑最大 rAF 间隔 P95 27.6→5.8ms；首次构建 22.2→5.9ms，不变几何 22.3→5.7ms。端到端 P50 首次 109.8→171.7ms（含 Worker 冷启）、编辑 29.6→33.7ms、不变 19.9→40.6ms；两组均未记录 ≥50ms Long Task。该实验衡量空白页事件循环响应，不代表复杂 GPU 帧耗时。取消实际在途请求后旧查询保留，重试全量构建成功。SDK 单文件 Worker 产物实际 Chromium 返回 100 格压缩层。原始报告 `planning/v2-expansion-navigation-worker-browser-baseline-2026-11-30.json`。
 
 `NavigationSystem` 将 build revision 与 world revision 绑定，合并并发构建，并且 LocomotionSystem 在执行前检查 route 版本。旧路径失效时停止移动、在既有预算内重规划；取消、替换及销毁时阻止迟到请求启动或覆盖新动作。真实 Recast 及竞态回归见 `tests/world/navigation-static-tiles.test.js` 和 `tests/world/locomotion-system.test.js`。

@@ -1,0 +1,209 @@
+{
+  "schema": "agentscape.navigation-worker-browser-baseline",
+  "version": 1,
+  "generatedAt": "2026-11-30T10:22:28.555Z",
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "schedulerYield": true,
+    "longTaskSupported": true
+  },
+  "fixture": {
+    "width": 96,
+    "segments": 128,
+    "samples": 8,
+    "triangles": 32780
+  },
+  "scope": "Visible isolated browser tab, local cooperative vs module Worker. Full starts with new Worker; edit and unchanged reuse it. RAF gaps are event-loop responsiveness, not GPU rendering frame times.",
+  "results": {
+    "local": {
+      "full": {
+        "durationMs": {
+          "samples": 8,
+          "p50": 109.8,
+          "p95": 120.9,
+          "max": 120.9
+        },
+        "maxFrameGapMs": {
+          "samples": 8,
+          "p50": 22.2,
+          "p95": 22.2,
+          "max": 22.2
+        },
+        "longTaskCount": 0,
+        "longTaskMs": 0,
+        "rasterizedTiles": [
+          400,
+          400,
+          400,
+          400,
+          400,
+          400,
+          400,
+          400
+        ]
+      },
+      "edit": {
+        "durationMs": {
+          "samples": 8,
+          "p50": 29.6,
+          "p95": 37.2,
+          "max": 37.2
+        },
+        "maxFrameGapMs": {
+          "samples": 8,
+          "p50": 22.2,
+          "p95": 27.6,
+          "max": 27.6
+        },
+        "longTaskCount": 0,
+        "longTaskMs": 0,
+        "rasterizedTiles": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ]
+      },
+      "unchanged": {
+        "durationMs": {
+          "samples": 8,
+          "p50": 19.9,
+          "p95": 26.8,
+          "max": 26.8
+        },
+        "maxFrameGapMs": {
+          "samples": 8,
+          "p50": 16.6,
+          "p95": 22.3,
+          "max": 22.3
+        },
+        "longTaskCount": 0,
+        "longTaskMs": 0,
+        "rasterizedTiles": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "worker": {
+      "full": {
+        "durationMs": {
+          "samples": 8,
+          "p50": 171.7,
+          "p95": 183.5,
+          "max": 183.5
+        },
+        "maxFrameGapMs": {
+          "samples": 8,
+          "p50": 5.7,
+          "p95": 5.9,
+          "max": 5.9
+        },
+        "longTaskCount": 0,
+        "longTaskMs": 0,
+        "rasterizedTiles": [
+          400,
+          400,
+          400,
+          400,
+          400,
+          400,
+          400,
+          400
+        ],
+        "workerRoundTripMs": {
+          "samples": 8,
+          "p50": 165.7,
+          "p95": 176.3,
+          "max": 176.3
+        }
+      },
+      "edit": {
+        "durationMs": {
+          "samples": 8,
+          "p50": 33.7,
+          "p95": 39,
+          "max": 39
+        },
+        "maxFrameGapMs": {
+          "samples": 8,
+          "p50": 5.6,
+          "p95": 5.8,
+          "max": 5.8
+        },
+        "longTaskCount": 0,
+        "longTaskMs": 0,
+        "rasterizedTiles": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "workerRoundTripMs": {
+          "samples": 8,
+          "p50": 26.7,
+          "p95": 31.2,
+          "max": 31.2
+        }
+      },
+      "unchanged": {
+        "durationMs": {
+          "samples": 8,
+          "p50": 40.6,
+          "p95": 46.5,
+          "max": 46.5
+        },
+        "maxFrameGapMs": {
+          "samples": 8,
+          "p50": 5.6,
+          "p95": 5.7,
+          "max": 5.7
+        },
+        "longTaskCount": 0,
+        "longTaskMs": 0,
+        "rasterizedTiles": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "workerRoundTripMs": {
+          "samples": 8,
+          "p50": 40.3,
+          "p95": 46.4,
+          "max": 46.4
+        }
+      }
+    }
+  },
+  "cancellation": {
+    "canceled": {
+      "success": false,
+      "code": "NAVMESH_CHANGED_DURING_BUILD"
+    },
+    "preservedOldQuery": true,
+    "retry": "full-tiled"
+  },
+  "source": {
+    "head": "95228056c9e86c98bc2e7512d4357ead9d31e4e0",
+    "dirty": true
+  }
+}

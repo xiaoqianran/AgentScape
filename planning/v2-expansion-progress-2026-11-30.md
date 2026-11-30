@@ -58,12 +58,19 @@
 - 最终 `npm run check` 退出码 0（88.487 秒）：2455 tests passed / 4 skipped / 0 failed，489 files passed / 1 skipped，生产构建成功（既有大 chunk 提示）；默认 generated-cup-runtime-e2e.test.js 排除项不变，planning:validate 1195 条及 git diff --check 通过。
 - 仍扫描输入并重新装配全部 Detour tiles，当前分批让出主线程而非独立 Worker；尚无原位压缩层替换、WASM 峰值、浏览器长任务和大规模复杂多层地形基线。整体 BASE/WORLD 与发布门禁仍保留。
 
+## 独立浏览器导航 Worker · 2026-11-30
+
+- 基于 origin/main `9522805`。分离 `StaticTileCache.js` 的栅格化与 Detour 装配，新增 `StaticTileWorker.js` / `StaticTileWorkerClient.js`：每个符合条件的世界按需启动一个 Worker，几何合并、分桶、精确比较及脏区压缩层生成卸载到独立线程；使用独立 TypedArray 快照和 transfer list，Worker 仅持有几何比较状态，主线程按成功发布 token 重用未变化的压缩层。保持 64 格门槛、Node/headless 本地路径及原有查询 API，无新依赖。
+- 世界 revision 失效、重复构建或 clear/dispose 时取消在途计算；30s 超时、消息异常、错误结果拒绝发布并终止 Worker。实际浏览器 100 格首次、移动 10 格、不变 0 格；在途取消后旧查询保留、重新初始化后完整构建成功。40 项既有导航相关专项和 10 项 Worker/静态增量专项通过（有重叠）；Vite build 通过。SDK 初版 Rolldown 多 chunk/file 冲突修复为单文件 Worker，独立 engine snapshot 构建成功，浏览器直接加载产物得到 100 格、12769 字节。
+- 最终 `npm run check` 退出码 0（85.266 秒）：2460 tests passed / 4 skipped / 0 failed，490 files passed / 1 skipped，生产构建成功（既有大 chunk 提示）；默认 generated-cup-runtime-e2e.test.js 排除项不变，planning:validate 1195 条及 git diff --check 通过。
+- [8 轮真实 Chromium 对照](v2-expansion-navigation-worker-browser-baseline-2026-11-30.json)：96m、32780 三角面、400 格，局部编辑最大 rAF 间隔 P95 27.6→5.8ms，首次 22.2→5.9ms、不变 22.3→5.7ms；端到端 P50 分别为首次 109.8→171.7ms、编辑 29.6→33.7ms、不变 19.9→40.6ms。两组均无 ≥50ms Long Task 记录。测试为可见独立标签页，非复杂世界 GPU 帧基准；冷启动与消息传输开销真实存在。主线程仍做几何提取、预判和副本复制，以及完整 Detour 组装；WASM 实际峰值、复杂多层世界、GPU 负载综合验收待推进。
+
 ## 下一批工作（未完成）
 
 | 里程碑 | 剩余关键能力 |
 |---|---|
 | V2-EXP-BASE | Ego Lite 实际硬件渲染性能/冷启动基线、第三方稳定版本/许可与依赖 POC |
-| V2-EXP-WORLD | 远程 GLB 基础驻留与分块导航已实现；继续独立解码/upload 队列、真实 CDN 与 GPU 性能、3D Tiles、Recast 脏区压缩层增量重建已实现，独立 Worker/WASM 峰值验收、植被与资产衍生持久化待推进 |
+| V2-EXP-WORLD | 远程 GLB 基础驻留与分块导航已实现；继续独立解码/upload 队列、真实 CDN 与 GPU 性能、3D Tiles、Recast 脏区压缩层增量重建已实现，独立浏览器 Worker 已实现，WASM 峰值验收、植被与资产衍生持久化待推进 |
 | V2-EXP-CREATIVE | 可选 Quarks/大气、Prefab、关键帧编辑与轨道、专业 Studio 工作区、跨渲染后端性能验证 |
 | V2-EXP-ACTOR | 感知范围/遮挡、角色控制、NPC/Crowd、传送门和本地多角色仲裁 |
 | V2-EXP-BENCH | 复用现有开放世界实验，运行多类真实 Creator/Explorer/Evaluator episode、恢复和负例 |
