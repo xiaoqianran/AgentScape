@@ -82,12 +82,22 @@
 - 最终 `npm run check` 退出码 0（88.437 秒）：2477 tests passed / 4 skipped / 0 failed，493 files passed / 1 skipped；资产校验、world viability、类型检查及生产构建通过（既有大 chunk 警告，默认 generated-cup-runtime-e2e.test.js 排除项不变）。独立 SDK snapshot 构建成功并实际 Chromium 验证。
 - [实际 WebGPU 五轮](v2-expansion-visual-decode-cache-browser-baseline-2026-11-30.json)，12 GLB、393216 三角面：最大 rAF 间隔 P95 27.8→5.7ms、加载 P50 105.5→172.4ms、主线程解码 60→0，两组无 ≥50ms Long Task。两次不同 URL 世界加载细节 fetch 12→0，12 缓存命中，避免重复请求 8760404 B，单次 161.3→149.9ms；真实 Meshopt/PLY Worker 取消、重新创建、释放通过。Worker 明显减少主线程阻塞，但端到端开销增加；本地同源实验非 CDN/真实完整世界 GPU/WASM 峰值证明。
 
+## 显式 3D Tiles 与自然生态世界 · 2026-11-30
+
+- 基于 origin/main `dd1b275`。新增 VisualTileset/VisualTileCut：OGC 1.1 显式本地静态 GLB REPLACE、box/sphere、累计仿射变换、SSE、视锥、完整树切面及预算；拒绝不支持的格式/坐标/层级。复用现有下载、解码 Worker、缓存、驻留、首绘制门禁；根先发布、候选整组静默首绘制后原子替换，子节点失败保留旧 cut。新增显式 replaceBaseVisual 仅隐藏代理材质，保存导航 Mesh.visible/几何，关闭恢复；默认保留基础视觉。
+- 新内置 mistwood-sanctuary（雾隐森境 · 古林遗迹）：144×144m、144地形块、1201真实树干代理、5684永久树木视觉实例、103680林下候选/98798有效植物。分布/物种/颜色/LOD 确定，通行小径及双支撑石环，草蕨花独立驻留，不伪造传送能力/生长动物行为。默认世界不变；无新依赖。
+- 11 项层级、真实 HTTP 子节点失败回退/原子粗化/基础材质替换和 4 项森林专项通过；真实默认 Rapier 树干碰撞、Recast 60m 路径，完全卸载林下视觉后路径及 build 不变，存档重开通过；41 项目录/契约专项、15 项既有视觉相关回归通过。
+- [3D Tiles 实际 WebGPU](v2-expansion-tileset-browser-baseline-2026-11-30.json)：PC2 Chromium158，NVIDIA Lovelace adapter，1080p，21 GLB/135808三角面/3359848B，三轮 1→16→1，独立基准中位 96.0/159.8/12.7ms；正式全覆盖代理视觉开关三轮复验 95.5/146.7/12.4ms，1/16/0实际 GLB fetch，峰值17 resident、8 pending、20004616B预留，首绘制≤2/帧，全释放。初始实验机位/SSE 导致合法混合 cut，调整固定对照机位与阈值后验证完整替换。
+- [森林实际 WebGPU](v2-expansion-mistwood-browser-baseline-2026-11-30.json)：相同1080p/预热/每组3×180帧，eager→streamed peak 144→24、估算缓冲30034592→5129696B、创建中位247.4→17.4ms、draw calls P95 137→116、rAF P95均约5.7ms；流式 CPU update P95 3.4–3.6ms（eager 0.2ms），CPU submit P95 1.1–1.3ms（eager 1.4–1.7ms），每轮140/116 loads/evicts，释放为0。真实 Studio 就绪/WebGPU/1 Canvas/1 agent，生成 960×540 WebP（27502B、stdev79.8，headless SwiftShader WebGL2）。控制台仅观察到未运行的 MCP bridge/health 和插件连接错误，非渲染错误。
+- 最终 `npm run check` 退出码 0（86.606 秒）：2492 tests passed / 4 skipped / 0 failed，495 files passed / 1 skipped；资产校验、world viability、类型检查和生产构建通过（既有大 chunk 警告；默认 generated-cup-runtime-e2e.test.js 排除项不变）；planning:validate 1195 条、git diff --check 通过。
+- 保持整体里程碑未完成：不支持隐式/外部 tileset、ADD、地理坐标/旧 binary 容器、纹理 tile；此次同源 HTTP 和实例缓冲估算非 CDN、GPU fence、驱动 VRAM/WASM 峰值或复杂真实外部数据集认证。生态是静态程序化环境和视觉光照响应；无生态反馈。石环不是传送门机制。
+
 ## 下一批工作（未完成）
 
 | 里程碑 | 剩余关键能力 |
 |---|---|
 | V2-EXP-BASE | Ego Lite 实际硬件渲染性能/冷启动基线、第三方稳定版本/许可与依赖 POC |
-| V2-EXP-WORLD | 远程 GLB 驻留、独立下载/解码队列、渲染首绘制准入、分块导航/增量重建/导航 Worker 已实现；独立解码 Worker 与 realm-local 内容寻址缓存已实现；继续真实 CDN 与 GPU/WASM 峰值验收、3D Tiles、植被与资产衍生持久化（跨标签页持久缓存按需） |
+| V2-EXP-WORLD | 远程 GLB 驻留、独立下载/解码队列、渲染首绘制准入、分块导航/增量重建/导航 Worker 已实现；独立解码 Worker 与 realm-local 内容寻址缓存已实现；显式本地 3D Tiles 与程序化森林已实现；继续真实 CDN 与 GPU/WASM 峰值验收、真实外部 tileset 兼容、资产衍生持久化（跨标签页缓存按需） |
 | V2-EXP-CREATIVE | 可选 Quarks/大气、Prefab、关键帧编辑与轨道、专业 Studio 工作区、跨渲染后端性能验证 |
 | V2-EXP-ACTOR | 感知范围/遮挡、角色控制、NPC/Crowd、传送门和本地多角色仲裁 |
 | V2-EXP-BENCH | 复用现有开放世界实验，运行多类真实 Creator/Explorer/Evaluator episode、恢复和负例 |

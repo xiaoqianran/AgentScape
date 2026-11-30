@@ -1,0 +1,283 @@
+{
+  "schema": "agentscape.mistwood-browser-baseline",
+  "version": 1,
+  "generatedAt": "2026-11-30T11:43:21.634Z",
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "renderer": {
+      "renderer": "WebGPURenderer",
+      "requestedMode": "webgpu",
+      "backend": "webgpu",
+      "fallback": false
+    },
+    "adapter": {
+      "vendor": "nvidia",
+      "architecture": "lovelace",
+      "device": "",
+      "description": ""
+    },
+    "width": 1920,
+    "height": 1080
+  },
+  "fixture": {
+    "seed": 2718,
+    "span": 144,
+    "terrainChunks": 144,
+    "trees": 1201,
+    "plantCandidates": 103680,
+    "actualPlants": 98798,
+    "samples": 3,
+    "frames": 180
+  },
+  "scope": "Actual visible PC2 WebGPU, same deterministic camera path, one warmup per variant, 180 frames each. rAF gaps measure observed presentation cadence, CPU update and render submission are not GPU fence timing. Instance bytes exclude persistent tree, terrain, shared geometry and driver overhead.",
+  "results": {
+    "eager": [
+      {
+        "creationMs": 247.4,
+        "initialResident": 144,
+        "peakResident": 144,
+        "peakBytes": 30034592,
+        "updateMs": {
+          "samples": 180,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "submitMs": {
+          "samples": 180,
+          "p50": 1.2,
+          "p95": 1.7,
+          "max": 2.2
+        },
+        "frameGapMs": {
+          "samples": 180,
+          "p50": 5.6,
+          "p95": 5.7,
+          "max": 5.7
+        },
+        "drawCalls": {
+          "samples": 180,
+          "p50": 131,
+          "p95": 137,
+          "max": 141
+        },
+        "triangles": {
+          "samples": 180,
+          "p50": 315907,
+          "p95": 326318,
+          "max": 330185
+        },
+        "loaded": 144,
+        "evicted": 0,
+        "disposalMs": 2.1,
+        "released": true
+      },
+      {
+        "creationMs": 240.5,
+        "initialResident": 144,
+        "peakResident": 144,
+        "peakBytes": 30034592,
+        "updateMs": {
+          "samples": 180,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "submitMs": {
+          "samples": 180,
+          "p50": 1.1,
+          "p95": 1.4,
+          "max": 1.7
+        },
+        "frameGapMs": {
+          "samples": 180,
+          "p50": 5.6,
+          "p95": 5.7,
+          "max": 5.7
+        },
+        "drawCalls": {
+          "samples": 180,
+          "p50": 131,
+          "p95": 137,
+          "max": 141
+        },
+        "triangles": {
+          "samples": 180,
+          "p50": 315907,
+          "p95": 326318,
+          "max": 330185
+        },
+        "loaded": 144,
+        "evicted": 0,
+        "disposalMs": 1.7,
+        "released": true
+      },
+      {
+        "creationMs": 248.8,
+        "initialResident": 144,
+        "peakResident": 144,
+        "peakBytes": 30034592,
+        "updateMs": {
+          "samples": 180,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "submitMs": {
+          "samples": 180,
+          "p50": 1.1,
+          "p95": 1.4,
+          "max": 1.6
+        },
+        "frameGapMs": {
+          "samples": 180,
+          "p50": 5.6,
+          "p95": 5.7,
+          "max": 5.8
+        },
+        "drawCalls": {
+          "samples": 180,
+          "p50": 131,
+          "p95": 137,
+          "max": 141
+        },
+        "triangles": {
+          "samples": 180,
+          "p50": 315907,
+          "p95": 326318,
+          "max": 330185
+        },
+        "loaded": 144,
+        "evicted": 0,
+        "disposalMs": 1.5,
+        "released": true
+      }
+    ],
+    "streamed": [
+      {
+        "creationMs": 17.4,
+        "initialResident": 0,
+        "peakResident": 24,
+        "peakBytes": 5129696,
+        "updateMs": {
+          "samples": 180,
+          "p50": 1.6,
+          "p95": 3.4,
+          "max": 4.5
+        },
+        "submitMs": {
+          "samples": 180,
+          "p50": 0.8,
+          "p95": 1.1,
+          "max": 1.5
+        },
+        "frameGapMs": {
+          "samples": 180,
+          "p50": 5.6,
+          "p95": 5.7,
+          "max": 5.7
+        },
+        "drawCalls": {
+          "samples": 180,
+          "p50": 111,
+          "p95": 116,
+          "max": 119
+        },
+        "triangles": {
+          "samples": 180,
+          "p50": 302962,
+          "p95": 313966,
+          "max": 316931
+        },
+        "loaded": 140,
+        "evicted": 116,
+        "disposalMs": 1.3,
+        "released": true
+      },
+      {
+        "creationMs": 27.7,
+        "initialResident": 0,
+        "peakResident": 24,
+        "peakBytes": 5129696,
+        "updateMs": {
+          "samples": 180,
+          "p50": 1.6,
+          "p95": 3.6,
+          "max": 4
+        },
+        "submitMs": {
+          "samples": 180,
+          "p50": 0.8,
+          "p95": 1.2,
+          "max": 1.4
+        },
+        "frameGapMs": {
+          "samples": 180,
+          "p50": 5.6,
+          "p95": 5.7,
+          "max": 5.9
+        },
+        "drawCalls": {
+          "samples": 180,
+          "p50": 111,
+          "p95": 116,
+          "max": 119
+        },
+        "triangles": {
+          "samples": 180,
+          "p50": 302962,
+          "p95": 313966,
+          "max": 316931
+        },
+        "loaded": 140,
+        "evicted": 116,
+        "disposalMs": 1.4,
+        "released": true
+      },
+      {
+        "creationMs": 15.4,
+        "initialResident": 0,
+        "peakResident": 24,
+        "peakBytes": 5129696,
+        "updateMs": {
+          "samples": 180,
+          "p50": 1.6,
+          "p95": 3.6,
+          "max": 5.9
+        },
+        "submitMs": {
+          "samples": 180,
+          "p50": 0.8,
+          "p95": 1.3,
+          "max": 1.7
+        },
+        "frameGapMs": {
+          "samples": 180,
+          "p50": 5.6,
+          "p95": 5.6,
+          "max": 5.7
+        },
+        "drawCalls": {
+          "samples": 180,
+          "p50": 111,
+          "p95": 116,
+          "max": 119
+        },
+        "triangles": {
+          "samples": 180,
+          "p50": 302962,
+          "p95": 313966,
+          "max": 316931
+        },
+        "loaded": 140,
+        "evicted": 116,
+        "disposalMs": 1.4,
+        "released": true
+      }
+    ]
+  },
+  "source": {
+    "head": "dd1b275b60aa5c8e35eebf4f0580bde9a389df5a",
+    "dirty": true
+  }
+}

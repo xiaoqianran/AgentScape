@@ -142,9 +142,50 @@ v1 scene/project-bundle 继续按原格式读取。v2 必须独立版本分派�
 
 渲染 Runtime 传入实际 renderer 与当前活动 camera；新解码 mesh 先作为隐藏 resident，首次绘制时按视锥、距离、`maxFirstDrawsPerFrame`（默认 2，最多 16）及 `maxFirstDrawBytesPerFrame`（默认 16 MiB，最多 128 MiB）准入。估算上传量为几何属性和索引缓冲的去重 CPU 字节量。单个超字节门槛的合法 chunk 可独占一帧，避免永久饥饿，显式记录 oversizeFrames。只有当前 renderer 的 onAfterRender 确认首次绘制；新 LOD 获准呈现时旧 LOD 隐藏但保留资源，收到绘制回调后下一次更新释放旧级别。已绘制 mesh 不重复占用准入许可。相机转向预解码的场景仍限流；无 renderer 的直接调用保留旧附件语义。diagnostics 的 `presentation` 区分 resident 与 awaitingFirstDraw，ready 表示 CPU 驻留而非 GPU 完成。Still 仍捕捉当前可见内容，不保证补齐所有未加载细节。
 
-Three.js 仍负责实际缓冲创建、shader 与驱动提交；这是首绘制准入而非独立底层 GPU copy queue 或 fence 完成证明。GPU reset、纹理上传、驱动显存和实际 GPU 执行时长未纳入预算。持久化/跨标签页缓存、3D Tiles、远程 CDN 性能、复杂真实世界硬件基线仍待推进。
+Three.js 仍负责实际缓冲创建、shader 与驱动提交；这是首绘制准入而非独立底层 GPU copy queue 或 fence 完成证明。GPU reset、纹理上传、驱动显存和实际 GPU 执行时长未纳入预算。持久化/跨标签页缓存、完整地理空间 3D Tiles 数据集、远程 CDN 性能、复杂真实世界 GPU/WASM 峰值仍待推进；下文显式本地静态 3D Tiles 与森林硬件基准已验收。
 
 复现实验：`node dev/experiments/world/create-visual-pipeline-fixture.mjs`，在可见浏览器标签页打开 `/dev/experiments/world/visual-pipeline-baseline.html`，执行 `window.runVisualPipelineBaseline()`。12 个不同位置真实 GLB、每块 32768 三角面，总计 393216。先在视锥外完成解码，再转向场景，对比一帧全部准入与每帧 2 块；先各预热一轮，再交替记录。 PC2 Chromium 158 实际 WebGPU 三轮：单帧首绘制 12→2 块，估算几何上传峰值 8749440→1458240 B，1→6 帧完整呈现；每轮最大 CPU render 调用时长的中位数 4.2→2.3 ms。编码峰值 3650172 B（预算 6291456 B），下载/解码实际峰值 4/1，全部回收。WebGL2 另测一轮同样满足数量门禁及回收。原始数据 `planning/v2-expansion-visual-pipeline-browser-baseline-2026-11-30.json`。同源本地 HTTP 有缓存影响；不代表 CDN 下载或实际 GPU 执行时间。
+
+### 显式 3D Tiles 1.1 与完整替换组
+
+生成世界 manifest v1 新增互斥的 `artifacts.visualTileset`（与 `artifacts.visualChunks` 只能选一个）。例如：
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "local-terrain",
+  "artifacts": {
+    "environment": {"path": "proxy.glb"},
+    "collision": {"path": "proxy.glb"},
+    "visualTileset": {
+      "path": "tileset.json",
+      "format": "json",
+      "replaceBaseVisual": true,
+      "targetScreenSpaceError": 20,
+      "loadRadius": 1200,
+      "retainRadius": 1400,
+      "maxTiles": 16,
+      "maxChunkBytes": 2097152,
+      "maxResidentBytes": 67108864,
+      "maxFirstDrawsPerFrame": 2
+    }
+  }
+}
+```
+
+- 这是 [OGC 3D Tiles 1.1](https://docs.ogc.org/cs/22-025r4/22-025r4.html) 的严格本地静态几何子集，不是通用 Cesium/ECEF renderer。单一显式树，根与每个节点必须有一个直接指向 HTTP(S) GLB 的 content.uri；继承 REPLACE、box/sphere、正行列式有限仿射 transform、米制局部 z-up。按父子矩阵累积，先 GLTFLoader 节点变换，再 glTF y-up→z-up、tile transform、运行时 z-up→y-up；基础网格仍按自己清单的坐标及单位转换。几何误差乘以保守缩放上界。声明的瓦片空间覆盖关系由源数据作者负责。
+- JSON 限 4 MiB，16384 节点、16 层深、每节点最多 16 子节点，局部范围绝对值上限 1000000 m；GLB 延续既有静态几何、编码/解码字节门禁。拒绝 region/ECEF、隐式瓦片、外部 tileset 子树、ADD、多个 contents、b3dm/i3dm/pnts、纹理和复杂动画；不下载未选择的中间节点。相对 URI 基于提供的 tileset URL 解析（重定向改变目录时需要正确的绝对 URI）。`requireIntegrity:true` 时，tileset 自身需在 manifest 声明 bytes/sha256，每个 content.extras 需声明 bytes/sha256，复用原始内容缓存。
+- `VisualTileCut` 用透视/正交投影、像素视口高度、包围盒距离、视锥及 SSE（默认 16px，1–256px）选择完整树切面；按误差优先替换整个兄弟组，带滞回，最大 maxTiles。每个世界仍只有一个 VisualChunkStream 与同一阶段流水线；旧 active 和候选 cut 并存服从原预算 maxTiles×2×maxChunkBytes。根先发布；候选全部 CPU 驻留且真实 renderer 首绘制确认后才原子更新 active cut。候选以 colorWrite=false/depthWrite=false 预提交（不可见颜色/深度），必要时强制提交视锥外兄弟，避免只加载半组；每帧仍有数量/字节准入。失败或换视角时保留有效旧 cut，取消非保留请求。离开范围/关闭回收资源；headless 以 CPU 驻留为发布边界。
+- `replaceBaseVisual` 默认 false，仅当瓦片覆盖整个基础代理时设 true：根发布前保留 base，发布后只隐藏 base 材质而不修改 Mesh.visible、碰撞或导航几何，卸载/关闭恢复。视觉瓦片不参与语义、物理、导航权威。诊断 hierarchy.active/candidate/published 可区分实际呈现与准备中。
+- 实测：`node dev/experiments/world/create-visual-tileset-fixture.mjs`，在可见浏览器打开 `/dev/experiments/world/tileset-forest-baseline.html`，执行 `window.runTilesetBaseline()`。PC2 Chromium 158，NVIDIA Lovelace WebGPU 1920×1080，三级 21 GLB、135808 三角面、3359848 B。三轮从 1→16→1 完整切换，初版独立隐藏 base 的中位耗时 96.0/159.8/12.7ms；正式全覆盖 base 替换开关复测三轮 95.5/146.7/12.4ms；每轮请求 1/16/0，最大同时驻留 17，最大估算几何预留 20004616 B，最大在途 8、每帧新绘制≤2，释放后预算归零。真实 HTTP 子瓦片失败保留旧父，故障解除并离开失败候选可重试。原始数据 `planning/v2-expansion-tileset-browser-baseline-2026-11-30.json`（含 fullCoverRetest）。不是 CDN 或 GPU fence 基准，未验收大地坐标/纹理数据集。
+
+### 雾隐森境 · 古林遗迹
+
+`mistwood-sanctuary` 是新增原生内置环境（默认仍为 suzhou-garden），144×144 米、12×12 区块，seed 2718，复用荒星的共享 Float32 地形格网/插值；相邻区块位置、法线、颜色一致。永久实例化树干与针叶/阔叶树冠，1201 树、5684 永久视觉实例；树干有持久圆柱 proxy，石环有两个支撑 proxy，地形 1 个 trimesh。导航使用同一组 nativeEnvironmentColliders，不依赖视角；草、蕨、花和高处石环为纯视觉细节，石环不是传送交互。小径与空地通过确定性分布生成，默认 103680 候选中 98798 株有效林下植物。
+
+- `VisualChunkResidency` 复用统一 stream：每个 cell 按需生成相同种子/位置/颜色的实例，近景分种草/蕨/花、26m 粗模、68m 空模型，LOD 滞回；默认 radius 48m、retention 10m、最多 24 区块、8MiB 林下实例预留、每更新最多 2 个区块开始。按两级矩阵/颜色的 CPU+名义 GPU 字节估算（每株 304 B），共享几何、永久树木、地形及驱动内存不计入该预算。树干永久可见，避免卸载视觉造成隐形树干碰撞。天气状态调节光照，不模拟植物生长、动物、生态反馈或真实气候。固定目录环境以 ID 便携保存，非默认自定义种子参数尚无存档契约。
+- 测试：地形边界、确定性、矩阵复现、逐 batch 释放、默认真实 Rapier 树干 raycast、Recast 60m 路径、全部林下视觉卸载后导航路径和 build 不变；SceneFacade 保存重开无预置家具。Studio 实际 WebGPU 进入就绪、单 canvas；生成 `public/previews/worlds/mistwood-sanctuary.webp`（960×540、27502 B，SwiftShader WebGL2 预览，像素标准差 79.8）。实机 Studio 控制台有未启动 MCP/health 端口和浏览器插件的连接失败，未观察到渲染错误。
+- 硬件基准：同页执行 `window.runForestBaseline()`。1080p 实际 WebGPU，预热一轮、三轮交替，每轮 180 帧同一相机路径。eager/streamed 最大驻留 144→24，实例缓冲估算峰值 30034592→5129696 B（-82.9%），创建耗时中位 247.4→17.4ms（-93.0%），各轮 draw calls P95 137→116；CPU 更新 P95 0.2→3.4–3.6ms，CPU render 调用 P95 1.4–1.7→1.1–1.3ms；浏览器 rAF 间隔 P95 5.7→5.6–5.7ms。每轮 140 loads/116 evicts，关闭归零。原始数据 `planning/v2-expansion-mistwood-browser-baseline-2026-11-30.json`。不等同 GPU execution 或实际显存；没有为了提速隐藏具有物理碰撞的树干。
 
 ### 静态导航增量重建
 
