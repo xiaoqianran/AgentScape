@@ -26,6 +26,11 @@ import { ExplicitDefinitionPass } from './passes/ExplicitDefinitionPass.js';
 import { assertEmbeddedGLB, interactionReviewSchema, assetDigest, canonicalAssetJson } from '../../model/AssetInputContracts.js';
 
 export class AssetCompiler {
+  async compileVisualLods(options) {
+    const {buildStaticVisualLods}=await import('./StaticVisualLods.js');
+    return buildStaticVisualLods({...options,io:this.io});
+  }
+
   async compileVisual({ bytes, assetId, label = 'Imported model', persist = true }) {
     assertEmbeddedGLB(bytes);
     let context = { bytes, assetId, authoringIntent: { usage: 'static' }, compilerVersion: this.version };
