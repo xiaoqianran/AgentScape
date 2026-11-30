@@ -57,3 +57,26 @@ it('builds BVH bounds when an object enters WorldRuntime instead of relying on a
   object.geometry.disposeBoundsTree?.();
   object.geometry.dispose();
 });
+
+it('enforces the shared agent limit when two asynchronous spawns race for the final slot',async()=>{
+  const manifest={id:'agent',type:'agent',actions:['navigate'],capabilityLevel:'visual'};
+  const releases=[];
+  const store=new ObjectStore();
+  for(let i=0;i<63;i++)store.add('existing_'+i,{manifest});
+  const runtime={store,assetModule:{getManifest:()=>manifest,instantiate:()=>new Promise(resolve=>releases.push(resolve))},
+    scene:new THREE.Scene(),physics:{addObject:vi.fn(),removeObject:vi.fn()},
+    sceneGraph:{changed:vi.fn()},invalidateNavigationForObject:vi.fn(),events:{emit:vi.fn()}};
+  const a=WorldRuntime.prototype.spawn.call(runtime,'agent',{id:'a'});
+  const b=WorldRuntime.prototype.spawn.call(runtime,'agent',{id:'b'});
+  const all=Promise.allSettled([a,b]);
+  expect(releases).toHaveLength(2);
+  const discarded=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+  const dispose=vi.spyOn(discarded.geometry,'dispose');
+  releases[0]({object:new THREE.Group(),manifest});releases[1]({object:discarded,manifest});
+  const results=await all;
+  expect(results[0]).toMatchObject({status:'fulfilled',value:'a'});
+  expect(results[1]).toMatchObject({status:'rejected',reason:{code:'AGENT_LIMIT_REACHED'}});
+  expect(store.list()).toHaveLength(64);
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(runtime.scene.children).toHaveLength(1);
+});

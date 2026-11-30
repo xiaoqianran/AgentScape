@@ -1,0 +1,78 @@
+import {describe,it,expect,vi} from 'vitest';
+import * as THREE from 'three';
+import {ObjectStore} from '../../modules/world/runtime/ObjectStore.js';
+import {SpatialSystem} from '../../modules/world/runtime/systems/SpatialSystem.js';
+import {EntityCapabilityRegistry} from '../../modules/world/runtime/EntityCapabilityRegistry.js';
+import {WorldPerception} from '../../modules/world/runtime/WorldPerception.js';
+
+function fixture(){
+  const store=new ObjectStore(),entities=new EntityCapabilityRegistry(),positions=new Map(),blocked=new Set();
+  const add=(id,type,position,actions=[])=>{
+    const object=new THREE.Mesh(new THREE.BoxGeometry(.7,type==='agent'?1.7:1,.7),new THREE.MeshBasicMaterial());
+    object.position.fromArray(position);const manifest={id:type,type,label:id,actions,
+      ...(type==='agent'?{physics:{colliders:[{shape:'capsule',radius:.32,halfHeight:.53,translation:[0,.85,0]}]}}:{})};
+    store.add(id,{id,assetId:type,manifest,object,active:true,state:{}});
+    positions.set(id,[...position]);entities.register({id,object,assetId:type,manifest,capabilities:[...(type==='agent'?['agent']:[]),'semantic']});
+    return object;
+  };
+  add('agent_a','agent',[0,0,0]);add('visible','cup',[0,.5,-4],['pickup']);
+  add('occluded','cabinet',[0,.5,-3],['open']);add('behind','cup',[0,.5,4]);add('side','cup',[5,.5,0]);add('far','cup',[0,.5,-20]);
+  const spatial=new SpatialSystem({store,entities,physics:null});
+  const physics={getPosition:id=>positions.get(id)||null,getRotation:()=>[0,0,0,1],
+    raycast:vi.fn((origin,target)=>{
+      if(target[2]<-2.8&&target[2]>-3.2)return {id:'wall',environment:false,distance:2};
+      return null;
+    })};
+  const runtime={store,entities,spatial,physics};
+  return {runtime,store,entities,positions,blocked,physics,perception:new WorldPerception(runtime)};
+}
+describe('embodied local perception',()=>{
+  it('filters by range, horizontal/vertical field of view and self, then returns stable nearest-first visible evidence',()=>{
+    const f=fixture(),result=f.perception.observe('agent_a',{radius:10,horizontalFov:120,verticalFov:90});
+    expect(result).toMatchObject({status:'observed',actorId:'agent_a',candidateCount:2,visibleCount:1,occludedCount:1});
+    expect(result.observations.map(x=>x.id)).toEqual(['visible']);
+    expect(result.observations[0]).toMatchObject({type:'cup',visibility:'visible',actions:['pickup']});
+    expect(result.raycastCount).toBeGreaterThan(0);
+  });
+  it('reports the physical occluder only when explicitly requested',()=>{
+    const f=fixture(),result=f.perception.observe('agent_a',{includeOccluded:true});
+    expect(result.observations.map(x=>x.id)).toEqual(['occluded','visible']);
+    expect(result.observations[0]).toMatchObject({visibility:'occluded',occluder:{id:'wall',environment:false}});
+    expect(f.perception.canSee('agent_a','occluded')).toMatchObject({visible:false,occluder:{id:'wall'}});
+    expect(f.perception.canSee('agent_a','behind')).toMatchObject({visible:false,reason:'OUT_OF_FOV'});
+  });
+  it('rejects non-agent observers and invalid budgets before any raycast',()=>{
+    const f=fixture();
+    expect(f.perception.observe('visible')).toMatchObject({status:'actor-not-agent'});
+    expect(f.perception.observe('missing')).toMatchObject({status:'actor-not-found'});
+    expect(()=>f.perception.observe('agent_a',{radius:51})).toThrow('PERCEPTION_OPTIONS_INVALID');
+    expect(()=>f.perception.observe('agent_a',{horizontalFov:0})).toThrow('PERCEPTION_OPTIONS_INVALID');
+    expect(()=>f.perception.observe('agent_a',{maxResults:129})).toThrow('PERCEPTION_OPTIONS_INVALID');
+    expect(f.physics.raycast).not.toHaveBeenCalled();
+  });
+});
+
+it('checks an explicit target beyond the observation list cap without scanning unrelated bounds',()=>{
+  const f=fixture();
+  f.physics.raycast.mockReturnValue(null);
+  for(let i=0;i<260;i++){
+    const id='near_'+i, object=new THREE.Mesh(new THREE.BoxGeometry(.1,.1,.1));
+    object.position.set(0,1.6,-2);
+    f.store.add(id,{id,object,active:true,state:{},manifest:{type:'prop'}});
+  }
+  const observed=f.perception.observe('agent_a',{maxResults:1});
+  expect(observed.truncated).toBe(true);
+  expect(observed.observations.some(item=>item.id==='visible')).toBe(false);
+  const bounds=vi.spyOn(f.runtime.spatial,'getBounds');
+  expect(f.perception.canSee('agent_a','visible',{maxResults:1})).toMatchObject({visible:true,reason:'VISIBLE'});
+  expect(bounds).toHaveBeenCalledTimes(2);
+  expect(f.perception.canSee('agent_a','far')).toMatchObject({visible:false,reason:'OUT_OF_RANGE'});
+  expect(f.perception.canSee('agent_a','missing')).toMatchObject({visible:false,visibility:'unknown',reason:'TARGET_NOT_FOUND'});
+});
+it('does not confuse missing scene-query support with a clear physical ray',()=>{
+  const f=fixture();
+  f.physics.backend={hasCapability:()=>false};
+  expect(f.perception.observe('agent_a')).toMatchObject({status:'physics-query-unavailable'});
+  expect(f.perception.canSee('agent_a','visible')).toMatchObject({visible:false,visibility:'unknown',reason:'physics-query-unavailable'});
+  expect(f.physics.raycast).not.toHaveBeenCalled();
+});

@@ -12,7 +12,7 @@ import { nativePhysicalTarget,nativeSupportContacts } from '../interaction/Nativ
 
 export { DEFAULT_INTERACTION_DISTANCE };
 export class InteractionSystem {
-  constructor({ store, entities=null, physics, spatial, navigation = null, locomotion = null, events, onObjectTransform = null }) {
+  constructor({ store, entities=null, physics, spatial, navigation = null, locomotion = null, events, onObjectTransform = null, agentCoordinator=null }) {
     this.store = store;
     this.entities = entities;
     this.physics = physics;
@@ -21,6 +21,7 @@ export class InteractionSystem {
     this.locomotion = locomotion;
     this.events = events;
     this.onObjectTransform = typeof onObjectTransform === 'function' ? onObjectTransform : null;
+    this.agentCoordinator=agentCoordinator;
     this.carry = new CarryRuntime({ store, entities, physics, spatial, events, assertSupports:(...args)=>this.assertSupports(...args) });
     this.articulationRuntime = new ArticulationRuntime({ store, physics, events, assertSupports:(...args)=>this.assertSupports(...args) });
     this.articulationTasks = this.articulationRuntime.tasks;
@@ -189,6 +190,7 @@ export class InteractionSystem {
   }
 
   move(id, position, {silent=false} = {}) {
+    this.agentCoordinator?.assertAvailable(id);
     const record = this.assertSupports(id, 'move');
     record.object.position.fromArray(position);
     this.physics.setPosition(id, position);
@@ -197,6 +199,7 @@ export class InteractionSystem {
   }
 
   pickup(id,{silent=false}={}) {
+    this.agentCoordinator?.assertAvailable(id);
     if(!this.store.has(id))throw Errors.actionUnsupported(id,'pickup');
     const record = this.assertSupports(id, 'pickup');
     if (record.state?.heldBy?.kind === 'agent') throw Errors.carryUnavailable('human', id, 'OBJECT_ALREADY_HELD', { heldBy:record.state.heldBy });
@@ -208,9 +211,10 @@ export class InteractionSystem {
     return { status:'held', id, heldBy:{kind:'human'} };
   }
 
-  drop(id = this.carry.humanHeldId,{silent=false}={}) { if (!id) return false; if(!this.store.has(id))throw Errors.actionUnsupported(id,'drop'); this.assertSupports(id, 'drop'); return this.releaseHeld(id,null,{silent}); }
+  drop(id = this.carry.humanHeldId,{silent=false}={}) { if (!id) return false; this.agentCoordinator?.assertAvailable(id); if(!this.store.has(id))throw Errors.actionUnsupported(id,'drop'); this.assertSupports(id, 'drop'); return this.releaseHeld(id,null,{silent}); }
 
   place(id, targetId, options = {}) {
+    this.agentCoordinator?.assertAvailable(id);this.agentCoordinator?.assertAvailable(targetId);
     if(!this.store.has(id))throw Errors.actionUnsupported(id,'place');
     const {silent=false,...placementOptions}=options;
     this.assertSupports(id, 'place');
@@ -230,6 +234,7 @@ export class InteractionSystem {
 
 
   placeInside(id, targetId, { receptacleId = null, clearance = 0.03, silent = false } = {}) {
+    this.agentCoordinator?.assertAvailable(id);this.agentCoordinator?.assertAvailable(targetId);
     const record=this.store.get(id);
     const target=this.store.get(targetId);
     if (!target.manifest.receptacles?.length) return {status:'inside-blocked',reason:'TARGET_HAS_NO_RECEPTACLE',id,targetId,receptacleId};
@@ -268,7 +273,17 @@ export class InteractionSystem {
 
   async correctToPose(...args) { this.approach.locomotion = this.locomotion; return this.approach.correctToPose(...args); }
 
-  async approachAndInteract(actorId, targetId, action, { partName = null, maxDistance = DEFAULT_INTERACTION_DISTANCE, speed } = {}) {
+  async approachAndInteract(actorId,targetId,action,options={}) {
+    const reservation=this.agentCoordinator?.reserveTarget(actorId,targetId,'interaction');
+    if(reservation&&!reservation.acquired)return {status:'interaction-blocked',reason:reservation.reason,actorId,targetId,action,reservedBy:reservation.owner||null};
+    try{return await this.performApproachAndInteract(actorId,targetId,action,options,reservation);}
+    finally{reservation?.release?.();}
+  }
+
+  async performApproachAndInteract(actorId, targetId, action, { partName = null, maxDistance = DEFAULT_INTERACTION_DISTANCE, speed } = {},reservation=null) {
+    const epoch=this.manipulationEpoch;
+    const valid=()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent());
+    const cancelled=()=>({status:'interaction-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED',actorId,targetId,action});
     // Any declared physical part target may use the existing approach and joint verifier.
     this.assertSupports(targetId, action);
     const heldId = this.heldByAgent(actorId);
@@ -278,9 +293,11 @@ export class InteractionSystem {
     };
     if (!this.locomotion) throw Errors.interactionUnavailable(actorId, targetId, 'LOCOMOTION_UNAVAILABLE');
     const pose = await this.findInteractionPose(actorId, targetId, { maxDistance, action, partName });
+    if(!valid())return cancelled();
     if (!pose) throw Errors.interactionUnavailable(actorId, targetId, 'NO_INTERACTION_POSE', { maxDistance });
 
     const locomotion = await this.navigateToPose(actorId, pose, { speed });
+    if(!valid())return cancelled();
     if (locomotion && locomotion.status !== 'arrived') return { status:'interaction-blocked', reason:'APPROACH_FAILED', actorId,targetId,action,pose,locomotion };
 
     let reach = this.interactionStatus(actorId, targetId, { maxDistance });
@@ -294,6 +311,7 @@ export class InteractionSystem {
     let arrivalCorrection = null;
     if (actualPosition && pose.status !== 'current-pose' && finalSweep.box.intersectsBox(this.actorBoxAt(actorId, actualPosition))) {
       arrivalCorrection = await this.correctToPose(actorId, pose, { speed, force:true });
+      if(!valid())return cancelled();
       actualPosition=this.physics.getPosition(actorId);
       if (arrivalCorrection?.status==='arrived') {
         reach=this.interactionStatus(actorId,targetId,{maxDistance});
@@ -309,8 +327,9 @@ export class InteractionSystem {
     const center = this.spatial.getBounds(targetId).center;
     const actor = this.physics.getPosition(actorId);
     if (actor) this.physics.faceCharacter(actorId, [center[0] - actor[0], 0, center[2] - actor[2]]);
-    const interaction = this.setArticulationAction(targetId, action, { partName });
+    const interaction = reservation?this.setArticulationAction(targetId,action,{partName},reservation):this.setArticulationAction(targetId,action,{partName});
     const completion = await this.waitForArticulationCompletion(targetId,interaction.part,action,interaction.target);
+    if(!valid())return cancelled();
     const statePromoted = this.promoteArticulationCompletion(completion);
     const stateFinalized = !statePromoted && this.finalizeArticulationAttempt(completion);
     return { ...completion, statePromoted,stateFinalized,actorId,targetId,action,pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,actionSweep:{checked:true,clear:true,partName:finalSweep.partName},interaction };
@@ -373,7 +392,15 @@ export class InteractionSystem {
 
   transferPickupToAnchor(...args) { return this.carry.transferPickupToAnchor(...args); }
 
-  async approachAndPickup(actorId, targetId, { speed, maxDistance = DEFAULT_INTERACTION_DISTANCE } = {}) {
+  async approachAndPickup(actorId,targetId,options={}) {
+    this.assertAgentCarryable(actorId,targetId);
+    const reservation=this.agentCoordinator?.reserveTarget(actorId,targetId,'pickup');
+    if(reservation&&!reservation.acquired)return {status:'pickup-blocked',reason:reservation.reason,actorId,targetId,held:false,reservedBy:reservation.owner||null};
+    try{return await this.performApproachAndPickup(actorId,targetId,options,reservation);}
+    finally{reservation?.release?.();}
+  }
+
+  async performApproachAndPickup(actorId, targetId, { speed, maxDistance = DEFAULT_INTERACTION_DISTANCE } = {},reservation=null) {
     const target = this.assertAgentCarryable(actorId,targetId);
     if (target.state?.heldBy?.kind === 'agent' && target.state.heldBy.id === actorId) {
       return { status:'held',actorId,targetId,attachment:'kinematic-anchor',graspVerified:false,alreadyHeld:true };
@@ -381,7 +408,7 @@ export class InteractionSystem {
     const epoch=this.manipulationEpoch;
     const native=this.entities?.get(targetId)?.source==='native';
     const identity=this.entities?.get(targetId);
-    const valid=()=>epoch===this.manipulationEpoch&&(!native||nativePhysicalTarget(this.entities,this.physics,targetId)===identity);
+    const valid=()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent())&&(!native||nativePhysicalTarget(this.entities,this.physics,targetId)===identity);
     const cancelled=()=>({status:'pickup-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED',actorId,targetId,held:false});
     const plan=await this.findPickupPlan(actorId,targetId,{maxDistance});
     if(!valid())return cancelled();
@@ -469,7 +496,15 @@ export class InteractionSystem {
 
   updatePlacementSettles(...args) { this.syncSettleRuntime(); return this.settleRuntime.update(...args); }
 
-  async approachAndPlace(actorId, targetId, { surfaceId = null, speed, clearance = 0.03 } = {}) {
+  async approachAndPlace(actorId,targetId,options={}) {
+    const heldId=this.heldByAgent(actorId);
+    const reservation=heldId?this.agentCoordinator?.reserveTarget(actorId,targetId,'place'):null;
+    if(reservation&&!reservation.acquired)return {status:'place-blocked',reason:reservation.reason,actorId,targetId,heldId,stillHeld:true,reservedBy:reservation.owner||null};
+    try{return await this.performApproachAndPlace(actorId,targetId,options,reservation);}
+    finally{reservation?.release?.();}
+  }
+
+  async performApproachAndPlace(actorId, targetId, { surfaceId = null, speed, clearance = 0.03 } = {},reservation=null) {
     const heldId = this.heldByAgent(actorId);
     if (!heldId) return {
       status:'place-blocked', reason:'NOT_HOLDING_OBJECT', actorId,targetId,heldId:null,
@@ -482,7 +517,7 @@ export class InteractionSystem {
 
     const epoch=this.manipulationEpoch;
     const heldIdentity=this.entities?.get(heldId),supportIdentity=this.entities?.get(targetId);
-    const valid=()=>epoch===this.manipulationEpoch&&this.heldByAgent(actorId)===heldId&&
+    const valid=()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent())&&this.heldByAgent(actorId)===heldId&&
       (heldIdentity?.source!=='native'||nativePhysicalTarget(this.entities,this.physics,heldId)===heldIdentity)&&
       (supportIdentity?.source!=='native'||nativePhysicalTarget(this.entities,this.physics,targetId)===supportIdentity);
     const cancelled=()=>({status:'place-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED',actorId,targetId,heldId,stillHeld:this.heldByAgent(actorId)===heldId});
@@ -533,6 +568,7 @@ export class InteractionSystem {
     const selectedSurface = this.spatial.getSupportSurface(targetId,surfaceId)?.id || surfaceId;
     this.releaseHeld(heldId,'PLACE_RELEASE');
     const settled = await this.waitForPlacementSettle(heldId,targetId,selectedSurface);
+    if(reservation&&!reservation.isCurrent())return cancelled();
     this.notifyObjectTransform(heldId, 'interaction.place');
     return {
       ...settled, actorId,targetId,heldId,pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,reorientation,
@@ -576,8 +612,10 @@ export class InteractionSystem {
   }
 
   async dropHeld(actorId, { timeout=4, stableDuration=.35 } = {}) {
+    this.agentCoordinator?.assertAvailable(actorId);
     const id = this.heldByAgent(actorId);
     if (!id) return { status:'empty', actorId };
+    this.agentCoordinator?.assertAvailable(id);
     this.assertSupports(id, 'drop');
     this.releaseHeld(id,'AGENT_DROP_RELEASE');
     return this.waitForObjectSettle(id,{kind:'drop',actorId,timeout,stableDuration});
@@ -644,7 +682,14 @@ export class InteractionSystem {
   }
 
   /** Contact proxy within the existing Agent reach model; no pose or velocity assignment. */
-  async manipulate(actorId, targetId, action, args = {}) {
+  async manipulate(actorId,targetId,action,args={}) {
+    const reservation=this.agentCoordinator?.isAgent(actorId)?this.agentCoordinator.reserveTarget(actorId,targetId,'manipulate'):null;
+    if(reservation&&!reservation.acquired)return {status:'physical-action-blocked',actorId,targetId,action,verified:false,physicsVerified:false,reason:reservation.reason,reservedBy:reservation.owner||null};
+    try{return await this.performManipulate(actorId,targetId,action,args,reservation);}
+    finally{reservation?.release?.();}
+  }
+
+  async performManipulate(actorId, targetId, action, args = {},reservation=null) {
     const blocked = reason => ({ status:'physical-action-blocked', actorId, targetId, action, verified:false, physicsVerified:false, reason });
     if (!this.store.has(actorId)) return blocked('ACTOR_NOT_FOUND');
     if (this.store.get(actorId).manifest.type !== 'agent') return blocked('ACTOR_NOT_AGENT');
@@ -654,7 +699,7 @@ export class InteractionSystem {
     const epoch = this.manipulationEpoch;
     const targetRecord=this.manipulationTarget(targetId);
     const bodyEntry=this.physics.entries.get(targetId);
-    const currentTarget=()=>this.manipulationTarget(targetId)===targetRecord&&this.physics.entries.get(targetId)===bodyEntry;
+    const currentTarget=()=> (!reservation||reservation.isCurrent())&&this.manipulationTarget(targetId)===targetRecord&&this.physics.entries.get(targetId)===bodyEntry;
     const linear = ['push','drag'].includes(action);
     const direction = linear ? new THREE.Vector3(...args.direction).normalize() : null;
     const validSide = position => {
@@ -671,7 +716,7 @@ export class InteractionSystem {
     if(!currentTarget())return blocked('OBJECT_REMOVED');
     if (!pose) return blocked('NO_INTERACTION_POSE');
     const approach = await this.navigateToPose(actorId, pose, {});
-    if (epoch !== this.manipulationEpoch) return blocked('ACTION_CANCELLED');
+    if (epoch !== this.manipulationEpoch||!currentTarget()) return blocked('ACTION_CANCELLED');
     if (approach && approach.status !== 'arrived') return blocked('APPROACH_FAILED');
     const accessReason = () => {
       if (!this.store.has(actorId) || !currentTarget()) return 'OBJECT_REMOVED';
@@ -701,6 +746,7 @@ export class InteractionSystem {
       const task = this.articulationTasks.get(`${targetId}:${args.part}`);
       if (task) { task.guard = accessReason; task.physicalOperation = true; }
       const completion = await pending;
+      if(!currentTarget())return blocked('ACTION_CANCELLED');
       if (completion.status !== 'action-completed') this.physics.holdArticulationCurrent(targetId, args.part);
       const verified = completion.status === 'action-completed' && completion.targetReached && completion.settled;
       return { ...completion, actorId, targetId, action, verified, physicsVerified:verified, evidenceKind:'joint-motor', initialCoordinate:state.coordinate,
@@ -795,7 +841,10 @@ export class InteractionSystem {
 
   findPartForAction(...args) { return this.articulationRuntime.findPartForAction(...args); }
 
-  setArticulationAction(...args) { return this.articulationRuntime.execute(...args); }
+  setArticulationAction(id,action,options,reservation=null) {
+    this.agentCoordinator?.assertAvailable(id,reservation);
+    return this.articulationRuntime.execute(id,action,options);
+  }
 
   update(dt) {
     this.updatePlacementSettles(dt);

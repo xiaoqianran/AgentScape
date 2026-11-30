@@ -11,6 +11,7 @@ import { registerVerificationSkills } from './packs/verificationSkills.js';
 import { registerBatchSkills } from './packs/batchSkills.js';
 import { registerWorldSkills } from './packs/worldSkills.js';
 import { registerAffordanceSkills } from './packs/affordanceSkills.js';
+import { registerAgentSkills } from './packs/agentSkills.js';
 
 export function registerCoreSkills(registry,runtime,{worldBuilder,promptHybridWorldOrchestrator} = {}) {
   runtime.queries ||= new WorldQueries(runtime);
@@ -22,6 +23,7 @@ export function registerCoreSkills(registry,runtime,{worldBuilder,promptHybridWo
   registerSpatialSkills(add,runtime);
   registerInteractionSkills(add,runtime);
   registerAffordanceSkills(add,runtime);
+  registerAgentSkills(add,runtime);
   registerAcceptanceSkills(add,runtime);
   registerRecoverySkills(add,runtime);
   registerVerificationSkills(add,runtime);

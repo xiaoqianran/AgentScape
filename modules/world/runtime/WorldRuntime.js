@@ -36,6 +36,7 @@ import { AudioSystem } from './systems/AudioSystem.js';
 import { AnimationSystem } from './systems/AnimationSystem.js';
 import { SemanticWorldView } from './semantic/SemanticWorldView.js';
 import { EntityCapabilityRegistry } from './EntityCapabilityRegistry.js';
+import { WorldAgentSystem, MAX_RUNTIME_AGENTS } from './WorldAgentSystem.js';
 import { RUNTIME_VERSION } from '../../../foundation/version.js';
 
 const mutationResultCommitted=(result)=>!(
@@ -113,6 +114,8 @@ export class WorldRuntime {
     this.queries = new WorldQueries(this);
     this.commands = new WorldCommands(this);
     this.recovery = new WorldRecovery(this);
+    this.agents = new WorldAgentSystem(this);
+    this.perception = this.agents.perception;
     this.physicsFactory = physicsFactory;
     this.navigationBackendFactory = navigationBackendFactory;
     this.scene = new THREE.Scene();
@@ -234,13 +237,14 @@ export class WorldRuntime {
     this.locomotion = new LocomotionSystem({ store:this.store, physics:this.physics, navigation:this.navigation, events:this.events,
       nativeHeldBy:actor=>{const id=this.interactions?.heldByAgent(actor);return this.entities.get(id)?.source==='native'?id:null;} });
     this.interactions = new InteractionSystem({
-      store:this.store,entities:this.entities,physics:this.physics,spatial:this.spatial,navigation:this.navigation,locomotion:this.locomotion,events:this.events,
+      store:this.store,entities:this.entities,physics:this.physics,spatial:this.spatial,navigation:this.navigation,locomotion:this.locomotion,events:this.events,agentCoordinator:this.agents,
       onObjectTransform:(id,reason)=>this.invalidateNavigationForObject(id,reason)
     });
     return this.navigation;
   }
 
   teardownEnvironmentSystems(reason='ENVIRONMENT_REPLACED') {
+    this.agents?.clear();
     this.affordances?.cancel(reason);
     this.interactions?.cancelPending(reason);
     this.locomotion?.cancelAll(reason);
@@ -306,6 +310,8 @@ export class WorldRuntime {
   }
   async spawn(assetId, { position = [0, 0, 0], quaternion = [0, 0, 0, 1], scale = 1, id = `${assetId}_${crypto.randomUUID()}`, initialState = null, active = true, signal } = {}) {
     assertWorldWritable(this);
+    if(this.assetModule.getManifest?.(assetId)?.type==='agent'&&this.store.list().filter(([,record])=>record.manifest?.type==='agent').length>=MAX_RUNTIME_AGENTS)
+      throw Object.assign(new Error('Agent limit reached: '+MAX_RUNTIME_AGENTS),{code:'AGENT_LIMIT_REACHED'});
     if (this.store.has(id)) throw new Error('Duplicate object id: ' + id);
     const uniformScale = uniformScaleValue(scale);
     if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) {
@@ -330,13 +336,16 @@ export class WorldRuntime {
       object.userData.instanceId = id;
       ensureBoundsTrees(object);
       assertWorldWritable(this);
+      // Asset instantiation yields: enforce the cap again at the synchronous publication boundary.
+      if(manifest?.type==='agent'&&this.store.list().filter(([,record])=>record.manifest?.type==='agent').length>=MAX_RUNTIME_AGENTS)
+        throw Object.assign(new Error('Agent limit reached: '+MAX_RUNTIME_AGENTS),{code:'AGENT_LIMIT_REACHED'});
       if (this.store.has(id)) throw new Error('Duplicate object id: ' + id);
       this.scene.add(object);
       this.store.add(id, { id, assetId, object, manifest, state: {}, physicsScale:uniformScale, active });
       stored = true;
       this.entities?.register({ id, object, assetId, manifest, state:this.store.get(id).state,
         source:'runtime', phase:'visual-mounted', transformAuthority:manifest.physics?.body === 'dynamic' ? 'physics' : manifest.physics?.body === 'kinematic' ? 'kinematic' : 'static',
-        capabilities:['semantic', ...(manifest.capabilityLevel !== 'visual' ? ['interaction'] : []), ...(manifest.capabilityLevel !== 'visual' && manifest.physics ? ['physics'] : []), ...(manifest.actions?.length ? ['articulation'] : [])] });
+        capabilities:['semantic', ...(manifest.type==='agent'?['agent']:[]), ...(manifest.capabilityLevel !== 'visual' ? ['interaction'] : []), ...(manifest.capabilityLevel !== 'visual' && manifest.physics ? ['physics'] : []), ...(manifest.actions?.length ? ['articulation'] : [])] });
       entityRegistered = Boolean(this.entities);
       if (entityRegistered) this.entities.setPhase(id, 'semantic-registered');
       if (active && manifest.capabilityLevel !== 'visual') {
@@ -370,6 +379,8 @@ export class WorldRuntime {
     if (record.state?.heldBy || this.interactions?.isHeld?.(id)) throw new Error('OBJECT_HELD');
     const old = record.object;
     if (!active) {
+      if(this.interactions?.heldByAgent?.(id))throw new Error('AGENT_HANDS_FULL');
+      this.agents?.releaseAgent(id);this.agents?.releaseTarget(id);
       this.audio?.unregisterEmitter(id);
       record.dormantArticulation = this.physics.captureArticulationPose(id);
       this.locomotion?.cancel(id, 'OBJECT_DEACTIVATED');
@@ -733,6 +744,7 @@ export class WorldRuntime {
   remove(id,{silent=false,replacing=false}={}) {
     assertWorldWritable(this);
     const record = this.store.get(id);
+    this.agents?.releaseAgent(id);this.agents?.releaseTarget(id);
     this.events.emit('object.removing', { id });
     this.locomotion?.cancel(id, 'OBJECT_REMOVED');
     this.interactions?.beforeRemove(id,{silent});
@@ -777,6 +789,7 @@ export class WorldRuntime {
   dispose() {
     if (this.disposed) return;
     this.disposed=true;
+    this.agents?.clear();
     this.ready = false;
     this.events?.emit?.('world.disposing');
     this.timeline?.reset();

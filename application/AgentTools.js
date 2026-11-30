@@ -8,6 +8,11 @@ export class AgentTools {
     this.source = source;
   }
 
+  forActor(actor){
+    if(typeof actor!=='string'||!actor.trim())throw new TypeError('AgentTools actor must be a non-empty id');
+    return new AgentTools(this.runtime,{profile:this.profile,actor:actor.trim(),source:this.source});
+  }
+
   definitions() { return this.runtime.skills.definitions(); }
   executionPolicy(name, result) { return this.runtime.skills.executionPolicy(name, result); }
   taskObservation(state = {}) { return buildTaskObservation(this.runtime,{ actor:this.actor,...state }); }

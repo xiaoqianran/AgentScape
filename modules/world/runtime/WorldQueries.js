@@ -62,6 +62,9 @@ export class WorldQueries {
   }
 
   hasObject(id) { return this.runtime.observation?.hasObject?.(id) ?? Boolean(id && this.runtime.store.has(id)); }
+  listAgents(){return this.runtime.agents?.list?.()||[];}
+  observeNearby(actorId,options={}){return this.runtime.agents?.observe?.(actorId,options)||{status:'agent-system-unavailable'};}
+  agentVisibility(actorId,targetId,options={}){return this.runtime.agents?.canSee?.(actorId,targetId,options)||{visible:false,reason:'AGENT_SYSTEM_UNAVAILABLE'};}
   getObjectInfo(id) {
     const record = this.runtime.store.get(id);
     return {

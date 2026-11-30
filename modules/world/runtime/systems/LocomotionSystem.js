@@ -23,6 +23,7 @@ export class LocomotionSystem {
     this.navigationEpoch=0;
     this.tasks = new Map();
     this.pendingRoutes = new Map();
+    this.agentPositions=new Map();
   }
 
   async navigate(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45 } = {}) {
@@ -77,7 +78,7 @@ export class LocomotionSystem {
       this.tasks.set(id, {
         id, target:[...target], speed, accel, turn, replans, stop, waypointTolerance, timeout,
         path, route, step:1, v:0, time:0, stuck:0, vy:-0.5,
-        grounded:null, hits:[], replanning:false, replanCount:0, replanWait:0,
+        grounded:null, hits:[], avoidanceCount:0, replanning:false, replanCount:0, replanWait:0,
         resolve
       });
     });
@@ -89,7 +90,7 @@ export class LocomotionSystem {
       return {
         status:'moving', id, target:[...task.target], step:task.step,
         waypointCount:task.path.length, time:round(task.time), speed:task.speed, v:round(task.v),
-        stuck:round(task.stuck), grounded:task.grounded, replanCount:task.replanCount,
+        stuck:round(task.stuck), grounded:task.grounded, avoidanceCount:task.avoidanceCount, replanCount:task.replanCount,
         hits:structuredClone(task.hits)
       };
     }
@@ -99,7 +100,60 @@ export class LocomotionSystem {
 
   update(dt) {
     if (!Number.isFinite(dt) || dt <= 0) return;
-    for (const task of [...this.tasks.values()]) this.updateTask(task, dt);
+    if (!this.tasks.size) return;
+    this.rebuildAgentIndex();
+    // All steering reads the same tick snapshot; stable application order also
+    // avoids dependence on the order in which asynchronous routes completed.
+    for (const task of [...this.tasks.values()].sort((a,b)=>a.id.localeCompare(b.id))) {
+      if(this.tasks.get(task.id)===task)this.updateTask(task,dt);
+    }
+  }
+
+  rebuildAgentIndex(){
+    this.agentPositions.clear();
+    for(const [id,record] of this.store?.entries?.()||this.store?.list?.()||[]){
+      if(record.manifest?.type!=='agent'||record.active===false)continue;
+      const position=this.physics.getPosition(id);
+      if(!finiteVec3(position))continue;
+      const capsule=record.manifest.physics?.colliders?.find(c=>c.shape==='capsule');
+      const scale=record.physicsScale??record.object?.scale?.x??1;
+      const radius=(capsule?.radius??.32)*scale;
+      const extent=(capsule?.halfHeight??.53)*scale+radius;
+      const y=position[1]+(capsule?.translation?.[1]??.85)*scale;
+      this.agentPositions.set(id,{id,position:[...position],radius,minY:y-extent,maxY:y+extent});
+    }
+  }
+  agentAvoidance(id,position,forward){
+    const own=this.agentPositions.get(id);
+    if(!own)return {x:forward[0],z:forward[1],neighbors:0};
+    // The world caps agents at 64. A bounded scan is cheaper and simpler than
+    // maintaining a second spatial index; it also handles scaled colliders.
+    position=own.position;
+    let pushX=0,pushZ=0,lateral=0,neighbors=0;
+    for(const other of this.agentPositions.values()){
+      if(other.id===id||own.maxY<=other.minY||other.maxY<=own.minY)continue;
+      const dx=position[0]-other.position[0],dz=position[2]-other.position[2],distance=Math.hypot(dx,dz);
+      const minimum=own.radius+other.radius+.22,range=minimum*1.65;
+      if(distance>=range)continue;
+      neighbors++;
+      const weight=Math.max(0,Math.min(1,(range-distance)/(range-minimum*.35)));
+      const ahead=-dx*forward[0]-dz*forward[1];
+      if(ahead>.12){
+        // Both agents pass to the same LOCAL side, hence opposite world
+        // offsets when their headings are opposite.
+        lateral+=weight;
+        pushX-=forward[0]*weight*.2;pushZ-=forward[1]*weight*.2;
+      }else if(distance>1e-5){
+        pushX+=dx/distance*weight;pushZ+=dz/distance*weight;
+      }else lateral+=(id.localeCompare(other.id)<0?1:-1)*weight;
+    }
+    if(!neighbors)return {x:forward[0],z:forward[1],neighbors:0};
+    const sideX=-forward[1],sideZ=forward[0],side=Math.max(-1,Math.min(1,lateral));
+    let x=forward[0]+pushX*.8+sideX*side*.72,z=forward[1]+pushZ*.8+sideZ*side*.72;
+    const along=x*forward[0]+z*forward[1];
+    if(along<.35){x+=forward[0]*(.35-along);z+=forward[1]*(.35-along);}
+    const length=Math.hypot(x,z);
+    return length>1e-8?{x:x/length,z:z/length,neighbors}:{x:forward[0],z:forward[1],neighbors};
   }
 
   updateTask(task, dt) {
@@ -153,13 +207,15 @@ export class LocomotionSystem {
     const delta = task.accel * dt;
     task.v = targetSpeed > task.v ? Math.min(targetSpeed, task.v + delta) : Math.max(targetSpeed, task.v - delta);
     const horizontalStep = Math.min(distance, task.v * dt);
+    const direction=this.agentAvoidance(task.id,current,[dx/distance,dz/distance]);
+    task.avoidanceCount=direction.neighbors;
     const carried = this.store.list().filter(([,record]) => record.state?.heldBy?.kind === 'agent' && record.state.heldBy.id === task.id);
     const nativeHeld=this.nativeHeldBy?.(task.id);
     if(nativeHeld)carried.push([nativeHeld,null]);
     const priorRotation=nativeHeld?this.physics.getRotation(task.id):null;
-    this.steer(task, dx, dz, dt, carried.length > 0);
+    this.steer(task, direction.x, direction.z, dt, carried.length > 0);
     task.vy = Math.max(-8, task.vy - 9.81 * dt);
-    const desired = [dx / distance * horizontalStep, task.vy * dt, dz / distance * horizontalStep];
+    const desired = [direction.x * horizontalStep, task.vy * dt, direction.z * horizontalStep];
     const movement = this.applyMove(task, desired, current, carried,priorRotation);
     if (!movement) return;
     if (movement.grounded) task.vy = -0.5;
