@@ -49,12 +49,21 @@
 - 合并后完整 `npm run check` 通过（87.291 秒）：2447 个测试通过、4 个跳过、0 失败；488 个测试文件通过、1 个跳过，生产构建成功（既有大 chunk 警告）。默认排除 generated-cup-runtime-e2e.test.js 的规则不变。
 - 远端原有 `docs/evidence/visual-chunk-stream-rtx4060.json` 是程序化植被硬件实测，不代表本轮远程 GLB GPU 性能。真实远程 CDN 性能、独立下载/解码/upload 分段队列、3D Tiles、动态导航 Dirty Tile 原子替换、植被和硬件完整验收仍待推进。未新增 npm 依赖；BASE/WORLD 综合门禁保留。
 
+## Recast 静态导航增量重建 · 2026-11-30
+
+- 基于 origin/main `47fdc21`，复用锁定 Recast 0.44.0 API。新增 `modules/navigation/StaticTileCache.js`，对大场景精确分桶并比较三角顶点坐标序列；脏区含边界缓冲，压缩层复用，独立 Detour 组装成功后按 epoch/revision 发布。小于 64 格或超容量使用既有完整生成器，不兼容网格使用全量重建。首次全量回归暴露 3 项小型室内路径/交互兼容问题（magic-cabin 楼梯和柜内取杯、agent multi-step），将默认启用门槛从 16 提升至 64 格保留旧网格行为，5 个相关文件 33 项复测通过。未引入依赖或私有二进制格式。
+- `NavigationSystem` 合并并发构建，dirty/stale 结果不作为当前查询；`LocomotionSystem` 执行前验证 buildVersion、过期路径停止并有界重规划、请求替换/取消/删除后拒绝迟到结果。真实 Recast 专项覆盖移除/移动墙体、相同几何零栅格化、跨区路径与独立完整构建一致、构建取消、动态障碍重同步及跨世界隔离；39 项相关专项通过（含本轮新增角色竞态）。
+- [12 轮 CPU 对照](v2-expansion-navigation-baseline-2026-11-30.json)，固定 96m、32,780 三角面：400 格中 10 格重建、390 格复用，移动 P50 159.890→36.363ms、P95 175.227→63.493ms；首次 P50 152.120→110.014ms、不变 P50 158.532→27.517ms。初版 Windows timer 让出任务导致耗时反增，改为 scheduler.yield/setImmediate/MessageChannel 后复测获得提升。
+- PC2 Playwright 扩展真实 Chromium 158 浏览器后端模块烟雾（独立端口 15186）：scheduler.yield 可用，48m 场景 100 格首次构建，移动墙后 10 格重建/90 格复用，路径长度 31.24→30m；再次相同几何 0 格重建；资源销毁正常。该测试不是完整 Studio 浏览器套件。
+- 最终 `npm run check` 退出码 0（88.487 秒）：2455 tests passed / 4 skipped / 0 failed，489 files passed / 1 skipped，生产构建成功（既有大 chunk 提示）；默认 generated-cup-runtime-e2e.test.js 排除项不变，planning:validate 1195 条及 git diff --check 通过。
+- 仍扫描输入并重新装配全部 Detour tiles，当前分批让出主线程而非独立 Worker；尚无原位压缩层替换、WASM 峰值、浏览器长任务和大规模复杂多层地形基线。整体 BASE/WORLD 与发布门禁仍保留。
+
 ## 下一批工作（未完成）
 
 | 里程碑 | 剩余关键能力 |
 |---|---|
 | V2-EXP-BASE | Ego Lite 实际硬件渲染性能/冷启动基线、第三方稳定版本/许可与依赖 POC |
-| V2-EXP-WORLD | 远程 GLB 基础驻留与分块导航已实现；继续独立解码/upload 队列、真实 CDN 与 GPU 性能、3D Tiles、Recast dirty tile worker、植被与资产衍生持久化 |
+| V2-EXP-WORLD | 远程 GLB 基础驻留与分块导航已实现；继续独立解码/upload 队列、真实 CDN 与 GPU 性能、3D Tiles、Recast 脏区压缩层增量重建已实现，独立 Worker/WASM 峰值验收、植被与资产衍生持久化待推进 |
 | V2-EXP-CREATIVE | 可选 Quarks/大气、Prefab、关键帧编辑与轨道、专业 Studio 工作区、跨渲染后端性能验证 |
 | V2-EXP-ACTOR | 感知范围/遮挡、角色控制、NPC/Crowd、传送门和本地多角色仲裁 |
 | V2-EXP-BENCH | 复用现有开放世界实验，运行多类真实 Creator/Explorer/Evaluator episode、恢复和负例 |

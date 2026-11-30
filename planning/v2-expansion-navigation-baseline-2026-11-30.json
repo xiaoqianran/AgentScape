@@ -1,0 +1,150 @@
+{
+  "schema": "agentscape.incremental-navigation-cpu",
+  "version": 1,
+  "generatedAt": "2026-11-30T10:01:42.523Z",
+  "scope": "CPU wall-clock build including input merge, triangle binning, rasterization, Detour assembly and cooperative yields. No GPU or browser worker timing.",
+  "source": {
+    "head": "47fdc2185e3f44d5079934678a234c683d5b397f",
+    "dirty": true
+  },
+  "environment": {
+    "node": "v24.18.0",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "platform": "win32"
+  },
+  "fixture": {
+    "width": 96,
+    "segments": 128,
+    "wall": [
+      0.8,
+      2,
+      8
+    ],
+    "samples": 12,
+    "triangles": 32780
+  },
+  "results": {
+    "legacy": {
+      "initialMs": {
+        "samples": 12,
+        "p50": 152.12,
+        "p95": 170.64,
+        "p99": 170.64,
+        "max": 170.64
+      },
+      "movedWallMs": {
+        "samples": 12,
+        "p50": 159.89,
+        "p95": 175.227,
+        "p99": 175.227,
+        "max": 175.227
+      },
+      "unchangedMs": {
+        "samples": 12,
+        "p50": 158.532,
+        "p95": 173.811,
+        "p99": 173.811,
+        "max": 173.811
+      }
+    },
+    "incremental": {
+      "initialMs": {
+        "samples": 12,
+        "p50": 110.014,
+        "p95": 126.919,
+        "p99": 126.919,
+        "max": 126.919
+      },
+      "movedWallMs": {
+        "samples": 12,
+        "p50": 36.363,
+        "p95": 63.493,
+        "p99": 63.493,
+        "max": 63.493
+      },
+      "unchangedMs": {
+        "samples": 12,
+        "p50": 27.517,
+        "p95": 29.998,
+        "p99": 29.998,
+        "max": 29.998
+      },
+      "tileCounts": [
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        },
+        {
+          "totalTiles": 400,
+          "rasterizedTiles": 10,
+          "reusedTiles": 390
+        }
+      ],
+      "rasterMs": {
+        "samples": 12,
+        "p50": 2.308,
+        "p95": 3.084,
+        "p99": 3.084,
+        "max": 3.084
+      },
+      "assemblyMs": {
+        "samples": 12,
+        "p50": 5.87,
+        "p95": 8.664,
+        "p99": 8.664,
+        "max": 8.664
+      }
+    }
+  }
+}

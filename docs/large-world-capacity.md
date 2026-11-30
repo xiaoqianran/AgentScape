@@ -129,3 +129,15 @@ v1 scene/project-bundle 继续按原格式读取。v2 必须独立版本分派�
 - Stream 关闭后不再挂载异步迟到资源；可通过 RenderingSystem diagnostics 的 generatedVisualResidency 查看 pending、resident、reservedBytes、failed 等，不序列化原始下载数据。视觉根不参与 StyleSystem 材质事务，不会成为物理或导航权威。当前预算不覆盖浏览器网络栈、解码临时复制、驱动实际分配；尚无独立 GPU upload 队列、远端内容缓存、3D Tiles 或硬件远程场景帧耗时验收。
 
 真实本地 HTTP Meshopt 往返、LOD 交替、SHA-256 不匹配拒绝、慢连接取消、长度超限和 GLB 解码膨胀故障注入见 `tests/world/generated-remote-visual-chunks.test.js`。
+
+### 静态导航增量重建
+
+RecastNavigationBackend 对符合容量限制的大场景默认尝试增量静态层构建（`incrementalMinTiles=64`；Infinity 可关闭）。`StaticTileCache.js` 使用固定网格、行走半径加三格边界缓冲与精确三角顶点序列比较；几何加入、删除、移动及跨边界变化均计入脏区。网格范围、角色配置不兼容时完整重建；小场景或超出计划容量（1024 格、400 万三角形引用等）沿用旧完整生成器。
+
+未修改 Recast/Detour 私有序列化布局。使用 Recast 0.44.0 公开底层接口，仅对脏区重新体素化、生成并压缩高度场层；其他层复用已提交的字节。新 TileCache/NavMesh 在独立阶段完整装配，查询对象验证成功且 world revision/build epoch 仍匹配时才替换活动缓存。取消和失败释放候选，旧缓存仅供诊断；运行时 dirty 时禁止把旧路径当作当前结果。导航仍是常驻资源，不受视觉区块卸载影响。动态障碍物保持查询时同步。
+
+当前装配仍会重新创建全部 Detour tiles，输入合并、空间分桶及精确比较仍扫描当前几何；不宣称为常数时间的原位更新。采用 scheduler.yield、Node setImmediate 或 MessageChannel 分批让出任务，避免 Windows/nested timer 延迟；尚未把栅格化移入 Worker。压缩层容量限制为 64 MiB，候选及活动缓存可能短时并存，尚未测量实际 WASM 峰值或浏览器长任务。
+
+实测 `node dev/scripts/benchmark-navigation-tiles.mjs planning/v2-expansion-navigation-baseline-2026-11-30.json`：PC2 i5-12400F/Node 24.18.0，96×96m、32,780 三角面，12 组交替对照。移动墙后 10/400 格重建、390 格复用；P50 159.890→36.363ms、P95 175.227→63.493ms。不变几何 P50 158.532→27.517ms，首次构建 P50 152.120→110.014ms。初版 setTimeout(0) 让出任务导致移动 P50 213.242ms（旧版 158.666ms）；优化调度后才获得最终结果。数据是 CPU 端到端合成场景实验，不代表浏览器或全部地形性能。
+
+`NavigationSystem` 将 build revision 与 world revision 绑定，合并并发构建，并且 LocomotionSystem 在执行前检查 route 版本。旧路径失效时停止移动、在既有预算内重规划；取消、替换及销毁时阻止迟到请求启动或覆盖新动作。真实 Recast 及竞态回归见 `tests/world/navigation-static-tiles.test.js` 和 `tests/world/locomotion-system.test.js`。
