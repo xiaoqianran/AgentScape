@@ -117,3 +117,15 @@ v1 scene/project-bundle 继续按原格式读取。v2 必须独立版本分派�
 每个块可选配 `"lods": [{"distance": 32, "path": "tiles/west-lod1.glb"}, {"distance": 64, "path": "tiles/west-lod2.glb"}]`。距离从相机到该块包围盒计算，按米严格递增。新级别加载期间继续显示已有级别；成功后切换并释放旧几何。没有 lods 的单网格清单继续工作。
 
 `artifacts.navigation.tiles` 可列出多个带 path 的 GLB/PLY 文件，各块使用同一世界坐标。打开世界时每批并发读取两个，失败时清理已创建网格。全部读完后交给既有 Recast tile cache 统一建图，相邻地面能跨文件寻路。当前导航常驻，与相机驱动的视觉流送独立。
+
+### 有界远程视觉区块
+
+荒星程序化装饰与生成世界复用同一 `VisualChunkStream`，区别仅在区块选择和资源生成方式。生成世界的每个视觉 level 可提供 `bytes`（或等值 `byteLength`）与小写 64 位十六进制 `sha256`。建议生产清单设置 `requireIntegrity: true`，每个 tile 及其 lod 均须声明长度、哈希；旧清单默认 false，已有声明始终校验，不伪称缺失哈希的来源已通过完整性验证。
+
+- `maxInputBytes` 默认/硬上限 32 MiB，逐块读取 HTTP body；超限立即取消，不退化为不受限的 arrayBuffer。默认下载超时 30 秒，跨区/关闭会传播取消信号。
+- `maxResidentBytes` 默认 256 MiB（硬上限 512 MiB）；`maxChunkBytes` 默认 32 MiB（硬上限 128 MiB），计算为 geometry CPU buffer 与名义 GPU upload payload 之和，不等同于真实 VRAM。默认 `maxTiles=4`，最多 128，且 maxTiles × 2 × maxChunkBytes ≤ maxResidentBytes，为每块新旧 LOD 并存预留空间。
+- `concurrency` 默认 2，最多 8；取消未结束的任务继续占有预算。加载优先选择距离最近的块；外圈仅保留已加载或在途块。新 level 到达前保留当前可见 level。失败按进入周期记录，不每帧重试。
+- GLB 细节块仅允许嵌入式静态三角几何、顶点颜色、Meshopt 及声明支持的几何扩展；拒绝外部 URI、图像/纹理、骨骼、动画、morph、GPU instancing 和解码前检测到的超大缓冲区或展开网格。PLY 保留兼容，输入和解码后几何预算有效；尚未实施与 GLB 同等级的解码前复杂度检查。基础地形、碰撞和导航加载沿用原路径。
+- Stream 关闭后不再挂载异步迟到资源；可通过 RenderingSystem diagnostics 的 generatedVisualResidency 查看 pending、resident、reservedBytes、failed 等，不序列化原始下载数据。视觉根不参与 StyleSystem 材质事务，不会成为物理或导航权威。当前预算不覆盖浏览器网络栈、解码临时复制、驱动实际分配；尚无独立 GPU upload 队列、远端内容缓存、3D Tiles 或硬件远程场景帧耗时验收。
+
+真实本地 HTTP Meshopt 往返、LOD 交替、SHA-256 不匹配拒绝、慢连接取消、长度超限和 GLB 解码膨胀故障注入见 `tests/world/generated-remote-visual-chunks.test.js`。

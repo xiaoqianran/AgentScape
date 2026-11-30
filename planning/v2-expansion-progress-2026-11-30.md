@@ -40,12 +40,21 @@
 - PC2 Playwright 扩展实际浏览器：独立本地端口 15185、Studio WebGPU ready（1016×597 canvas），纪念大厅→荒星→遗迹庭院→荒星四次切换均 ready、canvas=1，荒星实体 1/1；测试未启动 MCP Bridge 39015 和健康服务 8789，11 条连接拒绝错误均来自这两处。独立浏览器上下文不受支持，使用新测试标签页；已关闭该标签页并停止专用 Vite。未测真实 GPU 帧耗时/显存，未跑完整浏览器套件。
 - 当前仅本地程序化装饰的实际分区驻留；支持可取消异步 provider 契约并做故障注入，但未接远端 GLB/3D Tiles 下载、解码/上传独立队列、实际 GPU 预算、动态导航 tile rebuild 或地形可视高精度资源流式加载。WORLD/BASE 综合验收仍不标记 DONE，未新增依赖、未提交推送。
 
+## 远程视觉资产流式加载与架构收敛 · 2026-11-30
+
+- 上一阶段本地三笔提交：`4147e41`（规划研究与基准）、`902958b`（静态资产 LOD）、`46403d5`（荒星天气及驻留）。远端 main 已新增 14 笔提交，含生成地形 Meshopt/LOD、独立碰撞、导航文件分块及十万植被 RTX 4060 实测；合并 `731185f` 保留两边成果，不覆盖远端历史。
+- 统一 `modules/rendering/spatial/VisualChunkStream.js` 生命周期、预算、并发、取消与释放；`VisualChunkResidency.js` 仅为程序化距离选择适配。生成世界按 bounds/LOD/预算选择，预留两档驻留额度，保持旧可见 level 至新 level 提交。
+- `VisualChunkSource.js` 实现 HTTP 逐块有界读取、30 秒超时、可选 SHA-256 与长度强校验、嵌入式 GLB 解码膨胀预检、静态几何范围。共享校验抽取至 `foundation/EmbeddedGLB.js`，AssetInputContracts 保留原导出，不放松跨模块边界。旧清单缺省兼容；生产清单可设置 requireIntegrity。PLY 输入及解码后预算有效，但尚缺等价预检；不宣称覆盖实际 GPU/临时解码峰值。
+- `tests/world/generated-remote-visual-chunks.test.js` 实际 loopback HTTP 传输 Meshopt GLB：加载世界时不下载视觉块、切换 LOD、错哈希拒绝、慢连接取消、碰撞与导航保持；另外测试 Content-Length、chunked body 超限、GLB 解码膨胀及外部 URI。31 项集成/资产/渲染专项通过；此前 17 项统一核心专项、20 项生成世界/导航专项及 architecture:validate 通过。
+- 合并后完整 `npm run check` 通过（87.291 秒）：2447 个测试通过、4 个跳过、0 失败；488 个测试文件通过、1 个跳过，生产构建成功（既有大 chunk 警告）。默认排除 generated-cup-runtime-e2e.test.js 的规则不变。
+- 远端原有 `docs/evidence/visual-chunk-stream-rtx4060.json` 是程序化植被硬件实测，不代表本轮远程 GLB GPU 性能。真实远程 CDN 性能、独立下载/解码/upload 分段队列、3D Tiles、动态导航 Dirty Tile 原子替换、植被和硬件完整验收仍待推进。未新增 npm 依赖；BASE/WORLD 综合门禁保留。
+
 ## 下一批工作（未完成）
 
 | 里程碑 | 剩余关键能力 |
 |---|---|
 | V2-EXP-BASE | Ego Lite 实际硬件渲染性能/冷启动基线、第三方稳定版本/许可与依赖 POC |
-| V2-EXP-WORLD | 真正的视觉资源按区块加载、预算和卸载；可取消队列；Recast dirty tile worker；植被与资产衍生资源的持久化/LOD 自动选择 |
+| V2-EXP-WORLD | 远程 GLB 基础驻留与分块导航已实现；继续独立解码/upload 队列、真实 CDN 与 GPU 性能、3D Tiles、Recast dirty tile worker、植被与资产衍生持久化 |
 | V2-EXP-CREATIVE | 可选 Quarks/大气、Prefab、关键帧编辑与轨道、专业 Studio 工作区、跨渲染后端性能验证 |
 | V2-EXP-ACTOR | 感知范围/遮挡、角色控制、NPC/Crowd、传送门和本地多角色仲裁 |
 | V2-EXP-BENCH | 复用现有开放世界实验，运行多类真实 Creator/Explorer/Evaluator episode、恢复和负例 |
