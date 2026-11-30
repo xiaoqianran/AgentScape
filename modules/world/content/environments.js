@@ -1,5 +1,13 @@
 export const ENVIRONMENTS = Object.freeze([
   Object.freeze({
+    id:'mistwood-sanctuary',number:'世界 10',title:'雾隐森境 · 古林遗迹',
+    headline:'穿越真实可导航的幽静古林，寻找远方的石环遗迹。',
+    description:'确定性林地、永久可见的实体树干、分块草木和古老石环；所有树干碰撞不随视觉驻留改变。',
+    facts:['144 × 144 米','144 地形区块','十万级植被候选'],worldFirst:true,
+    load:()=>import('./mistwoodSanctuary.js').then(module=>module.createMistwoodSanctuary),
+    bootstrap:{agent:[0,0,0]},coffeeCorner:{}
+  }),
+  Object.freeze({
     id:'alien-frontier',number:'世界 09',title:'宇宙孤独 · 荒星边境',
     headline:'在程序化荒星中自由探索与创作。',
     description:'确定性分块地形、真实地表碰撞与导航、分级实例化晶石；无预置家具。',
