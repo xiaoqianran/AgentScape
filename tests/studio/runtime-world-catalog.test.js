@@ -22,4 +22,15 @@ describe('runtime world catalogue client',()=>{
     await openPublishedCodeWorld(controller,local,{fetchProject:async()=>response(project),parse:async value=>value});
     expect(controller.write).toHaveBeenCalledWith({create:true,project,requiresExplicitRun:true});
   });
+  it('opens the existing local draft without downloading or silently replacing it',async()=>{
+    const controller={store:{load:async()=>({id:local.id})},load:vi.fn(async()=>{}),write:vi.fn(async()=>{})};
+    const fetchProject=vi.fn();
+    expect(await openPublishedCodeWorld(controller,local,{fetchProject})).toEqual({source:'local'});
+    expect(controller.load).toHaveBeenCalledWith(local.id);
+    expect(controller.write).not.toHaveBeenCalled();
+    expect(fetchProject).not.toHaveBeenCalled();
+  });
+  it('does not hide a live catalogue server error behind a stale static list',async()=>{
+    await expect(loadPublishedCodeWorlds({fetchCatalog:async()=>({status:500,ok:false})})).rejects.toThrow('WORLD_CATALOG_UNAVAILABLE');
+  });
 });

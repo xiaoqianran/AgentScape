@@ -82,14 +82,10 @@ worlds/
 
 ## 验收入口
 
-本阶段新增专项回归测试文件（开发与实际验收分开）：
+开发和验收分开。下一位测试人员统一按 [Runtime Host 验收交接](runtime-acceptance.md) 执行，专项回归入口为：
 
 ```bash
-npx vitest run tests/integration/world-runtime-host.test.js tests/studio/runtime-world-catalog.test.js tests/studio/example-world-catalog.test.js tests/integration/code-project-npm-engineering.test.js
-npm run typecheck
-npm run architecture:validate
-npm run build
-npm run sdk:verify:packages
+npm run test:runtime
 ```
 
-还需使用真实浏览器确认同一宿主上动态新增、打开、显式运行、MCP 观察及连续切换；需专项验证真实 GPU 资源回收。当前不承诺长期编译缓存、通用网页隔离预览、源码热替换、独立安全沙箱或自动安装依赖。
+通用 HTML 工程隔离预览、持久化编译缓存、源码自动热替换和自动安装依赖不属于本阶段交付范围。

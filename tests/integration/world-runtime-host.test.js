@@ -3,6 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { buildCodeProject } from '../../apps/shared/node/WorldCompiler.js';
 import { createWorldRegistry, createWorldRuntimeHandler } from '../../apps/shared/node/WorldRuntimeRegistry.js';
 import { registerSourceWorld } from '../../apps/shared/node/WorldRuntimeCli.js';
@@ -10,6 +13,8 @@ import { compileCodeProjectModules } from '../../application/native-scene/CodePr
 import { startStudio } from '../../sdk/studio/cli.mjs';
 import * as runtimeModule from '../../apps/shared/node/WorldRuntimeRegistry.js';
 
+const runProcess=promisify(execFile);
+const runtimeCli=fileURLToPath(new URL('../../dev/runtime-host.mjs',import.meta.url));
 const cleanups=[];
 afterEach(async()=>{for(const cleanup of cleanups.splice(0).reverse())await cleanup();});
 async function fixture(){
@@ -80,6 +85,69 @@ describe('single-host world runtime',()=>{
     expect((await fetch(origin+'/code-projects/catalog/alpha.json')).status).toBe(404);
     expect((await fetch(origin+'/code-projects/catalog.json',{method:'POST'})).status).toBe(405);
   });
+  it('coalesces in-flight builds and recovers from a failed compilation without restarting',async()=>{
+    const root=await fixture();
+    await writeWorld(root,'alpha');
+    await writeWorld(root,'beta');
+    const registry=createWorldRegistry({directory:root,local:true});
+    const alpha=registry.list().find(world=>world.slug==='alpha');
+    const first=registry.build(alpha);
+    expect(registry.build(alpha)).toBe(first);
+    await expect(first).resolves.toMatchObject({id:alpha.id});
+    const origin=await serve(registry);
+    const project=slug=>fetch(origin+'/code-projects/catalog/'+slug+'.json');
+    await writeFile(join(root,'alpha','main.ts'),'export function createProject( {');
+    const failed=await project('alpha');
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toMatchObject({code:'WORLD_RUNTIME_BUILD_FAILED'});
+    const unaffected=await project('beta');
+    expect(unaffected.status).toBe(200);
+    expect(await execute(await unaffected.json())).toEqual({answer:42});
+    await writeFile(join(root,'alpha','main.ts'),'export function createProject(){return {answer:99}}');
+    const recovered=await project('alpha');
+    expect(recovered.status).toBe(200);
+    expect(await execute(await recovered.json())).toEqual({answer:99});
+    const head=await fetch(origin+'/code-projects/catalog.json',{method:'HEAD'});
+    expect(head.status).toBe(200);
+    expect(head.headers.get('cache-control')).toBe('no-store');
+    expect(await head.text()).toBe('');
+  });
+  it('does not let a local manifest replace a built-in world with the same slug or id',async()=>{
+    const root=await fixture();
+    const alphaManifest=await writeWorld(root,'alpha');
+    const [alpha]=createWorldRegistry({directory:root}).list();
+    const builtin={...alpha,name:'Built-in alpha'};
+    await writeFile(join(root,'alpha','world.example.json'),JSON.stringify({...alphaManifest,id:'world_'+'f'.repeat(32)}));
+    const gammaManifest=await writeWorld(root,'gamma');
+    await writeFile(join(root,'gamma','world.example.json'),JSON.stringify({...gammaManifest,id:alpha.id}));
+    const invalid=vi.fn();
+    const registry=createWorldRegistry({directory:root,local:true,baseWorlds:[builtin],onInvalid:invalid});
+    await writeWorld(root,'beta');
+    expect(registry.list().map(world=>[world.slug,world.name])).toEqual([['alpha','Built-in alpha'],['beta','beta']]);
+    expect(invalid).toHaveBeenCalledWith(expect.objectContaining({message:'WORLD_REGISTRY_CONFLICT: alpha'}));
+    expect(invalid).toHaveBeenCalledWith(expect.objectContaining({message:'WORLD_REGISTRY_CONFLICT: gamma'}));
+  });
+  it('uses the actual CLI to list, import and open on one already-running host',async()=>{
+    const root=await fixture(),source=await fixture();
+    const entry=join(source,'planet.ts');
+    const code='export function createProject(){return {answer:42}}';
+    await writeFile(entry,code);
+    const origin=await serve(createWorldRegistry({directory:root,local:true}));
+    const port=new URL(origin).port;
+    const cli=(...args)=>runProcess(process.execPath,[runtimeCli,...args,'--host','127.0.0.1','--port',port],{timeout:30000});
+    expect(JSON.parse((await cli('list','--json')).stdout)).toEqual([]);
+    const imported=await cli('run',entry,'--worlds',root,'--no-open');
+    const url=origin+'/studio/?page=world&codeWorld=planet';
+    expect(imported.stdout.trim()).toBe(url);
+    expect((await cli('open','planet','--no-open')).stdout.trim()).toBe(url);
+    const rows=JSON.parse((await cli('list','--json')).stdout);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({slug:'planet',local:true});
+    expect(await readFile(entry,'utf8')).toBe(code);
+    const project=await (await fetch(origin+'/code-projects/catalog/planet.json')).json();
+    expect(await execute(project)).toEqual({answer:42});
+    await expect(cli('open','not-registered','--no-open')).rejects.toThrow(/WORLD_NOT_FOUND/);
+  },60000);
   it('imports a standalone TS entry without modifying the original and refuses overwrite',async()=>{
     const root=await fixture(),source=await fixture(),entry=join(source,'portal.ts');
     const code='export function createProject(){return {answer:42}}';

@@ -1,0 +1,7 @@
+{
+  "slug": "runtime-portal",
+  "id": "world_9bfe02a5a9144d839c4d3abf4ae67180",
+  "name": "Runtime Portal",
+  "description": "Deterministic visual and interaction acceptance fixture.",
+  "entry": "main.ts"
+}
