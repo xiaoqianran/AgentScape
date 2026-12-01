@@ -24,6 +24,8 @@ export function retargetPlayerClips(source, vrm) {
   const hips = bones.find(b=>b.human==='hips');
   const hipRest = hips.node.getWorldPosition(new THREE.Vector3());
   const hipTarget = hips.target.position.clone();
+  const hipScale = Math.abs(hipTarget.y / hipRest.y);
+  const verticalScale = Number.isFinite(hipScale) && hipScale > 0 ? hipScale : 1;
   const conversion = vrm.scene.quaternion.clone(), inverse = conversion.clone().invert();
   restAction.stop();
   const result = {};
@@ -40,7 +42,7 @@ export function retargetPlayerClips(source, vrm) {
         let parent=VRMHumanBoneParentMap[b.human]; while(parent&&!deltas.has(parent)) parent=VRMHumanBoneParentMap[parent];
         const q=deltas.get(b.human).clone(); if(parent) q.premultiply(deltas.get(parent).clone().invert()); q.normalize().toArray(values.get(b.human),i*4);
       }
-      const y=hips.node.getWorldPosition(new THREE.Vector3()).y-hipRest.y;
+      const y=THREE.MathUtils.clamp((hips.node.getWorldPosition(new THREE.Vector3()).y-hipRest.y)*verticalScale,-0.2,0.2);
       new THREE.Vector3(hipTarget.x,hipTarget.y+y,hipTarget.z).toArray(pos,i*3);
     }
     action.stop();

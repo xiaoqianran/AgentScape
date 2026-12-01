@@ -317,3 +317,29 @@ it('recovers to the last supported pose after falling off a finite floor',()=>{
  for(let i=2;i<180;i++)controller.update(i*16.7);
  expect(controller.position.toArray()).toEqual(safe.toArray());expect(controller.verticalVelocity).toBe(0);controller.dispose();
 });
+
+
+it('never snaps upward onto an overhead shelf or a collider above the step budget',()=>{
+ const h=harness();const c=new HumanViewController({world:h.world,windowTarget:h.windowTarget});c.setMode('first');
+ h.physics.raycast.mockImplementation((origin,target)=>({point:[target[0],origin[1]>0.8?0.8:0,target[2]],distance:0.2}));
+ c.update(0);for(let i=1;i<=120;i++)c.update(i*16.7);
+ expect(c.position.y).toBeCloseTo(0,6);c.dispose();
+});
+
+it('keeps the actual feet coordinate fixed on flat ground while holding movement keys',()=>{
+ const h=harness();const c=new HumanViewController({world:h.world,windowTarget:h.windowTarget});c.setMode('third');c.keys.add('forward');
+ c.update(0);for(let i=1;i<=240;i++){c.update(i*16.7);expect(c.position.y).toBeCloseTo(0,6);}
+ expect(c.position.z).toBeLessThan(-1);c.dispose();
+});
+
+it('allows a supported small ledge but rejects a wall with no support at step height',()=>{
+ const h=harness();const c=new HumanViewController({world:h.world,windowTarget:h.windowTarget});c.setMode('first');
+ h.physics.raycast.mockImplementation((origin,target)=>({point:[target[0],target[0]>0?0.2:0,target[2]],distance:0.2}));
+ expect(c.moveHorizontally(0.1,0)).toBe(true);expect(c.position.y).toBeCloseTo(0.2,6);
+ h.physics.checkManifestPose.mockReturnValue({checked:true,clear:false,blockedBy:['wall']});
+ const before=c.position.clone();expect(c.moveHorizontally(0.1,0)).toBe(false);expect(c.position.toArray()).toEqual(before.toArray());c.dispose();
+});
+
+it('clears latched movement keys and drag state on browser focus loss',()=>{
+ const h=harness();const c=new HumanViewController({world:h.world,windowTarget:h.windowTarget});c.setMode('first');c.keys.add('forward');c.keys.add('shift');c.look={id:1};h.windowTarget.listeners.get('blur')({});expect(c.keys.size).toBe(0);expect(c.look).toBeNull();c.dispose();
+});

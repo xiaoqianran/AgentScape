@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadDetachedGltf } from '../../../modules/asset/AssetModule.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { retargetPlayerClips, createPlayerMotion } from './PlayerMotion.js';
+import { createAvatarGrounding } from './AvatarGrounding.js';
 import { disposeObject3D } from '../../../modules/rendering/disposeObject3D.js';
 
 export const HUMAN_VIEW_MODES = Object.freeze(['orbit', 'first', 'third']);
@@ -20,6 +21,7 @@ const SPAWN_QUERY_MANIFEST = Object.freeze({
 
 const FEET_CLEARANCE = 0.02;
 const STEP_HEIGHT = 0.35;
+const GROUND_PROBE_MARGIN = 0.025;
 const WALK_SPEED = 3.1;
 const RUN_SPEED = 6.2;
 const GRAVITY = 9.81;
@@ -59,18 +61,13 @@ async function loadAvatar(avatar, href) {
     if (!model) throw new Error('Missing VRM humanoid');
     VRMUtils.rotateVRM0(vrm);
     motion = createPlayerMotion(vrm, retargetPlayerClips(source, vrm));
-    motion.update(0, false, false);
-    model.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(model, true);
-    const height = bounds.max.y - bounds.min.y;
-    if (!Number.isFinite(height) || height <= 0) throw new Error('Invalid VRM bounds');
-    const scale = 1.7 / height;
-    model.scale.multiplyScalar(scale);
-    model.position.set(-(bounds.min.x+bounds.max.x)*scale/2,-bounds.min.y*scale,-(bounds.min.z+bounds.max.z)*scale/2);
+    // Fit the rest rig before playback; a moving pose is not a stable ruler.
+    avatar.grounding = createAvatarGrounding(vrm, avatar.group);
     model.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
-    avatar.group.add(model);
-    model.updateMatrixWorld(true);
+    motion.update(0, false, false);
+    avatar.supportY = avatar.grounding.update();
     avatar.motion = motion;
+    avatar.state = 'ready';
     attached = true;
   } finally {
     if (source) disposeObject3D(source.scene);
@@ -87,10 +84,10 @@ function createAvatar() {
   group.name = '$human-view';
   group.userData.viewOnly = true;
   group.visible = false;
-  const avatar = { group, disposed: false };
+  const avatar = { group, disposed: false, state: 'loading', supportY: null };
   if (typeof window !== 'undefined' && typeof window.location?.href === 'string')
     void loadAvatar(avatar, window.location.href).catch(error => {
-      if (!avatar.disposed) console.error('Player avatar loading failed', error);
+      if (!avatar.disposed) { avatar.state = 'error'; avatar.error = String(error); console.error('Player avatar loading failed', error); }
     });
   return avatar;
 }
@@ -159,7 +156,8 @@ export class HumanViewController {
     this.element.addEventListener('pointercancel', this.onPointerCancel);
     this.windowTarget?.addEventListener?.('keydown', this.onKeyDown);
     this.windowTarget?.addEventListener?.('keyup', this.onKeyUp);
-    this.windowTarget?.addEventListener?.('blur', this.onKeyUp);
+    this.onBlur = () => { this.keys.clear(); this.look = null; };
+    this.windowTarget?.addEventListener?.('blur', this.onBlur);
     if (ui?.viewport) this.mountPanel(ui);
   }
 
@@ -183,6 +181,7 @@ export class HumanViewController {
     ui.viewport.append(panel);
     this.panel = panel;
     this.refreshPanel();
+    this.refreshAvatarStatus();
   }
 
   refreshPanel() {
@@ -251,9 +250,26 @@ export class HumanViewController {
     if (Array.isArray(start?.position) && start.position.length === 3 && start.position.every(Number.isFinite)) {
       candidates.unshift([start.position[0],start.position[2],start.position[1]]);
     }
-    for (const [cx, cz, fromY] of candidates) {
-      const ground = this.groundHeight(cx, cz, fromY);
-      if (ground !== null && this.clear(cx, cz, ground + FEET_CLEARANCE, SPAWN_QUERY_MANIFEST)) return [cx, cz, ground];
+    const authored = Array.isArray(start?.position) && start.position.length === 3 && start.position.every(Number.isFinite);
+    const bounds = this.world.environment?.layout?.bounds;
+    const valid = (cx, cz) => !bounds?.min || !bounds?.max ||
+      (cx >= bounds.min[0] && cx <= bounds.max[0] && cz >= bounds.min[1] && cz <= bounds.max[1]);
+    const tryPose = (cx, cz, fromY, maxRise) => {
+      if (!valid(cx,cz)) return null;
+      const ground = this.groundHeight(cx, cz, fromY, maxRise);
+      return ground !== null && this.clear(cx, cz, ground + FEET_CLEARANCE, SPAWN_QUERY_MANIFEST) ? [cx, cz, ground] : null;
+    };
+    for (const [i,[cx,cz,fromY]] of candidates.entries()) {
+      const pose = tryPose(cx,cz,fromY,authored && i===0 ? STEP_HEIGHT : HUMAN_EYE_HEIGHT);
+      if(pose) return pose;
+    }
+    // Deterministic bounded fallback when a camera target or authored spawn is blocked.
+    // Every candidate must still have physical ground and a clear capsule.
+    const [sx,sz,sy] = authored ? [start.position[0],start.position[2],start.position[1]] : [x,z,groundY];
+    for (const radius of [0.75,1.5,3,5]) for (let i=0;i<8;i++) {
+      const angle=i*Math.PI/4;
+      const pose=tryPose(sx+Math.cos(angle)*radius,sz+Math.sin(angle)*radius,sy,HUMAN_EYE_HEIGHT);
+      if(pose) return pose;
     }
     return null;
   }
@@ -266,25 +282,41 @@ export class HumanViewController {
     return Boolean(pose.clear);
   }
 
-  groundHeight(x, z, fromY = null) {
+  groundHeight(x, z, fromY = null, maxRise = STEP_HEIGHT) {
     const physics = this.world.physics;
     const fallback = this.world.environment?.layout?.groundY ?? 0;
     if (typeof physics?.raycast !== 'function') return fallback;
-    const originY = (fromY ?? this.position.y) + HUMAN_EYE_HEIGHT;
+    const baseY = fromY ?? this.position.y;
+    const originY = baseY + maxRise + GROUND_PROBE_MARGIN;
     const hit = physics.raycast([x, originY, z], [x, originY - 6, z]);
-    return hit?.point ? hit.point[1] : null;
+    const height = hit?.point?.[1];
+    return Number.isFinite(height) && height <= baseY + maxRise + 1e-5 ? height : null;
   }
 
   update(frameTime = null) {
     const dt = this.delta(frameTime);
+    this.refreshAvatarStatus();
     if (this.mode === 'orbit') return false;
     const before = this.position.clone();
     this.integrate(dt);
     this.avatar.motion?.update(dt, Math.hypot(this.position.x-before.x,this.position.z-before.z)>0.0001, this.keys.has('shift'));
+    if (this.mode === 'third' && this.avatar.grounding) this.avatar.supportY = this.avatar.grounding.update();
     this.applyCamera();
+    this.refreshAvatarStatus();
     // Another controller may flip the rig back on; the human view owns the camera while active.
     this.controls.enabled = false;
     return true;
+  }
+
+  refreshAvatarStatus() {
+    if (!this.panel?.dataset) return;
+    const data=this.panel.dataset;
+    data.avatarState=this.avatar.state;
+    if (this.avatar.error) data.avatarError=this.avatar.error;
+    if (this.mode !== 'orbit') {
+      data.feetY=this.position.y.toFixed(3);
+      data.visualSupportY=this.avatar.supportY === null ? '' : this.avatar.supportY.toFixed(3);
+    }
   }
 
   delta(frameTime) {
@@ -315,7 +347,9 @@ export class HumanViewController {
     this.moveHorizontally(dx, dz);
     this.verticalVelocity = Math.max(-14, this.verticalVelocity - GRAVITY * dt);
     const ground = this.groundHeight(this.position.x, this.position.z);
-    if (ground !== null && this.position.y + this.verticalVelocity * dt <= ground + STEP_HEIGHT) {
+    if (ground !== null && ground <= this.position.y + STEP_HEIGHT + 1e-5 &&
+        this.position.y + this.verticalVelocity * dt <= ground + FEET_CLEARANCE &&
+        this.clear(this.position.x, this.position.z, ground + FEET_CLEARANCE)) {
       this.position.y = ground;
       this.verticalVelocity = 0;
       this.lastGroundedPosition = this.position.clone();
@@ -331,19 +365,21 @@ export class HumanViewController {
 
   moveHorizontally(dx, dz) {
     if (!dx && !dz) return false;
-    const feet = this.position.y + FEET_CLEARANCE;
-    const step = (x, z, y = feet) => {
-      if (!this.clear(x, z, y)) return false;
-      this.position.set(x, y, z);
+    const y = this.position.y;
+    const step = (x, z) => {
+      const support = this.groundHeight(x, z, y);
+      const nextY = support !== null && support > y ? support : y;
+      if (nextY - y > STEP_HEIGHT + 1e-5 || !this.clear(x, z, nextY + FEET_CLEARANCE)) return false;
+      // Clearance belongs to the query, never to the stored feet coordinate.
+      this.position.set(x, nextY, z);
       return true;
     };
     const x = this.position.x;
     const z = this.position.z;
-    if (step(x + dx, z + dz)) return false;
-    if (dx && step(x + dx, z)) return false;
-    if (dz && step(x, z + dz)) return false;
-    // Ledge climb: only a small step up is allowed to become a walkable surface.
-    return !step(x + dx, z + dz, feet + STEP_HEIGHT);
+    if (step(x + dx, z + dz)) return true;
+    if (dx && step(x + dx, z)) return true;
+    if (dz && step(x, z + dz)) return true;
+    return false;
   }
 
   applyCamera() {
@@ -393,7 +429,7 @@ export class HumanViewController {
     this.element.removeEventListener('pointercancel', this.onPointerCancel);
     this.windowTarget?.removeEventListener?.('keydown', this.onKeyDown);
     this.windowTarget?.removeEventListener?.('keyup', this.onKeyUp);
-    this.windowTarget?.removeEventListener?.('blur', this.onKeyUp);
+    this.windowTarget?.removeEventListener?.('blur', this.onBlur);
     if (this.mode !== 'orbit') this.setMode('orbit');
     this.avatar.group.parent?.remove?.(this.avatar.group);
     this.avatar.disposed = true;
