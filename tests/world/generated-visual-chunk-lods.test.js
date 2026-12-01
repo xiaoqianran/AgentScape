@@ -67,10 +67,11 @@ it('budgets the first draw, preserves a drawn LOD until replacement and ignores 
     expect(high.visible).toBe(true);
     update();
     const low=group.children.find(mesh=>mesh.name==='a'&&mesh!==high);
-    expect(low.visible).toBe(true);expect(high.visible).toBe(false);expect(release).not.toHaveBeenCalled();
+    expect(low.visible).toBe(true);expect(low.material.colorWrite).toBe(false);
+    expect(high.visible).toBe(true);expect(high.material.colorWrite).toBe(true);expect(release).not.toHaveBeenCalled();
     low.onAfterRender(otherRenderer);update();expect(release).not.toHaveBeenCalled();
     low.onAfterRender(renderer);update();expect(release).toHaveBeenCalledTimes(1);
-    expect(group.children.filter(mesh=>mesh.name==='a')).toEqual([low]);
+    expect(group.children.filter(mesh=>mesh.name==='a')).toEqual([low]);expect(low.material.colorWrite).toBe(true);
     camera.position.z=100;update();expect(stream.status().resident).toBe(0);
     expect(errors).not.toHaveBeenCalled();
   }finally{stream.dispose();}

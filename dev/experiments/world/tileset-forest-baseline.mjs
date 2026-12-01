@@ -17,29 +17,38 @@ function setup(renderer,scene){
 async function adapterInfo(){
   try{const adapter=await navigator.gpu?.requestAdapter();return adapter?{vendor:adapter.info.vendor,architecture:adapter.info.architecture,device:adapter.info.device,description:adapter.info.description}:null;}catch{return null;}
 }
-export async function runTilesetBaseline({samples=3}={}){
+// Each leaf domain must be represented by exactly one ancestor or leaf.
+const fixtureLeaves=Array.from({length:16},(_,i)=>'tile.'+Math.floor(i/4)+'.'+i%4);
+const coversFixture=cut=>fixtureLeaves.every(leaf=>cut.filter(id=>leaf===id||leaf.startsWith(id+'.')).length===1);
+export async function runTilesetBaseline({samples=3,faultInjection=false}={}){
   ensure(document.visibilityState==='visible','VISIBLE_TAB_REQUIRED');
   const {renderer,info}=await createRenderer({mode:'webgpu',antialias:false}),scene=new THREE.Scene(),camera=setup(renderer,scene);
-  const results=[],originalFetch=globalThis.fetch;
-  let calls=0;
+  ensure(renderer.backend?.isWebGPUBackend,'WEBGPU_REQUIRED');
+  const results=[],originalFetch=globalThis.fetch,device=renderer.backend.device,gpuErrors=[];
+  const onGpuError=event=>gpuErrors.push(event.error.message);
+  device.addEventListener('uncapturederror',onGpuError);
+  let calls=0,failTile=false;
   globalThis.fetch=(input,init)=>{
     const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
     if(/\/tile(?:-\d+)*\.glb(?:\?|$)/.test(url))calls++;
+    // Only the selected leaf is injected with a failure; all other requests
+    // use real HTTP GLB data, integrity checks, workers and GPU drawing.
+    if(failTile&&/\/tile-0-0\.glb(?:\?|$)/.test(url))return Promise.resolve(new Response(null,{status:503}));
     return originalFetch(input,init);
   };
   try{
     for(let i=0;i<samples;i++){
-      sharedVisualContentCache.clear();
+      sharedVisualContentCache.clear();failTile=false;
       const world=await loadGeneratedWorldManifest(new URL('/.tmp/visual-tileset-fixture/manifest.json',location.href).href);
       scene.add(world.root);
       ensure(world.floor.visible&&world.floor.material.visible,'BASE_FALLBACK_MISSING');
       const errors=[],visuals=world.createVisualChunks(scene,(tile,error)=>errors.push({id:tile.id,message:error.message}),{renderer});
       const root=scene.getObjectByName('GeneratedVisualChunks');
       const report=[];
-      async function transition(position,expected,oldCount){
+      async function transition(position,expected,{allowFailure=false}={}){
         camera.position.set(...position);camera.lookAt(0,0,0);camera.updateMatrixWorld();
         await frame();let last=await frame();
-        const gaps=[],start=performance.now(),callsBefore=calls;
+        const gaps=[],start=performance.now(),callsBefore=calls,errorsBefore=errors.length,progress=[];
         let frames=0,peakResident=0,peakPending=0,peakReserved=0,peakAdmitted=0;
         let state;
         while(true){
@@ -48,39 +57,55 @@ export async function runTilesetBaseline({samples=3}={}){
           const visible=root.children.filter(m=>m.visible&&m.material.colorWrite);
           ensure(visible.length===active.length,'PUBLISHED_VISUAL_COUNT_MISMATCH');
           ensure(world.floor.visible&&world.floor.material.visible===(active.length===0),'BASE_VISUAL_REPLACEMENT_INVALID');
-          ensure(active.length===oldCount||active.length===expected,'UNEXPECTED_TEST_CUT '+JSON.stringify({active,candidate:state.hierarchy.candidate,oldCount,expected}));
+          ensure(!active.length||coversFixture(active),'COVERAGE_HOLE_OR_OVERLAP');
+          ensure(active.length<=16&&state.reservedBytes<=state.maxBytes,'CUT_OR_RESIDENCY_BUDGET');
           ensure(root.children.filter(m=>m.visible&&!m.material.colorWrite).length<=2,'UPLOAD_ADMISSION_LIMIT');
+          if(!progress.length||progress.at(-1).count!==active.length)progress.push({count:active.length,ms:round(performance.now()-start),visibleError:state.hierarchy.visibleError});
           const prior=state.presentation.firstDraws;
           renderer.render(scene,camera);
+          await device.queue.onSubmittedWorkDone();
           const after=visuals.status();
           ensure(after.presentation.firstDraws-prior<=2,'FIRST_DRAW_LIMIT_EXCEEDED');
           peakResident=Math.max(peakResident,after.resident);peakPending=Math.max(peakPending,after.pending);
           peakReserved=Math.max(peakReserved,after.reservedBytes);peakAdmitted=Math.max(peakAdmitted,state.presentation.lastFrame.admitted);
           frames++;
-          if(active.length===expected&&state.hierarchy.candidate.length===expected&&state.pending===0&&state.resident===expected)break;
-          if(performance.now()-start>20000||errors.length)throw Error('TILESET_TRANSITION_FAILED '+JSON.stringify({state,errors}));
+          const settled=state.pending===0&&active.length===expected;
+          if(settled&&(allowFailure
+            ?state.failed.includes('tile.0.0')&&state.hierarchy.qualityPending&&active.includes('tile.0')
+            :!state.hierarchy.qualityPending&&state.resident===expected))break;
+          if(performance.now()-start>20000||gpuErrors.length||(!allowFailure&&errors.length!==errorsBefore))
+            throw Error('TILESET_TRANSITION_FAILED '+JSON.stringify({state,errors,gpuErrors}));
           const now=await frame();gaps.push(Math.max(0,now-last));last=now;
         }
         report.push({expected,frames,durationMs:round(performance.now()-start),requests:calls-callsBefore,peakResident,peakPending,peakReserved,peakAdmitted,
-          maxFrameGapMs:round(Math.max(0,...gaps)),active:state.hierarchy.active,cache:state.contentCache,decoder:state.decoder});
+          maxFrameGapMs:round(Math.max(0,...gaps)),active:state.hierarchy.active,progress,failed:state.failed,
+          visibleError:state.hierarchy.visibleError,qualityPending:state.hierarchy.qualityPending,cache:state.contentCache,decoder:state.decoder});
       }
       try{
-        await transition([0,90,1100],1,0);
-        await transition([0,115,.1],16,1);
-        await transition([0,90,1100],1,16);
-        ensure(report[0].requests===1&&report[1].requests===16&&report[2].requests===0,'CACHE_OR_LAZY_REQUEST_MISMATCH');
+        await transition([0,90,1100],1);
+        failTile=faultInjection;
+        await transition([0,115,.1],faultInjection?13:16,{allowFailure:faultInjection});
+        ensure(report[1].progress.some(p=>p.count===4),'PROGRESSIVE_INTERMEDIATE_MISSING');
+        await transition([0,90,1100],1);
+        ensure(report[0].requests===1&&report[1].requests===20&&report[2].requests===0,'CACHE_OR_LAZY_REQUEST_MISMATCH');
+        if(faultInjection){
+          failTile=false;await transition([0,115,.1],16);
+          ensure(report[3].requests===1&&!report[3].failed.length,'FAILED_BRANCH_RECOVERY_MISMATCH');
+          await transition([0,90,1100],1);
+        }
         visuals.dispose();const closed=visuals.status();
         ensure(closed.resident===0&&closed.reservedBytes===0&&closed.decoder.workers===0&&world.floor.material.visible,'TILESET_RELEASE_INCOMPLETE');
-        results.push({transitions:report,released:true});
+        ensure(!gpuErrors.length,'GPU_ERROR');
+        results.push({transitions:report,released:true,errors});
       }finally{visuals.dispose();world.dispose();scene.clear();}
     }
     const records=await (await originalFetch('/.tmp/visual-tileset-fixture/fixture.json')).json();
-    return {schema:'agentscape.explicit-tileset-browser-baseline',version:1,generatedAt:new Date().toISOString(),
+    return {schema:'agentscape.explicit-tileset-browser-baseline',version:2,generatedAt:new Date().toISOString(),
       environment:{userAgent:navigator.userAgent,renderer:info,adapter:await adapterInfo(),width:1920,height:1080},
-      fixture:{tiles:records.length,triangles:records.reduce((n,r)=>n+r.triangles,0),encodedBytes:records.reduce((n,r)=>n+r.bytes,0),samples},
-      scope:'Actual HTTP GLB, WebGPU first-draw callbacks and atomic complete REPLACE cuts; base proxy presentation replaced by explicit full-cover option only after publication. Timing includes worker and cache. Not actual GPU fence or CDN.',
-      results};
-  }finally{globalThis.fetch=originalFetch;sharedVisualContentCache.clear();renderer.dispose();renderer.domElement.remove();}
+      fixture:{tiles:records.length,triangles:records.reduce((n,r)=>n+r.triangles,0),encodedBytes:records.reduce((n,r)=>n+r.bytes,0),samples,faultInjection},
+      scope:'Actual HTTP GLB, workers, integrity, WebGPU first-draw and queue completion, progressive complete REPLACE cuts; optional one-leaf HTTP 503 injection, cache recovery and release. Logical leaf-domain coverage is not proof of watertight source geometry.',
+      gpuErrors,results};
+  }finally{device.removeEventListener('uncapturederror',onGpuError);globalThis.fetch=originalFetch;sharedVisualContentCache.clear();await renderer.dispose();renderer.domElement.remove();}
 }
 
 export async function runForestBaseline({samples=3,frames=180}={}){

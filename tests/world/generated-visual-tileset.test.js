@@ -72,7 +72,7 @@ describe('explicit local 3D Tiles',()=>{
     let world,stream;
     try{
       world=await loadGeneratedWorld({mesh:{data,format:'glb'},visualTileset:{source:{url:origin+'/tileset.json',bytes:json.length,sha256:createHash('sha256').update(json).digest('hex')},
-        replaceBaseVisual:true,requireIntegrity:true,contentCache:false,maxInputBytes:16384,maxChunkBytes:2048,maxResidentBytes:8192,maxTiles:2,maxFirstDrawsPerFrame:1}});
+        replaceBaseVisual:true,targetScreenSpaceError:16,requireIntegrity:true,contentCache:false,maxInputBytes:16384,maxChunkBytes:2048,maxResidentBytes:8192,maxTiles:2,maxFirstDrawsPerFrame:1}});
       const colliders=structuredClone(world.colliders),scene=new THREE.Scene(),renderer={getDrawingBufferSize:v=>v.set(540,540)},errors=vi.fn();
       stream=world.createVisualChunks(scene,errors,{renderer});
       const group=scene.children[0],far=cameraAt(400),near=cameraAt(15);

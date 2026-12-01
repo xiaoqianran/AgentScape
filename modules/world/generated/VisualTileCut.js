@@ -1,19 +1,41 @@
-// Choose a complete REPLACE cut. Refinement always substitutes an entire
-// sibling group, never an arbitrary subset that could leave a coverage hole.
-export function selectTileCut(root,{position,camera,frustum,viewportHeight=540,targetError=16,maxTiles,previous=new Set()}){
+// Conservative screen-space error in drawing-buffer pixels. Perspective
+// projection depends on view-space depth, not radial distance: a tile at
+// the edge of a wide view can otherwise be under-refined.
+export function tileScreenSpaceError(node,{position,camera,frustum,viewportHeight=540}){
+  if(node.error===0)return 0;
+  if(camera&&frustum&&!frustum.intersectsBox(node.box))return 0;
+  const projected=node.error*viewportHeight*.5*Math.abs(camera?.projectionMatrix.elements[5]??2);
+  if(camera?.isOrthographicCamera)return projected;
+  let distance=node.box.distanceToPoint(position);
+  if(camera?.isPerspectiveCamera){
+    const e=camera.matrixWorldInverse.elements,{min,max}=node.box;
+    // Minimum positive view depth over the entire AABB, including shear
+    // from a parented camera. Clamp near intersections conservatively.
+    const z=e[2]*(e[2]>0?max.x:min.x)+e[6]*(e[6]>0?max.y:min.y)+e[10]*(e[10]>0?max.z:min.z)+e[14];
+    distance=Math.min(distance,-z);
+  }
+  return projected/Math.max(.05,distance);
+}
+
+export function prioritizeTileNodes(nodes,{position,camera,frustum}){
+  const ranked=nodes.map(node=>({node,visible:!camera||!frustum||frustum.intersectsBox(node.box),distance:node.box.distanceToPoint(position)}));
+  ranked.sort((a,b)=>Number(b.visible)-Number(a.visible)||a.distance-b.distance||a.node.id.localeCompare(b.node.id));
+  return ranked.map(({node})=>node);
+}
+
+// Choose a complete REPLACE target cut. Refinement always substitutes an
+// entire sibling group; score each node at most once per selection.
+export function selectTileCut(root,{position,camera,frustum,viewportHeight=540,targetError=4,maxTiles,previous=new Set()}){
+  const scores=new Map();
   const score=node=>{
-    if(!node.children.length)return 0;
-    if(camera&&frustum&&!frustum.intersectsBox(node.box))return 0;
-    const projected=node.error*viewportHeight*.5*Math.abs(camera?.projectionMatrix.elements[5]??2);
-    const distance=Math.max(.05,node.box.distanceToPoint(position));
-    return camera?.isOrthographicCamera?projected:projected/distance;
+    if(!scores.has(node))scores.set(node,tileScreenSpaceError(node,{position,camera,frustum,viewportHeight}));
+    return scores.get(node);
   };
   const cut=new Set([root]);
   while(true){
     let best=null,bestScore=0;
     for(const node of cut){
       if(!node.children.length||cut.size-1+node.children.length>maxTiles)continue;
-      // Coarsening hysteresis prevents unnecessary cut churn near threshold.
       const threshold=previous.has(node)?targetError*1.15:targetError*.85;
       const value=score(node);
       if(value>threshold&&value>bestScore){best=node;bestScore=value;}
@@ -21,5 +43,49 @@ export function selectTileCut(root,{position,camera,frustum,viewportHeight=540,t
     if(!best)break;
     cut.delete(best);for(const child of best.children)cut.add(child);
   }
-  return [...cut].sort((a,b)=>a.box.distanceToPoint(position)-b.box.distanceToPoint(position)||a.id.localeCompare(b.id));
+  return prioritizeTileNodes([...cut],{position,camera,frustum});
+}
+
+// Plan disjoint local transactions between two complete cuts. Refinement
+// proceeds one sibling level at a time, while coarsening can jump directly
+// to the desired ancestor. Unrelated branches never wait for each other.
+export function planTileTransitions(root,active,target,{maxTiles,position,camera,frustum}){
+  if(!active.length)return [{remove:[],add:[root],root}];
+  const a=new Set(active),t=new Set(target),groups=[];
+  const collect=(node,cut,out)=>{
+    if(cut.has(node)){out.push(node);return;}
+    for(const child of node.children)collect(child,cut,out);
+  };
+  const visit=node=>{
+    if(a.has(node)&&t.has(node))return;
+    if(a.has(node)){
+      if(node.children.length)groups.push({root:node,remove:[node],add:node.children});
+    }else if(t.has(node)){
+      const remove=[];collect(node,a,remove);
+      groups.push({root:node,remove,add:[node]});
+    }else for(const child of node.children)visit(child);
+  };
+  visit(root);
+  const priorities=new Map(prioritizeTileNodes(groups.map(g=>g.root),{position,camera,frustum}).map((node,i)=>[node,i]));
+  // Coarsen first to free cut slots; growth must still be budgeted against
+  // actual committed nodes when some of those coarsenings are not ready.
+  groups.sort((x,y)=>Number(x.add.length>x.remove.length)-Number(y.add.length>y.remove.length)||priorities.get(x.root)-priorities.get(y.root));
+  let count=active.length;
+  return groups.filter(group=>{
+    const next=count+group.add.length-group.remove.length;
+    if(next>maxTiles)return false;
+    count=next;return true;
+  });
+}
+
+export function applyReadyTileTransitions(active,groups,{maxTiles,isReady}){
+  const cut=new Set(active);
+  let committed=0;
+  for(const group of groups){
+    if(cut.size-group.remove.length+group.add.length>maxTiles||!group.add.every(isReady))continue;
+    for(const node of group.remove)cut.delete(node);
+    for(const node of group.add)cut.add(node);
+    committed++;
+  }
+  return {cut:[...cut],committed};
 }

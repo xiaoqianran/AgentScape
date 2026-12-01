@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VisualChunkStream } from '../../rendering/spatial/VisualChunkStream.js';
 import { VisualChunkPipeline } from '../../rendering/spatial/VisualChunkPipeline.js';
-import { selectTileCut } from './VisualTileCut.js';
+import { selectTileCut, planTileTransitions, applyReadyTileTransitions, prioritizeTileNodes, tileScreenSpaceError } from './VisualTileCut.js';
 import { transformGeneratedWorldBounds } from './GeneratedWorldCoordinates.js';
 import { geometryPayloadBytes, validateVisualSource, VISUAL_INPUT_LIMIT } from './VisualChunkSource.js';
 
@@ -11,7 +11,7 @@ const positive=v=>Number.isSafeInteger(v)&&v>0;
 // Activation distances use runtime meters. Reserve two levels per selected
 // tile; encoded network input has its own budget and decode permits.
 export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loader) {
-  const {loadRadius,retainRadius=loadRadius,tiles,hierarchy=null,targetScreenSpaceError=16,requireIntegrity=false,
+  const {loadRadius,retainRadius=loadRadius,tiles,hierarchy=null,targetScreenSpaceError=4,requireIntegrity=false,
     maxInputBytes=VISUAL_INPUT_LIMIT,maxResidentBytes=256*MiB,maxChunkBytes=Math.min(32*MiB,Math.floor(maxResidentBytes/2)),
     maxTiles=Math.min(24,Math.floor(maxResidentBytes/(2*maxChunkBytes))),concurrency=2,
     downloadConcurrency=concurrency,decodeConcurrency=1,decodeWorker=true,contentCache=typeof globalThis.window!=='undefined',
@@ -59,7 +59,13 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
         !Array.isArray(entry.levels[0].matrix)||entry.levels[0].matrix.length!==16||!entry.levels[0].matrix.every(Number.isFinite))
         throw new Error('TILESET_HIERARCHY_INVALID');
       visited.add(node.id);
-      return {id:node.id,key:entry.levels[0],box:entry.box,error:node.error,children:node.children.map(child=>link(child,depth+1))};
+      const children=node.children.map(child=>link(child,depth+1));
+      // A parent bounding volume must conservatively cover its descendants
+      // for hierarchical rejection, even when a source has loose child boxes.
+      const box=entry.box.clone();
+      for(const child of children)box.union(child.box);
+      entry.levels[0].bounds=entry.box;
+      return {id:node.id,key:entry.levels[0],box,error:node.error,children};
     };
     tree=link(hierarchy);
     if(visited.size!==entries.length)throw new Error('TILESET_HIERARCHY_INVALID');
@@ -75,7 +81,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       releaseDecoded:geometry=>geometry?.dispose()});
     const drawn=new WeakSet();
     const frustum=new THREE.Frustum(),projection=new THREE.Matrix4(),viewport=new THREE.Vector2();
-    let activeCut=[],candidateCut=[];
+    let activeCut=[],candidateCut=[],targetCut=[],publishedTransitions=0,visibleError=null,targetVisibleError=null,qualityPending=false;
     let frameStats={admitted:0,estimatedUploadBytes:0,oversize:false},firstDraws=0,oversizeFrames=0,peakFirstDraws=0,peakFirstDrawBytes=0;
     const stream=new VisualChunkStream({parent:group,onError,concurrency:maxPending,maxStarts:maxPending,
       maxChunks:maxTiles*2,maxBytes:maxResidentBytes,estimateBytes:()=>maxChunkBytes,
@@ -95,6 +101,18 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
             if(!geometry.boundingBox)geometry.computeBoundingBox();
             const transformed=geometry.boundingBox.clone().applyMatrix4(mesh.matrix);
             if([...transformed.min.toArray(),...transformed.max.toArray()].some(v=>!Number.isFinite(v)||Math.abs(v)>1000000))throw new Error('TILESET_LOCAL_COORDINATES_REQUIRED');
+            // Reject false manifest bounds before relying on them to cull
+            // the tile. The transformed AABB can be loose under rotations;
+            // inspect actual vertices only if that inexpensive test fails.
+            const tolerance=Math.max(1,...tile.bounds.min.toArray().map(Math.abs),...tile.bounds.max.toArray().map(Math.abs))*5e-7;
+            const declared=tile.bounds.clone().expandByScalar(tolerance);
+            if(!declared.containsBox(transformed)){
+              const positions=geometry.getAttribute('position'),point=new THREE.Vector3();
+              for(let i=0;i<positions.count;i++){
+                point.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrix);
+                if(!declared.containsPoint(point))throw new Error('TILESET_CONTENT_OUTSIDE_BOUNDS');
+              }
+            }
             // Stage uploads without overwriting visible parent color/depth.
             if(renderer){material.colorWrite=false;material.depthWrite=false;}
           }
@@ -118,7 +136,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     function update(position,{camera=null}={}){
       frameStats={admitted:0,estimatedUploadBytes:0,oversize:false};
       if(camera){
-        camera.updateMatrixWorld();
+        camera.updateWorldMatrix(true,false);
         projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
         frustum.setFromProjectionMatrix(projection,camera.coordinateSystem,camera.reversedDepth);
       }
@@ -139,7 +157,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
         const fallback=renderer
           ?tile.levels.find(level=>level!==selected&&drawn.has(stream.resident.get(level)))
           :tile.levels.find(level=>stream.resident.get(level)?.visible);
-        let visible=fallback;
+        let visible=fallback,staged=null;
         if(selectedMesh&&(!renderer||drawn.has(selectedMesh)))visible=selected;
         else if(renderer&&camera&&selectedMesh){
           selectedMesh.updateWorldMatrix(true,false);
@@ -148,13 +166,20 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
           // A valid large chunk cannot starve forever: allow one oversize
           // first draw, with no additional admissions that frame.
           if(frustum.intersectsObject(selectedMesh)&&(fits||frameStats.admitted===0)){
-            visible=selected;frameStats.admitted++;frameStats.estimatedUploadBytes+=bytes;
+            if(fallback)staged=selected;else visible=selected;
+            frameStats.admitted++;frameStats.estimatedUploadBytes+=bytes;
             frameStats.oversize=frameStats.estimatedUploadBytes>maxFirstDrawBytesPerFrame;
           }
         }
         for(const level of tile.levels){
           const mesh=stream.resident.get(level);
-          if(mesh)mesh.visible=level===visible;
+          if(mesh){
+            mesh.visible=level===visible||level===staged;
+            const write=level!==staged;
+            if(renderer&&mesh.material.colorWrite!==write){
+              mesh.material.colorWrite=write;mesh.material.depthWrite=write;mesh.material.needsUpdate=true;
+            }
+          }
         }
         if(distance<=loadRadius)desired.push(selected);
         else if(stream.resident.has(selected)||stream.pending.has(selected))retained.push(selected);
@@ -173,42 +198,55 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     function updateTree(position,camera){
       const distance=tree.box.distanceToPoint(position);
       if(distance>(activeCut.length?retainRadius:loadRadius)){
-        activeCut=[];candidateCut=[];stream.update([]);return status();
+        activeCut=[];candidateCut=[];targetCut=[];visibleError=null;targetVisibleError=null;qualityPending=false;stream.update([]);return status();
       }
-      // Root is always published first. Each subsequent cut covers the
-      // same full domain, with at most maxTiles nodes in either cut.
-      const wanted=activeCut.length?selectTileCut(tree,{position,camera,frustum,
-        viewportHeight:renderer?.getDrawingBufferSize?.(viewport)?.y||renderer?.getSize?.(viewport)?.y||540,
-        targetError:targetScreenSpaceError,maxTiles,previous:new Set(activeCut)}):[tree];
-      candidateCut=wanted;
-      const complete=wanted.every(node=>{
+      const view={position,camera,frustum,viewportHeight:renderer?.getDrawingBufferSize?.(viewport)?.y||renderer?.getSize?.(viewport)?.y||540};
+      targetCut=selectTileCut(tree,{...view,targetError:targetScreenSpaceError,maxTiles,previous:new Set(activeCut)});
+      const groups=planTileTransitions(tree,activeCut,targetCut,{...view,maxTiles});
+      // The next cut can be an intermediate sibling level. Retain the old
+      // cover until each local transaction has completed all first draws.
+      const isReady=node=>{
         const mesh=stream.resident.get(node.key);
-        return mesh&&(!renderer||drawn.has(mesh));
-      });
-      if(complete)activeCut=wanted;
+        return Boolean(mesh&&(!renderer||drawn.has(mesh)));
+      };
+      const next=applyReadyTileTransitions(activeCut,groups,{maxTiles,isReady});
+      activeCut=prioritizeTileNodes(next.cut,view);
+      publishedTransitions+=next.committed;
+      const pending=planTileTransitions(tree,activeCut,targetCut,{...view,maxTiles});
+      const wanted=new Set(activeCut);
+      for(const change of pending){
+        for(const node of change.remove)wanted.delete(node);
+        for(const node of change.add)wanted.add(node);
+      }
+      candidateCut=prioritizeTileNodes([...wanted],view);
       const activeKeys=new Set(activeCut.map(node=>node.key));
-      const wantedKeys=new Set(wanted.map(node=>node.key));
       for(const [key,mesh] of stream.resident){
         mesh.visible=activeKeys.has(key);
         if(mesh.visible&&renderer&&!mesh.material.colorWrite){
           mesh.material.colorWrite=true;mesh.material.depthWrite=true;mesh.material.needsUpdate=true;
         }
-        if(!mesh.visible&&renderer&&camera&&wantedKeys.has(key)&&!drawn.has(mesh)){
-          const bytes=geometryPayloadBytes(mesh.geometry)/2;
-          const fits=frameStats.admitted<maxFirstDrawsPerFrame&&frameStats.estimatedUploadBytes+bytes<=maxFirstDrawBytesPerFrame;
-          if(fits||frameStats.admitted===0){
-            // All nodes of the cut must be drawable, including offscreen
-            // siblings. GPU clips them; first-draw budget still applies.
-            mesh.visible=true;mesh.frustumCulled=false;
-            frameStats.admitted++;frameStats.estimatedUploadBytes+=bytes;
-            frameStats.oversize=frameStats.estimatedUploadBytes>maxFirstDrawBytesPerFrame;
-          }
+      }
+      // The order of network completions must not determine upload priority.
+      // Stage visible tiles first, still covering complete sibling groups.
+      const blockedKeys=new Set(pending.filter(change=>change.add.some(node=>stream.failed.has(node.key))).flatMap(change=>change.add.map(node=>node.key)));
+      if(renderer&&camera)for(const node of candidateCut){
+        const key=node.key,mesh=stream.resident.get(key);
+        if(!mesh||activeKeys.has(key)||drawn.has(mesh)||blockedKeys.has(key))continue;
+        const bytes=geometryPayloadBytes(mesh.geometry)/2;
+        const fits=frameStats.admitted<maxFirstDrawsPerFrame&&frameStats.estimatedUploadBytes+bytes<=maxFirstDrawBytesPerFrame;
+        if(fits||frameStats.admitted===0){
+          mesh.visible=true;mesh.frustumCulled=false;
+          frameStats.admitted++;frameStats.estimatedUploadBytes+=bytes;
+          frameStats.oversize=frameStats.estimatedUploadBytes>maxFirstDrawBytesPerFrame;
         }
       }
       if(frameStats.oversize)oversizeFrames++;
       peakFirstDraws=Math.max(peakFirstDraws,frameStats.admitted);
       peakFirstDrawBytes=Math.max(peakFirstDrawBytes,frameStats.estimatedUploadBytes);
-      stream.update(wanted.map(node=>node.key),[...activeKeys]);
+      const maxError=cut=>cut.length?cut.reduce((error,node)=>Math.max(error,tileScreenSpaceError(node,view)),0):null;
+      visibleError=maxError(activeCut);targetVisibleError=maxError(targetCut);
+      qualityPending=targetCut.length!==activeCut.length||targetCut.some(node=>!activeKeys.has(node.key));
+      stream.update(candidateCut.map(node=>node.key),[...activeKeys]);
       return status();
     }
     const keyLabel=key=>tree?key.id:key.id+'@'+key.distance;
@@ -216,11 +254,11 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       const current=stream.status();
       let awaitingFirstDraw=0;
       if(renderer)for(const mesh of stream.resident.values())if(!drawn.has(mesh))awaitingFirstDraw++;
-      return {...current,totalTiles:entries.length,maxTiles,...(tree?{hierarchy:{targetScreenSpaceError,active:activeCut.map(n=>n.id),candidate:candidateCut.map(n=>n.id),published:activeCut.length>0}}:{}),
+      return {...current,totalTiles:entries.length,maxTiles,...(tree?{hierarchy:{targetScreenSpaceError,active:activeCut.map(n=>n.id),candidate:candidateCut.map(n=>n.id),target:targetCut.map(n=>n.id),published:activeCut.length>0,publishedTransitions,visibleError,targetVisibleError,qualityPending,qualityLimited:targetVisibleError!==null&&targetVisibleError>targetScreenSpaceError*1.15}}:{}),
         residentIds:current.residentIds.map(keyLabel),pendingIds:current.pendingIds.map(keyLabel),failed:current.failed.map(keyLabel),
         pipeline:pipeline.status(),...(decoder.status?{decoder:decoder.status()}:{}),...(contentCache&&loader.cacheStatus?{contentCache:loader.cacheStatus()}:{}),presentation:{frameAdmission:Boolean(renderer),awaitingFirstDraw,firstDraws,
           maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame,lastFrame:{...frameStats},oversizeFrames,peakFirstDraws,peakFirstDrawBytes}};
     }
-    return {update,status,dispose(){activeCut=[];candidateCut=[];stream.dispose();pipeline.dispose();decoder.dispose?.();group.removeFromParent();}};
+    return {update,status,dispose(){activeCut=[];candidateCut=[];targetCut=[];visibleError=null;targetVisibleError=null;qualityPending=false;stream.dispose();pipeline.dispose();decoder.dispose?.();group.removeFromParent();}};
   };
 }

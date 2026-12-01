@@ -140,7 +140,7 @@ v1 scene/project-bundle 继续按原格式读取。v2 必须独立版本分派�
 
 ### 渲染帧首次绘制准入
 
-渲染 Runtime 传入实际 renderer 与当前活动 camera；新解码 mesh 先作为隐藏 resident，首次绘制时按视锥、距离、`maxFirstDrawsPerFrame`（默认 2，最多 16）及 `maxFirstDrawBytesPerFrame`（默认 16 MiB，最多 128 MiB）准入。估算上传量为几何属性和索引缓冲的去重 CPU 字节量。单个超字节门槛的合法 chunk 可独占一帧，避免永久饥饿，显式记录 oversizeFrames。只有当前 renderer 的 onAfterRender 确认首次绘制；新 LOD 获准呈现时旧 LOD 隐藏但保留资源，收到绘制回调后下一次更新释放旧级别。已绘制 mesh 不重复占用准入许可。相机转向预解码的场景仍限流；无 renderer 的直接调用保留旧附件语义。diagnostics 的 `presentation` 区分 resident 与 awaitingFirstDraw，ready 表示 CPU 驻留而非 GPU 完成。Still 仍捕捉当前可见内容，不保证补齐所有未加载细节。
+渲染 Runtime 传入实际 renderer 与当前活动 camera；新解码 mesh 先作为隐藏 resident，首次绘制时按视锥、距离、`maxFirstDrawsPerFrame`（默认 2，最多 16）及 `maxFirstDrawBytesPerFrame`（默认 16 MiB，最多 128 MiB）准入。估算上传量为几何属性和索引缓冲的去重 CPU 字节量。单个超字节门槛的合法 chunk 可独占一帧，避免永久饥饿，显式记录 oversizeFrames。只有当前 renderer 的 onAfterRender 确认首次绘制；新 LOD 先以禁用颜色与深度写入的方式进行首次绘制，旧 LOD 持续呈现；收到当前 renderer 绘制回调后，下一次更新才原子切换并释放旧级别。已绘制 mesh 不重复占用准入许可。相机转向预解码的场景仍限流；无 renderer 的直接调用保留旧附件语义。diagnostics 的 `presentation` 区分 resident 与 awaitingFirstDraw，ready 表示 CPU 驻留而非 GPU 完成。Still 仍捕捉当前可见内容，不保证补齐所有未加载细节。
 
 Three.js 仍负责实际缓冲创建、shader 与驱动提交；这是首绘制准入而非独立底层 GPU copy queue 或 fence 完成证明。GPU reset、纹理上传、驱动显存和实际 GPU 执行时长未纳入预算。持久化/跨标签页缓存、完整地理空间 3D Tiles 数据集、远程 CDN 性能、复杂真实世界 GPU/WASM 峰值仍待推进；下文显式本地静态 3D Tiles 与森林硬件基准已验收。
 
@@ -174,10 +174,10 @@ Three.js 仍负责实际缓冲创建、shader 与驱动提交；这是首绘制�
 ```
 
 - 这是 [OGC 3D Tiles 1.1](https://docs.ogc.org/cs/22-025r4/22-025r4.html) 的严格本地静态几何子集，不是通用 Cesium/ECEF renderer。单一显式树，根与每个节点必须有一个直接指向 HTTP(S) GLB 的 content.uri；继承 REPLACE、box/sphere、正行列式有限仿射 transform、米制局部 z-up。按父子矩阵累积，先 GLTFLoader 节点变换，再 glTF y-up→z-up、tile transform、运行时 z-up→y-up；基础网格仍按自己清单的坐标及单位转换。几何误差乘以保守缩放上界。声明的瓦片空间覆盖关系由源数据作者负责。
-- JSON 限 4 MiB，16384 节点、16 层深、每节点最多 16 子节点，局部范围绝对值上限 1000000 m；GLB 延续既有静态几何、编码/解码字节门禁。拒绝 region/ECEF、隐式瓦片、外部 tileset 子树、ADD、多个 contents、b3dm/i3dm/pnts、纹理和复杂动画；不下载未选择的中间节点。相对 URI 基于提供的 tileset URL 解析（重定向改变目录时需要正确的绝对 URI）。`requireIntegrity:true` 时，tileset 自身需在 manifest 声明 bytes/sha256，每个 content.extras 需声明 bytes/sha256，复用原始内容缓存。
-- `VisualTileCut` 用透视/正交投影、像素视口高度、包围盒距离、视锥及 SSE（默认 16px，1–256px）选择完整树切面；按误差优先替换整个兄弟组，带滞回，最大 maxTiles。每个世界仍只有一个 VisualChunkStream 与同一阶段流水线；旧 active 和候选 cut 并存服从原预算 maxTiles×2×maxChunkBytes。根先发布；候选全部 CPU 驻留且真实 renderer 首绘制确认后才原子更新 active cut。候选以 colorWrite=false/depthWrite=false 预提交（不可见颜色/深度），必要时强制提交视锥外兄弟，避免只加载半组；每帧仍有数量/字节准入。失败或换视角时保留有效旧 cut，取消非保留请求。离开范围/关闭回收资源；headless 以 CPU 驻留为发布边界。
+- JSON 限 4 MiB，16384 节点、16 层深、每节点最多 16 子节点，局部范围绝对值上限 1000000 m；GLB 延续既有静态几何、编码/解码字节门禁。拒绝 region/ECEF、隐式瓦片、外部 tileset 子树、ADD、多个 contents、b3dm/i3dm/pnts、纹理和复杂动画；只下载渐进候选 cut 所需的中间层与目标节点。相对 URI 基于提供的 tileset URL 解析（重定向改变目录时需要正确的绝对 URI）。`requireIntegrity:true` 时，tileset 自身需在 manifest 声明 bytes/sha256，每个 content.extras 需声明 bytes/sha256，复用原始内容缓存。
+- `VisualTileCut` 用透视/正交投影、像素视口高度、保守视空间深度、视锥及 SSE（默认 4px，1–256px）选择完整树切面；按误差优先替换整个兄弟组，带滞回，最大 maxTiles。每个世界仍只有一个 VisualChunkStream 与同一阶段流水线；旧 active 和候选 cut 并存服从原预算 maxTiles×2×maxChunkBytes。根先发布；每个局部候选兄弟组全部 CPU 驻留且真实 renderer 首绘制确认后独立原子更新 active cut。候选以 colorWrite=false/depthWrite=false 预提交（不可见颜色/深度），必要时强制提交视锥外兄弟，避免只加载半组；每帧仍有数量/字节准入。失败或换视角时保留有效旧 cut，取消非保留请求。离开范围/关闭回收资源；headless 以 CPU 驻留为发布边界。
 - `replaceBaseVisual` 默认 false，仅当瓦片覆盖整个基础代理时设 true：根发布前保留 base，发布后只隐藏 base 材质而不修改 Mesh.visible、碰撞或导航几何，卸载/关闭恢复。视觉瓦片不参与语义、物理、导航权威。诊断 hierarchy.active/candidate/published 可区分实际呈现与准备中。
-- 实测：`node dev/experiments/world/create-visual-tileset-fixture.mjs`，在可见浏览器打开 `/dev/experiments/world/tileset-forest-baseline.html`，执行 `window.runTilesetBaseline()`。PC2 Chromium 158，NVIDIA Lovelace WebGPU 1920×1080，三级 21 GLB、135808 三角面、3359848 B。三轮从 1→16→1 完整切换，初版独立隐藏 base 的中位耗时 96.0/159.8/12.7ms；正式全覆盖 base 替换开关复测三轮 95.5/146.7/12.4ms；每轮请求 1/16/0，最大同时驻留 17，最大估算几何预留 20004616 B，最大在途 8、每帧新绘制≤2，释放后预算归零。真实 HTTP 子瓦片失败保留旧父，故障解除并离开失败候选可重试。原始数据 `planning/v2-expansion-tileset-browser-baseline-2026-11-30.json`（含 fullCoverRetest）。不是 CDN 或 GPU fence 基准，未验收大地坐标/纹理数据集。
+- 历史全局 cut 版本实测（以下请求数与耗时不适用于本轮渐进实现）：`node dev/experiments/world/create-visual-tileset-fixture.mjs`，在可见浏览器打开 `/dev/experiments/world/tileset-forest-baseline.html`，执行 `window.runTilesetBaseline()`。PC2 Chromium 158，NVIDIA Lovelace WebGPU 1920×1080，三级 21 GLB、135808 三角面、3359848 B。三轮从 1→16→1 完整切换，初版独立隐藏 base 的中位耗时 96.0/159.8/12.7ms；正式全覆盖 base 替换开关复测三轮 95.5/146.7/12.4ms；每轮请求 1/16/0，最大同时驻留 17，最大估算几何预留 20004616 B，最大在途 8、每帧新绘制≤2，释放后预算归零。真实 HTTP 子瓦片失败保留旧父，故障解除并离开失败候选可重试。原始数据 `planning/v2-expansion-tileset-browser-baseline-2026-11-30.json`（含 fullCoverRetest）。不是 CDN 或 GPU fence 基准，未验收大地坐标/纹理数据集。
 
 ### 雾隐森境 · 古林遗迹
 
@@ -200,3 +200,14 @@ RecastNavigationBackend 对符合容量限制的大场景默认尝试增量静�
 PC2 可见 Chromium 158 独立标签页 8 轮交替对照（`dev/experiments/world/navigation-worker-baseline.html` / `window.runNavigationWorkerBaseline()`）：96m、32,780 三角面、400 格，局部编辑最大 rAF 间隔 P95 27.6→5.8ms；首次构建 22.2→5.9ms，不变几何 22.3→5.7ms。端到端 P50 首次 109.8→171.7ms（含 Worker 冷启）、编辑 29.6→33.7ms、不变 19.9→40.6ms；两组均未记录 ≥50ms Long Task。该实验衡量空白页事件循环响应，不代表复杂 GPU 帧耗时。取消实际在途请求后旧查询保留，重试全量构建成功。SDK 单文件 Worker 产物实际 Chromium 返回 100 格压缩层。原始报告 `planning/v2-expansion-navigation-worker-browser-baseline-2026-11-30.json`。
 
 `NavigationSystem` 将 build revision 与 world revision 绑定，合并并发构建，并且 LocomotionSystem 在执行前检查 route 版本。旧路径失效时停止移动、在既有预算内重规划；取消、替换及销毁时阻止迟到请求启动或覆盖新动作。真实 Recast 及竞态回归见 `tests/world/navigation-static-tiles.test.js` 和 `tests/world/locomotion-system.test.js`。
+
+
+### 高保真虚拟几何：渐进式完整覆盖
+
+默认层级目标屏幕空间误差从 16px 收紧为 4px，显式配置仍优先。按实际 drawing buffer 高度及投影矩阵计算 SSE；透视相机使用包围盒最小视空间深度，避免广角画面边缘的径向距离低估；正交相机不使用距离衰减。层级包围盒包含后代，解码后验证实际顶点没有越出声明的内容边界（旋转导致的保守 AABB 超界时使用精确顶点验证）。
+
+目标 cut、正在加载的下一阶段 cut 和已发布 cut 相互分离。先发布根，再逐层替换完整兄弟组；每个独立子树可自行原子发布，失败子树保持旧父级，其他分支继续升级。向远处移动可直接合并到目标祖先。保留双 cut 预算，先提交可用的合并以释放 slot；不能提前使用未提交合并腾出的 slot。新解码资源按当前视锥优先首绘，已知失败组不继续强制首绘同组资源。
+
+诊断新增 hierarchy.target、publishedTransitions、visibleError、targetVisibleError、qualityPending、qualityLimited；误差为可见 tile 的元数据推导估计，非图像测量。预算不足或叶子本身仍有误差时明确报告 qualityLimited，不能承诺始终满足 4px。层级源应提供完整覆盖的 REPLACE 子组；逻辑 cut 完整不等于验证网格无裂缝。逐层加载可能增加中间层请求，以换取更早的局部细节发布。
+
+真实 GPU 验收：node dev/experiments/world/create-visual-tileset-fixture.mjs 生成 21 个 GLB；打开 /dev/experiments/world/tileset-forest-baseline.html 后，调用 runTilesetBaseline({samples:1}) 及 runTilesetBaseline({samples:1,faultInjection:true})。逐帧检查完整叶域覆盖、首次绘制和内存预算、真实 HTTP/Worker 解码、GPU 队列完成、单叶 503 后其他子树继续细化及恢复缓存。实验采用明确的 20px 配置复现既有 fixture。
