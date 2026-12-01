@@ -5,7 +5,8 @@ AgentScape 自身代码独立实现，并使用 `package.json` 和服务端 `req
 ## 直接使用
 
 - Three.js
-- KayKit Character Pack: Adventurers（Kay Lousberg）— CC0 1.0；`public/assets/agent-knight.glb` 由 Knight 角色改制：移除手槽武器网格、仅保留 Idle/Walking_A/Running_A/Interact/PickUp 五个动画、根节点缩放 0.70 并绕 Y 旋转 180° 对齐世界前方 -Z。来源：github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+- RobotExpressive — CC0；Three.js 示例角色，调整尺寸为 1.7 m 并对齐朝向，来源：https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb
+- VRoid Vita — CC0（源 VRM 内嵌授权元数据）；来源：https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Vita.vrm
 - Rapier (`@dimforge/rapier3d-compat`)
 - three-mesh-bvh
 - glTF-Transform — MIT

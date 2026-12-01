@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GltfAssetLoader } from '../../../modules/asset/loading/GltfAssetLoader.js';
+import { disposeObject3D } from '../../../modules/rendering/disposeObject3D.js';
 
 export const HUMAN_VIEW_MODES = Object.freeze(['orbit', 'first', 'third']);
 export const HUMAN_EYE_HEIGHT = 1.62;
@@ -36,25 +38,60 @@ const KEY_CODES = Object.freeze({
 const VIEW_BUTTONS = Object.freeze([['orbit','轨道'],['first','第一人称'],['third','第三人称']]);
 
 // A view-only avatar: it carries no manifest and never enters ObjectStore, Physics or Navigation.
+// Vita is a rigged VRM without authored animation clips. Use its existing
+// humanoid bones for a modest in-place locomotion pose; movement stays physical.
+function createAvatarPose(model) {
+  const bones = new Map();
+  for (const side of ['L', 'R']) for (const limb of ['UpperArm','LowerArm','UpperLeg','LowerLeg']) {
+    const bone = model.getObjectByName('J_Bip_' + side + '_' + limb);
+    if (!bone) continue;
+    const inverse = bone.getWorldQuaternion(new THREE.Quaternion()).invert();
+    bones.set(side + limb, { bone, rest: bone.quaternion.clone(), x: new THREE.Vector3(1,0,0).applyQuaternion(inverse), z: new THREE.Vector3(0,0,1).applyQuaternion(inverse) });
+  }
+  const delta = new THREE.Quaternion();
+  let phase = 0;
+  return (dt, moving, running) => {
+    if (moving) phase += dt * (running ? 10 : 6);
+    const stride = moving ? Math.sin(phase) * (running ? 0.65 : 0.35) : 0;
+    for (const side of ['L','R']) {
+      const sign = side === 'L' ? 1 : -1;
+      for (const limb of ['UpperArm','LowerArm','UpperLeg','LowerLeg']) {
+        const entry = bones.get(side + limb);
+        if (!entry) continue;
+        entry.bone.quaternion.copy(entry.rest);
+        if (limb === 'UpperArm') entry.bone.quaternion.multiply(delta.setFromAxisAngle(entry.z, sign * -1.15));
+        const angle = limb === 'UpperArm' ? -sign*stride*0.65 : limb === 'UpperLeg' ? sign*stride : limb === 'LowerLeg' ? Math.max(0,-sign*stride)*0.85 : 0;
+        entry.bone.quaternion.multiply(delta.setFromAxisAngle(entry.x,angle));
+      }
+    }
+  };
+}
+
 function createAvatar() {
   const group = new THREE.Group();
   group.name = '$human-view';
   group.userData.viewOnly = true;
-  const material = new THREE.MeshStandardMaterial({ color:0xf0e6cf, roughness:0.72 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1, 6, 14), material);
-  body.position.y = 0.82;
-  body.castShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 14), material);
-  head.position.y = 1.62;
-  head.castShadow = true;
-  const edges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.CapsuleGeometry(0.3, 1, 4, 14)),
-    new THREE.LineBasicMaterial({ color:0x514b3d, transparent:true, opacity:0.45 })
-  );
-  edges.position.y = 0.82;
-  group.add(body, head, edges);
   group.visible = false;
-  return { group, material, geometries:[body.geometry, head.geometry, edges.geometry], edgeMaterial: edges.material };
+  const avatar = { group, disposed: false };
+  if (typeof window !== 'undefined' && typeof window.location?.href === 'string') {
+    const loader = new GltfAssetLoader();
+    loader.loadScene(new URL('/assets/player-anime.glb', window.location.href).href).then(model => {
+      if (avatar.disposed) { disposeObject3D(model); return; }
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model, true);
+      const height = bounds.max.y - bounds.min.y;
+      if (!Number.isFinite(height) || height <= 0) { disposeObject3D(model); return; }
+      const scale = 1.7 / height;
+      model.scale.multiplyScalar(scale);
+      model.position.set(-(bounds.min.x+bounds.max.x)*scale/2,-bounds.min.y*scale,-(bounds.min.z+bounds.max.z)*scale/2);
+      model.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
+      group.add(model);
+      model.updateMatrixWorld(true);
+      avatar.pose = createAvatarPose(model);
+      avatar.pose(0, false, false);
+    }).catch(error => console.error('Player avatar loading failed', error)).finally(() => loader.dispose());
+  }
+  return avatar;
 }
 
 // Orbit stays the default; first / third person only take over while a mode is active.
@@ -240,7 +277,9 @@ export class HumanViewController {
   update(frameTime = null) {
     const dt = this.delta(frameTime);
     if (this.mode === 'orbit') return false;
+    const before = this.position.clone();
     this.integrate(dt);
+    this.avatar.pose?.(dt, Math.hypot(this.position.x-before.x,this.position.z-before.z)>0.0001, this.keys.has('shift'));
     this.applyCamera();
     // Another controller may flip the rig back on; the human view owns the camera while active.
     this.controls.enabled = false;
@@ -356,9 +395,8 @@ export class HumanViewController {
     this.windowTarget?.removeEventListener?.('blur', this.onKeyUp);
     if (this.mode !== 'orbit') this.setMode('orbit');
     this.avatar.group.parent?.remove?.(this.avatar.group);
-    for (const geometry of this.avatar.geometries) geometry.dispose?.();
-    this.avatar.material.dispose?.();
-    this.avatar.edgeMaterial.dispose?.();
+    this.avatar.disposed = true;
+    disposeObject3D(this.avatar.group);
     this.panel?.remove?.();
     this.panel = null;
     this.buttons = [];

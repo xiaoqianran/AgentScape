@@ -13,7 +13,7 @@ const manifest = (overrides = {}) => ({
 });
 
 describe('AssetLoader', () => {
-  it('uses the official knight headless proxy without changing its canonical manifest',async()=>{
+  it('uses the robot headless proxy without changing its canonical manifest',async()=>{
     const registry=new AssetRegistry(),gltfLoader={loadScene:vi.fn(async()=>new THREE.Group())};
     const loader=new AssetLoader({registry,gltfLoader,headless:true});
     const loaded=await loader.instantiate('agent');
@@ -23,7 +23,7 @@ describe('AssetLoader', () => {
     expect(registry.getManifest('agent')).toEqual(loaded.manifest);
     const browserLoader=new AssetLoader({registry,gltfLoader,headless:false});
     const visual=await browserLoader.instantiate('agent');
-    expect(gltfLoader.loadScene).toHaveBeenCalledWith('/assets/agent-knight.glb');
+    expect(gltfLoader.loadScene).toHaveBeenCalledWith('/assets/agent-robot.glb');
     expect(visual.manifest.source).toEqual({kind:'builtin'});
     disposeObject3D(loaded.object);disposeObject3D(visual.object);
   });

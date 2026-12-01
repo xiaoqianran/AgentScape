@@ -4,28 +4,14 @@ import * as THREE from 'three';
 
 const createAgent = async () => {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(
+  // Headless geometry is a non-rendered spatial proxy, not a character skin.
+  const bounds = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.32, 1.06, 8, 16),
-    new THREE.MeshStandardMaterial({ color:0x567fbd, roughness:0.28, metalness:0.48 })
+    new THREE.MeshBasicMaterial({ visible: false })
   );
-  body.position.y = 0.85;
-  body.castShadow = body.receiveShadow = true;
-  group.add(body);
-
-  const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.34, 0.12, 0.06),
-    new THREE.MeshBasicMaterial({ color:0xa9d5ff, toneMapped:false })
-  );
-  visor.position.set(0, 1.12, -0.29);
-  group.add(visor);
-
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.42, 0.025, 8, 32),
-    new THREE.MeshBasicMaterial({ color:0x7db4ff, toneMapped:false })
-  );
-  ring.position.y = 0.08;
-  ring.rotation.x = Math.PI / 2;
-  group.add(ring);
+  bounds.name = 'AgentSpatialProxy';
+  bounds.position.y = 0.85;
+  group.add(bounds);
 
   const hold = new THREE.Group();
   hold.name = 'HoldAnchor';

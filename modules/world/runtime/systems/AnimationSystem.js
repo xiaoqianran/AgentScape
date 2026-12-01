@@ -6,7 +6,8 @@ import * as THREE from 'three';
 // AssetLoader). Playback is a pure visual layer: it reads navigation state
 // from the record and never writes world state, so headless hosts and
 // behavior verification are unaffected.
-const CLIP_BY_STATE = { idle: 'Idle', walk: 'Walking_A', run: 'Running_A' };
+const CLIP_BY_STATE = { idle: ['Idle'], walk: ['Walking', 'Walking_A'], run: ['Running', 'Running_A'] };
+const findClip = (clips, state) => CLIP_BY_STATE[state].map(name => clips.get(name)).find(Boolean);
 const FALLBACK_ORDER = ['run', 'walk', 'idle'];
 const RUN_SPEED = 3.2;
 const FADE_SECONDS = 0.2;
@@ -36,10 +37,10 @@ export class AnimationSystem {
   }
 
   play(entry, state) {
-    let clip = entry.clips.get(CLIP_BY_STATE[state]);
+    let clip = findClip(entry.clips, state);
     if (!clip) {
       for (const fallback of FALLBACK_ORDER) {
-        clip = entry.clips.get(CLIP_BY_STATE[fallback]);
+        clip = findClip(entry.clips, fallback);
         if (clip) break;
       }
     }
