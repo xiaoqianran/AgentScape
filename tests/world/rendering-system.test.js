@@ -87,13 +87,35 @@ describe('RenderingSystem', () => {
     });
     await rendering.init();
     const raw=typeof devicePixelRatio==='number'?devicePixelRatio:1;
-    expect(h.renderer.setPixelRatio).toHaveBeenCalledWith(Math.min(raw,2)*0.75);
+    expect(h.renderer.setPixelRatio).toHaveBeenCalledWith(Math.min(raw,Math.sqrt(3840*2160/(800*400)))*0.75);
     expect(h.renderer.setSize).toHaveBeenCalledWith(800,400,false);
     expect(rendering.camera.aspect).toBe(2);
     rendering.dispose();
     expect(()=>new RenderingSystem({container:{},scene:new THREE.Scene(),pixelRatioScale:1.5}))
       .toThrow(RangeError);
   });
+  it('renders a native 4K viewport and updates DPR without a CSS resize', async () => {
+    const h=createHarness();
+    vi.stubGlobal('devicePixelRatio',1);
+    h.container.clientWidth=3840; h.container.clientHeight=2160;
+    const rendering=new RenderingSystem({container:h.container,scene:new THREE.Scene(),
+      rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});
+    try {
+      await rendering.init();
+      expect(h.renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+      expect(h.renderer.setSize).toHaveBeenLastCalledWith(3840,2160,false);
+      expect(rendering.diagnostics().resolution).toMatchObject({
+        cssWidth:3840,cssHeight:2160,devicePixelRatio:1,effectivePixelRatio:1,pixelBudget:8294400
+      });
+      h.container.clientWidth=1920; h.container.clientHeight=1080;
+      rendering.resize();
+      vi.stubGlobal('devicePixelRatio',2);
+      rendering.render(1);
+      expect(h.renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
+      expect(rendering.diagnostics().resolution).toMatchObject({devicePixelRatio:2,effectivePixelRatio:2});
+    } finally { rendering.dispose(); vi.unstubAllGlobals(); }
+  });
+
   it('releases the owned WebGL context after asynchronous backend cleanup', async () => {
     const h = createHarness();
     let finish;

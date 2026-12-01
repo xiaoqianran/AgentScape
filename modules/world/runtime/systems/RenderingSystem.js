@@ -1,4 +1,4 @@
-import { viewportPixelRatio } from '../../../rendering/viewportPixelRatio.js';
+import { nativePixelRatio, viewportPixelRatio, WORLD_PIXEL_BUDGET } from '../../../rendering/viewportPixelRatio.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
@@ -84,6 +84,7 @@ export class RenderingSystem {
     this.resizeObserver = null;
     this.resizeWidth = 0;
     this.resizeHeight = 0;
+    this.resizeDevicePixelRatio = null;
     this.visualTask = Promise.resolve(false);
     this.decorationRoot = new THREE.Group();
     this.decorationRoot.name = '$visual-decorations';
@@ -413,6 +414,8 @@ export class RenderingSystem {
 
   render(timestamp = performance.now()) {
     const started=performance.now();
+    // Moving between displays can change DPR without changing CSS dimensions.
+    if (nativePixelRatio() !== this.resizeDevicePixelRatio) this.resize();
     if(this.creativeView&&this.creativeCamera){
       // Never write the saved camera aspect or the navigation camera pose.
       const camera=this.previewCamera;
@@ -487,6 +490,7 @@ export class RenderingSystem {
     const height = this.container.clientHeight;
     if (!width || !height || !this.camera || !this.renderer) return false;
     const ratio = viewportPixelRatio(width, height) * this.pixelRatioScale;
+    this.resizeDevicePixelRatio = nativePixelRatio();
     if (width === this.resizeWidth && height === this.resizeHeight && ratio === this.resizePixelRatio) return false;
     if (ratio !== this.resizePixelRatio) this.renderer.setPixelRatio(ratio);
     this.resizePixelRatio = ratio;
@@ -503,6 +507,16 @@ export class RenderingSystem {
     if (!base) return base;
     return {
       ...base,
+      resolution:{
+        cssWidth:this.resizeWidth,
+        cssHeight:this.resizeHeight,
+        drawingBufferWidth:this.renderer?.domElement?.width ?? null,
+        drawingBufferHeight:this.renderer?.domElement?.height ?? null,
+        devicePixelRatio:this.resizeDevicePixelRatio,
+        effectivePixelRatio:this.resizePixelRatio ?? null,
+        renderScale:this.pixelRatioScale,
+        pixelBudget:WORLD_PIXEL_BUDGET
+      },
       postfx:this.postFx?.diagnostics?.() || { enabled:false, effects:[] },
       generatedVisual:{...this.generatedVisualState},
       ...(this.visualEnvironment?.visualPartition?{visualResidency:this.visualEnvironment.visualPartition.status()}: {}),
