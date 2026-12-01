@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, atomicAdd, atomicStore, float, instanceIndex, storage, uint, uniformArray } from 'three/tsl';
+import { Fn, If, atomicAdd, atomicStore, float, instanceIndex, storage, uint, uniform, uniformArray } from 'three/tsl';
+
+import { safeOpaqueMesh, visibleInScene } from './HiZOcclusion.js';
 
 const MIN_INSTANCES=256;
 const GROUP_SIZE=64;
@@ -80,7 +82,7 @@ export class GpuStaticInstanceBatch {
     if(!canGpuCullStaticInstances(source,renderer))throw new Error('GPU_STATIC_BATCH_UNSUPPORTED');
     this.source=source;this.renderer=renderer;this.state=drawState(source);
     this.bounds=buildStaticInstanceBounds(source);
-    this.frustum=new THREE.Frustum();this.clip=new THREE.Matrix4();this.previousClip=new THREE.Matrix4();
+    this.frustum=new THREE.Frustum();this.clip=new THREE.Matrix4();this.previousClip=new THREE.Matrix4();this.clipNode=uniform(this.clip);this.previousHizRevision=null;
     this.planes=Array.from({length:6},()=>new THREE.Vector4());
     this.disposed=false;this.computed=false;this.dispatches=0;this.active=false;this.dirty=false;
     const n=source.count,geometry=source.geometry.clone(),buffers=[];
@@ -106,7 +108,7 @@ export class GpuStaticInstanceBatch {
       const boxes=storage(bounds,'vec4',n*2).toReadOnly(),planes=uniformArray(this.planes,'vec4');
       const command=storage(indirect,'uint',indirect.array.length).toAtomic();
       this.reset=Fn(()=>{atomicStore(command.element(uint(1)),uint(0));})().compute(1).setName('agentscape-static-reset');
-      this.compact=Fn(()=>{
+      this.makeCompact=hiz=>Fn(()=>{
         const center=boxes.element(instanceIndex.mul(uint(2))).xyz;
         const extent=boxes.element(instanceIndex.mul(uint(2)).add(uint(1))).xyz;
         let inside=null;
@@ -115,26 +117,40 @@ export class GpuStaticInstanceBatch {
           const pass=plane.xyz.dot(center).add(plane.w).add(plane.xyz.abs().dot(extent)).greaterThanEqual(float(0));
           inside=inside?inside.and(pass):pass;
         }
+        if(hiz){
+          // Avoid evaluating projected bounds for instances outside the
+          // frustum. Non-opaque or custom depth materials stay frustum-only.
+          const retained=inside.toVar();
+          If(retained,()=>{If(hiz.occluded(this.clipNode,center,extent),()=>{retained.assign(false);});});
+          inside=retained;
+        }
         If(inside,()=>{
           const slot=atomicAdd(command.element(uint(1)),uint(1)).toVar();
           output.element(slot).assign(input.element(instanceIndex));
           if(colorOutput)colorOutput.element(slot).assign(colorInput.element(instanceIndex));
         });
-      })().compute(n,[GROUP_SIZE]).setName('agentscape-static-compact');
+      })().compute(n,[GROUP_SIZE]).setName(hiz?'agentscape-static-hiz-compact':'agentscape-static-compact');
+      this.compact=this.makeCompact(null);
     }catch(error){this.dispose();throw error;}
   }
 
-  prepare(camera){
+  prepare(camera,hiz=null){
     const s=this.source,r=this.renderer;
     if(this.disposed||!s.parent||!s.visible||!camera.layers.test(s.layers)||
        !canGpuCullStaticInstances(s,r)||!stateMatches(s,this.state))return false;
-    let root=s;
-    while(root.parent){root=root.parent;if(!root.visible)return false;}
-    if(!root.isScene||root.overrideMaterial)return false;
+    if(!visibleInScene(s,camera))return false;
     s.updateWorldMatrix(true,false);
     camera.updateWorldMatrix(true,false);
     this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(s.matrixWorld);
-    this.dirty=!this.computed||!this.previousClip.equals(this.clip);
+    if(hiz&&(!safeOpaqueMesh(s,{allowInstanced:true})||
+      r.backend.device.limits.maxStorageBuffersPerShaderStage<(s.instanceColor?8:6)))hiz=null;
+    this.currentHizRevision=hiz?.revision??null;
+    this.dirty=!this.computed||!this.previousClip.equals(this.clip)||this.hizBuffer!==hiz?.buffer||
+      this.previousHizRevision!==this.currentHizRevision;
+    if(this.hizBuffer!==hiz?.buffer){
+      this.hizCompact?.dispose();this.hizCompact=null;this.hizBuffer=hiz?.buffer;
+      if(hiz)this.hizCompact=this.makeCompact(hiz);
+    }
     if(this.dirty){
       this.frustum.setFromProjectionMatrix(this.clip,r.coordinateSystem,camera.reversedDepth);
       for(let i=0;i<6;i++){
@@ -149,7 +165,7 @@ export class GpuStaticInstanceBatch {
     return true;
   }
   commitCompute(){
-    this.previousClip.copy(this.clip);this.computed=true;this.dispatches++;this.dirty=false;
+    this.previousClip.copy(this.clip);this.previousHizRevision=this.currentHizRevision;this.computed=true;this.dispatches++;this.dirty=false;
   }
   restore(){
     if(this.active)this.source.visible=true;
@@ -158,7 +174,7 @@ export class GpuStaticInstanceBatch {
   dispose(){
     if(this.disposed)return;
     this.disposed=true;this.restore();
-    this.reset?.dispose();this.compact?.dispose();
+    this.reset?.dispose();this.compact?.dispose();this.hizCompact?.dispose();
     this.proxy?.dispose();this.proxy?.geometry.dispose();
     for(const buffer of this.buffers??[])buffer.dispose();
   }
@@ -175,16 +191,16 @@ export class GpuStaticInstances {
       catch(error){this.failures++;this.onError(error);}
     }
   }
-  render(camera,draw){
+  render(camera,draw,{hiz=null}={}){
     const r=this.renderer;
     this.activeBatches=0;
-    if(!this.batches.length||camera.isArrayCamera||r.xr?.isPresenting||r.reversedDepthBuffer===true)return draw();
+    if(!this.batches.length||camera.isArrayCamera||r.xr?.isPresenting||r.reversedDepthBuffer===true||camera.reversedDepth||r.logarithmicDepthBuffer)return draw();
     if(camera.coordinateSystem!==r.coordinateSystem){camera.coordinateSystem=r.coordinateSystem;camera.updateProjectionMatrix();}
     const active=[];
     try{
       for(const batch of this.batches){
         if(batch.disposed)continue;
-        try{if(batch.prepare(camera))active.push(batch);}
+        try{if(batch.prepare(camera,hiz))active.push(batch);}
         catch(error){batch.dispose();this.failures++;this.onError(error);}
       }
       const dirty=active.filter(batch=>batch.dirty);
@@ -192,7 +208,7 @@ export class GpuStaticInstances {
         try{
           // One compute submission for all dirty batches. Reset precedes
           // compaction for each command; graphics consumes the GPU outputs.
-          r.compute(dirty.flatMap(batch=>[batch.reset,batch.compact]));
+          r.compute(dirty.flatMap(batch=>[batch.reset,batch.hizCompact??batch.compact]));
           this.computePasses++;
           for(const batch of dirty)batch.commitCompute();
         }catch(error){
@@ -207,7 +223,7 @@ export class GpuStaticInstances {
   }
   diagnostics(){
     const live=this.batches.filter(b=>!b.disposed);
-    return {batches:live.length,sourceInstances:live.reduce((n,b)=>n+b.state.count,0),dispatches:live.reduce((n,b)=>n+b.dispatches,0),computePasses:this.computePasses,activeBatches:this.activeBatches,failures:this.failures};
+    return {batches:live.length,sourceInstances:live.reduce((n,b)=>n+b.state.count,0),dispatches:live.reduce((n,b)=>n+b.dispatches,0),computePasses:this.computePasses,occlusionBatches:live.filter(b=>b.hizCompact).length,activeBatches:this.activeBatches,failures:this.failures};
   }
   dispose(){for(const batch of this.batches)batch.dispose();this.batches=[];}
 }

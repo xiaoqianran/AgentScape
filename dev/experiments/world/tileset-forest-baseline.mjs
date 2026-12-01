@@ -20,7 +20,7 @@ async function adapterInfo(){
 // Each leaf domain must be represented by exactly one ancestor or leaf.
 const fixtureLeaves=Array.from({length:16},(_,i)=>'tile.'+Math.floor(i/4)+'.'+i%4);
 const coversFixture=cut=>fixtureLeaves.every(leaf=>cut.filter(id=>leaf===id||leaf.startsWith(id+'.')).length===1);
-export async function runTilesetBaseline({samples=3,faultInjection=false}={}){
+export async function runTilesetBaseline({samples=3,faultInjection=false,gpuMeshletBytes=0}={}){
   ensure(document.visibilityState==='visible','VISIBLE_TAB_REQUIRED');
   const {renderer,info}=await createRenderer({mode:'webgpu',antialias:false}),scene=new THREE.Scene(),camera=setup(renderer,scene);
   ensure(renderer.backend?.isWebGPUBackend,'WEBGPU_REQUIRED');
@@ -39,7 +39,10 @@ export async function runTilesetBaseline({samples=3,faultInjection=false}={}){
   try{
     for(let i=0;i<samples;i++){
       sharedVisualContentCache.clear();failTile=false;
-      const world=await loadGeneratedWorldManifest(new URL('/.tmp/visual-tileset-fixture/manifest.json',location.href).href);
+      const manifestUrl=new URL('/.tmp/visual-tileset-fixture/manifest.json',location.href).href;
+      const manifest=await (await originalFetch(manifestUrl)).json();
+      if(gpuMeshletBytes)manifest.artifacts.visualTileset.gpuMeshletBytes=gpuMeshletBytes;
+      const world=await loadGeneratedWorldManifest({data:new TextEncoder().encode(JSON.stringify(manifest)),format:'json',baseUrl:manifestUrl});
       scene.add(world.root);
       ensure(world.floor.visible&&world.floor.material.visible,'BASE_FALLBACK_MISSING');
       const errors=[],visuals=world.createVisualChunks(scene,(tile,error)=>errors.push({id:tile.id,message:error.message}),{renderer});
@@ -49,7 +52,7 @@ export async function runTilesetBaseline({samples=3,faultInjection=false}={}){
         camera.position.set(...position);camera.lookAt(0,0,0);camera.updateMatrixWorld();
         await frame();let last=await frame();
         const gaps=[],start=performance.now(),callsBefore=calls,errorsBefore=errors.length,progress=[];
-        let frames=0,peakResident=0,peakPending=0,peakReserved=0,peakAdmitted=0;
+        let frames=0,peakResident=0,peakPending=0,peakReserved=0,peakAdmitted=0,peakMeshletBytes=0,peakMeshletBatches=0;
         let state;
         while(true){
           state=visuals.update(camera.getWorldPosition(new THREE.Vector3()),{camera});
@@ -62,10 +65,16 @@ export async function runTilesetBaseline({samples=3,faultInjection=false}={}){
           ensure(root.children.filter(m=>m.visible&&!m.material.colorWrite).length<=2,'UPLOAD_ADMISSION_LIMIT');
           if(!progress.length||progress.at(-1).count!==active.length)progress.push({count:active.length,ms:round(performance.now()-start),visibleError:state.hierarchy.visibleError});
           const prior=state.presentation.firstDraws;
-          renderer.render(scene,camera);
+          visuals.render(camera,()=>renderer.render(scene,camera));
           await device.queue.onSubmittedWorkDone();
           const after=visuals.status();
           ensure(after.presentation.firstDraws-prior<=2,'FIRST_DRAW_LIMIT_EXCEEDED');
+          if(gpuMeshletBytes){
+            ensure(after.meshlets.extraBytes<=gpuMeshletBytes&&!after.meshlets.failures,'MESHLET_BUDGET_OR_ERROR');
+            ensure(root.children.every(mesh=>!mesh.geometry.indirect),'SOURCE_GEOMETRY_NOT_RESTORED');
+            peakMeshletBytes=Math.max(peakMeshletBytes,after.meshlets.extraBytes);
+            peakMeshletBatches=Math.max(peakMeshletBatches,after.meshlets.batches);
+          }
           peakResident=Math.max(peakResident,after.resident);peakPending=Math.max(peakPending,after.pending);
           peakReserved=Math.max(peakReserved,after.reservedBytes);peakAdmitted=Math.max(peakAdmitted,state.presentation.lastFrame.admitted);
           frames++;
@@ -77,9 +86,39 @@ export async function runTilesetBaseline({samples=3,faultInjection=false}={}){
             throw Error('TILESET_TRANSITION_FAILED '+JSON.stringify({state,errors,gpuErrors}));
           const now=await frame();gaps.push(Math.max(0,now-last));last=now;
         }
-        report.push({expected,frames,durationMs:round(performance.now()-start),requests:calls-callsBefore,peakResident,peakPending,peakReserved,peakAdmitted,
+        const durationMs=round(performance.now()-start);
+        let pixelComparison=null;
+        if(gpuMeshletBytes){
+          // Admissions are deliberately spread over idle frames. Once
+          // published, compare native and meshlet paths on the same cut.
+          for(let j=0;j<16;j++){
+            state=visuals.update(camera.getWorldPosition(new THREE.Vector3()),{camera});
+            visuals.render(camera,()=>renderer.render(scene,camera));
+            await device.queue.onSubmittedWorkDone();
+          }
+          const capture=async()=>{
+            const blob=await new Promise(resolve=>renderer.domElement.toBlob(resolve));
+            ensure(blob,'TILESET_CAPTURE_FAILED');
+            const bitmap=await createImageBitmap(blob),canvas=new OffscreenCanvas(bitmap.width,bitmap.height),ctx=canvas.getContext('2d');
+            ctx.drawImage(bitmap,0,0);bitmap.close();
+            return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+          };
+          renderer.render(scene,camera);await device.queue.onSubmittedWorkDone();const native=await capture();
+          visuals.render(camera,()=>renderer.render(scene,camera));await device.queue.onSubmittedWorkDone();const optimized=await capture();
+          let maxDifference=0,changedPixels=0;
+          for(let i=0;i<native.length;i+=4){
+            const d=Math.max(Math.abs(native[i]-optimized[i]),Math.abs(native[i+1]-optimized[i+1]),Math.abs(native[i+2]-optimized[i+2]));
+            maxDifference=Math.max(maxDifference,d);if(d>2)changedPixels++;
+          }
+          pixelComparison={totalPixels:native.length/4,changedPixels,maxDifference};
+          ensure(changedPixels===0,'TILESET_MESHLET_PIXEL_MISMATCH '+JSON.stringify(pixelComparison));
+          peakMeshletBytes=Math.max(peakMeshletBytes,state.meshlets.extraBytes);
+          peakMeshletBatches=Math.max(peakMeshletBatches,state.meshlets.batches);
+          ensure(!state.meshlets.failures&&state.meshlets.extraBytes<=gpuMeshletBytes,'MESHLET_BUDGET_OR_ERROR');
+        }
+        report.push({expected,frames,durationMs,requests:calls-callsBefore,peakResident,peakPending,peakReserved,peakAdmitted,
           maxFrameGapMs:round(Math.max(0,...gaps)),active:state.hierarchy.active,progress,failed:state.failed,
-          visibleError:state.hierarchy.visibleError,qualityPending:state.hierarchy.qualityPending,cache:state.contentCache,decoder:state.decoder});
+          visibleError:state.hierarchy.visibleError,qualityPending:state.hierarchy.qualityPending,peakMeshletBytes,peakMeshletBatches,pixelComparison,meshlets:visuals.status().meshlets,cache:state.contentCache,decoder:state.decoder});
       }
       try{
         await transition([0,90,1100],1);
@@ -95,6 +134,10 @@ export async function runTilesetBaseline({samples=3,faultInjection=false}={}){
         }
         visuals.dispose();const closed=visuals.status();
         ensure(closed.resident===0&&closed.reservedBytes===0&&closed.decoder.workers===0&&world.floor.material.visible,'TILESET_RELEASE_INCOMPLETE');
+        if(gpuMeshletBytes){
+          ensure(report[1].peakMeshletBatches>0,'NO_PUBLISHED_MESHLETS');
+          ensure(closed.meshlets.extraBytes===0&&closed.meshlets.batches===0,'MESHLET_RELEASE_INCOMPLETE');
+        }
         ensure(!gpuErrors.length,'GPU_ERROR');
         results.push({transitions:report,released:true,errors});
       }finally{visuals.dispose();world.dispose();scene.clear();}
@@ -102,7 +145,7 @@ export async function runTilesetBaseline({samples=3,faultInjection=false}={}){
     const records=await (await originalFetch('/.tmp/visual-tileset-fixture/fixture.json')).json();
     return {schema:'agentscape.explicit-tileset-browser-baseline',version:2,generatedAt:new Date().toISOString(),
       environment:{userAgent:navigator.userAgent,renderer:info,adapter:await adapterInfo(),width:1920,height:1080},
-      fixture:{tiles:records.length,triangles:records.reduce((n,r)=>n+r.triangles,0),encodedBytes:records.reduce((n,r)=>n+r.bytes,0),samples,faultInjection},
+      fixture:{tiles:records.length,triangles:records.reduce((n,r)=>n+r.triangles,0),encodedBytes:records.reduce((n,r)=>n+r.bytes,0),samples,faultInjection,gpuMeshletBytes},
       scope:'Actual HTTP GLB, workers, integrity, WebGPU first-draw and queue completion, progressive complete REPLACE cuts; optional one-leaf HTTP 503 injection, cache recovery and release. Logical leaf-domain coverage is not proof of watertight source geometry.',
       gpuErrors,results};
   }finally{device.removeEventListener('uncapturederror',onGpuError);globalThis.fetch=originalFetch;sharedVisualContentCache.clear();await renderer.dispose();renderer.domElement.remove();}

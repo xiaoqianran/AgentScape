@@ -76,3 +76,38 @@ it('budgets the first draw, preserves a drawn LOD until replacement and ignores 
     expect(errors).not.toHaveBeenCalled();
   }finally{stream.dispose();}
 });
+
+it('admits only published meshlets on idle upload frames and releases them on LOD eviction',async()=>{
+  const THREE=await import('three');
+  const renderer={coordinateSystem:THREE.WebGPUCoordinateSystem,compute:vi.fn(),backend:{isWebGPUBackend:true,device:{limits:{
+    maxStorageBufferBindingSize:128*1024*1024,maxBufferSize:256*1024*1024,maxComputeWorkgroupsPerDimension:65535,
+    maxComputeInvocationsPerWorkgroup:256,maxComputeWorkgroupSizeX:256,maxStorageBuffersPerShaderStage:8
+  }}}};
+  const create=prepareVisualChunks({loadRadius:40,retainRadius:45,maxInputBytes:16,maxEncodedBytes:32,maxChunkBytes:256*1024,
+    maxResidentBytes:1024*1024,maxTiles:2,maxFirstDrawsPerFrame:1,gpuMeshletBytes:1024*1024,
+    tiles:[{id:'ridge',source:{url:'high',bytes:1},bounds:{min:[-1,-1,-1],max:[1,1,1]},lods:[{distance:8,source:{url:'low',bytes:1}}]}]},
+    'y-up',1,{download:async source=>({source,data:new Uint8Array([1])}),decode:()=>new PlaneGeometry(2,2,32,32)});
+  const scene=new Scene(),stream=create(scene,vi.fn(),{renderer}),group=scene.children[0];
+  const camera=new THREE.PerspectiveCamera(60,1,.1,100);
+  const move=z=>{camera.position.set(0,0,z);camera.lookAt(0,0,0);camera.updateMatrixWorld();};
+  const update=()=>stream.update(camera.position,{camera});
+  try{
+    move(4);update();await vi.waitFor(()=>expect(stream.status().resident).toBe(1));update();
+    const first=group.children[0],source=first.geometry;
+    expect(stream.status().meshlets.batches).toBe(0);
+    stream.render(camera,()=>expect(first.geometry).toBe(source));
+    first.onAfterRender(renderer);update();
+    expect(stream.status().meshlets.batches).toBe(1);
+    let clone;stream.render(camera,()=>{clone=first.geometry;expect(clone).not.toBe(source);});
+    expect(first.geometry).toBe(source);expect(stream.status().meshlets.extraBytes).toBeGreaterThan(0);
+    const released=vi.spyOn(clone,'dispose');
+    move(15);update();await vi.waitFor(()=>expect(stream.status().resident).toBe(2));update();
+    const next=group.children.find(m=>m!==first);
+    expect(next.material.colorWrite).toBe(false);expect(stream.status().meshlets.batches).toBe(1);
+    const originalNext=next.geometry;stream.render(camera,()=>expect(next.geometry).toBe(originalNext));
+    next.onAfterRender(renderer);update();
+    expect(released).toHaveBeenCalledOnce();expect(group.children).toEqual([next]);
+    expect(stream.status().meshlets).toMatchObject({batches:1,admissions:2});
+    stream.dispose();expect(stream.status()).toMatchObject({reservedBytes:0,meshlets:{batches:0,extraBytes:0,totalReservedBytes:0}});
+  }finally{stream.dispose();}
+});

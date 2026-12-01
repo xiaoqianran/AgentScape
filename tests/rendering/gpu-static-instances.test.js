@@ -101,3 +101,30 @@ describe('production GPU static instances',()=>{
     }finally{world.dispose();}
   });
 });
+
+describe('shared depth visibility for static instance batches',()=>{
+  it('invalidates cached compaction on depth revisions, removal and unsupported materials',()=>{
+    const f=fixture(),r=fakeRenderer(),adapter=new GpuStaticInstances(r,[f.mesh]);
+    const buffer={},hiz={buffer,revision:1,occluded:()=>null};
+    // makeCompact constructs a lazy TSL node; hardware acceptance exercises
+    // the actual occlusion expression. The mock observes dispatch decisions.
+    try{
+      adapter.render(f.camera,()=>{},{hiz});
+      const batch=adapter.batches[0];
+      expect(batch.hizCompact).toBeTruthy();
+      expect(r.compute.mock.calls[0][0][1]).toBe(batch.hizCompact);
+      adapter.render(f.camera,()=>{},{hiz});
+      expect(r.compute).toHaveBeenCalledOnce();
+      hiz.revision=2;adapter.render(f.camera,()=>{},{hiz});
+      expect(r.compute).toHaveBeenCalledTimes(2);
+      f.material.depthTest=false;adapter.render(f.camera,()=>{},{hiz});
+      expect(batch.hizCompact).toBeNull();
+      expect(r.compute.mock.calls[2][0][1]).toBe(batch.compact);
+      f.material.depthTest=true;adapter.render(f.camera,()=>{},{hiz});
+      expect(batch.hizCompact).toBeTruthy();
+      adapter.render(f.camera,()=>{});
+      expect(batch.hizCompact).toBeNull();
+      expect(r.compute).toHaveBeenCalledTimes(5);
+    }finally{adapter.dispose();f.dispose();}
+  });
+});

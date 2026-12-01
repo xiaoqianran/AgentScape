@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {describe,it,expect,vi} from 'vitest';
 import {buildMeshlets,GpuMeshlets} from '../../modules/rendering/GpuMeshlets.js';
-import {buildDepthPyramid,depthPyramidLayout,isDepthRectOccluded,safeOpaqueMesh} from '../../modules/rendering/HiZOcclusion.js';
+import {compactMeshletIndicesReference,GpuMeshletIndexCompaction} from '../../modules/rendering/GpuMeshletIndexCompaction.js';
+import {buildDepthPyramid,depthPyramidLayout,isDepthRectOccluded,safeOpaqueMesh,depthStateMatches} from '../../modules/rendering/HiZOcclusion.js';
 
 const renderer=()=>({coordinateSystem:THREE.WebGPUCoordinateSystem,compute:vi.fn(),backend:{isWebGPUBackend:true,device:{limits:{
   maxStorageBufferBindingSize:128*1024*1024,maxBufferSize:256*1024*1024,maxComputeWorkgroupsPerDimension:65535,
@@ -83,5 +84,56 @@ describe('indexed GPU meshlets',()=>{
       f.material.alphaTest=.2;expect(safeOpaqueMesh(f.source)).toBe(false);
       f.material.alphaTest=0;f.source.castShadow=true;expect(new GpuMeshlets(r,[f.source]).batches).toHaveLength(0);
     }finally{adapter.dispose();f.dispose();}
+  });
+});
+
+describe('GPU index compaction admission and ownership',()=>{
+  it('compacts nonadjacent variable-length clusters in original order, including empty and all-visible cuts',()=>{
+    const indices=new Uint16Array([2,0,1,4,3,2,8,5,6,6,5,7]);
+    const clusters=[{firstIndex:0,indexCount:3},{firstIndex:3,indexCount:6},{firstIndex:9,indexCount:3}];
+    expect([...compactMeshletIndicesReference(indices,clusters,[1,0,1])]).toEqual([2,0,1,6,5,7]);
+    expect([...compactMeshletIndicesReference(indices,clusters,[0,0,0])]).toEqual([]);
+    expect([...compactMeshletIndicesReference(indices,clusters,[1,1,1])]).toEqual([...indices]);
+  });
+  it('uses one indexed indirect draw, caches stable frusta and preserves native geometry',()=>{
+    vi.stubGlobal('GPUBufferUsage',{INDEX:16,STORAGE:128});
+    const f=fixture(),r=renderer();r._attributes={update:vi.fn()};r.backend.get=()=>({buffer:{usage:144}});
+    const adapter=new GpuMeshlets(r,[f.source],[],()=>{},{compactIndices:true}),batch=adapter.batches[0];
+    try{
+      expect(batch.compaction).toBeInstanceOf(GpuMeshletIndexCompaction);
+      expect(batch.geometry.index).toBe(batch.compaction.output);
+      expect(batch.geometry.indirectOffset).toBe(0);
+      expect(r._attributes.update).toHaveBeenCalledWith(batch.compaction.output,2);
+      expect(batch.compaction.output.array).toBeInstanceOf(Uint32Array);
+      expect([...batch.compaction.input.array]).toEqual([...f.geometry.index.array]);
+      adapter.render(f.camera,()=>expect(f.source.geometry).toBe(batch.geometry));
+      expect(r.compute.mock.calls[0][0]).toHaveLength(4);
+      adapter.render(f.camera,()=>{});
+      expect(r.compute).toHaveBeenCalledOnce();
+      f.camera.position.x=.25;adapter.render(f.camera,()=>{});
+      expect(r.compute).toHaveBeenCalledTimes(2);
+      expect(f.source.geometry).toBe(f.geometry);
+      expect(adapter.diagnostics()).toMatchObject({compactedBatches:1,indirectCommands:1,dispatches:2});
+    }finally{adapter.dispose();f.dispose();vi.unstubAllGlobals();}
+  });
+  it('retains multi-indirect drawing if index usage is unsupported or automatic admission rejects a small batch',()=>{
+    vi.stubGlobal('GPUBufferUsage',{INDEX:16,STORAGE:128});
+    const f=fixture(),r=renderer();r._attributes={update:vi.fn()};r.backend.get=()=>({buffer:{usage:128}});
+    const adapter=new GpuMeshlets(r,[f.source],[],()=>{},{compactIndices:true});
+    const automatic=new GpuMeshlets(r,[f.source]);
+    try{
+      expect(adapter.batches[0].compaction).toBeNull();
+      expect(adapter.diagnostics().compactionFallbacks).toEqual(['MESHLET_INDEX_STORAGE_UNAVAILABLE']);
+      expect(adapter.batches[0].geometry.indirectOffset).toBeInstanceOf(Array);
+      expect(automatic.diagnostics().compactedBatches).toBe(0);
+    }finally{adapter.dispose();automatic.dispose();f.dispose();vi.unstubAllGlobals();}
+  });
+  it('compares exact depth-producing state rather than assuming the previous frame is valid',()=>{
+    const g={},attribute={};
+    const state=[g,attribute,0,1,2,3,1920,1080];
+    expect(depthStateMatches(state,[...state])).toBe(true);
+    for(const next of [[{},...state.slice(1)],[g,attribute,1,...state.slice(3)],state.slice(1),[...state.slice(0,-1),1079]])
+      expect(depthStateMatches(state,next)).toBe(false);
+    expect(depthStateMatches(null,state)).toBe(false);
   });
 });

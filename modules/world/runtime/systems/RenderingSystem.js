@@ -1,4 +1,4 @@
-import { GpuMeshlets } from '../../../rendering/GpuMeshlets.js';
+import { GpuMeshlets, MAX_MESHLET_EXTRA_BYTES } from '../../../rendering/GpuMeshlets.js';
 import { GpuStaticInstances } from '../../../rendering/GpuStaticInstances.js';
 import { nativePixelRatio, drawingBufferLimits, worldPixelRatio, resizeDrawingBuffer } from '../../../rendering/viewportPixelRatio.js';
 import * as THREE from 'three';
@@ -207,17 +207,20 @@ export class RenderingSystem {
       ?new GpuStaticInstances(this.renderer,environment.gpuDrivenBatches,error=>this.events?.emit?.('renderer.gpu-static-error',{message:String(error?.message??error)}))
       :null;
     this.gpuMeshlets?.dispose();
-    this.gpuMeshlets=environment.gpuMeshletMeshes?.length
-      ?new GpuMeshlets(this.renderer,environment.gpuMeshletMeshes,environment.gpuOccluders??[],
-        error=>this.events?.emit?.('renderer.gpu-meshlet-error',{message:String(error?.message??error)}))
+    this.gpuMeshlets=environment.gpuMeshletMeshes?.length||environment.gpuOccluders?.length
+      ?new GpuMeshlets(this.renderer,environment.gpuMeshletMeshes??[],environment.gpuOccluders??[],
+        error=>this.events?.emit?.('renderer.gpu-meshlet-error',{message:String(error?.message??error)}),
+        {compactIndices:environment.gpuMeshletCompaction??'auto'})
       :null;
     const version = ++this.environmentVersion;
     this.releaseEnvironmentTexture();
     this.releaseGeneratedVisual();
 
     this.visualChunks?.dispose();
+    const reservedMeshletBytes=this.gpuMeshlets?.reservedBytes??0;
     this.visualChunks = environment.createVisualChunks?.(this.scene, (tile, error) =>
-      this.events?.emit?.('renderer.visual-chunk-error', { id: tile.id, message: error.message }), {renderer:this.renderer});
+      this.events?.emit?.('renderer.visual-chunk-error', { id: tile.id, message: error.message }),
+      {renderer:this.renderer,...(reservedMeshletBytes?{meshletBudget:MAX_MESHLET_EXTRA_BYTES-reservedMeshletBytes}:{})});
 
     const rendering = environment.rendering || {};
     const background = rendering.background ?? 0x080b10;
@@ -440,8 +443,12 @@ export class RenderingSystem {
   }
 
   renderWorld(camera,draw,{occlusion=false}={}) {
-    const render=()=>this.gpuStaticInstances?this.gpuStaticInstances.render(camera,draw):draw();
-    return this.gpuMeshlets?this.gpuMeshlets.render(camera,render,{occlusion}):render();
+    const render=hiz=>{
+      const renderChunks=()=>this.visualChunks?.render?this.visualChunks.render(camera,draw,{hiz}):draw();
+      return this.gpuStaticInstances?this.gpuStaticInstances.render(camera,renderChunks,{hiz}):renderChunks();
+    };
+    return this.gpuMeshlets?this.gpuMeshlets.render(camera,render,{occlusion,
+      externalCandidates:Boolean(this.gpuStaticInstances?.batches.some(b=>!b.disposed)||this.visualChunks?.hasMeshletCandidates?.())}):render(null);
   }
 
   render(timestamp = performance.now()) {

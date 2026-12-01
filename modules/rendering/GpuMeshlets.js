@@ -1,8 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, float, instanceIndex, storage, uint, uniform, uniformArray } from 'three/tsl';
 import { HiZOcclusion, safeOpaqueMesh, visibleInScene } from './HiZOcclusion.js';
+import { canCompactMeshletIndices, GpuMeshletIndexCompaction } from './GpuMeshletIndexCompaction.js';
 
-const GROUP_SIZE=64,MIN_TRIANGLES=512,MAX_CLUSTERS=8192,MAX_EXTRA_BYTES=64*1024*1024;
+const GROUP_SIZE=64,MIN_TRIANGLES=512,MAX_CLUSTERS=8192;
+export const MAX_MESHLET_EXTRA_BYTES=64*1024*1024;
+const MAX_EXTRA_BYTES=MAX_MESHLET_EXTRA_BYTES;
+const AUTO_COMPACT_CLUSTERS=512;
 
 // Preserve the original index buffer, triangle order, winding, vertex
 // attributes and material. Clusters are contiguous index ranges, not LODs.
@@ -54,7 +58,7 @@ function sameGeometry(g,s){return g===s.g&&g.index===s.index&&g.index.version===
   Object.keys(g.attributes).length===s.attributes.length&&s.attributes.every(([key,a,v])=>g.attributes[key]===a&&a.version===v);}
 
 export class GpuMeshletBatch {
-  constructor(source,renderer){
+  constructor(source,renderer,{compactIndices='auto',availableBytes=MAX_EXTRA_BYTES}={}){
     if(!eligible(source,renderer))throw new Error('MESHLET_UNSUPPORTED');
     this.source=source;this.renderer=renderer;this.state=geometryState(source.geometry);
     const {clusters,bounds}=buildMeshlets(source.geometry),n=clusters.length,limits=renderer.backend.device.limits;
@@ -62,7 +66,7 @@ export class GpuMeshletBatch {
       Math.ceil(n/GROUP_SIZE)>limits.maxComputeWorkgroupsPerDimension)throw new Error('MESHLET_DEVICE_LIMIT');
     this.extraBytes=2*(geometryBytes(source.geometry)+bounds.byteLength+n*20);
     this.clusters=clusters;this.bounds=bounds;this.disposed=false;this.active=false;this.dispatches=0;
-    this.clip=new THREE.Matrix4();this.clipNode=uniform(this.clip);
+    this.clip=new THREE.Matrix4();this.previousClip=new THREE.Matrix4();this.computed=false;this.previousHizRevision=null;this.dirty=false;this.clipNode=uniform(this.clip);
     this.frustum=new THREE.Frustum();this.planes=Array.from({length:6},()=>new THREE.Vector4());
     try{
       this.geometry=source.geometry.clone();
@@ -70,6 +74,18 @@ export class GpuMeshletBatch {
       this.indirect=new THREE.IndirectStorageBufferAttribute(new Uint32Array(clusters.flatMap(c=>[c.indexCount,1,c.firstIndex,0,0])),5);
       this.geometry.setIndirect(this.indirect,clusters.map((_,i)=>i*20));
       this.frustumPass=this.makePass(null);
+      this.compactionFallback=null;
+      const compactBytes=GpuMeshletIndexCompaction.extraBytes(source.geometry.index.count,n);
+      if((compactIndices===true||compactIndices==='auto'&&n>=AUTO_COMPACT_CLUSTERS)&&canCompactMeshletIndices(renderer,source.geometry.index.count,n)){
+        if(this.extraBytes+compactBytes<=availableBytes){
+          try{
+            this.compaction=new GpuMeshletIndexCompaction(renderer,source.geometry.index,clusters,this.indirect);
+            this.geometry.setIndex(this.compaction.output);
+            this.geometry.setIndirect(this.compaction.indirect,0);
+            this.extraBytes+=this.compaction.extraBytes;
+          }catch(error){this.compaction?.dispose();this.compaction=null;this.compactionFallback=String(error?.message??error);}
+        }else this.compactionFallback='budget';
+      }
     }catch(error){this.dispose();throw error;}
   }
   makePass(hiz){
@@ -96,6 +112,9 @@ export class GpuMeshletBatch {
     if(this.disposed||!eligible(s,r)||!sameGeometry(s.geometry,this.state)||!visibleInScene(s,camera))return null;
     s.updateWorldMatrix(true,false);camera.updateWorldMatrix(true,false);
     this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(s.matrixWorld);
+    this.currentHizRevision=hiz?.revision??null;
+    this.dirty=!this.computed||!this.previousClip.equals(this.clip)||this.hizBuffer!==hiz?.buffer||
+      this.previousHizRevision!==this.currentHizRevision;
     this.frustum.setFromProjectionMatrix(this.clip,r.coordinateSystem,camera.reversedDepth);
     for(let i=0;i<6;i++){const p=this.frustum.planes[i];this.planes[i].set(p.normal.x,p.normal.y,p.normal.z,p.constant);}
     if(this.hizBuffer!==hiz?.buffer){
@@ -105,53 +124,70 @@ export class GpuMeshletBatch {
     // Swap only for the synchronous draw. Object identity/order, layers,
     // transforms, materials and original authoritative geometry are intact.
     s.geometry=this.geometry;this.active=true;
-    return this.hizPass??this.frustumPass;
+    return this.dirty?[this.hizPass??this.frustumPass,...(this.compaction?.passes??[])]:[];
+  }
+  commitCompute(){
+    this.previousClip.copy(this.clip);this.previousHizRevision=this.currentHizRevision;
+    this.computed=true;this.dispatches++;this.dirty=false;
   }
   restore(){if(this.active){this.source.geometry=this.state.g;this.active=false;}}
   dispose(){
     if(this.disposed)return;this.disposed=true;this.restore();
-    this.hizPass?.dispose();this.frustumPass?.dispose();this.geometry?.dispose();this.boxes?.dispose();this.indirect?.dispose();
+    this.hizPass?.dispose();this.frustumPass?.dispose();this.geometry?.dispose();this.compaction?.dispose();this.boxes?.dispose();this.indirect?.dispose();
   }
 }
 
 export class GpuMeshlets {
-  constructor(renderer,meshes=[],occluders=[],onError=()=>{}){
+  constructor(renderer,meshes=[],occluders=[],onError=()=>{},{compactIndices='auto',maxExtraBytes=MAX_EXTRA_BYTES}={}){
     this.renderer=renderer;this.onError=onError;this.batches=[];this.failures=0;this.activeBatches=0;this.computePasses=0;this.skippedBudget=0;
     this.hiz=new HiZOcclusion(renderer,occluders.filter(o=>!meshes.includes(o)));
-    let reserved=0;
-    for(const source of new Set(meshes)){
-      if(!eligible(source,renderer))continue;
-      if(reserved+2*geometryBytes(source.geometry)>MAX_EXTRA_BYTES){this.skippedBudget++;continue;}
-      try{
-        const batch=new GpuMeshletBatch(source,renderer);
-        if(reserved+batch.extraBytes>MAX_EXTRA_BYTES){batch.dispose();this.skippedBudget++;continue;}
-        this.batches.push(batch);reserved+=batch.extraBytes;
-      }catch(error){this.failures++;this.onError(error);}
-    }
+    if(!Number.isSafeInteger(maxExtraBytes)||maxExtraBytes<0||maxExtraBytes>MAX_EXTRA_BYTES)throw new RangeError('MESHLET_BUDGET_INVALID');
+    this.maxExtraBytes=maxExtraBytes;this.compactIndices=compactIndices;
+    for(const source of new Set(meshes))this.add(source);
   }
-  render(camera,draw,{occlusion=false}={}){
+  get reservedBytes(){return this.batches.reduce((n,b)=>n+(b.disposed?0:b.extraBytes),0);}
+  add(source,{maxAdmissionBytes=Infinity}={}){
+    if(this.batches.some(b=>b.source===source)||!eligible(source,this.renderer))return null;
+    const available=Math.min(this.maxExtraBytes-this.reservedBytes,maxAdmissionBytes);
+    if(2*geometryBytes(source.geometry)>available){this.skippedBudget++;return null;}
+    try{
+      const batch=new GpuMeshletBatch(source,this.renderer,{compactIndices:this.compactIndices,availableBytes:available});
+      if(batch.extraBytes>available){batch.dispose();this.skippedBudget++;return null;}
+      this.batches.push(batch);return batch;
+    }catch(error){this.failures++;this.onError(error);return null;}
+  }
+  remove(source){
+    const index=this.batches.findIndex(b=>b.source===source);
+    if(index<0)return false;
+    this.batches[index].dispose();this.batches.splice(index,1);return true;
+  }
+  render(camera,draw,{occlusion=false,externalCandidates=false,hizOverride=null}={}){
     const r=this.renderer;this.activeBatches=0;
-    if(!this.batches.some(b=>!b.disposed)||camera.isArrayCamera||r.xr?.isPresenting||camera.reversedDepth||r.reversedDepthBuffer||r.logarithmicDepthBuffer)return draw();
+    if((!this.batches.some(b=>!b.disposed)&&!externalCandidates)||camera.isArrayCamera||r.xr?.isPresenting||camera.reversedDepth||r.reversedDepthBuffer||r.logarithmicDepthBuffer)return draw(null);
     if(camera.coordinateSystem!==r.coordinateSystem){camera.coordinateSystem=r.coordinateSystem;camera.updateProjectionMatrix();}
-    let hiz=null;
-    if(occlusion){
+    let hiz=hizOverride;
+    if(occlusion&&!hiz){
       try{if(this.hiz.prepare(camera))hiz=this.hiz;}catch(error){this.hiz.dispose();this.failures++;this.onError(error);}
     }
     const active=[],passes=[];
     try{
       for(const batch of this.batches){
-        try{const pass=batch.prepare(camera,hiz);if(pass){active.push(batch);passes.push(pass);}}
+        try{const batchPasses=batch.prepare(camera,hiz);if(batchPasses){active.push(batch);passes.push(...batchPasses);}}
         catch(error){batch.dispose();this.failures++;this.onError(error);}
       }
       if(passes.length){
-        try{r.compute(passes);this.computePasses++;for(const b of active)b.dispatches++;}
+        try{r.compute(passes);this.computePasses++;for(const b of active)if(b.dirty)b.commitCompute();}
         catch(error){for(const b of active)b.dispose();this.failures++;this.onError(error);}
       }
       this.activeBatches=active.filter(b=>b.active).length;
-      return draw();
+      return draw(hiz);
     }finally{for(const batch of active)batch.restore();}
   }
   diagnostics(){const live=this.batches.filter(b=>!b.disposed);return {batches:live.length,clusters:live.reduce((n,b)=>n+b.clusters.length,0),
-    activeBatches:this.activeBatches,computePasses:this.computePasses,failures:this.failures,skippedBudget:this.skippedBudget,extraBytes:live.reduce((n,b)=>n+b.extraBytes,0),hiz:this.hiz.diagnostics()};}
+    compactedBatches:live.filter(b=>b.compaction).length,
+    indirectCommands:live.reduce((n,b)=>n+(b.compaction?1:b.clusters.length),0),
+    compactionFallbacks:live.filter(b=>b.compactionFallback).map(b=>b.compactionFallback),
+    dispatches:live.reduce((n,b)=>n+b.dispatches,0),
+    activeBatches:this.activeBatches,computePasses:this.computePasses,failures:this.failures,skippedBudget:this.skippedBudget,maxExtraBytes:this.maxExtraBytes,extraBytes:this.reservedBytes,hiz:this.hiz.diagnostics()};}
   dispose(){for(const b of this.batches)b.dispose();this.batches=[];this.hiz.dispose();}
 }

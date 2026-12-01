@@ -50,9 +50,9 @@ export function isDepthRectOccluded(pyramid,rect,nearest,bias=0.0001){
 }
 
 const before=THREE.Object3D.prototype.onBeforeRender,after=THREE.Object3D.prototype.onAfterRender;
-export function safeOpaqueMesh(mesh){
+export function safeOpaqueMesh(mesh,{allowInstanced=false}={}){
   const g=mesh?.geometry,m=mesh?.material;
-  return Boolean(mesh?.isMesh&&!mesh.isInstancedMesh&&!mesh.isSkinnedMesh&&!mesh.isBatchedMesh&&
+  return Boolean(mesh?.isMesh&&(!mesh.isInstancedMesh||allowInstanced)&&!mesh.isSkinnedMesh&&!mesh.isBatchedMesh&&
     mesh.matrixWorldAutoUpdate!==false&&mesh.onBeforeRender===before&&mesh.onAfterRender===after&&
     g?.attributes.position&&!g.indirect&&!g.isInstancedBufferGeometry&&!Object.keys(g.morphAttributes).length&&
     !mesh.morphTargetInfluences&&g.drawRange.start===0&&g.drawRange.count>=(g.index?.count??g.attributes.position.count)&&
@@ -75,13 +75,21 @@ export function visibleInScene(mesh,camera){
   return false;
 }
 
-// GPU-only pyramid: a single depth texture and packed max-depth levels.
-// No readback, no previous-frame camera/occluder assumptions.
+// A snapshot compares only inputs that can affect the conservative depth
+// pass. Reference + attribute versions are required, not just camera pose.
+export function depthStateMatches(a,b){
+  return Boolean(a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]));
+}
+
+// GPU-only pyramid: reuse only if the depth-producing state is unchanged.
+
 export class HiZOcclusion {
   constructor(renderer,occluders=[]){
     this.renderer=renderer;this.occluders=[...new Set(occluders)];
     this.scene=new THREE.Scene();this.proxies=new Map();this.target=null;this.passes=[];
-    this.size=new THREE.Vector2();this.frames=0;this.activeOccluders=0;this.disposed=false;
+    this.size=new THREE.Vector2();this.frames=0;this.reusedFrames=0;this.revision=0;
+    this.activeOccluders=0;this.disposed=false;this.lastState=null;
+    this.frustum=new THREE.Frustum();this.viewProjection=new THREE.Matrix4();
   }
   resize(width,height){
     if(this.target?.width===width&&this.target?.height===height)return true;
@@ -122,25 +130,39 @@ export class HiZOcclusion {
     const r=this.renderer;this.activeOccluders=0;
     if(this.disposed||!this.occluders.length||r.backend?.isWebGPUBackend!==true||
       r.reversedDepthBuffer||r.logarithmicDepthBuffer||camera.reversedDepth||camera.isArrayCamera||r.xr?.isPresenting||
-      r.getRenderObjectFunction?.()||r.getScissorTest?.()||r.clippingPlanes?.length)return false;
+      r.getRenderObjectFunction?.()||r.getScissorTest?.()||r.clippingPlanes?.length){this.lastState=null;return false;}
+    camera.updateWorldMatrix(true,false);
+    this.viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.viewProjection,r.coordinateSystem,camera.reversedDepth);
+    const state=[...camera.projectionMatrix.elements,...camera.matrixWorldInverse.elements,camera.layers.mask];
     for(const source of this.occluders){
       let proxy=this.proxies.get(source);
       if(!safeOpaqueMesh(source)||!visibleInScene(source,camera)){
         if(proxy)proxy.visible=false;continue;
       }
+      source.updateWorldMatrix(true,false);
+      if(source.frustumCulled&& !this.frustum.intersectsObject(source)){
+        if(proxy)proxy.visible=false;continue;
+      }
+      const g=source.geometry;
+      state.push(source,g,g.index,g.index?.version,g.drawRange.start,g.drawRange.count,source.material.side,
+        ...source.matrixWorld.elements);
+      for(const [key,a] of Object.entries(g.attributes))state.push(key,a,a.version);
       if(!proxy){
         proxy=new THREE.Mesh(source.geometry,new THREE.MeshBasicMaterial({colorWrite:false}));
         proxy.matrixAutoUpdate=false;proxy.frustumCulled=false;
         this.proxies.set(source,proxy);this.scene.add(proxy);
       }
-      source.updateWorldMatrix(true,false);
       proxy.geometry=source.geometry;proxy.material.side=source.material.side;
       proxy.matrix.copy(source.matrixWorld);proxy.matrixWorldNeedsUpdate=true;
       proxy.layers.mask=camera.layers.mask;proxy.visible=true;this.activeOccluders++;
     }
-    if(!this.activeOccluders)return false;
+    if(!this.activeOccluders){this.lastState=null;return false;}
     r.getDrawingBufferSize(this.size);
-    if(!this.resize(this.size.x,this.size.y))return false;
+    if(!this.resize(this.size.x,this.size.y)){this.lastState=null;return false;}
+    state.push(this.size.x,this.size.y);
+    if(depthStateMatches(this.lastState,state)){this.reusedFrames++;return true;}
+    this.lastState=null;
     const previous={target:r.getRenderTarget(),face:r.getActiveCubeFace(),mip:r.getActiveMipmapLevel(),mrt:r.getMRT(),
       clear:r.autoClear,color:r.autoClearColor,depth:r.autoClearDepth,stencil:r.autoClearStencil,
       clearDepth:r.getClearDepth(),shadow:r.shadowMap.enabled,opaque:r.opaque,transparent:r.transparent};
@@ -150,7 +172,7 @@ export class HiZOcclusion {
       r.shadowMap.enabled=false;r.opaque=true;r.transparent=false;
       r.render(this.scene,camera);
       r.compute(this.passes);
-      this.frames++;return true;
+      this.frames++;this.revision++;this.lastState=state;return true;
     }finally{
       r.setRenderTarget(previous.target,previous.face,previous.mip);r.setMRT(previous.mrt);
       r.autoClear=previous.clear;r.autoClearColor=previous.color;r.autoClearDepth=previous.depth;
@@ -191,9 +213,9 @@ export class HiZOcclusion {
     return result.equal(1);
   }
   releasePyramid(){
-    for(const pass of this.passes)pass.dispose();this.passes=[];
+    this.lastState=null;for(const pass of this.passes)pass.dispose();this.passes=[];
     this.buffer?.dispose();this.buffer=null;this.target?.dispose();this.target=null;this.layout=null;
   }
-  diagnostics(){return {frames:this.frames,activeOccluders:this.activeOccluders,levels:this.layout?.levels.length??0,pyramidBytes:(this.layout?.count??0)*4};}
+  diagnostics(){return {frames:this.frames,reusedFrames:this.reusedFrames,revision:this.revision,activeOccluders:this.activeOccluders,levels:this.layout?.levels.length??0,pyramidBytes:(this.layout?.count??0)*4};}
   dispose(){if(this.disposed)return;this.disposed=true;this.releasePyramid();for(const p of this.proxies.values())p.material.dispose();this.proxies.clear();this.scene.clear();}
 }
