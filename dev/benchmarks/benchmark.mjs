@@ -65,7 +65,11 @@ export async function createBenchmark(taskId=cabinetTask.id) {
     const response = await client.callTool({name, arguments:args});
     const content = response.content?.find(item => item.type === 'text');
     if (!content) throw new Error('BENCHMARK_MCP_RESPONSE_MISSING');
-    return {error:Boolean(response.isError), value:JSON.parse(content.text)};
+    if (response.isError) {
+      try { return {error:true, value:JSON.parse(content.text)}; }
+      catch { return {error:true, value:content.text}; }
+    }
+    return {error:false, value:JSON.parse(content.text)};
   }
   async function checked(name, args) {
     const response = await invoke(name,args);

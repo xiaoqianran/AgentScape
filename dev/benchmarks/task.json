@@ -1,7 +1,7 @@
 {
   "id": "AS-EMB-001",
   "version": 1,
-  "template": "monument-hall",
+  "template": "woodland-workshop",
   "prompt": "Use the embodied agent to open the cabinet, retrieve the cup inside it, and place the cup stably on the table. Finish with empty hands. Directly editing the cup's position does not count as pickup or placement.",
   "maxCalls": 32,
   "scoreCriteria": ["open", "pickup", "place", "support"],
