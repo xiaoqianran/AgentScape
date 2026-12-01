@@ -2,7 +2,7 @@
 
 ![AgentScape — A Shared 3D World for Humans & AI](docs/assets/agentscape-hero.png)
 
-> **Beta 2 三包发布完成**：agentscape3d、agentscape3d-engine、agentscape3d-studio 的 1.0.0-beta.2 已在官方 npm Registry 发布。默认 agentscape3d@beta 为自由 Three.js 语义 Core，完整 Runtime 与 Studio 按需安装。旧综合版 agentscape3d@1.0.0-beta.1 继续保留为 latest，以避免破坏性自动升级。参见[发布说明](docs/releases/1.0.0-beta.2.md)与[迁移指南](docs/sdk-packages.md)。
+> 当前工作区版本为 `2.0.0-dev.1`，Core、Engine 和 Studio 的包清单版本为 `1.0.0-beta.3`。参见 [Beta 3 发布候选说明](docs/releases/1.0.0-beta.3.md)、[Beta 2 发布记录](docs/releases/1.0.0-beta.2.md)和 [SDK 安装指南](docs/sdk-packages.md)。
 
 **让人和 AI 能够操作同一个交互式 3D 世界。**
 

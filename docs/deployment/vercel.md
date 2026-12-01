@@ -6,15 +6,15 @@ The Vercel project serves the current AgentScape Vite **static Studio and exampl
 
 | Page | URL |
 | --- | --- |
-| Studio | / |
-| Home | /home/ |
+| Studio | /studio/ |
+| Home | / (also available at /home/) |
 | Starter | /starter/ |
 | Observatory | /observatory/ |
 | Multi-file Code Project | /examples/code-project/ |
 | Native Three.js scene | /examples/native-scene/ |
 | Three.js code assets | /examples/three-code/ |
 
-Short aliases /studio, /code-project, /native-scene and /three-code redirect to those canonical pages. The Vite multi-page build emits all seven independently; Vercel serves dist with framework=vite. Other static assets stay on their original absolute /assets/ paths.
+Short aliases /studio, /code-project, /native-scene and /three-code redirect to those canonical pages. The Vite multi-page build emits HTML for each route; Vercel serves dist with framework=vite. Other static assets stay on their original absolute /assets/ paths.
 
 ## Optional deployment capability APIs
 

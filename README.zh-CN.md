@@ -2,7 +2,7 @@
 
 ![AgentScape — A Shared 3D World for Humans & AI](docs/assets/agentscape-hero.png)
 
-> v2 已实现统一 Scene API、Recipe、完整项目包与三种 StylePack；`agentscape3d@1.0.0-beta.1` 已在官方 npm Registry 提供；此版本为 Beta，不等于当前 main 的开发版或稳定版。最新能力与限制见 [v1 契约](planning/public-contracts-v1.md)和[发布清单](docs/v2-release.md)。
+> 当前工作区版本为 `2.0.0-dev.1`，Core、Engine 和 Studio 的包清单版本为 `1.0.0-beta.3`。参见 [Beta 3 发布候选说明](docs/releases/1.0.0-beta.3.md)、[Beta 2 发布记录](docs/releases/1.0.0-beta.2.md)和 [SDK 安装指南](docs/sdk-packages.md)。
 
 **让人和 AI 能够操作同一个交互式 3D 世界。**
 
@@ -10,7 +10,7 @@
 
 Three.js 渲染、Rapier 物理和 Recast 导航共享真实世界状态。人物能够走近物体、拾取和放置；请求成功与实际行为验证分开报告。
 
-[在线 Studio](https://agentscape-virid.vercel.app/studio/) · [在线入门世界](https://agentscape-virid.vercel.app/starter/) · [English](README.md) · [入门示例](apps/starter/README.md) · [MCP](apps/mcp-server/README.md) · [贡献指南](CONTRIBUTING.md)
+[在线 Studio](https://agentscape-virid.vercel.app/studio/) · [在线入门世界](https://agentscape-virid.vercel.app/starter/) · [English](README.en.md) · [入门示例](apps/starter/README.md) · [MCP](apps/mcp-server/README.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 运行第一个世界
 
