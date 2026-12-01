@@ -13,7 +13,7 @@ describe('example world catalogue',()=>{
   it('derives both public routes from one local manifest',()=>{
     const [world]=createExampleCatalog(entries());
     expect(world).toMatchObject({id,projectUrl:'/code-projects/catalog/test-world.json',
-      previewUrl:'/examples/test-world/',studioUrl:'/studio/?page=world&codeWorld=test-world',entry:'examples/test-world/main.js'});
+      thumbnailUrl:'/previews/code-worlds/test-world.webp',previewUrl:'/examples/test-world/',studioUrl:'/studio/?page=world&codeWorld=test-world',entry:'examples/test-world/main.js'});
   });
   it('rejects duplicate identity, unsafe paths and ambiguous inputs',()=>{
     expect(()=>createExampleCatalog([...entries(),['examples/other/world.example.json',{...manifest,slug:'other'}]])).toThrow('duplicate');

@@ -27,6 +27,7 @@ export function createExampleCatalog(entries){
       manifest:path,entry:meta.entry?directory+meta.entry:null,
       projectFile:meta.project?directory+meta.project:null,
       resourcesFile:meta.resources?directory+meta.resources:null,
+      thumbnailUrl:'/previews/code-worlds/'+meta.slug+'.webp',
       previewFile,previewUrl:previewFile?'/'+previewFile.replace(/index\.html$/,''):null,
       projectUrl:'/code-projects/catalog/'+meta.slug+'.json',studioUrl,
       kind:meta.entry?'source':'portable'

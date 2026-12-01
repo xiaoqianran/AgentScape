@@ -441,19 +441,20 @@ export function WorldsPage({ environments, presentation, resources=null, authori
         </div>)}
       </div> : null}
 
-      {collection==='code' ? <div className="worlds-list" aria-label="代码世界列表">
-        {visiblePublishedCodeWorlds.map(world=><article className="world-list-row" data-code-world={world.slug} key={world.slug}>
-          <div className="world-list-icon"><StudioIcon name="worlds" size={24} /></div>
-          <div className="world-list-copy">
-            <strong>{world.name}</strong>
-            <small className="world-list-meta"><span>{world.kind==='source'?'原生 Three.js 示例':'可移植代码作品'}</span><span>{localCodeWorlds.some(local=>local.id===world.id)?'已有本机编辑版本':'首次打开将导入当前浏览器'}</span></small>
-            <small>{world.description}</small>
-          </div>
-          <div className="world-list-actions">
+      {collection==='code' ? <><div className="worlds-grid" aria-label="代码世界作品">
+        {visiblePublishedCodeWorlds.map((world,index)=><article className="world-card" data-code-world={world.slug} key={world.slug}>
+          <button className="world-card-preview" type="button" aria-label={'打开'+world.name} disabled={!!busyKey} onClick={()=>openCodeWorld(world.slug,null)}>
+            <WorldPreview src={world.thumbnailUrl} alt="" iconSize={48}/><span>Three.js</span>
+          </button>
+          <div className="world-card-body">
+            <div className="world-card-title"><span aria-hidden="true">{String(index+1).padStart(2,'0')}</span><h3>{world.name}</h3></div>
+            <p>{world.description}</p>
+            <p>{localCodeWorlds.some(local=>local.id===world.id)?'已有本机编辑版本':'首次打开将导入当前浏览器'}</p>
             {world.previewUrl?<a className="world-list-preview-link" href={world.previewUrl} target="_blank" rel="noopener noreferrer">独立体验<StudioIcon name="arrow" size={14}/></a>:null}
-            <button type="button" disabled={!!busyKey} onClick={()=>openCodeWorld(world.slug,null)}>在 Studio 中打开<StudioIcon name="arrow" size={16}/></button>
           </div>
+          <button className="world-card-open" type="button" disabled={!!busyKey} onClick={()=>openCodeWorld(world.slug,null)}>在 Studio 中打开<StudioIcon name="arrow" size={16}/></button>
         </article>)}
+      </div><div className="worlds-list" aria-label="代码世界列表">
         {visibleLocalCodeWorlds.map(world=><article className="world-list-row" data-code-project={world.id} key={world.id}>
           <div className="world-list-icon"><StudioIcon name="folder" size={24}/></div>
           <div className="world-list-copy"><strong>{world.name || world.id}</strong>
@@ -464,7 +465,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
             <button type="button" disabled={!!busyKey} onClick={()=>openCodeWorld(null,world.id)}>继续编辑<StudioIcon name="arrow" size={16}/></button>
           </div>
         </article>)}
-      </div> : null}
+      </div></> : null}
 
       {!visibleCount && !showDraftLoading && !(collection==='shared'&&sharedLoading) ? <div className="worlds-empty"><StudioIcon name={query?'search':collection==='drafts'?'folder':'worlds'} size={32} /><h3>{query?'没有找到匹配的世界':collection==='drafts'?'给新想法一个空白场景':collection==='code'?'还没有代码世界':collection==='shared'?'共享目录暂无世界':'还没有生成的世界'}</h3><p>{query?'换一个关键词，或清除搜索。':collection==='drafts'?'新建草稿后，可以从资源库添加物体并保存到本机。':collection==='code'?'可以从代码世界入口创建，或打开已发布的示例。':collection==='shared'?'由浏览器明确发布的世界会显示在这里；发布需要管理员令牌。':'前往生成工作台，描述你想要的环境。生成结果会保存在这里。'}</p>{query ? <button type="button" onClick={()=>setQuery('')}>清除搜索</button> : collection==='drafts' ? <button type="button" disabled={!authoring || !!busyKey} onClick={()=>void create()}>新建草稿</button> : openBuild ? <button type="button" onClick={openBuild}>前往生成工作台<StudioIcon name="arrow" size={16} /></button> : null}</div> : null}
     </div>

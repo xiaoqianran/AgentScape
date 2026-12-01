@@ -1,18 +1,20 @@
-import { mkdir, access, writeFile, rename, rm } from 'node:fs/promises';
+import { mkdir, access, rename, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
+import { discoverExampleWorlds } from './exampleWorldPlugin.js';
 import { ENVIRONMENTS } from '../modules/world/content/environments.js';
 
-const outputDir = resolve('public/previews/worlds');
+const code = process.argv.includes('--code');
+const outputDir = resolve(code ? 'public/previews/code-worlds' : 'public/previews/worlds');
 const args = process.argv.slice(2);
 const force = args.includes('--force');
 const selected = args.filter(arg => !arg.startsWith('--'));
 const baseURL = process.env.AGENTSCAPE_PREVIEW_URL || 'http://127.0.0.1:5173';
-const known = new Map(ENVIRONMENTS.map(world => [world.id, world]));
+const known = new Map(code ? discoverExampleWorlds(process.cwd()).map(world => [world.slug, world]) : ENVIRONMENTS.map(world => [world.id, world]));
 const ids = selected.length ? selected : [...known.keys()];
 for (const id of ids) {
-  if (!known.has(id)) throw new Error(`Unknown builtin world: ${id}`);
+  if (!known.has(id)) throw new Error(`Unknown world: ${id}`);
 }
 await mkdir(outputDir, { recursive: true });
 
@@ -39,19 +41,20 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     let temp;
     try {
-      const url = new URL(baseURL);
-      url.searchParams.set('world', id);
-      url.searchParams.set('page', 'world');
+      const world = known.get(id);
+      const url = new URL(code ? world.studioUrl : baseURL, baseURL);
+      if (!code) { url.searchParams.set('world', id); url.searchParams.set('page', 'world'); }
       const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30000 });
       if (!response?.ok()) throw new Error(`HTTP ${response?.status() || 'no response'}`);
-      await page.locator('#runtime-status[data-state="ready"]').waitFor({ timeout: 90000 });
-      const canvas = page.locator('#viewport canvas');
+      if (!code) await page.locator('#runtime-status[data-state="ready"]').waitFor({ timeout: 90000 });
+      const selector = code ? '.studio-code-project-viewport canvas' : '#viewport canvas';
+      const canvas = page.locator(selector);
       await canvas.waitFor({ state: 'visible', timeout: 30000 });
-      await page.waitForFunction(() => {
-        const canvas = document.querySelector('#viewport canvas');
+      await page.waitForFunction(selector => {
+        const canvas = document.querySelector(selector);
         const gl = canvas?.getContext('webgl2') || canvas?.getContext('webgl');
         return canvas?.width > 200 && canvas?.height > 200 && gl && !gl.isContextLost();
-      }, null, { timeout: 30000 });
+      }, selector, { timeout: 30000 });
       // Allow asynchronous asset uploads, camera controls and a few render frames to settle.
       await page.waitForTimeout(1800);
       const bounds = await canvas.boundingBox();

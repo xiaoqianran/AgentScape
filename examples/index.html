@@ -10,7 +10,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;gap:24p
 .eyebrow{color:var(--muted);font-size:11px;letter-spacing:.18em}h1{font:400 clamp(36px,6vw,64px)/1.15 Georgia,serif;margin:12px 0}p{color:var(--muted)}header p{max-width:540px}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .tools{display:flex;gap:16px;align-items:center;justify-content:space-between;margin:24px 0}input{max-width:350px;width:100%;background:var(--surface);color:inherit;border:1px solid var(--line);border-radius:8px;padding:11px 13px;font:inherit}
-#worlds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px}article{padding:22px;border:1px solid var(--line);background:var(--surface);border-radius:12px;display:flex;flex-direction:column;min-height:215px}article h2{font-size:19px;margin:10px 0 4px}article p{margin:0 0 18px;font-size:14px}article small{color:var(--muted)}article footer{margin-top:auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}.primary{color:#111923;background:var(--accent);padding:7px 13px;border-radius:6px;font-weight:600}.primary:hover{text-decoration:none;background:#e2efff}
+#worlds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px}article{padding:22px;border:1px solid var(--line);background:var(--surface);border-radius:12px;display:flex;flex-direction:column;min-height:215px}article .cover{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:var(--bg);margin-bottom:12px}article h2{font-size:19px;margin:10px 0 4px}article p{margin:0 0 18px;font-size:14px}article small{color:var(--muted)}article footer{margin-top:auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}.primary{color:#111923;background:var(--accent);padding:7px 13px;border-radius:6px;font-weight:600}.primary:hover{text-decoration:none;background:#e2efff}
 </style>
 </head>
 <body><main><header><div><span class="eyebrow">AGENTSCAPE / EXAMPLE WORLDS</span><h1>探索代码世界</h1><p>独立体验作品，或在 Studio 中直接编辑、探索并保存同一个 Three.js 世界。</p></div><a href="/studio/?page=worlds">进入 Studio ↗</a></header>
@@ -26,6 +26,7 @@ function render(){
  count.textContent=worlds.length+' 个世界';list.replaceChildren();
  for(const world of worlds){
    const card=element('article','',{'data-code-world':world.slug});
+   const cover=element('img','',{class:'cover',src:world.thumbnailUrl,alt:'',loading:'lazy'});cover.addEventListener('error',()=>cover.remove());card.append(cover);
    card.append(element('small',world.kind==='source'?'原生 Three.js':'可移植 Code Project'),element('h2',world.name),element('p',world.description));
    const links=element('footer','');links.append(element('a','在 Studio 中打开',{href:world.studioUrl,class:'primary'}));
    if(world.previewUrl)links.append(element('a','独立体验',{href:world.previewUrl}));
