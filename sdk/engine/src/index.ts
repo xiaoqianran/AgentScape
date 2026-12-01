@@ -20,7 +20,7 @@ export const AgentScape = {
   attach: attachNativeScene,
   extend: extendSemanticScene,
   openProject: openCodeProject,
-  async open({ canvas, project, bundle, environment = 'monument-hall', autoStart = true, rendererMode = 'auto', pixelRatioScale = 0.75, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null }: {
+  async open({ canvas, project, bundle, environment = 'monument-hall', autoStart = true, rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null }: {
     canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number;
     codeExecution?: {mode?:string;authorized?:boolean;wallTimeoutMs?:number}; codeExecutor?: any; codeGLTFLoader?: any; assetModule?: any;
   } = {}) {

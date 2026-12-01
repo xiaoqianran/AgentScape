@@ -104,7 +104,7 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
 
 /** Prepare entirely in a fresh Runtime. Failure never mutates the caller's world. */
 /** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
-export async function openScenePackage(input, { container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 0.75 } = {}) {
+export async function openScenePackage(input, { container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
   checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   if (typeof input === 'string') {
     input = JSON.parse(input);

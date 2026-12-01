@@ -24,7 +24,7 @@ export async function createStudioRuntime({
   metrics = null
 }) {
   const environmentMaterializer = new StudioEnvironmentMaterializer({ parent:ui.shell });
-  const requestedRenderScale = Number(params.get('renderScale') ?? (environmentDefinition.id === 'suzhou-garden' ? 0.75 : 1));
+  const requestedRenderScale = Number(params.get('renderScale') ?? 1);
   const rendererPixelRatioScale = Number.isFinite(requestedRenderScale) && requestedRenderScale >= 0.5 && requestedRenderScale <= 1
     ? requestedRenderScale : 1;
   const { world, generation, authoring, promotion, scene } = createSession(ui.viewport, {

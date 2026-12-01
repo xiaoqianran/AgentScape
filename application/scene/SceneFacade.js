@@ -320,7 +320,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
 }
 
 /** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
-export async function openScene({ project, container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 0.75 } = {}) {
+export async function openScene({ project, container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
   const definition = parseSceneProject(project);
   const environment = findEnvironment(definition.environment.id);
   if (!environment) throw sceneError('ENVIRONMENT_UNAVAILABLE');

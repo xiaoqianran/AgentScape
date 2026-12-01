@@ -196,8 +196,7 @@ export class NavigationLab {
     this.renderQuality = resizeObservatoryRenderer({
       renderer: this.renderer,
       camera: this.camera,
-      viewport: this.viewport,
-      pixelBudget: 600000
+      viewport: this.viewport
     });
     this.worldLabels.resize();
   }

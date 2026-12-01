@@ -1,3 +1,4 @@
+import { viewportPixelRatio } from '../../../rendering/viewportPixelRatio.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
@@ -166,8 +167,6 @@ export class RenderingSystem {
       }
     });
 
-    const pixelRatio = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
-    this.renderer.setPixelRatio(Math.min(pixelRatio, 2) * this.pixelRatioScale);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -487,7 +486,10 @@ export class RenderingSystem {
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     if (!width || !height || !this.camera || !this.renderer) return false;
-    if (width === this.resizeWidth && height === this.resizeHeight) return false;
+    const ratio = viewportPixelRatio(width, height) * this.pixelRatioScale;
+    if (width === this.resizeWidth && height === this.resizeHeight && ratio === this.resizePixelRatio) return false;
+    if (ratio !== this.resizePixelRatio) this.renderer.setPixelRatio(ratio);
+    this.resizePixelRatio = ratio;
     this.resizeWidth = width;
     this.resizeHeight = height;
     this.camera.aspect = width / height;
