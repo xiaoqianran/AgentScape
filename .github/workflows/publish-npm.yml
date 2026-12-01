@@ -7,6 +7,11 @@ on:
         description: 'Exact version in all three SDK package.json files (e.g. 1.0.0-beta.3)'
         required: true
         type: string
+      promote_latest:
+        description: 'Also point the npm latest tag at this version after publishing'
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - 'npm-v*'
@@ -136,3 +141,26 @@ jobs:
           RELEASE_TAG: ${{ needs.verify.outputs.tag }}
           RELEASE_INTEGRITIES: ${{ needs.publish.outputs.integrities }}
         run: node dev/publish-npm.mjs confirm
+
+  promote-latest:
+    name: Point npm latest at this release
+    if: inputs.promote_latest == true
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
+      - name: Move the latest dist-tag for all three packages
+        env:
+          REQUESTED_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          npm dist-tag add "agentscape3d@$REQUESTED_VERSION" latest
+          npm dist-tag add "agentscape3d-engine@$REQUESTED_VERSION" latest
+          npm dist-tag add "agentscape3d-studio@$REQUESTED_VERSION" latest
