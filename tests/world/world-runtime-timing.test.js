@@ -4,13 +4,14 @@ import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
 describe('WorldRuntime simulation boundary', () => {
   it('advances environment interactions before locomotion and physics in the same fixed tick',()=>{
     const order=[];
-    const runtime={environment:{step:(dt,systems)=>{expect(dt).toBe(1/60);expect(systems.physics).toBe(runtime.physics);expect(systems.tick).toBe(42);order.push('environment');}},locomotion:{update:()=>order.push('locomotion')},physics:{step:()=>{order.push('physics');return false;}},store:{}};
+    const runtime={ready:true,environment:{step:(dt,systems)=>{expect(dt).toBe(1/60);expect(systems.physics).toBe(runtime.physics);expect(systems.tick).toBe(42);order.push('environment');}},locomotion:{update:()=>order.push('locomotion')},physics:{step:()=>{order.push('physics');return false;}},store:{}};
     WorldRuntime.prototype.stepSimulation.call(runtime,1/60,{tick:42});
     expect(order).toEqual(['environment','locomotion','physics']);
   });
   it('preserves locomotion → physics → interaction order inside one fixed simulation tick', () => {
     const order=[];
     const runtime = {
+      ready:true,
       locomotion:{ update:vi.fn(()=>order.push('locomotion')) },
       physics:{ step:vi.fn(()=>{order.push('physics'); return true;}) },
       store:{},
@@ -25,4 +26,13 @@ describe('WorldRuntime simulation boundary', () => {
     expect(runtime.interactions.update).toHaveBeenCalledWith(1/60);
     expect(order).toEqual(['locomotion','physics','invalidate','interaction']);
   });
+  it.each([{ready:false},{ready:true,disposed:true},{ready:true,restoring:true},
+    {ready:true,writesFrozen:true},{ready:true,faultCode:'FAULT'}])(
+    'does not advance a runtime outside its writable lifecycle: %j',flags=>{
+      const step=vi.fn();
+      const runtime={...flags,environment:{step},physics:{step}};
+      expect(WorldRuntime.prototype.stepSimulation.call(runtime,1/60)).toBe(false);
+      expect(step).not.toHaveBeenCalled();
+    });
+
 });
