@@ -1,0 +1,45 @@
+import {test,expect,enterWorld} from './fixtures.js';
+
+test('outliner disclosures, search and selection reveal preserve the real scene',async({page,gateway},testInfo)=>{
+  await enterWorld(page);
+  const list=page.locator('#scene-object-list');
+  const group=page.getByRole('button',{name:/Runtime 场景实体/});
+  const search=page.getByRole('searchbox',{name:'搜索场景对象'});
+  const row=id=>list.locator('[data-object-id="'+id+'"]');
+  const canvas=await page.locator('#viewport canvas').elementHandle();
+  await row('cup_01').click();
+  await expect(row('cup_01')).toHaveAttribute('aria-pressed','true');
+  await group.click();
+  await expect(group).toHaveAttribute('aria-expanded','false');
+  await expect(list).not.toBeVisible();
+  await search.fill('table_01');
+  await expect(list).toBeVisible();
+  await expect(row('table_01')).toBeVisible();
+  await expect(row('cup_01')).toHaveCount(0);
+  await search.press('ArrowDown');
+  await expect(row('table_01')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(row('table_01')).toHaveAttribute('aria-pressed','true');
+  await search.fill('不存在的物体');
+  await expect(list.getByText('没有匹配的对象')).toBeVisible();
+  await page.getByRole('button',{name:'定位选中对象'}).click();
+  await expect(search).toHaveValue('');
+  await expect(group).toHaveAttribute('aria-expanded','true');
+  await expect(row('table_01')).toBeFocused();
+  await expect(row('table_01')).toHaveAttribute('aria-pressed','true');
+  await page.keyboard.press('Home');
+  await expect(list.locator('.scene-object-row').first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(list.locator('.scene-object-row').nth(1)).toBeFocused();
+  await row('table_01').click();
+  await page.locator('.selection-action-dock').getByRole('button',{name:'属性',exact:true}).click();
+  await expect(page.locator('#inspect-subheading')).toHaveText('table_01');
+  const order=await page.locator('.inspector').evaluate(el=>{
+    const object=el.querySelector('[data-inspector-source]');
+    const tools=el.querySelector('.inspector-world-tools');
+    return !!(object.compareDocumentPosition(tools)&Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(order).toBe(true);
+  expect(await canvas.evaluate(el=>el.isConnected&&el===document.querySelector('#viewport canvas'))).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('studio-outliner.png')});
+});

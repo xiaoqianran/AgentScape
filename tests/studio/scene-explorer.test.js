@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   collectSceneObjects,
   collectStudioSceneProjection,
-  sceneRowIsSelected
+  sceneRowIsSelected, visibleSceneHierarchy
 } from '../../apps/studio/scene/SceneObjectProjection.js';
 
 describe('StudioSceneProjection', () => {
@@ -88,5 +88,33 @@ describe('StudioSceneProjection', () => {
     expect(projection.authoringRows[1]).toMatchObject({
       key:'authoring:child_01',parentKey:'authoring:shared_01'
     });
+  });
+});
+
+describe('Studio outliner hierarchy',()=>{
+  const rows=collectStudioSceneProjection({
+    authoringDocument:{root:{id:'root',children:[
+      {id:'station',name:'Station',children:[
+        {id:'deck',name:'Deck',children:[{id:'signal',name:'Signal',children:[]}]},
+        {id:'window',name:'Window',children:[]}
+      ]},
+      {id:'island',name:'Island',children:[]}
+    ]}}
+  }).authoringRows;
+  it('retains stable identities, order and nested depth',()=>{
+    const result=visibleSceneHierarchy(rows,()=>true,false);
+    expect(result.map(row=>[row.id,row.depth,row.hasChildren])).toEqual([
+      ['station',0,true],['deck',1,true],['signal',2,false],['window',1,false],['island',0,false]
+    ]);
+    expect(result.map(row=>row.key)).toEqual(rows.map(row=>row.key));
+    expect(rows.some(row=>'depth' in row)).toBe(false);
+  });
+  it('search expands collapsed branches and preserves only relevant ancestors',()=>{
+    const collapsed=new Set(['authoring:station','authoring:deck']);
+    expect(visibleSceneHierarchy(rows,()=>true,false,collapsed).map(row=>row.id)).toEqual(['station','island']);
+    const found=visibleSceneHierarchy(rows,row=>row.id==='signal',true,collapsed);
+    expect(found.map(row=>[row.id,row.contextOnly])).toEqual([['station',true],['deck',true],['signal',false]]);
+    expect([...collapsed]).toEqual(['authoring:station','authoring:deck']);
+    expect(visibleSceneHierarchy(rows,()=>false,true,collapsed)).toEqual([]);
   });
 });

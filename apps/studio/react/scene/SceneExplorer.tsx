@@ -1,9 +1,9 @@
 import { StudioIcon } from '../shared/StudioIcon';
 import { assetDisplayName } from '../shared/ResourcePresentation';
 import './SceneExplorer.css';
-import { useEffect, useLayoutEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { ASSET_DRAG_MIME } from '../../editor/AssetPlacementController.js';
-import { collectStudioSceneProjection, sceneRowIsSelected } from '../../scene/SceneObjectProjection.js';
+import { collectStudioSceneProjection, sceneRowIsSelected, visibleSceneHierarchy } from '../../scene/SceneObjectProjection.js';
 import { useStudioStore } from '../state/studioStore';
 import { subscribeSceneRefresh } from '../../scene/SceneRefreshScheduler.js';
 
@@ -91,6 +91,16 @@ export function SceneExplorerView({
   const [resourceRevision, setResourceRevision] = useState(0);
   const [tab, setTab] = useState<'objects' | 'assets'>('objects');
   const [query, setQuery] = useState('');
+  const [collapsedGroups,setCollapsedGroups]=useState<Set<string>>(()=>new Set());
+  const [collapsedNodes,setCollapsedNodes]=useState<Set<string>>(()=>new Set());
+  const panelBody=useRef<HTMLDivElement|null>(null);
+  const revealKey=useRef<string|null>(null);
+  const searching=Boolean(query.trim());
+  const toggle=(setter:(update:(current:Set<string>)=>Set<string>)=>void,key:string)=>setter(current=>{
+    const next=new Set(current);
+    if(next.has(key))next.delete(key);else next.add(key);
+    return next;
+  });
   const [style, updateStyle] = useState('');
   const [styleBusy, updateStyleBusy] = useState(false);
   const [styleMessage, updateStyleMessage] = useState('');
@@ -122,23 +132,22 @@ export function SceneExplorerView({
     }
   }), [authoring, environmentId, revision, title, world.queries]);
 
-  const filterRows = (rows:any[]) => {
-    const needle=query.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter((record:any)=>(
-      [assetDisplayName(record.assetId || record.type,record.label),record.label,record.id,record.assetId,record.type,record.source]
-        .filter(Boolean)
-        .some((value)=>String(value).toLowerCase().includes(needle))
-    ));
-  };
+  useEffect(()=>{
+    setCollapsedGroups(new Set());
+    setCollapsedNodes(new Set());
+    setQuery('');
+  },[environmentId]);
+  const matchesRow=(record:any)=>[assetDisplayName(record.assetId || record.type,record.label),record.label,record.id,record.assetId,record.type,record.source]
+    .filter(Boolean).some(value=>String(value).toLowerCase().includes(query.trim().toLowerCase()));
+  const filterRows=(rows:any[])=>searching?rows.filter(matchesRow):rows;
 
   const visibleRuntimeObjects = useMemo(
     () => filterRows(projection.runtimeRows),
     [projection.runtimeRows,query]
   );
   const visibleAuthoringObjects = useMemo(
-    () => filterRows(projection.authoringRows),
-    [projection.authoringRows,query]
+    () => visibleSceneHierarchy(projection.authoringRows,matchesRow,searching,collapsedNodes),
+    [projection.authoringRows,query,collapsedNodes]
   );
   const environmentCount=projection.environmentRows.filter(row=>row.kind==='environment-interaction').length;
   const visibleEnvironmentInteractions=useMemo(
@@ -180,6 +189,53 @@ export function SceneExplorerView({
     event.dataTransfer.effectAllowed = 'copy';
   };
 
+  const selectedRow=projection.rows.find(row=>row.kind!=='environment'&&sceneRowIsSelected(row,selection));
+  const shownEnvironmentRows=visibleEnvironmentInteractions.slice(0,100);
+  if(selectedRow?.source==='environment'&&visibleEnvironmentInteractions.some(row=>row.key===selectedRow.key)&&!shownEnvironmentRows.some(row=>row.key===selectedRow.key)){
+    shownEnvironmentRows[99]=selectedRow;
+  }
+  const groupIsOpen=(source:string)=>searching||!collapsedGroups.has(source);
+  const authoringMatchCount=searching?visibleAuthoringObjects.filter(row=>!row.contextOnly).length:projection.authoringRows.length;
+  const rowList=()=>Array.from(panelBody.current?.querySelectorAll<HTMLButtonElement>('button.scene-object-row')||[])
+    .filter(button=>button.getClientRects().length>0);
+  const focusRow=(key:string)=>rowList().find(button=>button.dataset.sceneKey===key)?.focus();
+  const navigateRows=(event:KeyboardEvent<HTMLDivElement>)=>{
+    const target=event.target;
+    if(!(target instanceof HTMLButtonElement)||!target.classList.contains('scene-object-row'))return;
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey)return;
+    const rows=rowList(),index=rows.indexOf(target);
+    if(index<0)return;
+    event.preventDefault();event.stopPropagation();
+    const next=event.key==='Home'?0:event.key==='End'?rows.length-1:event.key==='ArrowDown'?Math.min(index+1,rows.length-1):Math.max(index-1,0);
+    rows[next]?.focus();
+  };
+  useLayoutEffect(()=>{
+    if(revealKey.current&&tab==='objects'){
+      focusRow(revealKey.current);
+      revealKey.current=null;
+    }
+  });
+  const revealSelection=()=>{
+    if(!selectedRow)return;
+    revealKey.current=selectedRow.key;
+    setTab('objects');setQuery('');
+    setCollapsedGroups(current=>{const next=new Set(current);next.delete(selectedRow.source);return next;});
+    setCollapsedNodes(current=>{
+      const next=new Set(current),byKey=new Map(projection.authoringRows.map(row=>[row.key,row]));
+      const seen=new Set<string>();
+      let row:any=selectedRow;
+      while(row&&!seen.has(row.key)){seen.add(row.key);next.delete(row.key);row=byKey.get(row.parentKey);}
+      return next;
+    });
+  };
+  const groupHeading=(source:string,label:string,visible:number,total:number,id:string)=>(
+    <button type="button" className="scene-section-heading scene-section-toggle"
+      aria-expanded={groupIsOpen(source)} aria-controls={id}
+      disabled={searching} onClick={()=>toggle(setCollapsedGroups,source)}>
+      <StudioIcon name="chevron" size={13}/><span>{label}</span><small>{searching?visible+' / '+total:total}</small>
+    </button>
+  );
+
   const runtimeCount=projection.runtimeRows.length;
   const authoringCount=projection.authoringRows.length;
   const sceneCount=runtimeCount + authoringCount + environmentCount;
@@ -206,7 +262,7 @@ export function SceneExplorerView({
         </button>
       </div>
 
-      <div className="scene-panel-body">
+      <div className="scene-panel-body" ref={panelBody} onKeyDown={navigateRows}>
         {tab === 'objects' ? (
           <>
             <div className="scene-world-card" data-source="environment">
@@ -236,7 +292,9 @@ export function SceneExplorerView({
               </select>
               {styleMessage ? <span role="status">{styleMessage}</span> : null}
             </label> : null}
+            <div className="scene-search-tools">
             <label className="scene-search">
+              <StudioIcon name="search" size={15}/>
               <span className="sr-only">搜索场景对象</span>
               <input
                 id="scene-object-search"
@@ -246,14 +304,20 @@ export function SceneExplorerView({
                 placeholder="搜索场景对象…"
                 aria-label="搜索场景对象"
                 onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={event=>{
+                  if(event.key==='ArrowDown'){event.preventDefault();rowList()[0]?.focus();}
+                  if(event.key==='Escape'&&query){event.preventDefault();event.stopPropagation();setQuery('');}
+                }}
               />
             </label>
-
-            <div className="scene-section-heading">
-              <span>Runtime 场景实体</span>
-              <small>{visibleRuntimeObjects.length} / {runtimeCount}</small>
+            <div className="scene-search-meta">
+              <span role="status">{searching?'匹配 '+(visibleRuntimeObjects.length+visibleEnvironmentInteractions.length+authoringMatchCount)+' 项':sceneCount+' 个对象'}</span>
+              <button type="button" disabled={!selectedRow} onClick={revealSelection}>定位选中对象</button>
             </div>
-            <div id="scene-object-list" className="scene-object-list" data-source="runtime">
+            </div>
+
+            {groupHeading('runtime','Runtime 场景实体',visibleRuntimeObjects.length,runtimeCount,'scene-object-list')}
+            <div id="scene-object-list" className="scene-object-list" data-source="runtime" hidden={!groupIsOpen('runtime')}>
               {visibleRuntimeObjects.length === 0 ? (
                 <div className="scene-empty">{runtimeCount ? '没有匹配的对象' : '场景中还没有对象'}</div>
               ) : visibleRuntimeObjects.map((record: any) => (
@@ -280,12 +344,10 @@ export function SceneExplorerView({
 
             {environmentCount > 0 ? (
               <>
-                <div className="scene-section-heading">
-                  <span>场景交互点</span>
-                  <small>{visibleEnvironmentInteractions.length} / {environmentCount}</small>
-                </div>
-                <div className="scene-object-list" data-source="environment">
-                  {visibleEnvironmentInteractions.slice(0,100).map(record=>(
+                {groupHeading('environment','场景交互点',visibleEnvironmentInteractions.length,environmentCount,'scene-environment-list')}
+                <div id="scene-environment-list" className="scene-object-list" data-source="environment" hidden={!groupIsOpen('environment')}>
+                  {searching&&!shownEnvironmentRows.length?<div className="scene-empty">没有匹配的交互点</div>:null}
+                  {shownEnvironmentRows.map(record=>(
                     <button
                       key={record.key}
                       type="button"
@@ -303,23 +365,24 @@ export function SceneExplorerView({
                       </span>
                     </button>
                   ))}
-                  {visibleEnvironmentInteractions.length > 100 ? <div className="scene-empty">仅展示前 100 项，请搜索定位其余交互点</div> : null}
+                  {visibleEnvironmentInteractions.length > 100 ? <div className="scene-empty">最多展示 100 项（保留已选中对象），请搜索定位其余交互点</div> : null}
                 </div>
               </>
             ) : null}
 
             {authoringCount > 0 ? (
               <>
-                <div className="scene-section-heading">
-                  <span>创作中的对象</span>
-                  <small>{visibleAuthoringObjects.length} / {authoringCount}</small>
-                </div>
-                <div className="scene-object-list" data-source="authoring">
+                {groupHeading('authoring','创作中的对象',authoringMatchCount,authoringCount,'scene-authoring-list')}
+                <div id="scene-authoring-list" className="scene-object-list" data-source="authoring" hidden={!groupIsOpen('authoring')}>
                   {visibleAuthoringObjects.length === 0 ? (
                     <div className="scene-empty">没有匹配的创作对象</div>
                   ) : visibleAuthoringObjects.map((record:any)=>(
+                    <div key={record.key} className="scene-authoring-branch" style={{paddingInlineStart:Math.min(record.depth,8)*12}}>
+                    {record.hasChildren?<button className="scene-node-toggle" type="button"
+                      aria-label={(collapsedNodes.has(record.key)&&!searching?'展开':'折叠')+record.label}
+                      aria-expanded={searching||!collapsedNodes.has(record.key)} disabled={searching}
+                      onClick={()=>toggle(setCollapsedNodes,record.key)}><StudioIcon name="chevron" size={13}/></button>:<span className="scene-node-spacer" aria-hidden="true"/>}
                     <button
-                      key={record.key}
                       type="button"
                       className={'scene-object-row' + (sceneRowIsSelected(record,selection) ? ' active' : '')}
                       data-object-id={record.id}
@@ -331,9 +394,10 @@ export function SceneExplorerView({
                       <span className="scene-object-glyph">✦</span>
                       <span className="scene-object-copy">
                         <strong>{record.label}</strong>
-                        <small>{record.id}</small>
+                        <small>{record.id}{record.contextOnly?' · 父节点':''}</small>
                       </span>
                     </button>
+                    </div>
                   ))}
                 </div>
               </>

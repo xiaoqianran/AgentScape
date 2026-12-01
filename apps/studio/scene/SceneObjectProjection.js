@@ -162,3 +162,42 @@ export function collectSceneObjects(store, selectedId = null) {
     selectedId
   );
 }
+
+/**
+ * Outliner-only view: preserve document order and ancestor context while
+ * filtering. Never create a second selection identity or alter the projection.
+ * @param {any[]} rows
+ * @param {(row:any)=>boolean} matches
+ * @param {boolean} searching
+ * @param {Set<string>} collapsed
+ */
+export function visibleSceneHierarchy(rows, matches, searching, collapsed = new Set()) {
+  const byKey=new Map(rows.map(row=>[row.key,row]));
+  const parents=new Set(rows.map(row=>row.parentKey));
+  const included=new Set();
+  if(searching) {
+    for(const row of rows) {
+      if(!matches(row)) continue;
+      let current=row;
+      while(current&&!included.has(current.key)) {
+        included.add(current.key);
+        current=byKey.get(current.parentKey);
+      }
+    }
+  }
+  const result=[];
+  for(const row of rows) {
+    if(searching&&!included.has(row.key)) continue;
+    let depth=0,hidden=false;
+    let current=byKey.get(row.parentKey);
+    const seen=new Set([row.key]);
+    while(current&&!seen.has(current.key)) {
+      seen.add(current.key);
+      depth++;
+      if(!searching&&collapsed.has(current.key)) { hidden=true;break; }
+      current=byKey.get(current.parentKey);
+    }
+    if(!hidden) result.push({...row,depth,hasChildren:parents.has(row.key),contextOnly:searching&&!matches(row)});
+  }
+  return result;
+}
