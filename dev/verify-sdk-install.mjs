@@ -53,7 +53,7 @@ try {
  const home=await fetch(address+'/');
  assert.equal(home.status,200);
  const homeHtml=await home.text();
- assert.match(homeHtml,/AgentScape Home/);
+ assert.ok(homeHtml.includes('<title>AgentScape · 世界创作工作空间</title>'));
  const studio=await fetch(address+'/studio/');
  assert.equal(studio.status,200);
  assert.match(await studio.text(),/AgentScape/);
