@@ -69,7 +69,7 @@ export function visibleInScene(mesh,camera){
   let node=mesh;
   while(node){
     if(!node.visible||node.isLOD||node.isClippingGroup)return false;
-    if(!node.parent)return node.isScene&&!node.overrideMaterial;
+    if(!node.parent)return node.isScene&&!node.overrideMaterial&&node.onBeforeRender===before&&node.onAfterRender===after;
     node=node.parent;
   }
   return false;
@@ -121,7 +121,7 @@ export class HiZOcclusion {
   prepare(camera){
     const r=this.renderer;this.activeOccluders=0;
     if(this.disposed||!this.occluders.length||r.backend?.isWebGPUBackend!==true||
-      r.reversedDepthBuffer||r.logarithmicDepthBuffer||camera.isArrayCamera||r.xr?.isPresenting||
+      r.reversedDepthBuffer||r.logarithmicDepthBuffer||camera.reversedDepth||camera.isArrayCamera||r.xr?.isPresenting||
       r.getRenderObjectFunction?.()||r.getScissorTest?.()||r.clippingPlanes?.length)return false;
     for(const source of this.occluders){
       let proxy=this.proxies.get(source);
@@ -184,7 +184,7 @@ export class HiZOcclusion {
           const far=float(0).toVar();
           for(const yy of [y0,y1])for(const xx of [x0,x1])
             far.assign(far.max(values.element(uint(level.offset).add(yy.mul(level.width)).add(xx))));
-          If(nearest.greaterThan(far.add(.0001)),()=>result.assign(1));
+          If(nearest.greaterThan(far.add(.0001)),()=>{result.assign(1);});
         });
       }
     });

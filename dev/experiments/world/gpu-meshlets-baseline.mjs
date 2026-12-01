@@ -30,23 +30,33 @@ export async function runGpuMeshletsBaseline({container,width=960,height=540}={}
       ['occluded',()=>{wall.visible=true;wall.position.x=0;}],
       ['occluder moved',()=>{wall.position.x=-12;}],
       ['occluder hidden',()=>{wall.visible=false;}],
-      ['camera moved',()=>{wall.visible=true;wall.position.x=0;rendering.camera.position.x=4;rendering.camera.lookAt(0,0,-10);}]]){
+      ['camera moved',()=>{wall.visible=true;wall.position.x=0;rendering.camera.position.x=4;rendering.camera.lookAt(0,0,-10);}],
+      ['odd resize',()=>{rendering.camera.position.x=0;rendering.camera.lookAt(0,0,-10);container.style.width=(width-1)+'px';container.style.height=(height-1)+'px';rendering.resize();}],
+      ['partial coverage',()=>{wall.scale.x=.12;}],
+      ['unsafe occluder',()=>{wall.scale.x=1;wall.material.alphaTest=.1;}]]){
       move();rendering.gpuMeshlets=null;await frame();await frame();const native=await capture();
       rendering.gpuMeshlets=adapter;await frame();await frame();const optimized=await capture();
       const commands=new Uint32Array(await r.getArrayBufferAsync(batch.indirect));
       const counts=batch.clusters.map((c,i)=>({first:c.firstIndex,visible:commands[i*5+1],triangles:c.indexCount/3}));
-      const region=[0,1,2].map(i=>counts.filter(c=>c.first>=i*geometry.index.count/3&&c.first<(i+1)*geometry.index.count/3));
+      const region=[0,1,2].map(i=>counts.filter(c=>c.first>=i*geometry.index.count/3&&c.first+c.triangles*3<=(i+1)*geometry.index.count/3));
       let changed=0,maxDifference=0;for(let i=0;i<native.length;i+=4){const d=Math.max(...[0,1,2].map(k=>Math.abs(native[i+k]-optimized[i+k])));if(d>2)changed++;maxDifference=Math.max(maxDifference,d);}
       const visible=region.map(cs=>cs.filter(c=>c.visible).length),total=region.map(cs=>cs.length);
       results.push({name,visible,total,changedPixels:changed,totalPixels:native.length/4,maxDifference,
         visibleTriangles:counts.filter(c=>c.visible).reduce((n,c)=>n+c.triangles,0),hiz:adapter.diagnostics().hiz});
       ensure(mesh.geometry===geometry,'SOURCE_NOT_RESTORED');
       ensure(changed===0,'PIXEL_MISMATCH '+JSON.stringify(results.at(-1)));
-      if(name==='occluded')ensure(visible[0]===0&&visible[1]>0&&visible[2]===0,'CULL_MISMATCH '+JSON.stringify(results.at(-1)));
-      if(name==='occluder moved'||name==='occluder hidden')ensure(visible[0]>0&&visible[1]>0&&visible[2]===0,'STALE_OCCLUSION '+JSON.stringify(results.at(-1)));
+      if(name==='occluded'||name==='odd resize')ensure(visible[0]===0&&visible[1]>0&&visible[2]===0,'CULL_MISMATCH '+JSON.stringify(results.at(-1)));
+      if(['occluder moved','occluder hidden','partial coverage','unsafe occluder'].includes(name))ensure(visible[0]>0&&visible[1]>0&&visible[2]===0,'STALE_OCCLUSION '+JSON.stringify(results.at(-1)));
     }
+    const timing={native:[],meshletHiZ:[]};wall.material.alphaTest=0;wall.scale.x=1;
+    for(let i=-2;i<8;i++)for(const mode of i%2===0?['native','meshletHiZ']:['meshletHiZ','native']){
+      rendering.gpuMeshlets=mode==='native'?null:adapter;
+      const start=performance.now();await frame();if(i>=0)timing[mode].push(performance.now()-start);
+    }
+    rendering.gpuMeshlets=adapter;
+    const timings=Object.fromEntries(Object.entries(timing).map(([key,values])=>[key,{samples:values.length,p50Ms:values.toSorted((a,b)=>a-b)[Math.ceil(values.length*.5)-1]}]));
     ensure(!errors.length&&!adapter.failures,'GPU_ERROR '+JSON.stringify(errors));
-    return {adapter:device.adapterInfo?.description??r.backend.adapter?.info?.description??null,width,height,triangles:geometry.index.count/3,results,diagnostics:adapter.diagnostics(),errors};
+    return {adapter:device.adapterInfo?.description??r.backend.adapter?.info?.description??null,width,height,triangles:geometry.index.count/3,results,timings,diagnostics:adapter.diagnostics(),errors};
   }finally{
     rendering.gpuMeshlets=adapter??rendering.gpuMeshlets;rendering.dispose();await rendering.disposal;
     if(device&&listener)device.removeEventListener('uncapturederror',listener);
