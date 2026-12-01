@@ -175,6 +175,7 @@ jobs:
       - name: Move the latest dist-tag for all three packages
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           npm dist-tag add "agentscape3d@$REQUESTED_VERSION" latest
           npm dist-tag add "agentscape3d-engine@$REQUESTED_VERSION" latest
