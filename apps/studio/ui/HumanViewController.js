@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GltfAssetLoader } from '../../../modules/asset/loading/GltfAssetLoader.js';
+import { loadDetachedGltf } from '../../../modules/asset/AssetModule.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { retargetPlayerClips, createPlayerMotion } from './PlayerMotion.js';
 import { disposeObject3D } from '../../../modules/rendering/disposeObject3D.js';
@@ -39,44 +39,59 @@ const KEY_CODES = Object.freeze({
 
 const VIEW_BUTTONS = Object.freeze([['orbit','轨道'],['first','第一人称'],['third','第三人称']]);
 
-// A view-only avatar: it carries no manifest and never enters ObjectStore, Physics or Navigation.
+// The two loads settle independently so a successful sibling is also freed
+// when the other fails. Ownership transfers only after the rig is ready.
+async function loadAvatar(avatar, href) {
+  const [rig, animation] = await Promise.allSettled([
+    loadDetachedGltf(new URL('/assets/player-anime.glb', href).href,
+      { plugins: [parser => new VRMLoaderPlugin(parser)] }),
+    loadDetachedGltf(new URL('/assets/player-motion-library.glb', href).href)
+  ]);
+  const gltf = rig.status === 'fulfilled' ? rig.value : null;
+  const source = animation.status === 'fulfilled' ? animation.value : null;
+  let motion = null, attached = false;
+  try {
+    if (avatar.disposed) return;
+    if (rig.status === 'rejected') throw rig.reason;
+    if (animation.status === 'rejected') throw animation.reason;
+    const vrm = gltf.userData.vrm;
+    const model = vrm?.scene;
+    if (!model) throw new Error('Missing VRM humanoid');
+    VRMUtils.rotateVRM0(vrm);
+    motion = createPlayerMotion(vrm, retargetPlayerClips(source, vrm));
+    motion.update(0, false, false);
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    const height = bounds.max.y - bounds.min.y;
+    if (!Number.isFinite(height) || height <= 0) throw new Error('Invalid VRM bounds');
+    const scale = 1.7 / height;
+    model.scale.multiplyScalar(scale);
+    model.position.set(-(bounds.min.x+bounds.max.x)*scale/2,-bounds.min.y*scale,-(bounds.min.z+bounds.max.z)*scale/2);
+    model.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
+    avatar.group.add(model);
+    model.updateMatrixWorld(true);
+    avatar.motion = motion;
+    attached = true;
+  } finally {
+    if (source) disposeObject3D(source.scene);
+    if (!attached) {
+      motion?.dispose();
+      if (gltf) disposeObject3D(gltf.scene);
+    }
+  }
+}
+
+// A view-only avatar never enters ObjectStore, Physics or Navigation.
 function createAvatar() {
   const group = new THREE.Group();
   group.name = '$human-view';
   group.userData.viewOnly = true;
   group.visible = false;
   const avatar = { group, disposed: false };
-  if (typeof window !== 'undefined' && typeof window.location?.href === 'string') {
-    const loader = new GltfAssetLoader();
-    loader.loader.register(parser => new VRMLoaderPlugin(parser));
-    const motionLoader = new GltfAssetLoader();
-    Promise.all([
-      loader.load(new URL('/assets/player-anime.glb', window.location.href).href),
-      motionLoader.load(new URL('/assets/player-motion-library.glb', window.location.href).href)
-    ]).then(([gltf, source]) => {
-      const vrm = gltf.userData.vrm;
-      const model = vrm?.scene;
-      if (!model) { disposeObject3D(gltf.scene); disposeObject3D(source.scene); throw new Error('Missing VRM humanoid'); }
-      if (avatar.disposed) { disposeObject3D(model); disposeObject3D(source.scene); return; }
-      VRMUtils.rotateVRM0(vrm);
-      let clips;
-      try { clips = retargetPlayerClips(source, vrm); } finally { disposeObject3D(source.scene); }
-      avatar.motion = createPlayerMotion(vrm, clips);
-      avatar.motion.update(0, false, false);
-
-      if (avatar.disposed) { disposeObject3D(model); return; }
-      model.updateMatrixWorld(true);
-      const bounds = new THREE.Box3().setFromObject(model, true);
-      const height = bounds.max.y - bounds.min.y;
-      if (!Number.isFinite(height) || height <= 0) { disposeObject3D(model); return; }
-      const scale = 1.7 / height;
-      model.scale.multiplyScalar(scale);
-      model.position.set(-(bounds.min.x+bounds.max.x)*scale/2,-bounds.min.y*scale,-(bounds.min.z+bounds.max.z)*scale/2);
-      model.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
-      group.add(model);
-      model.updateMatrixWorld(true);
-    }).catch(error => console.error('Player avatar loading failed', error)).finally(() => { loader.dispose(); motionLoader.dispose(); });
-  }
+  if (typeof window !== 'undefined' && typeof window.location?.href === 'string')
+    void loadAvatar(avatar, window.location.href).catch(error => {
+      if (!avatar.disposed) console.error('Player avatar loading failed', error);
+    });
   return avatar;
 }
 

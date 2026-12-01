@@ -13,6 +13,18 @@ import { assetAdmission } from './model/admission.js';
 import { mechanicalDraftSchema, mechanicalDraftToAssetRecipe, mechanicalDraftToManifest } from './model/MechanicalAssetDraft.js';
 import { recipeSchema, canonicalAssetJson, assetDigest, assertEmbeddedGLB, interactionReviewSchema } from './model/AssetInputContracts.js';
 
+/** Load an unregistered visual asset, with optional GLTF plugins. The caller
+ * owns the returned scene; the temporary decoder/loader is always released. */
+export async function loadDetachedGltf(url, { plugins = [] } = {}) {
+  const loader = new GltfAssetLoader();
+  try {
+    for (const plugin of plugins) loader.loader.register(plugin);
+    return await loader.load(url);
+  } finally {
+    loader.dispose();
+  }
+}
+
 /** Detached visual sample, owned and disposed by the caller. No registry or world writes. */
 export async function createRecipeMaterialSample(material){
   const {bytes}=await compileRecipeGeometry({
