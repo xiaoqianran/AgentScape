@@ -7,6 +7,7 @@ function waitForFrame(ready,signal,timeoutMs=2000){
       if(settled)return;settled=true;
       if(frame!=null)cancelAnimationFrame(frame);clearTimeout(timer);
       signal.removeEventListener('abort',abort);
+      document.removeEventListener('visibilitychange',resetDeadline);
       error?reject(error):resolve();
     };
     const abort=()=>done(new Error('WORLD_PREVIEW_CANCELLED'));
@@ -17,7 +18,12 @@ function waitForFrame(ready,signal,timeoutMs=2000){
     };
     if(signal.aborted){abort();return;}
     signal.addEventListener('abort',abort,{once:true});
-    timer=setTimeout(()=>done(new Error('WORLD_PREVIEW_FRAME_TIMEOUT')),timeoutMs);
+    function resetDeadline(){
+      clearTimeout(timer);
+      if(document.visibilityState!=='hidden')timer=setTimeout(()=>done(new Error('WORLD_PREVIEW_FRAME_TIMEOUT')),timeoutMs);
+    }
+    document.addEventListener('visibilitychange',resetDeadline);
+    resetDeadline();
     frame=requestAnimationFrame(poll);
   });
 }

@@ -81,6 +81,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       download:(source,signal)=>{decoder.prepare?.();return loader.download(source,signal,options);},
       decode:(source,signal)=>decoder.decode(source,signal,options),
       releaseDecoded:geometry=>geometry?.dispose()});
+    const lastRequested=new WeakMap();
     const drawn=new WeakSet(),meshletAttempted=new WeakSet();
     const meshletLimit=Math.min(gpuMeshletBytes,meshletBudget);
     const meshlets=meshletLimit>0&&renderer?.backend?.isWebGPUBackend
@@ -178,7 +179,13 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       nearby.sort((a,b)=>a.distance-b.distance|| (a.tile.levels[0].id<b.tile.levels[0].id?-1:a.tile.levels[0].id>b.tile.levels[0].id?1:0));
       const desired=[],retained=[];
       for(const {tile,distance} of nearby.slice(0,maxTiles)){
-        const selected=tile.levels.findLast(level=>distance>=level.distance);
+        const previous=lastRequested.get(tile);
+        const tracked=previous&&(stream.pending.has(previous)||stream.resident.has(previous));
+        const selected=tile.levels.findLast(level=>{
+          const margin=tracked?(level.distance>previous.distance?1.05:0.95):1;
+          return distance>=level.distance*margin;
+        });
+        lastRequested.set(tile,selected);
         const selectedMesh=stream.resident.get(selected);
         const fallback=renderer
           ?tile.levels.find(level=>level!==selected&&drawn.has(stream.resident.get(level)))

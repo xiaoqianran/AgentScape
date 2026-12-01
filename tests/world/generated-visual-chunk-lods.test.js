@@ -20,6 +20,9 @@ it('shows exactly one detail level while the next level is being decoded', async
   stream.update(near);
   await complete(0);
   const original = group.children[0];
+  for(const x of [11.1,10.9,11.2])stream.update(new Vector3(x,0,0));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(requests.map(request=>request.source)).toEqual(['high']);
   stream.update(far);
   expect(original.visible).toBe(true);
   await complete(1);
