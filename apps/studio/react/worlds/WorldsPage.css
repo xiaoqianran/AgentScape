@@ -831,7 +831,7 @@
   bottom: 16px;
   border-radius: 999px;
   padding: 6px 11px;
-  background: #090d1de6;
+  background: #0b0c12e6;
 }
 .worlds-browser-heading { margin-top: clamp(36px, 5vw, 64px); }
 .worlds-browser-heading h2 {
@@ -867,7 +867,7 @@
 .world-card-preview img { transition: transform var(--ds-dur-slow) var(--ds-ease-out); }
 .world-card-preview > span, .world-card-preview > em {
   border-radius: 999px;
-  background: #090d1de6;
+  background: #0b0c12e6;
   font-size: 11px;
 }
 .world-card-preview > em {
@@ -924,3 +924,11 @@
 .world-list-preview-link:hover,.world-list-preview-link:focus-visible {background:var(--studio-surface-2);text-decoration:underline;}
 
 .world-list-preview img { width:100%;height:100%;object-fit:cover;border-radius:inherit; }
+
+/* Preserve cover pixels; let the image rather than a card container carry the page. */
+.worlds-heading .worlds-wordmark { color:var(--ds-secondary); }
+.worlds-current { border-radius:12px; }
+.worlds-current-copy { background:linear-gradient(115deg,var(--studio-surface-1),var(--studio-viewport)); }
+.world-card-preview { border-radius:10px; }
+.worlds-primary-action,.worlds-code-action,.worlds-current-action { border-radius:8px; }
+.worlds-filters button,.worlds-search { border-radius:8px; }

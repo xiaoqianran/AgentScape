@@ -1,11 +1,11 @@
 import {test,expect} from '@playwright/test';
 
-test('Frappé Ethereal Studio palette is readable and preserves a real world canvas',async({page},testInfo)=>{
+test('Celestial Editorial Studio palette is readable and preserves a real world canvas',async({page},testInfo)=>{
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/studio/?page=worlds');
   await expect(page.locator('.worlds-heading h1')).toBeVisible({timeout:60000});
   await expect(page.locator('html')).toHaveCSS('color-scheme','dark');
-  await expect(page.locator('.shell')).toHaveCSS('background-color','rgb(14, 18, 35)');
+  await expect(page.locator('.shell')).toHaveCSS('background-color','rgb(16, 17, 23)');
   await expect(page.locator('.worlds-heading').getByRole('button',{name:'创建或打开代码世界'})).toBeVisible();
   const contrast=await page.evaluate(()=>{
     const probe=document.createElement('span');
@@ -24,27 +24,27 @@ test('Frappé Ethereal Studio palette is readable and preserves a real world can
   expect(contrast.minimum).toBeGreaterThanOrEqual(4.5);
   expect(contrast.primary).toBeGreaterThanOrEqual(4.5);
   expect(contrast.hover).toBeGreaterThanOrEqual(4.5);
-  await page.screenshot({path:testInfo.outputPath('frappe-library.png')});
+  await page.screenshot({path:testInfo.outputPath('celestial-library.png')});
   await page.goto('/studio/?page=world');
   await expect(page.locator('#runtime-status')).toHaveAttribute('data-state','ready',{timeout:60000});
   await page.getByRole('button',{name:'代码世界',exact:true}).click();
   const editor=page.getByLabel('完整代码项目');
   await editor.getByRole('button',{name:'新建代码世界',exact:true}).click();
   const run=page.getByLabel('代码世界项目栏').getByRole('button',{name:'运行代码世界',exact:true});
-  await expect(run).toHaveCSS('background-color','rgb(174, 198, 255)');
-  await expect(run).toHaveCSS('color','rgb(2, 46, 106)');
+  await expect(run).toHaveCSS('background-color','rgb(216, 211, 245)');
+  await expect(run).toHaveCSS('color','rgb(36, 32, 54)');
   await run.click();
   await expect(page.locator('.studio-code-project-viewport canvas')).toBeVisible();
   await expect(editor.locator('output')).toHaveText('代码世界运行中');
-  await expect(editor.locator('textarea')).toHaveCSS('color','rgb(222, 225, 249)');
+  await expect(editor.locator('textarea')).toHaveCSS('color','rgb(240, 237, 231)');
   const layout=await page.evaluate(()=>{const source=document.querySelector('.code-source-label');const textarea=source.querySelector('textarea');const following=source.nextElementSibling;const tabs=[...document.querySelectorAll('.inspector-chrome button[aria-pressed]')];return {sourceBottom:source.getBoundingClientRect().bottom,textareaBottom:textarea.getBoundingClientRect().bottom,nextTop:following.getBoundingClientRect().top,tabs:tabs.map(el=>({width:el.clientWidth,height:el.clientHeight,scroll:el.scrollHeight}))};});
   expect(layout.sourceBottom).toBeGreaterThanOrEqual(layout.textareaBottom);
   expect(layout.nextTop).toBeGreaterThanOrEqual(layout.sourceBottom);
   expect(layout.tabs.length).toBe(2);
   expect(layout.tabs.every(tab=>tab.width>=48&&tab.scroll<=tab.height)).toBe(true);
-  await page.screenshot({path:testInfo.outputPath('frappe-workbench.png')});
+  await page.screenshot({path:testInfo.outputPath('celestial-workbench.png')});
   await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   await expect(page.getByLabel('代码世界可视化编辑')).toBeVisible();
-  await page.screenshot({path:testInfo.outputPath('frappe-visual.png')});
+  await page.screenshot({path:testInfo.outputPath('celestial-visual.png')});
   expect(errors).toEqual([]);
 });

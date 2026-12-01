@@ -1,37 +1,37 @@
 /*
  * AgentScape shared design foundation.
- * Frappé Ethereal palette from DESIGN.md, plus motion, elevation order, focus,
+ * Celestial Editorial palette from DESIGN.md, plus motion, elevation order, focus,
  * numerics, type/space/radius scales. Apps map their own names onto these.
  */
 :root {
   /* Surfaces: separate by step + 1px border, not by blur or glow. */
-  --ds-bg: #0e1223;
-  --ds-viewport: #090d1d;
-  --ds-surface-1: #171b2c;
-  --ds-surface-2: #1b1f30;
-  --ds-surface-3: #25293b;
-  --ds-surface-hover: #303446;
+  --ds-bg: #101117;
+  --ds-viewport: #0b0c12;
+  --ds-surface-1: #151720;
+  --ds-surface-2: #1a1d27;
+  --ds-surface-3: #242734;
+  --ds-surface-hover: #303440;
 
   /* Lines. */
   --ds-border: rgba(196, 198, 209, .10);
-  --ds-border-strong: #434750;
+  --ds-border-strong: #484b59;
 
   /* Text: all three levels meet WCAG AA on surface-1. */
-  --ds-text: #dee1f9;
-  --ds-text-2: #c4c6d1;
-  --ds-text-3: #a4a7ba;
+  --ds-text: #f0ede7;
+  --ds-text-2: #cbc9d1;
+  --ds-text-3: #a8aab9;
 
   /* One accent (selection, primary action, focus) + semantic states. */
-  --ds-accent: #aec6ff;
-  --ds-accent-rgb: 174, 198, 255;
-  --ds-accent-hover: #d8e2ff;
-  --ds-on-accent: #022e6a;
-  --ds-accent-soft: #252e48;
+  --ds-accent: #d8d3f5;
+  --ds-accent-rgb: 216, 211, 245;
+  --ds-accent-hover: #efebff;
+  --ds-on-accent: #242036;
+  --ds-accent-soft: #29283b;
   --ds-success: #a8d38b;
   --ds-warning: #e5c890;
   --ds-danger: #ffb4ab;
   --ds-info: #99d1db;
-  --ds-secondary: #c1c2f8;
+  --ds-secondary: #d8c7a6;
 
   /* Type scale: nothing below 11px. */
   --ds-font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

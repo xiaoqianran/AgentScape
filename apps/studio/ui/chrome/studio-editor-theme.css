@@ -79,7 +79,7 @@ input::placeholder,textarea::placeholder {
   border: 1px solid rgba(var(--ds-accent-rgb),.25); background: var(--studio-accent-soft); color: var(--studio-accent); border-radius: 50%;
 }
 .shell .product-navigation button[aria-pressed="true"] {
-  background: var(--studio-accent-soft); border-color: rgba(var(--ds-accent-rgb),.16); color: var(--studio-accent);
+  background: var(--studio-accent-soft); border-color: rgba(var(--ds-accent-rgb),.18); color: var(--studio-accent);
 }
 .shell .screen-heading h1 {
   font-family: var(--studio-font-display); font-weight: 500; font-size: 30px; letter-spacing: -.025em;
@@ -123,3 +123,26 @@ input::placeholder,textarea::placeholder {
 .utility-rail button { border-radius:9px; }
 .utility-rail button.has-selection { color:var(--studio-accent); }
 .utility-rail button[aria-pressed="true"] { background:var(--studio-accent-soft); }
+
+/* Celestial Editorial: one surface hierarchy, clear focus, no extra viewport layer. */
+.shell .brandbar {
+  background:var(--studio-bg);
+  border-bottom-color:var(--studio-border);
+}
+.shell .brand-home strong { font-size:23px; }
+.shell .brand-home em { font-family:var(--studio-font-mono); letter-spacing:.08em; font-size:10px; }
+.shell .product-navigation button { border-radius:7px; }
+.shell .product-navigation button[aria-pressed=true] { box-shadow:inset 0 -2px var(--studio-accent); }
+.shell .scene-panel,.shell .panel { background:var(--studio-surface-1); }
+.shell .editor-toolbar { background:var(--studio-surface-2); }
+.shell .editor-statusbar { background:var(--studio-bg); font-variant-numeric:tabular-nums; }
+.shell .editor-toolbar > [role="group"][aria-label="世界交互模式"] { border-radius:8px; }
+.shell .editor-toolbar > [role="group"][aria-label="世界交互模式"] button { border-radius:5px; }
+.shell[data-page=world] .utility-rail { border-radius:9px; box-shadow:var(--studio-shadow-float); }
+.shell[data-page=world] .code-project-commandbar { background:var(--studio-surface-1); }
+.shell[data-page=world] .code-project-heading h2 { font-weight:500; letter-spacing:-.035em; }
+.shell[data-page=world] .code-source-label textarea { background:var(--studio-viewport); border-color:var(--studio-border); }
+.shell[data-page=world] .code-project-primary-actions .code-project-run { border-radius:7px; }
+.shell[data-page=world] .code-world-mode-tabs button[aria-pressed=true] { background:var(--studio-accent-soft); color:var(--studio-accent); }
+.shell .screen-heading .eyebrow { color:var(--ds-secondary); font-family:var(--studio-font-mono); font-size:11px; }
+@media(max-width:1280px) { .shell .brand-home strong { font-size:20px; } }

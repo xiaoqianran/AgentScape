@@ -85,3 +85,16 @@ test('named draft dialog and keyboard navigation',async({page})=>{
   await expect(page.locator('#as-main')).toBeFocused();
   await expect(page.getByRole('heading',{name:'世界图鉴。'})).toBeVisible();
 });
+
+test('Celestial editorial hero uses a real original local image without a renderer',async({page},testInfo)=>{
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/');
+  const art=page.locator('.as-hero .as-art-image');
+  await expect(art).toBeVisible();
+  await expect.poll(()=>art.evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
+  await expect(page.locator('.as-hero-caption')).toContainText('非运行截图');
+  await expect(page.locator('.as-workspace')).toHaveCSS('background-color','rgb(16, 17, 23)');
+  await expect(page.locator('.as-hero canvas')).toHaveCount(0);
+  await page.screenshot({path:testInfo.outputPath('celestial-home.png')});
+  expect(errors).toEqual([]);
+});

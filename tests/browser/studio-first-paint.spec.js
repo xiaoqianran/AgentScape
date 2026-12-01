@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 
 const studio='/studio/?page=world';
-const dark='rgb(14, 18, 35)';
+const dark='rgb(16, 17, 23)';
 
 test('Studio first paint is dark even before React and JavaScript load',async({browser})=>{
   const context=await browser.newContext({javaScriptEnabled:false});

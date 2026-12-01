@@ -1,30 +1,30 @@
 ---
-name: Frappé Ethereal
+name: Celestial Editorial
 colors:
-  surface: '#0e1223'
-  surface-dim: '#0e1223'
-  surface-bright: '#34384b'
-  surface-container-lowest: '#090d1d'
-  surface-container-low: '#171b2c'
-  surface-container: '#1b1f30'
-  surface-container-high: '#25293b'
-  surface-container-highest: '#303446'
-  on-surface: '#dee1f9'
-  on-surface-variant: '#c4c6d1'
-  inverse-surface: '#dee1f9'
-  inverse-on-surface: '#2c3041'
+  surface: '#101117'
+  surface-dim: '#101117'
+  surface-bright: '#373a46'
+  surface-container-lowest: '#0b0c12'
+  surface-container-low: '#151720'
+  surface-container: '#1a1d27'
+  surface-container-high: '#242734'
+  surface-container-highest: '#303440'
+  on-surface: '#f0ede7'
+  on-surface-variant: '#cbc9d1'
+  inverse-surface: '#f0ede7'
+  inverse-on-surface: '#29283b'
   outline: '#8e909b'
-  outline-variant: '#434750'
-  surface-tint: '#aec6ff'
-  primary: '#aec6ff'
-  on-primary: '#022e6a'
-  primary-container: '#8caaee'
-  on-primary-container: '#1a3d7a'
-  inverse-primary: '#3e5d9c'
-  secondary: '#c1c2f8'
-  on-secondary: '#2a2c58'
-  secondary-container: '#434573'
-  on-secondary-container: '#b3b4e9'
+  outline-variant: '#484b59'
+  surface-tint: '#d8d3f5'
+  primary: '#d8d3f5'
+  on-primary: '#242036'
+  primary-container: '#b8b0e2'
+  on-primary-container: '#34304d'
+  inverse-primary: '#625787'
+  secondary: '#d8c7a6'
+  on-secondary: '#3a3020'
+  secondary-container: '#413a30'
+  on-secondary-container: '#e3d3b2'
   tertiary: '#a8d38b'
   on-tertiary: '#153802'
   tertiary-container: '#8cb671'
@@ -33,21 +33,21 @@ colors:
   on-error: '#690005'
   error-container: '#93000a'
   on-error-container: '#ffdad6'
-  primary-fixed: '#d8e2ff'
-  primary-fixed-dim: '#aec6ff'
-  on-primary-fixed: '#001a43'
-  on-primary-fixed-variant: '#244582'
-  secondary-fixed: '#e1e0ff'
-  secondary-fixed-dim: '#c1c2f8'
-  on-secondary-fixed: '#151642'
-  on-secondary-fixed-variant: '#414270'
+  primary-fixed: '#efebff'
+  primary-fixed-dim: '#d8d3f5'
+  on-primary-fixed: '#242036'
+  on-primary-fixed-variant: '#453e60'
+  secondary-fixed: '#f2e6cf'
+  secondary-fixed-dim: '#d8c7a6'
+  on-secondary-fixed: '#2b241a'
+  on-secondary-fixed-variant: '#6a5d47'
   tertiary-fixed: '#c3efa4'
   tertiary-fixed-dim: '#a8d38b'
   on-tertiary-fixed: '#092100'
   on-tertiary-fixed-variant: '#2c4f16'
-  background: '#0e1223'
-  on-background: '#dee1f9'
-  surface-variant: '#303446'
+  background: '#101117'
+  on-background: '#f0ede7'
+  surface-variant: '#303440'
 typography:
   headline-xl:
     fontFamily: Inter
@@ -108,16 +108,16 @@ spacing:
 
 ## 品牌与风格
 
-本设计系统采用柔和暗色（soft-dark）美学，以低视觉疲劳的对比度与舒心的冷色温为特征。目标受众包括开发者、创意专业人士与习惯夜间工作的重度用户，他们重视长时间专注与高度视觉精致度。
+本设计系统采用深空墨黑、暖白文字、星尘薰衣草与淡金编辑色，追求电影美术与专业工作台之间的平衡。目标受众包括开发者、创意专业人士与习惯夜间工作的重度用户，他们重视长时间专注与高度视觉精致度。
 
-风格是 **极简主义（Minimalism）** 与 **玻璃拟态（Glassmorphism）** 的混合。它利用半透明图层与背景模糊营造环境纵深感，而不依赖高对比阴影的生硬感。期望带来的情绪反应是平静、精确与数字舒适。
+风格是 **Celestial Editorial（宇宙编辑美学）**：以图像、留白、清晰的层级与细分隔线构成界面。运行中的世界保持真实像素，不叠加装饰滤镜、额外渲染器或全屏模糊。期望带来的情绪反应是平静、精确与数字舒适。
 
 ## 颜色
 
-调色板植根于 Catppuccin 的 Frappé 风味，以去饱和的蓝灰色基底为主，开阔而清凉。
+首页、Studio 与 Observatory 共享设计令牌；概念艺术色彩可以独立于功能 UI。
 
-- **主色（Primary，蓝）：** 用于主要操作与激活态。
-- **辅助色（Secondary，薰衣草）：** 用于辅助 UI 元素与装饰性高亮。
+- **主色（Primary，星尘薰衣草）：** 用于主要操作与激活态。
+- **辅助色（Secondary，暖金）：** 用于辅助 UI 元素与装饰性高亮。
 - **表面（Surface，Crust）：** 用于凹陷容器与背景层。
 - **文字与次文字：** 通过从高可读性的 Text 到柔和 Subtext 的过渡建立层级。
 
@@ -125,7 +125,7 @@ spacing:
 
 字体排印在系统化的 **Inter**（用于所有功能性 UI 与正文）与 **JetBrains Mono**（用于技术标识符、数据点、代码片段）之间拆分。
 
-标题使用紧凑的字距，保持现代、"锁定"的外观。正文在暗色背景上保持宽松的行高以确保可读性。移动端 `headline-xl` 应缩放至 32px，`headline-lg` 至 28px。
+英文编辑标题可以采用 Georgia 衬线体；中文与功能 UI 保持系统无衬线。标题使用紧凑的字距，保持现代、"锁定"的外观。正文在暗色背景上保持宽松的行高以确保可读性。移动端 `headline-xl` 应缩放至 32px，`headline-lg` 至 28px。
 
 ## 布局与间距
 
@@ -139,37 +139,37 @@ spacing:
 
 ## 层级与纵深
 
-纵深通过 **玻璃拟态** 与 **色调图层（Tonal Layers）** 营造，而非沉重阴影。
+纵深通过 **色调图层（Tonal Layers）** 营造，而非沉重阴影。
 
-- **一级（Base）：** #303446（Base）。
-- **二级（凹陷）：** #292c3c（Crust）。
-- **三级（抬升）：** 半透明白色（5% 不透明度）叠加，配 `20px` 背景模糊。保留给模态框、导航栏与浮动操作菜单。
+- **一级（Base）：** #303440（Base）。
+- **二级（凹陷）：** #151720（Crust）。
+- **三级（抬升）：** 轻量浮动阴影，保留给操作菜单与模态框；不在实时视口上使用背景模糊。
 - **边框：** 用 1px 实线边框代替阴影，使用 Subtext 色 10% 不透明度柔和界定边缘。
 
 ## 形状
 
 设计系统采用 **圆角（Rounded）** 形状语言，强化"温和"的品牌个性。
 
-- **标准按钮与输入框：** 16px（1rem）圆角。
+- **标准按钮与输入框：** 8px 圆角。
 - **小组件（Chip/Badge）：** 完全胶囊形。
-- **大容器（卡片/模态框）：** 24px（1.5rem）圆角，形成柔和友好的结构。
+- **大容器（卡片/模态框）：** 10–16px 圆角，形成柔和友好的结构。
 
 ## 组件
 
 ### 按钮
 
-- **主按钮（Primary）：** 填充主色（蓝），文字用 Base（#303446）以获得最高对比。
-- **次按钮（Secondary）：** 以辅助色（薰衣草）40% 不透明度描边，文字用辅助色。
+- **主按钮（Primary）：** 填充主色（星尘薰衣草），文字用 Base（#303440）以获得最高对比。
+- **次按钮（Secondary）：** 以辅助色（暖金）40% 不透明度描边，文字用辅助色。
 - **幽灵按钮（Ghost）：** 无背景，文字用 Subtext。悬停时应用 10% 主色色调背景。
 
 ### 输入框
 
 - **字段（Field）：** 背景用 Surface（Crust），16px 圆角，1px 边框使用 Subtext 20% 不透明度。
-- **聚焦态：** 2px 边框使用主色（蓝），并带微妙外发光（4px 模糊，同色）。
+- **聚焦态：** 2px 边框使用主色（星尘薰衣草），并带微妙外发光（4px 模糊，同色）。
 
 ### 卡片
 
-- **样式：** 背景色 #292c3c（Crust）。
+- **样式：** 背景色 #151720（Crust）。
 - **交互态：** 悬停时亮度提高 5%，若卡片浮动则加 12px 背景模糊。
 
 ### Chip 与 Badge
@@ -185,3 +185,10 @@ spacing:
 - Studio 与 Observatory 中所有可见产品 UI 文案默认使用 **简体中文**。
 - 当翻译会降低精度时，规范技术标识符可保留原拼写，包括 API/函数名、后端/运行时名、对象 ID、文件格式、协议名与快捷键。
 - 当技术术语需要解释时，优先使用中文标签并在括号中给出规范标识符，例如 `获取边界（getBounds）`。
+
+## 图像与运行时边界
+
+- 概念插画明确标注非运行截图，与真实世界封面分离。首张原创矢量概念图位于 `public/media/concepts/cosmic-solitude.svg`。
+- 真实世界封面沿用已有 WebP / IndexedDB 链路；保持图像比例与清晰的加载、失败及空态语义。
+- 首页首屏优先加载主视觉，图鉴中的其他图片保持延迟加载。不新增 WebGL/WebGPU 渲染器。
+- 所有导航、焦点、移动端布局及减少动态效果设置必须可用。
