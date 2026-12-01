@@ -46,8 +46,17 @@ export const ENVIRONMENTS = Object.freeze([
 ]);
 
 const byId=new Map(ENVIRONMENTS.map((value)=>[value.id,value]));
-export const BUILTIN_ENVIRONMENT_IDS=Object.freeze(ENVIRONMENTS.map((value)=>value.id));
-/** Strict lookup for Scene Project / SDK. Studio routes may use resolveEnvironment's fallback. */
+// Saved v1 projects address their original environment even after it leaves the Studio catalog.
+const legacyProjectEnvironments = [
+  { id:'monument-hall', load:()=>import('./monumentHall.js').then(m=>m.createMonumentHall) },
+  { id:'ruined-courtyard', load:()=>import('./ruinedCourtyard.js').then(m=>m.createRuinedCourtyard) },
+  { id:'mistwood-sanctuary', load:()=>import('./mistwoodSanctuary.js').then(m=>m.createMistwoodSanctuary) },
+  { id:'alien-frontier', load:()=>import('./alienFrontier.js').then(m=>m.createAlienFrontier) },
+  { id:'industrial-cabinet-lab', load:()=>import('./blankWorld.js').then(m=>()=>m.createBlankWorld({id:'industrial-cabinet-lab'})) }
+];
+const projectById = new Map([...byId, ...legacyProjectEnvironments.map(entry=>[entry.id,entry])]);
+export const BUILTIN_ENVIRONMENT_IDS=Object.freeze([...projectById.keys()]);
+export const findProjectEnvironment=(id)=>projectById.get(id)||null;
 export const findEnvironment=(id)=>byId.get(id)||null;
 export const DEFAULT_ENVIRONMENT=ENVIRONMENTS.find(value=>value.id==='woodland-workshop');
 export const resolveEnvironment=(id)=>byId.get(id)||DEFAULT_ENVIRONMENT;

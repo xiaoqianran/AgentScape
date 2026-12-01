@@ -8,7 +8,7 @@ import { SCENE_LEGACY_SKILLS } from './SceneSkillNames.js';
 import * as z from 'zod/v4';
 import { navigationRecoveryCandidate } from '../../modules/world/runtime/systems/NavigationSystem.js';
 import { nativePhysicalTarget } from '../../modules/world/runtime/interaction/NativePhysicalTarget.js';
-import { findEnvironment } from '../../modules/world/content/environments.js';
+import { findProjectEnvironment } from '../../modules/world/content/environments.js';
 import { StyleSystem } from '../../modules/rendering/style/StyleSystem.js';
 import { compileWorldAcceptance, evaluateWorldAcceptance } from '../../modules/world/verification/WorldAcceptance.js';
 import { SkillRegistry } from '../skills/SkillRegistry.js';
@@ -322,7 +322,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
 /** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
 export async function openScene({ project, container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
   const definition = parseSceneProject(project);
-  const environment = findEnvironment(definition.environment.id);
+  const environment = findProjectEnvironment(definition.environment.id);
   if (!environment) throw sceneError('ENVIRONMENT_UNAVAILABLE');
   if (environment.cabin && typeof document === 'undefined') throw sceneError('ENVIRONMENT_REQUIRES_BROWSER');
   const [{WorldRuntime},{ArticulationVerifier},factory]=await Promise.all([
