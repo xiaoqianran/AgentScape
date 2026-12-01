@@ -55,7 +55,7 @@ export async function enterWorld(page) {
   await page.goto('/studio/');
   await waitForRuntimeReady(page);
   const readyMs = Date.now() - started;
-  await page.locator('[data-world-card="monument-hall"] .world-card-open').click();
+  await page.locator('[data-world-card="woodland-workshop"] .world-card-open').click();
   await expect(page.locator('.world-editor-workspace')).toHaveAttribute('aria-hidden', 'false');
   await expect(page.locator('#scene-object-list [data-object-id="cup_01"]')).toBeVisible();
   await test.info().attach('world-startup-timing.json', { body: JSON.stringify({ readyMs, enterWorldMs: Date.now() - started, environment: 'chromium-software-rendering' }), contentType: 'application/json' });

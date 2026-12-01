@@ -4,7 +4,7 @@ import { ToolCallingAgent } from '../../modules/agent/ToolCallingAgent.js';
 import { createTaskRuntime, driveWorld, settleWorld } from '../../dev/acceptance/worldHarness.mjs';
 
 it('prepares an offline task through authorized Skills, preserves provisional admission and supports undo',async()=>{
-  const fixture = await createTaskRuntime('monument-hall');
+  const fixture = await createTaskRuntime('woodland-workshop');
   const complete = vi.fn();
   const gateway = {isConfigured:()=>false,complete};
   const panel = new TaskPanel();
@@ -25,7 +25,7 @@ it('prepares an offline task through authorized Skills, preserves provisional ad
 },30000);
 
 it('cancels a real moving pickup at its safe boundary without releasing the cup or starting place',async()=>{
-  const fixture = await createTaskRuntime('monument-hall');
+  const fixture = await createTaskRuntime('woodland-workshop');
   const setupPanel = new TaskPanel();
   setupPanel.attachAgent({agent:new ToolCallingAgent({tools:fixture.tools,gateway:{isConfigured:()=>false}}),gateway:{isConfigured:()=>false}});
   const controller = new AbortController();
@@ -55,7 +55,7 @@ it('cancels a real moving pickup at its safe boundary without releasing the cup 
 },30000);
 
 it('refuses the standard task after a fresh missing-target inspection, without a model request',async()=>{
-  const fixture = await createTaskRuntime('monument-hall');
+  const fixture = await createTaskRuntime('woodland-workshop');
   const gateway = {isConfigured:()=>true,complete:vi.fn()};
   const panel = new TaskPanel();
   panel.attachAgent({agent:new ToolCallingAgent({tools:fixture.tools,gateway}),gateway});

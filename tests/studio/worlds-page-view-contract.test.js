@@ -12,13 +12,13 @@ describe('WorldsPage contract',()=>{
     });
     const html=renderToStaticMarkup(createElement(WorldsPage,{
       environments:[
-        {id:'monument-hall',number:'WORLD 01',title:'Monument Hall',description:'Runtime hall',facts:['RAPIER']},
-        {id:'ruined-courtyard',number:'WORLD 02',title:'Ruined Courtyard',description:'Runtime courtyard',facts:['RECAST']}
+        {id:'woodland-workshop',number:'WORLD 01',title:'Woodland Workshop',description:'Runtime hall',facts:['RAPIER']},
+        {id:'grand-urban-block',number:'WORLD 02',title:'Grand Urban Block',description:'Runtime courtyard',facts:['RECAST']}
       ],
-      presentation:{id:'monument-hall',generated:false},
+      presentation:{id:'woodland-workshop',generated:false},
       resources:{
         snapshot:()=>({worlds:[
-          {id:'monument-hall',label:'Monument Hall',source:'builtin',current:true},
+          {id:'woodland-workshop',label:'Woodland Workshop',source:'builtin',current:true},
           {id:'manifest_01',label:'Generated Garden',source:'generated',integrity:'verified',provider:'modal'}
         ]}),
         onChange:()=>()=>{}
@@ -40,8 +40,8 @@ describe('WorldsPage contract',()=>{
     expect(PUBLISHED_CODE_WORLDS.length).toBeGreaterThan(1);
     expect(html).toContain('代码世界<span>'+PUBLISHED_CODE_WORLDS.length+'</span>');
     expect(html).toContain('aria-label="搜索世界"');
-    expect(html).toContain('/previews/worlds/monument-hall.webp');
-    expect(html).toContain('纪念大厅的场景预览');
+    expect(html).toContain('/previews/worlds/woodland-workshop.webp');
+    expect(html).toContain('林间工坊的场景预览');
     expect(html).toContain('当前世界');
     expect(html).not.toContain('Generated Garden');
     expect(html).not.toContain('Garden Draft');

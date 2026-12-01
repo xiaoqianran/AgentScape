@@ -4,7 +4,7 @@ test('selection is light, modes gate editing, and Escape closes menu before insp
  const dock=page.locator('.selection-action-dock');await expect(dock).toBeVisible();
  await expect(page.locator('#affordance-choice')).toHaveCount(0);await expect(page.locator('#delete')).toBeDisabled();
  await page.getByRole('button',{name:'编辑',exact:true}).click();await expect(page.locator('#delete')).toBeEnabled();
- await page.getByRole('button',{name:'只读',exact:true}).click();await page.keyboard.press('Delete');await expect(dock.locator('strong')).toHaveAttribute('title','cup_01');
+ await page.getByRole('button',{name:'探索',exact:true}).click();await page.keyboard.press('Delete');await expect(dock.locator('strong')).toHaveAttribute('title','cup_01');
  await dock.getByRole('button',{name:'属性',exact:true}).click();await expect(page.locator('#affordance-choice')).toBeVisible();
  await dock.getByRole('button',{name:'更多动作',exact:true}).click();await expect(page.locator('.selection-action-menu')).toBeVisible();
  await page.keyboard.press('Escape');await expect(page.locator('.selection-action-menu')).toHaveCount(0);await expect(page.locator('#affordance-choice')).toBeVisible();
@@ -24,7 +24,7 @@ test('environment references and world changes use the shared dock',async({page,
  await page.locator('#input').fill('观察这个对象');await page.locator('#send').click();
  await expect.poll(()=>gateway.requests.length).toBeGreaterThan(0);
  expect(JSON.stringify(gateway.requests.at(-1))).toContain('cabin:table-lamp');
- await page.getByRole('combobox',{name:'当前世界'}).selectOption('monument-hall');
+ await page.getByRole('combobox',{name:'当前世界'}).selectOption('woodland-workshop');
  await expect(dock).toHaveCount(0);await expect(page.locator('[data-object-id="cup_01"]')).toBeVisible();
 });
 test('quick actions fit a narrow viewport',async({page,gateway})=>{

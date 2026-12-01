@@ -4,13 +4,16 @@ import { SceneSerializer } from '../../modules/world/runtime/SceneSerializer.js'
 import { inspectWorldDocument, writeWorldDocument, EnvironmentPlugins } from './WorldDocument.js';
 import { importWorldArchive, exportWorldArchive } from './WorldArchive.js';
 import { checkCancelled, worldStorageError } from './WorldStorage.js';
-import { ENVIRONMENTS } from '../../modules/world/content/environments.js';
+import { BUILTIN_ENVIRONMENT_IDS, findProjectEnvironment } from '../../modules/world/content/environments.js';
 
 export function builtinEnvironmentPlugins() {
   const plugins = new EnvironmentPlugins();
-  for (const environment of ENVIRONMENTS) plugins.register(environment.id, {
-    create: async options => (await environment.load())({ loadAssets: typeof document !== 'undefined', ...options })
-  });
+  for (const id of BUILTIN_ENVIRONMENT_IDS) {
+    const environment = findProjectEnvironment(id);
+    plugins.register(id, {
+      create: async options => (await environment.load())({ loadAssets: typeof document !== 'undefined', ...options })
+    });
+  }
   return plugins;
 }
 
