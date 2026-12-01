@@ -341,6 +341,8 @@ export function WorldsPage({ environments, presentation, resources=null, authori
       <div className="worlds-heading-aside">
         <div className="worlds-library-index" aria-hidden="true"><span>WORLD ATLAS</span><strong>{String(environments.length).padStart(2, '0')}</strong><small>可探索的示例场景</small></div>
       <div className="worlds-heading-actions">
+        <a className="worlds-code-action" href="/home/">创作首页 ↗</a>
+        <a className="worlds-code-action" href="/imagination/">灵感宇宙 ↗</a>
         {openCodeEditor ? <button type="button" className="worlds-code-action" onClick={openCodeEditor}>创建或打开代码世界</button> : null}
         <button type="button" className="worlds-primary-action" disabled={!authoring || !!busyKey} onClick={()=>void create()}>
           <StudioIcon name="plus" />
@@ -463,7 +465,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
       {collection==='code' ? <>{catalogError?<p role="alert">世界目录读取失败：{catalogError}</p>:null}<div className="worlds-grid" aria-label="代码世界作品">
         {visiblePublishedCodeWorlds.map((world,index)=><article className="world-card" data-code-world={world.slug} key={world.slug}>
           <button className="world-card-preview" type="button" aria-label={'打开'+world.name} disabled={!!busyKey} onClick={()=>openCodeWorld(world.slug,null)}>
-            <WorldPreview src={world.thumbnailUrl} alt="" iconSize={48}/><span>Three.js</span>
+            <WorldPreview src={world.local?null:world.thumbnailUrl} alt="" iconSize={48}/><span>Three.js</span>
           </button>
           <div className="world-card-body">
             <div className="world-card-title"><span aria-hidden="true">{String(index+1).padStart(2,'0')}</span><h3>{world.name}</h3></div>

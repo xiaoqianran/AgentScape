@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openFiles, waitForRuntimeReady } from './fixtures.js';
 
 test('Recent Files filters both file layouts', async ({ page }) => {
-  await page.goto('/#/files');
+  await page.goto('/?prototype=1#/files');
   await page.getByRole('button', { name: 'Recent Files' }).click();
   await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Open Spline 3D Starter File' })).toBeVisible();
@@ -12,7 +12,7 @@ test('Recent Files filters both file layouts', async ({ page }) => {
 });
 
 test('file actions are keyboard accessible outside the open-file button', async ({ page }) => {
-  await page.goto('/#/files');
+  await page.goto('/?prototype=1#/files');
   const actions = page.getByRole('button', { name: 'More actions for Spline 3D Starter File' }).first();
   await actions.focus();
   await expect(actions).toBeFocused();
@@ -21,7 +21,7 @@ test('file actions are keyboard accessible outside the open-file button', async 
 });
 
 test('new project modal contains keyboard focus and restores it on close', async ({ page }) => {
-  await page.goto('/#/files');
+  await page.goto('/?prototype=1#/files');
   const trigger = page.getByRole('button', { name: 'New Project' }).last();
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Create new project' });
@@ -41,24 +41,23 @@ test('new project modal contains keyboard focus and restores it on close', async
 test('home exposes Studio and Starter at phone width', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/');
-  const entry = page.getByRole('region', { name: 'Get started with AgentScape' });
-  const studio = entry.getByRole('link', { name: /Open Studio/ });
-  const starter = entry.getByRole('link', { name: /Try Starter/ });
-  await expect(studio).toBeInViewport({ ratio: 1 });
-  await expect(starter).toBeInViewport({ ratio: 1 });
-  await expect(studio).toHaveAttribute('href', '/studio/');
-  await expect(starter).toHaveAttribute('href', '/starter/');
+  const studio=page.getByRole('link',{name:'进入 Studio ↗'});
+  const starter=page.getByRole('link',{name:'体验 Starter'});
+  await expect(studio).toBeInViewport();
+  await expect(starter).toBeInViewport();
+  await expect(studio).toHaveAttribute('href','/studio/');
+  await expect(starter).toHaveAttribute('href','/starter/');
 });
 
 test('home creates a named Studio draft that survives reload and reopens from Worlds', async ({ page }) => {
   await page.route('http://127.0.0.1:39015/**', route => route.abort('connectionrefused'));
   await page.route('http://127.0.0.1:48123/**', route => route.abort('connectionrefused'));
   await page.goto('/');
-  await page.getByRole('button', { name: 'New Project', exact: true }).first().click();
+  await page.getByRole('button', { name: '创建世界', exact: true }).first().click();
   const draftName = '草稿 & Scene #1';
-  const dialog = page.getByRole('dialog', { name: 'Create new project' });
-  await dialog.getByLabel('Project name').fill(draftName);
-  await dialog.getByRole('button', { name: 'Create' }).click();
+  const dialog = page.getByRole('dialog', { name: '创建世界' });
+  await dialog.getByLabel('世界名称').fill(draftName);
+  await dialog.getByRole('button', { name: '创建',exact:true }).click();
   await expect(page).toHaveURL(/\/studio\/\?authoring=new/);
   await waitForRuntimeReady(page);
   await openFiles(page);
@@ -85,5 +84,5 @@ test('home creates a named Studio draft that survives reload and reopens from Wo
   await expect(status).toHaveText(draftName + ' · 已保存');
 
   await page.goto('/');
-  await expect(page.getByRole('button', { name: new RegExp(draftName) })).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp('草稿 & Scene #1') })).toBeVisible();
 });

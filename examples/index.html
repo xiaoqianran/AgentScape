@@ -27,7 +27,7 @@ function render(){
  count.textContent=worlds.length+' 个世界';list.replaceChildren();
  for(const world of worlds){
    const card=element('article','',{'data-code-world':world.slug});
-   const cover=element('img','',{class:'cover',src:world.thumbnailUrl,alt:'',loading:'lazy'});cover.addEventListener('error',()=>cover.remove());card.append(cover);
+   if(!world.local){const cover=element('img','',{class:'cover',src:world.thumbnailUrl,alt:'',loading:'lazy'});cover.addEventListener('error',()=>cover.remove());card.append(cover);}
    card.append(element('small',world.kind==='source'?'原生 Three.js':'可移植 Code Project'),element('h2',world.name),element('p',world.description));
    const links=element('footer','');links.append(element('a','在 Studio 中打开',{href:world.studioUrl,class:'primary'}));
    if(world.previewUrl)links.append(element('a','独立体验',{href:world.previewUrl}));

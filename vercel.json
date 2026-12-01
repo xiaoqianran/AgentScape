@@ -5,6 +5,11 @@
   "outputDirectory": "dist",
   "redirects": [
     {
+      "source": "/imagination",
+      "destination": "/imagination/",
+      "permanent": true
+    },
+    {
       "source": "/home",
       "destination": "/home/",
       "permanent": true

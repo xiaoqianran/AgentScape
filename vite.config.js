@@ -49,7 +49,7 @@ function localAgentGatewayPlugin(env) {
 function observatoryRoutePlugin() {
   const redirect = (req, res, next) => {
     const path = req.url?.split("?", 1)[0];
-    if (path !== "/observatory" && path !== "/home" && path !== "/starter" && path !== "/studio") return next();
+    if (path !== "/observatory" && path !== "/home" && path !== "/starter" && path !== "/studio" && path !== "/imagination") return next();
     const query = req.url?.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
     res.statusCode = 308;
     res.setHeader("Location", `${path}/${query}`);
@@ -64,7 +64,7 @@ function observatoryRoutePlugin() {
         if (pathname === "/starter/" || pathname === "/starter/index.html") {
           req.url = req.url.replace(pathname, "/apps/starter/index.html");
         }
-        if (pathname === "/home/" || pathname === "/home/index.html") {
+        if (pathname === "/home/" || pathname === "/home/index.html" || pathname === "/imagination/" || pathname === "/imagination/index.html") {
           req.url = req.url.replace(pathname, "/apps/spline-home/index.html");
         }
         if (pathname === "/observatory/" || pathname === "/observatory/index.html") {
@@ -97,6 +97,7 @@ function observatoryRoutePlugin() {
         if (home) {
           delete bundle["apps/spline-home/index.html"];
           this.emitFile({ type: "asset", fileName: "home/index.html", source: home.source });
+          this.emitFile({ type: "asset", fileName: "imagination/index.html", source: home.source });
           this.emitFile({ type: "asset", fileName: "index.html", source: home.source });
         }
         const entry = bundle["apps/observatory/index.html"];

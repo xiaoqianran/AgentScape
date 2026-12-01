@@ -7,7 +7,7 @@ for (const width of [390, 768]) {
       ['scene', 'Scene editor panels', 'Objects'],
       ['design', 'Design editor panels', 'Layers & agent']
     ]) {
-      await page.goto(`/#/${route}`);
+      await page.goto(`/?prototype=1#/${route}`);
       const nav = page.getByRole('navigation', { name: label });
       await expect(nav).toBeVisible();
       const view = page.locator(`[data-view="${route}"]`);

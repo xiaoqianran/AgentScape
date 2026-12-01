@@ -7,7 +7,7 @@ export function renderObservatoryLayout({icon, debugToggle}) {
 
         <header class="obs-topbar">
           <div class="obs-topbar-left">
-            <a class="obs-brand" href="/observatory/" aria-label="AgentScape 工作台">
+            <a class="obs-brand" href="/home/" aria-label="返回 AgentScape 创作首页">
               <span class="obs-brand-dot" aria-hidden="true"></span>
               <div class="obs-brand-copy">
                 <strong>AgentScape 工作台</strong>
@@ -38,7 +38,7 @@ export function renderObservatoryLayout({icon, debugToggle}) {
               <span>聚焦</span>
             </button>
             ${renderServiceHealthMarkup()}
-            <a class="obs-studio-link" href="/">${icon("terminal")}<span>工作室</span></a>
+            <a class="obs-studio-link" href="/studio/">${icon("terminal")}<span>工作室</span></a>
             <i class="obs-top-separator" aria-hidden="true"></i>
             <button class="obs-top-icon" type="button" data-open-right="layers" title="调试图层" aria-label="打开 调试图层">${icon("settings")}</button>
             <button class="obs-top-icon" type="button" data-open-right="inspect" title="运行时检视" aria-label="打开运行时检视">${icon("help")}</button>
