@@ -1,86 +1,28 @@
-import {readdirSync,readFileSync,statSync} from 'node:fs';
-import {readFile} from 'node:fs/promises';
-import {resolve,relative,sep} from 'node:path';
-import {createExampleCatalog} from '../application/native-scene/ExampleWorldCatalog.js';
-import {buildCodeProject} from './build-code-project.mjs';
+import {resolve} from 'node:path';
+import { discoverWorlds, packageWorld, createWorldRegistry, createWorldRuntimeHandler, WORLD_CATALOG_URL } from '../apps/shared/node/WorldRuntimeRegistry.js';
 
-export function discoverExampleWorlds(root){
-  const entries=[];
-  function visit(directory){
-    for(const item of readdirSync(directory,{withFileTypes:true})){
-      if(item.name.startsWith('.')||item.name==='node_modules')continue;
-      const file=resolve(directory,item.name);
-      if(item.isDirectory())visit(file);
-      else if(item.isFile()&&item.name==='world.example.json'){
-        entries.push([relative(root,file).split(sep).join('/'),JSON.parse(readFileSync(file,'utf8'))]);
-      }
-    }
-  }
-  visit(resolve(root,'examples'));
-  const worlds=createExampleCatalog(entries);
-  for(const world of worlds){
-    for(const file of [world.entry,world.projectFile,world.resourcesFile,world.previewFile].filter(Boolean)){
-      if(!statSync(resolve(root,file)).isFile())throw Error('EXAMPLE_WORLD_FILE_INVALID: '+file);
-    }
-  }
-  return worlds;
-}
-
-/** The only production packaging path for opted-in source examples.
- * Portable fixtures may have historic non-Studio IDs; only unsigned repository
- * fixtures can be reidentified, never a signed/saved user world.
- */
-export async function packageExampleWorld(root,world){
-  if(world.entry){
-    const resources=world.resourcesFile?JSON.parse(await readFile(resolve(root,world.resourcesFile),'utf8')):{};
-    return buildCodeProject({entry:resolve(root,world.entry),id:world.id,name:world.name,resources});
-  }
-  const project=JSON.parse(await readFile(resolve(root,world.projectFile),'utf8'));
-  if(project.schema!=='agentscape.code-project'||project.schemaVersion!==1||typeof project.source!=='string')
-    throw Error('EXAMPLE_WORLD_PROJECT_INVALID: '+world.slug);
-  if(project.id===world.id)return project;
-  if(project.integrity||project.runtime||project.state||project.machines||project.edits)
-    throw Error('EXAMPLE_WORLD_SAVED_ID_MISMATCH: '+world.slug);
-  return {...project,id:world.id,name:world.name};
-}
+export const discoverExampleWorlds=root=>discoverWorlds(resolve(root,'examples'));
+export const packageExampleWorld=(root,world)=>packageWorld(resolve(root,'examples'),world);
 
 /** New compatible examples need only a local manifest; no Studio list edits.
  * Development compiles on request; production emits immutable build outputs.
- * New/removed manifests require a dev-server restart (also updates HTML inputs).
+ * Studio catalogue and project routes rediscover on each request; production HTML inputs stay build-time.
  */
 export function exampleWorldPlugin({root,worlds}){
-  const routes=new Map(worlds.map(w=>[w.projectUrl,w]));
+  const registry=createWorldRegistry({directory:resolve(root,'examples'),onInvalid:error=>console.warn('[AgentScape Runtime]',error.message)});
   const previews=new Map(worlds.filter(w=>w.previewFile).map(w=>[resolve(root,w.previewFile),w]));
-  const inFlight=new Map();
-  function packageOnce(world){
-    if(!inFlight.has(world.slug)){
-      const promise=packageExampleWorld(root,world).finally(()=>inFlight.delete(world.slug));
-      inFlight.set(world.slug,promise);
-    }
-    return inFlight.get(world.slug);
-  }
   return {
     name:'agentscape-example-worlds',
     configureServer(server){
+      const handle=createWorldRuntimeHandler({registry,logError:error=>server.config.logger.error(error.message)});
       server.middlewares.use(async(req,res,next)=>{
-        const pathname=req.url?.split('?',1)[0];
-        const world=routes.get(pathname);
-        if(!world)return next();
-        if(!['GET','HEAD'].includes(req.method)){res.statusCode=405;res.end();return;}
-        try{
-          const data=JSON.stringify(await packageOnce(world));
-          res.setHeader('Content-Type','application/json; charset=utf-8');
-          res.setHeader('Cache-Control','no-store');
-          res.end(req.method==='HEAD'?undefined:data);
-        }catch(error){
-          server.config.logger.error('Example world '+world.slug+': '+error.message);
-          res.statusCode=500;res.end(JSON.stringify({code:'EXAMPLE_WORLD_BUILD_FAILED'}));
-        }
+        if(!await handle(req,res))next();
       });
     },
     async generateBundle(){
+      this.emitFile({type:'asset',fileName:WORLD_CATALOG_URL.slice(1),source:JSON.stringify(worlds)+'\n'});
       for(const world of worlds){
-        const project=await packageOnce(world);
+        const project=await registry.build(world);
         this.emitFile({type:'asset',fileName:world.projectUrl.slice(1),source:JSON.stringify(project)+'\n'});
       }
     },

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { StudioIcon } from '../shared/StudioIcon';
 import { worldPresentation } from './WorldPresentation';
-import { PUBLISHED_CODE_WORLDS } from '../../code-project/PublishedCodeWorlds.js';
+import { PUBLISHED_CODE_WORLDS, loadPublishedCodeWorlds } from '../../code-project/PublishedCodeWorlds.js';
 import { codeWorldUrl, sharedAuthoringWorldUrl } from '../../navigation/StudioRoutes.js';
 import { SharedWorldRepository } from '../../code-project/SharedWorldRepository.js';
 import { SharedWorldHistory } from './SharedWorldHistory';
@@ -182,6 +182,20 @@ export function WorldsPage({ environments, presentation, resources=null, authori
     const initial=new URLSearchParams(globalThis.location?.search || '').get('collection');
     return initial==='generated'||initial==='drafts'||initial==='code'||initial==='shared'?initial:'builtin';
   });
+  const [publishedWorlds,setPublishedWorlds]=useState<ReadonlyArray<(typeof PUBLISHED_CODE_WORLDS)[number] & {local?:boolean}>>(PUBLISHED_CODE_WORLDS);
+  const [catalogError,setCatalogError]=useState('');
+  useEffect(()=>{
+    if(collection!=='code')return;
+    const controller=new AbortController();
+    const refresh=()=>{void loadPublishedCodeWorlds({signal:controller.signal}).then(worlds=>{
+      if(!controller.signal.aborted){setPublishedWorlds(worlds);setCatalogError('');}
+    }).catch(cause=>{
+      if(!controller.signal.aborted)setCatalogError(cause instanceof Error?cause.message:'WORLD_CATALOG_UNAVAILABLE');
+    });};
+    refresh();
+    window.addEventListener('focus',refresh);
+    return ()=>{controller.abort();window.removeEventListener('focus',refresh);};
+  },[collection]);
   const [query,setQuery] = useState('');
   const [busyKey,setBusyKey] = useState<string|null>(null);
   const [error,setError] = useState('');
@@ -217,7 +231,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
   const drafts:DraftWorld[] = authoringState.worlds || [];
   const codeState:any=useSyncExternalStore(codeProjects?.subscribe || emptySubscribe,codeProjects?.snapshot || emptySnapshot,codeProjects?.snapshot || emptySnapshot);
   const localCodeWorlds:Array<{id:string;name?:string;updatedAt?:string}>=codeState.projects || [];
-  const publishedIds=new Set<string>(PUBLISHED_CODE_WORLDS.map(world=>world.id));
+  const publishedIds=new Set<string>(publishedWorlds.map(world=>world.id));
   const localOnlyCodeWorlds=localCodeWorlds.filter(world=>!publishedIds.has(world.id));
   const authoringLoading = Boolean(authoringState.loading);
   const currentDraftId = authoringState.status?.active === false ? null : authoringState.status?.id || null;
@@ -227,11 +241,11 @@ export function WorldsPage({ environments, presentation, resources=null, authori
   const visibleBuiltins=environments.filter(world=>matches(worldPresentation(world).title,worldPresentation(world).description,world.id));
   const visibleDrafts=drafts.filter(world=>matches(world.name,world.id));
   const visibleGenerated=generatedWorlds.filter(world=>matches(world.label,world.id));
-  const visiblePublishedCodeWorlds=PUBLISHED_CODE_WORLDS.filter(world=>matches(world.name,world.description,world.id));
+  const visiblePublishedCodeWorlds=publishedWorlds.filter(world=>matches(world.name,world.description,world.id));
   const visibleLocalCodeWorlds=localOnlyCodeWorlds.filter(world=>matches(world.name,world.id));
   const visibleShared=sharedWorlds.filter(world=>matches(world.name,world.id,world.kind));
   const counts={builtin:environments.length,drafts:drafts.length,generated:generatedWorlds.length,
-    code:PUBLISHED_CODE_WORLDS.length+localOnlyCodeWorlds.length,shared:sharedWorlds.length};
+    code:publishedWorlds.length+localOnlyCodeWorlds.length,shared:sharedWorlds.length};
   const visibleCount=collection==='builtin'?visibleBuiltins.length:collection==='drafts'?visibleDrafts.length:
     collection==='generated'?visibleGenerated.length:collection==='shared'?visibleShared.length:
     visiblePublishedCodeWorlds.length+visibleLocalCodeWorlds.length;
@@ -441,7 +455,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
         </div>)}
       </div> : null}
 
-      {collection==='code' ? <><div className="worlds-grid" aria-label="代码世界作品">
+      {collection==='code' ? <>{catalogError?<p role="alert">世界目录读取失败：{catalogError}</p>:null}<div className="worlds-grid" aria-label="代码世界作品">
         {visiblePublishedCodeWorlds.map((world,index)=><article className="world-card" data-code-world={world.slug} key={world.slug}>
           <button className="world-card-preview" type="button" aria-label={'打开'+world.name} disabled={!!busyKey} onClick={()=>openCodeWorld(world.slug,null)}>
             <WorldPreview src={world.thumbnailUrl} alt="" iconSize={48}/><span>Three.js</span>
@@ -449,7 +463,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
           <div className="world-card-body">
             <div className="world-card-title"><span aria-hidden="true">{String(index+1).padStart(2,'0')}</span><h3>{world.name}</h3></div>
             <p>{world.description}</p>
-            <p>{localCodeWorlds.some(local=>local.id===world.id)?'已有本机编辑版本':'首次打开将导入当前浏览器'}</p>
+            <p>{localCodeWorlds.some(local=>local.id===world.id)?'已有本机编辑版本':world.local?'本机运行时作品 · 导入后显式运行':'首次打开将导入当前浏览器'}</p>
             {world.previewUrl?<a className="world-list-preview-link" href={world.previewUrl} target="_blank" rel="noopener noreferrer">独立体验<StudioIcon name="arrow" size={14}/></a>:null}
           </div>
           <button className="world-card-open" type="button" disabled={!!busyKey} onClick={()=>openCodeWorld(world.slug,null)}>在 Studio 中打开<StudioIcon name="arrow" size={16}/></button>

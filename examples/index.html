@@ -17,12 +17,13 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}a:f
 <div class="tools"><input type="search" id="search" aria-label="搜索示例世界" placeholder="搜索名称或描述"><span id="count" aria-live="polite"></span></div>
 <section id="worlds" aria-label="兼容代码世界"></section>
 <script type="module">
-import {PUBLISHED_CODE_WORLDS} from '../apps/studio/code-project/PublishedCodeWorlds.js';
+import {PUBLISHED_CODE_WORLDS,loadPublishedCodeWorlds} from '../apps/studio/code-project/PublishedCodeWorlds.js';
 const list=document.querySelector('#worlds'),search=document.querySelector('#search'),count=document.querySelector('#count');
 const element=(tag,text,attrs={})=>{const node=document.createElement(tag);node.textContent=text;for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);return node;};
+let publishedWorlds=PUBLISHED_CODE_WORLDS;
 function render(){
  const query=search.value.trim().toLocaleLowerCase();
- const worlds=PUBLISHED_CODE_WORLDS.filter(w=>[w.name,w.description,w.slug].join(' ').toLocaleLowerCase().includes(query));
+ const worlds=publishedWorlds.filter(w=>[w.name,w.description,w.slug].join(' ').toLocaleLowerCase().includes(query));
  count.textContent=worlds.length+' 个世界';list.replaceChildren();
  for(const world of worlds){
    const card=element('article','',{'data-code-world':world.slug});
@@ -35,4 +36,5 @@ function render(){
  if(!worlds.length)list.append(element('p','没有匹配的示例世界。'));
 }
 search.addEventListener('input',render);render();
+loadPublishedCodeWorlds().then(worlds=>{publishedWorlds=worlds;render();}).catch(error=>{count.textContent='目录读取失败：'+error.message;});
 </script></main></body></html>

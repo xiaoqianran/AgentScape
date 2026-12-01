@@ -1,0 +1,25 @@
+import { describe,it,expect,vi } from 'vitest';
+import { PUBLISHED_CODE_WORLDS,loadPublishedCodeWorlds,resolvePublishedCodeWorld } from '../../apps/studio/code-project/PublishedCodeWorlds.js';
+import { openPublishedCodeWorld } from '../../apps/studio/code-project/openPublishedCodeWorld.js';
+
+const response=rows=>({ok:true,status:200,json:async()=>rows});
+const local={...PUBLISHED_CODE_WORLDS[0],local:true};
+describe('runtime world catalogue client',()=>{
+  it('uses the live catalogue even when it is empty',async()=>{
+    expect(await loadPublishedCodeWorlds({fetchCatalog:async()=>response([])})).toEqual([]);
+    expect(await resolvePublishedCodeWorld(local.slug,{fetchCatalog:async()=>response([local])})).toMatchObject(local);
+  });
+  it('preserves the static fallback when the dynamic endpoint is not available',async()=>{
+    expect(await loadPublishedCodeWorlds({fetchCatalog:async()=>({status:404,ok:false})})).toBe(PUBLISHED_CODE_WORLDS);
+    expect(await loadPublishedCodeWorlds({fetchCatalog:async()=>{throw new Error('offline');}})).toBe(PUBLISHED_CODE_WORLDS);
+  });
+  it('rejects mismatched same-origin project routes',async()=>{
+    await expect(loadPublishedCodeWorlds({fetchCatalog:async()=>response([{...local,projectUrl:'https://example.org/world.json'}])})).rejects.toThrow('WORLD_CATALOG_INVALID');
+  });
+  it('requires explicit execution for a world from the local runtime directory',async()=>{
+    const controller={store:{load:async()=>null},write:vi.fn(async()=>{})};
+    const project={id:local.id};
+    await openPublishedCodeWorld(controller,local,{fetchProject:async()=>response(project),parse:async value=>value});
+    expect(controller.write).toHaveBeenCalledWith({create:true,project,requiresExplicitRun:true});
+  });
+});

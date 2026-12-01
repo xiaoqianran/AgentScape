@@ -127,6 +127,8 @@ async function buildEngine() {
   await copyFile(new URL('package-lock.json', root), new URL('package-lock.json', runtime));
   await copyFile(new URL('package.json', root), new URL('package.json', runtime));
   await copyFile(new URL('src/node.mjs', enginePackage), new URL('node.js', dist));
+  await copyFile(new URL('src/runtime-host.d.ts', enginePackage), new URL('runtime-host.d.ts', dist));
+  await writeFile(new URL('runtime-host.js', dist), "export { buildCodeProject } from './runtime/apps/shared/node/WorldCompiler.js';\nexport { createWorldRegistry, createWorldRuntimeHandler } from './runtime/apps/shared/node/WorldRuntimeRegistry.js';\nexport { runWorldRuntimeCli } from './runtime/apps/shared/node/WorldRuntimeCli.js';\n");
   await writeFile(new URL('mcp.js', dist), "export { startServer } from './runtime/apps/mcp-server/main.mjs';\n");
   await bundleFile(new URL('application/code-execution/BrowserCodeWorker.js', root), new URL('BrowserCodeWorker.js', dist));
   await bundleFile(new URL('modules/navigation/StaticTileWorker.js', root), new URL('StaticTileWorker.js', dist), {}, {codeSplitting:false});

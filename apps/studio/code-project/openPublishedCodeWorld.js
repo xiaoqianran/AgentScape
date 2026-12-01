@@ -16,6 +16,6 @@ export async function openPublishedCodeWorld(controller,published,{fetchProject=
     await controller.load(published.id);return {source:'local'};
   }
   // The existing storage version check rejects a concurrent writer atomically.
-  await controller.write({create:true,project});
+  await controller.write({create:true,project,...(published.local?{requiresExplicitRun:true}:{})});
   return {source:'example'};
 }

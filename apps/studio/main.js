@@ -94,7 +94,7 @@ async function main() {
   const localCode=params.get('codeProject');
   const sharedCode=params.get('sharedCode');
   if(publishedCode || localCode || sharedCode){
-    const { findPublishedCodeWorld } = await import('./code-project/PublishedCodeWorlds.js');
+    const { resolvePublishedCodeWorld } = await import('./code-project/PublishedCodeWorlds.js');
     const controller=runtime.codeProjects;
     if(sharedCode){
       const existing=await controller.store.load(sharedCode);
@@ -103,7 +103,7 @@ async function main() {
       // Shared JavaScript is untrusted. Import to the editor without execution;
       // only the explicit "Run code world" action can execute it.
     }else if(publishedCode){
-      const published=findPublishedCodeWorld(publishedCode);
+      const published=await resolvePublishedCodeWorld(publishedCode);
       if(!published)throw new Error('CODE_WORLD_NOT_FOUND');
       const {openPublishedCodeWorld}=await import('./code-project/openPublishedCodeWorld.js');
       await openPublishedCodeWorld(controller,published);

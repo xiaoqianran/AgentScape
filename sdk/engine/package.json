@@ -25,6 +25,10 @@
     "./mcp": {
       "types": "./dist/mcp.d.ts",
       "import": "./dist/mcp.js"
+    },
+    "./runtime-host": {
+      "types": "./dist/runtime-host.d.ts",
+      "import": "./dist/runtime-host.js"
     }
   },
   "bin": {

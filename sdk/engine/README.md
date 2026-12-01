@@ -110,3 +110,7 @@ are undoable; saved actor records retain policy, cursor, cooldown, memory and
 last outcome, but not active route promises or reservation handles. On restore,
 the current leg is planned again. `step` advances the entire simulation,
 including other actors and keyframes. It does not create an undo entry.
+
+## Optional Runtime Host
+
+With the separately installed Studio package, `agentscape start --worlds ./worlds` enables a single local host for dynamic worlds. Use `agentscape list`, `agentscape open <slug>`, or `agentscape run <entry> --worlds ./worlds` to register and open an explicit local source entry. The Node-only `agentscape3d-engine/runtime-host` export provides the shared Rolldown compiler and world catalogue routes. See [Runtime Host](https://github.com/xiaoqianran/AgentScape/blob/main/docs/architecture/runtime-host.md).
