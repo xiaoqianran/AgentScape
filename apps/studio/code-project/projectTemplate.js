@@ -4,7 +4,11 @@ export const projectTemplate = `export async function createProject({ THREE, con
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
   camera.position.set(4, 3, 6); camera.lookAt(0, 0, 0);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const gl = renderer.getContext();
+  const viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+  const attachmentLimit = Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
   container.appendChild(renderer.domElement);
   const geometry = new THREE.TorusKnotGeometry(1, 0.3, 100, 16);
   const material = new THREE.MeshNormalMaterial();
@@ -13,9 +17,13 @@ export const projectTemplate = `export async function createProject({ THREE, con
   let speed = state?.speed ?? 0.5;
   const resize = new ResizeObserver(() => {
     const w = container.clientWidth || 1, h = container.clientHeight || 1;
-    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const ratio = Math.min(window.devicePixelRatio || 1,
+      Math.min(viewport[0], attachmentLimit) / w, Math.min(viewport[1], attachmentLimit) / h);
+    renderer.setDrawingBufferSize(w, h, ratio);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
   });
-  resize.observe(container);
+  try { resize.observe(container, { box: 'device-pixel-content-box' }); }
+  catch { resize.observe(container); }
   return {
     scene, camera, renderer,
     setup({ scene: api }) {
