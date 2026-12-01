@@ -3,9 +3,9 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { buildCodeProject } from './WorldCompiler.js';
-import { WORLD_CATALOG_URL } from './WorldRuntimeRegistry.js';
+import { WORLD_ROOT_HEADER, worldRootIdentity } from './WorldRuntimeRegistry.js';
+import { WORLD_CATALOG_URL, isWorldSlug, parsePublishedWorldCatalog } from '../../../application/native-scene/ExampleWorldCatalog.js';
 
-const slugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const defaultSlug=path=>basename(path,extname(path)).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const sourcePattern=/\.(?:m?js|m?ts)$/;
 
@@ -27,7 +27,7 @@ export async function registerSourceWorld({directory,entry,slug,name}){
   }else if(!info.isFile())throw new Error('WORLD_ENTRY_INVALID');
   if(!sourcePattern.test(entry))throw new Error('WORLD_ENTRY_INVALID');
   slug=slug||defaultSlug(sourceName);
-  if(!slugPattern.test(slug))throw new Error('WORLD_SLUG_INVALID: use --slug with a-z, 0-9 and hyphens');
+  if(!isWorldSlug(slug))throw new Error('WORLD_SLUG_INVALID: use --slug with a-z, 0-9 and hyphens');
   const root=resolve(directory),target=resolve(root,slug);
   const id='world_'+randomUUID().replaceAll('-','');
   const project=await buildCodeProject({entry,id,name:name||sourceName});
@@ -72,9 +72,7 @@ function runtimeOrigin(options){
 async function readCatalog(origin){
   const response=await fetch(origin+WORLD_CATALOG_URL,{signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw new Error('WORLD_CATALOG_UNAVAILABLE: '+response.status);
-  const worlds=await response.json();
-  if(!Array.isArray(worlds))throw new Error('WORLD_CATALOG_INVALID');
-  return worlds;
+  return {worlds:parsePublishedWorldCatalog(await response.json()),rootIdentity:response.headers.get(WORLD_ROOT_HEADER)};
 }
 
 async function launchBrowser(url){
@@ -91,7 +89,7 @@ async function launchBrowser(url){
 export async function runWorldRuntimeCli(command,args){
   const {positional,options}=parseArgs(args);
   const origin=runtimeOrigin(options);
-  let worlds=await readCatalog(origin);
+  let {worlds,rootIdentity}=await readCatalog(origin);
   if(command==='list'){
     if(positional.length)throw new Error('Usage: agentscape list [--port number] [--json]');
     if(options.json)console.log(JSON.stringify(worlds,null,2));
@@ -104,6 +102,8 @@ export async function runWorldRuntimeCli(command,args){
   if(!world&&command==='run'){
     const directory=options.worlds||process.env.AGENTSCAPE_WORLDS_DIR;
     if(!directory)throw new Error('WORLD_RUNTIME_DIRECTORY_REQUIRED: use --worlds, matching the running host');
+    if(!rootIdentity||worldRootIdentity(directory)!==rootIdentity)
+      throw new Error('WORLD_RUNTIME_DIRECTORY_MISMATCH: use the running host world directory');
     // A pre-existing manifest may already be registered under the configured root.
     const manifest=await readFile(resolve(target,'world.example.json'),'utf8').then(JSON.parse)
       .catch(error=>{if(['ENOENT','ENOTDIR'].includes(error.code))return null;throw error;});
@@ -114,12 +114,12 @@ export async function runWorldRuntimeCli(command,args){
       const slug=options.slug||defaultSlug(target);
       if(slug&&worlds.some(item=>item.slug===slug))throw new Error('WORLD_REGISTRY_CONFLICT: '+slug);
       const registered=await registerSourceWorld({directory,entry:target,slug:options.slug,name:options.name});
-      worlds=await readCatalog(origin);
+      ({worlds}=await readCatalog(origin));
       world=worlds.find(item=>item.id===registered.id&&item.slug===registered.slug);
       if(!world)throw new Error('WORLD_NOT_REGISTERED: check that --worlds matches the running host directory');
     }
   }
-  if(!world||!slugPattern.test(world.slug))throw new Error('WORLD_NOT_FOUND: '+target);
+  if(!world||!isWorldSlug(world.slug))throw new Error('WORLD_NOT_FOUND: '+target);
   const url=origin+'/studio/?page=world&codeWorld='+encodeURIComponent(world.slug);
   console.log(url);
   if(!options.noOpen){

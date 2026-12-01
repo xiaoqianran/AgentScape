@@ -34,12 +34,12 @@ for (const item of packages) {
     }
     if (pack.size > 100_000) throw new Error('Core tarball is unexpectedly large: ' + pack.size);
   } else if (item.name === 'agentscape3d-engine') {
-    for (const file of ['dist/index.js', 'dist/node.js', 'dist/mcp.js', 'dist/runtime/package.json', 'cli.mjs']) {
+    for (const file of ['dist/index.js', 'dist/node.js', 'dist/mcp.js', 'dist/runtime-host.js', 'dist/runtime-host.d.ts', 'dist/runtime/package.json', 'cli.mjs']) {
       if (!includes(file)) throw new Error('Engine is missing ' + file);
     }
     if ([...paths].some(file => file.startsWith('site/'))) throw new Error('Engine must not bundle Studio site');
   } else {
-    for (const file of ['site/index.html', 'site/studio/index.html', 'cli.mjs']) {
+    for (const file of ['site/index.html', 'site/studio/index.html', 'site/code-projects/catalog.json', 'cli.mjs']) {
       if (!includes(file)) throw new Error('Studio is missing ' + file);
     }
     if (Object.keys(manifest.dependencies || {}).length || [...paths].some(file => file.startsWith('dist/runtime/'))) {

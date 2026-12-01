@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -136,6 +136,9 @@ describe('single-host world runtime',()=>{
     const port=new URL(origin).port;
     const cli=(...args)=>runProcess(process.execPath,[runtimeCli,...args,'--host','127.0.0.1','--port',port],{timeout:30000});
     expect(JSON.parse((await cli('list','--json')).stdout)).toEqual([]);
+    const wrongRoot=await fixture();
+    await expect(cli('run',entry,'--worlds',wrongRoot,'--no-open')).rejects.toThrow(/WORLD_RUNTIME_DIRECTORY_MISMATCH/);
+    expect(await readdir(wrongRoot)).toEqual([]);
     const imported=await cli('run',entry,'--worlds',root,'--no-open');
     const url=origin+'/studio/?page=world&codeWorld=planet';
     expect(imported.stdout.trim()).toBe(url);
@@ -176,5 +179,18 @@ describe('single-host world runtime',()=>{
     const response=await fetch(origin+'/code-projects/catalog/alpha.json');
     expect(await execute(await response.json())).toEqual({answer:42});
     await expect(startStudio({siteRoot:site,port:0,host:'0.0.0.0',worldsDir:root,runtimeModule})).rejects.toThrow('WORLD_RUNTIME_REQUIRES_LOOPBACK');
+  });
+  it('does not serve a static file reached through a link outside the site root',async()=>{
+    const site=await fixture(),outside=await fixture();
+    await writeFile(join(site,'index.html'),'<html>Studio</html>');
+    await writeFile(join(outside,'private.txt'),'not a public asset');
+    await symlink(outside,join(site,'linked'),process.platform==='win32'?'junction':'dir');
+    const {server,port}=await startStudio({siteRoot:site,port:0});
+    cleanups.push(()=>new Promise(done=>server.close(done)));
+    const origin='http://127.0.0.1:'+port;
+    const response=await fetch(origin+'/linked/private.txt');
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain('not a public asset');
+    expect(await (await fetch(origin)).text()).toBe('<html>Studio</html>');
   });
 });

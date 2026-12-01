@@ -4,6 +4,7 @@ import { HUMAN_EYE_HEIGHT, HUMAN_QUERY_MANIFEST, HumanViewController } from '../
 import { createWoodlandWorkshop } from '../../modules/world/content/woodlandWorkshop.js';
 import { PhysicsSystem } from '../../modules/world/runtime/systems/PhysicsSystem.js';
 import { RapierPhysicsBackend } from '../../modules/physics/RapierPhysicsBackend.js';
+import * as assetModule from '../../modules/asset/AssetModule.js';
 import { disposeObject3D } from '../../modules/rendering/disposeObject3D.js';
 
 function domStub() {
@@ -103,6 +104,53 @@ describe('HumanViewController', () => {
     expect(h.scene.children).toContain(controller.avatar.group);
     expect(controller.avatar.group.visible).toBe(false);
     controller.dispose();
+  });
+
+  it('releases the loaded rig when the independent motion asset fails',async()=>{
+    const scene=new THREE.Group();
+    const geometry=new THREE.BoxGeometry();
+    const material=new THREE.MeshBasicMaterial();
+    const releaseGeometry=vi.spyOn(geometry,'dispose');
+    const releaseMaterial=vi.spyOn(material,'dispose');
+    scene.add(new THREE.Mesh(geometry,material));
+    const load=vi.spyOn(assetModule,'loadDetachedGltf')
+      .mockResolvedValueOnce({scene,userData:{}})
+      .mockRejectedValueOnce(new Error('motion failed'));
+    const logger=vi.spyOn(console,'error').mockImplementation(()=>{});
+    vi.stubGlobal('window',{location:{href:'http://127.0.0.1:4173/'}});
+    const h=harness();
+    const controller=new HumanViewController({world:h.world,windowTarget:h.windowTarget});
+    try{
+      await vi.waitFor(()=>expect(logger).toHaveBeenCalled());
+      expect(releaseGeometry).toHaveBeenCalledTimes(1);
+      expect(releaseMaterial).toHaveBeenCalledTimes(1);
+      expect(controller.avatar.group.children).toHaveLength(0);
+    }finally{controller.dispose();load.mockRestore();logger.mockRestore();}
+  });
+
+  it('releases both assets if their view is disposed before loading completes',async()=>{
+    const makeAsset=()=>{
+      const scene=new THREE.Group(),geometry=new THREE.BoxGeometry();
+      scene.add(new THREE.Mesh(geometry,new THREE.MeshBasicMaterial()));
+      return {asset:{scene,userData:{}},dispose:vi.spyOn(geometry,'dispose')};
+    };
+    const rig=makeAsset(),motion=makeAsset();
+    let resolveRig,resolveMotion;
+    const load=vi.spyOn(assetModule,'loadDetachedGltf')
+      .mockReturnValueOnce(new Promise(resolve=>{resolveRig=resolve;}))
+      .mockReturnValueOnce(new Promise(resolve=>{resolveMotion=resolve;}));
+    vi.stubGlobal('window',{location:{href:'http://127.0.0.1:4173/'}});
+    const h=harness();
+    const controller=new HumanViewController({world:h.world,windowTarget:h.windowTarget});
+    try{
+      controller.dispose();
+      resolveRig(rig.asset);resolveMotion(motion.asset);
+      await vi.waitFor(()=>{
+        expect(rig.dispose).toHaveBeenCalledTimes(1);
+        expect(motion.dispose).toHaveBeenCalledTimes(1);
+      });
+      expect(controller.avatar.group.children).toHaveLength(0);
+    }finally{load.mockRestore();}
   });
 
   it('walks forward through production physics instead of a guessed plane', () => {

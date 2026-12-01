@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { stat, readFile } from 'node:fs/promises';
+import { stat, readFile, realpath } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, resolve, sep } from 'node:path';
+import { extname, resolve, relative, isAbsolute, sep } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 const loopbackHosts=new Set(['127.0.0.1','localhost','::1','[::1]']);
@@ -13,6 +14,11 @@ const localRequest=request=>{
   }catch{return false;}
 };
 
+const inside=(root,file)=>{
+  const path=relative(root,file);
+  return path!=='..'&&!path.startsWith('..'+sep)&&!isAbsolute(path);
+};
+
 export async function startStudio({ host = '127.0.0.1', port = 4173,
   siteRoot = fileURLToPath(new URL('./site/', import.meta.url)), worldsDir = null,
   runtimeModule = null } = {}) {
@@ -20,7 +26,7 @@ export async function startStudio({ host = '127.0.0.1', port = 4173,
   if (!Number.isInteger(Number(port)) || Number(port) < 0 || Number(port) > 65535) {
     throw new Error('Port must be an integer between 0 and 65535');
   }
-  const root = resolve(siteRoot);
+  const root = await realpath(siteRoot);
   let handleWorld=null;
   if(worldsDir){
     if(!loopbackHosts.has(host))throw new Error('WORLD_RUNTIME_REQUIRES_LOOPBACK');
@@ -53,27 +59,23 @@ export async function startStudio({ host = '127.0.0.1', port = 4173,
     try {
       const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
       let file = resolve(root, pathname.replace(/^\/+/, ''));
-      if (file !== root && !file.startsWith(root + sep)) {
+      if (!inside(root,file)) {
         response.writeHead(403).end();
         return;
       }
-      if (pathname.endsWith('/')) file = resolve(file, 'index.html');
-      else {
-        try {
-          if ((await stat(file)).isDirectory()) file = resolve(file, 'index.html');
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error;
-        }
-      }
-      const info = await stat(file);
+      if (pathname.endsWith('/') || (await stat(file)).isDirectory()) file=resolve(file,'index.html');
+      file=await realpath(file);
+      if(!inside(root,file)){response.writeHead(403).end();return;}
+      const info=await stat(file);
       if (!info.isFile()) throw Object.assign(new Error('Missing file'), { code: 'ENOENT' });
       response.writeHead(200, {
         'Content-Type': types[extname(file).toLowerCase()] || 'application/octet-stream',
         'Content-Length': info.size, 'X-Content-Type-Options': 'nosniff'
       });
       if (request.method === 'HEAD') response.end();
-      else createReadStream(file).pipe(response);
+      else await pipeline(createReadStream(file),response);
     } catch (error) {
+      if(response.headersSent||response.destroyed){response.destroy();return;}
       const notFound = error.code === 'ENOENT' || error instanceof URIError;
       response.writeHead(notFound ? 404 : 500, {
         'Content-Type': 'text/plain; charset=utf-8'

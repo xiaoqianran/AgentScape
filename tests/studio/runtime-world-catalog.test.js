@@ -33,4 +33,15 @@ describe('runtime world catalogue client',()=>{
   it('does not hide a live catalogue server error behind a stale static list',async()=>{
     await expect(loadPublishedCodeWorlds({fetchCatalog:async()=>({status:500,ok:false})})).rejects.toThrow('WORLD_CATALOG_UNAVAILABLE');
   });
+  it('reports malformed and duplicate catalogue metadata consistently',async()=>{
+    for(const rows of [[{...local,previewUrl:12}],[local,local],[{...local,slug:42}]]){
+      await expect(loadPublishedCodeWorlds({fetchCatalog:async()=>response(rows)})).rejects.toThrow('WORLD_CATALOG_INVALID');
+    }
+  });
+  it('does not turn an explicitly aborted catalogue request into a stale fallback',async()=>{
+    const controller=new AbortController();
+    controller.abort();
+    await expect(loadPublishedCodeWorlds({signal:controller.signal,fetchCatalog:async()=>{throw controller.signal.reason;}}))
+      .rejects.toMatchObject({name:'AbortError'});
+  });
 });

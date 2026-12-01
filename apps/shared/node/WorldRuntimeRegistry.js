@@ -1,10 +1,17 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { resolve, relative, sep, isAbsolute } from 'node:path';
-import { createExampleCatalog } from '../../../application/native-scene/ExampleWorldCatalog.js';
+import { createExampleCatalog, WORLD_CATALOG_URL } from '../../../application/native-scene/ExampleWorldCatalog.js';
 import { buildCodeProject } from './WorldCompiler.js';
 
-export const WORLD_CATALOG_URL = '/code-projects/catalog.json';
+export { WORLD_CATALOG_URL };
+export const WORLD_ROOT_HEADER = 'X-AgentScape-World-Root';
+
+// Compare host and CLI directories without publishing the actual local path.
+export const worldRootIdentity = directory =>
+  createHash('sha256').update(realpathSync(directory)).digest('hex');
+
 const projectRoute = /^\/code-projects\/catalog\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/;
 const inside = (root, file) => {
   const path = relative(root, file);
@@ -21,7 +28,7 @@ function checkedFile(root, path) {
  * No HTTP endpoint accepts a file path. Local source is trusted by the operator;
  * this is a catalogue boundary, not a sandbox for the compiler or JS.
  */
-export function discoverWorlds(directory, { local = false, onInvalid = null } = {}) {
+export function discoverWorlds(directory, { local = false, onInvalid = null, baseWorlds = [] } = {}) {
   const root = realpathSync(directory), entries = [];
   function visit(dir) {
     for (const item of readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name.localeCompare(b.name))) {
@@ -41,14 +48,14 @@ export function discoverWorlds(directory, { local = false, onInvalid = null } = 
       checkedFile(root, file.slice('examples/'.length));
     return local ? Object.freeze({ ...world, local: true, previewFile: null, previewUrl: null }) : world;
   };
-  if(!onInvalid)return createExampleCatalog(entries).map(validate);
-  const worlds=[],slugs=new Set(),ids=new Set();
+  if(!onInvalid&&!baseWorlds.length)return createExampleCatalog(entries).map(validate);
+  const worlds=[...baseWorlds],slugs=new Set(worlds.map(world=>world.slug)),ids=new Set(worlds.map(world=>world.id));
   for(const entry of entries){
     try{
       const world=validate(createExampleCatalog([entry])[0]);
       if(slugs.has(world.slug)||ids.has(world.id))throw new Error('WORLD_REGISTRY_CONFLICT: '+world.slug);
       worlds.push(world);slugs.add(world.slug);ids.add(world.id);
-    }catch(error){onInvalid(error);}
+    }catch(error){if(!onInvalid)throw error;onInvalid(error);}
   }
   return worlds.sort((a,b)=>a.slug.localeCompare(b.slug));
 }
@@ -71,43 +78,32 @@ export async function packageWorld(directory, world) {
 }
 
 export function createWorldRegistry({ directory, local = false, baseWorlds = [], onInvalid = null }) {
+  directory=realpathSync(directory);
+  const rootIdentity=local?worldRootIdentity(directory):null;
   const inFlight = new Map();
-  function list() {
-    const worlds = discoverWorlds(directory, { local, onInvalid });
-    const slugs = new Set(baseWorlds.map(world => world.slug));
-    const ids = new Set(baseWorlds.map(world => world.id));
-    const accepted=[];
-    for (const world of worlds) {
-      if (slugs.has(world.slug) || ids.has(world.id)) {
-        const error=new Error('WORLD_REGISTRY_CONFLICT: ' + world.slug);
-        if(!onInvalid)throw error;
-        onInvalid(error);continue;
-      }
-      slugs.add(world.slug); ids.add(world.id);accepted.push(world);
-    }
-    return [...baseWorlds, ...accepted].sort((a, b) => a.slug.localeCompare(b.slug));
-  }
+  const list=()=>discoverWorlds(directory,{local,onInvalid,baseWorlds});
   function build(world) {
     // Coalesce concurrent requests only. Recompile on next access; never serve
     // stale output after a dependency edit or persist rejected builds.
-    const key = world.manifest + ':' + world.id;
+    const key = JSON.stringify([world.id,world.entry,world.projectFile,world.resourcesFile,world.name]);
     if (!inFlight.has(key)) {
       inFlight.set(key, packageWorld(directory, world).finally(() => inFlight.delete(key)));
     }
     return inFlight.get(key);
   }
-  return { list, build };
+  return { list, build, rootIdentity };
 }
 
 /** Shared GET/HEAD routes for Vite and the installed runtime host. */
 export function createWorldRuntimeHandler({ registry, logError = () => {}, fallthrough = () => false }) {
   const send = (request, response, status, value) => {
+    const body=request.method === 'HEAD' ? undefined : JSON.stringify(value);
     response.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff'
     });
-    response.end(request.method === 'HEAD' ? undefined : JSON.stringify(value));
+    response.end(body);
   };
   return async (request, response) => {
     const path = request.url?.split('?', 1)[0];
@@ -120,7 +116,10 @@ export function createWorldRuntimeHandler({ registry, logError = () => {}, fallt
     }
     try {
       const worlds = registry.list();
-      if (path === WORLD_CATALOG_URL) send(request, response, 200, worlds);
+      if (path === WORLD_CATALOG_URL) {
+        if(registry.rootIdentity)response.setHeader(WORLD_ROOT_HEADER,registry.rootIdentity);
+        send(request, response, 200, worlds);
+      }
       else {
         const world = worlds.find(item => item.slug === route[1]);
         if (!world) send(request, response, 404, { code: 'WORLD_NOT_FOUND' });

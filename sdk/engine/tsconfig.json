@@ -18,6 +18,7 @@
     "src/index.d.ts",
     "src/node.d.ts",
     "src/mcp.d.ts",
+    "src/runtime-host.d.ts",
     "src/core.d.ts"
   ]
 }

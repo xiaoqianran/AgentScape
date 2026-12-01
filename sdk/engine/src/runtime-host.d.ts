@@ -28,6 +28,7 @@ export interface RuntimeWorld {
   local?: boolean;
 }
 export interface WorldRegistry {
+  readonly rootIdentity: string|null;
   list(): RuntimeWorld[];
   build(world: RuntimeWorld): Promise<RuntimeCodeProject>;
 }

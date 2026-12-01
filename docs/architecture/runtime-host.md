@@ -32,7 +32,7 @@ agentscape run ./planet.ts --worlds ./worlds
 agentscape open planet
 ```
 
-宿主的 `--worlds` 与 CLI 导入的 `--worlds` 必须指向同一目录，也可通过 `AGENTSCAPE_WORLDS_DIR` 配置。端口可通过 `AGENTSCAPE_WEB_PORT` 指定。运行时外部目录功能仅允许 loopback 地址，静态 Studio 单独运行时仍不依赖 Engine。
+宿主的 `--worlds` 与 CLI 导入的 `--worlds` 必须指向同一目录（导入前校验目录身份，不匹配时不写入文件），也可通过 `AGENTSCAPE_WORLDS_DIR` 配置。端口可通过 `AGENTSCAPE_WEB_PORT` 指定。运行时外部目录功能仅允许 loopback 地址，静态 Studio 单独运行时仍不依赖 Engine。
 
 ## 两种本机世界登记方式
 
