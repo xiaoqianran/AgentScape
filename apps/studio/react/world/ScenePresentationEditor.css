@@ -16,3 +16,12 @@
 
 .creative-view-shield{position:absolute;inset:0;z-index:30;display:flex;justify-content:center;align-items:flex-start;padding:10px;pointer-events:auto;touch-action:none}
 .creative-view-shield button{padding:7px 14px;border-radius:7px;background:#202932;color:#fff;border:1px solid #ffffff55}
+
+.presentation-content section { border-color:var(--studio-border); }
+.presentation-content [role=alert] { color:var(--studio-danger); }
+.presentation-light { border-color:var(--studio-border); border-radius:var(--studio-radius-md); background:var(--studio-surface-1); }
+.creative-view-controls { display:flex; align-items:center; gap:12px; padding:6px 7px 6px 13px; border:1px solid var(--studio-border-strong); border-radius:999px; background:var(--studio-surface-1); color:var(--studio-text); box-shadow:var(--studio-shadow-float); }
+.creative-view-controls > span { display:flex; align-items:center; gap:7px; font-size:12px; }
+.creative-view-controls i { width:6px; height:6px; border-radius:50%; background:var(--ds-secondary); }
+.creative-view-shield .creative-view-controls button { min-height:36px; border-radius:999px; background:var(--studio-accent-soft); color:var(--studio-accent); border:1px solid transparent; cursor:pointer; }
+.creative-view-shield .creative-view-controls button:hover { background:var(--studio-surface-hover); }

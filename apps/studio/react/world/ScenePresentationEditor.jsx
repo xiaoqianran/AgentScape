@@ -104,5 +104,5 @@ export function ScenePresentationEditor({controls,state}){
 
 export function CreativeViewOverlay({controls}){
   const state=useSyncExternalStore(controls.subscribe,controls.snapshot,controls.snapshot);
-  return state.creativeView?<div className="creative-view-shield" aria-label="创作相机预览"><button type="button" onClick={()=>controls.setCreativeView(false)}>退出创作相机</button></div>:null;
+  return state.creativeView?<div className="creative-view-shield" aria-label="创作相机预览"><div className="creative-view-controls"><span><i aria-hidden="true"/>创作相机预览</span><button type="button" onClick={()=>controls.setCreativeView(false)}>退出创作相机</button></div></div>:null;
 }

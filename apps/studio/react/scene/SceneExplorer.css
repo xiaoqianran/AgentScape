@@ -51,7 +51,7 @@
   margin: 0 12px 12px;
   padding: 3px;
   border: 1px solid var(--studio-border);
-  border-radius: 7px;
+  border-radius: var(--studio-radius-md);
   background: var(--studio-bg);
 }
 
@@ -67,8 +67,8 @@
 }
 
 .scene-panel-tabs button.active {
-  background: var(--studio-surface-3);
-  color: var(--studio-text);
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent);
 }
 
 .scene-panel-body {
@@ -170,6 +170,7 @@
 .scene-object-row.active {
   background: var(--studio-accent-soft);
   border-color: rgba(var(--ds-accent-rgb),.25);
+  box-shadow: inset 2px 0 var(--studio-accent);
 }
 
 .scene-object-glyph,.scene-asset-glyph {
@@ -178,6 +179,8 @@
   width: 26px;
   height: 26px;
   flex-shrink: 0;
+  border-radius: 7px;
+  background: var(--studio-surface-2);
   color: var(--studio-text-3);
 }
 

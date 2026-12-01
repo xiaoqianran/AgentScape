@@ -58,7 +58,7 @@
 }
 
 .developer-dialog::backdrop {
-  background: rgba(40,51,45,.45);
+  background: rgba(9,13,29,.65);
   backdrop-filter: blur(4px);
 }
 
@@ -290,6 +290,6 @@
 }
 
 .developer-dialog::backdrop {
-  background: rgba(40,51,45,.55);
+  background: rgba(9,13,29,.75);
   backdrop-filter: blur(8px);
 }

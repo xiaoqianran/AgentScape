@@ -314,16 +314,20 @@ export function WorldsPage({ environments, presentation, resources=null, authori
   return <section className="worlds-page" data-product-page="worlds" aria-label="世界工作台">
     <header className="worlds-heading">
       <div>
-        <div className="eyebrow">YOUR WORKSPACE</div>
+        <div className="eyebrow"><span className="worlds-edition-mark" aria-hidden="true">✳</span> AGENTSCAPE / 世界图鉴</div>
+        <span className="worlds-wordmark" aria-hidden="true">Worlds.</span>
         <h1>世界工作台</h1>
-        <p>选择一个场景，编辑空间，再让智能体行动。</p>
+        <p>万千世界，始于想象。选择场景，创造空间，赋予世界新的生命。</p>
       </div>
+      <div className="worlds-heading-aside">
+        <div className="worlds-library-index" aria-hidden="true"><span>WORLD ATLAS</span><strong>{String(environments.length).padStart(2, '0')}</strong><small>可探索的示例场景</small></div>
       <div className="worlds-heading-actions">
         {openCodeEditor ? <button type="button" className="worlds-code-action" onClick={openCodeEditor}>创建或打开代码世界</button> : null}
         <button type="button" className="worlds-primary-action" disabled={!authoring || !!busyKey} onClick={()=>void create()}>
           <StudioIcon name="plus" />
           {busyKey==='new'?'正在创建…':'新建草稿'}
         </button>
+      </div>
       </div>
     </header>
 
@@ -343,6 +347,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
 
     <div className="worlds-browser-heading">
       <div>
+        <span className="worlds-section-kicker" aria-hidden="true">01 / COLLECTION</span>
         <h2>选择你的起点</h2>
         <p>从现成场景开始，或继续自己的创作。</p>
       </div>
@@ -375,12 +380,12 @@ export function WorldsPage({ environments, presentation, resources=null, authori
 
     <div className="worlds-results" aria-busy={!!busyKey || authoringLoading}>
       {showDraftLoading ? <div className="worlds-loading" role="status"><StudioIcon name="folder" size={24} /><span>正在读取本机草稿…</span></div> : null}
-      {!showDraftLoading && collection==='builtin' ? <div className="worlds-grid">{visibleBuiltins.map(world=>{
+      {!showDraftLoading && collection==='builtin' ? <div className="worlds-grid">{visibleBuiltins.map((world,index)=>{
         const view=worldPresentation(world);
         const isCurrent=!presentation?.generated && presentation?.id===world.id;
         return <article key={world.id} className={'world-card'+(isCurrent?' is-current':'')} data-world-card={world.id}>
           <button className="world-card-preview" type="button" aria-label={'打开'+view.title} disabled={!!busyKey} onClick={()=>void run(world.id,()=>openBuiltinWorld(world.id))}><WorldPreview src={view.preview} alt="" iconSize={48} /><span>{view.category}</span>{isCurrent?<em>当前世界</em>:null}</button>
-          <div className="world-card-body"><h3>{view.title}</h3><p>{view.description}</p></div>
+          <div className="world-card-body"><div className="world-card-title"><span aria-hidden="true">{String(index+1).padStart(2, '0')}</span><h3>{view.title}</h3></div><p>{view.description}</p></div>
           <button className="world-card-open" type="button" disabled={!!busyKey} onClick={()=>void run(world.id,()=>openBuiltinWorld(world.id))}><span>{busyKey===world.id?'正在打开…':isCurrent?'回到当前世界':'打开场景'}</span><StudioIcon name="arrow" size={17} /></button>
         </article>;
       })}</div> : null}

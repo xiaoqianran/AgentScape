@@ -1,4 +1,4 @@
-/* Shared typography only. Feature controls stay in their owning stylesheets. */
+/* Shared typography and interaction states. Geometry stays in studio-spatial.css. */
 
 .shell.spatial-editor {
   font-size: 13px;
@@ -51,7 +51,7 @@
 }
 
 button,a,summary,input,select,textarea {
-  transition: background-color 140ms ease,border-color 140ms ease,color 140ms ease;
+  transition: var(--ds-transition-ui);
 }
 
 a:focus-visible {
@@ -72,23 +72,55 @@ input::placeholder,textarea::placeholder {
 
 /* Quiet editorial hierarchy: readable headings, fewer containers and a single
    accent. Geometry remains in studio-spatial.css. */
-.shell:is([data-page="worlds"],[data-page="world"],[data-page="agent"]) .brand-home strong {
-  font-family: var(--studio-font-display); font-size: 19px; font-weight: 600; letter-spacing: -.035em;
+.shell .brand-home strong {
+  font-family: var(--studio-font-editorial); font-size: 21px; font-weight: 500; letter-spacing: -.045em;
 }
-.shell:is([data-page="worlds"],[data-page="world"],[data-page="agent"]) .brand-symbol {
-  border: 0; background: transparent; color: var(--studio-accent);
+.shell .brand-symbol {
+  border: 1px solid rgba(var(--ds-accent-rgb),.25); background: var(--studio-accent-soft); color: var(--studio-accent); border-radius: 50%;
 }
-.shell:is([data-page="worlds"],[data-page="world"],[data-page="agent"]) .product-navigation button[aria-pressed="true"] {
-  background: var(--studio-surface-2); border-color: transparent;
+.shell .product-navigation button[aria-pressed="true"] {
+  background: var(--studio-accent-soft); border-color: rgba(var(--ds-accent-rgb),.16); color: var(--studio-accent);
 }
-.shell:is([data-page="worlds"],[data-page="world"],[data-page="agent"]) .screen-heading h1 {
+.shell .screen-heading h1 {
   font-family: var(--studio-font-display); font-weight: 500; font-size: 30px; letter-spacing: -.025em;
 }
 .shell[data-page="world"] .panel .screen-heading h1 { font-size: 22px; }
-.shell[data-page="world"] .utility-rail { box-shadow: 0 2px 8px rgba(40,51,45,.09); border-radius: 10px; }
+.shell[data-page="world"] .utility-rail { box-shadow: 0 2px 8px rgba(9,13,29,.25); border-radius: 10px; }
 .shell:is([data-page="world"],[data-page="agent"]) .command-bar {
-  border-radius: 16px; box-shadow: 0 2px 10px rgba(40,51,45,.05); background: var(--studio-surface-1);
+  border-radius: 16px; box-shadow: 0 2px 10px rgba(9,13,29,.18); background: var(--studio-surface-1);
 }
 .shell:is([data-page="world"],[data-page="agent"]) .command-bar > button { font-weight: 600; }
 .shell[data-page="world"] .code-project-editor :is(input,select,textarea),
 .shell[data-page="world"] .code-world-visual :is(input:not([type="checkbox"]),select) { color: var(--studio-text); }
+
+/* Explicit mode selection and restrained chrome elevation. No viewport blur. */
+.editor-toolbar > [role="group"][aria-label="世界交互模式"] {
+  display: inline-flex; flex: none; align-items: center; gap: 2px;
+  padding: 3px; border: 1px solid var(--studio-border);
+  border-radius: 12px; background: var(--studio-bg);
+}
+.editor-toolbar > [role="group"][aria-label="世界交互模式"] button {
+  min-height: 28px; border-radius: 8px; padding-inline: 11px;
+}
+.editor-toolbar > [role="group"][aria-label="世界交互模式"] button[aria-pressed="true"] {
+  background: var(--studio-accent-soft); color: var(--studio-accent);
+}
+.editor-toolbar button.active { border-color: rgba(var(--ds-accent-rgb),.22); }
+.toolbar-menu { border-radius: var(--studio-radius-lg); }
+.inspector-chrome button[aria-pressed="true"] { color: var(--studio-accent); background: var(--studio-accent-soft); }
+.shell .runtime-status[data-state="ready"] i { box-shadow: 0 0 0 3px rgba(168,211,139,.12); }
+@media (prefers-reduced-motion: reduce) {
+  .shell button, .shell a, .shell summary, .shell input, .shell select, .shell textarea { transition: none; }
+}
+
+/* Intent composer and viewport utility rail share one interaction language. */
+.command-caption { grid-column:1/-1; display:flex; align-items:center; gap:7px; color:var(--ds-secondary); font-size:12px; font-weight:600; padding:5px 8px 0; }
+.command-bar:focus-within { box-shadow:0 0 0 3px var(--studio-accent-soft); }
+.command-bar > button { display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:12px; min-height:44px; }
+.command-bar > button:hover:not(:disabled) { background:var(--studio-accent-hover); }
+.command-field input { padding-inline:4px; }
+.world-task-content .command-caption { flex-basis:100%; }
+.shell[data-page="world"] .utility-rail { border-radius:14px; border-color:var(--studio-border-strong); box-shadow:var(--studio-shadow-float); }
+.utility-rail button { border-radius:9px; }
+.utility-rail button.has-selection { color:var(--studio-accent); }
+.utility-rail button[aria-pressed="true"] { background:var(--studio-accent-soft); }

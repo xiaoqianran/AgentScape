@@ -4,6 +4,7 @@ import { useActionOperation } from '../inspect/useActionOperation';
 import { LABELS } from '../inspect/ActionPresentation';
 import type { EditorCommandsLike, InspectorProjectionLike, InspectorAffordanceAction, InspectorAffordances } from '../inspect/InspectorTypes';
 import { guardAsync } from '../shared/guardAsync';
+import { StudioIcon } from '../shared/StudioIcon';
 import './SelectionActionDock.css';
 const QUICK=new Set(['pickup','open','close','turn_on','turn_off','pull_out','return']);
 type Props={projection:InspectorProjectionLike;commands:EditorCommandsLike;log:(text:string,kind?:string)=>void;openInspect:()=>void};
@@ -51,11 +52,11 @@ export function SelectionActionDock({ projection, commands, log, openInspect }:P
   if(model.kind==='missing') return null;
   const actor='actor' in model ? model.actor ?? null : null;
   return <section className="selection-action-dock" aria-label="选中对象操作">
-    <strong title={selection.id}>{model.title || selection.id}</strong>
+    <div className="selection-identity"><StudioIcon name="cube" size={18}/><div><small>当前对象</small><strong title={selection.id}>{model.title || selection.id}</strong></div></div>
     {'affordances' in model && model.affordances ? <Actions key={selection.source+selection.id+actor} id={selection.id} actor={actor} affordances={model.affordances} commands={commands} openInspect={openInspect} /> : null}
     {'type' in model && model.type==='agent' && commands.selectActor ? <button type="button" onClick={()=>{try{commands.selectActor?.(selection.id);}catch(error){log(String(error),'error');}}}>设为执行 Agent</button> : null}
     {'legacyAction' in model && model.legacyAction ? <LegacyAction id={selection.id} label={model.legacyAction} commands={commands} /> : null}
-    <button type="button" onClick={()=>openView('world-task')}>让 Agent 操作</button>
-    <button type="button" onClick={openInspect}>属性</button>
+    <button className="selection-agent-action" type="button" onClick={()=>openView('world-task')}><StudioIcon name="create" size={16}/>让 Agent 操作</button>
+    <button type="button" onClick={openInspect}><StudioIcon name="settings" size={16}/>属性</button>
   </section>;
 }

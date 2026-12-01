@@ -16,7 +16,7 @@
   --green:var(--ds-success);
   --yellow:var(--ds-warning);
   --red:var(--ds-danger);
-  --violet:#b9a2e8;
+  --violet:var(--ds-secondary);
   --glass:var(--ds-surface-1);
   --glass-strong:var(--ds-surface-2);
   --border:var(--ds-border);

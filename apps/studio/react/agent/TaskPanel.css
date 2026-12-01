@@ -76,7 +76,7 @@
 .task-state[data-state="loading"] .task-state-dot,
 .task-state[data-state="running"] .task-state-dot {
   background: var(--warning);
-  box-shadow: 0 0 0 3px rgba(233,184,111,.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-warning) 12%, transparent);
 }
 
 .task-state[data-state="success"] {
@@ -238,21 +238,21 @@
 }
 
 .agent-stage[data-state="success"] > header > span {
-  border-color: rgba(120,215,164,.36);
+  border-color: color-mix(in srgb, var(--ds-success) 36%, transparent);
   color: var(--ds-success);
-  background: rgba(120,215,164,.13);
+  background: color-mix(in srgb, var(--ds-success) 13%, transparent);
 }
 
 .agent-stage[data-state="partial"] > header > span {
-  border-color: rgba(233,184,111,.42);
+  border-color: color-mix(in srgb, var(--ds-warning) 42%, transparent);
   color: var(--ds-warning);
-  background: rgba(233,184,111,.15);
+  background: color-mix(in srgb, var(--ds-warning) 15%, transparent);
 }
 
 .agent-stage[data-state="error"] > header > span {
-  border-color: rgba(239,133,141,.42);
+  border-color: color-mix(in srgb, var(--ds-danger) 42%, transparent);
   color: var(--ds-danger);
-  background: rgba(239,133,141,.15);
+  background: color-mix(in srgb, var(--ds-danger) 15%, transparent);
 }
 
 .agent-stage-list {
@@ -309,12 +309,12 @@
 
 .agent-stage-row[data-state="success"] .agent-stage-marker {
   color: var(--ds-success);
-  background: rgba(120,215,164,.13);
+  background: color-mix(in srgb, var(--ds-success) 13%, transparent);
 }
 
 .agent-stage-row[data-state="error"] .agent-stage-marker {
   color: var(--ds-danger);
-  background: rgba(239,133,141,.15);
+  background: color-mix(in srgb, var(--ds-danger) 15%, transparent);
 }
 
 .agent-stage-row[data-state="skipped"] {
@@ -632,3 +632,19 @@
 .shell:is([data-page="world"],[data-page="agent"]) .task-state:not([data-state]) {
   background:var(--studio-surface-1); border-color:var(--studio-border);
 }
+
+/* Show actual execution evidence, not simulated progress. */
+.agent-stage { border-radius:var(--studio-radius-md); }
+.agent-stage[data-state="running"] { border-color:rgba(var(--ds-accent-rgb),.35); background:var(--studio-accent-soft); box-shadow:inset 2px 0 var(--studio-accent); }
+.agent-stage[data-state="success"] > header strong { color:var(--studio-text); }
+.agent-stage[data-stage="result"] { background:var(--studio-surface-1); }
+.agent-stage[data-stage="result"][data-state="success"] { border-color:color-mix(in srgb,var(--ds-success) 42%,transparent); }
+.agent-stage[data-stage="result"][data-state="partial"] { border-color:color-mix(in srgb,var(--ds-warning) 42%,transparent); }
+.agent-stage[data-stage="result"][data-state="error"] { border-color:color-mix(in srgb,var(--ds-danger) 42%,transparent); }
+.task-state[data-state="running"], .task-state[data-state="loading"] { border-color:color-mix(in srgb,var(--ds-warning) 38%,var(--studio-border)); }
+.task-controls { align-items:center; }
+.task-controls select { max-width:100%; min-height:34px; padding:5px 9px; border:1px solid var(--studio-border); border-radius:8px; color:var(--studio-text); background:var(--studio-bg); }
+.task-controls button:hover:not(:disabled) { border-color:var(--studio-border-strong); background:var(--studio-surface-hover); }
+.shell:is([data-page="world"],[data-page="agent"]) .agent-welcome { padding:20px 16px; border:1px solid var(--studio-border); border-radius:var(--studio-radius-lg); background:var(--studio-surface-1); }
+.shell:is([data-page="world"],[data-page="agent"]) .agent-welcome-icon { color:var(--ds-secondary); background:var(--studio-accent-soft); border-radius:14px; }
+.shell:is([data-page="world"],[data-page="agent"]) .task-card:hover:not(:disabled) { background:var(--studio-accent-soft); }

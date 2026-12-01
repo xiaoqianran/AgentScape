@@ -8,6 +8,7 @@ import { WorldsPage } from '../worlds/WorldsPage';
 import type { ProductPage } from '../state/studioStore';
 import { useStudioStore } from '../state/studioStore';
 import { guardAsync } from '../shared/guardAsync';
+import { StudioIcon } from '../shared/StudioIcon';
 
 type EnvironmentDefinition = {
   id:string;
@@ -36,9 +37,10 @@ export function CommandBar({ taskPanel, inputRef, draft }: { taskPanel:any; inpu
   };
   return (
     <form id="command" className="command-bar product-command-bar" autoComplete="off" onSubmit={submit}>
+      <div className="command-caption"><StudioIcon name="create" size={14}/><span>创作指令</span></div>
       {selection ? <label className="task-object-reference"><input type="checkbox" checked={bindSelection} disabled={state.busy} onChange={event=>setBindSelection(event.target.checked)} />针对对象 <code>{selection?.id}</code></label> : null}
       <div className="command-field">
-        <span className="command-prefix" aria-hidden="true">›</span>
+        <span className="command-prefix" aria-hidden="true"><StudioIcon name="agent" size={20}/></span>
         <input
           ref={inputRef}
           id="input"
@@ -50,7 +52,7 @@ export function CommandBar({ taskPanel, inputRef, draft }: { taskPanel:any; inpu
           aria-label="智能体任务"
         />
       </div>
-      <button id="send" type="submit" disabled={!value.trim() || state.busy || !state.available}><span>{state.busy ? '执行中…' : '执行任务'}</span></button>
+      <button id="send" type="submit" disabled={!value.trim() || state.busy || !state.available}><span>{state.busy ? '执行中…' : '执行任务'}</span><StudioIcon name="arrow" size={16}/></button>
     </form>
   );
 }
