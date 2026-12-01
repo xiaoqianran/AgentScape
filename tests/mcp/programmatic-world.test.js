@@ -31,7 +31,7 @@ it('builds box/table/house without Docker, executes physical tasks, restarts the
   }
   const created=await call('session_create');let base={worldSessionId:created.worldSessionId};
   const action=async(skill,args)=>call('action_execute',{...base,skill,args,requestId:randomUUID()});
-  for(const [index,id,position] of [[0,'my_box',[0,0,5]],[1,'my_table',[2,0,3]],[2,'my_fridge',[0,0,-5]]]){
+  for(const [index,id,position] of [[0,'my_box',[3,0,1]],[1,'my_table',[5,0,-2]],[2,'my_fridge',[3,0,7]]]){
    const r=await call('scene_add_model',{...base,requestId:randomUUID(),model:{id,asset:`asset://sha256/${published[index].version}`,position}});expect(r.status,JSON.stringify(r)).toBe('succeeded');
   }
   expect((await action('approachAndPickup',{actorId:'agent_01',targetId:'my_box'})).state).toBe('verified');

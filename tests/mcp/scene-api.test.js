@@ -50,7 +50,7 @@ it('shares Scene edits with legacy observation and returns real asynchronous job
     const host = app.manager.sessions.get(session.worldSessionId).host;
     let lampOn = false;
     host.world.environment.affordances = createCabinAffordances({ hinges: [], texts: [], drawers: [], books: [], switches: [
-      { id: 'test:lamp', label: 'Lamp', position: [0, 1.2, 8.5], get: () => lampOn, set: value => { lampOn = value; } }
+      { id: 'test:lamp', label: 'Lamp', position: [2, 1.2, 1.5], get: () => lampOn, set: value => { lampOn = value; } }
     ] });
     const lamp = await call('scene_observe', { ...base, target: 'test:lamp', actor: 'agent_01' });
     expect(lamp).toMatchObject({ source: 'environment', state: { on: false }, physicsVerified: false });
@@ -68,7 +68,7 @@ it('shares Scene edits with legacy observation and returns real asynchronous job
     const alternatives=await call('scene_verify',{...base,criteria:[{id:'support',kind:'relation-exists',subject:'cup_01',predicate:'ON',objectAnyOf:['cabinet_01','table_01']}]});
     expect(alternatives.value.checks[0].objectAnyOf).toEqual(['cabinet_01','table_01']);
     host.world.environment.affordances = [];
-    await call('scene_add_model', { ...base, requestId: randomUUID(), model: { id: 'held_test', asset: 'builtin://cup', position: [0, 0, 8] } });
+    await call('scene_add_model', { ...base, requestId: randomUUID(), model: { id: 'held_test', asset: 'builtin://cup', position: [2, 0, 1] } });
     host.world.interactions.pickup('held_test');
     const held = await call('scene_observe', { ...base, target: 'held_test', actor: 'agent_01' });
     expect(held.actions.find(action => action.action === 'pickup')).toMatchObject({ available: false, reason: 'OBJECT_ALREADY_HELD' });
@@ -87,7 +87,7 @@ it('shares Scene edits with legacy observation and returns real asynchronous job
       model:{asset:source,proposalId:proposal.proposalId}});
     expect(screened).toMatchObject({schema:'agentscape.kinematic-screen',results:[],admission:'not-granted'});
     expect((await call('world_observe',base)).objects).toHaveLength(4);
-    await call('scene_add_model', { ...base, requestId: randomUUID(), model: { id:'novel_box', position:[.65,0,9], asset:{...source,
+    await call('scene_add_model', { ...base, requestId: randomUUID(), model: { id:'novel_box', position:[2.65,0,2], asset:{...source,
       review:{proposalId:proposal.proposalId,confirmed:true,physics:{body:'dynamic',mass:2,friction:.5},parts:[]}
     } } });
     const discovered = await call('scene_observe', { ...base, target:'novel_box', actor:'agent_01' });

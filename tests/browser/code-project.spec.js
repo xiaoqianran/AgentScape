@@ -6,14 +6,14 @@ import path from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { startServer } from '../../apps/mcp-server/main.mjs';
 
-test('code project preserves shaders, discovers actions through real MCP and reopens its portable source and state', async ({ page }) => {
+test('code project preserves shaders, discovers actions through real MCP and reopens its portable source and state', async ({ page, baseURL }) => {
   const root = await mkdtemp(path.join(tmpdir(), 'agentscape-code-project-'));
   const token = randomBytes(32).toString('hex'), errors = [];
   page.on('pageerror', error => errors.push(error.message));
   let app, client;
   try {
     app = await startServer({ tokens: [{ identity: 'project-owner', token }], root, port: 0,
-      dataRoot: path.join(root, 'assets'), studioOrigins: ['http://127.0.0.1:4178'] });
+      dataRoot: path.join(root, 'assets'), studioOrigins: [new URL(baseURL).origin] });
     client = new Client({ name: 'code-project-test', version: '1' });
     await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${app.port}/mcp`), { requestInit: { headers: { Authorization: 'Bearer ' + token } } }));
     const call = async (name, args = {}) => {

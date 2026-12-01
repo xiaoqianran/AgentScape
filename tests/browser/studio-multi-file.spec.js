@@ -25,13 +25,13 @@ async function saveWorldAndWait(page) {
   await expect(button).toBeEnabled();
 }
 
-test('Studio and MCP jointly edit native multi-file JS/GLSL projects and recover the saved world',async({page})=>{
+test('Studio and MCP jointly edit native multi-file JS/GLSL projects and recover the saved world',async({page,baseURL})=>{
  const root=await mkdtemp(path.join(tmpdir(),'studio-multi-file-'));
  const token=randomBytes(32).toString('hex');
  let server,client;const errors=[];page.on('pageerror',error=>errors.push(error.message));
  try {
   server=await startServer({tokens:[{identity:'multi-file-test',token}],root,port:0,
-    dataRoot:path.join(root,'assets'),studioOrigins:['http://127.0.0.1:4178']});
+    dataRoot:path.join(root,'assets'),studioOrigins:[new URL(baseURL).origin]});
   client=new Client({name:'multi-file-test',version:'1'});
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`),{
    requestInit:{headers:{Authorization:'Bearer '+token}}

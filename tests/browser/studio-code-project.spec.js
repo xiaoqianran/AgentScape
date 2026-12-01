@@ -8,11 +8,11 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { startServer } from '../../apps/mcp-server/main.mjs';
 import { projectTemplate } from '../../apps/studio/code-project/projectTemplate.js';
 
-test('Studio MCP creates a visible world; UI edits, fails safely, saves and reopens source and dynamic state',async({page},testInfo)=>{
+test('Studio MCP creates a visible world; UI edits, fails safely, saves and reopens source and dynamic state',async({page,baseURL},testInfo)=>{
  const root=await mkdtemp(path.join(tmpdir(),'studio-code-project-')),token=randomBytes(32).toString('hex');
  let server,client;const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try {
-  server=await startServer({tokens:[{identity:'studio-project-test',token}],root,port:0,dataRoot:path.join(root,'assets'),studioOrigins:['http://127.0.0.1:4178']});
+  server=await startServer({tokens:[{identity:'studio-project-test',token}],root,port:0,dataRoot:path.join(root,'assets'),studioOrigins:[new URL(baseURL).origin]});
   client=new Client({name:'studio-project-test',version:'1'});
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`),{requestInit:{headers:{Authorization:'Bearer '+token}}}));
   const call=async(name,args={})=>{const response=await client.callTool({name,arguments:args});const value=JSON.parse(response.content[0].text);expect(response.isError,JSON.stringify(value)).toBeFalsy();return value;};
