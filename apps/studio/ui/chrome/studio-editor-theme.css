@@ -107,7 +107,6 @@ input::placeholder,textarea::placeholder {
 }
 .editor-toolbar button.active { border-color: rgba(var(--ds-accent-rgb),.22); }
 .toolbar-menu { border-radius: var(--studio-radius-lg); }
-.inspector-chrome button[aria-pressed="true"] { color: var(--studio-accent); background: var(--studio-accent-soft); }
 .shell .runtime-status[data-state="ready"] i { box-shadow: 0 0 0 3px rgba(168,211,139,.12); }
 @media (prefers-reduced-motion: reduce) {
   .shell button, .shell a, .shell summary, .shell input, .shell select, .shell textarea { transition: none; }
