@@ -1,0 +1,3153 @@
+{
+  "project": "AgentScape",
+  "projectCommit": "9eaaf6affa20c519e793c648a932cb9f5979d118",
+  "sampledDates": [
+    "2026-12-01",
+    "2026-12-02"
+  ],
+  "timezone": "Asia/Shanghai",
+  "scope": "公开 GitHub 仓库静态预览。GitHub API 默认分支提交与固定 blob；每仓仅归一个主要方向。GitHub 识别的许可仅为仓库级线索，null 表示缺失，NOASSERTION 表示未识别具体 SPDX。历史清单路径相对于 AgentScape 仓库根。",
+  "selection": "项目架构、任务所有者与两份历史清单为种子。补充 GitHub 主题检索、具名上游与相邻实现；按产品相似度和可验证的借鉴点人工取舍。",
+  "directions": [
+    {
+      "id": "peers",
+      "title": "同类工作台与共享世界",
+      "searchQueries": [
+        "3D world editor browser",
+        "topic:metaverse"
+      ]
+    },
+    {
+      "id": "native",
+      "title": "轻量 Core、原生宿主与引擎接入",
+      "searchQueries": [
+        "topic:threejs scene",
+        "topic:react-three-fiber"
+      ]
+    },
+    {
+      "id": "authoring",
+      "title": "多文件代码世界与执行隔离",
+      "searchQueries": [
+        "quickjs wasm sandbox",
+        "quickjs-emscripten"
+      ]
+    },
+    {
+      "id": "semantics",
+      "title": "场景描述、能力、规则与组合",
+      "searchQueries": [
+        "scene description composition",
+        "OpenUSD"
+      ]
+    },
+    {
+      "id": "synthesis",
+      "title": "自然语言布局与程序化世界",
+      "searchQueries": [
+        "procedural embodied scene generation",
+        "ProcTHOR"
+      ]
+    },
+    {
+      "id": "assets",
+      "title": "GLB 编译、部件、衍生物与准入",
+      "searchQueries": [
+        "topic:gltf optimization",
+        "topic:gltf",
+        "Articulate-Anything in:name",
+        "artiverse in:name"
+      ]
+    },
+    {
+      "id": "providers",
+      "title": "生成服务、资产来源与 Connector",
+      "searchQueries": [
+        "image to 3D mesh",
+        "topic:image-to-3d",
+        "EmbodiedGen in:name",
+        "HY-World in:name"
+      ]
+    },
+    {
+      "id": "motion",
+      "title": "物理、空间、导航与移动",
+      "searchQueries": [
+        "recast navigation javascript",
+        "topic:navmesh"
+      ]
+    },
+    {
+      "id": "actors",
+      "title": "人物、动画、NPC 与多角色仲裁",
+      "searchQueries": [
+        "crowd simulation collision avoidance",
+        "topic:behavior-trees"
+      ]
+    },
+    {
+      "id": "scale",
+      "title": "地形、植被、分区与资源流送",
+      "searchQueries": [
+        "3D Tiles renderer",
+        "topic:3d-tiles"
+      ]
+    },
+    {
+      "id": "visual",
+      "title": "高斯场景、天气与高保真渲染",
+      "searchQueries": [
+        "gaussian splatting three.js renderer",
+        "topic:gaussian-splatting"
+      ]
+    },
+    {
+      "id": "studio",
+      "title": "Studio 编辑、Prefab 与时间轴",
+      "searchQueries": [
+        "3d animation editor keyframe javascript",
+        "topic:3d-editor"
+      ]
+    },
+    {
+      "id": "audio",
+      "title": "空间音频、乐器与自适应音乐",
+      "searchQueries": [
+        "web audio scheduling music",
+        "topic:web-audio"
+      ]
+    },
+    {
+      "id": "agents",
+      "title": "Agent Host、MCP、任务执行与工具诊断",
+      "searchQueries": [
+        "model context protocol inspector",
+        "topic:model-context-protocol"
+      ]
+    },
+    {
+      "id": "evaluation",
+      "title": "具身感知、任务验证与开放世界评测",
+      "searchQueries": [
+        "topic:embodied-ai",
+        "virtualhome in:name"
+      ]
+    },
+    {
+      "id": "storage",
+      "title": "作品包、存档、迁移与可追溯性",
+      "searchQueries": [
+        "content addressed data IPLD",
+        "topic:ipld"
+      ]
+    },
+    {
+      "id": "network",
+      "title": "共享编辑、房间同步与服务运行",
+      "searchQueries": [
+        "multiplayer authoritative game server",
+        "topic:game-server"
+      ]
+    },
+    {
+      "id": "science",
+      "title": "机械装置、电路与可测量实验",
+      "searchQueries": [
+        "circuit simulator spice",
+        "qucs-s"
+      ]
+    },
+    {
+      "id": "xr",
+      "title": "XR、输入与设备兼容",
+      "searchQueries": [
+        "webxr samples",
+        "topic:webxr"
+      ]
+    },
+    {
+      "id": "worlds",
+      "title": "示例世界、世界馆与内容制作",
+      "searchQueries": [
+        "threejs procedural world",
+        "topic:procedural-generation threejs"
+      ]
+    },
+    {
+      "id": "observability",
+      "title": "诊断、性能与浏览器质量",
+      "searchQueries": [
+        "browser performance trace replay",
+        "topic:opentelemetry"
+      ]
+    },
+    {
+      "id": "delivery",
+      "title": "SDK、入门、版本与社区交付",
+      "searchQueries": [
+        "npm package validation types",
+        "publint"
+      ]
+    }
+  ],
+  "repositories": [
+    {
+      "repository": "playcanvas/editor",
+      "direction": "peers",
+      "url": "https://github.com/playcanvas/editor",
+      "defaultBranch": "main",
+      "commit": "fc607a21ec50f41401ea62f69ef1fda41b9bcca3",
+      "committedAt": "2026-11-29T20:04:00Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/playcanvas/editor/blob/fc607a21ec50f41401ea62f69ef1fda41b9bcca3/README.md",
+        "blobSha": "c7acd413c5c41875732f8c0473945a1deaf1fa26"
+      },
+      "detail": {
+        "path": "src/editor/templates/compute-overrides.ts",
+        "url": "https://github.com/playcanvas/editor/blob/fc607a21ec50f41401ea62f69ef1fda41b9bcca3/src/editor/templates/compute-overrides.ts",
+        "blobSha": "d012fbd742aa712663f429ebcbee3a0c0c701d29"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "fc607a21ec50f41401ea62f69ef1fda41b9bcca3"
+        }
+      ]
+    },
+    {
+      "repository": "hyperfy-xyz/hyperfy",
+      "direction": "peers",
+      "url": "https://github.com/hyperfy-xyz/hyperfy",
+      "defaultBranch": "main",
+      "commit": "5d20037435a1d86cda088382bb12737e9f18d5f6",
+      "committedAt": "2025-12-18T03:38:10Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "GPL-3.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/hyperfy-xyz/hyperfy/blob/5d20037435a1d86cda088382bb12737e9f18d5f6/README.md",
+        "blobSha": "e0805d071319ed97d18c10ce1cb78463a8fc2dd4"
+      },
+      "detail": {
+        "path": "src/core/World.js",
+        "url": "https://github.com/hyperfy-xyz/hyperfy/blob/5d20037435a1d86cda088382bb12737e9f18d5f6/src/core/World.js",
+        "blobSha": "db9289bc7b019bdf1a04a0169b5576087fb70ea2"
+      }
+    },
+    {
+      "repository": "Hubs-Foundation/hubs",
+      "direction": "peers",
+      "url": "https://github.com/Hubs-Foundation/hubs",
+      "defaultBranch": "master",
+      "commit": "986d07a758e9d1184cb355385c6460391bd238d0",
+      "committedAt": "2026-08-23T08:58:42Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MPL-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Hubs-Foundation/hubs/blob/986d07a758e9d1184cb355385c6460391bd238d0/README.md",
+        "blobSha": "8dad5d6a7aeb74607beea7d60eb930e3726e5a74"
+      }
+    },
+    {
+      "repository": "pmndrs/triplex",
+      "direction": "peers",
+      "url": "https://github.com/pmndrs/triplex",
+      "defaultBranch": "main",
+      "commit": "32012637305a136fa2eea8960ffa109bea2711a9",
+      "committedAt": "2026-01-25T21:42:57Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/pmndrs/triplex/blob/32012637305a136fa2eea8960ffa109bea2711a9/README.md",
+        "blobSha": "4753b3c81e6de4611787d84c5d2d860a86377835"
+      }
+    },
+    {
+      "repository": "oncyberio/engine",
+      "direction": "peers",
+      "url": "https://github.com/oncyberio/engine",
+      "defaultBranch": "main",
+      "commit": "61527f5d64a5e9fd025f11c2a41d9418f1fd511f",
+      "committedAt": "2024-10-31T08:48:49Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/oncyberio/engine/blob/61527f5d64a5e9fd025f11c2a41d9418f1fd511f/README.md",
+        "blobSha": "0787954ab3bed39ad08647283da119cde461b0f4"
+      },
+      "detail": {
+        "path": "src/world.js",
+        "url": "https://github.com/oncyberio/engine/blob/61527f5d64a5e9fd025f11c2a41d9418f1fd511f/src/world.js",
+        "blobSha": "bf9cb668cb2b22152700bdc0b026427a79ce5bfe"
+      }
+    },
+    {
+      "repository": "pascalorg/editor",
+      "direction": "peers",
+      "url": "https://github.com/pascalorg/editor",
+      "defaultBranch": "main",
+      "commit": "d1a23f1d2fff6fd1c6ef26c474daf319c82894b5",
+      "committedAt": "2026-11-28T06:46:07Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/pascalorg/editor/blob/d1a23f1d2fff6fd1c6ef26c474daf319c82894b5/README.md",
+        "blobSha": "e5c0776eea3e2b514e710a85db3f42e10cfbcee2"
+      },
+      "detail": {
+        "path": "packages/mcp/README.md",
+        "url": "https://github.com/pascalorg/editor/blob/d1a23f1d2fff6fd1c6ef26c474daf319c82894b5/packages/mcp/README.md",
+        "blobSha": "7eb599eb08886109b002b9634891544870e10b62"
+      }
+    },
+    {
+      "repository": "ahujasid/mcp-for-blender",
+      "direction": "peers",
+      "url": "https://github.com/ahujasid/mcp-for-blender",
+      "defaultBranch": "main",
+      "commit": "76da658ff1de1aa11549df8dcd4975b192b15a30",
+      "committedAt": "2026-12-01T07:28:30Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "GPL-3.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/ahujasid/mcp-for-blender/blob/76da658ff1de1aa11549df8dcd4975b192b15a30/README.md",
+        "blobSha": "bcd8789ba56a9e8bcba7929103e126738e6196d9"
+      },
+      "queriedAs": "ahujasid/blender-mcp"
+    },
+    {
+      "repository": "mrdoob/three.js",
+      "direction": "native",
+      "url": "https://github.com/mrdoob/three.js",
+      "defaultBranch": "dev",
+      "commit": "736acebfde7b3a1c0659f0780176eb2312a64873",
+      "committedAt": "2026-12-01T14:23:30Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/mrdoob/three.js/blob/736acebfde7b3a1c0659f0780176eb2312a64873/README.md",
+        "blobSha": "7237aa514f305d2e3011a984673c07921076e2b6"
+      },
+      "detail": {
+        "path": "examples/webgl_loader_gltf.html",
+        "url": "https://github.com/mrdoob/three.js/blob/736acebfde7b3a1c0659f0780176eb2312a64873/examples/webgl_loader_gltf.html",
+        "blobSha": "f53b44870e0a1c0ef9e2c85a491f77d94e0fd70c"
+      }
+    },
+    {
+      "repository": "pmndrs/react-three-fiber",
+      "direction": "native",
+      "url": "https://github.com/pmndrs/react-three-fiber",
+      "defaultBranch": "master",
+      "commit": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+      "committedAt": "2026-10-14T20:25:51Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "readme.md",
+        "url": "https://github.com/pmndrs/react-three-fiber/blob/d74622ea8ed717f7212d7e19d65ff3e325508389/readme.md",
+        "blobSha": "d14eaf7e8981c0692b438bb24f0ae8df5b2c58cd"
+      },
+      "detail": {
+        "path": "packages/fiber/src/core/loop.ts",
+        "url": "https://github.com/pmndrs/react-three-fiber/blob/d74622ea8ed717f7212d7e19d65ff3e325508389/packages/fiber/src/core/loop.ts",
+        "blobSha": "ca883a8204b4d049648655841c981415de56eac4"
+      }
+    },
+    {
+      "repository": "pmndrs/drei",
+      "direction": "native",
+      "url": "https://github.com/pmndrs/drei",
+      "defaultBranch": "master",
+      "commit": "bf6f4addf47467d3885de272d94ca5127f6ef68f",
+      "committedAt": "2026-09-30T16:14:27Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/pmndrs/drei/blob/bf6f4addf47467d3885de272d94ca5127f6ef68f/README.md",
+        "blobSha": "3c9c2f48995fab5f1dfcecd0c1ac728cf7c54397"
+      }
+    },
+    {
+      "repository": "playcanvas/engine",
+      "direction": "native",
+      "url": "https://github.com/playcanvas/engine",
+      "defaultBranch": "main",
+      "commit": "3077c94ae933630739f514d009efd64c1743c885",
+      "committedAt": "2026-11-30T02:16:23Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/playcanvas/engine/blob/3077c94ae933630739f514d009efd64c1743c885/README.md",
+        "blobSha": "2e23aa6bdb4b5bc6821efb16d199e75dc0e29ccc"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "3077c94ae933630739f514d009efd64c1743c885"
+        }
+      ]
+    },
+    {
+      "repository": "BabylonJS/Babylon.js",
+      "direction": "native",
+      "url": "https://github.com/BabylonJS/Babylon.js",
+      "defaultBranch": "master",
+      "commit": "fc02a0d6c5021684356738fdc2e70db29770aec7",
+      "committedAt": "2026-12-01T11:34:52Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "readme.md",
+        "url": "https://github.com/BabylonJS/Babylon.js/blob/fc02a0d6c5021684356738fdc2e70db29770aec7/readme.md",
+        "blobSha": "dae9a1a73cd3250f9b616b1b81af46801eebe65f"
+      }
+    },
+    {
+      "repository": "codesandbox/sandpack",
+      "direction": "authoring",
+      "url": "https://github.com/codesandbox/sandpack",
+      "defaultBranch": "main",
+      "commit": "7d60a4334980eef304d53b1c3df371ed6dbcf491",
+      "committedAt": "2025-02-14T13:14:40Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/codesandbox/sandpack/blob/7d60a4334980eef304d53b1c3df371ed6dbcf491/README.md",
+        "blobSha": "fbc87bbb8d72db6c2328739426f54aad50717014"
+      }
+    },
+    {
+      "repository": "evanw/esbuild",
+      "direction": "authoring",
+      "url": "https://github.com/evanw/esbuild",
+      "defaultBranch": "main",
+      "commit": "f6058f8364fe7ab91ca57a83e02577ed74c9cae4",
+      "committedAt": "2026-08-09T17:17:12Z",
+      "primaryLanguage": "Go",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/evanw/esbuild/blob/f6058f8364fe7ab91ca57a83e02577ed74c9cae4/README.md",
+        "blobSha": "08272e6b3db3f5068e876e2c2b13b4e138d5694d"
+      }
+    },
+    {
+      "repository": "justjake/quickjs-emscripten",
+      "direction": "authoring",
+      "url": "https://github.com/justjake/quickjs-emscripten",
+      "defaultBranch": "main",
+      "commit": "7b7af98e4e69757c64c27aac46a74e1e07229545",
+      "committedAt": "2026-07-23T21:17:35Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/justjake/quickjs-emscripten/blob/7b7af98e4e69757c64c27aac46a74e1e07229545/README.md",
+        "blobSha": "c0376601cfd2fb0bc102507afdecedd74e84c6a5"
+      },
+      "detail": {
+        "path": "packages/quickjs-emscripten-core/src/runtime.ts",
+        "url": "https://github.com/justjake/quickjs-emscripten/blob/7b7af98e4e69757c64c27aac46a74e1e07229545/packages/quickjs-emscripten-core/src/runtime.ts",
+        "blobSha": "e404f0648863aa8727d711b4ea5c096c2d6cdd91"
+      }
+    },
+    {
+      "repository": "codemirror/dev",
+      "direction": "authoring",
+      "url": "https://github.com/codemirror/dev",
+      "defaultBranch": "main",
+      "commit": "c010426d06689a7115aa9df08425126b6d3ead2f",
+      "committedAt": "2026-04-15T10:24:40Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": true,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/codemirror/dev/blob/c010426d06689a7115aa9df08425126b6d3ead2f/README.md",
+        "blobSha": "06ad2e48dd7db0b4d27de28f420ea71e5dcdb70f"
+      }
+    },
+    {
+      "repository": "gvisor/gvisor",
+      "direction": "authoring",
+      "url": "https://github.com/gvisor/gvisor",
+      "defaultBranch": "master",
+      "commit": "5b3efba64e90f2845228f40020347220c527f9e8",
+      "committedAt": "2026-12-01T09:10:14Z",
+      "primaryLanguage": "Go",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/gvisor/gvisor/blob/5b3efba64e90f2845228f40020347220c527f9e8/README.md",
+        "blobSha": "acb96453c7d28ba897d6a3eeb68634dcb4d5281b"
+      },
+      "queriedAs": "google/gvisor",
+      "detail": {
+        "path": "g3doc/architecture_guide/intro_to_gvisor.md",
+        "url": "https://github.com/gvisor/gvisor/blob/5b3efba64e90f2845228f40020347220c527f9e8/g3doc/architecture_guide/intro_to_gvisor.md",
+        "blobSha": "5f5e792f3ea68a5bec7a08f6cafc9cfca703727e"
+      }
+    },
+    {
+      "repository": "PixarAnimationStudios/OpenUSD",
+      "direction": "semantics",
+      "url": "https://github.com/PixarAnimationStudios/OpenUSD",
+      "defaultBranch": "dev",
+      "commit": "72d7fe3b8e67828e8d8f1d7c80ffe22b1536a16c",
+      "committedAt": "2026-11-25T22:59:08Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/PixarAnimationStudios/OpenUSD/blob/72d7fe3b8e67828e8d8f1d7c80ffe22b1536a16c/README.md",
+        "blobSha": "c388fc9fc936b02cf1d7560b4f783c793b076379"
+      }
+    },
+    {
+      "repository": "statelyai/xstate",
+      "direction": "semantics",
+      "url": "https://github.com/statelyai/xstate",
+      "defaultBranch": "next",
+      "commit": "71b6b6dcccba785b2ca68e992bd30fe231b560fa",
+      "committedAt": "2026-12-01T15:05:49Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/statelyai/xstate/blob/71b6b6dcccba785b2ca68e992bd30fe231b560fa/README.md",
+        "blobSha": "41f704518bb6d42c6e5eaf1fe472c76c63a8933c"
+      },
+      "detail": {
+        "path": "packages/core/src/StateMachine.ts",
+        "url": "https://github.com/statelyai/xstate/blob/71b6b6dcccba785b2ca68e992bd30fe231b560fa/packages/core/src/StateMachine.ts",
+        "blobSha": "47db7920e98e691e8482c9235d703b4276a55be2"
+      }
+    },
+    {
+      "repository": "json-schema-org/json-schema-spec",
+      "direction": "semantics",
+      "url": "https://github.com/json-schema-org/json-schema-spec",
+      "defaultBranch": "main",
+      "commit": "6c537d36f4781f48c27015e7f2bddaf7bcac0308",
+      "committedAt": "2026-11-19T21:24:09Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/json-schema-org/json-schema-spec/blob/6c537d36f4781f48c27015e7f2bddaf7bcac0308/README.md",
+        "blobSha": "e08e2feac747dacb8059b0d2177421f13bfce876"
+      }
+    },
+    {
+      "repository": "godotengine/godot",
+      "direction": "semantics",
+      "url": "https://github.com/godotengine/godot",
+      "defaultBranch": "master",
+      "commit": "277de86547d2db2477cf1c3bc4135c801bb064d0",
+      "committedAt": "2026-12-01T04:41:16Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/godotengine/godot/blob/277de86547d2db2477cf1c3bc4135c801bb064d0/README.md",
+        "blobSha": "aa4bc5f484dbf486a2bd7f1773fdc7ec97f210e1"
+      },
+      "detail": {
+        "path": "scene/resources/packed_scene.cpp",
+        "url": "https://github.com/godotengine/godot/blob/277de86547d2db2477cf1c3bc4135c801bb064d0/scene/resources/packed_scene.cpp",
+        "blobSha": "3668b8f71484f3cc07e801ae7975a9f11bc6f59c"
+      }
+    },
+    {
+      "repository": "allenai/procthor",
+      "direction": "synthesis",
+      "url": "https://github.com/allenai/procthor",
+      "defaultBranch": "main",
+      "commit": "53d5bd4c8c96a699e6a615dc390abb670cc9d353",
+      "committedAt": "2022-12-14T19:21:47Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/allenai/procthor/blob/53d5bd4c8c96a699e6a615dc390abb670cc9d353/README.md",
+        "blobSha": "8057764ec81f869f90b85a9da5a703fb80530927"
+      },
+      "detail": {
+        "path": "procthor/generation/__init__.py",
+        "url": "https://github.com/allenai/procthor/blob/53d5bd4c8c96a699e6a615dc390abb670cc9d353/procthor/generation/__init__.py",
+        "blobSha": "fa681c0635209e6804c6d37fcb9d91dc8365087b"
+      }
+    },
+    {
+      "repository": "allenai/Holodeck",
+      "direction": "synthesis",
+      "url": "https://github.com/allenai/Holodeck",
+      "defaultBranch": "main",
+      "commit": "362b8ed948b867b69a72f1f9491f4caa88419bfc",
+      "committedAt": "2024-08-26T16:55:32Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/allenai/Holodeck/blob/362b8ed948b867b69a72f1f9491f4caa88419bfc/README.md",
+        "blobSha": "5dfed79c40179dd10171a1764a1070b6d21d9788"
+      },
+      "detail": {
+        "path": "ai2holodeck/generation/holodeck.py",
+        "url": "https://github.com/allenai/Holodeck/blob/362b8ed948b867b69a72f1f9491f4caa88419bfc/ai2holodeck/generation/holodeck.py",
+        "blobSha": "dc655ba6dfcdfd9dc397df5252fc0e53b46d8768"
+      }
+    },
+    {
+      "repository": "princeton-vl/infinigen",
+      "direction": "synthesis",
+      "url": "https://github.com/princeton-vl/infinigen",
+      "defaultBranch": "main",
+      "commit": "53033dd55c7191cbc436be6ffbb63c026935a509",
+      "committedAt": "2026-11-11T00:39:56Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "BSD-3-Clause",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/princeton-vl/infinigen/blob/53033dd55c7191cbc436be6ffbb63c026935a509/README.md",
+        "blobSha": "9941bda4035ac47de11aef6a4cd139b11736693b"
+      }
+    },
+    {
+      "repository": "mxgmn/WaveFunctionCollapse",
+      "direction": "synthesis",
+      "url": "https://github.com/mxgmn/WaveFunctionCollapse",
+      "defaultBranch": "master",
+      "commit": "de7d22e705e816b62b4d613199d0463820fcaef3",
+      "committedAt": "2026-03-22T01:19:47Z",
+      "primaryLanguage": "C#",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/mxgmn/WaveFunctionCollapse/blob/de7d22e705e816b62b4d613199d0463820fcaef3/README.md",
+        "blobSha": "438003390dad7a815d3ce68ba793cb9f15b473a2"
+      }
+    },
+    {
+      "repository": "DLR-RM/BlenderProc",
+      "direction": "synthesis",
+      "url": "https://github.com/DLR-RM/BlenderProc",
+      "defaultBranch": "main",
+      "commit": "76bd8b82ee19489843578ff045298642197bf883",
+      "committedAt": "2026-01-07T10:32:58Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "GPL-3.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/DLR-RM/BlenderProc/blob/76bd8b82ee19489843578ff045298642197bf883/README.md",
+        "blobSha": "be6b8da9ee0bcabe1792e3b10e49efdfdc3fbe67"
+      }
+    },
+    {
+      "repository": "KhronosGroup/glTF",
+      "direction": "assets",
+      "url": "https://github.com/KhronosGroup/glTF",
+      "defaultBranch": "main",
+      "commit": "d6a5201586817a05eda54a95fb948f69778077c6",
+      "committedAt": "2026-12-01T03:51:40Z",
+      "primaryLanguage": "HTML",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/KhronosGroup/glTF/blob/d6a5201586817a05eda54a95fb948f69778077c6/README.md",
+        "blobSha": "e5941f5579fe3ae3166a975142dacbb5a742222a"
+      }
+    },
+    {
+      "repository": "KhronosGroup/glTF-Validator",
+      "direction": "assets",
+      "url": "https://github.com/KhronosGroup/glTF-Validator",
+      "defaultBranch": "main",
+      "commit": "40a561dad1bfaee4f1adbcb3d0fb0718fdf6b200",
+      "committedAt": "2026-11-24T13:35:54Z",
+      "primaryLanguage": "Dart",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/KhronosGroup/glTF-Validator/blob/40a561dad1bfaee4f1adbcb3d0fb0718fdf6b200/README.md",
+        "blobSha": "3e0e5c77c0deef41587440b7a246e60b000b86ca"
+      },
+      "detail": {
+        "path": "ISSUES.md",
+        "url": "https://github.com/KhronosGroup/glTF-Validator/blob/40a561dad1bfaee4f1adbcb3d0fb0718fdf6b200/ISSUES.md",
+        "blobSha": "b81e477246d4a156fd8bc2bcdafc754831b70c50"
+      }
+    },
+    {
+      "repository": "donmccurdy/glTF-Transform",
+      "direction": "assets",
+      "url": "https://github.com/donmccurdy/glTF-Transform",
+      "defaultBranch": "main",
+      "commit": "8e2a94a2616d293c4b503d0fb6a4b42e6ec7c62f",
+      "committedAt": "2026-10-16T16:09:08Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/donmccurdy/glTF-Transform/blob/8e2a94a2616d293c4b503d0fb6a4b42e6ec7c62f/README.md",
+        "blobSha": "0378637b45eca667ccfc9b3c596bfc4bce651fd5"
+      }
+    },
+    {
+      "repository": "KhronosGroup/glTF-Sample-Assets",
+      "direction": "assets",
+      "url": "https://github.com/KhronosGroup/glTF-Sample-Assets",
+      "defaultBranch": "main",
+      "commit": "e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea",
+      "committedAt": "2026-11-20T19:53:27Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/KhronosGroup/glTF-Sample-Assets/blob/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/README.md",
+        "blobSha": "655b3d4c1b0f9210ef5e730fa01629c4fe5ef4f9"
+      },
+      "detail": {
+        "path": "Models/ABeautifulGame/README.md",
+        "url": "https://github.com/KhronosGroup/glTF-Sample-Assets/blob/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/ABeautifulGame/README.md",
+        "blobSha": "4c6175cd5cee9fbb49e88d7b7756086211e4c64e"
+      }
+    },
+    {
+      "repository": "zeux/meshoptimizer",
+      "direction": "assets",
+      "url": "https://github.com/zeux/meshoptimizer",
+      "defaultBranch": "master",
+      "commit": "2111560a8f647c51d0707b5e677019753e6ea080",
+      "committedAt": "2026-11-25T18:34:27Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/zeux/meshoptimizer/blob/2111560a8f647c51d0707b5e677019753e6ea080/README.md",
+        "blobSha": "66e422b7a02a95ae38a6a30a1d499d391b47b5de"
+      },
+      "detail": {
+        "path": "src/simplifier.cpp",
+        "url": "https://github.com/zeux/meshoptimizer/blob/2111560a8f647c51d0707b5e677019753e6ea080/src/simplifier.cpp",
+        "blobSha": "85c502524f439be82198dc451caba27a62b720de"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "2111560a8f647c51d0707b5e677019753e6ea080"
+        }
+      ]
+    },
+    {
+      "repository": "KhronosGroup/glTF-Blender-IO",
+      "direction": "assets",
+      "url": "https://github.com/KhronosGroup/glTF-Blender-IO",
+      "defaultBranch": "main",
+      "commit": "620515ef37b8f420b71b37fd8f4140637eb2b176",
+      "committedAt": "2026-11-26T16:40:18Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/KhronosGroup/glTF-Blender-IO/blob/620515ef37b8f420b71b37fd8f4140637eb2b176/README.md",
+        "blobSha": "5a474b7b9b63782bbff8a47693fb1716b28fcc2d"
+      }
+    },
+    {
+      "repository": "gkjohnson/urdf-loaders",
+      "direction": "assets",
+      "url": "https://github.com/gkjohnson/urdf-loaders",
+      "defaultBranch": "master",
+      "commit": "c8c25c8cf6fcb84929b9a03ff866139a8a1e2a01",
+      "committedAt": "2026-10-31T12:52:12Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/gkjohnson/urdf-loaders/blob/c8c25c8cf6fcb84929b9a03ff866139a8a1e2a01/README.md",
+        "blobSha": "94f74e29278d7639186f7943c188f1a27be877bd"
+      },
+      "detail": {
+        "path": "javascript/src/URDFLoader.js",
+        "url": "https://github.com/gkjohnson/urdf-loaders/blob/c8c25c8cf6fcb84929b9a03ff866139a8a1e2a01/javascript/src/URDFLoader.js",
+        "blobSha": "0630d21b814c467f1dfe3910f2127049bc4baf7b"
+      }
+    },
+    {
+      "repository": "SarahWeiii/CoACD",
+      "direction": "assets",
+      "url": "https://github.com/SarahWeiii/CoACD",
+      "defaultBranch": "main",
+      "commit": "131010c4f03fec375ea88c5c6263f120046cb7f1",
+      "committedAt": "2026-09-23T20:05:12Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/SarahWeiii/CoACD/blob/131010c4f03fec375ea88c5c6263f120046cb7f1/README.md",
+        "blobSha": "6502e6ce4f5604553ebf01d676a793636e8a60e8"
+      },
+      "detail": {
+        "path": "public/coacd.cpp",
+        "url": "https://github.com/SarahWeiii/CoACD/blob/131010c4f03fec375ea88c5c6263f120046cb7f1/public/coacd.cpp",
+        "blobSha": "51cfa448afa6e2fcf37ee9d74547f6111a38e4fd"
+      }
+    },
+    {
+      "repository": "mikedh/trimesh",
+      "direction": "assets",
+      "url": "https://github.com/mikedh/trimesh",
+      "defaultBranch": "main",
+      "commit": "28802bd988de46663ed599de475f72f3315f5d7c",
+      "committedAt": "2026-11-22T01:58:14Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/mikedh/trimesh/blob/28802bd988de46663ed599de475f72f3315f5d7c/README.md",
+        "blobSha": "f337cf00e9366416b63fca658946862dfd1666d5"
+      }
+    },
+    {
+      "repository": "vlongle/articulate-anything",
+      "direction": "assets",
+      "url": "https://github.com/vlongle/articulate-anything",
+      "defaultBranch": "main",
+      "commit": "b311003f8265c186314618a353089d0d86260a8f",
+      "committedAt": "2025-07-08T16:40:10Z",
+      "primaryLanguage": "HTML",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/vlongle/articulate-anything/blob/b311003f8265c186314618a353089d0d86260a8f/README.md",
+        "blobSha": "d76d891ad47e37de4501042c7148c2bac1aaab19"
+      },
+      "detail": {
+        "path": "articulate.py",
+        "url": "https://github.com/vlongle/articulate-anything/blob/b311003f8265c186314618a353089d0d86260a8f/articulate.py",
+        "blobSha": "f7a2d1f6fab250067ec0d048836ce8bea3aeab16"
+      }
+    },
+    {
+      "repository": "3dlg-hcvc/artiverse",
+      "direction": "assets",
+      "url": "https://github.com/3dlg-hcvc/artiverse",
+      "defaultBranch": "main",
+      "commit": "44f3d41d015018e9b4dff2cbf01fd0892fe6b2c5",
+      "committedAt": "2026-06-08T21:12:05Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/3dlg-hcvc/artiverse/blob/44f3d41d015018e9b4dff2cbf01fd0892fe6b2c5/README.md",
+        "blobSha": "99c13953c42efb4ebb46be4bc7100e8017f69577"
+      },
+      "detail": {
+        "path": "utils/render_part_articulation.py",
+        "url": "https://github.com/3dlg-hcvc/artiverse/blob/44f3d41d015018e9b4dff2cbf01fd0892fe6b2c5/utils/render_part_articulation.py",
+        "blobSha": "8e59eba1740eb6da3b2813e004dce5b7fe5e8684"
+      }
+    },
+    {
+      "repository": "microsoft/TRELLIS",
+      "direction": "providers",
+      "url": "https://github.com/microsoft/TRELLIS",
+      "defaultBranch": "main",
+      "commit": "193e0502b5cb3eb5997ec457d5340e95d09b158e",
+      "committedAt": "2026-10-27T05:00:50Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/microsoft/TRELLIS/blob/193e0502b5cb3eb5997ec457d5340e95d09b158e/README.md",
+        "blobSha": "052d6261d5a0812e28f0834cd7d165a2a81078ac"
+      },
+      "detail": {
+        "path": "example.py",
+        "url": "https://github.com/microsoft/TRELLIS/blob/193e0502b5cb3eb5997ec457d5340e95d09b158e/example.py",
+        "blobSha": "21033c15095c310255128c780e41eace71d18d64"
+      }
+    },
+    {
+      "repository": "Tencent-Hunyuan/Hunyuan3D-2",
+      "direction": "providers",
+      "url": "https://github.com/Tencent-Hunyuan/Hunyuan3D-2",
+      "defaultBranch": "main",
+      "commit": "f8db63096c8282cb27354314d896feba5ba6ff8a",
+      "committedAt": "2025-10-28T09:58:12Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/f8db63096c8282cb27354314d896feba5ba6ff8a/README.md",
+        "blobSha": "91de822eee09281220e8608757f777f7548a083a"
+      }
+    },
+    {
+      "repository": "VAST-AI-Research/TripoSR",
+      "direction": "providers",
+      "url": "https://github.com/VAST-AI-Research/TripoSR",
+      "defaultBranch": "main",
+      "commit": "107cefdc244c39106fa830359024f6a2f1c78871",
+      "committedAt": "2026-06-04T07:11:09Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/VAST-AI-Research/TripoSR/blob/107cefdc244c39106fa830359024f6a2f1c78871/README.md",
+        "blobSha": "b52bfb251b850f13a8b8565b52914f2bc9ede2e3"
+      }
+    },
+    {
+      "repository": "Comfy-Org/ComfyUI",
+      "direction": "providers",
+      "url": "https://github.com/Comfy-Org/ComfyUI",
+      "defaultBranch": "master",
+      "commit": "3b9177116cf537d4b31b5d09662743767dc60fa6",
+      "committedAt": "2026-12-01T06:23:26Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "GPL-3.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Comfy-Org/ComfyUI/blob/3b9177116cf537d4b31b5d09662743767dc60fa6/README.md",
+        "blobSha": "2de691bdb3483b221553d83a553650c323235110"
+      },
+      "queriedAs": "comfyanonymous/ComfyUI"
+    },
+    {
+      "repository": "allenai/objaverse-xl",
+      "direction": "providers",
+      "url": "https://github.com/allenai/objaverse-xl",
+      "defaultBranch": "main",
+      "commit": "6996a3861b75abb0e0bb036a0766cf3263c708cd",
+      "committedAt": "2024-08-27T17:45:06Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/allenai/objaverse-xl/blob/6996a3861b75abb0e0bb036a0766cf3263c708cd/README.md",
+        "blobSha": "d017b0f6bdcd786e64ef97e08a7fbe531b516b5f"
+      }
+    },
+    {
+      "repository": "nerfstudio-project/nerfstudio",
+      "direction": "providers",
+      "url": "https://github.com/nerfstudio-project/nerfstudio",
+      "defaultBranch": "main",
+      "commit": "50e0e3c70c775e89333256213363badbf074f29d",
+      "committedAt": "2025-07-29T02:28:48Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/nerfstudio-project/nerfstudio/blob/50e0e3c70c775e89333256213363badbf074f29d/README.md",
+        "blobSha": "95ba60a48f5870b800e3ff0a23e56601a5de0c2a"
+      }
+    },
+    {
+      "repository": "ashawkey/stable-dreamfusion",
+      "direction": "providers",
+      "url": "https://github.com/ashawkey/stable-dreamfusion",
+      "defaultBranch": "main",
+      "commit": "5550b91862a3af7842bb04875b7f1211e5095a63",
+      "committedAt": "2023-08-02T15:24:15Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "readme.md",
+        "url": "https://github.com/ashawkey/stable-dreamfusion/blob/5550b91862a3af7842bb04875b7f1211e5095a63/readme.md",
+        "blobSha": "1d9068de13e0defd0c45044497c448d3893fc55a"
+      }
+    },
+    {
+      "repository": "HorizonRobotics/EmbodiedGen",
+      "direction": "providers",
+      "url": "https://github.com/HorizonRobotics/EmbodiedGen",
+      "defaultBranch": "master",
+      "commit": "f0124197888c2b733e4eaa65acd81ad9cfda3b79",
+      "committedAt": "2026-08-24T07:05:48Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/HorizonRobotics/EmbodiedGen/blob/f0124197888c2b733e4eaa65acd81ad9cfda3b79/README.md",
+        "blobSha": "f0a87ff43a5492e4889ccffc0eefae1c799ccbdb"
+      }
+    },
+    {
+      "repository": "Tencent-Hunyuan/HY-World-2.0",
+      "direction": "providers",
+      "url": "https://github.com/Tencent-Hunyuan/HY-World-2.0",
+      "defaultBranch": "main",
+      "commit": "df9988efb87bfc0f4947eb3889411cf957478b06",
+      "committedAt": "2026-08-12T16:15:11Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Tencent-Hunyuan/HY-World-2.0/blob/df9988efb87bfc0f4947eb3889411cf957478b06/README.md",
+        "blobSha": "ee3cc07f484d42a6deb811ba0758ad3c19f135b2"
+      }
+    },
+    {
+      "repository": "huggingface/diffusers",
+      "direction": "providers",
+      "url": "https://github.com/huggingface/diffusers",
+      "defaultBranch": "main",
+      "commit": "facc812ea3c686f9a3d5d0503a4650d3ed0ff432",
+      "committedAt": "2026-12-01T11:25:58Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/huggingface/diffusers/blob/facc812ea3c686f9a3d5d0503a4650d3ed0ff432/README.md",
+        "blobSha": "aaf5c97e09c3b12c3dc1a92756382df882ec5425"
+      }
+    },
+    {
+      "repository": "modal-labs/modal-examples",
+      "direction": "providers",
+      "url": "https://github.com/modal-labs/modal-examples",
+      "defaultBranch": "main",
+      "commit": "cf66455ec9413c08a1a517606c7847c322e4725f",
+      "committedAt": "2026-11-26T13:53:18Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/modal-labs/modal-examples/blob/cf66455ec9413c08a1a517606c7847c322e4725f/README.md",
+        "blobSha": "51906ac7bf847eb4f5d19d96336db3cf3d7c6443"
+      }
+    },
+    {
+      "repository": "dimforge/rapier.js",
+      "direction": "motion",
+      "url": "https://github.com/dimforge/rapier.js",
+      "defaultBranch": "master",
+      "commit": "9f638c5384c282a8abd22515973ac7c82ccfbc43",
+      "committedAt": "2026-07-12T16:55:46Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": true,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/dimforge/rapier.js/blob/9f638c5384c282a8abd22515973ac7c82ccfbc43/README.md",
+        "blobSha": "d566fc4b685a8ac8a200b1b4fa21b91e33ddae0f"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "9f638c5384c282a8abd22515973ac7c82ccfbc43"
+        }
+      ]
+    },
+    {
+      "repository": "jrouwe/JoltPhysics.js",
+      "direction": "motion",
+      "url": "https://github.com/jrouwe/JoltPhysics.js",
+      "defaultBranch": "main",
+      "commit": "9d1d7aa73729b726c05402a28cbdbe129e5e2e43",
+      "committedAt": "2026-11-21T14:44:05Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/jrouwe/JoltPhysics.js/blob/9d1d7aa73729b726c05402a28cbdbe129e5e2e43/README.md",
+        "blobSha": "a5fa55aa877f00661d21e2dff727a07569bb24ce"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "9d1d7aa73729b726c05402a28cbdbe129e5e2e43"
+        }
+      ]
+    },
+    {
+      "repository": "recastnavigation/recastnavigation",
+      "direction": "motion",
+      "url": "https://github.com/recastnavigation/recastnavigation",
+      "defaultBranch": "main",
+      "commit": "9f4ce64458dfae86e1239c525ddc219c4e9e06f1",
+      "committedAt": "2026-02-27T07:16:52Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "Zlib",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/recastnavigation/recastnavigation/blob/9f4ce64458dfae86e1239c525ddc219c4e9e06f1/README.md",
+        "blobSha": "db009aa985fbc7b9ef7a6d09bb3abc2eb8593662"
+      }
+    },
+    {
+      "repository": "isaac-mason/recast-navigation-js",
+      "direction": "motion",
+      "url": "https://github.com/isaac-mason/recast-navigation-js",
+      "defaultBranch": "main",
+      "commit": "8a2ece9f8b4947fcb328e17c7ac76c41744021b3",
+      "committedAt": "2026-10-30T06:16:42Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/isaac-mason/recast-navigation-js/blob/8a2ece9f8b4947fcb328e17c7ac76c41744021b3/README.md",
+        "blobSha": "c26ce815bf577d70679de275741fa852aa9ce047"
+      },
+      "detail": {
+        "path": "packages/recast-navigation-generators/src/generators/generate-tiled-nav-mesh.ts",
+        "url": "https://github.com/isaac-mason/recast-navigation-js/blob/8a2ece9f8b4947fcb328e17c7ac76c41744021b3/packages/recast-navigation-generators/src/generators/generate-tiled-nav-mesh.ts",
+        "blobSha": "8b226f84fb826769261977f3202a8bcd55a8ba15"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "8a2ece9f8b4947fcb328e17c7ac76c41744021b3"
+        }
+      ]
+    },
+    {
+      "repository": "gkjohnson/three-mesh-bvh",
+      "direction": "motion",
+      "url": "https://github.com/gkjohnson/three-mesh-bvh",
+      "defaultBranch": "master",
+      "commit": "92072f8e98ca9756c16530934c5b5391351611c2",
+      "committedAt": "2026-11-24T14:48:40Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/gkjohnson/three-mesh-bvh/blob/92072f8e98ca9756c16530934c5b5391351611c2/README.md",
+        "blobSha": "425afba6544759c15b5140fe1b655f19de331247"
+      }
+    },
+    {
+      "repository": "pmndrs/ecctrl",
+      "direction": "motion",
+      "url": "https://github.com/pmndrs/ecctrl",
+      "defaultBranch": "main",
+      "commit": "e2cab804f9f15661a642e76f52d09f0b2db63f35",
+      "committedAt": "2026-09-06T21:32:46Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "readme.md",
+        "url": "https://github.com/pmndrs/ecctrl/blob/e2cab804f9f15661a642e76f52d09f0b2db63f35/readme.md",
+        "blobSha": "c5fd83900b5169a29df76c6100fa974e538ae1f6"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "e2cab804f9f15661a642e76f52d09f0b2db63f35"
+        }
+      ]
+    },
+    {
+      "repository": "dimforge/rapier",
+      "direction": "motion",
+      "url": "https://github.com/dimforge/rapier",
+      "defaultBranch": "master",
+      "commit": "475caa3ff4646fd9a796b67d14116256f4962bc7",
+      "committedAt": "2026-10-10T12:08:56Z",
+      "primaryLanguage": "Rust",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/dimforge/rapier/blob/475caa3ff4646fd9a796b67d14116256f4962bc7/README.md",
+        "blobSha": "57a45c700893beae8a46dc61ef03600f932201ea"
+      },
+      "detail": {
+        "path": "bindings/typescript/src.ts/control/character_controller.ts",
+        "url": "https://github.com/dimforge/rapier/blob/475caa3ff4646fd9a796b67d14116256f4962bc7/bindings/typescript/src.ts/control/character_controller.ts",
+        "blobSha": "b065750c68df8cad787c1f86d94f91d8de4e3701"
+      }
+    },
+    {
+      "repository": "pixiv/three-vrm",
+      "direction": "actors",
+      "url": "https://github.com/pixiv/three-vrm",
+      "defaultBranch": "dev",
+      "commit": "6282b176be7b1b7219c6567474dcac420915ecf8",
+      "committedAt": "2026-12-01T09:23:36Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/pixiv/three-vrm/blob/6282b176be7b1b7219c6567474dcac420915ecf8/README.md",
+        "blobSha": "d8c4d0f010c373bd5fa4b6bcee3568273d7c3196"
+      }
+    },
+    {
+      "repository": "Mugen87/yuka",
+      "direction": "actors",
+      "url": "https://github.com/Mugen87/yuka",
+      "defaultBranch": "master",
+      "commit": "10591304811222d6856020d5de129b39ef43b58d",
+      "committedAt": "2023-01-16T10:09:21Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Mugen87/yuka/blob/10591304811222d6856020d5de129b39ef43b58d/README.md",
+        "blobSha": "7aaf2dd6c71f6def7b6a535258ab2f7e6bcdd65f"
+      },
+      "detail": {
+        "path": "src/steering/SteeringManager.js",
+        "url": "https://github.com/Mugen87/yuka/blob/10591304811222d6856020d5de129b39ef43b58d/src/steering/SteeringManager.js",
+        "blobSha": "e399ff94f496ccc651daf29cdda1e9324f1fd493"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "10591304811222d6856020d5de129b39ef43b58d"
+        }
+      ]
+    },
+    {
+      "repository": "snape/RVO2",
+      "direction": "actors",
+      "url": "https://github.com/snape/RVO2",
+      "defaultBranch": "main",
+      "commit": "662cbf725384f986b2460995564e186486c3f217",
+      "committedAt": "2026-11-29T04:16:05Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/snape/RVO2/blob/662cbf725384f986b2460995564e186486c3f217/README.md",
+        "blobSha": "d4fa0bf3434ca6ae19f176615e40c9f53088a419"
+      }
+    },
+    {
+      "repository": "behavior3/behavior3js",
+      "direction": "actors",
+      "url": "https://github.com/behavior3/behavior3js",
+      "defaultBranch": "master",
+      "commit": "31fd3bf634eae9722967b4cded4534ed50aff5fe",
+      "committedAt": "2018-10-21T14:00:09Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/behavior3/behavior3js/blob/31fd3bf634eae9722967b4cded4534ed50aff5fe/README.md",
+        "blobSha": "376d2d1fb402ba3d9ce3d2f464ddb28299def286"
+      }
+    },
+    {
+      "repository": "joonspk-research/generative_agents",
+      "direction": "actors",
+      "url": "https://github.com/joonspk-research/generative_agents",
+      "defaultBranch": "main",
+      "commit": "fe05a71d3e4ed7d10bf68aa4eda6dd995ec070f4",
+      "committedAt": "2023-08-11T07:07:21Z",
+      "primaryLanguage": null,
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/joonspk-research/generative_agents/blob/fe05a71d3e4ed7d10bf68aa4eda6dd995ec070f4/README.md",
+        "blobSha": "2ee1ba3877bd8ba572024a2ea9fc96fd4a525a18"
+      }
+    },
+    {
+      "repository": "a16z-infra/ai-town",
+      "direction": "actors",
+      "url": "https://github.com/a16z-infra/ai-town",
+      "defaultBranch": "main",
+      "commit": "5c91ce6f83cc62e1bc5bf2e3f51732c455064b9d",
+      "committedAt": "2026-11-20T01:05:36Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/a16z-infra/ai-town/blob/5c91ce6f83cc62e1bc5bf2e3f51732c455064b9d/README.md",
+        "blobSha": "b21b65c5b50ab1d02426bb29cdb23c0ca0ea8a3c"
+      }
+    },
+    {
+      "repository": "NASA-AMMOS/3DTilesRendererJS",
+      "direction": "scale",
+      "url": "https://github.com/NASA-AMMOS/3DTilesRendererJS",
+      "defaultBranch": "master",
+      "commit": "3b6baf2fb837ae36d5fba9b4a34a2d2d977cd705",
+      "committedAt": "2026-11-29T05:34:22Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/3b6baf2fb837ae36d5fba9b4a34a2d2d977cd705/README.md",
+        "blobSha": "1f10c247c11696214cdd2260694124d6f25ee15a"
+      },
+      "detail": {
+        "path": "src/core/renderer/tiles/TilesRendererBase.js",
+        "url": "https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/3b6baf2fb837ae36d5fba9b4a34a2d2d977cd705/src/core/renderer/tiles/TilesRendererBase.js",
+        "blobSha": "83c94fd2f67a511bc6f37721c18f9c4191ae61f5"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "3b6baf2fb837ae36d5fba9b4a34a2d2d977cd705"
+        }
+      ]
+    },
+    {
+      "repository": "CesiumGS/3d-tiles",
+      "direction": "scale",
+      "url": "https://github.com/CesiumGS/3d-tiles",
+      "defaultBranch": "main",
+      "commit": "b4eedf8fa441beb7360d25d30903a6672cff5f1e",
+      "committedAt": "2026-10-23T18:35:08Z",
+      "primaryLanguage": "Batchfile",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/CesiumGS/3d-tiles/blob/b4eedf8fa441beb7360d25d30903a6672cff5f1e/README.md",
+        "blobSha": "394fc6978ecaea1d848dcb972eeb19f3b1573d70"
+      }
+    },
+    {
+      "repository": "visgl/loaders.gl",
+      "direction": "scale",
+      "url": "https://github.com/visgl/loaders.gl",
+      "defaultBranch": "master",
+      "commit": "e9ef4b099d1982d669e13a0dfb9acf9beaa28e08",
+      "committedAt": "2026-12-01T12:10:34Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/visgl/loaders.gl/blob/e9ef4b099d1982d669e13a0dfb9acf9beaa28e08/README.md",
+        "blobSha": "0ac3c59b294c674a5113a5846abc2c99dcb2afbb"
+      }
+    },
+    {
+      "repository": "IceCreamYou/THREE.Terrain",
+      "direction": "scale",
+      "url": "https://github.com/IceCreamYou/THREE.Terrain",
+      "defaultBranch": "gh-pages",
+      "commit": "f4140c18e6718afa9ba06b69b4a308550af4daed",
+      "committedAt": "2026-11-19T04:22:26Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/IceCreamYou/THREE.Terrain/blob/f4140c18e6718afa9ba06b69b4a308550af4daed/README.md",
+        "blobSha": "4130e278ca66957d6bd6f9d9f7f7926b64716f65"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "f4140c18e6718afa9ba06b69b4a308550af4daed"
+        }
+      ]
+    },
+    {
+      "repository": "dgreenheck/ez-tree",
+      "direction": "scale",
+      "url": "https://github.com/dgreenheck/ez-tree",
+      "defaultBranch": "main",
+      "commit": "dcf309bd86bd521083d9c70f01f2de45fdc7c457",
+      "committedAt": "2026-07-16T19:52:59Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/dgreenheck/ez-tree/blob/dcf309bd86bd521083d9c70f01f2de45fdc7c457/README.md",
+        "blobSha": "b42827ec4638f8be13d292fae27db3a0f3e9cd10"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "dcf309bd86bd521083d9c70f01f2de45fdc7c457"
+        }
+      ]
+    },
+    {
+      "repository": "CesiumGS/cesium",
+      "direction": "scale",
+      "url": "https://github.com/CesiumGS/cesium",
+      "defaultBranch": "main",
+      "commit": "a1c8d2a35bb31246738eb63bc21395ea002e38ab",
+      "committedAt": "2026-12-01T15:10:49Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/CesiumGS/cesium/blob/a1c8d2a35bb31246738eb63bc21395ea002e38ab/README.md",
+        "blobSha": "7e0d6e0a3d0a2c6e1215801295399d3c042468c2"
+      }
+    },
+    {
+      "repository": "sparkjsdev/spark",
+      "direction": "visual",
+      "url": "https://github.com/sparkjsdev/spark",
+      "defaultBranch": "main",
+      "commit": "f94964a712e217b7121ae642299fdac6041e5a12",
+      "committedAt": "2026-11-19T18:53:52Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/sparkjsdev/spark/blob/f94964a712e217b7121ae642299fdac6041e5a12/README.md",
+        "blobSha": "d62835d787c980cf944a929230de323cd3edee07"
+      },
+      "detail": {
+        "path": "src/SplatMesh.ts",
+        "url": "https://github.com/sparkjsdev/spark/blob/f94964a712e217b7121ae642299fdac6041e5a12/src/SplatMesh.ts",
+        "blobSha": "344bf1127053a8bbab2bd5175c3e68fc40895702"
+      }
+    },
+    {
+      "repository": "playcanvas/supersplat",
+      "direction": "visual",
+      "url": "https://github.com/playcanvas/supersplat",
+      "defaultBranch": "main",
+      "commit": "ba3678ef730afa802f06954d0d65619c1b588bd0",
+      "committedAt": "2026-11-30T11:13:24Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/playcanvas/supersplat/blob/ba3678ef730afa802f06954d0d65619c1b588bd0/README.md",
+        "blobSha": "e4834cfbe2c4ba487fa36358cb482858ca0c41ef"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "70bbed773cc8fb52753dc1f602f9254905a52d6a"
+        }
+      ]
+    },
+    {
+      "repository": "playcanvas/splat-transform",
+      "direction": "visual",
+      "url": "https://github.com/playcanvas/splat-transform",
+      "defaultBranch": "main",
+      "commit": "6e2895741141993653ea674269ecd1fdd2375088",
+      "committedAt": "2026-11-30T09:04:37Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/playcanvas/splat-transform/blob/6e2895741141993653ea674269ecd1fdd2375088/README.md",
+        "blobSha": "1c5e14438c45a6a6b2d2a62d14fd28f51a362817"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "325309a32269b389c51f7b65ba5723f0db40140f"
+        }
+      ]
+    },
+    {
+      "repository": "gkjohnson/three-gpu-pathtracer",
+      "direction": "visual",
+      "url": "https://github.com/gkjohnson/three-gpu-pathtracer",
+      "defaultBranch": "main",
+      "commit": "b29dc85247e80473a59cf309465faaa66cbebe57",
+      "committedAt": "2026-12-01T07:50:50Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/gkjohnson/three-gpu-pathtracer/blob/b29dc85247e80473a59cf309465faaa66cbebe57/README.md",
+        "blobSha": "78ceb607145ab2d291a8c2521b0ab30e1d304c7c"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "c8d2faa636d1dd4dc2506a203d9a4a760bcf4ed4"
+        }
+      ]
+    },
+    {
+      "repository": "Alchemist0823/three.quarks",
+      "direction": "visual",
+      "url": "https://github.com/Alchemist0823/three.quarks",
+      "defaultBranch": "master",
+      "commit": "9d0445c5949c7da570f412ad7007efecd0357886",
+      "committedAt": "2026-11-17T00:04:42Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Alchemist0823/three.quarks/blob/9d0445c5949c7da570f412ad7007efecd0357886/README.md",
+        "blobSha": "b1b87c7c7e6a297c75f14ee8e6348bdd6a80d910"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "9d0445c5949c7da570f412ad7007efecd0357886"
+        }
+      ]
+    },
+    {
+      "repository": "takram-design-engineering/three-geospatial",
+      "direction": "visual",
+      "url": "https://github.com/takram-design-engineering/three-geospatial",
+      "defaultBranch": "main",
+      "commit": "b012ad06d858fc035d88aacfd73f092f93c994e4",
+      "committedAt": "2026-05-27T06:39:59Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/takram-design-engineering/three-geospatial/blob/b012ad06d858fc035d88aacfd73f092f93c994e4/README.md",
+        "blobSha": "3172f8c0d64059b21271a60eb3139247173ed382"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "b012ad06d858fc035d88aacfd73f092f93c994e4"
+        }
+      ]
+    },
+    {
+      "repository": "pmndrs/postprocessing",
+      "direction": "visual",
+      "url": "https://github.com/pmndrs/postprocessing",
+      "defaultBranch": "main",
+      "commit": "a1f103559d15cf56cbcbb15d4373711b09418f3f",
+      "committedAt": "2026-11-01T13:53:09Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "Zlib",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/pmndrs/postprocessing/blob/a1f103559d15cf56cbcbb15d4373711b09418f3f/README.md",
+        "blobSha": "ad632035c753a5d025a5fa6b3d0ecf3d136ebb15"
+      }
+    },
+    {
+      "repository": "KhronosGroup/KTX-Software",
+      "direction": "visual",
+      "url": "https://github.com/KhronosGroup/KTX-Software",
+      "defaultBranch": "main",
+      "commit": "983695c105618462b8e96458b378222e99faec98",
+      "committedAt": "2026-11-17T22:44:51Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/KhronosGroup/KTX-Software/blob/983695c105618462b8e96458b378222e99faec98/README.md",
+        "blobSha": "de858fc0f98a0723f5b000fd55e9db39d211bd87"
+      }
+    },
+    {
+      "repository": "nerfstudio-project/gsplat",
+      "direction": "visual",
+      "url": "https://github.com/nerfstudio-project/gsplat",
+      "defaultBranch": "main",
+      "commit": "512d366b67073d77ca099ede742683c165dfc23b",
+      "committedAt": "2026-09-19T07:14:27Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/nerfstudio-project/gsplat/blob/512d366b67073d77ca099ede742683c165dfc23b/README.md",
+        "blobSha": "5221bc52d30daaa80185ef0b9e5009cf5e45a46e"
+      }
+    },
+    {
+      "repository": "theatre-js/theatre",
+      "direction": "studio",
+      "url": "https://github.com/theatre-js/theatre",
+      "defaultBranch": "main",
+      "commit": "6ea82b938ea49609489f6377ded693ccc6ee8f5b",
+      "committedAt": "2024-04-11T09:35:04Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/theatre-js/theatre/blob/6ea82b938ea49609489f6377ded693ccc6ee8f5b/README.md",
+        "blobSha": "6a0cf34cf98e39f2708a99d7d96edfd6b8f7dca4"
+      },
+      "detail": {
+        "path": "packages/studio/LICENSE",
+        "url": "https://github.com/theatre-js/theatre/blob/6ea82b938ea49609489f6377ded693ccc6ee8f5b/packages/studio/LICENSE",
+        "blobSha": "29ebfa545f5580919a4e884d7014d7a3eb2df762"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "6ea82b938ea49609489f6377ded693ccc6ee8f5b"
+        }
+      ]
+    },
+    {
+      "repository": "dockview/dockview",
+      "direction": "studio",
+      "url": "https://github.com/dockview/dockview",
+      "defaultBranch": "master",
+      "commit": "ba28be41ee7cd0d80d1b33cc894dfab8ce05e8f2",
+      "committedAt": "2026-11-29T22:17:15Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/dockview/dockview/blob/ba28be41ee7cd0d80d1b33cc894dfab8ce05e8f2/README.md",
+        "blobSha": "c4deb19c5d2b86f39465a211dd88aa0619d51706"
+      },
+      "queriedAs": "mathuo/dockview",
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "ba28be41ee7cd0d80d1b33cc894dfab8ce05e8f2"
+        }
+      ]
+    },
+    {
+      "repository": "pmndrs/leva",
+      "direction": "studio",
+      "url": "https://github.com/pmndrs/leva",
+      "defaultBranch": "main",
+      "commit": "402a1e9d0899e6d384993aaffe8dc0d2c39110e1",
+      "committedAt": "2025-11-08T22:40:14Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/pmndrs/leva/blob/402a1e9d0899e6d384993aaffe8dc0d2c39110e1/README.md",
+        "blobSha": "579a21a233b151a12428a2aec8a012b4a582e359"
+      }
+    },
+    {
+      "repository": "xyflow/xyflow",
+      "direction": "studio",
+      "url": "https://github.com/xyflow/xyflow",
+      "defaultBranch": "main",
+      "commit": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+      "committedAt": "2026-11-23T13:53:25Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/xyflow/xyflow/blob/9635a064f9d44cc10c460e3a0c9ca20ad0852450/README.md",
+        "blobSha": "074ae40c29e2893f6cdd4ded544e6bdabfa45707"
+      }
+    },
+    {
+      "repository": "storybookjs/storybook",
+      "direction": "studio",
+      "url": "https://github.com/storybookjs/storybook",
+      "defaultBranch": "next",
+      "commit": "18ce75a7cc0124c3f16863bbea4b8c7afb31f608",
+      "committedAt": "2026-12-01T15:25:36Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/storybookjs/storybook/blob/18ce75a7cc0124c3f16863bbea4b8c7afb31f608/README.md",
+        "blobSha": "0d85d5e19c4af390bbb4032e2f6a0768136d2676"
+      }
+    },
+    {
+      "repository": "fabricjs/fabric.js",
+      "direction": "studio",
+      "url": "https://github.com/fabricjs/fabric.js",
+      "defaultBranch": "master",
+      "commit": "37eaafb0a0fa9983ebdf0b387a5231febac2681a",
+      "committedAt": "2026-11-29T11:49:04Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/fabricjs/fabric.js/blob/37eaafb0a0fa9983ebdf0b387a5231febac2681a/README.md",
+        "blobSha": "e100151f6b724702984994d1796551bc901e3d7b"
+      }
+    },
+    {
+      "repository": "Tonejs/Tone.js",
+      "direction": "audio",
+      "url": "https://github.com/Tonejs/Tone.js",
+      "defaultBranch": "dev",
+      "commit": "b48d2990b92e8c1068ea912a43dd5fd3ac6f64c3",
+      "committedAt": "2026-11-20T14:27:52Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Tonejs/Tone.js/blob/b48d2990b92e8c1068ea912a43dd5fd3ac6f64c3/README.md",
+        "blobSha": "87f1ee5c596323dff1f5957321b2b50941a75643"
+      },
+      "detail": {
+        "path": "Tone/core/clock/Transport.ts",
+        "url": "https://github.com/Tonejs/Tone.js/blob/b48d2990b92e8c1068ea912a43dd5fd3ac6f64c3/Tone/core/clock/Transport.ts",
+        "blobSha": "e12a42f6d5863c59d38ceba64fc551fbba799254"
+      }
+    },
+    {
+      "repository": "goldfire/howler.js",
+      "direction": "audio",
+      "url": "https://github.com/goldfire/howler.js",
+      "defaultBranch": "master",
+      "commit": "1d3053576a860e9854645493ad6c4a72c6cc6e45",
+      "committedAt": "2025-11-23T23:49:01Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/goldfire/howler.js/blob/1d3053576a860e9854645493ad6c4a72c6cc6e45/README.md",
+        "blobSha": "303aba44f98b7dc0353fe801d711dbb30b0deaa1"
+      }
+    },
+    {
+      "repository": "GoogleChromeLabs/web-audio-samples",
+      "direction": "audio",
+      "url": "https://github.com/GoogleChromeLabs/web-audio-samples",
+      "defaultBranch": "main",
+      "commit": "e7c0e7276a526b5394a836716ce25aa8cd26ebdb",
+      "committedAt": "2026-09-19T02:28:43Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/GoogleChromeLabs/web-audio-samples/blob/e7c0e7276a526b5394a836716ce25aa8cd26ebdb/README.md",
+        "blobSha": "7e38890bd1e896b31cd396b8fa3a1f282f2feac0"
+      }
+    },
+    {
+      "repository": "Tonejs/Midi",
+      "direction": "audio",
+      "url": "https://github.com/Tonejs/Midi",
+      "defaultBranch": "master",
+      "commit": "1d3a1f539a2de55a448687285a393bc3aff7da1a",
+      "committedAt": "2023-05-31T17:03:44Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Tonejs/Midi/blob/1d3a1f539a2de55a448687285a393bc3aff7da1a/README.md",
+        "blobSha": "2e89bf91ad8c296e5ae023d7968a0c36b6bb97df"
+      }
+    },
+    {
+      "repository": "WebAudio/web-audio-api",
+      "direction": "audio",
+      "url": "https://github.com/WebAudio/web-audio-api",
+      "defaultBranch": "main",
+      "commit": "42e974ad6a627b8791e75e876dd00a181929ab7f",
+      "committedAt": "2026-11-17T20:57:06Z",
+      "primaryLanguage": "Bikeshed",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/WebAudio/web-audio-api/blob/42e974ad6a627b8791e75e876dd00a181929ab7f/README.md",
+        "blobSha": "70ac8e7ab27aa65db0bfa4ad868828b4bcd28019"
+      },
+      "queriedAs": "webaudio/web-audio-api"
+    },
+    {
+      "repository": "modelcontextprotocol/typescript-sdk",
+      "direction": "agents",
+      "url": "https://github.com/modelcontextprotocol/typescript-sdk",
+      "defaultBranch": "main",
+      "commit": "5ee54ee30ddc00a914a3d981880f87fdce0e6246",
+      "committedAt": "2026-11-18T17:31:43Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/modelcontextprotocol/typescript-sdk/blob/5ee54ee30ddc00a914a3d981880f87fdce0e6246/README.md",
+        "blobSha": "52d9fdac909fe4db617a656cd961ea942c9883e3"
+      }
+    },
+    {
+      "repository": "modelcontextprotocol/inspector",
+      "direction": "agents",
+      "url": "https://github.com/modelcontextprotocol/inspector",
+      "defaultBranch": "main",
+      "commit": "2069a1a4d8c777360621f4c90c04017012bd5fae",
+      "committedAt": "2026-11-27T09:32:58Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/modelcontextprotocol/inspector/blob/2069a1a4d8c777360621f4c90c04017012bd5fae/README.md",
+        "blobSha": "2c9107d49d34e90a93607cc96f12f0b2494f4a6a"
+      },
+      "detail": {
+        "path": "clients/cli/README.md",
+        "url": "https://github.com/modelcontextprotocol/inspector/blob/2069a1a4d8c777360621f4c90c04017012bd5fae/clients/cli/README.md",
+        "blobSha": "841808e461d1811300bb2c85d0f22a9696e649ac"
+      }
+    },
+    {
+      "repository": "modelcontextprotocol/modelcontextprotocol",
+      "direction": "agents",
+      "url": "https://github.com/modelcontextprotocol/modelcontextprotocol",
+      "defaultBranch": "main",
+      "commit": "fc5ae9668276a3acec47edcc16ef80f2e522c0f9",
+      "committedAt": "2026-12-01T07:58:56Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/modelcontextprotocol/modelcontextprotocol/blob/fc5ae9668276a3acec47edcc16ef80f2e522c0f9/README.md",
+        "blobSha": "477b1bdfe6a8b6352a9fa8d307a9873b533b9498"
+      }
+    },
+    {
+      "repository": "langchain-ai/langgraphjs",
+      "direction": "agents",
+      "url": "https://github.com/langchain-ai/langgraphjs",
+      "defaultBranch": "main",
+      "commit": "00de0558c1be115f565583614a64887a7100f080",
+      "committedAt": "2026-11-30T16:16:34Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/langchain-ai/langgraphjs/blob/00de0558c1be115f565583614a64887a7100f080/README.md",
+        "blobSha": "ba251d2f911b3e9c34b6d49288b44634efeb7eeb"
+      }
+    },
+    {
+      "repository": "vercel/ai",
+      "direction": "agents",
+      "url": "https://github.com/vercel/ai",
+      "defaultBranch": "main",
+      "commit": "2a231338a6ace6644adc821894884fd35b631a1d",
+      "committedAt": "2026-12-01T05:53:04Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/vercel/ai/blob/2a231338a6ace6644adc821894884fd35b631a1d/README.md",
+        "blobSha": "ad93ed3ce3ec5d7c0bc16046473eb0f809d7fc76"
+      }
+    },
+    {
+      "repository": "agentskills/agentskills",
+      "direction": "agents",
+      "url": "https://github.com/agentskills/agentskills",
+      "defaultBranch": "main",
+      "commit": "83021e2be457a9b6679148719c1f6074f0ad975e",
+      "committedAt": "2026-11-04T19:47:24Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/README.md",
+        "blobSha": "247e4a18e908d3bf27092f886f25c2515d84ecbc"
+      }
+    },
+    {
+      "repository": "allenai/ai2thor",
+      "direction": "evaluation",
+      "url": "https://github.com/allenai/ai2thor",
+      "defaultBranch": "main",
+      "commit": "24f79883b4889e3f0e6f4ae301808b9025872dfc",
+      "committedAt": "2025-05-29T18:14:02Z",
+      "primaryLanguage": "C#",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/allenai/ai2thor/blob/24f79883b4889e3f0e6f4ae301808b9025872dfc/README.md",
+        "blobSha": "6149309e437c29d8b5fe5465783fdee9f964e7a2"
+      },
+      "detail": {
+        "path": "ai2thor/controller.py",
+        "url": "https://github.com/allenai/ai2thor/blob/24f79883b4889e3f0e6f4ae301808b9025872dfc/ai2thor/controller.py",
+        "blobSha": "423c5e2282d3f1232446d4421c755370c341e475"
+      }
+    },
+    {
+      "repository": "facebookresearch/habitat-lab",
+      "direction": "evaluation",
+      "url": "https://github.com/facebookresearch/habitat-lab",
+      "defaultBranch": "main",
+      "commit": "0fb6f43ffe806a8088a171b036336c093bcf604e",
+      "committedAt": "2026-05-07T22:03:47Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/facebookresearch/habitat-lab/blob/0fb6f43ffe806a8088a171b036336c093bcf604e/README.md",
+        "blobSha": "4c36a8038fab9bdfca1591eabfa31dc500203320"
+      },
+      "detail": {
+        "path": "habitat-lab/habitat/core/embodied_task.py",
+        "url": "https://github.com/facebookresearch/habitat-lab/blob/0fb6f43ffe806a8088a171b036336c093bcf604e/habitat-lab/habitat/core/embodied_task.py",
+        "blobSha": "024327f27452dd234df041a46aea9caaeed923d7"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "0fb6f43ffe806a8088a171b036336c093bcf604e"
+        }
+      ]
+    },
+    {
+      "repository": "facebookresearch/habitat-sim",
+      "direction": "evaluation",
+      "url": "https://github.com/facebookresearch/habitat-sim",
+      "defaultBranch": "main",
+      "commit": "57ee4941dc4765240f0f91f70b2c97a919bf9038",
+      "committedAt": "2026-05-07T22:21:03Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "MIT",
+      "archived": true,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/facebookresearch/habitat-sim/blob/57ee4941dc4765240f0f91f70b2c97a919bf9038/README.md",
+        "blobSha": "3d3354125830239a08456295e4b0668913adad07"
+      }
+    },
+    {
+      "repository": "Farama-Foundation/Minigrid",
+      "direction": "evaluation",
+      "url": "https://github.com/Farama-Foundation/Minigrid",
+      "defaultBranch": "main",
+      "commit": "8adf9d7053e501cab3fae1f8c94553909b8975d9",
+      "committedAt": "2026-12-01T09:22:10Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Farama-Foundation/Minigrid/blob/8adf9d7053e501cab3fae1f8c94553909b8975d9/README.md",
+        "blobSha": "c831f687e6bab68be40248f1166e1e4db2a1b6ad"
+      },
+      "detail": {
+        "path": "minigrid/minigrid_env.py",
+        "url": "https://github.com/Farama-Foundation/Minigrid/blob/8adf9d7053e501cab3fae1f8c94553909b8975d9/minigrid/minigrid_env.py",
+        "blobSha": "77bd9822adb58eb483feef5bee46cea1361d0977"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "da7e110393873741e4466e7491c2fb0ae05d03be"
+        }
+      ]
+    },
+    {
+      "repository": "Farama-Foundation/PettingZoo",
+      "direction": "evaluation",
+      "url": "https://github.com/Farama-Foundation/PettingZoo",
+      "defaultBranch": "main",
+      "commit": "ef25024ca0083597a21ee02c7f73c5d965e5efe9",
+      "committedAt": "2026-12-01T05:36:32Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Farama-Foundation/PettingZoo/blob/ef25024ca0083597a21ee02c7f73c5d965e5efe9/README.md",
+        "blobSha": "7c0e2aef40d6ccb532e68d6f4b59251188370ffc"
+      }
+    },
+    {
+      "repository": "askforalfred/alfred",
+      "direction": "evaluation",
+      "url": "https://github.com/askforalfred/alfred",
+      "defaultBranch": "master",
+      "commit": "f91f4c0c96c7a29f33d0557f86b0a21035379b3b",
+      "committedAt": "2026-02-05T10:08:24Z",
+      "primaryLanguage": "C",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/askforalfred/alfred/blob/f91f4c0c96c7a29f33d0557f86b0a21035379b3b/README.md",
+        "blobSha": "bf0780d31660988555a271406a85858dd0a1ab0c"
+      },
+      "detail": {
+        "path": "models/eval/eval_task.py",
+        "url": "https://github.com/askforalfred/alfred/blob/f91f4c0c96c7a29f33d0557f86b0a21035379b3b/models/eval/eval_task.py",
+        "blobSha": "5455c7927480269e99852265fd365eba3d65ac32"
+      }
+    },
+    {
+      "repository": "Hongcheng-Gao/SpatialWorld",
+      "direction": "evaluation",
+      "url": "https://github.com/Hongcheng-Gao/SpatialWorld",
+      "defaultBranch": "main",
+      "commit": "f47b1e091985a7f141db8d93c6822b42663cc1da",
+      "committedAt": "2026-06-18T19:59:40Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/Hongcheng-Gao/SpatialWorld/blob/f47b1e091985a7f141db8d93c6822b42663cc1da/README.md",
+        "blobSha": "32cfcb8fb0c3fb2221d0d6fc84f786648eeb0356"
+      }
+    },
+    {
+      "repository": "StanfordVL/BEHAVIOR-1K",
+      "direction": "evaluation",
+      "url": "https://github.com/StanfordVL/BEHAVIOR-1K",
+      "defaultBranch": "main",
+      "commit": "336bf9ac7cff13e307a07e1a8c1d09fb3a126536",
+      "committedAt": "2026-12-01T00:23:19Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/StanfordVL/BEHAVIOR-1K/blob/336bf9ac7cff13e307a07e1a8c1d09fb3a126536/README.md",
+        "blobSha": "c35855e6d6e6684b780535bd6e338cbc3f2c0d07"
+      }
+    },
+    {
+      "repository": "mani-skill/ManiSkill",
+      "direction": "evaluation",
+      "url": "https://github.com/mani-skill/ManiSkill",
+      "defaultBranch": "main",
+      "commit": "62ff3a5896b4d5b4cf0ac4c8d79afe600c9404a3",
+      "committedAt": "2026-08-02T03:59:43Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/mani-skill/ManiSkill/blob/62ff3a5896b4d5b4cf0ac4c8d79afe600c9404a3/README.md",
+        "blobSha": "be5c3f747a04f982a8dc10a53bef90fd69eaf442"
+      }
+    },
+    {
+      "repository": "threedworld-mit/tdw",
+      "direction": "evaluation",
+      "url": "https://github.com/threedworld-mit/tdw",
+      "defaultBranch": "master",
+      "commit": "e28687dac79ef7a2aa25cc41569154b550e3fb84",
+      "committedAt": "2024-05-31T18:22:17Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "BSD-2-Clause",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/threedworld-mit/tdw/blob/e28687dac79ef7a2aa25cc41569154b550e3fb84/README.md",
+        "blobSha": "cc9708ab68db5a1d7ffbe6e230a567ed60119235"
+      }
+    },
+    {
+      "repository": "xavierpuigf/virtualhome",
+      "direction": "evaluation",
+      "url": "https://github.com/xavierpuigf/virtualhome",
+      "defaultBranch": "master",
+      "commit": "58970fd80951c2eaa1af713e0917d1a105353ad8",
+      "committedAt": "2024-10-28T00:05:04Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/xavierpuigf/virtualhome/blob/58970fd80951c2eaa1af713e0917d1a105353ad8/README.md",
+        "blobSha": "f86d44aabda74cc8910025a64fa87f42cb0a2930"
+      }
+    },
+    {
+      "repository": "ipld/specs",
+      "direction": "storage",
+      "url": "https://github.com/ipld/specs",
+      "defaultBranch": "master",
+      "commit": "a7b9376ebd43aeabba7d78487db3d9df456b7714",
+      "committedAt": "2022-06-28T23:03:44Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": true,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/ipld/specs/blob/a7b9376ebd43aeabba7d78487db3d9df456b7714/README.md",
+        "blobSha": "6938be10f885b684e7ba85bd8e21b720a782a5f6"
+      }
+    },
+    {
+      "repository": "dexie/Dexie.js",
+      "direction": "storage",
+      "url": "https://github.com/dexie/Dexie.js",
+      "defaultBranch": "master",
+      "commit": "d9b3642ee2c69423834be47b89e6f85fc76b26e6",
+      "committedAt": "2026-11-28T06:33:34Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/dexie/Dexie.js/blob/d9b3642ee2c69423834be47b89e6f85fc76b26e6/README.md",
+        "blobSha": "35a2fed726d484c8c5f2c9e5fe6f9818d5bc2fe4"
+      },
+      "detail": {
+        "path": "src/classes/transaction/transaction.ts",
+        "url": "https://github.com/dexie/Dexie.js/blob/d9b3642ee2c69423834be47b89e6f85fc76b26e6/src/classes/transaction/transaction.ts",
+        "blobSha": "ee34b8466b4ce15c6842c23b7b29d44e878d2ec2"
+      }
+    },
+    {
+      "repository": "w3c/IndexedDB",
+      "direction": "storage",
+      "url": "https://github.com/w3c/IndexedDB",
+      "defaultBranch": "main",
+      "commit": "f9f83f196f8501429282ff1747ebcbe35d41381a",
+      "committedAt": "2026-10-30T16:57:15Z",
+      "primaryLanguage": "Bikeshed",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/w3c/IndexedDB/blob/f9f83f196f8501429282ff1747ebcbe35d41381a/README.md",
+        "blobSha": "79977822544e26d3a752d8b40836cf455bc6c84a"
+      }
+    },
+    {
+      "repository": "git-lfs/git-lfs",
+      "direction": "storage",
+      "url": "https://github.com/git-lfs/git-lfs",
+      "defaultBranch": "main",
+      "commit": "2af48dcab2e80ffe0ba22f583137d720426e56e3",
+      "committedAt": "2026-12-01T05:54:09Z",
+      "primaryLanguage": "Go",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/git-lfs/git-lfs/blob/2af48dcab2e80ffe0ba22f583137d720426e56e3/README.md",
+        "blobSha": "096f98fcf17372685e1b3865f459ef33bd5b8ea2"
+      },
+      "detail": {
+        "path": "docs/spec.md",
+        "url": "https://github.com/git-lfs/git-lfs/blob/2af48dcab2e80ffe0ba22f583137d720426e56e3/docs/spec.md",
+        "blobSha": "9d48b5a260eb1a47955ddce2f20234fc5fa702fb"
+      }
+    },
+    {
+      "repository": "ipld/ipld",
+      "direction": "storage",
+      "url": "https://github.com/ipld/ipld",
+      "defaultBranch": "master",
+      "commit": "74e124966de8706b459d6ceb3044655dccb0f6a3",
+      "committedAt": "2026-11-02T01:15:29Z",
+      "primaryLanguage": "Nunjucks",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/ipld/ipld/blob/74e124966de8706b459d6ceb3044655dccb0f6a3/README.md",
+        "blobSha": "4811141fc28e7997209f4d3b3979c452be8f38d0"
+      }
+    },
+    {
+      "repository": "colyseus/colyseus",
+      "direction": "network",
+      "url": "https://github.com/colyseus/colyseus",
+      "defaultBranch": "master",
+      "commit": "7ec712e979e46ccb4cfeb0ceb30d6f5cc52a94f1",
+      "committedAt": "2026-11-27T22:13:54Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/colyseus/colyseus/blob/7ec712e979e46ccb4cfeb0ceb30d6f5cc52a94f1/README.md",
+        "blobSha": "97a563a16b195f24c8840c8f88d2f3483516597f"
+      },
+      "detail": {
+        "path": "packages/core/src/Room.ts",
+        "url": "https://github.com/colyseus/colyseus/blob/7ec712e979e46ccb4cfeb0ceb30d6f5cc52a94f1/packages/core/src/Room.ts",
+        "blobSha": "7218a59ee5748ede0ff79d50d5d67f7ae5f27311"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "7ec712e979e46ccb4cfeb0ceb30d6f5cc52a94f1"
+        }
+      ]
+    },
+    {
+      "repository": "yjs/yjs",
+      "direction": "network",
+      "url": "https://github.com/yjs/yjs",
+      "defaultBranch": "main",
+      "commit": "15b0a622be2523d5060f78c57c4f7dba6a5e7132",
+      "committedAt": "2026-11-23T14:19:59Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/yjs/yjs/blob/15b0a622be2523d5060f78c57c4f7dba6a5e7132/README.md",
+        "blobSha": "097b4b5ae0c75014aa5622adc602d6b880d96c30"
+      },
+      "detail": {
+        "path": "src/utils/UndoManager.js",
+        "url": "https://github.com/yjs/yjs/blob/15b0a622be2523d5060f78c57c4f7dba6a5e7132/src/utils/UndoManager.js",
+        "blobSha": "376f57fadc121b3ccce1b56e22f1e565f32be897"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "15b0a622be2523d5060f78c57c4f7dba6a5e7132"
+        }
+      ]
+    },
+    {
+      "repository": "automerge/automerge",
+      "direction": "network",
+      "url": "https://github.com/automerge/automerge",
+      "defaultBranch": "main",
+      "commit": "0af6d0e0dafe34d44a1547e3a2f31a431f9eae7d",
+      "committedAt": "2026-12-01T11:42:55Z",
+      "primaryLanguage": "Rust",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/automerge/automerge/blob/0af6d0e0dafe34d44a1547e3a2f31a431f9eae7d/README.md",
+        "blobSha": "afffbf5a5854d5e34269c272ff3ef015b19b71fe"
+      }
+    },
+    {
+      "repository": "networked-aframe/networked-aframe",
+      "direction": "network",
+      "url": "https://github.com/networked-aframe/networked-aframe",
+      "defaultBranch": "master",
+      "commit": "13c9795194e8cbbb41c7e01f45f9302d1769cf9d",
+      "committedAt": "2026-06-24T06:38:23Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/networked-aframe/networked-aframe/blob/13c9795194e8cbbb41c7e01f45f9302d1769cf9d/README.md",
+        "blobSha": "95490369387f0a88bbf03f324516cd03586d9145"
+      }
+    },
+    {
+      "repository": "socketio/socket.io",
+      "direction": "network",
+      "url": "https://github.com/socketio/socket.io",
+      "defaultBranch": "main",
+      "commit": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+      "committedAt": "2026-12-01T14:22:55Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/socketio/socket.io/blob/6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c/README.md",
+        "blobSha": "1560f3a3933e77ef6af7411c89d25fc181db64cc"
+      }
+    },
+    {
+      "repository": "sharpie7/circuitjs1",
+      "direction": "science",
+      "url": "https://github.com/sharpie7/circuitjs1",
+      "defaultBranch": "master",
+      "commit": "dd47cf43a1baa91e2d6ae0f5884ccf0f589989bf",
+      "committedAt": "2022-11-04T18:20:52Z",
+      "primaryLanguage": "Java",
+      "licenseSpdx": "GPL-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/sharpie7/circuitjs1/blob/dd47cf43a1baa91e2d6ae0f5884ccf0f589989bf/README.md",
+        "blobSha": "d5dbf34f19bb7a831a6d2cc76209c7b590e2add9"
+      },
+      "detail": {
+        "path": "src/com/lushprojects/circuitjs1/client/CirSim.java",
+        "url": "https://github.com/sharpie7/circuitjs1/blob/dd47cf43a1baa91e2d6ae0f5884ccf0f589989bf/src/com/lushprojects/circuitjs1/client/CirSim.java",
+        "blobSha": "e2894310662e7b41a5df3aceac44927f63d49fe2"
+      },
+      "previousStudies": [
+        {
+          "manifest": "planning/v2-expansion-sources-2026-11-30.json",
+          "commit": "dd47cf43a1baa91e2d6ae0f5884ccf0f589989bf"
+        }
+      ]
+    },
+    {
+      "repository": "ra3xdh/qucs_s",
+      "direction": "science",
+      "url": "https://github.com/ra3xdh/qucs_s",
+      "defaultBranch": "current",
+      "commit": "c0edcb025a4e32269c1203b81f0839996b4fda81",
+      "committedAt": "2026-12-01T08:19:56Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "GPL-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/ra3xdh/qucs_s/blob/c0edcb025a4e32269c1203b81f0839996b4fda81/README.md",
+        "blobSha": "11509b2b4c9437844e4d311db4d361c0215e18bb"
+      }
+    },
+    {
+      "repository": "google-deepmind/mujoco",
+      "direction": "science",
+      "url": "https://github.com/google-deepmind/mujoco",
+      "defaultBranch": "main",
+      "commit": "f953e5ba32f862adad76447ba3ca44576c5c2486",
+      "committedAt": "2026-12-01T15:33:28Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/google-deepmind/mujoco/blob/f953e5ba32f862adad76447ba3ca44576c5c2486/README.md",
+        "blobSha": "e8c8ca731dc670c273dbff7a956938064c41e6c3"
+      }
+    },
+    {
+      "repository": "projectchrono/chrono",
+      "direction": "science",
+      "url": "https://github.com/projectchrono/chrono",
+      "defaultBranch": "main",
+      "commit": "8f15dbcd35cfeb2ff58ba4cf6a14cad784e58a54",
+      "committedAt": "2026-11-25T08:07:15Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "BSD-3-Clause",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/projectchrono/chrono/blob/8f15dbcd35cfeb2ff58ba4cf6a14cad784e58a54/README.md",
+        "blobSha": "e931d014af4434011f98bc0eba6c72bb60dcec7e"
+      }
+    },
+    {
+      "repository": "InteractiveComputerGraphics/PositionBasedDynamics",
+      "direction": "science",
+      "url": "https://github.com/InteractiveComputerGraphics/PositionBasedDynamics",
+      "defaultBranch": "master",
+      "commit": "10a70bc146a97873dc3c8fef372f5217e010542e",
+      "committedAt": "2026-09-01T06:08:28Z",
+      "primaryLanguage": "C++",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/InteractiveComputerGraphics/PositionBasedDynamics/blob/10a70bc146a97873dc3c8fef372f5217e010542e/README.md",
+        "blobSha": "c39898bfefa27529d01eeb7590ccf18f1d439711"
+      }
+    },
+    {
+      "repository": "immersive-web/webxr-samples",
+      "direction": "xr",
+      "url": "https://github.com/immersive-web/webxr-samples",
+      "defaultBranch": "main",
+      "commit": "6d548461574f733e2d0578deb32b6f0387735dab",
+      "committedAt": "2026-11-19T22:52:18Z",
+      "primaryLanguage": "HTML",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "immersive-vr-session.html",
+        "url": "https://github.com/immersive-web/webxr-samples/blob/6d548461574f733e2d0578deb32b6f0387735dab/immersive-vr-session.html",
+        "blobSha": "ad5a848fb5b38fd34cc0f945e05c0b2fda93d04f"
+      },
+      "detail": {
+        "path": "input-selection.html",
+        "url": "https://github.com/immersive-web/webxr-samples/blob/6d548461574f733e2d0578deb32b6f0387735dab/input-selection.html",
+        "blobSha": "6a2c9028ae2942b43a1e6770fc2b2a9e4873a6b0"
+      }
+    },
+    {
+      "repository": "pmndrs/xr",
+      "direction": "xr",
+      "url": "https://github.com/pmndrs/xr",
+      "defaultBranch": "main",
+      "commit": "0e1acd868ca744032240db819d1e428bd1812901",
+      "committedAt": "2026-10-15T13:54:07Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/pmndrs/xr/blob/0e1acd868ca744032240db819d1e428bd1812901/README.md",
+        "blobSha": "dd00be8eeb023580adb2a17f72912d92a23b04fd"
+      }
+    },
+    {
+      "repository": "aframevr/aframe",
+      "direction": "xr",
+      "url": "https://github.com/aframevr/aframe",
+      "defaultBranch": "master",
+      "commit": "022bcc5f6eef09ff60d3f2110604c78cae0cd5b1",
+      "committedAt": "2026-07-13T15:27:05Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/aframevr/aframe/blob/022bcc5f6eef09ff60d3f2110604c78cae0cd5b1/README.md",
+        "blobSha": "22f56f7b498c3025fd9cb0a100ac34d49a62a516"
+      }
+    },
+    {
+      "repository": "immersive-web/webxr",
+      "direction": "xr",
+      "url": "https://github.com/immersive-web/webxr",
+      "defaultBranch": "main",
+      "commit": "dac1745302be7696c48ff2023e505cc439c821df",
+      "committedAt": "2026-11-09T22:24:58Z",
+      "primaryLanguage": "Bikeshed",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/immersive-web/webxr/blob/dac1745302be7696c48ff2023e505cc439c821df/README.md",
+        "blobSha": "3e7d654496409fae085973f552c8a1d2590b6449"
+      }
+    },
+    {
+      "repository": "greenwoodpro/astra-3d-mini-worlds",
+      "direction": "worlds",
+      "url": "https://github.com/greenwoodpro/astra-3d-mini-worlds",
+      "defaultBranch": "main",
+      "commit": "1a4b3325bb5a6f97123545881aae253d4c0ef745",
+      "committedAt": "2026-09-08T10:40:51Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/greenwoodpro/astra-3d-mini-worlds/blob/1a4b3325bb5a6f97123545881aae253d4c0ef745/README.md",
+        "blobSha": "2dc3562472383b595d1dddb07fbef80e9d155037"
+      },
+      "detail": {
+        "path": "forest/src/world/NatureWorld.ts",
+        "url": "https://github.com/greenwoodpro/astra-3d-mini-worlds/blob/1a4b3325bb5a6f97123545881aae253d4c0ef745/forest/src/world/NatureWorld.ts",
+        "blobSha": "4fab26a0dd0805730bcfc0f8f22457e62c46ad93"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "1a4b3325bb5a6f97123545881aae253d4c0ef745"
+        }
+      ]
+    },
+    {
+      "repository": "jstrait/city-tour",
+      "direction": "worlds",
+      "url": "https://github.com/jstrait/city-tour",
+      "defaultBranch": "master",
+      "commit": "4e35fbea591232f663db975b51ac0e67a74d525e",
+      "committedAt": "2026-10-12T03:53:08Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/jstrait/city-tour/blob/4e35fbea591232f663db975b51ac0e67a74d525e/README.md",
+        "blobSha": "57821b1b90198253d4d384e07887f892dd466b76"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "4e35fbea591232f663db975b51ac0e67a74d525e"
+        }
+      ]
+    },
+    {
+      "repository": "swift502/Sketchbook",
+      "direction": "worlds",
+      "url": "https://github.com/swift502/Sketchbook",
+      "defaultBranch": "master",
+      "commit": "62f4b7986fd1ce1e4f91daba89ef032c20a6ce55",
+      "committedAt": "2024-10-10T18:31:20Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": true,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/swift502/Sketchbook/blob/62f4b7986fd1ce1e4f91daba89ef032c20a6ce55/README.md",
+        "blobSha": "d03224f7adcc729461b2455a9a0c5b2313c9fba9"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "62f4b7986fd1ce1e4f91daba89ef032c20a6ce55"
+        }
+      ]
+    },
+    {
+      "repository": "bhoot1234567890/sandbox-world",
+      "direction": "worlds",
+      "url": "https://github.com/bhoot1234567890/sandbox-world",
+      "defaultBranch": "main",
+      "commit": "46d6e156b548860322f4dcc7796a54370edc5e24",
+      "committedAt": "2026-06-18T17:39:14Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/bhoot1234567890/sandbox-world/blob/46d6e156b548860322f4dcc7796a54370edc5e24/README.md",
+        "blobSha": "4480274bbdbec5dbee0bcf3e64128c0f48ef109e"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "46d6e156b548860322f4dcc7796a54370edc5e24"
+        }
+      ]
+    },
+    {
+      "repository": "paraldaMeta/mirage-engine",
+      "direction": "worlds",
+      "url": "https://github.com/paraldaMeta/mirage-engine",
+      "defaultBranch": "main",
+      "commit": "51b00c3f99caff54e292244912238d10c441adfa",
+      "committedAt": "2026-11-13T07:51:18Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/paraldaMeta/mirage-engine/blob/51b00c3f99caff54e292244912238d10c441adfa/README.md",
+        "blobSha": "49a4a845717429ea82dc79953bb573ad174597b9"
+      },
+      "detail": {
+        "path": "examples/hello-courtyard/scripts/verify.mjs",
+        "url": "https://github.com/paraldaMeta/mirage-engine/blob/51b00c3f99caff54e292244912238d10c441adfa/examples/hello-courtyard/scripts/verify.mjs",
+        "blobSha": "ceddcb447e83b1cd6605b7f63aab03c88f112230"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "51b00c3f99caff54e292244912238d10c441adfa"
+        }
+      ]
+    },
+    {
+      "repository": "enestaylan/roamwright",
+      "direction": "worlds",
+      "url": "https://github.com/enestaylan/roamwright",
+      "defaultBranch": "main",
+      "commit": "c926975e2c699decccaab27e98eabc71b03dbb4b",
+      "committedAt": "2026-12-01T14:43:21Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/enestaylan/roamwright/blob/c926975e2c699decccaab27e98eabc71b03dbb4b/README.md",
+        "blobSha": "a41ea9dc4dfca09afe5deff8d013c943432da5b4"
+      },
+      "detail": {
+        "path": "examples/viaduct.html",
+        "url": "https://github.com/enestaylan/roamwright/blob/c926975e2c699decccaab27e98eabc71b03dbb4b/examples/viaduct.html",
+        "blobSha": "58733b5bae5e09e14a8109136efc661697a0a760"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "61bff071448af511281ce30c4e424f5649a24ece"
+        }
+      ]
+    },
+    {
+      "repository": "ryanfitzpatrickio/threejs-playground",
+      "direction": "worlds",
+      "url": "https://github.com/ryanfitzpatrickio/threejs-playground",
+      "defaultBranch": "main",
+      "commit": "bec6cda747d14ae757946f21f5bb76bc719f9c0d",
+      "committedAt": "2026-07-22T01:58:26Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/ryanfitzpatrickio/threejs-playground/blob/bec6cda747d14ae757946f21f5bb76bc719f9c0d/README.md",
+        "blobSha": "1b9856e62f15d4c10a48d2e407a1b725d8953fef"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "bec6cda747d14ae757946f21f5bb76bc719f9c0d"
+        }
+      ]
+    },
+    {
+      "repository": "TheNonFungibleHuman/Aether-worlds",
+      "direction": "worlds",
+      "url": "https://github.com/TheNonFungibleHuman/Aether-worlds",
+      "defaultBranch": "main",
+      "commit": "cb0b40a2e111bfff47ed5858cca54ab005640d4e",
+      "committedAt": "2026-09-11T23:05:39Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/TheNonFungibleHuman/Aether-worlds/blob/cb0b40a2e111bfff47ed5858cca54ab005640d4e/README.md",
+        "blobSha": "ce34678345f2a8e0cbefced71d856965753ca8f2"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "cb0b40a2e111bfff47ed5858cca54ab005640d4e"
+        }
+      ]
+    },
+    {
+      "repository": "aronprins/open-world-builder",
+      "direction": "worlds",
+      "url": "https://github.com/aronprins/open-world-builder",
+      "defaultBranch": "main",
+      "commit": "5b100ccdede1b99cf14d7ddc6b88598d270af09b",
+      "committedAt": "2026-05-12T17:33:51Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "AGPL-3.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/aronprins/open-world-builder/blob/5b100ccdede1b99cf14d7ddc6b88598d270af09b/README.md",
+        "blobSha": "65c7e58891935f670810c280635656a765ddfd83"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "5b100ccdede1b99cf14d7ddc6b88598d270af09b"
+        }
+      ]
+    },
+    {
+      "repository": "AskAlice/threejs-worldgen",
+      "direction": "worlds",
+      "url": "https://github.com/AskAlice/threejs-worldgen",
+      "defaultBranch": "main",
+      "commit": "a179054f90e714dea7bdb647176996c31ec657eb",
+      "committedAt": "2026-11-29T17:42:15Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/AskAlice/threejs-worldgen/blob/a179054f90e714dea7bdb647176996c31ec657eb/README.md",
+        "blobSha": "7b0d53755f095eafccf78d29b98745081f8572cd"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "a179054f90e714dea7bdb647176996c31ec657eb"
+        }
+      ]
+    },
+    {
+      "repository": "CatsJuice/random-city",
+      "direction": "worlds",
+      "url": "https://github.com/CatsJuice/random-city",
+      "defaultBranch": "main",
+      "commit": "9b4d8829fd6057be8f94c1fafd5a1ffa6b476504",
+      "committedAt": "2026-09-15T07:52:21Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/CatsJuice/random-city/blob/9b4d8829fd6057be8f94c1fafd5a1ffa6b476504/README.md",
+        "blobSha": "d3716ac7c741a2d622cb72504a846c9417757153"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "9b4d8829fd6057be8f94c1fafd5a1ffa6b476504"
+        }
+      ]
+    },
+    {
+      "repository": "abenoharukas/forest-scene",
+      "direction": "worlds",
+      "url": "https://github.com/abenoharukas/forest-scene",
+      "defaultBranch": "master",
+      "commit": "985eb4b7494f284fc6f774808724c0361f0f03d8",
+      "committedAt": "2026-11-21T05:16:07Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": null,
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/abenoharukas/forest-scene/blob/985eb4b7494f284fc6f774808724c0361f0f03d8/README.md",
+        "blobSha": "e1cfe9e8a9446242fe4acb1e434473e3fb0bb38b"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "985eb4b7494f284fc6f774808724c0361f0f03d8"
+        }
+      ]
+    },
+    {
+      "repository": "barrulus/proceduralterrains",
+      "direction": "worlds",
+      "url": "https://github.com/barrulus/proceduralterrains",
+      "defaultBranch": "main",
+      "commit": "493a4cd6cb7a7c4fe6af9822fc9fefbd23e9f2ea",
+      "committedAt": "2026-06-29T14:59:40Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": true,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/barrulus/proceduralterrains/blob/493a4cd6cb7a7c4fe6af9822fc9fefbd23e9f2ea/README.md",
+        "blobSha": "4dbcd5890ee1cd4b532724aa882b616dc7b19dec"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "493a4cd6cb7a7c4fe6af9822fc9fefbd23e9f2ea"
+        }
+      ]
+    },
+    {
+      "repository": "elberacasa/claudeage",
+      "direction": "worlds",
+      "url": "https://github.com/elberacasa/claudeage",
+      "defaultBranch": "main",
+      "commit": "177e94c3c8a8d2bc7e22916bb89312038aefbaca",
+      "committedAt": "2026-07-29T03:30:56Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "NOASSERTION",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/elberacasa/claudeage/blob/177e94c3c8a8d2bc7e22916bb89312038aefbaca/README.md",
+        "blobSha": "9027ec9171bdab95e42a26e69bd241fccb0c803e"
+      },
+      "previousStudies": [
+        {
+          "manifest": "dev/experiments/threejs-worlds-research/reports/source-manifest.json",
+          "commit": "177e94c3c8a8d2bc7e22916bb89312038aefbaca"
+        }
+      ]
+    },
+    {
+      "repository": "open-telemetry/opentelemetry-js",
+      "direction": "observability",
+      "url": "https://github.com/open-telemetry/opentelemetry-js",
+      "defaultBranch": "main",
+      "commit": "13443f6cb3a8cc2ea1e7bafa208f106598ba6fa0",
+      "committedAt": "2026-12-01T11:48:42Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/open-telemetry/opentelemetry-js/blob/13443f6cb3a8cc2ea1e7bafa208f106598ba6fa0/README.md",
+        "blobSha": "db7d6fac3ef222644780fb004dea33dafc027017"
+      }
+    },
+    {
+      "repository": "rrweb-io/rrweb",
+      "direction": "observability",
+      "url": "https://github.com/rrweb-io/rrweb",
+      "defaultBranch": "main",
+      "commit": "33ad9604e14a62426e04ac597e749fc7d7039935",
+      "committedAt": "2026-12-01T08:53:04Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/rrweb-io/rrweb/blob/33ad9604e14a62426e04ac597e749fc7d7039935/README.md",
+        "blobSha": "2d9683465d86cea2063eea45c19e57fa82c275c0"
+      }
+    },
+    {
+      "repository": "rerun-io/rerun",
+      "direction": "observability",
+      "url": "https://github.com/rerun-io/rerun",
+      "defaultBranch": "main",
+      "commit": "7e12223cfd83c1030eb1bc76bb651d116fc8516d",
+      "committedAt": "2026-12-01T15:17:05Z",
+      "primaryLanguage": "Rust",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/rerun-io/rerun/blob/7e12223cfd83c1030eb1bc76bb651d116fc8516d/README.md",
+        "blobSha": "0ba0f34b4760b106ff7bec359cbe10931a855134"
+      }
+    },
+    {
+      "repository": "GoogleChrome/lighthouse",
+      "direction": "observability",
+      "url": "https://github.com/GoogleChrome/lighthouse",
+      "defaultBranch": "main",
+      "commit": "ed5eb559f5bb2422df28ec5f80766909acc3a460",
+      "committedAt": "2026-11-25T13:52:43Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "readme.md",
+        "url": "https://github.com/GoogleChrome/lighthouse/blob/ed5eb559f5bb2422df28ec5f80766909acc3a460/readme.md",
+        "blobSha": "2eaa7464da6e44239a59ee45687df99355d3557d"
+      }
+    },
+    {
+      "repository": "microsoft/playwright",
+      "direction": "observability",
+      "url": "https://github.com/microsoft/playwright",
+      "defaultBranch": "main",
+      "commit": "f0d64ab8bfb9f6854bb26766d7b6d1beae705f0c",
+      "committedAt": "2026-11-30T23:36:01Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "Apache-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/microsoft/playwright/blob/f0d64ab8bfb9f6854bb26766d7b6d1beae705f0c/README.md",
+        "blobSha": "13d2573e77f8142b2696b78476fd024cc238f639"
+      },
+      "detail": {
+        "path": "docs/src/trace-viewer.md",
+        "url": "https://github.com/microsoft/playwright/blob/f0d64ab8bfb9f6854bb26766d7b6d1beae705f0c/docs/src/trace-viewer.md",
+        "blobSha": "ed5a855e5c22bf7ef3a4af7b567c64e291d7fd1a"
+      }
+    },
+    {
+      "repository": "dequelabs/axe-core",
+      "direction": "observability",
+      "url": "https://github.com/dequelabs/axe-core",
+      "defaultBranch": "develop",
+      "commit": "32d9bd503128d4b52d818ca89140c1debe5d70d5",
+      "committedAt": "2026-11-23T18:13:33Z",
+      "primaryLanguage": "HTML",
+      "licenseSpdx": "MPL-2.0",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/dequelabs/axe-core/blob/32d9bd503128d4b52d818ca89140c1debe5d70d5/README.md",
+        "blobSha": "7c78430cf23b4ee355891150dadab4ff4b7e4279"
+      }
+    },
+    {
+      "repository": "changesets/changesets",
+      "direction": "delivery",
+      "url": "https://github.com/changesets/changesets",
+      "defaultBranch": "main",
+      "commit": "e7b07117723c9c24568a48a35638aa582958315e",
+      "committedAt": "2026-11-27T18:08:15Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/changesets/changesets/blob/e7b07117723c9c24568a48a35638aa582958315e/README.md",
+        "blobSha": "3340687d1fb52bb74b5061ad3bfe4df7689a4715"
+      },
+      "detail": {
+        "path": "docs/guide/writing-changesets.md",
+        "url": "https://github.com/changesets/changesets/blob/e7b07117723c9c24568a48a35638aa582958315e/docs/guide/writing-changesets.md",
+        "blobSha": "e1a4677e802e7ec747be05a30aca320d4e0a3cf4"
+      }
+    },
+    {
+      "repository": "publint/publint",
+      "direction": "delivery",
+      "url": "https://github.com/publint/publint",
+      "defaultBranch": "master",
+      "commit": "b994a0309546495255242d0d047293d3d2f08a13",
+      "committedAt": "2026-10-01T18:00:20Z",
+      "primaryLanguage": "JavaScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/publint/publint/blob/b994a0309546495255242d0d047293d3d2f08a13/README.md",
+        "blobSha": "0bfa8bdf0566dd4a952b15bb9017f748e2995d33"
+      }
+    },
+    {
+      "repository": "arethetypeswrong/arethetypeswrong.github.io",
+      "direction": "delivery",
+      "url": "https://github.com/arethetypeswrong/arethetypeswrong.github.io",
+      "defaultBranch": "main",
+      "commit": "ee85fcadb8c1130627f36d0f48cc5b8b6b12451c",
+      "committedAt": "2026-07-09T22:22:35Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/arethetypeswrong/arethetypeswrong.github.io/blob/ee85fcadb8c1130627f36d0f48cc5b8b6b12451c/README.md",
+        "blobSha": "ccb180e2bca32792378248a0071d9c9a4ee3c8a7"
+      }
+    },
+    {
+      "repository": "tsdjs/tsd",
+      "direction": "delivery",
+      "url": "https://github.com/tsdjs/tsd",
+      "defaultBranch": "main",
+      "commit": "9b8d615abd09c6760988b4499b53ac7074f8cc92",
+      "committedAt": "2025-08-05T11:52:03Z",
+      "primaryLanguage": "TypeScript",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "readme.md",
+        "url": "https://github.com/tsdjs/tsd/blob/9b8d615abd09c6760988b4499b53ac7074f8cc92/readme.md",
+        "blobSha": "6f3c4e82697cabb4ff4cbcaa08ea4c9fc0a3703d"
+      }
+    },
+    {
+      "repository": "pypa/sampleproject",
+      "direction": "delivery",
+      "url": "https://github.com/pypa/sampleproject",
+      "defaultBranch": "main",
+      "commit": "621e4974ca25ce531773def586ba3ed8e736b3fc",
+      "committedAt": "2024-11-06T22:36:40Z",
+      "primaryLanguage": "Python",
+      "licenseSpdx": "MIT",
+      "archived": false,
+      "fork": false,
+      "overview": {
+        "path": "README.md",
+        "url": "https://github.com/pypa/sampleproject/blob/621e4974ca25ce531773def586ba3ed8e736b3fc/README.md",
+        "blobSha": "d6c10ebb3006b55da0222d37658dba0788a34b76"
+      }
+    }
+  ]
+}

@@ -18,6 +18,8 @@ Three.js 渲染、Rapier 物理和 Recast 导航共享真实世界状态。人�
 
 AgentScape Studio 是面向用户的默认工作台；SDK Starter 是学习和验证 SDK 的精简示例。运行能力与限制以 [v1 契约](planning/public-contracts-v1.md) 与 [候选版本能力矩阵](planning/candidate-capability-matrix.md) 为准；矩阵之外的世界与输入不承诺同等支持。
 
+开发者可从[全项目发展计划](planning/roadmap-2026-12-02.md)查看近期优先事项、模块归属和验收样本，并在 [GitHub 仓库对照目录](planning/github-atlas-2026-12-02.md)中按领域查找上游实现。
+
 ## 打开 AgentScape Studio
 
 需要 Node.js 22.12+、npm 和现代浏览器（Studio 会自动选择可用渲染后端）。
