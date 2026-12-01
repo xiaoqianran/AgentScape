@@ -1,0 +1,694 @@
+[
+  {
+    "repo": "greenwoodpro/astra-3d-mini-worlds",
+    "status": "cloned",
+    "commit": "1a4b3325bb5a6f97123545881aae253d4c0ef745",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "a20555a3cf64ff91f4ee2df9af0a9ba6412ad81bc95ff6962d175d008c301d9f",
+        "header": "MIT License\n\nCopyright (c) 2026 greenwoodpro\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated docum"
+      }
+    ],
+    "packages": [
+      {
+        "file": "city/package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite",
+          "build": "vite build",
+          "preview": "vite preview"
+        },
+        "three": {
+          "@types/three": "^0.185.4",
+          "three": "^0.185.1"
+        }
+      },
+      {
+        "file": "forest/package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite",
+          "build": "vite build",
+          "preview": "vite preview"
+        },
+        "three": {
+          "@types/three": "^0.185.4",
+          "three": "^0.185.1"
+        }
+      },
+      {
+        "file": "sakura-town/package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite",
+          "build": "vite build",
+          "preview": "vite preview"
+        },
+        "three": {
+          "@types/three": "^0.185.4",
+          "three": "^0.185.1"
+        }
+      }
+    ],
+    "tracked_files": 84,
+    "prebuilt_html": [
+      "city/dist/index.html",
+      "forest/dist/index.html",
+      "sakura-town/dist/index.html"
+    ],
+    "preview_assets": [
+      "city/screenshot.jpg",
+      "forest/screenshot.jpg",
+      "sakura-town/screenshot.jpg"
+    ]
+  },
+  {
+    "repo": "paraldaMeta/mirage-engine",
+    "status": "cloned",
+    "commit": "51b00c3f99caff54e292244912238d10c441adfa",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "7b872380f4ec6e49f84faaea7fe2ea3520e86c779dd3f9a0daaee0ceabde25c6",
+        "header": "MIT License\n\nCopyright (c) 2026 灰叔 Racso and Mirage contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software "
+      }
+    ],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": "MIT",
+        "scripts": {
+          "acceptance": "node packages/tools/src/acceptance.mjs",
+          "test:types": "node packages/tools/src/typecheck.mjs",
+          "test": "npm test -ws --if-present && node agent/check.mjs && npm run test:static && npm run test:checks",
+          "test:static": "eslint . && node scripts/check-imports.mjs && node scripts/check-types.mjs && node scripts/check-docs.mjs",
+          "test:checks": "node scripts/run-checks.mjs",
+          "lint": "eslint .",
+          "test:software-gl": "node scripts/ci/software-gl.mjs",
+          "coverage": "node scripts/coverage.mjs",
+          "stability": "node scripts/api-stability.mjs",
+          "test:pack": "node scripts/check-packages.mjs",
+          "build:examples": "npm run build -w examples --if-present",
+          "site": "node scripts/build-site.mjs",
+          "test:e2e": "node packages/tools/src/e2e.mjs",
+          "test:world-checks": "node packages/tools/world-checks.check.mjs",
+          "test:fixed-step": "node packages/tools/src/fixed-step-check.mjs examples/snow-hut/dist",
+          "test:dispose": "node packages/tools/dispose-check.mjs",
+          "test:determinism": "node packages/tools/determinism.check.mjs",
+          "test:still-pop": "node packages/tools/src/still-pop.mjs examples/hello-courtyard/dist examples/walled-garden/dist examples/garden-quest/dist examples/agent-trial/dist",
+          "test:ship": "node packages/tools/src/ship-browser-check.mjs",
+          "test:desktop": "node packages/tools/src/desktop-check.mjs",
+          "test:context-loss": "node packages/tools/src/context-loss-check.mjs examples/hello-courtyard/dist examples/garden-quest/dist",
+          "test:mobile": "node packages/tools/src/mobile-check.mjs examples/hello-courtyard/dist examples/garden-quest/dist",
+          "test:touch": "node packages/tools/src/touch-check.mjs examples/hello-courtyard/dist examples/walled-garden/dist examples/garden-quest/dist examples/agent-trial/dist examples/snow-hut/dist",
+          "test:gpu-load": "node packages/tools/src/gpu-load.mjs examples/hello-courtyard/dist examples/walled-garden/dist examples/garden-quest/dist examples/agent-trial/dist examples/snow-hut/dist"
+        },
+        "three": {
+          "@types/three": "^0.186.0"
+        }
+      }
+    ],
+    "tracked_files": 1090,
+    "prebuilt_html": [],
+    "preview_assets": []
+  },
+  {
+    "repo": "ryanfitzpatrickio/threejs-playground",
+    "status": "cloned",
+    "checkout_mode": "partial_sparse_source_only",
+    "commit": "bec6cda747d14ae757946f21f5bb76bc719f9c0d",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "a09be24cc7666249c091f575c3a10cd61875aaedb3a6f8674acbe6dda25dba92",
+        "header": "MIT License\n\nCopyright (c) 2026 Ryan Fitzpatrick\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated d"
+      }
+    ],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite --host 127.0.0.1",
+          "build": "DREAMFALL_SKIP_CLOSE_BUNDLE_EXPORT=1 vite build && npm run export:static-data",
+          "postinstall": "node scripts/ensure-better-sqlite3.mjs",
+          "prepare:player-sunglasses": "node scripts/prepare-player-sunglasses.mjs",
+          "prepare:dog-ref": "node scripts/prepare-dog-reference-boards.mjs",
+          "prepare:cat-ref": "node scripts/prepare-cat-reference-boards.mjs",
+          "prepare:rodent-ref": "node scripts/prepare-rodent-reference-boards.mjs",
+          "prepare:insect-ref": "node scripts/prepare-insect-reference-boards.mjs",
+          "prepare:equid-ref": "node scripts/prepare-equid-reference-boards.mjs",
+          "build:dog-scene-board": "node scripts/build-dog-scene-master-board.mjs",
+          "build:dog-scene-board:2": "node scripts/build-dog-scene-master-board.mjs --batch=2",
+          "build:dog-scene-board:3": "node scripts/build-dog-scene-master-board.mjs --batch=3",
+          "build:dog-scene-board:4": "node scripts/build-dog-scene-master-board.mjs --batch=4",
+          "prepare:sim-outfits": "node scripts/prepare-sim-outfits.mjs",
+          "bake:outfit-morphs": "node scripts/bake-outfit-morphs.mjs",
+          "prepare:meshy-athleisure": "node scripts/prepare-meshy-athleisure.mjs",
+          "prepare:sim-hair": "node scripts/prepare-sim-hair.mjs",
+          "verify:player-sunglasses": "node scripts/verify-player-sunglasses.mjs",
+          "export:static-data": "node scripts/ensure-better-sqlite3.mjs && node scripts/export-static-data.mjs",
+          "db:import-json": "node scripts/ensure-better-sqlite3.mjs && node scripts/import-json-to-sqlite.mjs",
+          "ensure:native": "node scripts/ensure-better-sqlite3.mjs",
+          "preview": "npm run build && wrangler dev",
+          "retarget:animations": "node scripts/retarget-animations.mjs",
+          "retarget:rigify": "node scripts/retarget-rigify-animations.mjs",
+          "retarget:rigify:ubc-male": "node scripts/retarget-rigify-animations.mjs --target public/assets/simhuman/ubc-male.glb --out public/assets/animations-rigify-ubc-male",
+          "retarget:rigify:ubc-female": "node scripts/retarget-rigify-animations.mjs --target public/assets/simhuman/ubc-female.glb --out public/assets/animations-rigify-ubc-female",
+          "build:crowd": "'/Applications/Blender.app/Contents/MacOS/Blender' --background --python scripts/build-crowd-glb.py --",
+          "clean:bodyshop-glb": "'/Applications/Blender.app/Contents/MacOS/Blender' --background --python scripts/clean-bodyshop-glb.py --",
+          "pull:forest-textures": "node scripts/pull-seedthree-forest-assets.mjs",
+          "build:forest-textures": "node scripts/pull-seedthree-forest-assets.mjs",
+          "visual-smoke": "node scripts/visual-smoke.mjs",
+          "verify:world-road": "node scripts/verify-world-road-grounding.mjs",
+          "verify:terrain-render-reuse": "node scripts/verify-terrain-render-reuse.mjs",
+          "verify:road-intersections": "node scripts/verify-road-intersections.mjs",
+          "verify:road-fixed-elevation": "node scripts/verify-road-fixed-elevation.mjs",
+          "verify:road-river-bridge": "node scripts/verify-road-river-bridge.mjs",
+          "verify:roadside-buildings": "node scripts/verify-roadside-buildings.mjs",
+          "verify:rally": "node scripts/verify-rally-mode.mjs",
+          "verify:rally-dust": "node scripts/verify-rally-dust.mjs",
+          "verify:rally-mud-surface": "node scripts/verify-rally-mud-surface.mjs",
+          "verify:rally-mud-field": "node scripts/verify-rally-mud-field.mjs",
+          "verify:rally-wet-roads": "node scripts/verify-rally-wet-roads.mjs",
+          "probe:rally-wet-puddles": "node scripts/probe-rally-wet-puddles.mjs",
+          "verify:rally-pom": "node scripts/verify-rally-pom.mjs",
+          "verify:terrain-pom": "node scripts/verify-terrain-pom.mjs",
+          "verify:terrain-infinite": "node scripts/verify-terrain-infinite.mjs",
+          "verify:hextile-math": "node scripts/verify-hextile-math.mjs",
+          "verify:crowd-asset": "node scripts/verify-crowd-asset.mjs",
+          "verify:spectator-crowd": "node scripts/verify-spectator-crowd.mjs",
+          "verify:office-entry": "node scripts/verify-office-entry.mjs",
+          "verify:office-furniture": "node scripts/verify-office-furniture.mjs",
+          "verify:office-glass": "node scripts/verify-office-glass.mjs",
+          "probe:office-interior-samplers": "node scripts/probe-office-interior-samplers.mjs",
+          "probe:interior-mapping": "node scripts/probe-interior-mapping.mjs",
+          "probe:mud-datatexture": "node scripts/probe-mud-datatexture-upload.mjs",
+          "probe:forest-perf": "node scripts/probe-forest-perf.mjs",
+          "verify:wilds-vector-clearance": "node scripts/verify-wilds-vector-clearance.mjs",
+          "verify:forest-zone": "node scripts/verify-forest-zone.mjs",
+          "verify:forest-hero": "node --import ./scripts/_three-webgpu-loader.mjs scripts/verify-forest-hero.mjs",
+          "verify:forest-lod": "node --import ./scripts/_three-webgpu-loader.mjs scripts/verify-forest-lod.mjs",
+          "verify:forest-colliders": "node scripts/verify-forest-colliders.mjs",
+          "verify:forest-stretch": "node scripts/verify-forest-stretch.mjs",
+          "verify:webgpu-buffers": "node scripts/verify-webgpu-buffer-safety.mjs",
+          "verify:file-store": "node scripts/verify-file-store.mjs",
+          "verify:deploy-export": "node scripts/verify-deploy-export.mjs",
+          "verify:grok-bridge": "node scripts/verify-grok-bridge.mjs",
+          "verify:vehicle-first-drive": "node scripts/verify-vehicle-first-drive.mjs",
+          "verify:vehicle-wilds-spawn": "node scripts/verify-vehicle-wilds-spawn.mjs",
+          "verify:levelsystem-forwarding": "node scripts/verify-levelsystem-forwarding.mjs",
+          "verify:vehicle-suspension": "node scripts/verify-vehicle-suspension.mjs",
+          "verify:vehicle-suspension-dynamics": "node scripts/verify-vehicle-suspension-dynamics.mjs",
+          "verify:vehicle-tire": "node scripts/verify-vehicle-tire-model.mjs",
+          "verify:vehicle-load": "node scripts/verify-vehicle-load-transfer.mjs",
+          "verify:vehicle-drift": "node scripts/verify-vehicle-drift.mjs",
+          "verify:vehicle-powertrain": "node scripts/verify-vehicle-powertrain.mjs",
+          "verify:vehicle-handling": "node scripts/verify-vehicle-handling.mjs",
+          "verify:vehicle-steer": "node scripts/verify-vehicle-steering.mjs",
+          "verify:camera-comfort": "node scripts/verify-camera-comfort.mjs",
+          "verify:vehicle-seam": "node scripts/verify-vehicle-bridge-seam.mjs",
+          "verify:vehicle-road-hitch": "node scripts/verify-vehicle-road-hitch.mjs",
+          "verify:vehicle-damage": "node scripts/verify-vehicle-collision-damage.mjs",
+          "trim:crash-audio": "node scripts/trim-vehicle-crash-audio.mjs",
+          "slice:rally-surfaces": "node scripts/slice-rally-pbr-atlas.mjs",
+          "slice:office-carpet": "node scripts/slice-office-carpet-atlas.mjs",
+          "verify:game-runtime-boundary": "node scripts/verify-game-runtime-boundary.mjs",
+          "verify:aquarium-breach": "node scripts/verify-aquarium-breach.mjs",
+          "verify:fixed-step": "node scripts/verify-fixed-step.mjs",
+          "verify:determinism": "node scripts/verify-determinism.mjs",
+          "probe:step-cost": "node scripts/probe-step-cost.mjs",
+          "verify:city-styles": "node scripts/verify-city-styles.mjs",
+          "verify:city-performance": "node scripts/verify-city-stage-performance.mjs",
+          "verify:city-allocation": "node scripts/verify-city-allocation.mjs",
+          "verify:play-ready": "node scripts/verify-play-ready-barrier.mjs",
+          "verify:boot-menu": "node scripts/verify-boot-menu-flow.mjs",
+          "verify:dog-sim": "node scripts/verify-dog-sim.mjs",
+          "verify:dog-gait-ik": "node scripts/verify-dog-gait-ik.mjs",
+          "verify:cat": "node scripts/verify-cat.mjs",
+          "verify:horse": "node scripts/verify-horse.mjs",
+          "verify:animal-phenotype": "node scripts/verify-animal-phenotype.mjs",
+          "verify:animal-appendages": "node scripts/verify-animal-appendages.mjs",
+          "verify:animal-species": "node scripts/verify-animal-species.mjs",
+          "verify:insects": "node scripts/verify-insects.mjs",
+          "verify:ladybug": "node scripts/verify-ladybug.mjs",
+          "probe:dog-source-anims": "node scripts/probe-dog-source-anims.mjs",
+          "retarget:dog-anims": "node scripts/retarget-dog-anims.mjs",
+          "retarget:rodent-anims": "node scripts/retarget-rodent-anims.mjs",
+          "retarget:quaternius-farm": "node scripts/retarget-quaternius-farm-anims.mjs",
+          "verify:dog-park-level": "node scripts/verify-dog-park-level.mjs",
+          "verify:dog-player-controller": "node scripts/verify-dog-player-controller.mjs",
+          "verify:dog-anim-retarget": "node scripts/verify-dog-anim-retarget.mjs",
+          "verify:rodent-anim-retarget": "node scripts/verify-rodent-anim-retarget.mjs",
+          "verify:dog-park-mode": "node scripts/verify-dog-park-mode.mjs",
+          "verify:dog-npc-budget": "node scripts/verify-dog-npc-budget.mjs",
+          "verify:dog-park-chase": "node scripts/verify-dog-park-chase.mjs",
+          "verify:animal-avoidance": "node scripts/verify-animal-local-avoidance.mjs",
+          "verify:dog-park-nav": "node scripts/verify-dog-park-nav.mjs",
+          "verify:dog-active-ragdoll": "node scripts/verify-dog-active-ragdoll.mjs",
+          "verify:dog-park-cinematic": "node scripts/verify-dog-park-cinematic.mjs",
+          "verify:dog-mud-coat": "node scripts/verify-dog-mud-coat.mjs",
+          "probe:dog-breeds": "node scripts/probe-dog-head.mjs --all-breeds",
+          "probe:capybara-head": "node scripts/probe-capybara-head.mjs",
+          "build:dog": "vite build --config vite.dog.config.js && node scripts/verify-dog-bundle.mjs",
+          "preview:dog": "npm run build:dog && wrangler dev -c wrangler.dog.jsonc",
+          "deploy:dog": "npm run build:dog && wrangler deploy -c wrangler.dog.jsonc",
+          "verify:dog-bundle": "node scripts/verify-dog-bundle.mjs",
+          "verify:dog-assets": "node scripts/verify-dog-asset-manifest.mjs",
+          "verify:horde-gi": "node scripts/verify-horde-gi.mjs",
+          "verify:post-effects": "node scripts/verify-post-effects.mjs",
+          "verify:clouds": "node scripts/verify-cloud-pipeline.mjs",
+          "verify:cloud-visibility": "node scripts/probe-cloud-visibility.mjs",
+          "verify:shader-debug-registry": "node scripts/verify-shader-debug-registry.mjs",
+          "verify:shader-debug-overrides": "node scripts/verify-shader-debug-overrides.mjs",
+          "import:guns": "node scripts/import-guns.mjs",
+          "import:gun-materials": "node scripts/import-gunsmith-textures.mjs",
+          "import:loco-packs": "node scripts/import-locomotion-packs.mjs",
+          "verify:loco-clips": "node scripts/verify-loco-clips.mjs",
+          "verify:weapon-loco-manifest": "node scripts/verify-weapon-loco-manifest.mjs",
+          "verify:weapon-locomotion": "node scripts/verify-weapon-locomotion.mjs",
+          "verify:third-person-weapon-locomotion": "node scripts/verify-third-person-weapon-locomotion.mjs",
+          "verify:gun-import": "node scripts/verify-gun-import.mjs",
+          "verify:gun-materials": "node scripts/verify-gun-materials.mjs",
+          "verify:gun-anchor-space": "node scripts/verify-gun-anchor-space.mjs",
+          "verify:gun-classes": "node scripts/verify-gun-classes.mjs",
+          "verify:gunsmith-store": "node scripts/verify-gunsmith-store.mjs",
+          "verify:gunsmith-material-preview": "node scripts/verify-gunsmith-material-preview.mjs",
+          "verify:fp-weapon-m3": "node scripts/verify-fp-weapon-m3.mjs",
+          "verify:fp-camera-motion-lead": "node scripts/verify-fp-camera-motion-lead.mjs",
+          "verify:fp-ik": "node scripts/verify-fp-ik.mjs",
+          "verify:fp-rifle-clips": "node scripts/verify-fp-rifle-clips.mjs",
+          "verify:weapon-fire": "node scripts/verify-weapon-fire.mjs",
+          "verify:reload-timeline": "node scripts/verify-reload-timeline.mjs",
+          "verify:reload-mag-detach": "node scripts/verify-reload-mag-detach.mjs",
+          "verify:reload-ik-director": "node scripts/verify-reload-ik-director.mjs",
+          "verify:range-doors": "node scripts/verify-range-doors.mjs",
+          "verify:gun-sounds": "node scripts/verify-gun-sounds.mjs",
+          "build:horde-robots": "'/Applications/Blender.app/Contents/MacOS/Blender' --background --python scripts/build-horde-robots-glb.py --",
+          "build:horde-proxy": "'/Applications/Blender.app/Contents/MacOS/Blender' --background --python scripts/build-horde-robots-glb.py -- --proxy",
+          "build:psx-household": "'/Applications/Blender.app/Contents/MacOS/Blender' --background --python scripts/build-psx-household-assets.py -- --src .codex-tmp/psx-household-extract --out public/assets/psx-household",
+          "verify:simhuman-asset": "node scripts/verify-simhuman-asset.mjs",
+          "prepare:simhuman": "node scripts/prepare-simhuman.mjs",
+          "verify:simhuman-vendor": "tsx --test \"src/vendor/vibe-human/features/clothing/**/*.test.ts\"",
+          "verify:simhuman-model": "node scripts/verify-simhuman-model.mjs",
+          "screenshot:sim-outfits-ref": "node scripts/screenshot-sim-outfits-reference.mjs",
+          "verify:sim-outfits": "node scripts/verify-sim-outfits.mjs",
+          "verify:sim-hair": "node scripts/verify-sim-hair.mjs",
+          "verify:sim-showcase": "node scripts/verify-sim-showcase.mjs",
+          "verify:body-hide-outfit": "node scripts/verify-body-hide-outfit.mjs",
+          "verify:outfit-import-bake": "node scripts/verify-outfit-import-bake.mjs",
+          "verify:rigify-retarget": "node scripts/verify-rigify-retarget.mjs",
+          "verify:sims-store": "node scripts/verify-sims-store.mjs",
+          "verify:sim-creator": "node scripts/verify-sim-creator.mjs",
+          "verify:sim-lot-level": "node scripts/verify-sim-lot-level.mjs",
+          "verify:sim-mode": "node scripts/verify-sim-mode.mjs",
+          "verify:cloth-solver": "tsx scripts/verify-cloth-solver.mjs",
+          "verify:garment-editor": "node scripts/verify-garment-editor.mjs",
+          "probe:sim-garment-perf": "node scripts/probe-sim-garment-perf.mjs",
+          "probe:simhuman-samplers": "node scripts/probe-simhuman-samplers.mjs",
+          "verify:horde-assets": "node scripts/verify-horde-assets.mjs",
+          "verify:horde-proxy-assets": "node scripts/verify-horde-proxy-assets.mjs",
+          "verify:horde-lifecycle": "node scripts/verify-horde-lifecycle.mjs",
+          "verify:horde-arena": "node scripts/verify-horde-arena.mjs",
+          "verify:horde-mode": "node scripts/verify-horde-mode.mjs",
+          "verify:horde-scale": "node scripts/verify-horde-scale.mjs",
+          "verify:horde-scale-browser": "node scripts/verify-horde-scale-browser.mjs",
+          "verify:horde-promotion": "node scripts/verify-horde-promotion.mjs",
+          "verify:gun-limb-sever": "node scripts/verify-gun-limb-sever.mjs",
+          "verify:horde-cut": "node scripts/verify-horde-cut.mjs",
+          "verify:horde-flowfield": "node scripts/verify-horde-flowfield.mjs",
+          "verify:horde-navmesh": "node scripts/verify-horde-navmesh.mjs",
+          "verify:horde-flow-cohesion": "node scripts/verify-horde-flow-cohesion.mjs",
+          "verify:horde-front-election": "node scripts/verify-horde-front-election.mjs",
+          "verify:horde-combat-m4": "node scripts/verify-horde-combat-m4.mjs",
+          "verify:horde-m5": "node scripts/verify-horde-m5.mjs",
+          "verify:horde-m6": "node scripts/verify-horde-m6.mjs",
+          "verify:propane-tank-carry": "node scripts/verify-propane-tank-carry.mjs",
+          "verify:propane-explosion": "node scripts/verify-propane-explosion.mjs",
+          "benchmark:horde-scale": "node scripts/benchmark-horde-scale.mjs",
+          "verify:highway-level": "node scripts/verify-highway-level.mjs",
+          "verify:platform-riding": "node scripts/verify-platform-riding.mjs",
+          "verify:roof-surf": "node scripts/verify-roof-surf.mjs",
+          "verify:car-leap": "node scripts/verify-car-leap.mjs",
+          "verify:highway-hijack": "node scripts/verify-highway-hijack.mjs",
+          "verify:highway-combat": "node scripts/verify-highway-combat.mjs",
+          "verify:highway-convoy": "node scripts/verify-highway-convoy.mjs",
+          "verify:highway-budget": "node scripts/verify-highway-budget.mjs",
+          "verify:deathmatch-protocol": "node scripts/verify-deathmatch-protocol.mjs",
+          "verify:deathmatch-room": "node scripts/verify-deathmatch-room.mjs",
+          "verify:deathmatch-arena": "node scripts/verify-deathmatch-arena.mjs",
+          "verify:deathmatch-server": "node scripts/verify-deathmatch-server.mjs",
+          "verify:deathmatch-browser": "node scripts/verify-deathmatch-browser.mjs",
+          "verify:deathmatch-movement": "node scripts/verify-deathmatch-movement.mjs",
+          "verify:deathmatch-combat": "node scripts/verify-deathmatch-combat.mjs",
+          "verify:deathmatch-shell": "node scripts/verify-deathmatch-shell.mjs",
+          "party:dev": "partykit dev",
+          "party:deploy": "partykit deploy",
+          "benchmark:highway": "node scripts/benchmark-highway-runtime.mjs",
+          "deploy": "npm run build && wrangler deploy",
+          "verify:birds": "node scripts/verify-birds.mjs",
+          "prepare:bird-ref": "node scripts/prepare-bird-reference-boards.mjs"
+        },
+        "three": {
+          "three": "^0.185.0",
+          "three-mesh-bvh": "^0.9.10",
+          "three-simplecloth": "^0.0.6"
+        }
+      }
+    ],
+    "tracked_files": 2797,
+    "materialized_src_files": 652,
+    "prebuilt_html": [],
+    "runtime_verified": false
+  },
+  {
+    "repo": "TheNonFungibleHuman/Aether-worlds",
+    "status": "cloned",
+    "commit": "cb0b40a2e111bfff47ed5858cca54ab005640d4e",
+    "licenses": [],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite",
+          "build": "vite build",
+          "preview": "vite preview --port 4173",
+          "shots": "node tools/capture.mjs",
+          "shots:quick": "node tools/capture.mjs --quick",
+          "contrast": "node tools/contrast.mjs"
+        },
+        "three": {
+          "three": "^0.186.0"
+        }
+      }
+    ],
+    "tracked_files": 39,
+    "prebuilt_html": [],
+    "preview_assets": []
+  },
+  {
+    "repo": "aronprins/open-world-builder",
+    "status": "cloned",
+    "commit": "5b100ccdede1b99cf14d7ddc6b88598d270af09b",
+    "licenses": [
+      {
+        "path": "LICENSE.txt",
+        "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+        "header": "                    GNU AFFERO GENERAL PUBLIC LICENSE\n                       Version 3, 19 November 2007\n\n Copyright (C) 2007 Free Software Foundation, Inc. <ht"
+      }
+    ],
+    "packages": [],
+    "tracked_files": 134,
+    "prebuilt_html": [],
+    "preview_assets": []
+  },
+  {
+    "repo": "AskAlice/threejs-worldgen",
+    "status": "cloned",
+    "commit": "a179054f90e714dea7bdb647176996c31ec657eb",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "header": "                                 Apache License\n                           Version 2.0, January 2004\n                        http://www.apache.org/licenses/\n\n  "
+      }
+    ],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": "Apache-2.0",
+        "scripts": {
+          "build": "npm run build --workspaces",
+          "dev": "vite example",
+          "typecheck": "tsc --noEmit",
+          "test": "node --conditions=worldgen-source --test packages/*/test/*.test.ts example/*.test.ts landing/*.test.mjs scripts/*.test.mjs .claude/hooks/*.test.mjs",
+          "docs": "typedoc",
+          "build:site": "rm -rf site && typedoc --out site/docs && vite build example --base ./ --outDir ../site/demo --emptyOutDir && node landing/build.mjs && node landing/check.mjs",
+          "publish:all": "scripts/publish-all.sh",
+          "readme:cards": "node landing/readme-cards.mjs",
+          "check:options": "node --conditions=worldgen-source scripts/options-coverage.mjs",
+          "check:manifests": "node scripts/check-manifests.mjs",
+          "lint": "biome lint .",
+          "format": "biome format --write .",
+          "check": "biome check ."
+        },
+        "three": {
+          "@react-three/drei": "^10.7.9",
+          "@react-three/fiber": "^9.8.1",
+          "@types/three": "^0.186.0",
+          "three": "^0.186.1"
+        }
+      }
+    ],
+    "tracked_files": 729,
+    "prebuilt_html": [],
+    "preview_assets": []
+  },
+  {
+    "repo": "enestaylan/roamwright",
+    "status": "cloned",
+    "commit": "61bff071448af511281ce30c4e424f5649a24ece",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "3aa24b01206761d19d9322edad2951e41699c664f2d0add8c52c72f07790e955",
+        "header": "MIT License\n\nCopyright (c) 2026 Enes TAYLAN\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated docume"
+      }
+    ],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": "MIT",
+        "scripts": {
+          "test": "node --test test/*.test.js tools/*.test.cjs",
+          "demo": "python3 scripts/serve.py",
+          "test:browser": "node test/browser.mjs",
+          "test:package": "node test/package.mjs",
+          "docs": "typedoc"
+        },
+        "three": {
+          "@types/three": "0.187.0",
+          "three": "0.187.0"
+        }
+      }
+    ],
+    "tracked_files": 511,
+    "prebuilt_html": [],
+    "preview_assets": []
+  },
+  {
+    "repo": "jstrait/city-tour",
+    "status": "cloned",
+    "commit": "4e35fbea591232f663db975b51ac0e67a74d525e",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "c9889435d3a2c38a3d28155c59c362bc4aa9bb780ecc12add97d66d0df8264db",
+        "header": "Copyright (c) 2012-23 Joel Strait\n\nPermission is hereby granted, free of charge, to any person\nobtaining a copy of this software and associated documentation\nfi"
+      }
+    ],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": "MIT",
+        "scripts": {
+          "build": "node build.js",
+          "serve": "node build.js --serve",
+          "test": "jasmine --config=jasmine.config.js"
+        },
+        "three": {
+          "three": "0.162.0"
+        }
+      }
+    ],
+    "tracked_files": 70,
+    "prebuilt_html": [],
+    "preview_assets": []
+  },
+  {
+    "repo": "CatsJuice/random-city",
+    "status": "cloned",
+    "commit": "9b4d8829fd6057be8f94c1fafd5a1ffa6b476504",
+    "licenses": [],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite",
+          "build": "vite build",
+          "lint": "eslint .",
+          "preview": "vite preview",
+          "test": "node --test tests/*.test.mjs",
+          "test:e2e": "playwright test",
+          "test:pages": "playwright test --config playwright.pages.config.mjs"
+        },
+        "three": {
+          "three": "^0.184.0"
+        }
+      }
+    ],
+    "tracked_files": 218,
+    "prebuilt_html": [],
+    "preview_assets": [
+      "city-preview-coherent.jpg",
+      "city-preview-sprite.jpg",
+      "city-preview.jpg"
+    ]
+  },
+  {
+    "repo": "abenoharukas/forest-scene",
+    "status": "cloned",
+    "commit": "985eb4b7494f284fc6f774808724c0361f0f03d8",
+    "licenses": [],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite",
+          "build": "vite build",
+          "preview": "vite preview"
+        },
+        "three": {
+          "three": "^0.169.0"
+        }
+      }
+    ],
+    "tracked_files": 41,
+    "prebuilt_html": [],
+    "preview_assets": [
+      "preview.png",
+      "screenshots/meadow.png",
+      "screenshots/stream.png",
+      "screenshots/valley.png"
+    ]
+  },
+  {
+    "repo": "barrulus/proceduralterrains",
+    "status": "cloned",
+    "commit": "493a4cd6cb7a7c4fe6af9822fc9fefbd23e9f2ea",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "2be9fd3f4f785f39a03a3a69a45336e963de0b0ce7684a93750e24ecd5473bbb",
+        "header": "MIT License\n\nCopyright (c) 2026 ZyFou\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentatio"
+      }
+    ],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite",
+          "build": "vite build",
+          "preview": "vite preview"
+        },
+        "three": {
+          "three": "^0.160.0"
+        }
+      }
+    ],
+    "tracked_files": 184,
+    "prebuilt_html": [],
+    "preview_assets": [
+      ".claude/shots/ping.jpg",
+      ".claude/shots/planet-single-graze.jpg",
+      ".claude/shots/planet-single-seamless.jpg"
+    ]
+  },
+  {
+    "repo": "bhoot1234567890/sandbox-world",
+    "status": "cloned",
+    "commit": "46d6e156b548860322f4dcc7796a54370edc5e24",
+    "licenses": [],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": null,
+        "scripts": {},
+        "three": {}
+      },
+      {
+        "file": "sandbox-world/package.json",
+        "license": null,
+        "scripts": {
+          "dev": "vite",
+          "build": "vite build"
+        },
+        "three": {
+          "three": "^0.170.0"
+        }
+      }
+    ],
+    "tracked_files": 31,
+    "prebuilt_html": [
+      "sandbox-world/dist/index.html"
+    ],
+    "preview_assets": []
+  },
+  {
+    "repo": "swift502/Sketchbook",
+    "status": "cloned",
+    "commit": "62f4b7986fd1ce1e4f91daba89ef032c20a6ce55",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "f9f0faf3551775a17e11b52d704130e28af652af54bab47b70b5a185693b005f",
+        "header": "MIT License\n\nCopyright (c) 2020 swift502\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documenta"
+      }
+    ],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": "MIT",
+        "scripts": {
+          "dev": "webpack-dev-server --config webpack.dev.js",
+          "build": "webpack --config webpack.prod.js"
+        },
+        "three": {
+          "three": "0.113.0",
+          "three-csm": "1.0.2"
+        }
+      }
+    ],
+    "tracked_files": 219,
+    "prebuilt_html": [],
+    "preview_assets": []
+  },
+  {
+    "repo": "elberacasa/claudeage",
+    "status": "cloned",
+    "commit": "177e94c3c8a8d2bc7e22916bb89312038aefbaca",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "sha256": "5b304fe51a656657eb36008ab1d04285623af66a89c51db5cc21682f2db6a054",
+        "header": "MIT License\n\nCopyright (c) 2026 elberacasa\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documen"
+      }
+    ],
+    "packages": [
+      {
+        "file": "package.json",
+        "license": "ISC",
+        "scripts": {
+          "dev": "vite",
+          "build": "node tools/check.mjs && vite build",
+          "preview": "vite preview",
+          "assets": "node tools/fetch-assets.mjs",
+          "media": "node tools/fetch-media.mjs",
+          "shoot": "node tools/shoot.mjs",
+          "check": "node tools/check.mjs"
+        },
+        "three": {
+          "three": "^0.185.1"
+        }
+      }
+    ],
+    "tracked_files": 64,
+    "prebuilt_html": [],
+    "preview_assets": []
+  }
+]

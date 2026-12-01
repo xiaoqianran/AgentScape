@@ -1,0 +1,124 @@
+[
+  {
+    "name": "astra-city",
+    "title": "Manhattan, First Light",
+    "canvas": [
+      {
+        "width": 1280,
+        "height": 720,
+        "visible": true
+      }
+    ],
+    "bodyText": "",
+    "screenshot": "astra-city.png",
+    "errors": [],
+    "failed": [],
+    "badResponses": [],
+    "status": "rendered_candidate"
+  },
+  {
+    "name": "astra-forest",
+    "title": "Stillwild - A Living Diorama",
+    "canvas": [
+      {
+        "width": 1280,
+        "height": 720,
+        "visible": true
+      }
+    ],
+    "bodyText": "春日\n晴朗",
+    "screenshot": "astra-forest.png",
+    "errors": [],
+    "failed": [],
+    "badResponses": [],
+    "status": "rendered_candidate"
+  },
+  {
+    "name": "astra-sakura-town",
+    "title": "樱川清晨 | Sakura Morning",
+    "canvas": [
+      {
+        "width": 1280,
+        "height": 720,
+        "visible": true
+      }
+    ],
+    "bodyText": "",
+    "screenshot": "astra-sakura-town.png",
+    "errors": [],
+    "failed": [],
+    "badResponses": [],
+    "status": "rendered_candidate"
+  },
+  {
+    "name": "sandbox-world",
+    "title": "Sandbox World",
+    "canvas": [
+      {
+        "width": 150,
+        "height": 150,
+        "visible": true
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "visible": true
+      }
+    ],
+    "bodyText": "Build: None\nControls\nWASD — Move\nSpace — Jump\nShift — Sprint\nMouse Drag — Camera\nScroll — Zoom\n1-5 — Select Object\nClick — Place | RClick — Remove\nFPS: 7",
+    "screenshot": "sandbox-world.png",
+    "errors": [],
+    "failed": [],
+    "badResponses": [],
+    "status": "rendered_candidate"
+  },
+  {
+    "name": "sketchbook",
+    "title": "Sketchbook",
+    "canvas": [
+      {
+        "width": 100,
+        "height": 48,
+        "visible": false
+      },
+      {
+        "width": 100,
+        "height": 48,
+        "visible": false
+      },
+      {
+        "width": 100,
+        "height": 48,
+        "visible": false
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "visible": true
+      }
+    ],
+    "bodyText": "Welcome to Sketchbook!\nFeel free to explore the world and interact with available vehicles. There are also various scenarios ready to launch from the right panel.\nOkay\nGitHub page\nDiscord server",
+    "screenshot": "sketchbook.png",
+    "errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "Failed to load resource: net::ERR_FAILED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "failed": [
+      {
+        "url": "https://fonts.googleapis.com/css2?family=Alfa+Slab+One&display=swap",
+        "error": "net::ERR_FAILED"
+      },
+      {
+        "url": "https://fonts.googleapis.com/css2?family=Solway:wght@400;500;700&display=swap",
+        "error": "net::ERR_FAILED"
+      },
+      {
+        "url": "https://fonts.googleapis.com/css2?family=Cutive+Mono&display=swap",
+        "error": "net::ERR_FAILED"
+      }
+    ],
+    "badResponses": [],
+    "status": "needs_review"
+  }
+]

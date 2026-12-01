@@ -1,0 +1,9 @@
+/sources/
+/logs/
+/validation/node_modules/
+/validation/pages/
+/reports/upstream-previews/
+/reports/screenshots/
+/reports/runtime-results/*.png
+/reports/runtime-results-online/*.png
+/reports/runtime-results/index.html

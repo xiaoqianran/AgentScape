@@ -1,0 +1,34 @@
+[
+  {
+    "name": "sketchbook",
+    "title": "Sketchbook",
+    "canvas": [
+      {
+        "width": 100,
+        "height": 48,
+        "visible": false
+      },
+      {
+        "width": 100,
+        "height": 48,
+        "visible": false
+      },
+      {
+        "width": 100,
+        "height": 48,
+        "visible": false
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "visible": true
+      }
+    ],
+    "bodyText": "Welcome to Sketchbook!\nFeel free to explore the world and interact with available vehicles. There are also various scenarios ready to launch from the right panel.\nOkay\nGitHub page\nDiscord server",
+    "screenshot": "sketchbook.png",
+    "errors": [],
+    "failed": [],
+    "badResponses": [],
+    "status": "rendered_candidate"
+  }
+]
