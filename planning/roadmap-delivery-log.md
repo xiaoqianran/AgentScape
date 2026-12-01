@@ -14,6 +14,12 @@
 
 架构、任务库与 TypeScript 校验均已通过。
 
+完整 `npm run sdk:verify` 复跑退出码 0。独立 npm 消费工程成功启动 Studio HTTP 入口、加载静态资源、挂载和分离原生 Three.js、跨进程恢复代码项目状态和资产，并完成多文件 JS/GLSL 重开。安装报告生成在本机 `.tmp-release/sdk-install.json`。这是外部真人验收前的自动化结果。
+
+## 真实 MCP 固定任务
+
+基准最初仍请求旧模板。切到正式工具声明的林间工坊后，又复现远程会话初始化引用失效的工厂，以及角色出生点与踏石重叠导致的布局拒绝。已对齐真实工坊工厂和场景坐标，角色从踏石旁的空地出发。运行 `node dev/benchmarks/benchmark.mjs --self-test` 成功。取放参考轨迹三次调用得 1 分，空操作得 0 分，编辑捷径得 0.25 分且未通过，循声任务得 1 分，未听先猜得 0 分，权限与终态冻结检查通过。结果来自固定脚本和真实 Runtime。
+
 ## 外部 GLB 准入样本
 
 从 Khronos glTF Sample Assets 的固定提交 `e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea` 取得 Box.glb（Cesium，2017，CC BY 4.0）。以 `AGENTSCAPE_ASSET_GLB` 指定临时文件执行 `node dev/experiments/asset/001-real-glb-admission.mjs`。原件 1,664 字节，SHA-256 为 `ed52f7192b8311d700ac0ce80644e3852cd01537e4d62241b9acba023da3d54e`。Artifact 登记与检索通过，准入结果为 provisional，原因是碰撞代理粗略和语义置信度低。真实取放仍需独立验证。[样本及归属](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/Box/README.md)

@@ -49,7 +49,7 @@ export class HeadlessWorldHost {
  }
  async prepare() {
   const ir={schema:'agentscape.world-ir',schemaVersion:1,revision:{id:'remote-task-r1',reason:'trusted offline template'},provenance:{source:'remote-mcp',createdBy:'AgentScape',evidenceRefs:[]},intent:{name:'Remote Task Arena',description:'Open cabinet, pick up cup, place on table'},policy:{generation:{generate:false},physics:{fallbackPolicy:'deny'}},entities:[
-   {id:'agent_01',asset:{assetId:'agent'},transform:{position:[0,0,3]},capabilityIntent:[],initialState:{}},
+   {id:'agent_01',asset:{assetId:'agent'},transform:{position:[2,0,2]},capabilityIntent:[],initialState:{}},
    {id:'cabinet_01',asset:{assetId:'cabinet'},transform:{position:[-3,0,-5]},capabilityIntent:['OPEN'],initialState:{}},
    {id:'cup_01',asset:{assetId:'cup'},capabilityIntent:['PICKUP'],initialState:{}},
    {id:'table_01',asset:{assetId:'table'},transform:{position:[2.5,0,-3]},capabilityIntent:[],initialState:{}}
