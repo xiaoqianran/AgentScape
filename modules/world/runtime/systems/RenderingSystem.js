@@ -1,3 +1,4 @@
+import { GpuStaticInstances } from '../../../rendering/GpuStaticInstances.js';
 import { nativePixelRatio, drawingBufferLimits, worldPixelRatio, resizeDrawingBuffer } from '../../../rendering/viewportPixelRatio.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -71,6 +72,7 @@ export class RenderingSystem {
     this.environmentTexture = null;
     this.environmentVersion = 0;
     this.visualEnvironment = null;
+    this.gpuStaticInstances = null;
     this.lightingVersion = 0;
     this.baseLighting = null;
     this.presentationLighting = null;
@@ -198,6 +200,10 @@ export class RenderingSystem {
 
   applyEnvironment(environment = {}) {
     this.visualEnvironment=environment.updateVisualResidency?environment:null;
+    this.gpuStaticInstances?.dispose();
+    this.gpuStaticInstances=environment.gpuDrivenBatches?.length
+      ?new GpuStaticInstances(this.renderer,environment.gpuDrivenBatches,error=>this.events?.emit?.('renderer.gpu-static-error',{message:String(error?.message??error)}))
+      :null;
     const version = ++this.environmentVersion;
     this.releaseEnvironmentTexture();
     this.releaseGeneratedVisual();
@@ -426,6 +432,10 @@ export class RenderingSystem {
     this.controls?.update();
   }
 
+  renderWorld(camera,draw) {
+    return this.gpuStaticInstances?this.gpuStaticInstances.render(camera,draw):draw();
+  }
+
   render(timestamp = performance.now()) {
     const started=performance.now();
     // Moving between displays can change DPR without changing CSS dimensions.
@@ -437,7 +447,7 @@ export class RenderingSystem {
       this.visualEnvironment?.updateVisualResidency(camera);
       this.visualChunks?.update(camera.getWorldPosition(new THREE.Vector3()),{camera});
       const visible=this.decorationRoot.visible;this.decorationRoot.visible=false;
-      try{this.renderer.render(this.scene,camera);}
+      try{this.renderWorld(camera,()=>this.renderer.render(this.scene,camera));}
       finally{this.decorationRoot.visible=visible;}
       this.probe?.afterRender(timestamp,performance.now()-started);
       return;
@@ -463,13 +473,13 @@ export class RenderingSystem {
       }
     } else if (this.postFx?.enabled && overlays.length === 0) {
       try {
-        this.postFx.render();
+        this.renderWorld(this.camera,()=>this.postFx.render());
       } catch (error) {
         this.disablePostFx(error);
-        this.renderer.render(this.scene, this.camera);
+        this.renderWorld(this.camera,()=>this.renderer.render(this.scene, this.camera));
       }
     } else {
-      this.renderer.render(this.scene, this.camera);
+      this.renderWorld(this.camera,()=>this.renderer.render(this.scene, this.camera));
     }
     // RenderPipeline presents its own target to the canvas. A subsequent direct
     // render uses a different intermediate target and overwrites that output,
@@ -535,12 +545,15 @@ export class RenderingSystem {
       postfx:this.postFx?.diagnostics?.() || { enabled:false, effects:[] },
       ...(this.postFxFailure?{postfxFailure:this.postFxFailure}:{}),
       generatedVisual:{...this.generatedVisualState},
+      ...(this.gpuStaticInstances?{gpuStaticInstances:this.gpuStaticInstances.diagnostics()}:{}),
       ...(this.visualEnvironment?.visualPartition?{visualResidency:this.visualEnvironment.visualPartition.status()}: {}),
       ...(this.visualChunks?.status?{generatedVisualResidency:this.visualChunks.status()}: {})
     };
   }
 
   dispose() {
+    this.gpuStaticInstances?.dispose();
+    this.gpuStaticInstances=null;
     this.visualChunks?.dispose();
     this.visualChunks = null;
     this.styleSystem?.dispose();

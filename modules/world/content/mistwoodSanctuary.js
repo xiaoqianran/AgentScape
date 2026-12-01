@@ -133,9 +133,11 @@ export function createMistwoodSanctuary({seed=2718,chunks=12,chunkSize=12,segmen
     mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();parent.add(mesh);
     return mesh;
   }
-  batch('PersistentTreeTrunks',trunkGeo,wood,trunks,0x463a31,0x9b7958,treeRoot);
-  batch('ConiferCanopies',pineGeo,leaves,pines,0x2c553d,0x74975a,treeRoot);
-  batch('BroadleafCanopies',crownGeo,leaves,crowns,0x386648,0x9ca864,treeRoot);
+  const gpuDrivenBatches=[
+    batch('PersistentTreeTrunks',trunkGeo,wood,trunks,0x463a31,0x9b7958,treeRoot),
+    batch('ConiferCanopies',pineGeo,leaves,pines,0x2c553d,0x74975a,treeRoot),
+    batch('BroadleafCanopies',crownGeo,leaves,crowns,0x386648,0x9ca864,treeRoot)
+  ].filter(Boolean);
   // Empty batches still have a caller-owned geometry/material.
   const persistentGeometries=[trunkGeo,pineGeo,crownGeo],persistentMaterials=[wood,leaves];
 
@@ -223,7 +225,7 @@ export function createMistwoodSanctuary({seed=2718,chunks=12,chunkSize=12,segmen
     layout:{bounds:{min:[-span/2+1,-span/2+1],max:[span/2-1,span/2-1]},groundY:0,margin:1},
     camera:{position:[11,7,15],target:[0,3,-span*.22],far:span*2.5},
     rendering:{background:0xc9d9d1,exposure:1.04,fog:{color:0xc1d3c8,near:span*.23,far:span*.86}},
-    visualPartition:partition,updateVisualResidency,applyTimelineEnvironment,
+    visualPartition:partition,updateVisualResidency,applyTimelineEnvironment,gpuDrivenBatches,
     ecosystem:{seed,span,cells:cells.length,treeCount:trees.length,persistentInstances:trunks.length+pines.length+crowns.length,plantCandidates:cells.length*undergrowth,portal:[0,portalY,portalZ]},
     get lods(){return plantsRoot.children;},
     dispose(){
