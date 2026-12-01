@@ -200,3 +200,27 @@
 .code-action-availability.is-ready {color:var(--studio-success);opacity:1;}
 .code-project-action-result pre {max-height:180px;overflow:auto;}
 .code-project-body[hidden] { display:none; }
+
+.code-project-mode .workspace > .code-world-toolbar {
+  left:0; right:0; gap:10px; overflow-x:auto; scrollbar-width:thin;
+}
+.code-world-toolbar > strong {max-width:22ch;}
+.code-world-toolbar .code-world-mode-tabs {padding:0;flex:none;}
+.code-world-commands {margin-left:auto;}
+.code-world-commands .code-project-primary-actions {display:flex;align-items:center;white-space:nowrap;}
+.code-project-mode .workspace > .scene-panel {top:calc(var(--studio-header-h) + 48px);}
+@media(min-width:821px) {
+  .code-project-visual .workspace > .scene-panel {left:auto;right:0;border-left:1px solid var(--studio-border);}
+  .code-project-visual .workspace > .viewport,
+  .code-project-visual .workspace > .editor-statusbar {left:0;right:var(--studio-scene-w);}
+  .scene-collapsed .code-project-visual .workspace > .viewport {right:0;}
+  .code-project-visual .utility-rail {right:calc(var(--studio-scene-w) + 12px);}
+}
+@media(max-width:820px) {
+  .code-project-mode .code-world-toolbar > strong {max-width:9ch;}
+  .code-project-mode .code-world-toolbar > * {flex-shrink:0;}
+  .shell:not(.scene-collapsed) .code-project-visual .workspace > .scene-panel {
+    top:60%; bottom:28px; width:100%; border-top:1px solid var(--studio-border);
+  }
+  .shell:not(.scene-collapsed) .code-project-visual .workspace > .viewport {bottom:40%;}
+}

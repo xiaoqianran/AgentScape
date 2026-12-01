@@ -12,7 +12,7 @@ test('browser A publishes a code world with independent visual edits; browser B 
   // No silent publication and no automatic shared-source execution.
   await a.goto('/studio/?page=world&codeWorld=eldermere-academy');
   await expect(a.locator('.studio-code-project-viewport canvas')).toBeVisible({timeout:60000});
-  await a.getByRole('button',{name:'可视化',exact:true}).click();
+  await a.getByRole('button',{name:'场景编辑',exact:true}).click();
   const visual=a.getByLabel('代码世界可视化编辑');
   await visual.getByLabel('可视化对象列表').selectOption('grand_keep');
   await visual.getByLabel('position X').fill('9');
@@ -47,9 +47,9 @@ test('browser A publishes a code world with independent visual edits; browser B 
   await expect(b).toHaveURL(/sharedCode=/);
   await expect(b.getByLabel('世界源码')).toContainText('createProject',{timeout:120000});
   await expect(b.locator('.studio-code-project-viewport canvas')).toHaveCount(0);
-  await b.getByLabel('完整代码项目').getByRole('button',{name:'运行代码世界'}).click();
+  await b.getByLabel('代码世界项目栏').getByRole('button',{name:'运行代码世界'}).click();
   await expect(b.locator('.studio-code-project-viewport canvas')).toBeVisible({timeout:60000});
-  await b.getByRole('button',{name:'可视化',exact:true}).click();
+  await b.getByRole('button',{name:'场景编辑',exact:true}).click();
   const visualB=b.getByLabel('代码世界可视化编辑');
   await expect(visualB.getByLabel('可视化对象列表').locator('option[value="'+added+'"]')).toHaveCount(1);
   await visualB.getByLabel('可视化对象列表').selectOption('grand_keep');

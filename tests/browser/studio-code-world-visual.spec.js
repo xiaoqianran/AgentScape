@@ -8,11 +8,11 @@ test('code-owned objects and visual additions share Studio Scene API and survive
   // A code draft must survive tab switches without being silently discarded.
   const originalSource=await page.getByLabel('世界源码').inputValue();
   await page.getByLabel('世界源码').fill(originalSource+'\n// Unsaved UI draft must survive mode switch.\n');
-  await page.getByRole('button',{name:'可视化',exact:true}).click();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   await page.getByRole('button',{name:'源码',exact:true}).click();
   await expect(page.getByLabel('世界源码')).toHaveValue(/Unsaved UI draft must survive mode switch/);
   await page.getByRole('button',{name:'放弃编辑并载入最新源码'}).click();
-  await page.getByRole('button',{name:'可视化',exact:true}).click();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   const visual=page.getByLabel('代码世界可视化编辑');
   const choices=visual.getByLabel('可视化对象列表');
   await expect(choices.locator('option')).toHaveCount(7);
@@ -39,11 +39,11 @@ test('code-owned objects and visual additions share Studio Scene API and survive
   const source=code.getByLabel('世界源码');
   const text=await source.inputValue();
   await source.fill(text+'\n// Mixed authoring: rerun preserves independent visual overrides.\n');
-  await code.getByRole('button',{name:'保存源码草稿'}).click();
+  await page.getByLabel('代码世界项目栏').getByRole('button',{name:'保存源码草稿'}).click();
   await expect(code.getByRole('status')).toHaveText('源码草稿已保存',{timeout:35000});
-  await code.getByRole('button',{name:'运行代码世界'}).click();
+  await page.getByLabel('代码世界项目栏').getByRole('button',{name:'运行代码世界'}).click();
   await expect(code.getByRole('status')).toHaveText('代码世界运行中',{timeout:60000});
-  await page.getByRole('button',{name:'可视化',exact:true}).click();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   await expect(visual.getByLabel('可视化对象列表').locator('option')).toHaveCount(8);
   await visual.getByLabel('可视化对象列表').selectOption('grand_keep');
   await expect(visual.getByLabel('position X')).toHaveValue('6');
@@ -53,7 +53,7 @@ test('code-owned objects and visual additions share Studio Scene API and survive
   await expect(visual.getByRole('status')).toHaveText('整个代码世界与编辑层已保存到当前浏览器',{timeout:60000});
   await page.reload();
   await expect(page.locator('.studio-code-project-viewport canvas')).toBeVisible({timeout:60000});
-  await page.getByRole('button',{name:'可视化',exact:true}).click();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   const reloaded=page.getByLabel('代码世界可视化编辑');
   await expect(reloaded.getByLabel('可视化对象列表').locator('option[value="'+added+'"]')).toHaveCount(1);
   await reloaded.getByLabel('可视化对象列表').selectOption('grand_keep');

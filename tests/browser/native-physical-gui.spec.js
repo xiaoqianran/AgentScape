@@ -38,7 +38,7 @@ test('GUI gate, shared selection, history and real navigation use the same MCP w
     const target=panel.getByLabel('交互对象'),choice=panel.locator('#affordance-choice'),execute=panel.locator('#execute-affordance');
     await target.selectOption('gate');
     await expect(panel.getByLabel('实时物理状态')).toContainText('gate');
-    await page.getByRole('button',{name:'可视化',exact:true}).click();
+    await page.getByRole('button',{name:'场景编辑',exact:true}).click();
     await expect(page.getByLabel('可视化对象列表')).toHaveValue('gate');
     await page.getByLabel('可视化对象列表').selectOption('actor');
     await expect(target).toHaveValue('actor');

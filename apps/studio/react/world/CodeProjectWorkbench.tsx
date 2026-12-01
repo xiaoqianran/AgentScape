@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AffordanceActionPanel } from '../inspect/AffordanceActionPanel';
 import { CodeWorldNavigation } from './CodeWorldNavigation';
@@ -21,7 +22,7 @@ async function resourceBase64(file:File) {
   return btoa(binary);
 }
 
-export function CodeProjectEditor({ controller, visual = false, children }: { controller:any, visual?:boolean, children?: React.ReactNode }) {
+export function CodeProjectEditor({ controller, commandHost, visual = false, children }: { controller:any, commandHost?:HTMLElement|null, visual?:boolean, children?: React.ReactNode }) {
   const state:any = useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot);
   const project:any = state.project;
   const entry = project?.entry || 'main.js';
@@ -86,16 +87,17 @@ export function CodeProjectEditor({ controller, visual = false, children }: { co
     if(isolated)setDirty(false);},'代码世界运行中');
   const statusLabel=busy?'正在处理':conflict?'版本冲突':dirty?'未保存编辑':!state.active?'尚未运行':state.runningRevision!==state.revision?'等待重新运行':state.playback?.paused?'已暂停':'运行中';
   const statusTone=conflict?'error':dirty||busy||(state.active&&state.runningRevision!==state.revision)?'pending':state.active?'ready':'idle';
-  const errorText=error||state.error;
-  return <div className="code-project-editor" aria-label="完整代码项目">
-    <header className="code-project-commandbar">
-      <div className="code-project-heading"><div><h2>{project?.name || '代码世界'}</h2></div><span className="code-project-state" data-tone={statusTone}>{statusLabel}</span></div>
-      {project ? <>
-        <div className="code-project-primary-actions">
+  const primaryActions = <div className="code-project-primary-actions">
           <button className="code-project-run" disabled={!canRun} onClick={runWorld}><StudioIcon name="arrow" size={15}/>{visual && !state.active ? '运行并开始编辑' : '运行代码世界'}</button>
           <button disabled={busy || !dirty || conflict} onClick={()=>void run(apply,'源码草稿已保存')}>保存源码草稿</button>
           <button disabled={!canSave} onClick={()=>void run(()=>controller.save(),'世界状态已保存到本机')}>保存世界状态</button>
-        </div>
+        </div>;
+  const errorText=error||state.error;
+  return <div className="code-project-editor" aria-label="完整代码项目">
+    <header className="code-project-commandbar">
+      <div className="code-project-heading"><strong>{visual ? '场景属性' : '源码编辑'}</strong><span className="code-project-state" data-tone={statusTone}>{statusLabel}</span></div>
+      {project ? <>
+        {commandHost ? createPortal(primaryActions, commandHost) : primaryActions}
         {state.approvalRequired ? <button disabled={busy || conflict || (!dirty && state.approval?.revision===state.revision)} onClick={()=>void run(async()=>{await apply();await controller.approveCurrentRevision();},'已批准当前源码版本，请点击运行')}>审阅后批准本版本</button> : null}
         {!state.active ? <small className="code-project-trust-note">仅运行可信来源的代码 · 在当前浏览器执行</small> : null}
         <div className="code-project-revisions"><span>草稿 r{state.revision}</span><span>{state.active?'运行 r'+state.runningRevision:'尚未运行'}</span><span>{dirty?'未保存':'源码已保存'}</span></div>

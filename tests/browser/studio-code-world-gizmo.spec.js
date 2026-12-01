@@ -31,7 +31,7 @@ test('mouse drags a code-owned castle gate and a visual overlay through the sing
   page.on('pageerror',error=>pageErrors.push(error.message));
   await page.goto('/studio/?page=world&codeWorld=eldermere-academy');
   await expect(page.locator('.studio-code-project-viewport canvas')).toBeVisible({timeout:60000});
-  await page.getByRole('button',{name:'可视化',exact:true}).click();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
 
   const visual=page.getByLabel('代码世界可视化编辑');
   const choices=visual.getByLabel('可视化对象列表');
@@ -80,11 +80,11 @@ test('mouse drags a code-owned castle gate and a visual overlay through the sing
   const code=page.getByLabel('完整代码项目');
   const source=code.getByLabel('世界源码');
   await source.fill((await source.inputValue())+'\n// Gizmo regression: rerun retained registered edits.\n');
-  await code.getByRole('button',{name:'保存源码草稿'}).click();
+  await page.getByLabel('代码世界项目栏').getByRole('button',{name:'保存源码草稿'}).click();
   await expect(code.getByRole('status')).toHaveText('源码草稿已保存',{timeout:35000});
-  await code.getByRole('button',{name:'运行代码世界'}).click();
+  await page.getByLabel('代码世界项目栏').getByRole('button',{name:'运行代码世界'}).click();
   await expect(code.getByRole('status')).toHaveText('代码世界运行中',{timeout:60000});
-  await page.getByRole('button',{name:'可视化',exact:true}).click();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   await expect(choices.locator('option[value="'+overlayId+'"]')).toHaveCount(1);
   await choices.selectOption('grand_gate');
   await expect(visual.getByLabel('position X')).toHaveValue(String(gateX));
@@ -95,7 +95,7 @@ test('mouse drags a code-owned castle gate and a visual overlay through the sing
   await expect(visual.getByRole('status')).toContainText('整个代码世界与编辑层已保存',{timeout:60000});
   await page.reload();
   await expect(page.locator('.studio-code-project-viewport canvas')).toBeVisible({timeout:60000});
-  await page.getByRole('button',{name:'可视化',exact:true}).click();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   const restored=page.getByLabel('代码世界可视化编辑');
   await expect(restored.getByLabel('可视化对象列表').locator('option[value="'+overlayId+'"]')).toHaveCount(1);
   await restored.getByLabel('可视化对象列表').selectOption('grand_gate');

@@ -39,7 +39,7 @@ test('Studio native scene search, batch inspection and isolated best-view previe
     const stale=await client.callTool({name:'scene_query',arguments:{operation:'inspect',...request,objectUuid:randomUUID()}});
     expect(stale.isError).toBeTruthy();
     expect(JSON.stringify(stale.content)).toContain('NATIVE_INSPECT_OBJECT_CONFLICT');
-    await page.getByRole('button',{name:'可视化',exact:true}).click();
+    await page.getByRole('button',{name:'场景编辑',exact:true}).click();
     await page.getByLabel('原生对象搜索').fill('Mesh');
     await page.getByRole('button',{name:'搜索',exact:true}).click();
     await expect(page.locator('.native-world-results button')).toHaveCount(1,{timeout:20000});

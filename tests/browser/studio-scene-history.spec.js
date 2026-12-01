@@ -5,7 +5,7 @@ test('Studio visual undo/redo uses the same ordered history as managed and code-
  page.on('pageerror',error=>errors.push(error.message));
  await page.goto('/studio/?page=world&codeWorld=eldermere-academy');
  await expect(page.locator('.studio-code-project-viewport canvas')).toBeVisible({timeout:60000});
- await page.getByRole('button',{name:'可视化',exact:true}).click();
+ await page.getByRole('button',{name:'场景编辑',exact:true}).click();
  const visual=page.getByLabel('代码世界可视化编辑');
  const objects=visual.getByLabel('可视化对象列表');
  const undo=visual.getByRole('button',{name:'撤销',exact:true});
@@ -39,7 +39,7 @@ test('Studio visual undo/redo uses the same ordered history as managed and code-
  await expect(visual.getByRole('status')).toContainText('整个代码世界与编辑层已保存',{timeout:60000});
  await page.reload();
  await expect(page.locator('.studio-code-project-viewport canvas')).toBeVisible({timeout:60000});
- await page.getByRole('button',{name:'可视化',exact:true}).click();
+ await page.getByRole('button',{name:'场景编辑',exact:true}).click();
  const recovered=page.getByLabel('代码世界可视化编辑');
  await recovered.getByLabel('可视化对象列表').selectOption('grand_keep');
  await expect(recovered.getByLabel('position X')).toHaveValue('6');

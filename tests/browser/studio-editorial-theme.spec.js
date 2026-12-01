@@ -30,7 +30,7 @@ test('Frappé Ethereal Studio palette is readable and preserves a real world can
   await page.getByRole('button',{name:'代码世界',exact:true}).click();
   const editor=page.getByLabel('完整代码项目');
   await editor.getByRole('button',{name:'新建代码世界',exact:true}).click();
-  const run=editor.getByRole('button',{name:'运行代码世界',exact:true});
+  const run=page.getByLabel('代码世界项目栏').getByRole('button',{name:'运行代码世界',exact:true});
   await expect(run).toHaveCSS('background-color','rgb(174, 198, 255)');
   await expect(run).toHaveCSS('color','rgb(2, 46, 106)');
   await run.click();
@@ -43,7 +43,7 @@ test('Frappé Ethereal Studio palette is readable and preserves a real world can
   expect(layout.tabs.length).toBe(2);
   expect(layout.tabs.every(tab=>tab.width>=48&&tab.scroll<=tab.height)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('frappe-workbench.png')});
-  await page.getByRole('button',{name:'可视化',exact:true}).click();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   await expect(page.getByLabel('代码世界可视化编辑')).toBeVisible();
   await page.screenshot({path:testInfo.outputPath('frappe-visual.png')});
   expect(errors).toEqual([]);

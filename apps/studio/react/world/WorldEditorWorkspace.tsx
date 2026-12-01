@@ -166,6 +166,7 @@ export function WorldEditorWorkspace({
   const closeContext = useStudioStore((state)=>state.closeContext);
   const content = bridgeState.content;
   const commandInputRef=useRef<HTMLInputElement|null>(null);
+  const [commandHost,setCommandHost]=useState<HTMLDivElement|null>(null);
   const [codeMode,setCodeMode]=useState<'code'|'visual'>('code');
   const [wideEditor,setWideEditor]=useState(true);
   const [codeSelection,setCodeSelection]=useState('');
@@ -184,23 +185,27 @@ export function WorldEditorWorkspace({
   };
 
   return (
-    <section className={'world-editor-workspace' + (active ? ' is-active' : ' is-background') + (projectState.visible ? ' code-project-mode' + (wideEditor && codeMode==='code' ? ' code-project-wide' : '') : '')} aria-label="World Editor" aria-hidden={!active}>
+    <section className={'world-editor-workspace' + (active ? ' is-active' : ' is-background') + (projectState.visible ? ' code-project-mode' + (codeMode==='visual'?' code-project-visual':'') + (wideEditor && codeMode==='code' ? ' code-project-wide' : '') : '')} aria-label="World Editor" aria-hidden={!active}>
       <section className="workspace">
         <aside className="scene-panel" aria-hidden={sceneCollapsed}>
           {projectState.visible ? <>
-            <div className="code-world-mode-tabs" role="group" aria-label="代码世界编辑方式">
-              <button type="button" aria-pressed={codeMode==='code'} onClick={()=>commitLayoutChange(()=>setCodeMode('code'))}>源码</button>
-              <button type="button" aria-pressed={codeMode==='visual'} onClick={()=>commitLayoutChange(()=>setCodeMode('visual'))}>场景编辑</button>
-              {codeMode==='code' ? <button type="button" className="code-world-width" aria-label={wideEditor?'恢复源码区域宽度':'扩大源码区域'} aria-pressed={wideEditor} title={wideEditor?'恢复源码区域宽度':'扩大源码区域'} onClick={()=>commitLayoutChange(()=>setWideEditor(value=>!value))}><StudioIcon name="expand" size={15}/></button> : null}
-            </div>
             <div className="code-world-source-host">
-              <CodeProjectEditor controller={projects} visual={codeMode==='visual'}>
+              <CodeProjectEditor controller={projects} commandHost={commandHost} visual={codeMode==='visual'}>
                 {codeMode==='visual' && projectState.active ? <CodeWorldVisualEditor controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : null}
               </CodeProjectEditor>
             </div>
           </> : content ? <SceneExplorerView {...content.sceneExplorer} /> : null}
         </aside>
-        {projectState.visible ? <div className="editor-toolbar code-world-toolbar"><strong>场景预览</strong><span>{projectState.active ? (projectState.revision===projectState.runningRevision?'预览 r'+projectState.runningRevision:'预览 r'+projectState.runningRevision+' · 草稿 r'+projectState.revision) : '运行项目以预览世界'}</span>{projectState.active?<button type="button" aria-label="打开世界交互面板" onClick={()=>commitLayoutChange(()=>openView('inspect'))}>世界交互</button>:null}</div> : <SceneToolbar bridgeState={bridgeState} />}
+        {projectState.visible ? <div className="editor-toolbar code-world-toolbar" aria-label="代码世界项目栏">
+          <strong title={projectState.project?.name}>{projectState.project?.name || '代码世界'}</strong>
+          <div className="code-world-mode-tabs" role="group" aria-label="代码世界编辑方式">
+              <button type="button" aria-pressed={codeMode==='code'} onClick={()=>commitLayoutChange(()=>{setCodeMode('code');setSceneCollapsed(false);})}>源码</button>
+              <button type="button" aria-pressed={codeMode==='visual'} onClick={()=>commitLayoutChange(()=>{setCodeMode('visual');setSceneCollapsed(false);closeContext();})}>场景编辑</button>
+              {codeMode==='code' ? <button type="button" className="code-world-width" aria-label={wideEditor?'恢复源码区域宽度':'扩大源码区域'} aria-pressed={wideEditor} title={wideEditor?'恢复源码区域宽度':'扩大源码区域'} onClick={()=>commitLayoutChange(()=>setWideEditor(value=>!value))}><StudioIcon name="expand" size={15}/></button> : null}
+            </div>
+          <div ref={setCommandHost} className="code-world-commands" />
+          {projectState.active ? <button type="button" aria-label="打开世界交互面板" onClick={()=>commitLayoutChange(()=>openView('inspect'))}>世界交互</button> : null}
+        </div> : <SceneToolbar bridgeState={bridgeState} />}
         <div id="viewport" className="viewport">
           {active && bridgeState.sceneControls && !projectState.visible ? <CreativeViewOverlay controls={bridgeState.sceneControls}/> : null}
           {active && content && !projectState.active ? <SelectionActionDock {...content.inspector} openInspect={()=>commitLayoutChange(()=>openView('inspect'))} /> : null}
@@ -219,7 +224,7 @@ export function WorldEditorWorkspace({
             {active && contextOpen && projectState.visible ? <CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : active && contextOpen && content ? <><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><KeyframePanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /></> : null}
           </section>}
         </aside>
-        <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '完整代码项目 · 动态动作可由 AI 调用' : selection ? '已选中 '+selection.id : '点击画布或左侧列表选择对象'}</span></div>
+        <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '预览 r'+projectState.runningRevision+(projectState.revision!==projectState.runningRevision?' · 草稿 r'+projectState.revision:'') : selection ? '已选中 '+selection.id : '点击画布或左侧列表选择对象'}</span></div>
       </section>
 
       <div className="artifact-tray-host world-artifact-tray">{content && !projectState.active ? <ArtifactTrayView {...content.artifactTray} /> : null}</div>
