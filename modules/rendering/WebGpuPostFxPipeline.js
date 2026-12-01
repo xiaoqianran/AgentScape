@@ -1,19 +1,20 @@
 import { RenderPipeline } from 'three/webgpu';
-import { mrt, normalView, output, pass, renderOutput, vec3, vec4 } from 'three/tsl';
+import { convertToTexture, mrt, normalView, output, pass, renderOutput, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
+import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 
 const DEFAULT_OPTIONS = Object.freeze({
   ao: Object.freeze({
     enabled: true,
-    resolutionScale: 0.5,
+    resolutionScale: 1,
     radius: 0.45,
     thickness: 1,
     distanceExponent: 1,
     distanceFallOff: 1,
     scale: 1,
-    samples: 12
+    samples: 24
   }),
   bloom: Object.freeze({
     enabled: true,
@@ -37,10 +38,14 @@ const effectOptions = (defaults, value) => {
 };
 
 export function normalizeWebGpuPostFxOptions(options = {}) {
+  // Legacy explicit FXAA options continue to select FXAA or no AA.
+  const antialias = ['smaa','fxaa','none'].includes(options.antialias) ? options.antialias
+    : options.fxaa == null ? 'smaa' : effectOptions(DEFAULT_OPTIONS.fxaa, options.fxaa).enabled ? 'fxaa' : 'none';
   return {
+    antialias,
     ao: effectOptions(DEFAULT_OPTIONS.ao, options.ao),
     bloom: effectOptions(DEFAULT_OPTIONS.bloom, options.bloom),
-    fxaa: effectOptions(DEFAULT_OPTIONS.fxaa, options.fxaa)
+    fxaa: {enabled:antialias === 'fxaa'}
   };
 }
 
@@ -63,22 +68,23 @@ export class WebGpuPostFxPipeline {
     this.scenePass = null;
     this.aoNode = null;
     this.bloomNode = null;
+    this.antialiasNode = null;
+    this.antialiasInput = null;
 
     if (this.enabled) this.build();
   }
 
   build() {
     const scenePass = pass(this.scene, this.camera, { samples:0 });
-    scenePass.setMRT(mrt({ output, normal: normalView }));
+    // Normal/depth attachments are needed only by GTAO. Keep its depth pass single-sampled.
+    if (this.options.ao.enabled) scenePass.setMRT(mrt({ output, normal: normalView }));
 
     const sceneColor = scenePass.getTextureNode('output');
-    const sceneNormal = scenePass.getTextureNode('normal');
-    const sceneDepth = scenePass.getTextureNode('depth');
     let composite = sceneColor;
 
     if (this.options.ao.enabled) {
       const settings = this.options.ao;
-      const aoNode = ao(sceneDepth, sceneNormal, this.camera);
+      const aoNode = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), this.camera);
       aoNode.resolutionScale = settings.resolutionScale;
       aoNode.radius.value = settings.radius;
       aoNode.thickness.value = settings.thickness;
@@ -98,9 +104,16 @@ export class WebGpuPostFxPipeline {
     }
 
     const pipeline = new RenderPipeline(this.renderer);
-    if (this.options.fxaa.enabled) {
+    if (this.options.antialias === 'smaa') {
+      // SMAA operates before the final color-space transform.
+      this.antialiasInput = convertToTexture(composite,null,null,{depthBuffer:false});
+      this.antialiasNode = smaa(this.antialiasInput);
+      composite = this.antialiasNode;
+    } else if (this.options.antialias === 'fxaa') {
       pipeline.outputColorTransform = false;
-      composite = fxaa(renderOutput(composite));
+      this.antialiasInput = convertToTexture(renderOutput(composite),null,null,{depthBuffer:false});
+      this.antialiasNode = fxaa(this.antialiasInput);
+      composite = this.antialiasNode;
     }
     pipeline.outputNode = composite;
 
@@ -121,12 +134,16 @@ export class WebGpuPostFxPipeline {
       effects: [
         this.options.ao.enabled ? 'gtao' : null,
         this.options.bloom.enabled ? 'bloom' : null,
-        this.options.fxaa.enabled ? 'fxaa' : null
+        this.options.antialias !== 'none' ? this.options.antialias : null
       ].filter(Boolean)
     });
   }
 
   dispose() {
+    this.antialiasNode?.dispose?.();
+    this.antialiasNode = null;
+    if (this.antialiasInput?.isRTTNode) this.antialiasInput.dispose();
+    this.antialiasInput = null;
     this.scenePass?.dispose?.();
     this.scenePass = null;
     this.aoNode?.dispose?.();

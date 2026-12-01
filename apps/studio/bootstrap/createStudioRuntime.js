@@ -25,7 +25,7 @@ export async function createStudioRuntime({
 }) {
   const environmentMaterializer = new StudioEnvironmentMaterializer({ parent:ui.shell });
   const requestedRenderScale = Number(params.get('renderScale') ?? 1);
-  const rendererPixelRatioScale = Number.isFinite(requestedRenderScale) && requestedRenderScale >= 0.5 && requestedRenderScale <= 1
+  const rendererPixelRatioScale = Number.isFinite(requestedRenderScale) && requestedRenderScale >= 0.5 && requestedRenderScale <= 2
     ? requestedRenderScale : 1;
   const { world, generation, authoring, promotion, scene } = createSession(ui.viewport, {
     environmentFactory: options => environmentMaterializer.materialize(environmentDefinition, options),

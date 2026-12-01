@@ -1,4 +1,4 @@
-import { nativePixelRatio, viewportPixelRatio, WORLD_PIXEL_BUDGET } from '../../../rendering/viewportPixelRatio.js';
+import { nativePixelRatio, drawingBufferLimits, worldPixelRatio, resizeDrawingBuffer } from '../../../rendering/viewportPixelRatio.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
@@ -45,8 +45,8 @@ export class RenderingSystem {
     if (!environmentLoader || typeof environmentLoader.loadAsync !== 'function') throw new TypeError('RenderingSystem requires an environment loader');
     if (typeof postFxFactory !== 'function') throw new TypeError('RenderingSystem postFxFactory must be a function');
     if (typeof generatedVisualLoader !== 'function') throw new TypeError('RenderingSystem generatedVisualLoader must be a function');
-    if (!Number.isFinite(pixelRatioScale) || pixelRatioScale < 0.5 || pixelRatioScale > 1)
-      throw new RangeError('RenderingSystem pixelRatioScale must be between 0.5 and 1');
+    if (!Number.isFinite(pixelRatioScale) || pixelRatioScale < 0.5 || pixelRatioScale > 2)
+      throw new RangeError('RenderingSystem pixelRatioScale must be between 0.5 and 2');
 
     this.container = container;
     this.scene = scene;
@@ -85,6 +85,8 @@ export class RenderingSystem {
     this.resizeWidth = 0;
     this.resizeHeight = 0;
     this.resizeDevicePixelRatio = null;
+    this.drawingBufferLimits = null;
+    this.postFxFailure = null;
     this.visualTask = Promise.resolve(false);
     this.decorationRoot = new THREE.Group();
     this.decorationRoot.name = '$visual-decorations';
@@ -155,6 +157,7 @@ export class RenderingSystem {
     });
 
     this.renderer = result.renderer;
+    this.drawingBufferLimits = drawingBufferLimits(this.renderer);
     this.info = result.info;
     this.probe = new RendererProbe(this.renderer, {
       requestedMode: this.rendererMode,
@@ -479,26 +482,23 @@ export class RenderingSystem {
     const diagnostics = this.postFx?.diagnostics?.() || null;
     this.postFx?.dispose?.();
     this.postFx = null;
-    this.events?.emit?.('renderer.postfx-error', {
-      message: error instanceof Error ? error.message : String(error),
-      postfx: diagnostics
-    });
+    this.postFxFailure = {message:error instanceof Error ? error.message : String(error),postfx:diagnostics};
+    this.events?.emit?.('renderer.postfx-error', this.postFxFailure);
   }
 
   resize() {
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     if (!width || !height || !this.camera || !this.renderer) return false;
-    const ratio = viewportPixelRatio(width, height) * this.pixelRatioScale;
+    const ratio = worldPixelRatio(width, height, this.pixelRatioScale, this.drawingBufferLimits);
     this.resizeDevicePixelRatio = nativePixelRatio();
     if (width === this.resizeWidth && height === this.resizeHeight && ratio === this.resizePixelRatio) return false;
-    if (ratio !== this.resizePixelRatio) this.renderer.setPixelRatio(ratio);
     this.resizePixelRatio = ratio;
     this.resizeWidth = width;
     this.resizeHeight = height;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height, false);
+    resizeDrawingBuffer(this.renderer, width, height, ratio);
     return true;
   }
 
@@ -515,9 +515,14 @@ export class RenderingSystem {
         devicePixelRatio:this.resizeDevicePixelRatio,
         effectivePixelRatio:this.resizePixelRatio ?? null,
         renderScale:this.pixelRatioScale,
-        pixelBudget:WORLD_PIXEL_BUDGET
+        pixelBudget:null,
+        requestedPixelRatio:this.resizeDevicePixelRatio == null ? null : this.resizeDevicePixelRatio*this.pixelRatioScale,
+        hardwareLimited:this.resizePixelRatio < this.resizeDevicePixelRatio*this.pixelRatioScale,
+        maxWidth:Number.isFinite(this.drawingBufferLimits?.width) ? this.drawingBufferLimits.width : null,
+        maxHeight:Number.isFinite(this.drawingBufferLimits?.height) ? this.drawingBufferLimits.height : null
       },
       postfx:this.postFx?.diagnostics?.() || { enabled:false, effects:[] },
+      ...(this.postFxFailure?{postfxFailure:this.postFxFailure}:{}),
       generatedVisual:{...this.generatedVisualState},
       ...(this.visualEnvironment?.visualPartition?{visualResidency:this.visualEnvironment.visualPartition.status()}: {}),
       ...(this.visualChunks?.status?{generatedVisualResidency:this.visualChunks.status()}: {})

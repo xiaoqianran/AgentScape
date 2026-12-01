@@ -54,7 +54,7 @@ describe('renderer factory', () => {
   it('initializes WebGPURenderer before returning backend diagnostics', async () => {
     const result = await createRenderer({ RendererClass: FakeRenderer });
     expect(result.renderer.init).toHaveBeenCalledTimes(1);
-    expect(result.renderer.parameters).toMatchObject({ antialias: true, alpha: false, trackTimestamp: false, forceWebGL: false });
+    expect(result.renderer.parameters).toMatchObject({ antialias: true, alpha: false, trackTimestamp: false, forceWebGL: false, powerPreference:'high-performance' });
     expect(result.info).toEqual({
       renderer: 'WebGPURenderer',
       requestedMode: 'auto',

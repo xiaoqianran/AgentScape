@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WebGpuPostFxPipeline,
   normalizeWebGpuPostFxOptions,
@@ -7,7 +7,9 @@ import {
 } from '../../modules/rendering/WebGpuPostFxPipeline.js';
 
 describe('WebGpuPostFxPipeline', () => {
-  it('enables the GTAO + Bloom + FXAA chain only for a WebGPU backend', () => {
+  beforeEach(()=>vi.stubGlobal('Image',class {}));
+  afterEach(()=>vi.unstubAllGlobals());
+  it('enables the GTAO + Bloom + SMAA chain only for a WebGPU backend', () => {
     const webgpuRenderer = {
       backend:{ isWebGPUBackend:true },
       toneMapping:THREE.ACESFilmicToneMapping,
@@ -27,12 +29,12 @@ describe('WebGpuPostFxPipeline', () => {
     expect(pipeline.diagnostics()).toEqual({
       enabled:true,
       backend:'webgpu',
-      effects:['gtao','bloom','fxaa']
+      effects:['gtao','bloom','smaa']
     });
     expect(pipeline.scenePass).toBeTruthy();
     expect(pipeline.scenePass.options.samples).toBe(0);
-    expect(pipeline.aoNode.resolutionScale).toBe(0.5);
-    expect(pipeline.aoNode.samples.value).toBe(12);
+    expect(pipeline.aoNode.resolutionScale).toBe(1);
+    expect(pipeline.aoNode.samples.value).toBe(24);
     pipeline.dispose();
   });
 
@@ -46,6 +48,9 @@ describe('WebGpuPostFxPipeline', () => {
     expect(options.ao.enabled).toBe(false);
     expect(options.bloom).toMatchObject({ enabled:true, strength:0.3, threshold:1.2 });
     expect(options.fxaa.enabled).toBe(false);
+    expect(options.antialias).toBe('none');
+    expect(normalizeWebGpuPostFxOptions({fxaa:true}).antialias).toBe('fxaa');
+    expect(normalizeWebGpuPostFxOptions({antialias:'smaa'}).antialias).toBe('smaa');
   });
 
   it('normalizes non-finite effect numbers back to defaults so NaN/Infinity never reach the GPU', () => {
@@ -53,7 +58,7 @@ describe('WebGpuPostFxPipeline', () => {
       ao:{ resolutionScale:Number.NaN, samples:Number.POSITIVE_INFINITY, radius:'high' },
       bloom:{ strength:Number.NaN, threshold:Number.NEGATIVE_INFINITY }
     });
-    expect(options.ao).toMatchObject({ enabled:true, resolutionScale:0.5, radius:0.45, samples:12 });
+    expect(options.ao).toMatchObject({ enabled:true, resolutionScale:1, radius:0.45, samples:24 });
     expect(options.bloom).toMatchObject({ enabled:true, strength:0.18, radius:0.25, threshold:1.05 });
 
     const pipeline = new WebGpuPostFxPipeline({
@@ -74,7 +79,11 @@ describe('WebGpuPostFxPipeline', () => {
       camera:new THREE.PerspectiveCamera()
     });
     const scenePass = pipeline.scenePass;
+    const aa=pipeline.antialiasNode, input=pipeline.antialiasInput;
+    const aaDispose=vi.spyOn(aa,'dispose'), inputDispose=vi.spyOn(input,'dispose');
     pipeline.dispose();
+    expect(aaDispose).toHaveBeenCalledOnce();
+    expect(inputDispose).toHaveBeenCalledOnce();
     expect(pipeline.scenePass).toBeNull();
     expect(pipeline.pipeline).toBeNull();
     expect(pipeline.enabled).toBe(false);
@@ -96,7 +105,7 @@ describe('WebGpuPostFxPipeline', () => {
     expect(pipeline.diagnostics()).toEqual({
       enabled:false,
       backend:'unsupported',
-      effects:['gtao','bloom','fxaa']
+      effects:['gtao','bloom','smaa']
     });
   });
 });

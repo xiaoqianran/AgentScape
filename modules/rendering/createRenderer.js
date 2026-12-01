@@ -43,6 +43,7 @@ export async function createRenderer({
   antialias = true,
   alpha = false,
   trackTimestamp = false,
+  powerPreference = 'high-performance',
   RendererClass = WebGPURenderer
 } = {}) {
   const requestedMode = normalizeRendererMode(mode);
@@ -51,6 +52,7 @@ export async function createRenderer({
     antialias: Boolean(antialias),
     alpha: Boolean(alpha),
     trackTimestamp: Boolean(trackTimestamp),
+    powerPreference,
     forceWebGL: requestedMode === RENDERER_MODE.WEBGL2
   });
 
