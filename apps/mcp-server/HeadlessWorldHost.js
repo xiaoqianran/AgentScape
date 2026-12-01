@@ -4,7 +4,7 @@ import { createSession } from '../../application/createSession.js';
 import { AgentTools } from '../../application/AgentTools.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
-import { createMonumentHall } from '../../modules/world/content/monumentHall.js';
+import { createBlankWorld } from '../../modules/world/content/blankWorld.js';
 import { WorldBuilder } from '../../modules/world/build/WorldBuilder.js';
 import { createCodeExecutor } from './CodeExecutor.js';
 import { installHeadlessAssetIO } from './HeadlessAssetIO.js';
@@ -48,7 +48,7 @@ export class HeadlessWorldHost {
   this.tools=new AgentTools(world,{profile:'remote',actor:'agent_01',source:'remote-mcp'});
  }
  async prepare() {
-  const ir={schema:'agentscape.world-ir',schemaVersion:1,revision:{id:'remote-monument-r1',reason:'trusted offline template'},provenance:{source:'remote-mcp',createdBy:'AgentScape',evidenceRefs:[]},intent:{name:'Remote Monument Hall',description:'Open cabinet, pick up cup, place on table'},policy:{generation:{generate:false},physics:{fallbackPolicy:'deny'}},entities:[
+  const ir={schema:'agentscape.world-ir',schemaVersion:1,revision:{id:'remote-task-r1',reason:'trusted offline template'},provenance:{source:'remote-mcp',createdBy:'AgentScape',evidenceRefs:[]},intent:{name:'Remote Task Arena',description:'Open cabinet, pick up cup, place on table'},policy:{generation:{generate:false},physics:{fallbackPolicy:'deny'}},entities:[
    {id:'agent_01',asset:{assetId:'agent'},transform:{position:[0,0,9]},capabilityIntent:[],initialState:{}},
    {id:'cabinet_01',asset:{assetId:'cabinet'},transform:{position:[-5.2,0,3.9]},capabilityIntent:['OPEN'],initialState:{}},
    {id:'cup_01',asset:{assetId:'cup'},capabilityIntent:['PICKUP'],initialState:{}},

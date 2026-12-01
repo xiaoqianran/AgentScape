@@ -50,7 +50,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   return state;
  });
  add('studio_session_close','Revoke the paired Studio capability and reject outstanding Scene requests.',{worldSessionId:z.uuid()},a=>studioBridge.close(owner,a.worldSessionId));
- add('session_create','Create a private offline monument-hall world with agent, cabinet, cup and table.',{template:z.literal('monument-hall').default('monument-hall')},()=>manager.create(owner));
+ add('session_create','Create a private offline woodland-workshop world with agent, cabinet, cup and table.',{template:z.literal('woodland-workshop').default('woodland-workshop')},()=>manager.create(owner));
  add('session_status','Read world session lifecycle.',session,a=>manager.status(owner,a.worldSessionId));
  add('session_close','Cancel work and release your world.',session,a=>manager.close(owner,a.worldSessionId));
  add('asset_build_submit','Submit versioned createAsset(THREE) source to the configured code executor. Optional definition enables physical admission; inspect execution and physics evidence separately.',{contract:z.literal(proceduralContract),source:z.string().min(1).max(32768),definition:definitionSchema.optional(),requestId:z.uuid(),forceRebuild:z.boolean().default(false)},a=>assets.submit(owner,a));

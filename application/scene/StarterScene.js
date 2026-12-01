@@ -24,7 +24,7 @@ export async function openStarterScene({ project, container = null } = {}) {
   const definition = starterProjectSchema.parse(project);
   const scene = await openScene({ container, project: {
     schema: 'agentscape.scene-project', schemaVersion: 1, name: definition.name,
-    environment: { type: 'builtin', id: 'monument-hall' },
+    environment: { type: 'builtin', id: 'woodland-workshop' },
     objects: definition.objects.map(entry => ({ id: entry.id, asset: 'builtin://' + entry.asset, level: 'physical', transform: { position: entry.position } }))
   } });
   return {

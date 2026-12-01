@@ -7,14 +7,12 @@ import { WorldBuilder } from '../../modules/world/build/WorldBuilder.js';
 import { SkillRegistry } from '../../application/skills/SkillRegistry.js';
 import { registerCoreSkills } from '../../application/skills/registerCoreSkills.js';
 import { AgentTools } from '../../application/AgentTools.js';
-import { createMonumentHall } from '../../modules/world/content/monumentHall.js';
 import { createWoodlandWorkshop } from '../../modules/world/content/woodlandWorkshop.js';
 import { createMagicCabin } from '../../modules/world/content/magicCabin.js';
 import { cabinCanvasHost } from '../../tests/helpers/cabinCanvasHost.js';
 
 globalThis.ProgressEvent ||= class ProgressEvent { constructor(type,init={}) { this.type=type; Object.assign(this,init); } };
 const factories = {
-  'monument-hall':(context)=>createMonumentHall({...context,loadAssets:false}),
   'woodland-workshop':(context)=>createWoodlandWorkshop({...context,loadAssets:false}),
   'magic-cabin':()=>createMagicCabin(cabinCanvasHost())
 };

@@ -1,30 +1,5 @@
 export const ENVIRONMENTS = Object.freeze([
   Object.freeze({
-    id:'mistwood-sanctuary',number:'世界 10',title:'雾隐森境 · 古林遗迹',
-    headline:'穿越真实可导航的幽静古林，探索连接中央空地与远方石环的传送门。',
-    description:'确定性林地、实体树干、分块草木和双向石环传送门；树干碰撞不随视觉驻留改变，穿越传送门需要显式动作。',
-    facts:['144 × 144 米','144 地形区块','十万级植被候选'],worldFirst:true,
-    load:()=>import('./mistwoodSanctuary.js').then(module=>module.createMistwoodSanctuary),
-    bootstrap:{agent:[0,0,0]},coffeeCorner:{}
-  }),
-  Object.freeze({
-    id:'alien-frontier',number:'世界 09',title:'宇宙孤独 · 荒星边境',
-    headline:'在程序化荒星中自由探索与创作。',
-    description:'确定性分块地形、真实地表碰撞与导航、分级实例化晶石；无预置家具。',
-    facts:['96 × 96 米','64 地形区块','真实物理与导航'],worldFirst:true,
-    load:()=>import('./alienFrontier.js').then(module=>module.createAlienFrontier),
-    bootstrap:{agent:[0,0,0]},coffeeCorner:{}
-  }),
-  Object.freeze({
-    id:'suzhou-garden',number:'世界 08',title:'吴苑澄观 · 苏州园林',
-    headline:'探索程序化江南园林与山水建筑。',
-    description:'CNB wk/002 移植：亭台楼阁、太湖石、池水、植被、天气与观景点，原生 AgentScape Runtime。',
-    facts:['苏州园林','程序化建筑与山水','原生 Three.js Environment'],
-    worldFirst:true,rendererMode:'webgl-legacy',
-    load:()=>import('./suzhouGarden/index.js').then(module=>module.createSuzhouGardenEnvironment),
-    bootstrap:{agent:[0,0,65],table:[5,0,68],cup:[5.35,1.05,68]},coffeeCorner:{table:[5,0,68]}
-  }),
-  Object.freeze({
     id:'yuanmingyuan-western-mansions',number:'世界 06',title:'圆明园 · 西洋楼',rendererMode:'webgl-legacy',
     headline:'走进一座可被 AI 探索的历史园林。',
     description:'程序化生成的大水法、海晏堂、远瀛观、湖泊与园林；原生接入 AgentScape Runtime。',
@@ -32,18 +7,6 @@ export const ENVIRONMENTS = Object.freeze([
     load:()=>import('./yuanmingyuan/index.js').then(module=>module.createYuanmingyuanEnvironment),
     bootstrap:{agent:[0,0,62],table:[3,0,62],cup:[3.3,1.1,62]},
     coffeeCorner:{table:[3,0,62]}
-  }),
-  Object.freeze({
-    id:'industrial-cabinet-lab',number:'世界 00D',title:'工业储物柜实验室',
-    headline:'操作真正带铰链和滑轨的复杂机械资产。',
-    description:'Three.js 程序化建模的钢制柜体，包含两扇独立柜门和两个抽屉。每个部件都由真实物理关节驱动。',
-    facts:['双旋转铰链','双滑动关节','Agent 交互验证'],worldFirst:true,
-    load:()=>import('./blankWorld.js').then(module=>()=>module.createBlankWorld({id:'industrial-cabinet-lab'})),
-    bootstrap:{
-      agent:[-2,0,1.5],table:[2.8,0,-2.1],cup:[2.8,1.1,-2.1],
-      assets:[{assetId:'industrial_cabinet',position:[0,0,-2.5],instanceId:'industrial_cabinet_01'}]
-    },
-    coffeeCorner:{table:[2.8,0,-2.1]}
   }),
   Object.freeze({
     id:'magic-cabin',number:'世界 05',title:'魔女小屋 · 原版迁移',headline:'走进原来的二层小屋。',
@@ -67,22 +30,6 @@ export const ENVIRONMENTS = Object.freeze([
     coffeeCorner:{table:[2.5,0,-3],cabinet:[-3,0,-5]}
   }),
   Object.freeze({
-    id:'monument-hall', number:'世界 01', title:'纪念大厅', headline:'为智能留出空间。',
-    description:'一个 32 × 24 米的纪念性空间，物理、导航与智能体行为共享同一个现实世界。',
-    facts:['RAPIER 物理引擎','RECAST / DETOUR 导航','智能体就绪资产'],
-    load:()=>import('./monumentHall.js').then((module)=>module.createMonumentHall),
-    bootstrap:{agent:[0,0,9],table:[5.2,0,4.2],cabinet:[-5.2,0,3.9],cup:[5.55,1.4,4.2]},
-    coffeeCorner:{table:[4.8,0,4.2],cabinet:[2.4,0,4.2]}
-  }),
-  Object.freeze({
-    id:'ruined-courtyard', number:'世界 02', title:'遗迹庭院', headline:'穿行于记忆之间。',
-    description:'一个 36 × 30 米的露天遗迹，由破损拱廊、错层露台与再利用石材构成。',
-    facts:['多层级导航网格','物理遗迹场景','CC0 材质'],
-    load:()=>import('./ruinedCourtyard.js').then((module)=>module.createRuinedCourtyard),
-    bootstrap:{agent:[0,0,12],table:[11.8,1.2,5.1],cabinet:[-11.6,.8,-5.8],cup:[12.1,2.6,5.1]},
-    coffeeCorner:{table:[10.5,1.2,3.5],cabinet:[8.4,1.2,3.5]}
-  }),
-  Object.freeze({
     id:'grand-urban-block', number:'世界 03', title:'大型城市街区', headline:'一个会产生真实后果的城市街区。',
     description:'一个 96 × 72 米的模块化城区，包含林荫大道、抬升街区、市民广场与长距离导航。',
     facts:['96 × 72 米世界','实例化街道生活','分块导航'],
@@ -96,5 +43,5 @@ const byId=new Map(ENVIRONMENTS.map((value)=>[value.id,value]));
 export const BUILTIN_ENVIRONMENT_IDS=Object.freeze(ENVIRONMENTS.map((value)=>value.id));
 /** Strict lookup for Scene Project / SDK. Studio routes may use resolveEnvironment's fallback. */
 export const findEnvironment=(id)=>byId.get(id)||null;
-export const DEFAULT_ENVIRONMENT=ENVIRONMENTS.find(value=>value.id==='suzhou-garden');
+export const DEFAULT_ENVIRONMENT=ENVIRONMENTS.find(value=>value.id==='woodland-workshop');
 export const resolveEnvironment=(id)=>byId.get(id)||DEFAULT_ENVIRONMENT;

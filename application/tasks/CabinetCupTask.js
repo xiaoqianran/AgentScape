@@ -1,7 +1,7 @@
 import { ENVIRONMENTS } from '../../modules/world/content/environments.js';
 
 // These are task layouts, not a claim that every default bootstrap supports this task.
-export const CABINET_CUP_TASK_WORLDS = Object.freeze(['monument-hall', 'woodland-workshop', 'magic-cabin']);
+export const CABINET_CUP_TASK_WORLDS = Object.freeze(['woodland-workshop', 'magic-cabin']);
 export const CABINET_CUP_TASK_REFS = Object.freeze({ actorId:'agent_01', cabinetId:'cabinet_01', cupId:'cup_01', supportId:'table_01', surfaceId:'top' });
 export const CABINET_CUP_TASK_CRITERIA = Object.freeze([
   {id:'world-valid',kind:'world-valid'},
@@ -14,7 +14,7 @@ export const CABINET_CUP_TASK_CRITERIA = Object.freeze([
 
 export function createCabinetCupTaskWorldIR(worldId, { revisionId = `cabinet-cup-${worldId}` } = {}) {
   if (!CABINET_CUP_TASK_WORLDS.includes(worldId)) {
-    const error = new Error('此世界尚未验收柜内取杯任务，请选择纪念大厅、林间工坊或魔女小屋。');
+    const error = new Error('此世界尚未验收柜内取杯任务，请选择林间工坊或魔女小屋。');
     error.code = 'TASK_WORLD_UNSUPPORTED';
     throw error;
   }

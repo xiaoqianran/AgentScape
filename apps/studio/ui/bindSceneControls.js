@@ -212,7 +212,7 @@ export function bindSceneControls({
         downloadBlob('agentscape-original.json',new Blob([original],{type:'application/json'}));
         return original;
       }
-      const portable = world.environment?.id === 'monument-hall';
+      const portable = world.environment?.id === 'woodland-workshop';
       const scene = portable ? (await sceneFacade.save({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)})).value : world.serialize({name:'AgentScape World'});
       downloadJson(`agentscape-${currentEnvironmentDefinition().id}.json`,scene);
       log(portable ? `完整项目已导出 · schema v${scene.schemaVersion}` : '当前环境已导出运行快照（不包含资源包）','result');

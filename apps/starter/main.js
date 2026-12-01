@@ -34,7 +34,7 @@ const describe = (result, message) => result.verification.status === 'verified' 
 const interact = async input => (await scene.waitJob(scene.interact(input).id)).result;
 const createProject = () => ({
   schema: 'agentscape.scene-project', schemaVersion: 1, name: project.name,
-  environment: { type: 'builtin', id: 'monument-hall' },
+  environment: { type: 'builtin', id: 'woodland-workshop' },
   objects: project.objects.map(object => ({ id: object.id, asset: 'builtin://' + object.asset, level: 'physical', transform: { position: object.position } }))
 });
 try {

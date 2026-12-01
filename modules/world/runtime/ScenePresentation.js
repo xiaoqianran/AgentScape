@@ -18,8 +18,8 @@ export const presentationCameraSchema=z.object({
 }).strict();
 export const presentationLightsSchema=z.array(lightSchema).max(16);
 export const PRESENTATION_HDRI_PRESETS=Object.freeze({
-  interior:'/assets/monument-hall/solitude_interior_1k.hdr',
-  courtyard:'/assets/ruined-courtyard/courtyard_1k.hdr',
+  interior:'/assets/lighting/solitude_interior_1k.hdr',
+  courtyard:'/assets/lighting/courtyard_1k.hdr',
   street:'/assets/grand-urban-block/urban_street_01_1k.hdr'
 });
 export const presentationEnvironmentSchema=z.object({
