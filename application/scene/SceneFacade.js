@@ -1,4 +1,4 @@
-import { createSceneEditService } from './SceneEditService.js';
+import { createSceneEditService, spawnSceneModel } from './SceneEditService.js';
 import { describeCapabilities, inspectCapabilities } from './CapabilityResolver.js';
 import { createSceneJobController } from './SceneJobController.js';
 import { createScenePersistence } from './ScenePersistence.js';
@@ -352,9 +352,11 @@ export async function openScene({ project, container = null, assetModule = null,
   const scene = createSceneFacade(world, { ownsWorld: true, name: definition.name, codeExecutor, codeGLTFLoader });
   try {
     await world.init();
-    for (let offset = 0; offset < definition.objects.length; offset += 32) {
-      const initialized = await scene.apply({ operations: definition.objects.slice(offset, offset + 32).map(model => ({ type: 'add', model })) });
-      if (initialized.status !== 'succeeded') throw sceneError(initialized.diagnostics[0].code);
+    // Project objects form the initial world, loaded in one history transaction.
+    if (definition.objects.length) {
+      await world.mutate('scene:openProject', async () => {
+        for (const model of definition.objects) await spawnSceneModel(world, model);
+      });
     }
     if (definition.style) await scene.setStyle(definition.style);
     const camera = world.environment?.camera;

@@ -9,24 +9,34 @@ import { capturePrefab, planPrefab, prefabRequestSchema } from './ScenePrefab.js
 import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
 import { keyframeCommandSchema } from '../../modules/world/runtime/simulation/WorldKeyframes.js';
 
+function resolveSceneAsset(world, asset, requested) {
+  ref.parse(asset);
+  let key = asset.startsWith('builtin://') ? asset.slice(10) : `asset_${asset.slice('asset://sha256/'.length)}`;
+  if (!world.assetModule.hasAsset(key) && asset.startsWith('asset://sha256/')) {
+    const published = `pa_${asset.slice('asset://sha256/'.length)}`;
+    if (world.assetModule.hasAsset(published)) key = published;
+  }
+  if (!world.assetModule.hasAsset(key)) throw sceneError('ASSET_UNAVAILABLE');
+  const manifest = world.assetModule.getManifest(key);
+  const physicalParts=Object.values(manifest.parts || {}).some(part=>part.physics?.colliders?.length && part.joint);
+  if (requested !== 'visual' && !manifest.physics?.colliders?.length && !physicalParts) throw sceneError('CAPABILITY_UNAVAILABLE');
+  if (requested === 'interactive' && !manifest.actions?.length && !physicalParts && manifest.physics?.body!=='dynamic') throw sceneError('CAPABILITY_UNAVAILABLE');
+  if (assetAdmission(manifest).status === 'rejected') throw sceneError('ASSET_REJECTED');
+  return key;
+}
+
+export async function spawnSceneModel(world, model) {
+  if (world.store.has(model.id) || world.projectCapabilities.has(model.id)) throw sceneError('DUPLICATE_ID');
+  const key = resolveSceneAsset(world, model.asset, model.level);
+  const transform = model.transform || sceneTransformSchema.parse({ position: model.position });
+  const spawned = await world.commands.spawn(key, { id: model.id, ...transform });
+  return { id: model.id, spawned, admission: assetAdmission(world.assetModule.getManifest(key)) };
+}
+
 /** Scene edit operations and request deduplication. All mutations remain in WorldRuntime. */
 export function createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables = null }) {
   const requestWindow = createRequestWindow({ conflictCode:'REQUEST_CONFLICT', limitCode:'REQUEST_LIMIT' });
-  const resolveAssetId = (asset, requested) => {
-    ref.parse(asset);
-    let key = asset.startsWith('builtin://') ? asset.slice(10) : `asset_${asset.slice('asset://sha256/'.length)}`;
-    if (!world.assetModule.hasAsset(key) && asset.startsWith('asset://sha256/')) {
-      const published = `pa_${asset.slice('asset://sha256/'.length)}`;
-      if (world.assetModule.hasAsset(published)) key = published;
-    }
-    if (!world.assetModule.hasAsset(key)) throw sceneError('ASSET_UNAVAILABLE');
-    const manifest = world.assetModule.getManifest(key);
-    const physicalParts=Object.values(manifest.parts || {}).some(part=>part.physics?.colliders?.length && part.joint);
-    if (requested !== 'visual' && !manifest.physics?.colliders?.length && !physicalParts) throw sceneError('CAPABILITY_UNAVAILABLE');
-    if (requested === 'interactive' && !manifest.actions?.length && !physicalParts && manifest.physics?.body!=='dynamic') throw sceneError('CAPABILITY_UNAVAILABLE');
-    if (assetAdmission(manifest).status === 'rejected') throw sceneError('ASSET_REJECTED');
-    return key;
-  };
+  const resolveAssetId = (asset, requested) => resolveSceneAsset(world, asset, requested);
   const assertEditable = key => {
     if (!world.store.has(key)) throw sceneError('OBJECT_NOT_FOUND');
     if (world.store.get(key).state?.heldBy || world.interactions?.isHeld?.(key) || world.interactions?.carry?.agentHeld?.has(key)) throw sceneError('OBJECT_HELD');
@@ -62,11 +72,7 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
     const value = await world.mutate(`scene:${op.type}`, async () => {
       if(op.type==='setPresentation')return world.presentation.replace(op.presentation);
       if (op.type === 'add') {
-        if (world.store.has(op.model.id) || world.projectCapabilities.has(op.model.id)) throw sceneError('DUPLICATE_ID');
-        const key = resolveAssetId(op.model.asset, op.model.level);
-        const transform = op.model.transform || sceneTransformSchema.parse({ position: op.model.position });
-        const spawned = await world.commands.spawn(key, { id: op.model.id, ...transform });
-        return { id: op.model.id, spawned, admission: assetAdmission(world.assetModule.getManifest(key)) };
+        return spawnSceneModel(world, op.model);
       }
       assertEditable(op.id);
       return op.type === 'remove' ? world.commands.remove(op.id) : world.commands.transform(op.id, op.transform, { source: 'scene-api' });

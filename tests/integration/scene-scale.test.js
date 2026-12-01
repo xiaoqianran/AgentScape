@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
 import { Object3D } from 'three';
 import { createSession } from '../../application/createSession.js';
 import { createMonumentHall } from '../../modules/world/content/monumentHall.js';
@@ -43,6 +44,23 @@ describe('Scene capacity and bounded observations', () => {
       expect(world.store.size).toBe(count);
       graph.mockRestore(); list.mockRestore(); affordances.mockRestore();
     } finally { vi.restoreAllMocks(); scene.close(); world.dispose(); }
+  });
+
+  it('captures the same number of world snapshots when opening one or forty objects', async () => {
+    const snapshots = vi.spyOn(WorldRuntime.prototype, 'snapshot');
+    async function countSnapshots(count) {
+      snapshots.mockClear();
+      const objects = Array.from({ length: count }, (_, i) => ({
+        id: `cup_${i}`, asset: 'builtin://cup', level: 'physical'
+      }));
+      const scene = await openScene({ project: { ...project, objects } });
+      try {
+        return snapshots.mock.calls.length;
+      } finally { scene.close(); }
+    }
+    try {
+      expect(await countSnapshots(40)).toBe(await countSnapshots(1));
+    } finally { snapshots.mockRestore(); }
   });
 
   it('opens 100 physical objects, preserves partial batches, and restores state', async () => {
