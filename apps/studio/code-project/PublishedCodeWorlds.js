@@ -1,13 +1,13 @@
 import {createExampleCatalog} from '../../../application/native-scene/ExampleWorldCatalog.js';
 const manifests=import.meta.glob('../../../examples/**/world.example.json',{eager:true,import:'default'});
 export const PUBLISHED_CODE_WORLDS=createExampleCatalog(Object.entries(manifests).map(([path,meta])=>[path.replace(/^\.\.\/\.\.\/\.\.\//,''),meta]));
-export const findPublishedCodeWorld=slug=>PUBLISHED_CODE_WORLDS.find(world=>world.slug===slug)||null;
 
 const catalogueUrl='/code-projects/catalog.json';
 
 /** Static deployments keep the bundled catalogue as an offline fallback.
  * The runtime host is authoritative when it returns a valid catalogue, including
  * an empty list. A removed world must not reappear from the bundled snapshot.
+ * @param {{fetchCatalog?: typeof fetch, signal?: AbortSignal}} [options]
  */
 export async function loadPublishedCodeWorlds({fetchCatalog=globalThis.fetch,signal}={}){
   if(typeof fetchCatalog!=='function')return PUBLISHED_CODE_WORLDS;

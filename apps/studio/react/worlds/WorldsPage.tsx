@@ -186,15 +186,20 @@ export function WorldsPage({ environments, presentation, resources=null, authori
   const [catalogError,setCatalogError]=useState('');
   useEffect(()=>{
     if(collection!=='code')return;
-    const controller=new AbortController();
-    const refresh=()=>{void loadPublishedCodeWorlds({signal:controller.signal}).then(worlds=>{
-      if(!controller.signal.aborted){setPublishedWorlds(worlds);setCatalogError('');}
-    }).catch(cause=>{
-      if(!controller.signal.aborted)setCatalogError(cause instanceof Error?cause.message:'WORLD_CATALOG_UNAVAILABLE');
-    });};
+    let request:AbortController|null=null;
+    const refresh=()=>{
+      request?.abort();
+      const controller=new AbortController();
+      request=controller;
+      void loadPublishedCodeWorlds({signal:controller.signal}).then(worlds=>{
+        if(!controller.signal.aborted){setPublishedWorlds(worlds);setCatalogError('');}
+      }).catch(cause=>{
+        if(!controller.signal.aborted)setCatalogError(cause instanceof Error?cause.message:'WORLD_CATALOG_UNAVAILABLE');
+      });
+    };
     refresh();
     window.addEventListener('focus',refresh);
-    return ()=>{controller.abort();window.removeEventListener('focus',refresh);};
+    return ()=>{request?.abort();window.removeEventListener('focus',refresh);};
   },[collection]);
   const [query,setQuery] = useState('');
   const [busyKey,setBusyKey] = useState<string|null>(null);
