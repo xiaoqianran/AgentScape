@@ -1,6 +1,6 @@
 # AgentScape 的 GitHub 仓库对照目录
 
-2026-12-01 至 12-02 取样，本目录按 **22 个方向收录 148 个去重仓库**。每一行都回答两个问题：上游已经解决了什么，以及可以怎样用 AgentScape 的现有代码检验它的价值。阅读仓库名可打开固定提交的介绍页或示例。“专项”链接到同一提交的第二份材料。[发展计划与验收顺序](roadmap-2026-12-02.md) · [机器可读来源清单](github-sources-2026-12-02.json)
+本目录于 2026-12-01 至 12-02 取样，按 **22 个方向收录 148 个去重仓库**。每条记录说明上游解决的问题，并给出一个在 AgentScape 中可验证的用法。点击仓库名可打开固定提交的介绍页或示例。“专项”链接到同一提交的第二份材料。[发展计划与验收顺序](roadmap-2026-12-02.md) · [机器可读来源清单](github-sources-2026-12-02.json)
 
 ## 优先看哪些项目
 
@@ -9,14 +9,14 @@
 | AI 写完整 Three.js 世界后，人能否继续编辑、让另一个 Agent 验证？ | [paraldaMeta/mirage-engine](https://github.com/paraldaMeta/mirage-engine/blob/51b00c3f99caff54e292244912238d10c441adfa/README.md)、[pascalorg/editor](https://github.com/pascalorg/editor/blob/d1a23f1d2fff6fd1c6ef26c474daf319c82894b5/README.md)、[playcanvas/editor](https://github.com/playcanvas/editor/blob/fc607a21ec50f41401ea62f69ef1fda41b9bcca3/README.md) | Mirage 有代码世界与行走脚本，Pascal 有 CLI/MCP 与浏览器共用场景，PlayCanvas 可追到模板覆盖逻辑。用同一庭院比较创作、修改、交接三段。 |
 | 自然语言布局能否产出确实可走、可用的房间？ | [allenai/Holodeck](https://github.com/allenai/Holodeck/blob/362b8ed948b867b69a72f1f9491f4caa88419bfc/README.md)、[allenai/procthor](https://github.com/allenai/procthor/blob/53d5bd4c8c96a699e6a615dc390abb670cc9d353/README.md) | 前者从文本布局，后者拆分程序化生成阶段。把同一个矛盾约束、门宽与工作台可达性加入本项目的验收器。 |
 | 如何把“像柜门”的物体变成真的可打开资产？ | [gkjohnson/urdf-loaders](https://github.com/gkjohnson/urdf-loaders/blob/c8c25c8cf6fcb84929b9a03ff866139a8a1e2a01/README.md)、[SarahWeiii/CoACD](https://github.com/SarahWeiii/CoACD/blob/131010c4f03fec375ea88c5c6263f120046cb7f1/README.md)、[vlongle/articulate-anything](https://github.com/vlongle/articulate-anything/blob/b311003f8265c186314618a353089d0d86260a8f/README.md) | 分别看关节坐标、凸碰撞体和候选模型。比较正确轴、错误轴、受阻三例的实际角度、接触及恢复结果。 |
-| 什么证据足以宣布任务完成？ | [allenai/ai2thor](https://github.com/allenai/ai2thor/blob/24f79883b4889e3f0e6f4ae301808b9025872dfc/README.md)、[facebookresearch/habitat-lab](https://github.com/facebookresearch/habitat-lab/blob/0fb6f43ffe806a8088a171b036336c093bcf604e/README.md)、[askforalfred/alfred](https://github.com/askforalfred/alfred/blob/f91f4c0c96c7a29f33d0557f86b0a21035379b3b/README.md) | 对照物体实际状态、独立 measure、子目标与整项任务判分。让空操作和目标已换绑的运行必定无法领取历史分数。 |
+| 什么证据足以宣布任务完成？ | [allenai/ai2thor](https://github.com/allenai/ai2thor/blob/24f79883b4889e3f0e6f4ae301808b9025872dfc/README.md)、[facebookresearch/habitat-lab](https://github.com/facebookresearch/habitat-lab/blob/0fb6f43ffe806a8088a171b036336c093bcf604e/README.md)、[askforalfred/alfred](https://github.com/askforalfred/alfred/blob/f91f4c0c96c7a29f33d0557f86b0a21035379b3b/README.md) | 对照物体实际状态、独立度量、子目标和整项任务判分。用空操作和已换绑的物体检验评分器能否识别过期证据。 |
 | 大世界变卡时，先改哪里？ | [NASA-AMMOS/3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/3b6baf2fb837ae36d5fba9b4a34a2d2d977cd705/README.md)、[isaac-mason/recast-navigation-js](https://github.com/isaac-mason/recast-navigation-js/blob/8a2ece9f8b4947fcb328e17c7ac76c41744021b3/README.md)、[sparkjsdev/spark](https://github.com/sparkjsdev/spark/blob/f94964a712e217b7121ae642299fdac6041e5a12/README.md) | 把瓦片选择、导航重建和高斯首绘分开测，固定相机路径与真实设备，再决定优化哪个阶段。 |
 | 同一个世界可共享到什么程度？ | [hyperfy-xyz/hyperfy](https://github.com/hyperfy-xyz/hyperfy/blob/5d20037435a1d86cda088382bb12737e9f18d5f6/README.md)、[colyseus/colyseus](https://github.com/colyseus/colyseus/blob/7ec712e979e46ccb4cfeb0ceb30d6f5cc52a94f1/README.md)、[yjs/yjs](https://github.com/yjs/yjs/blob/15b0a622be2523d5060f78c57c4f7dba6a5e7132/README.md) | 区分房间权威、角色临时姿态和可离线合并的创作文档。先用现有显式发布与回滚测需求，再选实时协作试验。 |
 
 ## 收录依据与证据强度
 
 - 从本项目架构路线、模块任务、目标用户旅程出发，通过 GitHub 搜索主题与关键词，再沿原项目、规范、下游示例及历史来源补齐候选。各方向实际使用的检索词保存在 JSON 中。取舍依据是可检查的相似能力、实现边界、测试价值和资料质量，星数不作为技术结论。
-- 逐仓读取默认分支当时的提交与固定文件内容，记录完整 commit、文件路径、Git blob ID、提交时间、主语言、归档/派生标志、GitHub 的仓库级许可识别结果。148 份概览中有 147 份 README，WebXR Samples 直接阅读会话示例。另有 43 个仓库打开了不同的源码、规范、许可证、测试或示例文件。清单可用于回到当时看到的字节。
+- 逐仓读取默认分支当时的提交与固定文件内容，记录完整 commit、文件路径、Git blob ID、提交时间、主语言、归档/派生标志、GitHub 的仓库级许可识别结果。148 份概览中有 147 份 README，WebXR Samples 直接阅读会话示例。另有 43 个仓库打开了不同的源码、规范、许可证、测试或示例文件。可用 blob ID 核对后续引用的文件是否与本次取样一致。
 - 交叉核对前期扩展清单 23 项与完整 Three.js 世界清单 14 项，37 项全部保留历史提交，另有 **111 项超出这两份清单**。前期做过的首屏烟测及其失败条件见原报告，本轮研究为静态预览。未执行这些上游仓库的构建或用户脚本。[扩展源码清单](v2-expansion-sources-2026-11-30.json) · [场景源码清单](../dev/experiments/threejs-worlds-research/reports/source-manifest.json) · [场景首屏实测边界](../dev/experiments/threejs-worlds-research/reports/RUNTIME-VALIDATION.md)
 - 许可列只展示 GitHub 元数据。`待核` 表示未识别或返回 NOASSERTION，完整原值保存在 JSON。规范、代码包、模型权重、训练数据、音频与美术素材可能各有条款。比如 Theatre 的 Core/Studio 分开授权，Objaverse-XL 的单个物体有各自许可，采用具体版本时应逐件检查。[项目第三方资料规则](../THIRD_PARTY.md)
 - 收录范围是与当前发展方向有关、有公开一手材料的样本。归档仓库可用于复现实验和追溯旧决策。表内的对照、实验和建议未构成依赖采用决定。
