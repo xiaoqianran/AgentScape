@@ -24,9 +24,10 @@ function instanceId() {
 const standaloneSettingKey='agentscape.mcp.standalone.autoEnabled.v1';
 export function defaultAutoMcpEnabled({standalone=false,explicit=false}={}) {
   if(!localHost(globalThis.location?.hostname))return false;
-  if(explicit)return true;
-  try{return standalone?globalThis.localStorage?.getItem(standaloneSettingKey)==='true':globalThis.localStorage?.getItem(settingKey)!=='false';}
-  catch{return !standalone;}
+  try{
+    const saved=globalThis.localStorage?.getItem(standalone?standaloneSettingKey:settingKey);
+    return saved==='false'?false:saved==='true'||!standalone||explicit;
+  }catch{return !standalone||explicit;}
 }
 
 export class StudioLiveBridgeClient {

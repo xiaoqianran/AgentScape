@@ -33,9 +33,9 @@ const mergeLiveState=(draft,live)=>{
 export class StudioCodeProjects {
   constructor({ container, baseScene, baseWorld, store = new AuthoringWorldStore({ databaseName:'agentscape-code-projects' }),
     open = openCodeProject, onActivate = () => {}, onShow = () => {}, executionPolicy = null,
-    repository = new SharedWorldRepository() } = {}) {
+    repository = new SharedWorldRepository(), previewCapture = null } = {}) {
     if (executionPolicy && typeof executionPolicy.beforeRun !== 'function') throw new TypeError('PROJECT_EXECUTION_POLICY_INVALID');
-    Object.assign(this, { container, baseScene, baseWorld, store, open, onActivate, onShow, executionPolicy, repository });
+    Object.assign(this, { container, baseScene, baseWorld, store, open, onActivate, onShow, executionPolicy, repository, previewCapture });
     this.storageVersions = new Map();
     this.session = null; this.draft = null; this.revision = 0; this.runningRevision = null;
     this.requiresExplicitRun = false;
@@ -255,6 +255,7 @@ export class StudioCodeProjects {
       const explicit=create?Boolean(requiresExplicitRun):this.requiresExplicitRun;
       await this.persist(next, revision, explicit);
       this.requiresExplicitRun=explicit;
+      this.previewCapture?.cancel();
       this.draft = next; this.revision = revision; this.runningRevision = create ? null : this.runningRevision; this.approval = null;
       this.pendingBatch = null; this.lastBatch = null;
       this.visible = true; this.onShow(); this.emit();
@@ -283,6 +284,18 @@ export class StudioCodeProjects {
       const receipt = session ? await session.save({retainFreeze:release => { thaw = release; }}) : null;
       return await operation(receipt, () => { thaw?.(); thaw = null; });
     } finally { thaw?.(); }
+  }
+
+  schedulePreview() {
+    const session=this.session,id=this.draft?.id,runtimeId=this.runtimeId,revision=this.revision;
+    const version=this.storageVersions.get(id);
+    if(!this.previewCapture||!session||this.runningRevision!==revision||!id||!runtimeId)return;
+    void this.previewCapture.schedule({session,id,version,
+      isCurrent:()=>this.session===session&&this.runtimeId===runtimeId&&this.draft?.id===id&&
+        this.revision===revision&&this.runningRevision===revision&&this.storageVersions.get(id)===version&&!session.world.faultCode,
+      // Query metadata only: do not deserialize the potentially large project.
+      readVersion:async()=> (await this.store.list()).find(row=>row.id===id)?.version
+    });
   }
 
   async run({ expectedRevision, recoverFromCheckpoint = false } = {}) {
@@ -349,6 +362,7 @@ export class StudioCodeProjects {
         this.stopFrameError = nextFrameError;
         this.runtimeId=crypto.randomUUID();
         this.emit();
+        this.schedulePreview();
         return { status:'project-running', id:project.id, revision:this.revision, runtimeId:this.runtimeId, observation,
           ...(next.nativeRestore?{nativeRestore:next.nativeRestore}:{}) };
       });
@@ -447,6 +461,7 @@ export class StudioCodeProjects {
       const result = await this.session.save();
       await this.persist(result.value);
       this.draft = result.value; this.emit();
+      this.schedulePreview();
       return {...result,projectId:result.value.id,projectRevision:this.revision,runtimeId:this.runtimeId};
     });
   }
@@ -514,6 +529,7 @@ export class StudioCodeProjects {
         }
       });
       this.releaseInteractionCommands();
+      this.previewCapture?.cancel();
       this.runningRevision = null;
       this.runtimeId=null;
       this.stopFrameError?.();
@@ -523,7 +539,7 @@ export class StudioCodeProjects {
     this.visible = false; this.emit();
     return { status:'project-closed' };
   }
-  dispose() { this.releaseInteractionCommands();this.stopFrameError?.(); this.session?.close(); this.listeners.clear(); this.pendingBatch=null; this.lastBatch=null; }
+  dispose() { this.previewCapture?.cancel();this.releaseInteractionCommands();this.stopFrameError?.(); this.session?.close(); this.listeners.clear(); this.pendingBatch=null; this.lastBatch=null; }
   wrapTools(base) {
     const controller = this;
     const definitions = [

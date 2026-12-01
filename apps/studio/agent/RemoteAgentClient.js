@@ -7,15 +7,26 @@ export class RemoteAgentClient {
     this.fetch=fetchImpl.bind(globalThis);
     this.onEvent=onEvent;
   }
-  async availability() {
-    if(!isLocal())return {pi:false,dsh:false};
-    try {
-      const response=await this.fetch(HOST_URL+'/health',{cache:'no-store'});
-      if(!response.ok)return {pi:false,dsh:false};
-      const data=await response.json();
-      return {pi:Boolean(data.backends?.pi),dsh:Boolean(data.backends?.dsh)};
-    }catch{return {pi:false,dsh:false};}
+  availability() {
+    if(!isLocal())return Promise.resolve({pi:false,dsh:false});
+    if(this.availabilityRequest)return this.availabilityRequest;
+    const controller=new AbortController();
+    this.availabilityController=controller;
+    const timeout=setTimeout(()=>controller.abort(),5000);
+    const pending=(async()=>{
+      try {
+        const response=await this.fetch(HOST_URL+'/health',{cache:'no-store',signal:controller.signal});
+        if(!response.ok)return {pi:false,dsh:false};
+        const data=await response.json();
+        return {pi:Boolean(data.backends?.pi),dsh:Boolean(data.backends?.dsh)};
+      }catch{return {pi:false,dsh:false};}
+      finally{clearTimeout(timeout);}
+    })();
+    this.availabilityRequest=pending;
+    void pending.then(()=>{if(this.availabilityRequest===pending){this.availabilityRequest=null;this.availabilityController=null;}});
+    return pending;
   }
+  dispose(){this.availabilityController?.abort();}
   async run(prompt,{backend='pi',signal}={}) {
     if(!isLocal())throw fail('AGENT_HOST_LOCAL_ONLY');
     if(!['pi','dsh'].includes(backend))throw fail('AGENT_BACKEND_UNKNOWN');

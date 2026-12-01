@@ -12,6 +12,7 @@ import { AssetAgentVerifier } from '../agent/AssetAgentVerifier.js';
 import { SCENE_LEGACY_SKILLS } from '../../../application/scene/SceneFacade.js';
 import { StudioLiveBridgeClient, defaultAutoMcpEnabled } from '../bridge/StudioLiveBridgeClient.js';
 import { StudioCodeProjects } from '../code-project/StudioCodeProjects.js';
+import { CodeWorldPreviewCapture } from '../code-project/CodeWorldPreviewCapture.js';
 import { activateCodeProjectView } from './activateCodeProjectView.js';
 import { createStudioStartupScope } from './createStudioStartupScope.js';
 
@@ -35,7 +36,8 @@ export async function createStudioRuntime({
     generation: {
       assetInputPolicy:'approved-image',
       compilerEndpoint:capabilityStatus.assetCompile.available ? CAPABILITY_API.assetCompile : '',
-      connectorEndpoint:capabilityStatus.hostMode==='standalone'?'':LOCAL_ADAPTER_HOST.connector
+      // Connector has no session until the user explicitly pairs it.
+      connectorEndpoint:LOCAL_ADAPTER_HOST.connector
     }
   });
 
@@ -127,6 +129,7 @@ export async function createStudioRuntime({
     ui.viewport.appendChild(projectHost);
     const codeProjects = scope.add(new StudioCodeProjects({
       container:projectHost, baseScene:scene, baseWorld:world, executionPolicy:projectExecutionPolicy,
+      previewCapture:new CodeWorldPreviewCapture(),
       onShow:inspect=>{ ui.setPage('world'); if (inspect || ui.panel?.dataset.view !== 'task') ui.setView('inspect'); },
       onActivate:session=>activateCodeProjectView({
         session, projectHost, viewport:ui.viewport, runtimeDriver, liveBridge,

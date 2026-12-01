@@ -381,3 +381,24 @@ it('holds the final capture during persistence and thaws on a storage failure',a
   expect(c.session).toBeNull();
  }finally{f.close();}
 });
+
+it('schedules previews only after successful activation and save; editing invalidates pending capture',async()=>{
+  const f=await fixture();
+  const id='world_'+ 'a'.repeat(32);
+  const capture={schedule:vi.fn(async()=>true),cancel:vi.fn()};
+  f.controller.previewCapture=capture;
+  try{
+    await f.controller.write({create:true,project:{...project,id}});
+    expect(capture.schedule).not.toHaveBeenCalled();
+    await f.controller.run({expectedRevision:f.controller.revision});
+    const first=capture.schedule.mock.calls[0][0];
+    expect(first.id).toBe(id);expect(first.version).toBe(1);expect(first.isCurrent()).toBe(true);
+    await f.controller.save();
+    const second=capture.schedule.mock.calls[1][0];
+    expect(second.version).toBe(2);expect(first.isCurrent()).toBe(false);
+    await f.controller.write({source:'export function createProject( {',expectedRevision:f.controller.revision});
+    expect(second.isCurrent()).toBe(false);
+    await expect(f.controller.run({expectedRevision:f.controller.revision})).rejects.toThrow();
+    expect(capture.schedule).toHaveBeenCalledTimes(2);
+  }finally{f.close();}
+});

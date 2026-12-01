@@ -194,3 +194,18 @@ describe('single-host world runtime',()=>{
     expect(await (await fetch(origin)).text()).toBe('<html>Studio</html>');
   });
 });
+
+it('declares the independent host and reports unconfigured capabilities without proxying',async()=>{
+  const root=await fixture();
+  await writeFile(join(root,'index.html'),'<html>Runtime</html>');
+  const instance=await startStudio({siteRoot:root,port:0});
+  cleanups.push(()=>new Promise(resolve=>instance.server.close(resolve)));
+  const origin='http://127.0.0.1:'+instance.port;
+  const status=await fetch(origin+'/api/capabilities');
+  expect(status.status).toBe(200);expect(status.headers.get('cache-control')).toBe('no-store');
+  expect(await status.json()).toEqual({hostMode:'standalone',capabilities:{agent:{available:false},'asset.compile':{available:false}}});
+  const health=await fetch(origin+'/api/capabilities/health');
+  expect(await health.json()).toEqual({hostMode:'standalone',capabilities:{agent:{state:'unconfigured'},'asset.compile':{state:'unconfigured'}}});
+  expect((await fetch(origin+'/api/capabilities',{method:'HEAD'})).status).toBe(200);
+  expect((await fetch(origin+'/api/capabilities',{method:'POST'})).status).toBe(405);
+});

@@ -5,6 +5,7 @@ import { PUBLISHED_CODE_WORLDS, loadPublishedCodeWorlds } from '../../code-proje
 import { codeWorldUrl, sharedAuthoringWorldUrl } from '../../navigation/StudioRoutes.js';
 import { SharedWorldRepository } from '../../code-project/SharedWorldRepository.js';
 import { readCapabilityStatus } from '../../config/capabilityEntry.js';
+import { useWorldPreview } from '../shared/useWorldPreview.js';
 import { SharedWorldHistory } from './SharedWorldHistory';
 import { AuthoringWorldStore } from '../../persistence/AuthoringWorldStore.js';
 import './WorldsPage.css';
@@ -55,11 +56,12 @@ function formatUpdatedAt(value:unknown) {
   }).format(date);
 }
 
-function WorldPreview({ src, alt, iconSize, eager=false }: { src:string|null; alt:string; iconSize:number; eager?:boolean }) {
+function WorldPreview({ src, alt, iconSize, eager=false, worldId=null }: { src:string|null; alt:string; iconSize:number; eager?:boolean; worldId?:string|null }) {
+  const image=useWorldPreview(worldId,src);
   const [failed,setFailed]=useState(false);
-  useEffect(()=>setFailed(false),[src]);
-  return src && !failed
-    ? <img src={src} alt={alt} loading={eager?'eager':'lazy'} onError={()=>setFailed(true)} />
+  useEffect(()=>setFailed(false),[image]);
+  return image && !failed
+    ? <img src={image} alt={alt} loading={eager?'eager':'lazy'} onError={()=>setFailed(true)} />
     : <StudioIcon name="worlds" size={iconSize} />;
 }
 
@@ -468,7 +470,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
       {collection==='code' ? <>{catalogError?<p role="alert">世界目录读取失败：{catalogError}</p>:null}<div className="worlds-grid" aria-label="代码世界作品">
         {visiblePublishedCodeWorlds.map((world,index)=><article className="world-card" data-code-world={world.slug} key={world.slug}>
           <button className="world-card-preview" type="button" aria-label={'打开'+world.name} disabled={!!busyKey} onClick={()=>openCodeWorld(world.slug,null)}>
-            <WorldPreview src={world.local?null:world.thumbnailUrl} alt="" iconSize={48}/><span>Three.js</span>
+            <WorldPreview worldId={world.id} src={world.local?null:world.thumbnailUrl} alt="" iconSize={48}/><span>Three.js</span>
           </button>
           <div className="world-card-body">
             <div className="world-card-title"><span aria-hidden="true">{String(index+1).padStart(2,'0')}</span><h3>{world.name}</h3></div>
@@ -480,7 +482,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
         </article>)}
       </div><div className="worlds-list" aria-label="代码世界列表">
         {visibleLocalCodeWorlds.map(world=><article className="world-list-row" data-code-project={world.id} key={world.id}>
-          <div className="world-list-icon"><StudioIcon name="folder" size={24}/></div>
+          <div className="world-list-icon world-list-preview"><WorldPreview worldId={world.id} src={null} alt="" iconSize={24}/></div>
           <div className="world-list-copy"><strong>{world.name || world.id}</strong>
             <small className="world-list-meta"><span>当前浏览器的代码世界</span><span>最近保存：{formatUpdatedAt(world.updatedAt)}</span></small>
             <code>{world.id}</code>

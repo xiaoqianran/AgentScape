@@ -7,7 +7,7 @@
 :root{color-scheme:dark;--bg:#101319;--surface:#191e27;--line:#343d49;--text:#e8edf2;--muted:#aab5c5;--accent:#bddcfa;font:15px/1.6 system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}main{max-width:1050px;margin:auto;padding:60px 28px 80px}
 header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:26px}
-.eyebrow{color:var(--muted);font-size:11px;letter-spacing:.18em}h1{font:400 clamp(36px,6vw,64px)/1.15 Georgia,serif;margin:12px 0}p{color:var(--muted)}header p{max-width:540px}
+.cover-empty{display:grid;place-items:center;color:var(--muted);font-size:12px}.eyebrow{color:var(--muted);font-size:11px;letter-spacing:.18em}h1{font:400 clamp(36px,6vw,64px)/1.15 Georgia,serif;margin:12px 0}p{color:var(--muted)}header p{max-width:540px}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .tools{display:flex;gap:16px;align-items:center;justify-content:space-between;margin:24px 0}input{max-width:350px;width:100%;background:var(--surface);color:inherit;border:1px solid var(--line);border-radius:8px;padding:11px 13px;font:inherit}
 #worlds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px}article{padding:22px;border:1px solid var(--line);background:var(--surface);border-radius:12px;display:flex;flex-direction:column;min-height:215px}article .cover{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:var(--bg);margin-bottom:12px}article h2{font-size:19px;margin:10px 0 4px}article p{margin:0 0 18px;font-size:14px}article small{color:var(--muted)}article footer{margin-top:auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}.primary{color:#111923;background:var(--accent);padding:7px 13px;border-radius:6px;font-weight:600}.primary:hover{text-decoration:none;background:#e2efff}
@@ -18,16 +18,32 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}a:f
 <section id="worlds" aria-label="兼容代码世界"></section>
 <script type="module">
 import {PUBLISHED_CODE_WORLDS,loadPublishedCodeWorlds} from '../apps/studio/code-project/PublishedCodeWorlds.js';
+import {worldPreviewStore} from '../apps/studio/persistence/WorldPreviewStore.js';
 const list=document.querySelector('#worlds'),search=document.querySelector('#search'),count=document.querySelector('#count');
 const element=(tag,text,attrs={})=>{const node=document.createElement(tag);node.textContent=text;for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);return node;};
-let publishedWorlds=PUBLISHED_CODE_WORLDS;
+let publishedWorlds=PUBLISHED_CODE_WORLDS,renderGeneration=0;
+const coverUrls=new Set();
+function releaseCovers(){for(const url of coverUrls)URL.revokeObjectURL(url);coverUrls.clear();}
 function render(){
+ const generation=++renderGeneration;releaseCovers();
  const query=search.value.trim().toLocaleLowerCase();
  const worlds=publishedWorlds.filter(w=>[w.name,w.description,w.slug].join(' ').toLocaleLowerCase().includes(query));
  count.textContent=worlds.length+' 个世界';list.replaceChildren();
  for(const world of worlds){
    const card=element('article','',{'data-code-world':world.slug});
-   if(!world.local){const cover=element('img','',{class:'cover',src:world.thumbnailUrl,alt:'',loading:'lazy'});cover.addEventListener('error',()=>cover.remove());card.append(cover);}
+   const cover=element('div','尚未生成封面',{class:'cover cover-empty'});
+   card.append(cover);
+   const displayCover=src=>{
+     const img=element('img','',{class:'cover',src,alt:'',loading:'lazy'});
+     img.addEventListener('error',()=>img.replaceWith(cover),{once:true});cover.replaceWith(img);
+   };
+   void worldPreviewStore.get(world.id).catch(()=>null).then(record=>{
+     if(generation!==renderGeneration||!card.isConnected)return;
+     if(record?.blob){
+       try{const url=URL.createObjectURL(record.blob);coverUrls.add(url);displayCover(url);return;}catch{/* Fall back to the published cover. */}
+     }
+     if(!world.local)displayCover(world.thumbnailUrl);
+   });
    card.append(element('small',world.kind==='source'?'原生 Three.js':'可移植 Code Project'),element('h2',world.name),element('p',world.description));
    const links=element('footer','');links.append(element('a','在 Studio 中打开',{href:world.studioUrl,class:'primary'}));
    if(world.previewUrl)links.append(element('a','独立体验',{href:world.previewUrl}));
@@ -35,6 +51,7 @@ function render(){
  }
  if(!worlds.length)list.append(element('p','没有匹配的示例世界。'));
 }
-search.addEventListener('input',render);render();
+search.addEventListener('input',render);window.addEventListener('focus',render);
+window.addEventListener('pagehide',event=>{if(!event.persisted){renderGeneration++;releaseCovers();}});render();
 loadPublishedCodeWorlds().then(worlds=>{publishedWorlds=worlds;render();}).catch(error=>{count.textContent='目录读取失败：'+error.message;});
 </script></main></body></html>

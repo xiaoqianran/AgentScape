@@ -95,7 +95,9 @@ export class TaskPanel {
   attachExternalBackends(remoteAgent,{probe=true}={}) {
     this.remoteAgent=remoteAgent;
     if(!probe)return;
+    const revision=this.backendSelectionRevision;
     void remoteAgent.availability().then(available=>{
+      if(revision!==this.backendSelectionRevision||this.remoteAgent!==remoteAgent)return;
       this.backendAvailability=available;
       this.emit();
       if(this.backend==='legacy' && available.pi && !this.explicitBackendSelection)
@@ -418,6 +420,8 @@ export class TaskPanel {
   }
 
   dispose() {
+    this.backendSelectionRevision++;
+    this.remoteAgent?.dispose?.();
     this.abortController?.abort();
     this.listeners.clear();
   }

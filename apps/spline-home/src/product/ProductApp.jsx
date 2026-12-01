@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {ENVIRONMENTS,DEFAULT_ENVIRONMENT} from '../../../../modules/world/content/environments.js';
 import {PUBLISHED_CODE_WORLDS,loadPublishedCodeWorlds} from '../../../studio/code-project/PublishedCodeWorlds.js';
 import {AuthoringWorldStore} from '../../../studio/persistence/AuthoringWorldStore.js';
+import {useWorldPreview} from '../../../studio/react/shared/useWorldPreview.js';
 import {IconHome,IconCube,IconSparkle,IconFile,IconAcademy,IconSearch,IconPlus,IconOrbit,IconGenerate,IconMcp,IconClose,IconGrid} from '../components/icons.jsx';
 import {CONCEPTS,CONCEPT_CATEGORIES} from './concepts.js';
 import {LINKS,readProductRoute,productUrl,builtinUrl,draftUrl} from './navigation.js';
@@ -13,10 +14,11 @@ const featuredBuiltin=[...builtin].sort((a,b)=>Number(b.id===DEFAULT_ENVIRONMENT
 const stores=[['authoring',new AuthoringWorldStore()],['code-project',new AuthoringWorldStore({databaseName:'agentscape-code-projects'})]];
 const matches=(query,...values)=>values.join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase().trim());
 
-function Picture({src,alt='',className=''}) {
+function Picture({src,alt='',className='',worldId=null}) {
+  const image=useWorldPreview(worldId,src);
   const [failed,setFailed]=useState(false);
-  useEffect(()=>setFailed(false),[src]);
-  return <div className={'as-picture '+className}>{src&&!failed?<img src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:<IconCube aria-hidden="true"/>}</div>;
+  useEffect(()=>setFailed(false),[image]);
+  return <div className={'as-picture '+className}>{image&&!failed?<img src={image} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:<IconCube aria-hidden="true"/>}</div>;
 }
 function ConceptArt({concept}) {
   return <div aria-hidden="true" className={'as-art as-art--'+concept.art}><div className="as-art-stars"/><div className="as-art-orbit"/><div className="as-art-sphere"/><div className="as-art-land"/><div className="as-art-person"/><span>{concept.number} / FIELD NOTES</span></div>;
@@ -28,7 +30,7 @@ function ConceptCard({concept,onOpen}) {
 }
 function WorldCard({world}) {
   return <article className="as-world-card"><a href={world.studioUrl} aria-label={'打开'+world.name}>
-    <Picture src={world.local?null:world.thumbnailUrl}/><div className="as-card-body"><div className="as-kicker">{world.kind==='builtin'?'内置场景':world.local?'本机运行时':'原生代码世界'}</div><h3>{world.name}</h3><p>{world.description}</p><span className="as-more">进入 Studio ↗</span></div></a>
+    <Picture worldId={world.kind==='builtin'?null:world.id} src={world.local?null:world.thumbnailUrl}/><div className="as-card-body"><div className="as-kicker">{world.kind==='builtin'?'内置场景':world.local?'本机运行时':'原生代码世界'}</div><h3>{world.name}</h3><p>{world.description}</p><span className="as-more">进入 Studio ↗</span></div></a>
     {world.previewUrl&&<a className="as-secondary-link" href={world.previewUrl}>独立体验 ↗</a>}
   </article>;
 }
@@ -38,7 +40,7 @@ function SectionTitle({eyebrow,title,description,action}) {
 function Drafts({drafts,status,refresh,onCreate}) {
   return <section className="as-section"><SectionTitle eyebrow="LOCAL LIBRARY" title="本机作品" description="来自当前浏览器的真实 Studio 草稿，不包含模拟文件。" action={<button className="as-button as-ghost" onClick={refresh}>刷新</button>}/>
     {status==='loading'?<p role="status" className="as-empty">正在读取本机作品…</p>:status==='error'?<p role="alert" className="as-empty">部分本机作品读取失败，已保留成功读取的记录。可刷新重试。</p>:null}
-    {drafts.length?<div className="as-drafts">{drafts.map(d=><a key={d.kind+':'+d.id} href={draftUrl(d)}><IconFile/><div><strong>{d.name||d.id}</strong><small>{d.kind==='code-project'?'代码世界':'创作草稿'} · {d.updatedAt?new Date(d.updatedAt).toLocaleString('zh-CN'):'本机保存'}</small></div><span>打开 ↗</span></a>)}</div>:status!=='loading'&&<div className="as-empty"><IconFile/><h3>还没有保存的作品</h3><p>创建第一个世界，它会在这里出现。</p><button className="as-button" onClick={onCreate}>创建世界</button></div>}
+    {drafts.length?<div className="as-drafts">{drafts.map(d=><a key={d.kind+':'+d.id} href={draftUrl(d)}>{d.kind==='code-project'?<Picture src={null} worldId={d.id} className="as-draft-picture"/>:<IconFile/>}<div><strong>{d.name||d.id}</strong><small>{d.kind==='code-project'?'代码世界':'创作草稿'} · {d.updatedAt?new Date(d.updatedAt).toLocaleString('zh-CN'):'本机保存'}</small></div><span>打开 ↗</span></a>)}</div>:status!=='loading'&&<div className="as-empty"><IconFile/><h3>还没有保存的作品</h3><p>创建第一个世界，它会在这里出现。</p><button className="as-button" onClick={onCreate}>创建世界</button></div>}
   </section>;
 }
 const GUIDES=[

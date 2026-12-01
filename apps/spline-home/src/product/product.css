@@ -26,3 +26,5 @@
 @media(prefers-reduced-motion:reduce){.as-workspace *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 
 .as-shortcuts button{text-align:left}.as-button:disabled{opacity:.5;cursor:not-allowed}.as-create-dialog{max-width:min(450px,94vw)}.as-create-dialog form{padding:26px;display:grid;gap:12px}.as-create-dialog h2{font-size:25px}.as-create-dialog p{color:var(--muted)}.as-create-dialog label{margin-top:10px}.as-create-dialog input{width:100%;border:1px solid #ffffff22;border-radius:9px;padding:12px;background:#101118}.as-create-dialog .as-actions{justify-content:flex-end;margin-top:12px}
+
+.as-drafts .as-draft-picture{flex:0 0 68px;aspect-ratio:16/9;border-radius:7px}.as-draft-picture svg{width:20px;height:20px}
