@@ -21,7 +21,7 @@ function Picture({src,alt='',className='',worldId=null}) {
   return <div className={'as-picture '+className}>{image&&!failed?<img src={image} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:<IconCube aria-hidden="true"/>}</div>;
 }
 function ConceptArt({concept,priority=false}) {
-  if(concept.art==='cosmos') return <div aria-hidden="true" className="as-art as-art--cosmos"><img className="as-art-image" src="/media/concepts/cosmic-solitude.svg" alt="" loading={priority?'eager':'lazy'} decoding="async" fetchPriority={priority?'high':'auto'}/><span>{concept.number} / FIELD NOTES</span></div>;
+  if(concept.art==='cosmos') return <div aria-hidden="true" className="as-art as-art--cosmos"><img className="as-art-image" src={priority?'/media/concepts/cosmic-solitude.svg':'/media/concepts/salt-observatory.webp'} alt="" loading={priority?'eager':'lazy'} decoding="async" fetchPriority={priority?'high':'auto'}/><span>{concept.number} / FIELD NOTES</span></div>;
   return <div aria-hidden="true" className={'as-art as-art--'+concept.art}><div className="as-art-stars"/><div className="as-art-orbit"/><div className="as-art-sphere"/><div className="as-art-land"/><div className="as-art-person"/><span>{concept.number} / FIELD NOTES</span></div>;
 }
 function ConceptCard({concept,onOpen}) {

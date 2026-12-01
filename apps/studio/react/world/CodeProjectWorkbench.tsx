@@ -33,6 +33,8 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
   const [name, setName] = useState('');
   const [revision, setRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
+  const [fileQuery, setFileQuery] = useState('');
+  const matchingPaths = paths.filter(path => path.toLowerCase().includes(fileQuery.trim().toLowerCase()));
   const [newFile, setNewFile] = useState('');
   const [newPath, setNewPath] = useState('');
   const [deleteArmed, setDeleteArmed] = useState(false);
@@ -136,7 +138,9 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
         revision={state.revision} busy={busy} dirty={dirty} onRun={run} />
       <div className="code-project-files" aria-label="项目文件列表">
         <strong>工程文件 <small>{paths.length} 个</small></strong>
-        {paths.map(path=><button key={path} type="button" className={activeFile===path?'selected':''}
+        <input type="search" aria-label="筛选工程文件" placeholder="按文件名或路径筛选" value={fileQuery} onChange={event=>setFileQuery(event.target.value)} />
+        {matchingPaths.length===0 && <small role="status">没有匹配的工程文件</small>}
+        {matchingPaths.map(path=><button key={path} type="button" className={activeFile===path?'selected':''}
           aria-current={activeFile===path?'page':undefined} disabled={busy} onClick={()=>switchFile(path)}>
           <span>{path}</span>{path===entry?<small>入口</small>:null}
         </button>)}
