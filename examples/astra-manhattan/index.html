@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>曼哈顿 · 清晨 | Astra Manhattan</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,'Noto Sans SC',system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0e1223;overflow:hidden}
+#world{position:fixed;inset:0}
+#world canvas{display:block;width:100%;height:100%;outline:none}
+.brand{position:fixed;left:34px;top:27px;z-index:2;pointer-events:none;text-shadow:0 2px 16px #000a}
+.brand small{font:11px/1.6 ui-monospace,monospace;letter-spacing:.24em;color:#c4c6d1}
+.brand h1{margin:8px 0 4px;font-size:clamp(22px,3vw,42px);font-weight:650;letter-spacing:-.02em;color:#f3f5ff}
+.brand p{margin:0;font:13px system-ui;letter-spacing:.12em;color:#aeb8d4}
+.hint{position:fixed;left:34px;bottom:24px;z-index:2;font:12px system-ui;color:#aeb8d4;pointer-events:none;text-shadow:0 1px 8px #000}
+.status{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;background:#171b2ccc;border:1px solid #ffffff1f;border-radius:16px;padding:18px 26px;font:14px system-ui;color:#dee1f9;backdrop-filter:blur(14px)}
+@media(max-width:640px){.brand{left:18px;top:16px}.hint{left:18px;bottom:18px}}
+</style>
+</head>
+<body>
+<div id="world" aria-label="曼哈顿清晨三维微缩世界"></div>
+<div class="brand"><small>ASTRA · A MINIATURE WORLD</small><h1>Manhattan, First Light</h1><p>曼 哈 顿 · 清 晨</p></div>
+<div class="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 双击复位</div>
+<div class="status" id="status">正在进入曼哈顿清晨…</div>
+<script type="module">
+import * as THREE from 'three';
+import { createProject } from './world.js';
+const host = document.querySelector('#world');
+const status = document.querySelector('#status');
+try {
+  const project = await createProject({ THREE, container: host });
+  let last = performance.now();
+  let stopped = false;
+  const frame = (now) => {
+    if (stopped) return;
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    project.update({ timestamp: now, dt });
+    project.render({ timestamp: now, dt });
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  status.remove();
+  window.addEventListener('pagehide', () => { stopped = true; project.dispose?.(); }, { once: true });
+} catch (error) {
+  console.error(error);
+  status.textContent = '场景加载失败：' + error.message;
+}
+</script>
+</body>
+</html>

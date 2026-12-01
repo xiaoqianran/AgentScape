@@ -1,0 +1,8 @@
+{
+  "slug": "astra-manhattan",
+  "id": "world_0cc64631bdf66c1299222c3e3229bb7f",
+  "name": "曼哈顿 · 清晨 | Astra Manhattan",
+  "description": "暖金色晨光中的曼哈顿街角微缩世界：褐石公寓、熟食店、消防梯、黄色出租车与升腾的蒸汽。",
+  "entry": "world.js",
+  "preview": "index.html"
+}
