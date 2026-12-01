@@ -1,3 +1,4 @@
+import { GpuMeshlets } from '../../../rendering/GpuMeshlets.js';
 import { GpuStaticInstances } from '../../../rendering/GpuStaticInstances.js';
 import { nativePixelRatio, drawingBufferLimits, worldPixelRatio, resizeDrawingBuffer } from '../../../rendering/viewportPixelRatio.js';
 import * as THREE from 'three';
@@ -73,6 +74,7 @@ export class RenderingSystem {
     this.environmentVersion = 0;
     this.visualEnvironment = null;
     this.gpuStaticInstances = null;
+    this.gpuMeshlets = null;
     this.lightingVersion = 0;
     this.baseLighting = null;
     this.presentationLighting = null;
@@ -203,6 +205,11 @@ export class RenderingSystem {
     this.gpuStaticInstances?.dispose();
     this.gpuStaticInstances=environment.gpuDrivenBatches?.length
       ?new GpuStaticInstances(this.renderer,environment.gpuDrivenBatches,error=>this.events?.emit?.('renderer.gpu-static-error',{message:String(error?.message??error)}))
+      :null;
+    this.gpuMeshlets?.dispose();
+    this.gpuMeshlets=environment.gpuMeshletMeshes?.length
+      ?new GpuMeshlets(this.renderer,environment.gpuMeshletMeshes,environment.gpuOccluders??[],
+        error=>this.events?.emit?.('renderer.gpu-meshlet-error',{message:String(error?.message??error)}))
       :null;
     const version = ++this.environmentVersion;
     this.releaseEnvironmentTexture();
@@ -432,8 +439,9 @@ export class RenderingSystem {
     this.controls?.update();
   }
 
-  renderWorld(camera,draw) {
-    return this.gpuStaticInstances?this.gpuStaticInstances.render(camera,draw):draw();
+  renderWorld(camera,draw,{occlusion=false}={}) {
+    const render=()=>this.gpuStaticInstances?this.gpuStaticInstances.render(camera,draw):draw();
+    return this.gpuMeshlets?this.gpuMeshlets.render(camera,render,{occlusion}):render();
   }
 
   render(timestamp = performance.now()) {
@@ -473,7 +481,12 @@ export class RenderingSystem {
       }
     } else if (this.postFx?.enabled && overlays.length === 0) {
       try {
-        this.renderWorld(this.camera,()=>this.postFx.render());
+        this.renderWorld(this.camera,()=>this.postFx.render(),{
+          // The native MSAA path has different depth sample positions.
+          // Only the known full-resolution single-sample pass admits Hi-Z.
+          occlusion:this.postFx instanceof WebGpuPostFxPipeline&&this.postFx.scenePass?.options?.samples===0
+            &&this.postFx.scenePass.getResolutionScale()===1
+        });
       } catch (error) {
         this.disablePostFx(error);
         this.renderWorld(this.camera,()=>this.renderer.render(this.scene, this.camera));
@@ -546,6 +559,7 @@ export class RenderingSystem {
       ...(this.postFxFailure?{postfxFailure:this.postFxFailure}:{}),
       generatedVisual:{...this.generatedVisualState},
       ...(this.gpuStaticInstances?{gpuStaticInstances:this.gpuStaticInstances.diagnostics()}:{}),
+      ...(this.gpuMeshlets?{gpuMeshlets:this.gpuMeshlets.diagnostics()}:{}),
       ...(this.visualEnvironment?.visualPartition?{visualResidency:this.visualEnvironment.visualPartition.status()}: {}),
       ...(this.visualChunks?.status?{generatedVisualResidency:this.visualChunks.status()}: {})
     };
@@ -554,6 +568,8 @@ export class RenderingSystem {
   dispose() {
     this.gpuStaticInstances?.dispose();
     this.gpuStaticInstances=null;
+    this.gpuMeshlets?.dispose();
+    this.gpuMeshlets=null;
     this.visualChunks?.dispose();
     this.visualChunks = null;
     this.styleSystem?.dispose();

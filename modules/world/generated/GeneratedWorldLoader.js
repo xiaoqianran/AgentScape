@@ -269,6 +269,9 @@ export async function loadGeneratedWorld({
     floor,
     ...(navigationRoot ? { navigationRoot } : {}),
     colliders:[collider],
+    // Large immutable base meshes may use cluster frustum culling. No
+    // depth occluders are guessed from generated content.
+    ...(geometry.index?.count>=60000?{gpuMeshletMeshes:[floor]}:{}),
     ...(createVisualLayer ? { createVisualChunks:createVisualLayer } : {}),
     ...(layout ? { layout:structuredClone(layout) } : {}),
     camera:camera ? structuredClone(camera) : deriveCameraFromGeometry(geometry),

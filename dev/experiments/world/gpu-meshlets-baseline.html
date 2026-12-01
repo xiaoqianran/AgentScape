@@ -1,0 +1,7 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Hi-Z and meshlet acceptance</title><link rel="icon" href="data:,">
+<body style="margin:0"><div id="viewport" style="width:960px;height:540px"></div><button id="run">运行真实 WebGPU 对照</button><pre id="result"></pre>
+<script type="module">
+import {runGpuMeshletsBaseline} from './gpu-meshlets-baseline.mjs';
+window.runGpuMeshletsBaseline=(options={})=>runGpuMeshletsBaseline({container:document.querySelector('#viewport'),...options});
+document.querySelector('#run').onclick=async()=>{try{document.querySelector('#result').textContent=JSON.stringify(await window.runGpuMeshletsBaseline(),null,2);}catch(error){document.querySelector('#result').textContent=error.stack||String(error);}};
+</script></body></html>
