@@ -12,13 +12,13 @@ export function canGpuCullStaticInstances(mesh,renderer,{minInstances=MIN_INSTAN
   const g=mesh?.geometry,m=mesh?.material,device=renderer?.backend?.device;
   if(renderer?.backend?.isWebGPUBackend!==true||typeof renderer.compute!=='function'||!device?.limits)return false;
   if(!mesh?.isInstancedMesh||!Number.isSafeInteger(mesh.count)||mesh.count<minInstances||mesh.count>mesh.instanceMatrix?.count||
-    mesh.castShadow||mesh.morphTexture||mesh.onBeforeRender!==defaultHook||mesh.onAfterRender!==defaultAfterHook||
+    mesh.castShadow||mesh.frustumCulled===false||mesh.matrixWorldAutoUpdate===false||mesh.morphTexture||mesh.onBeforeRender!==defaultHook||mesh.onAfterRender!==defaultAfterHook||
     mesh.instanceMatrix.usage!==THREE.StaticDrawUsage||!(mesh.instanceMatrix.array instanceof Float32Array))return false;
   if(mesh.instanceColor&&(mesh.instanceColor.itemSize!==3||mesh.instanceColor.count<mesh.count||
     mesh.instanceColor.usage!==THREE.StaticDrawUsage||!(mesh.instanceColor.array instanceof Float32Array)))return false;
   if(!g?.attributes.position||g.indirect||g.isInstancedBufferGeometry||
     g.drawRange.start!==0||g.drawRange.count<(g.index?.count??g.attributes.position.count)||Object.keys(g.morphAttributes).length||
-    Object.values(g.attributes).some(a=>a.isInstancedBufferAttribute||a.isStorageBufferAttribute))return false;
+    Object.values(g.attributes).some(a=>a.isInstancedBufferAttribute||a.isStorageBufferAttribute||a.isInterleavedBufferAttribute))return false;
   if(!m||Array.isArray(m)||!(m.isMeshStandardMaterial||m.isMeshBasicMaterial)||m.isNodeMaterial||
     m.transparent||m.transmission>0||m.wireframe||m.displacementMap||m.alphaHash||m.onBeforeCompile!==THREE.Material.prototype.onBeforeCompile)return false;
   const limits=device.limits,n=mesh.count;
@@ -82,7 +82,7 @@ export class GpuStaticInstanceBatch {
     this.bounds=buildStaticInstanceBounds(source);
     this.frustum=new THREE.Frustum();this.clip=new THREE.Matrix4();this.previousClip=new THREE.Matrix4();
     this.planes=Array.from({length:6},()=>new THREE.Vector4());
-    this.disposed=false;this.computed=false;this.dispatches=0;this.active=false;
+    this.disposed=false;this.computed=false;this.dispatches=0;this.active=false;this.dirty=false;
     const n=source.count,geometry=source.geometry.clone(),buffers=[];
     this.proxy=new THREE.InstancedMesh(geometry,source.material,n);
     this.proxy.name=source.name+' [GPU]';this.proxy.frustumCulled=false;
@@ -128,29 +128,32 @@ export class GpuStaticInstanceBatch {
     const s=this.source,r=this.renderer;
     if(this.disposed||!s.parent||!s.visible||!camera.layers.test(s.layers)||
        !canGpuCullStaticInstances(s,r)||!stateMatches(s,this.state))return false;
-    for(let parent=s.parent;parent;parent=parent.parent)if(!parent.visible)return false;
+    let root=s;
+    while(root.parent){root=root.parent;if(!root.visible)return false;}
+    if(!root.isScene||root.overrideMaterial)return false;
     s.updateWorldMatrix(true,false);
     camera.updateWorldMatrix(true,false);
     this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(s.matrixWorld);
-    if(!this.computed||!this.previousClip.equals(this.clip)){
+    this.dirty=!this.computed||!this.previousClip.equals(this.clip);
+    if(this.dirty){
       this.frustum.setFromProjectionMatrix(this.clip,r.coordinateSystem,camera.reversedDepth);
       for(let i=0;i<6;i++){
         const {normal,constant}=this.frustum.planes[i];this.planes[i].set(normal.x,normal.y,normal.z,constant);
       }
-      // Two ordered dispatches; no GPU readback or per-frame CPU instance copy.
-      r.compute([this.reset,this.compact]);
-      this.previousClip.copy(this.clip);this.computed=true;this.dispatches++;
     }
     const proxy=this.proxy;
     proxy.matrix.copy(s.matrix);proxy.matrixWorldNeedsUpdate=true;
     proxy.material=s.material;proxy.layers.mask=s.layers.mask;proxy.renderOrder=s.renderOrder;
     proxy.receiveShadow=s.receiveShadow;proxy.visible=true;
-    s.parent.add(proxy);s.visible=false;this.active=true;
+    this.active=true;s.parent.add(proxy);s.visible=false;
     return true;
   }
+  commitCompute(){
+    this.previousClip.copy(this.clip);this.computed=true;this.dispatches++;this.dirty=false;
+  }
   restore(){
-    if(!this.active)return;
-    this.active=false;this.source.visible=true;this.proxy.removeFromParent();
+    if(this.active)this.source.visible=true;
+    this.active=false;this.proxy?.removeFromParent();
   }
   dispose(){
     if(this.disposed)return;
@@ -165,7 +168,7 @@ export class GpuStaticInstanceBatch {
 // world graph; capture, picking, export and physics see the original mesh.
 export class GpuStaticInstances {
   constructor(renderer,batches=[],onError=()=>{}){
-    this.renderer=renderer;this.batches=[];this.failures=0;this.onError=onError;
+    this.renderer=renderer;this.batches=[];this.failures=0;this.computePasses=0;this.activeBatches=0;this.onError=onError;
     for(const source of new Set(batches)){
       if(!canGpuCullStaticInstances(source,renderer))continue;
       try{this.batches.push(new GpuStaticInstanceBatch(source,renderer));}
@@ -174,6 +177,7 @@ export class GpuStaticInstances {
   }
   render(camera,draw){
     const r=this.renderer;
+    this.activeBatches=0;
     if(!this.batches.length||camera.isArrayCamera||r.xr?.isPresenting||r.reversedDepthBuffer===true)return draw();
     if(camera.coordinateSystem!==r.coordinateSystem){camera.coordinateSystem=r.coordinateSystem;camera.updateProjectionMatrix();}
     const active=[];
@@ -183,12 +187,27 @@ export class GpuStaticInstances {
         try{if(batch.prepare(camera))active.push(batch);}
         catch(error){batch.dispose();this.failures++;this.onError(error);}
       }
+      const dirty=active.filter(batch=>batch.dirty);
+      if(dirty.length){
+        try{
+          // One compute submission for all dirty batches. Reset precedes
+          // compaction for each command; graphics consumes the GPU outputs.
+          r.compute(dirty.flatMap(batch=>[batch.reset,batch.compact]));
+          this.computePasses++;
+          for(const batch of dirty)batch.commitCompute();
+        }catch(error){
+          // No stale or partially compacted command may reach a draw.
+          for(const batch of dirty)batch.dispose();
+          this.failures++;this.onError(error);
+        }
+      }
+      this.activeBatches=active.filter(batch=>batch.active).length;
       return draw();
     }finally{for(const batch of active)batch.restore();}
   }
   diagnostics(){
     const live=this.batches.filter(b=>!b.disposed);
-    return {batches:live.length,sourceInstances:live.reduce((n,b)=>n+b.state.count,0),dispatches:live.reduce((n,b)=>n+b.dispatches,0),failures:this.failures};
+    return {batches:live.length,sourceInstances:live.reduce((n,b)=>n+b.state.count,0),dispatches:live.reduce((n,b)=>n+b.dispatches,0),computePasses:this.computePasses,activeBatches:this.activeBatches,failures:this.failures};
   }
   dispose(){for(const batch of this.batches)batch.dispose();this.batches=[];}
 }

@@ -20,3 +20,11 @@ World 的 RenderingSystem 负责 World 展示适配，并由 application/createS
 当前 GSMesh 的顶点位移由 shader 执行，基础 quad 的包围球不是云的包围球，因此关闭该对象错误的 Three.js frustum culling；真正的空间分块、保守可见性与 GPU compaction 是下一阶段任务。当前仍使用同一全局透明排序，未实现分块 GS LOD。
 
 真实 WebGPU 回归入口：启动 Vite 后打开 /dev/experiments/world/gaussian-fidelity-baseline.html，执行页面中的测试或控制台 runGaussianFidelityBaseline()。它生成超过旧上限的确定性 SPZ，验证数据逐项一致、非原点画面实际绘制及相机移动后的显示；用小型合成数据验证功能，不代表复杂生成世界性能。
+
+### GPU Driven Rendering（静态实例）
+
+Mistwood 持久树木采用生产级 GPU 视锥剔除与压缩间接绘制。输入实例的完整矩阵、颜色和保守 AABB 只上传一次；GPU compute 原子压缩可见实例到 storage instanced attributes，GPU 直接写入 indexed/non-indexed indirect draw 参数。所有发生视锥变化的批次合并提交，静止相机复用结果。热路径没有 GPU → CPU 回读。
+
+只优化显式 opt-in 的静态、不透明、非投影阴影批次；使用同一原始材质，临时代理仅在绘制期间存在。WebGL、透明、阴影投射、数据已变更、特殊材质/自定义几何及 XR 等保留原生路径。不会改变世界实体、存档、物理或静帧导出。同步 compute 失败恢复原生实例并记录诊断。GPU 遮挡剔除、动态实例、跨批次合并和 GS 分块仍是后续目标。
+
+复现：Vite 启动后打开 /dev/experiments/world/gpu-static-instances-baseline.html 并运行测试。对照原生路径的真实像素、GPU 读回的矩阵和颜色集合以及 GPU 队列完成耗时。读回仅用于验收，不在生产热路径。
