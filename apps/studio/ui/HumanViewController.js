@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GltfAssetLoader } from '../../../modules/asset/loading/GltfAssetLoader.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { retargetPlayerClips, createPlayerMotion } from './PlayerMotion.js';
 import { disposeObject3D } from '../../../modules/rendering/disposeObject3D.js';
 
 export const HUMAN_VIEW_MODES = Object.freeze(['orbit', 'first', 'third']);
@@ -38,35 +40,6 @@ const KEY_CODES = Object.freeze({
 const VIEW_BUTTONS = Object.freeze([['orbit','轨道'],['first','第一人称'],['third','第三人称']]);
 
 // A view-only avatar: it carries no manifest and never enters ObjectStore, Physics or Navigation.
-// Vita is a rigged VRM without authored animation clips. Use its existing
-// humanoid bones for a modest in-place locomotion pose; movement stays physical.
-function createAvatarPose(model) {
-  const bones = new Map();
-  for (const side of ['L', 'R']) for (const limb of ['UpperArm','LowerArm','UpperLeg','LowerLeg']) {
-    const bone = model.getObjectByName('J_Bip_' + side + '_' + limb);
-    if (!bone) continue;
-    const inverse = bone.getWorldQuaternion(new THREE.Quaternion()).invert();
-    bones.set(side + limb, { bone, rest: bone.quaternion.clone(), x: new THREE.Vector3(1,0,0).applyQuaternion(inverse), z: new THREE.Vector3(0,0,1).applyQuaternion(inverse) });
-  }
-  const delta = new THREE.Quaternion();
-  let phase = 0;
-  return (dt, moving, running) => {
-    if (moving) phase += dt * (running ? 10 : 6);
-    const stride = moving ? Math.sin(phase) * (running ? 0.65 : 0.35) : 0;
-    for (const side of ['L','R']) {
-      const sign = side === 'L' ? 1 : -1;
-      for (const limb of ['UpperArm','LowerArm','UpperLeg','LowerLeg']) {
-        const entry = bones.get(side + limb);
-        if (!entry) continue;
-        entry.bone.quaternion.copy(entry.rest);
-        if (limb === 'UpperArm') entry.bone.quaternion.multiply(delta.setFromAxisAngle(entry.z, sign * -1.15));
-        const angle = limb === 'UpperArm' ? -sign*stride*0.65 : limb === 'UpperLeg' ? sign*stride : limb === 'LowerLeg' ? Math.max(0,-sign*stride)*0.85 : 0;
-        entry.bone.quaternion.multiply(delta.setFromAxisAngle(entry.x,angle));
-      }
-    }
-  };
-}
-
 function createAvatar() {
   const group = new THREE.Group();
   group.name = '$human-view';
@@ -75,7 +48,22 @@ function createAvatar() {
   const avatar = { group, disposed: false };
   if (typeof window !== 'undefined' && typeof window.location?.href === 'string') {
     const loader = new GltfAssetLoader();
-    loader.loadScene(new URL('/assets/player-anime.glb', window.location.href).href).then(model => {
+    loader.loader.register(parser => new VRMLoaderPlugin(parser));
+    const motionLoader = new GltfAssetLoader();
+    Promise.all([
+      loader.load(new URL('/assets/player-anime.glb', window.location.href).href),
+      motionLoader.load(new URL('/assets/player-motion-library.glb', window.location.href).href)
+    ]).then(([gltf, source]) => {
+      const vrm = gltf.userData.vrm;
+      const model = vrm?.scene;
+      if (!model) { disposeObject3D(gltf.scene); disposeObject3D(source.scene); throw new Error('Missing VRM humanoid'); }
+      if (avatar.disposed) { disposeObject3D(model); disposeObject3D(source.scene); return; }
+      VRMUtils.rotateVRM0(vrm);
+      let clips;
+      try { clips = retargetPlayerClips(source, vrm); } finally { disposeObject3D(source.scene); }
+      avatar.motion = createPlayerMotion(vrm, clips);
+      avatar.motion.update(0, false, false);
+
       if (avatar.disposed) { disposeObject3D(model); return; }
       model.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(model, true);
@@ -87,9 +75,7 @@ function createAvatar() {
       model.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
       group.add(model);
       model.updateMatrixWorld(true);
-      avatar.pose = createAvatarPose(model);
-      avatar.pose(0, false, false);
-    }).catch(error => console.error('Player avatar loading failed', error)).finally(() => loader.dispose());
+    }).catch(error => console.error('Player avatar loading failed', error)).finally(() => { loader.dispose(); motionLoader.dispose(); });
   }
   return avatar;
 }
@@ -279,7 +265,7 @@ export class HumanViewController {
     if (this.mode === 'orbit') return false;
     const before = this.position.clone();
     this.integrate(dt);
-    this.avatar.pose?.(dt, Math.hypot(this.position.x-before.x,this.position.z-before.z)>0.0001, this.keys.has('shift'));
+    this.avatar.motion?.update(dt, Math.hypot(this.position.x-before.x,this.position.z-before.z)>0.0001, this.keys.has('shift'));
     this.applyCamera();
     // Another controller may flip the rig back on; the human view owns the camera while active.
     this.controls.enabled = false;
@@ -396,6 +382,7 @@ export class HumanViewController {
     if (this.mode !== 'orbit') this.setMode('orbit');
     this.avatar.group.parent?.remove?.(this.avatar.group);
     this.avatar.disposed = true;
+    this.avatar.motion?.dispose();
     disposeObject3D(this.avatar.group);
     this.panel?.remove?.();
     this.panel = null;
