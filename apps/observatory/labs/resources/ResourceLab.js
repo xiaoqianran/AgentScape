@@ -166,13 +166,13 @@ export class ResourceLab {
     try{
       const prepared=await prepareGaussianRuntimeVisual({name:file.name,bytes:new Uint8Array(await file.arrayBuffer())});
       if(!isCurrent())return;
-      const loaded=await loadGaussianSplatVisual({source:{data:prepared.bytes,format:'spz'}});
+      const loaded=await loadGaussianSplatVisual({source:{data:prepared.bytes,format:'spz'},renderer:this.renderer});
       if(!isCurrent()){loaded.dispose?.();return;}
       this.replaceSubject(loaded.object,loaded);
       this.cameraRig.moveTo([4,2.5,5],[0,0,0]);
       this.gaussianState={...prepared,status:'ready',runtimeCount:loaded.splatCount,downloadName:`${file.name.replace(/\.(ply|spz)$/i,'')}.spz`};
       host.querySelector('[data-download-spz]').hidden=!prepared.converted;
-      this.setReport(host,`${prepared.inputFormat.toUpperCase()} ${bytesLabel(file.size)} → SPZ ${bytesLabel(prepared.bytes.byteLength)} · ${loaded.splatCount.toLocaleString()} splats`);
+      this.setReport(host,`${prepared.inputFormat.toUpperCase()} ${bytesLabel(file.size)} → SPZ ${bytesLabel(prepared.bytes.byteLength)} · ${loaded.splatCount.toLocaleString()} / ${loaded.sourceSplatCount.toLocaleString()} splats · ${bytesLabel(loaded.payloadBytes)} decoded`);
       this.emitTelemetry();
     }catch(error){if(!isCurrent())return;this.gaussianState={status:'failed',error:error.message};this.setReport(host,`处理失败：${error.message}`,true);this.emitTelemetry();}
   }

@@ -80,6 +80,7 @@ export class RenderingSystem {
     this.environmentTask = Promise.resolve(false);
     this.postFx = null;
     this.generatedVisual = null;
+    this.generatedVisualAbort = null;
     this.generatedVisualState = { status:'none', format:null, splatCount:0 };
     this.resizeObserver = null;
     this.resizeWidth = 0;
@@ -240,10 +241,12 @@ export class RenderingSystem {
       return false;
     }
 
+    const abort=new AbortController();
+    this.generatedVisualAbort=abort;
     visual.status = 'loading';
     this.generatedVisualState = { status:'loading', format, splatCount:0 };
     try {
-      const loaded = await this.generatedVisualLoader({ source:visual.source || visual });
+      const loaded = await this.generatedVisualLoader({ source:visual.source || visual, renderer:this.renderer, signal:abort.signal });
       if (version !== this.environmentVersion || !this.renderer) {
         loaded?.dispose?.();
         return false;
@@ -264,7 +267,8 @@ export class RenderingSystem {
         format:loaded.format || format,
         splatCount:loaded.splatCount || 0,
         sourceSplatCount:loaded.sourceSplatCount || loaded.splatCount || 0,
-        sampled:Boolean(loaded.sampled)
+        sampled:Boolean(loaded.sampled),
+        ...(Number.isFinite(loaded.payloadBytes)?{payloadBytes:loaded.payloadBytes}:{})
       };
       this.events?.emit?.('renderer.generated-visual-ready', {
         format:this.generatedVisualState.format,
@@ -277,14 +281,21 @@ export class RenderingSystem {
       if (version === this.environmentVersion && this.renderer) {
         visual.status = 'failed';
         const message=error instanceof Error ? error.message : String(error);
-        this.generatedVisualState = { status:'failed', format, splatCount:0, message };
+        this.generatedVisualState = { status:'failed', format, splatCount:0, message,
+          ...(error?.code?{code:error.code}:{}),
+          ...(Number.isFinite(error?.sourceSplatCount)?{sourceSplatCount:error.sourceSplatCount}:{}),
+          ...(Number.isFinite(error?.deviceCapacity)?{deviceCapacity:error.deviceCapacity}:{}) };
         this.events?.emit?.('renderer.generated-visual-error', { format, message });
       }
       return false;
+    } finally {
+      if(this.generatedVisualAbort===abort)this.generatedVisualAbort=null;
     }
   }
 
   releaseGeneratedVisual() {
+    this.generatedVisualAbort?.abort();
+    this.generatedVisualAbort=null;
     const visual = this.generatedVisual;
     if (visual?.object?.parent) visual.object.parent.remove(visual.object);
     visual?.dispose?.();

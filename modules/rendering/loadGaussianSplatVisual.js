@@ -1,7 +1,7 @@
 import { disposeObject3D } from './disposeObject3D.js';
+import { decodeGaussianSpz, gaussianAdmission, DEFAULT_RUNTIME_SPLAT_BUDGET } from './GaussianSpzData.js';
 
-const asArrayBuffer=(bytes)=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-export const DEFAULT_RUNTIME_SPLAT_BUDGET=500_000;
+export { DEFAULT_RUNTIME_SPLAT_BUDGET } from './GaussianSpzData.js';
 
 const sampleTypedArray=(input,stride,sourceCount,targetCount)=>{
   if(!input || targetCount>=sourceCount)return input;
@@ -16,8 +16,7 @@ const sampleTypedArray=(input,stride,sourceCount,targetCount)=>{
 export function budgetGaussianData(data,maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET){
   const sourceSplatCount=Math.floor((data?.position?.length||0)/4);
   if(!sourceSplatCount)return {data,sourceSplatCount:0,splatCount:0,sampled:false};
-  const budget=Number.isFinite(maxSplats)&&maxSplats>0?Math.floor(maxSplats):DEFAULT_RUNTIME_SPLAT_BUDGET;
-  const splatCount=Math.min(sourceSplatCount,budget);
+  const {splatCount}=gaussianAdmission(sourceSplatCount,maxSplats);
   if(splatCount===sourceSplatCount)return {data,sourceSplatCount,splatCount,sampled:false};
   const extra=data.extra||{};
   return {
@@ -39,36 +38,42 @@ export function budgetGaussianData(data,maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET){
   };
 }
 
-export async function loadGaussianSplatVisual({source,maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET}={}) {
+export async function loadGaussianSplatVisual({source,maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET,renderer,signal}={}) {
   if(!source) throw new TypeError('Gaussian splat visual source is required');
+  if(renderer && renderer.backend?.isWebGPUBackend!==true) throw Object.assign(new Error('GAUSSIAN_WEBGPU_REQUIRED'),{code:'GAUSSIAN_WEBGPU_REQUIRED'});
   const format=String(source.format||source.url?.split(/[?#]/,1)[0]?.split('.').at(-1)||'').toLowerCase();
   if(format!=='spz') throw new TypeError(`Unsupported generated visual format: ${format||'unknown'}`);
-  const bytes=source.data instanceof Uint8Array
+  signal?.throwIfAborted();
+  let bytes=source.data instanceof Uint8Array
     ? source.data
     : source.data instanceof ArrayBuffer
       ? new Uint8Array(source.data)
       : null;
-  let buffer;
-  if(bytes) buffer=asArrayBuffer(bytes);
-  else {
+  if(!bytes){
     if(typeof source.url!=='string'||!source.url) throw new TypeError('Gaussian splat visual requires url or data');
-    const response=await fetch(source.url);
+    const response=await fetch(source.url,{signal});
     if(!response.ok) throw new Error(`Failed to load generated SPZ visual: ${response.status}`);
-    buffer=await response.arrayBuffer();
+    bytes=new Uint8Array(await response.arrayBuffer());
   }
 
-  const {GSMesh,SpzLoader}=await import('three-gsmesh');
-  const parsed=await new SpzLoader({includeSH:true}).parseData(buffer);
-  const budgeted=budgetGaussianData(parsed,maxSplats);
-  if(!budgeted.splatCount) throw new Error('Generated SPZ visual contains no splats');
-  const object=new GSMesh(budgeted.data,{sortIntervalFrames:3});
+  const {GSMesh}=await import('three-gsmesh');
+  const decoded=await decodeGaussianSpz(bytes,{maxSplats,limits:renderer?.backend?.device?.limits,signal});
+  signal?.throwIfAborted();
+  // Update depth order whenever the camera changes; the dependency already
+  // skips an unchanged view and coalesces pending compute submissions.
+  const object=new GSMesh(decoded.data,{sortIntervalFrames:1});
   object.name='GaussianSplatVisual';
+  // GSMesh's quad geometry bounds describe a single unit billboard, not the
+  // shader-transformed splat cloud. Never erroneously cull the entire world.
+  object.traverse(node=>{if(node.isMesh)node.frustumCulled=false;});
+  let disposed=false;
   return {
     object,
     format:'spz',
-    splatCount:budgeted.splatCount,
-    sourceSplatCount:budgeted.sourceSplatCount,
-    sampled:budgeted.sampled,
-    dispose(){ disposeObject3D(object); }
+    splatCount:decoded.splatCount,
+    sourceSplatCount:decoded.sourceSplatCount,
+    sampled:decoded.sampled,
+    payloadBytes:decoded.payloadBytes,
+    dispose(){if(disposed)return;disposed=true;disposeObject3D(object);}
   };
 }

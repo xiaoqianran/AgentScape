@@ -34,7 +34,10 @@ describe('Gaussian runtime budget',()=>{
     expect(data.position).toHaveLength(16);
   });
 
-  it('keeps a bounded default suitable for the current WebGPU GSMesh runtime',()=>{
-    expect(DEFAULT_RUNTIME_SPLAT_BUDGET).toBe(500_000);
+  it('preserves all splats by default, including assets beyond the former half-million cap',()=>{
+    expect(DEFAULT_RUNTIME_SPLAT_BUDGET).toBe(Infinity);
+    const data={position:new Float32Array(600001*4)};
+    expect(budgetGaussianData(data)).toMatchObject({sourceSplatCount:600001,splatCount:600001,sampled:false});
+    expect(budgetGaussianData(data).data).toBe(data);
   });
 });

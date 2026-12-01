@@ -314,7 +314,7 @@ describe('RenderingSystem', () => {
     rendering.applyEnvironment(environment);
     expect(await rendering.visualTask).toBe(true);
 
-    expect(generatedVisualLoader).toHaveBeenCalledWith({ source:environment.generated.visual.source });
+    expect(generatedVisualLoader).toHaveBeenCalledWith({ source:environment.generated.visual.source,renderer:h.renderer,signal:expect.any(AbortSignal) });
     expect(visualObject.scale.x).toBeCloseTo(2);
     expect(visualObject.scale.y).toBeCloseTo(2);
     expect(visualObject.scale.z).toBeCloseTo(2);
@@ -330,6 +330,30 @@ describe('RenderingSystem', () => {
     rendering.dispose();
     expect(dispose).toHaveBeenCalledOnce();
     expect(floor.material.visible).toBe(true);
+  });
+
+  it('cancels superseded Gaussian loads before their decoded resources can be installed', async () => {
+    const h=createHarness();
+    h.renderer.backend={isWebGPUBackend:true,trackTimestamp:false};
+    let resolve;
+    const loader=vi.fn(()=>new Promise(r=>{resolve=r;}));
+    const rendering=new RenderingSystem({container:h.container,scene:new THREE.Scene(),
+      rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,generatedVisualLoader:loader});
+    await rendering.init();
+    try {
+      const root=new THREE.Group(),floor=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial());
+      rendering.applyEnvironment({root,floor,generated:{visual:{format:'spz',source:{url:'stale.spz'}}}});
+      const pending=rendering.visualTask,signal=loader.mock.calls[0][0].signal;
+      rendering.applyEnvironment({});
+      expect(signal.aborted).toBe(true);
+      const dispose=vi.fn(),object=new THREE.Group();
+      resolve({object,dispose,splatCount:600001});
+      expect(await pending).toBe(false);
+      expect(dispose).toHaveBeenCalledOnce();
+      expect(root.children).not.toContain(object);
+      expect(rendering.diagnostics().generatedVisual.status).toBe('none');
+      expect(floor.material.visible).toBe(true);
+    } finally { rendering.dispose(); }
   });
 
   it('keeps the mesh fallback when SPZ rendering is unavailable on the WebGL backend', async () => {

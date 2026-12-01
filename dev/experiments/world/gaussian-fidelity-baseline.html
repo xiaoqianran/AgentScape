@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Gaussian fidelity benchmark</title>
+<body><h1>Gaussian fidelity / WebGPU</h1><button id="run">运行真实 GPU 验证</button><pre id="result"></pre>
+<div id="viewport" style="width:960px;max-width:100%;height:540px;display:block"></div>
+<script type="module">
+import {runGaussianFidelityBaseline} from './gaussian-fidelity-baseline.mjs';
+const result=document.querySelector('#result'),button=document.querySelector('#run');
+window.runGaussianFidelityBaseline=(options={})=>runGaussianFidelityBaseline({container:document.querySelector('#viewport'),...options});
+button.onclick=async()=>{button.disabled=true;try{result.textContent='Running';result.textContent=JSON.stringify(await window.runGaussianFidelityBaseline(),null,2);}catch(error){result.textContent=error.stack||String(error);}finally{button.disabled=false;}};
+</script></body></html>
