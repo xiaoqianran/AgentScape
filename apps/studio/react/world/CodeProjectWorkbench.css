@@ -199,3 +199,4 @@
 .code-action-availability {font-size:11px;opacity:.7;margin-inline-start:5px;}
 .code-action-availability.is-ready {color:var(--studio-success);opacity:1;}
 .code-project-action-result pre {max-height:180px;overflow:auto;}
+.code-project-body[hidden] { display:none; }

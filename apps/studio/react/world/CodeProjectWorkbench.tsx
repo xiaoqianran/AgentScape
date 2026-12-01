@@ -21,7 +21,7 @@ async function resourceBase64(file:File) {
   return btoa(binary);
 }
 
-export function CodeProjectEditor({ controller }: { controller:any }) {
+export function CodeProjectEditor({ controller, visual = false, children }: { controller:any, visual?:boolean, children?: React.ReactNode }) {
   const state:any = useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot);
   const project:any = state.project;
   const entry = project?.entry || 'main.js';
@@ -89,10 +89,10 @@ export function CodeProjectEditor({ controller }: { controller:any }) {
   const errorText=error||state.error;
   return <div className="code-project-editor" aria-label="完整代码项目">
     <header className="code-project-commandbar">
-      <div className="code-project-heading"><div><h2>代码世界</h2><p>{project?.name || '创建或打开 Three.js 项目'}</p></div><span className="code-project-state" data-tone={statusTone}>{statusLabel}</span></div>
+      <div className="code-project-heading"><div><h2>{project?.name || '代码世界'}</h2></div><span className="code-project-state" data-tone={statusTone}>{statusLabel}</span></div>
       {project ? <>
         <div className="code-project-primary-actions">
-          <button className="code-project-run" disabled={!canRun} onClick={runWorld}><StudioIcon name="arrow" size={15}/>运行代码世界</button>
+          <button className="code-project-run" disabled={!canRun} onClick={runWorld}><StudioIcon name="arrow" size={15}/>{visual && !state.active ? '运行并开始编辑' : '运行代码世界'}</button>
           <button disabled={busy || !dirty || conflict} onClick={()=>void run(apply,'源码草稿已保存')}>保存源码草稿</button>
           <button disabled={!canSave} onClick={()=>void run(()=>controller.save(),'世界状态已保存到本机')}>保存世界状态</button>
         </div>
@@ -105,8 +105,9 @@ export function CodeProjectEditor({ controller }: { controller:any }) {
       <output role="status">{message}</output>
       {errorText ? <p role="alert" className="code-project-error">{errorText}</p> : null}
     </header>
-    <div className="code-project-body">
-    <details className="code-project-section" open={!state.active}>
+    {visual && project ? children : null}
+    <div className="code-project-body" hidden={visual && Boolean(project)}>
+    <details className="code-project-section" open={!project}>
     <summary><StudioIcon name="folder" size={15}/>项目管理</summary>
     <div className="code-project-section-content">
     <div className="code-project-buttons">
@@ -121,6 +122,12 @@ export function CodeProjectEditor({ controller }: { controller:any }) {
     </div></details>
     {!project ? <div className="code-project-empty"><StudioIcon name="cube" size={28}/><strong>开始创作</strong><p>新建项目后即可修改模板并运行，或打开已保存的世界继续编辑。</p><small>代码在本机浏览器执行，运行前请确认来源可信。</small></div> : null}
     {project ? <>
+      <label className="code-source-label"><span className="code-source-title">{activeFile}<small>{source.split('\n').length} 行</small></span>
+        <textarea aria-label={activeFile===entry?'世界源码':'文件内容 '+activeFile} spellCheck={false}
+          value={source} disabled={busy} onChange={e=>{setSource(e.target.value);setDirty(true);}}
+          onKeyDown={event=>{if(!(event.ctrlKey||event.metaKey))return;if(event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(!busy&&dirty&&!conflict)void run(apply,'源码草稿已保存');}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(canRun)runWorld();}}} />
+        <small className="code-source-shortcuts">Ctrl / ⌘ + S 保存 · Ctrl / ⌘ + Enter 运行</small>
+      </label>
       <label>项目名称<input aria-label="代码项目名称" value={name} disabled={busy}
         onChange={e=>{setName(e.target.value);setDirty(true);}} /></label>
       <ProjectBatchReview controller={controller} preview={state.batchPreview || null} undo={state.undoBatch || null}
@@ -160,12 +167,6 @@ export function CodeProjectEditor({ controller }: { controller:any }) {
         </div>
       </div>
       </div></details>
-      <label className="code-source-label"><span className="code-source-title">{activeFile===entry?'世界源码':'文件内容 · '+activeFile}<small>{source.split('\n').length} 行</small></span>
-        <textarea aria-label={activeFile===entry?'世界源码':'文件内容 '+activeFile} spellCheck={false}
-          value={source} disabled={busy} onChange={e=>{setSource(e.target.value);setDirty(true);}}
-          onKeyDown={event=>{if(!(event.ctrlKey||event.metaKey))return;if(event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(!busy&&dirty&&!conflict)void run(apply,'源码草稿已保存');}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(canRun)runWorld();}}} />
-        <small className="code-source-shortcuts">Ctrl / ⌘ + S 保存 · Ctrl / ⌘ + Enter 运行</small>
-      </label>
       <details className="code-project-section"><summary><StudioIcon name="image" size={15}/>资源文件 <small>{Object.keys(project.resources || {}).length} 个</small></summary><div className="code-project-section-content">
       <div className="code-project-resources">
         <strong>资源文件 <small>{Object.keys(project.resources || {}).length} 个</small></strong>
