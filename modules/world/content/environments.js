@@ -1,5 +1,11 @@
 export const ENVIRONMENTS = Object.freeze([
   Object.freeze({
+    id:'suzhou-garden',number:'世界 07',title:'苏州园林 · 九曲桥',rendererMode:'webgl-legacy',
+    headline:'在荷池两岸架起九曲桥。',description:'让 Agent 在三维园林中搭桥，从岸边查看建造前后。',
+    facts:['九曲桥建造','现场对比'],load:()=>import('./suzhouGarden/index.js').then(m=>m.createSuzhouGardenEnvironment),
+    bootstrap:{agent:[28,1,24],table:[32,0,26],cup:[32,1.1,26]},coffeeCorner:{table:[32,0,26]}
+  }),
+  Object.freeze({
     id:'yuanmingyuan-western-mansions',number:'世界 06',title:'圆明园 · 西洋楼',rendererMode:'webgl-legacy',
     headline:'走进一座可被 AI 探索的历史园林。',
     description:'程序化生成的大水法、海晏堂、远瀛观、湖泊与园林；原生接入 AgentScape Runtime。',

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WORLD, QUALITY, POIS, Batch, buildTextures, buildMaterials, terrainHeight } from './src/core.js';
-import { buildBuildings } from './src/buildings.js';
+import { buildBuildings, gardenBridgePath } from './src/buildings.js';
 import { buildRockery } from './src/rockery.js';
 import { createNature } from './src/nature.js';
 import { createSky } from './src/sky.js';
@@ -74,7 +74,39 @@ export function createSuzhouGardenEnvironment({renderer=null,quality='low'}={}) 
   sceneGroup.name='园林建筑与假山';
   root.add(sceneGroup);
   const context={B:batch,M:materials,scene:root,plaques:[],lod,BatchClass:Batch,quality:q,waterfalls:[],streams:[],onProgress:()=>{}};
+  const bridge = new THREE.Group();
+  bridge.name = '九曲桥';
+  bridge.visible = false;
+  let built = false;
+  const listeners=new Set();
+  const bridgeBatch = new Batch(40);
+  context.bridgeBatch = bridgeBatch;
   buildBuildings(context);
+  bridgeBatch.build(bridge);
+  root.add(bridge);
+  const deck = gardenBridgePath.slice(1).map(([x,z],i)=>{
+    const [px,pz] = gardenBridgePath[i];
+    return boxCollider([Math.hypot(x-px,z-pz)/2+.125,.1,.9],[(x+px)/2,.34,(z+pz)/2],-Math.atan2(z-pz,x-px));
+  });
+  const deckNavigation = new THREE.Group();
+  const navigationMaterial = new THREE.MeshBasicMaterial({visible:false});
+  for (const {halfExtents,translation,rotation} of deck) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...halfExtents.map(value=>value*2)),navigationMaterial);
+    mesh.position.fromArray(translation);
+    if (rotation) mesh.quaternion.fromArray(rotation);
+    deckNavigation.add(mesh);
+  }
+  let physicsWorld, deckBody, navigationSystem;
+  function setBuilt(value) {
+    const changed = built !== value;
+    built = value;
+    if (value) navigationRoot.add(deckNavigation);
+    else deckNavigation.removeFromParent();
+    if (changed) navigationSystem?.invalidate('garden-bridge-changed');
+    bridge.visible = value;
+    deckBody?.setEnabled(value);
+    for(const listener of listeners)listener(value);
+  }
   buildRockery(context);
   batch.build(sceneGroup);
   const nature=createNature(root,materials,context);
@@ -109,7 +141,8 @@ export function createSuzhouGardenEnvironment({renderer=null,quality='low'}={}) 
   return {
     id:SUZHOU_ID,root,floor:surface.mesh,navigationRoot,colliders:[surface.collider,...SUZHOU_ENTRANCE_STRUCTURES.map((item)=>item.collider)],
     layout:{bounds:{min:[-150,-140],max:[150,160]},groundY:0,margin:2},
-    camera:{position:POIS[0].pos,target:POIS[0].target,far:3200},
+    gardenBridge:{subscribe(fn){listeners.add(fn);fn(built);return ()=>listeners.delete(fn);},get built(){return built;},build(){setBuilt(true);},compare(before){bridge.visible=built && !before;}},
+    camera:{position:[17,10,34],target:[39,.4,16],far:3200},
     humanSpawn:{position:[0,0,108],target:[0,1.62,72]},
     rendering:{background:0x91a9c3,exposure:1.08,fog:root.fog},
     navigation:{agentRadius:0.3,agentHeight:1.7,maxSlope:45,maxClimb:0.4},
@@ -119,15 +152,27 @@ export function createSuzhouGardenEnvironment({renderer=null,quality='low'}={}) 
       if(!['clear','mist','rain'].includes(next))return;
       weather=next;sky.setWeather(next);nature.setWeather(next,sky.getState());water.setSky(sky.getState());
     },
-    snapshot(){return {schemaVersion:1,hour,weather};},
+    snapshot(){return {schemaVersion:1,hour,weather,bridgeBuilt:built};},
     restore(value){
       if(value?.schemaVersion!==1)return false;
+      setBuilt(value.bridgeBuilt ?? true);
       if(Number.isFinite(value.hour))this.setHour(value.hour);
       if(typeof value.weather==='string')this.setWeather(value.weather);
       return true;
     },
-    step(dt){time+=dt;water.setTime(time);},
+    step(dt,{physics,navigation}={}){
+      navigationSystem=navigation;
+      if (physics && physics.world !== physicsWorld) {
+        physicsWorld=physics.world;
+        deckBody=physics.addEnvironment(deck,{id:'suzhou-nine-turn-bridge'});
+        deckBody?.setEnabled(built);
+      }
+      time+=dt;water.setTime(time);
+    },
     dispose(){
+      deckNavigation.children.forEach(mesh=>mesh.geometry.dispose());
+      navigationMaterial.dispose();
+      listeners.clear();
       lod.visMats.forEach(material=>material.dispose());
       for(const maps of Object.values(textures)){
         for(const texture of Object.values(maps))texture?.dispose?.();

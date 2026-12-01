@@ -3,7 +3,7 @@ import { DEFAULT_ENVIRONMENT, ENVIRONMENTS, resolveEnvironment } from '../../mod
 
 describe('Environment catalog',()=>{
   it('keeps curated worlds as content metadata instead of Runtime branches',()=>{
-    expect(ENVIRONMENTS.map((item)=>item.id)).toEqual(['yuanmingyuan-western-mansions','magic-cabin','woodland-workshop','grand-urban-block']);
+    expect(ENVIRONMENTS.map((item)=>item.id)).toEqual(['suzhou-garden','yuanmingyuan-western-mansions','magic-cabin','woodland-workshop','grand-urban-block']);
     expect(new Set(ENVIRONMENTS.map((item)=>item.id)).size).toBe(ENVIRONMENTS.length);
     for(const item of ENVIRONMENTS){
       expect(typeof item.load).toBe('function');
@@ -15,7 +15,7 @@ describe('Environment catalog',()=>{
   it('uses the configured default world for unknown links',()=>{
     expect(resolveEnvironment('grand-urban-block').id).toBe('grand-urban-block');
     expect(resolveEnvironment('does-not-exist')).toBe(DEFAULT_ENVIRONMENT);
-    for(const removedId of ['blank-world','house-world','house-door-world','mistwood-sanctuary','alien-frontier','suzhou-garden','industrial-cabinet-lab','ruined-courtyard','monument-hall']){
+    for(const removedId of ['blank-world','house-world','house-door-world','mistwood-sanctuary','alien-frontier','industrial-cabinet-lab','ruined-courtyard','monument-hall']){
       expect(resolveEnvironment(removedId)).toBe(DEFAULT_ENVIRONMENT);
     }
   });

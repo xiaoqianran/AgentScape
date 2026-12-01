@@ -7,6 +7,15 @@ export function registerAffordanceSkills(add,runtime) {
   const commands = runtime.commands ||= new WorldCommands(runtime);
   if (!queries) throw new TypeError('registerAffordanceSkills requires runtime.queries');
   if (!commands) throw new TypeError('registerAffordanceSkills requires runtime.commands');
+  add('buildGardenBridge', {
+    ...meta('在苏州园林南岸架设九曲桥。重复执行保留已建桥体。',['world.write'],[],{}),
+    mutates:true,batchable:false
+  },()=>{
+    const bridge=runtime.environment?.gardenBridge;
+    if (!bridge) throw new Error('当前世界没有九曲桥建造点');
+    bridge.build();
+    return {built:bridge.built};
+  });
   add('listWorldAffordances',meta('发现世界交互契约：门窗、灯、抽屉、书与文字的稳定 ID、状态、动作、距离/遮挡限制。环境里还有更多原生 Three.js 交互（座椅、摆件、魔镜等），用 listInteractablesNearMe 或 listEnvironmentInteractables 查看；未列出且无 contractId 的原生交互仅为 provisional 场景能力。', ['world.read'],[],{query:string,actorId:string,limit:{type:'integer',minimum:1,maximum:100}}),(args,execution)=>queries.listAffordances({...args,actorId:args.actorId || execution.context.actor}));
   add('listEnvironmentInteractables', meta('列出当前环境的原生 Three.js 交互目录（如魔女小屋的门/窗/座椅/摆件），含 label、contractId、距离与执行入口。用于“这个场景里还能摸什么”。大世界请把 radius 调到 8–20。', ['world.read','spatial.read'], [], { actorId:string, radius:{type:'number',exclusiveMinimum:0,maximum:20} }), (args, execution) => queries.listEnvironmentInteractables({
     actorId: args.actorId || execution?.context?.actor || null,

@@ -331,6 +331,7 @@ function corridor(ctx, points, o = {}) {
 }
 
 /** 九折石桥 */
+export const gardenBridgePath = [[28, 22], [33, 19], [36, 21], [39, 17], [42, 18], [44, 14], [46, 12], [44, 9]];
 function zigzagBridge(ctx, points, o = {}) {
   const { B, M } = ctx;
   const y = o.y ?? 0.38, width = o.width ?? 1.9;
@@ -571,7 +572,7 @@ export function buildBuildings(ctx) {
   pavilion(ctx, { x: -34, z: -24, r: 2.3, sides: 4, base: 0.42, colH: 2.9, rise: 2.2, name: '方丈' });
   // 瀛洲 · 石峰与梅（由 rockery/nature 补石与花木）
   // 九曲桥（南岸 → 荷风四面亭）
-  zigzagBridge(ctx, [[28, 22], [33, 19], [36, 21], [39, 17], [42, 18], [44, 14], [46, 12], [44, 9]], { y: 0.34, width: 1.8 });
+  zigzagBridge(ctx.bridgeBatch ? {...ctx, B:ctx.bridgeBatch} : ctx, gardenBridgePath, { y: 0.34, width: 1.8 });
   // 拱桥（蓬莱 → 北岸）
   archBridge(ctx, { x: -8, z: -30, len: 15, w: 2.6, rot: Math.PI / 2, rise: 2.4 });
   // 平桥（南岸 → 蓬莱）：略偏东，避免正对水景定点机位形成遮挡

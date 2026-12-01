@@ -1,0 +1,4 @@
+.garden-bridge-host{position:absolute;bottom:64px;left:18px;z-index:5;max-width:calc(100% - 36px)}
+.garden-bridge-task{display:grid;gap:8px;padding:12px 16px;background:#182621ed;color:#f2f1df;border:1px solid #899987;border-radius:8px;font:14px/1.4 var(--studio-font-ui)}
+.garden-bridge-task div{display:flex;gap:8px}.garden-bridge-task button{cursor:pointer;background:#dfe7cf;color:#203328;border:0;border-radius:4px;padding:6px 10px;font:inherit;touch-action:none;user-select:none}
+.garden-bridge-task button[aria-pressed=true]{background:#ebca83}

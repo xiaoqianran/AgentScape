@@ -1,3 +1,4 @@
+import { mountGardenBridge } from './mountGardenBridge.js';
 import { EditorController } from '../editor/EditorController.js';
 import { HumanViewController } from './HumanViewController.js';
 import { mountWorldInteraction } from './WorldInteraction.js';
@@ -110,6 +111,8 @@ export class StudioWorldSurface {
       throw error;
     }
 
+    this.bridgePanel?.dispose();
+    this.bridgePanel=this.world.environment?.gardenBridge ? mountGardenBridge(this.world,this.ui.viewport,this.tools) : null;
     this.interaction=nextInteraction;
     this.humanView=nextHumanView;
     this.boundWorldFirst=worldFirst;
@@ -136,6 +139,7 @@ export class StudioWorldSurface {
   dispose() {
     if (this.disposed) return;
     this.disposed=true;
+    this.bridgePanel?.dispose();
     disposeQuietly(this.interaction,this.onSurfaceError);
     disposeQuietly(this.humanView,this.onSurfaceError);
     disposeQuietly(this.editor,this.onSurfaceError);
