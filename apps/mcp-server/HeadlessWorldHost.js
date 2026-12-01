@@ -4,7 +4,7 @@ import { createSession } from '../../application/createSession.js';
 import { AgentTools } from '../../application/AgentTools.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
-import { createBlankWorld } from '../../modules/world/content/blankWorld.js';
+import { createWoodlandWorkshop } from '../../modules/world/content/woodlandWorkshop.js';
 import { WorldBuilder } from '../../modules/world/build/WorldBuilder.js';
 import { createCodeExecutor } from './CodeExecutor.js';
 import { installHeadlessAssetIO } from './HeadlessAssetIO.js';
@@ -32,7 +32,7 @@ export class HeadlessWorldHost {
   // Start with trusted template assets; later assets are compiled within this session.
   const local=Object.fromEntries(['agent','cabinet','cup','table'].map(id=>[id,manifests[id]]));
   const executor=options.executorFactory ? options.executorFactory() : createCodeExecutor({...options.codeExecution,configPath:options.sandboxConfig || 'D:/AgentScapeData/mcp-assets/sandbox.json'});
-  const session=createSession(null,{codeExecutor:executor,codeGLTFLoader:createHeadlessGLTFLoader(),authoringOptions:{executeCode:request=>executor.execute(request)},assetModule:createAssetModule({manifests:local,compiledStore:options.repository?.compiledStore(options.owner),manifestStore:null,libraryStore:null,gltfLoader:createHeadlessGLTFLoader()}),environmentFactory:o=>createMonumentHall({...o,loadAssets:false})});
+  const session=createSession(null,{codeExecutor:executor,codeGLTFLoader:createHeadlessGLTFLoader(),authoringOptions:{executeCode:request=>executor.execute(request)},assetModule:createAssetModule({manifests:local,compiledStore:options.repository?.compiledStore(options.owner),manifestStore:null,libraryStore:null,gltfLoader:createHeadlessGLTFLoader()}),environmentFactory:createWoodlandWorkshop});
   const {world}=session;
   const host=new HeadlessWorldHost(world,{...options,session,executor});
   try { if(options.repository&&options.assetIds?.length)await options.repository.attach(options.owner,world.assetModule,options.assetIds);await world.init(); await host.prepare(); return host; }
@@ -49,10 +49,10 @@ export class HeadlessWorldHost {
  }
  async prepare() {
   const ir={schema:'agentscape.world-ir',schemaVersion:1,revision:{id:'remote-task-r1',reason:'trusted offline template'},provenance:{source:'remote-mcp',createdBy:'AgentScape',evidenceRefs:[]},intent:{name:'Remote Task Arena',description:'Open cabinet, pick up cup, place on table'},policy:{generation:{generate:false},physics:{fallbackPolicy:'deny'}},entities:[
-   {id:'agent_01',asset:{assetId:'agent'},transform:{position:[0,0,9]},capabilityIntent:[],initialState:{}},
-   {id:'cabinet_01',asset:{assetId:'cabinet'},transform:{position:[-5.2,0,3.9]},capabilityIntent:['OPEN'],initialState:{}},
+   {id:'agent_01',asset:{assetId:'agent'},transform:{position:[0,0,3]},capabilityIntent:[],initialState:{}},
+   {id:'cabinet_01',asset:{assetId:'cabinet'},transform:{position:[-3,0,-5]},capabilityIntent:['OPEN'],initialState:{}},
    {id:'cup_01',asset:{assetId:'cup'},capabilityIntent:['PICKUP'],initialState:{}},
-   {id:'table_01',asset:{assetId:'table'},transform:{position:[5.2,0,4.2]},capabilityIntent:[],initialState:{}}
+   {id:'table_01',asset:{assetId:'table'},transform:{position:[2.5,0,-3]},capabilityIntent:[],initialState:{}}
   ],spatial:{relations:[{subject:'cup_01',predicate:'INSIDE',object:'cabinet_01',receptacleId:'interior'}],constraints:[]},interactions:[],rules:[],acceptance:[]};
   const result=await new WorldBuilder(this.world).run(ir);
   if(result.pipeline.state.reports.worldAdmission.status==='rejected') throw new Error('TEMPLATE_REJECTED');
