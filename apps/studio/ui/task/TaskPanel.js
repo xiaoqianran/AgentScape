@@ -92,8 +92,9 @@ export class TaskPanel {
   snapshot = () => this.viewSnapshot;
   selectActor(actor) {if(this.busy)return;try{this.onSelectActor(actor);this.emit();}catch(error){this.setState('error','无法切换 Agent',error.message);}}
 
-  attachExternalBackends(remoteAgent) {
+  attachExternalBackends(remoteAgent,{probe=true}={}) {
     this.remoteAgent=remoteAgent;
+    if(!probe)return;
     void remoteAgent.availability().then(available=>{
       this.backendAvailability=available;
       this.emit();

@@ -4,6 +4,7 @@ import { worldPresentation } from './WorldPresentation';
 import { PUBLISHED_CODE_WORLDS, loadPublishedCodeWorlds } from '../../code-project/PublishedCodeWorlds.js';
 import { codeWorldUrl, sharedAuthoringWorldUrl } from '../../navigation/StudioRoutes.js';
 import { SharedWorldRepository } from '../../code-project/SharedWorldRepository.js';
+import { readCapabilityStatus } from '../../config/capabilityEntry.js';
 import { SharedWorldHistory } from './SharedWorldHistory';
 import { AuthoringWorldStore } from '../../persistence/AuthoringWorldStore.js';
 import './WorldsPage.css';
@@ -214,6 +215,8 @@ export function WorldsPage({ environments, presentation, resources=null, authori
   const refreshShared=async()=>{
     setSharedLoading(true);setSharedError('');
     try{
+      const status=await readCapabilityStatus();
+      if(status.hostMode==='standalone')throw new Error('独立运行模式未配置共享世界仓库，本机作品仍可使用。');
       const worlds:SharedEntry[]=[];
       let offset:number|null=0;
       while(offset!==null){

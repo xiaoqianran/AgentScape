@@ -35,7 +35,7 @@ export async function createStudioRuntime({
     generation: {
       assetInputPolicy:'approved-image',
       compilerEndpoint:capabilityStatus.assetCompile.available ? CAPABILITY_API.assetCompile : '',
-      connectorEndpoint:LOCAL_ADAPTER_HOST.connector
+      connectorEndpoint:capabilityStatus.hostMode==='standalone'?'':LOCAL_ADAPTER_HOST.connector
     }
   });
 
@@ -53,7 +53,8 @@ export async function createStudioRuntime({
     metrics?.mark('world-initialized');
     const selectedPort = Number(params.get('mcpPort'));
     const bridgePort = Number.isInteger(selectedPort) && selectedPort>=1 && selectedPort<=65535 ? selectedPort : 39015;
-    const liveBridge = scope.add(new StudioLiveBridgeClient({world,scene,serverUrl:'http://127.0.0.1:'+bridgePort}));
+    const standalone=capabilityStatus.hostMode==='standalone';
+    const liveBridge = scope.add(new StudioLiveBridgeClient({world,scene,standalone,serverUrl:'http://127.0.0.1:'+bridgePort}));
     scope.add(() => ui.attachLiveBridge?.(null));
     ui.attachLiveBridge?.(liveBridge);
 
@@ -102,7 +103,7 @@ export async function createStudioRuntime({
       onSurfaceError:(error)=>console.error('Studio world surface cleanup failed', error)
     }));
 
-    if (defaultAutoMcpEnabled()) liveBridge.setAutoEnabled(true);
+    if (defaultAutoMcpEnabled({standalone,explicit:params.has('mcpPort')&&selectedPort===bridgePort})) liveBridge.setAutoEnabled(true,{persist:false});
 
     const editor = worldSurface.editor;
     const initialMode = ui.getInteractionMode?.() || 'explore';

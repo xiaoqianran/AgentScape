@@ -52,6 +52,18 @@ export async function startStudio({ host = '127.0.0.1', port = 4173,
       if(!localRequest(request)){response.writeHead(403).end();return;}
       if(await handleWorld(request,response))return;
     }
+    const route = request.url?.split('?', 1)[0];
+    if (route === '/api/capabilities' || route === '/api/capabilities/health') {
+      if (!['GET','HEAD'].includes(request.method)) {
+        response.writeHead(405,{Allow:'GET, HEAD'}).end();return;
+      }
+      const capabilities = route.endsWith('/health')
+        ? {agent:{state:'unconfigured'},'asset.compile':{state:'unconfigured'}}
+        : {agent:{available:false},'asset.compile':{available:false}};
+      const body=JSON.stringify({hostMode:'standalone',capabilities});
+      response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+      response.end(request.method==='HEAD'?undefined:body);return;
+    }
     if (!['GET', 'HEAD'].includes(request.method)) {
       response.writeHead(405, { Allow: 'GET, HEAD' }).end();
       return;

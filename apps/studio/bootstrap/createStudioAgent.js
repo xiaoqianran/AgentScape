@@ -64,7 +64,7 @@ export function createStudioAgent({
       if(event.type==='visual.revision.requested')taskPanel.log(
         '视觉反馈已触发第'+event.attempt+'次 Three.js 源码修订','tool');
     }
-  }));
+  }),{probe:capabilityStatus.hostMode!=='standalone'});
   taskPanel.setAvailability(capabilityStatus.agent.available);
   ui.attachAgent?.({ taskPanel, runsPanel });
   const actorEvents=['object.spawned','object.removed','scene.restored','scene.actor.selected'].map(name=>world.events.on(name,()=>{taskPanel.emit();ui.refreshInspector?.();}));

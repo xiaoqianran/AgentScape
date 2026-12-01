@@ -134,7 +134,9 @@ export class DeveloperSettings {
       row.textContent = !configured ? '未配置' : ({ ok:'正常', slow:'响应缓慢', down:'无法连接' }[health] || '已配置');
       row.dataset.available = configured ? 'true' : 'false';
     }
-    this.capabilityHelp.textContent = status?.source === 'server'
+    this.capabilityHelp.textContent = status?.hostMode === 'standalone'
+      ? '独立运行模式 · 本机世界可正常使用，外部服务按需连接。'
+      : status?.source === 'server'
       ? '能力由部署适配器提供；健康状态仅反映适配器检查，不保证上游服务可用。'
       : `无法读取能力状态：${status?.reason || '未知错误'}`;
   }

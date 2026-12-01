@@ -1,4 +1,5 @@
 import { parseCodeProject } from '../../../application/native-scene/CodeProject.js';
+import { isStandaloneHost } from '../config/capabilityEntry.js';
 
 const fail = code => Object.assign(new Error(code),{code});
 const encodeId = id => {
@@ -18,6 +19,7 @@ export class SharedWorldRepository {
     this.versions=new Map();
   }
   async request(url,options={}) {
+    if(isStandaloneHost())throw fail('WORLD_REPOSITORY_UNCONFIGURED');
     let response;
     try{response=await this.fetch(url,{cache:'no-store',...options});}
     catch{throw fail('WORLD_REPOSITORY_OFFLINE');}

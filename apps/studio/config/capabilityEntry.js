@@ -21,6 +21,10 @@ export function clearLegacyEndpointOverrides(storage = globalThis.localStorage) 
   }
 }
 
+// Only an explicit host declaration disables optional services. Legacy full
+// deployments and test adapters keep their existing capability semantics.
+let currentHostMode = null;
+export const isStandaloneHost = () => currentHostMode === 'standalone';
 export async function readCapabilityStatus({ fetchImpl = fetch, timeoutMs = 5000 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -31,7 +35,9 @@ export async function readCapabilityStatus({ fetchImpl = fetch, timeoutMs = 5000
       signal: controller.signal
     });
     if (!response.ok) throw new Error(`能力状态 HTTP ${response.status}`);
-    return normalizeCapabilityStatus(await response.json());
+    const status=normalizeCapabilityStatus(await response.json());
+    if(fetchImpl===globalThis.fetch)currentHostMode=status.hostMode||null;
+    return status;
   } catch (error) {
     return unavailableCapabilityStatus(error?.name === 'AbortError' ? '能力状态检查超时' : '能力状态不可用');
   } finally {
@@ -69,11 +75,13 @@ export function normalizeCapabilityStatus(payload = {}) {
   const capabilities = payload?.capabilities || {};
   return {
     source: 'server',
+    ...(payload.hostMode==='standalone'?{hostMode:'standalone'}:{}),
     agent: normalizeCapability(capabilities.agent),
     assetCompile: normalizeCapability(capabilities['asset.compile'])
   };
 }
 
+/** @returns {{source:string,reason:string,hostMode?:string,agent:{available:boolean},assetCompile:{available:boolean}}} */
 export function unavailableCapabilityStatus(reason = '能力状态不可用') {
   return {
     source: 'unavailable',

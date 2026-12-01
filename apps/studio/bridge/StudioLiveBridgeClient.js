@@ -21,19 +21,22 @@ function instanceId() {
     return id;
   }catch{return globalThis.crypto.randomUUID();}
 }
-export function defaultAutoMcpEnabled() {
+const standaloneSettingKey='agentscape.mcp.standalone.autoEnabled.v1';
+export function defaultAutoMcpEnabled({standalone=false,explicit=false}={}) {
   if(!localHost(globalThis.location?.hostname))return false;
-  try{return globalThis.localStorage?.getItem(settingKey)!=='false';}
-  catch{return true;}
+  if(explicit)return true;
+  try{return standalone?globalThis.localStorage?.getItem(standaloneSettingKey)==='true':globalThis.localStorage?.getItem(settingKey)!=='false';}
+  catch{return !standalone;}
 }
 
 export class StudioLiveBridgeClient {
-  constructor({scene,world,serverUrl='http://127.0.0.1:39015',fetchImpl=globalThis.fetch,instance=instanceId()}={}) {
+  constructor({scene,world,serverUrl='http://127.0.0.1:39015',fetchImpl=globalThis.fetch,instance=instanceId(),standalone=false}={}) {
     if(!scene?.observe || !scene?.addModel || !world?.events?.on)throw new TypeError('StudioLiveBridgeClient requires SceneFacade and WorldRuntime');
     const url=new URL(serverUrl);
     if(url.protocol!=='http:'||!localHost(url.hostname)||url.username||url.password||url.pathname!=='/')
       throw failure('BRIDGE_LOCAL_ENDPOINT_REQUIRED');
     this.base=url.origin;
+    this.settingKey=standalone?standaloneSettingKey:settingKey;
     this.fetch=fetchImpl.bind(globalThis);
     this.scene=scene;
     this.world=world;
@@ -77,11 +80,11 @@ export class StudioLiveBridgeClient {
     if(this.retryTimer)clearTimeout(this.retryTimer);
     this.retryTimer=null;
   }
-  setAutoEnabled(enabled){
+  setAutoEnabled(enabled,{persist=true}={}){
     if(this.disposed)throw failure('STUDIO_DISPOSED');
     const allowed=!globalThis.location?.hostname||localHost(globalThis.location.hostname);
     enabled=Boolean(enabled)&&allowed;
-    try{globalThis.localStorage?.setItem(settingKey,enabled?'true':'false');}
+    try{if(persist)globalThis.localStorage?.setItem(this.settingKey,enabled?'true':'false');}
     catch{/* Browser storage may be blocked; session behavior still works. */}
     if(!enabled){
       this.autoEnabled=false;
