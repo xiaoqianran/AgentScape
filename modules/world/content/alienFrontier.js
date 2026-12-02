@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createWeatherAtmosphere} from './WeatherAtmosphere.js';
 import {VisualChunkResidency} from '../../rendering/VisualChunkResidency.js';
 import {disposeObject3D} from '../../rendering/disposeObject3D.js';
 
@@ -228,7 +229,9 @@ export function createAlienFrontier({ seed = 73, chunks = 8, chunkSize = 12, seg
     }
     precipitationGeometry.attributes.position.needsUpdate=true;
   }
+  const atmosphere=createWeatherAtmosphere({span,color:0x363449,nightColor:0x111526,clearDensity:1.1,weatherColors:{rain:0x56637d,snow:0xb6bcd1,fog:0x77738b,storm:0x34374d,dust:0xb48266}});
   function applyTimelineEnvironment(state,tick=0){
+    atmosphere.apply(state);
     weatherState=structuredClone(state);
     const darkening=state.weather==='storm'?.38:state.weather==='fog'?.65:1;
     hemi.intensity=.35+1.45*state.daylight*darkening;
@@ -251,7 +254,7 @@ export function createAlienFrontier({ seed = 73, chunks = 8, chunkSize = 12, seg
     id:'alien-frontier',root,floor,colliders,navigationColliders:colliders,
     layout:{bounds:{min:[-span/2+1,-span/2+1],max:[span/2-1,span/2-1]},groundY:0,margin:1},
     camera:{position:[12,8,15],target:[0,.8,0],far:Math.max(150,span*2)},
-    rendering:{background:0x171d33,exposure:1.08,fog:{color:0x363449,near:span*.42,far:span*1.3}},
+    rendering:{background:0x171d33,exposure:1.08,fog:atmosphere.fog},
     terrain, visualPartition:partition, updateVisualResidency, applyTimelineEnvironment,
     get lods(){return decorationRoot.children;},
     step(_dt,{tick}={}){if(Number.isSafeInteger(tick))updateWeather(tick);},
