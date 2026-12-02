@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import {composePrefabTransform} from './PrefabTransform.js';
 import * as z from 'zod/v4';
 import {assetManifests} from '../../modules/asset/registry/manifests/index.js';
 import {assetAdmission} from '../../modules/asset/model/admission.js';
@@ -50,7 +50,7 @@ export function capturePrefab(world,input,resolveAssetId){
 
 // One instance is a group of independent managed entities, not a second scene graph.
 export function planPrefab(world,args,resolveAssetId){
-  const root=args.transform,rotation=new THREE.Quaternion(...root.quaternion).normalize(),offset=new THREE.Vector3(...root.position);
+  const root=args.transform;
   const overrides=new Map(),used=new Set(),members=new Set(args.prefab.members.map(item=>item.id));
   for(const item of args.overrides){
     if(!members.has(item.memberId)||overrides.has(item.memberId))throw sceneError('PREFAB_OVERRIDE_INVALID');
@@ -63,9 +63,7 @@ export function planPrefab(world,args,resolveAssetId){
     used.add(key);
     const assetId=resolveAssetId(item.asset,item.level),admission=assetAdmission(world.assetModule.getManifest(assetId));
     const local=change?.transform||item.transform;
-    const position=new THREE.Vector3(...local.position).multiplyScalar(root.scale).applyQuaternion(rotation).add(offset).toArray();
-    const quaternion=rotation.clone().multiply(new THREE.Quaternion(...local.quaternion)).normalize().toArray();
-    const pose=transform.parse({position,quaternion,scale:root.scale*local.scale});
+    const pose=transform.parse(composePrefabTransform(root,local));
     return {memberId:item.id,id:key,assetId,asset:item.asset,admission,pose};
   });
 }
