@@ -98,7 +98,10 @@ export class VisualContentCache {
     const flight={size,controller:new AbortController(),subscribers:new Set()};
     this.#flights.set(key,flight);this.#totals.misses++;this.#totals.networkLoads++;
     const result=this.#subscribe(flight,combined,false);
-    readVisualChunkBytes(source,{...options,signal:flight.controller.signal,requireIntegrity:true}).then(
+    // A shared network flight is not owned by its first subscriber.
+    // Each subscriber has its own deadline above; the last departure
+    // aborts the flight. Keep an independent absolute upper bound as well.
+    readVisualChunkBytes(source,{...options,timeoutMs:120000,signal:flight.controller.signal,requireIntegrity:true}).then(
       data=>this.#finish(key,flight,null,data),
       error=>this.#finish(key,flight,error??failure('VISUAL_CONTENT_READ_FAILED')));
     return result;

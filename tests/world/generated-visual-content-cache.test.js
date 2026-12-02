@@ -83,3 +83,23 @@ describe('VisualContentCache',()=>{
     cache.clear();
   });
 });
+
+it('does not let a short first subscriber deadline cancel a longer shared download',async()=>{
+  const cache=new VisualContentCache({maxBytes:8}),data=bytes(8,4);
+  let resolveFetch,networkSignal;
+  const fetcher=vi.fn((_url,{signal})=>{networkSignal=signal;return new Promise((resolve,reject)=>{
+    resolveFetch=resolve;
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  });});
+  vi.stubGlobal('fetch',fetcher);
+  try{
+    const first=cache.read(source(data),{timeoutMs:35}).catch(error=>error);
+    const second=cache.read(source(data,'https://example.invalid/mirror.glb'),{timeoutMs:2000});
+    expect(await first).toMatchObject({name:'TimeoutError'});
+    expect(networkSignal.aborted).toBe(false);
+    expect(cache.status()).toMatchObject({inFlight:1,reservedBytes:8,canceled:1});
+    resolveFetch(new Response(data));expect(await second).toEqual(data);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(cache.status()).toMatchObject({entries:1,reservedBytes:0,failed:0});
+  }finally{cache.clear();}
+});
