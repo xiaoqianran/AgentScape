@@ -4,6 +4,7 @@ import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
+import {createVolumetricClouds,CLOUD_STEPS} from './VolumetricClouds.js';
 
 const DEFAULT_OPTIONS = Object.freeze({
   ao: Object.freeze({
@@ -70,6 +71,7 @@ export class WebGpuPostFxPipeline {
     this.bloomNode = null;
     this.antialiasNode = null;
     this.antialiasInput = null;
+    this.cloudSource=null;this.clouds=null;
 
     if (this.enabled) this.build();
   }
@@ -103,6 +105,11 @@ export class WebGpuPostFxPipeline {
       composite = composite.add(this.bloomNode);
     }
 
+    if(this.cloudSource){
+      this.clouds=createVolumetricClouds({depthNode:scenePass.getTextureNode('depth'),camera:this.camera,settings:this.cloudSource});
+      composite=this.clouds.composite(composite);
+    }
+
     const pipeline = new RenderPipeline(this.renderer);
     if (this.options.antialias === 'smaa') {
       // SMAA operates before the final color-space transform.
@@ -121,8 +128,20 @@ export class WebGpuPostFxPipeline {
     this.pipeline = pipeline;
   }
 
+  configureClouds(source){
+    if(!this.enabled)return false;
+    const next=source&&typeof source==='object'?source:null;
+    if(Boolean(next)!==Boolean(this.cloudSource)){
+      this.dispose();
+      this.enabled=supportsWebGpuPostFx(this.renderer);this.cloudSource=next;
+      if(this.enabled)this.build();
+    }else this.cloudSource=next;
+    return Boolean(this.clouds);
+  }
+
   render() {
     if (!this.enabled || !this.pipeline) return false;
+    this.clouds?.update(this.cloudSource);
     this.pipeline.render();
     return true;
   }
@@ -134,12 +153,15 @@ export class WebGpuPostFxPipeline {
       effects: [
         this.options.ao.enabled ? 'gtao' : null,
         this.options.bloom.enabled ? 'bloom' : null,
+        this.clouds ? 'volumetric-clouds' : null,
         this.options.antialias !== 'none' ? this.options.antialias : null
-      ].filter(Boolean)
+      ].filter(Boolean),
+      ...(this.clouds?{volumetricClouds:{steps:CLOUD_STEPS,method:'depth-clipped-raymarch',cloudShadows:false}}:{})
     });
   }
 
   dispose() {
+    this.clouds=null;this.cloudSource=null;
     this.antialiasNode?.dispose?.();
     this.antialiasNode = null;
     if (this.antialiasInput?.isRTTNode) this.antialiasInput.dispose();

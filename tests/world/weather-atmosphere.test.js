@@ -29,3 +29,14 @@ describe('weather-driven world atmosphere',()=>{
    }finally{env.dispose();}
  });
 });
+
+it('drives one cloud settings object from deterministic weather and timeline samples',()=>{
+  const a=createWeatherAtmosphere({span:100,color:0xffffff,nightColor:0,cloudLayer:{baseHeight:8,topHeight:24}});
+  const clouds=a.clouds,initial=structuredClone(clouds);
+  a.apply({weather:'storm',daylight:.2,wind:[2,0,1],humidity:1,precipitation:1},120);
+  expect(a.clouds).toBe(clouds);expect(clouds.coverage).toBeGreaterThan(initial.coverage);
+  expect(clouds.density).toBeGreaterThan(initial.density);expect(clouds.offset).toEqual([-1,-0,-.5]);
+  a.advance(240);expect(clouds.offset).toEqual([-2,-0,-1]);
+  a.advance(120);expect(clouds.offset).toEqual([-1,-0,-.5]);
+  a.apply({weather:'clear',daylight:1},0);expect(clouds).toEqual(initial);
+});

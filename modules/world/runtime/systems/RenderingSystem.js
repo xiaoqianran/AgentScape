@@ -228,6 +228,8 @@ export class RenderingSystem {
     const fog = rendering.fog || { color: background, near: 22, far: 58 };
     this.scene.fog = fog.isFogExp2 ? fog : fog.type === 'exp2' ? new THREE.FogExp2(fog.color, fog.density) : new THREE.Fog(fog.color, fog.near, fog.far);
     this.renderer.toneMappingExposure = rendering.exposure ?? 1.1;
+    try{this.postFx?.configureClouds?.(rendering.volumetricClouds??null);}
+    catch(error){this.disablePostFx(error);}
 
     const camera = environment.camera || {};
     if (Number.isFinite(camera.far)) {

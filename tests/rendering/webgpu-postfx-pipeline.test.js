@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {normalizeVolumetricClouds,CLOUD_STEPS} from '../../modules/rendering/VolumetricClouds.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WebGpuPostFxPipeline,
@@ -108,4 +109,20 @@ describe('WebGpuPostFxPipeline', () => {
       effects:['gtao','bloom','smaa']
     });
   });
+});
+
+it('normalizes cloud bounds, builds one optional depth-clipped effect, and releases the previous pipeline',()=>{
+  const value=normalizeVolumetricClouds({baseHeight:8,topHeight:0,density:Infinity,coverage:2,sunDirection:[0,0,0],maxDistance:Infinity});
+  expect(value).toMatchObject({baseHeight:8,topHeight:8.5,density:.055,coverage:1,sunDirection:[0,1,0],maxDistance:150});
+  const pipeline=new WebGpuPostFxPipeline({renderer:{backend:{isWebGPUBackend:true}},scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),options:{ao:false,bloom:false,antialias:'none'}});
+  const old=pipeline.scenePass,dispose=vi.spyOn(old,'dispose');
+  expect(pipeline.configureClouds({density:.1})).toBe(true);
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(pipeline.diagnostics()).toMatchObject({effects:['volumetric-clouds'],volumetricClouds:{steps:CLOUD_STEPS,cloudShadows:false}});
+  const pass=pipeline.scenePass;
+  pipeline.configureClouds({density:.2});
+  expect(pipeline.scenePass).toBe(pass);
+  pipeline.configureClouds(null);
+  expect(pipeline.diagnostics().effects).toEqual([]);
+  pipeline.dispose();
 });

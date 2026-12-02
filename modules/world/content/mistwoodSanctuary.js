@@ -212,9 +212,9 @@ export function createMistwoodSanctuary({seed=2718,chunks=12,chunkSize=12,segmen
     {id:'mistwood:clearing-to-north',label:'中央林间空地 → 古林石环',entry:[0,homeY,0],exit:[0,portalY,portalZ],entryRadius:1.2}];
   const hemi=new THREE.HemisphereLight(0xc9dfd1,0x394432,1.8),sun=new THREE.DirectionalLight(0xffe7bb,3.1),fill=new THREE.DirectionalLight(0x91c6d2,.8);
   sun.position.set(-36,35,-22);fill.position.set(20,17,30);root.add(hemi,sun,fill);
-  const atmosphere=createWeatherAtmosphere({span,color:0xc1d3c8,nightColor:0x18263b,clearDensity:1.55,weatherColors:{rain:0x9badae,snow:0xd7e3e5,fog:0xb9d0c8,storm:0x647688,dust:0xb4a181}});
-  function applyTimelineEnvironment(state){
-    atmosphere.apply(state);
+  const atmosphere=createWeatherAtmosphere({span,color:0xc1d3c8,nightColor:0x18263b,clearDensity:1.55,cloudLayer:{baseHeight:15,topHeight:31,noiseScale:.06,tint:0xd6e6e2,maxDistance:200},weatherColors:{rain:0x9badae,snow:0xd7e3e5,fog:0xb9d0c8,storm:0x647688,dust:0xb4a181}});
+  function applyTimelineEnvironment(state,tick=0){
+    atmosphere.apply(state,tick);
     const daylight=Number.isFinite(state.daylight)?state.daylight:1,weather=state.weather;
     const dim=weather==='storm'?.45:weather==='fog'?.72:1;
     hemi.intensity=.25+1.55*daylight*dim;sun.intensity=3.1*daylight*dim;fill.intensity=.2+.6*daylight;
@@ -227,10 +227,11 @@ export function createMistwoodSanctuary({seed=2718,chunks=12,chunkSize=12,segmen
   return {id:'mistwood-sanctuary',root,floor,terrain,trees:layout.trees,colliders,navigationColliders:colliders,portals,
     layout:{bounds:{min:[-span/2+1,-span/2+1],max:[span/2-1,span/2-1]},groundY:0,margin:1},
     camera:{position:[11,7,15],target:[0,3,-span*.22],far:span*2.5},
-    rendering:{background:0xc9d9d1,exposure:1.04,fog:atmosphere.fog},
+    rendering:{background:0xc9d9d1,exposure:1.04,fog:atmosphere.fog,volumetricClouds:atmosphere.clouds},
     visualPartition:partition,updateVisualResidency,applyTimelineEnvironment,gpuDrivenBatches,
     ecosystem:{seed,span,cells:cells.length,treeCount:trees.length,persistentInstances:trunks.length+pines.length+crowns.length,plantCandidates:cells.length*undergrowth,portal:[0,portalY,portalZ]},
     get lods(){return plantsRoot.children;},
+    step(_dt,{tick}={}){atmosphere.advance(tick);},
     dispose(){
       if(disposed)return;disposed=true;partition.dispose();
       if(shared){Object.values(shared.detail).forEach(g=>g.dispose());shared.coarse.dispose();shared.material.dispose();shared=null;}

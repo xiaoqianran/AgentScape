@@ -229,9 +229,9 @@ export function createAlienFrontier({ seed = 73, chunks = 8, chunkSize = 12, seg
     }
     precipitationGeometry.attributes.position.needsUpdate=true;
   }
-  const atmosphere=createWeatherAtmosphere({span,color:0x363449,nightColor:0x111526,clearDensity:1.1,weatherColors:{rain:0x56637d,snow:0xb6bcd1,fog:0x77738b,storm:0x34374d,dust:0xb48266}});
+  const atmosphere=createWeatherAtmosphere({span,color:0x363449,nightColor:0x111526,clearDensity:1.1,cloudLayer:{baseHeight:7,topHeight:21,noiseScale:.075,tint:0xaab8de,maxDistance:180},weatherColors:{rain:0x56637d,snow:0xb6bcd1,fog:0x77738b,storm:0x34374d,dust:0xb48266}});
   function applyTimelineEnvironment(state,tick=0){
-    atmosphere.apply(state);
+    atmosphere.apply(state,tick);
     weatherState=structuredClone(state);
     const darkening=state.weather==='storm'?.38:state.weather==='fog'?.65:1;
     hemi.intensity=.35+1.45*state.daylight*darkening;
@@ -254,10 +254,10 @@ export function createAlienFrontier({ seed = 73, chunks = 8, chunkSize = 12, seg
     id:'alien-frontier',root,floor,colliders,navigationColliders:colliders,
     layout:{bounds:{min:[-span/2+1,-span/2+1],max:[span/2-1,span/2-1]},groundY:0,margin:1},
     camera:{position:[12,8,15],target:[0,.8,0],far:Math.max(150,span*2)},
-    rendering:{background:0x171d33,exposure:1.08,fog:atmosphere.fog},
+    rendering:{background:0x171d33,exposure:1.08,fog:atmosphere.fog,volumetricClouds:atmosphere.clouds},
     terrain, visualPartition:partition, updateVisualResidency, applyTimelineEnvironment,
     get lods(){return decorationRoot.children;},
-    step(_dt,{tick}={}){if(Number.isSafeInteger(tick))updateWeather(tick);},
+    step(_dt,{tick}={}){if(Number.isSafeInteger(tick)){updateWeather(tick);atmosphere.advance(tick);}},
     dispose(){
       if(disposed)return;disposed=true;
       partition.dispose();
