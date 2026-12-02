@@ -59,6 +59,7 @@ export class RendererProbe {
     this.health = 'ready';
     this.lastError = null;
     this.gpuTimeMs = null;
+    this.gpuSamples=[];this.lastGpuSampleAt=null;this.timingEpoch=0;this.timingError=null;
     this.frameIntervals=[];
     this.lastFrameAt=null;
     this.renderCpuMs=[];
@@ -73,6 +74,7 @@ export class RendererProbe {
     renderer.onDeviceLost = (detail) => {
       this.previousDeviceLost?.call(renderer, detail);
       this.health = 'lost';
+      this.resetGpuSamples();
       this.lastError = normalizeRendererError(detail, 'device-lost');
       this.onDeviceLost?.(this.lastError);
     };
@@ -88,30 +90,61 @@ export class RendererProbe {
     if(Number.isFinite(timestamp)) {
       const interval=this.lastFrameAt==null?null:timestamp-this.lastFrameAt;
       // Background-tab suspension starts a fresh window instead of inflating frame percentiles.
-      if(interval>1000){this.frameIntervals.length=0;this.renderCpuMs.length=0;}
+      if(interval>1000)this.resetMeasurements();
       else if(interval>0)pushSample(this.frameIntervals,interval);
       this.lastFrameAt=timestamp;
     }
     if(Number.isFinite(renderCpuMs) && renderCpuMs>=0)pushSample(this.renderCpuMs,renderCpuMs);
     if (!this.renderer?.backend?.trackTimestamp || this.health === 'lost') return;
     if (this.timingPromise || timestamp < this.nextTimingAt) return;
+    const renderer=this.renderer,epoch=this.timingEpoch;
+    const pool=renderer.backend.isWebGPUBackend?renderer.backend.timestampQueryPool?.render:null;
+    // Three's WebGPU pool can return the previous valid duration when no
+    // queries were resolved. Its frame-array identity changes only after a
+    // successful readback. Never count that stale duration as a new sample.
+    if(pool&&pool.currentQueryIndex===0)return;
+    const frames=pool?.frames;
     this.nextTimingAt = timestamp + this.timingIntervalMs;
-    this.timingPromise = Promise.resolve(this.renderer.resolveTimestampsAsync?.('render'))
-      .then((value) => {
-        if (Number.isFinite(value)) this.gpuTimeMs = value;
+    let readback;
+    try{readback=renderer.resolveTimestampsAsync?.('render');}
+    catch(error){readback=Promise.reject(error);}
+    this.timingPromise = Promise.resolve(readback)
+      .then(value=>{
+        if(this.renderer!==renderer||this.timingEpoch!==epoch||this.health==='lost')return;
+        if(pool&&frames===pool.frames)return;
+        if(Number.isFinite(value)&&value>=0){
+          this.gpuTimeMs=value;pushSample(this.gpuSamples,value);this.lastGpuSampleAt=timestamp;this.timingError=null;
+        }
       })
-      .catch((error) => {
-        this.lastError = normalizeRendererError(error, 'timestamp-error');
+      .catch(error=>{
+        if(this.renderer===renderer&&this.timingEpoch===epoch)this.timingError=normalizeRendererError(error,'timestamp-error');
       })
-      .finally(() => { this.timingPromise = null; });
+      .finally(()=>{this.timingPromise=null;});
+  }
+
+  resetMeasurements(){
+    this.frameIntervals.length=0;this.renderCpuMs.length=0;this.lastFrameAt=null;this.resetGpuSamples();
+  }
+
+  resetGpuSamples(){
+    this.timingEpoch++;this.gpuSamples.length=0;this.gpuTimeMs=null;this.lastGpuSampleAt=null;this.nextTimingAt=0;this.timingError=null;
   }
 
   snapshot() {
+    const age=this.lastGpuSampleAt==null?null:Math.max(0,(this.lastFrameAt??this.lastGpuSampleAt)-this.lastGpuSampleAt);
+    const fresh=age!=null&&age<=this.timingIntervalMs*3&&this.health!=='lost';
+    const memory=this.renderer?.info?.memory;
+    const metric=value=>Number.isFinite(value)&&value>=0?value:null;
     return Object.freeze({
       ...this.info,
       health: this.health,
       gpuTiming: Boolean(this.renderer?.backend?.trackTimestamp),
-      gpuTimeMs: this.gpuTimeMs,
+      gpuTimeMs:fresh?this.gpuTimeMs:null,
+      gpuRenderMs:percentiles(this.gpuSamples),
+      gpuSampleAgeMs:age,
+      gpuTimingState:!this.renderer?.backend?.trackTimestamp||this.health==='lost'?'unavailable':this.timingError?'error':fresh?'ready':age!=null?'stale':'pending',
+      gpuTimingError:this.timingError?{...this.timingError}:null,
+      trackedMemory:{scope:'renderer-accounted-not-device-vram',totalBytes:metric(memory?.total),textureBytes:metric(memory?.texturesSize),attributeBytes:metric(memory?.attributesSize),indexBytes:metric(memory?.indexAttributesSize),storageBytes:metric(memory?.storageAttributesSize),renderTargets:metric(memory?.renderTargets),uniformBytes:metric(memory?.uniformBuffersSize)},
       frameIntervalMs:percentiles(this.frameIntervals),
       renderCpuMs:percentiles(this.renderCpuMs),
       workload:{
@@ -130,6 +163,7 @@ export class RendererProbe {
 
   dispose() {
     if (!this.renderer) return;
+    this.resetGpuSamples();
     this.renderer.onDeviceLost = this.previousDeviceLost;
     this.renderer.onError = this.previousError;
     this.renderer = null;

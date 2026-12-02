@@ -91,13 +91,15 @@ export class DeveloperSettings {
     const mode = info.requestedMode || 'auto';
     const health = info.health || 'ready';
     const gpuTime = Number.isFinite(info.gpuTimeMs) ? `${info.gpuTimeMs.toFixed(3)} ms` : '—';
-    const timing = info.gpuTiming ? `启用 · ${gpuTime}` : '关闭';
+    const timing = info.gpuTiming ? `启用 · ${gpuTime} · ${info.gpuTimingState??'pending'}` : '关闭';
     const compatibility = info.compatibilityMode === true ? 'compatibility' : info.compatibilityMode === false ? 'core' : '—';
     const features = rendererFeatureSummary(info.features);
     const limits = rendererLimitSummary(info.limits);
     const generatedVisual = rendererGeneratedVisualSummary(info.generatedVisual);
     const milliseconds=value=>Number.isFinite(value)?`${value.toFixed(2)} ms`:'—';
-    const performanceSummary=`帧间隔 P50/P95 ${milliseconds(info.frameIntervalMs?.p50)} / ${milliseconds(info.frameIntervalMs?.p95)} · 渲染提交 CPU P95 ${milliseconds(info.renderCpuMs?.p95)} · Draw calls ${info.workload?.drawCalls ?? '—'} · 三角形 ${info.workload?.triangles ?? '—'}`;
+    const tracked=info.trackedMemory?.totalBytes;
+    const memoryText=Number.isFinite(tracked)?(tracked/1048576).toFixed(1)+' MiB':'—';
+    const performanceSummary=`GPU 渲染 P95 ${milliseconds(info.gpuRenderMs?.p95)} · 渲染器记账内存 ${memoryText}（非设备显存） · 帧间隔 P50/P95 ${milliseconds(info.frameIntervalMs?.p50)} / ${milliseconds(info.frameIntervalMs?.p95)} · 渲染提交 CPU P95 ${milliseconds(info.renderCpuMs?.p95)} · Draw calls ${info.workload?.drawCalls ?? '—'} · 三角形 ${info.workload?.triangles ?? '—'}`;
     renderTechnicalReport(
       this.rendererReport,
       `${backend} · ${health}`,

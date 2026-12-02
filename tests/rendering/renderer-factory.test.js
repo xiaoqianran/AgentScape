@@ -213,3 +213,30 @@ describe('gaussian splat budget', () => {
     expect(first.data.position.length).toBe(16);
   });
 });
+
+describe('renderer timing freshness and resource accounting',()=>{
+ it('does not resample a stale WebGPU query pool result and reports tracked bytes separately',async()=>{
+   const pool={currentQueryIndex:2,frames:[1]},renderer={isWebGPURenderer:true,backend:{isWebGPUBackend:true,trackTimestamp:true,timestampQueryPool:{render:pool}},info:{memory:{total:4096,texturesSize:1024,renderTargets:2}},
+     resolveTimestampsAsync:vi.fn(async()=>{pool.frames=[2];return 3;})};
+   const probe=new RendererProbe(renderer);
+   probe.afterRender(0);await probe.timingPromise;
+   expect(probe.snapshot()).toMatchObject({gpuTimingState:'ready',gpuTimeMs:3,gpuRenderMs:{samples:1,p50:3,p95:3},trackedMemory:{scope:'renderer-accounted-not-device-vram',totalBytes:4096,textureBytes:1024,renderTargets:2}});
+   renderer.resolveTimestampsAsync.mockResolvedValue(3);
+   for(let i=1;i<=4;i++){probe.afterRender(i*1000);await probe.timingPromise;}
+   expect(probe.snapshot()).toMatchObject({gpuTimeMs:null,gpuTimingState:'stale',gpuRenderMs:{samples:1}});
+   probe.dispose();
+ });
+ it('handles synchronous readback failure and discards late results after a background gap or disposal',async()=>{
+   let release;
+   const renderer={backend:{isWebGPUBackend:true,trackTimestamp:true},resolveTimestampsAsync:vi.fn(()=>{throw Error('readback failed');})};
+   const probe=new RendererProbe(renderer);
+   expect(()=>probe.afterRender(0)).not.toThrow();await probe.timingPromise;
+   expect(probe.snapshot()).toMatchObject({gpuTimingState:'error',gpuTimeMs:null,gpuTimingError:{message:'readback failed'}});
+   renderer.resolveTimestampsAsync.mockImplementation(()=>new Promise(resolve=>{release=resolve;}));
+   probe.afterRender(1000);const pending=probe.timingPromise;
+   probe.afterRender(4000);release(5);await pending;
+   expect(probe.snapshot()).toMatchObject({gpuTimeMs:null,gpuRenderMs:{samples:0}});
+   probe.afterRender(4016);const late=probe.timingPromise;probe.dispose();release(7);await late;
+   expect(probe.snapshot()).toMatchObject({gpuTimeMs:null,gpuRenderMs:{samples:0},gpuTimingState:'unavailable'});
+ });
+});
