@@ -106,3 +106,25 @@ describe('NPC fixed-step autonomy',()=>{
    }finally{close(f);}
  });
 });
+
+it('replans a real moving leader using observed positions during an active follow route',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'follower',[0,0,0]);await add(f,'leader',[0,0,-7]);
+   await f.world.navigation.ensureCurrent();
+   await set(f,'follower',{goal:{kind:'follow',targetId:'leader',distance:2},intervalTicks:6,speed:2,radius:20});
+   await step(f,12);
+   expect((await status(f))[0].inFlight).toBe(true);
+   await f.scene.setTransform({id:'leader',transform:{position:[6,0,0]}});
+   await step(f,24);
+   const moved=(await status(f))[0];
+   expect(moved.memory.position[0]).toBeCloseTo(6,1);
+   for(let i=0;i<40;i++){
+     await step(f,12);
+     if((await status(f))[0].outcome==='holding')break;
+   }
+   const a=pos(f,'follower'),b=pos(f,'leader'),gap=Math.hypot(a[0]-b[0],a[2]-b[2]);
+   expect(a[0]).toBeGreaterThan(3);
+   expect(gap).toBeGreaterThan(1.5);expect(gap).toBeLessThan(2.4);
+ }finally{close(f);}
+},30000);

@@ -60,3 +60,35 @@ it('reuses the ordered NPC schedule until membership changes',()=>{
  expect(npcs.entries()).not.toBe(before);
  expect(npcs.entries().map(([id])=>id)).not.toContain('actor_00');
 });
+
+describe('NPC follow refresh while a route is in flight',()=>{
+ it('replans a moved visible target within the decision budget and ignores the cancelled route reply',async()=>{
+   const {world,npcs,active,locomotion}=fixture(1);
+   world.store.add('leader',{manifest:{type:'agent',actions:['navigate']},active:true});
+   let location=[0,0,8];
+   world.agents.canSee.mockImplementation(()=>({visible:true,position:location}));
+   npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'follow',targetId:'leader',distance:2},intervalTicks:6}});
+   npcs.update();const previous=active.get('actor_00');expect(previous.target).toEqual([0,0,6]);
+   location=[8,0,0];
+   for(let i=0;i<6;i++)npcs.update();
+   expect(locomotion.cancelOwned).toHaveBeenCalledWith('actor_00',previous.owner,'NPC_TARGET_MOVED');
+   expect(active.size).toBe(0);
+   npcs.update();expect(active.get('actor_00').target).toEqual([6,0,0]);
+   previous.resolve({status:'arrived'});await Promise.resolve();npcs.update();
+   expect(npcs.status().actors[0]).toMatchObject({inFlight:true,memory:{position:[8,0,0]}});
+ });
+ it('continues only toward remembered locations and stops an owned route when memory expires',()=>{
+   const {world,npcs,active,locomotion}=fixture(1);
+   world.store.add('leader',{manifest:{type:'agent',actions:['navigate']},active:true});
+   world.agents.canSee.mockReturnValue({visible:true,position:[0,0,8]});
+   npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'follow',targetId:'leader'},intervalTicks:6,memoryTicks:12}});
+   npcs.update();const previous=active.get('actor_00');
+   world.agents.canSee.mockReturnValue({visible:false,position:[50,0,50]});
+   for(let i=0;i<6;i++)npcs.update();
+   expect(active.get('actor_00')).toBe(previous);
+   expect(npcs.status().actors[0].memory.position).toEqual([0,0,8]);
+   for(let i=0;i<6;i++)npcs.update();
+   expect(locomotion.cancelOwned).toHaveBeenCalledWith('actor_00',previous.owner,'NPC_MEMORY_EXPIRED');
+   expect(active.size).toBe(0);expect(npcs.status().actors[0]).toMatchObject({memory:null,inFlight:false,outcome:'not-visible'});
+ });
+});

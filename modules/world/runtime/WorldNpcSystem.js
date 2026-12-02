@@ -107,6 +107,9 @@ export class WorldNpcSystem {
       if(this.reserved(actorId)||--action.remaining<=0){
         this.stop(actorId,'NPC_INTERRUPTED');state.outcome='cancelled';state.delay=state.config.intervalTicks;continue;
       }
+      if(state.config.goal.kind==='follow'&&!state.memory&&!action.settled){
+        this.stop(actorId,'NPC_MEMORY_EXPIRED');state.outcome='not-visible';state.delay=0;continue;
+      }
       if(!action.settled)continue;
       this.pending.delete(actorId);
       state.outcome=outcomes.has(action.result?.status)?action.result.status:'error';
@@ -122,11 +125,39 @@ export class WorldNpcSystem {
     let decisions=0;
     for(let i=0;i<entries.length&&decisions<MAX_DECISIONS_PER_TICK;i++){
       const index=(start+i)%entries.length,[actorId,record]=entries[index],state=record.npc;
-      if(record.active===false||!state.config.enabled||state.delay||this.pending.has(actorId)||
-        world.locomotion.isBusy(actorId)||this.reserved(actorId))continue;
-      if(state.config.goal.kind!=='watch'&&this.pending.size>=MAX_IN_FLIGHT)continue;
+      const action=this.pending.get(actorId);
+      if(record.active===false||!state.config.enabled||state.delay||this.reserved(actorId))continue;
+      if(action&&state.config.goal.kind!=='follow')continue;
+      if(!action&&world.locomotion.isBusy(actorId))continue;
+      if(!action&&state.config.goal.kind!=='watch'&&this.pending.size>=MAX_IN_FLIGHT)continue;
       this.nextActor=entries[(index+1)%entries.length][0];decisions++;
-      try{this.decide(actorId,record,state);}catch{state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);}
+      try{
+        if(action)this.refreshFollow(actorId,state,action);
+        else this.decide(actorId,record,state);
+      }catch{state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);}
+    }
+  }
+  observeTarget(actorId,state){
+    const {config}=state;
+    const seen=this.world.agents.canSee(actorId,config.goal.targetId,{radius:config.radius,horizontalFov:360,verticalFov:180});
+    const visible=seen.visible&&vec3.safeParse(seen.position).success;
+    if(visible)state.memory={position:[...seen.position],ageTicks:0};
+    state.outcome=visible?'observed':'not-visible';
+    state.delay=config.intervalTicks;
+    return visible;
+  }
+  refreshFollow(actorId,state,action){
+    // Re-observation shares the ordinary decision budget. Never peek at
+    // an occluded target or cancel another owner's route.
+    if(!this.observeTarget(actorId,state))return;
+    const [x,,z]=state.memory.position,[px,,pz]=action.observedPosition;
+    const own=this.world.physics.getPosition(actorId);
+    const close=vec3.safeParse(own).success&&Math.hypot(x-own[0],z-own[2])<=state.config.goal.distance;
+    if(close||Math.hypot(x-px,z-pz)>=Math.max(.75,state.config.goal.distance*.5)){
+      this.stop(actorId,'NPC_TARGET_MOVED');
+      state.outcome=close?'holding':'observed';
+      // Defer replacement to the next budgeted decision; no double route.
+      if(!close)state.delay=0;
     }
   }
   decide(actorId,record,state){
@@ -136,10 +167,7 @@ export class WorldNpcSystem {
     else{
       // Memory is updated only by physical visibility evidence, never by
       // reading the hidden target's current world transform.
-      const seen=this.world.agents.canSee(actorId,goal.targetId,{radius:config.radius,horizontalFov:360,verticalFov:180});
-      if(seen.visible&&vec3.safeParse(seen.position).success)state.memory={position:[...seen.position],ageTicks:0};
-      state.outcome=seen.visible?'observed':'not-visible';
-      state.delay=config.intervalTicks;
+      this.observeTarget(actorId,state);
       if(goal.kind==='watch'||!state.memory)return;
       const own=this.world.physics.getPosition(actorId);
       if(!vec3.safeParse(own).success)return;
@@ -149,6 +177,7 @@ export class WorldNpcSystem {
     }
     const locomotion=this.world.locomotion;
     const action={record,state,locomotion,remaining:ROUTE_DEADLINE_TICKS,settled:false,result:null};
+    if(goal.kind==='follow')action.observedPosition=[...state.memory.position];
     this.pending.set(actorId,action);
     const settle=result=>{
       if(this.pending.get(actorId)!==action)return;
