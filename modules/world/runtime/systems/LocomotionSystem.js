@@ -4,6 +4,25 @@ const finiteVec3 = (value) => Array.isArray(value) && value.length === 3 && valu
 const round = (value) => Number(value.toFixed(4));
 const roundVec3 = (value) => value.map(round);
 const horizontalDistance = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const cross2=(a,b)=>a[0]*b[1]-a[1]*b[0];
+// Predict intersections of the two current waypoint segments, not infinite
+// destination rays. The closer actor goes first; ID breaks near ties.
+// Collision control still belongs to the physical character controller.
+function crossingConflict(own,other,forward,minimum){
+  if(!other.heading||!own.heading)return null;
+  const heading=other.heading,dot=forward[0]*heading[0]+forward[1]*heading[1];
+  if(dot<-.75||dot>.8)return null;
+  const denominator=cross2(forward,heading);
+  if(Math.abs(denominator)<.3)return null;
+  const separation=[other.position[0]-own.position[0],other.position[2]-own.position[2]];
+  const a=cross2(separation,heading)/denominator,b=cross2(separation,forward)/denominator;
+  if(a<-.05||b<-.05||a>own.segmentLength+.05||b>other.segmentLength+.05)return null;
+  const va=Math.max(.25,own.cruiseSpeed),vb=Math.max(.25,other.cruiseSpeed);
+  if(a>Math.max(minimum*2,va*1.5)||b>Math.max(minimum*2,vb*1.5))return null;
+  if(Math.abs(a/va-b/vb)>Math.max(.85,minimum/Math.min(va,vb)))return null;
+  const yieldTo=a>b+.12||(Math.abs(a-b)<=.12&&own.id.localeCompare(other.id)>0);
+  return {yieldTo,limit:Math.max(0,(a-minimum*1.2)*2)};
+}
 const goalReached=(position,goal,tolerance)=>horizontalDistance(position,goal)<=tolerance&&Math.abs(position[1]-goal[1])<=.42;
 const yawFromQuat = ([x, y, z, w]) => Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + z * z));
 const angleDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -129,7 +148,7 @@ export class LocomotionSystem {
       const task=this.tasks.get(id),next=task&&!task.replanning?task.path[task.step]:null;
       const dx=next?next[0]-position[0]:0,dz=next?next[2]-position[2]:0,length=Math.hypot(dx,dz);
       this.agentPositions.set(id,{id,position:[...position],radius,minY:y-extent,maxY:y+extent,
-        heading:length>1e-5?[dx/length,dz/length]:null,speed:task?.v??0});
+        heading:length>1e-5?[dx/length,dz/length]:null,speed:task?.v??0,segmentLength:length,cruiseSpeed:task?.speed??task?.v??0});
 
     }
   }
@@ -139,7 +158,7 @@ export class LocomotionSystem {
     // The world caps agents at 64. A bounded scan is cheaper and simpler than
     // maintaining a second spatial index; it also handles scaled colliders.
     position=own.position;
-    let pushX=0,pushZ=0,lateral=0,neighbors=0,speedLimit=Infinity;
+    let pushX=0,pushZ=0,lateral=0,neighbors=0,speedLimit=Infinity,crossingYield=false;
     for(const other of this.agentPositions.values()){
       if(other.id===id||own.maxY<=other.minY||other.maxY<=own.minY)continue;
       const dx=position[0]-other.position[0],dz=position[2]-other.position[2],distance=Math.hypot(dx,dz);
@@ -154,6 +173,12 @@ export class LocomotionSystem {
         ahead<Math.max(range,minimum+Math.max(0,own.speed-other.speed)*1.25)){
         neighbors++;
         speedLimit=Math.min(speedLimit,Math.max(0,other.speed+(ahead-minimum)*2));
+        continue;
+      }
+      const conflict=crossingConflict(own,other,forward,minimum);
+      if(conflict){
+        neighbors++;
+        if(conflict.yieldTo){speedLimit=Math.min(speedLimit,conflict.limit);crossingYield=true;}
         continue;
       }
       if(distance>=range)continue;
@@ -174,7 +199,7 @@ export class LocomotionSystem {
     const along=x*forward[0]+z*forward[1];
     if(along<.35){x+=forward[0]*(.35-along);z+=forward[1]*(.35-along);}
     const length=Math.hypot(x,z);
-    const speed=Number.isFinite(speedLimit)?{speedLimit}:{};
+    const speed=Number.isFinite(speedLimit)?{speedLimit,...(crossingYield?{crossingYield:true}:{})}:{};
     return length>1e-8?{x:x/length,z:z/length,neighbors,...speed}:{x:forward[0],z:forward[1],neighbors,...speed};
   }
 
@@ -246,7 +271,8 @@ export class LocomotionSystem {
     const movedHorizontally = Math.hypot(movement.movement[0], movement.movement[2]);
     const predicted = [current[0] + movement.movement[0], current[1] + movement.movement[1], current[2] + movement.movement[2]];
     const progress = distance - horizontalDistance(predicted, point);
-    if (movedHorizontally < horizontalStep * 0.12 || progress < 0.001) task.stuck += dt;
+    if(direction.crossingYield&&direction.speedLimit<.12)task.stuck=0;
+    else if (movedHorizontally < horizontalStep * 0.12 || progress < 0.001) task.stuck += dt;
     else task.stuck = 0;
 
     if (task.stuck > 1.25) {

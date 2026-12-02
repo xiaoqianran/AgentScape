@@ -102,3 +102,46 @@ it('follows a slower moving character on the same lane without body overlap',asy
    expect(maxLateral).toBeLessThan(.3);
  }finally{f.dispose();}
 },30000);
+
+it('coordinates two perpendicular physical routes without body overlap or deadlock',async()=>{
+ const f=await setup();
+ try{
+   f.add('a',agentManifest,[-3,.05,0],[.64,1.7,.64],.85);
+   f.add('b',agentManifest,[0,.05,3],[.64,1.7,.64],.85);
+   for(let i=0;i<15;i++)f.step();
+   await f.navigation.ensureCurrent();
+   const a=f.locomotion.navigate('a',[3,0,0],{speed:2,timeout:14});
+   const b=f.locomotion.navigate('b',[0,0,-3],{speed:2,timeout:14});
+   let results;const done=Promise.all([a,b]).then(r=>results=r);
+   let minimum=Infinity,avoided=false;
+   for(let i=0;i<60*15&&!results;i++){
+     if(i%10===0)await new Promise(resolve=>setImmediate(resolve));f.step();
+     const p=f.physics.getPosition('a'),q=f.physics.getPosition('b');
+     minimum=Math.min(minimum,Math.hypot(p[0]-q[0],p[2]-q[2]));
+     avoided||=f.locomotion.status('a').avoidanceCount>0||f.locomotion.status('b').avoidanceCount>0;
+   }
+   if(!results)f.locomotion.cancelAll();await done;
+   expect(results.map(r=>r.status)).toEqual(['arrived','arrived']);
+   expect(avoided).toBe(true);expect(minimum).toBeGreaterThan(.58);
+ }finally{f.dispose();}
+},30000);
+
+it('lets four agents through two simultaneous perpendicular route conflicts',async()=>{
+ const f=await setup();
+ try{
+   const paths=[['a',[-4,.05,-2],[-.8,0,-2]],['b',[-2,.05,-4],[-2,0,-.8]],['c',[.8,.05,2],[4,0,2]],['d',[2,.05,.8],[2,0,4]]];
+   for(const [id,start] of paths)f.add(id,agentManifest,start,[.64,1.7,.64],.85);
+   for(let i=0;i<15;i++)f.step();await f.navigation.ensureCurrent();
+   let results;const done=Promise.all(paths.map(([id,,target])=>f.locomotion.navigate(id,target,{speed:2,timeout:14}))).then(r=>results=r);
+   let minimum=Infinity;
+   for(let i=0;i<60*15&&!results;i++){
+     if(i%10===0)await new Promise(resolve=>setImmediate(resolve));f.step();
+     const poses=paths.map(([id])=>f.physics.getPosition(id));
+     for(let a=0;a<poses.length;a++)for(let b=a+1;b<poses.length;b++)
+       minimum=Math.min(minimum,Math.hypot(poses[a][0]-poses[b][0],poses[a][2]-poses[b][2]));
+   }
+   if(!results)f.locomotion.cancelAll();await done;
+   expect(results.map(r=>r.status)).toEqual(['arrived','arrived','arrived','arrived']);
+   expect(minimum).toBeGreaterThan(.58);
+ }finally{f.dispose();}
+},30000);

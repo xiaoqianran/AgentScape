@@ -64,3 +64,16 @@ it('brakes a closing same-direction follower without unnecessary lateral steerin
  // The same snapshot continues to steer deterministically if iteration order changes.
  expect(system.agentAvoidance('follower',[99,0,99],[0,-1])).toEqual(steering);
 });
+
+it('assigns one deterministic yielding actor at a predicted perpendicular crossing and ignores nonintersecting segments',()=>{
+ const positions=new Map([['a',[-1.2,0,0]],['b',[0,0,1.2]]]);
+ const records=new Map([...positions.keys()].map(id=>[id,{manifest:{type:'agent',physics:{colliders:[{shape:'capsule',radius:.32,halfHeight:.53}]}},active:true}]));
+ const system=new LocomotionSystem({store:{entries:()=>records.entries()},physics:{getPosition:id=>positions.get(id)}});
+ system.tasks.set('a',{path:[[3,0,0]],step:0,v:1.8,speed:1.8});
+ system.tasks.set('b',{path:[[0,0,-3]],step:0,v:1.8,speed:1.8});
+ system.rebuildAgentIndex();
+ expect(system.agentAvoidance('a',positions.get('a'),[1,0])).not.toHaveProperty('crossingYield');
+ expect(system.agentAvoidance('b',positions.get('b'),[0,-1])).toMatchObject({crossingYield:true,neighbors:1,x:0,z:-1});
+ system.tasks.get('a').path=[[-.8,0,0]];system.rebuildAgentIndex();
+ expect(system.agentAvoidance('b',positions.get('b'),[0,-1])).not.toHaveProperty('crossingYield');
+});
