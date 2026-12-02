@@ -5,7 +5,7 @@ import { ArtifactRegistry } from '../../modules/artifact/ArtifactRegistry.js';
 import { MemoryArtifactByteStore } from '../../modules/artifact/MemoryArtifactByteStore.js';
 import { AssetCompiler } from '../../modules/asset/production/compiler/AssetCompiler.js';
 import { AssetRegistry } from '../../modules/asset/registry/AssetRegistry.js';
-import { AssetProductionPipeline } from '../../modules/asset/production/AssetProductionPipeline.js';
+import { AssetProductionPipeline, createAssetProducer } from '../../modules/asset/production/AssetProductionPipeline.js';
 
 const NOW=Date.parse('2026-08-24T10:00:00.000Z');
 const sha=(bytes)=>`sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -324,6 +324,57 @@ describe('AssetProductionPipeline compiler/admission/registration boundaries',()
     await expect(pipeline.produce({artifactId:'artifact_modal3d_01',assetId:'asset_register_fail'}))
       .rejects.toMatchObject({code:'MANIFEST_REGISTRATION_FAILED',details:{cause:'REGISTRY_WRITE_FAILED'}});
     expect(assets.registerManifest).toHaveBeenCalledTimes(1);
+    expect(state.registry.leasesFor('artifact_modal3d_01')).toEqual([]);
+  });
+});
+
+describe('AssetProductionPipeline concurrent identity and content integrity',()=>{
+  it('rejects same-length corrupted cached bytes even when all metadata matches',async()=>{
+    const state=await fixture(),canonical=state.byteStore.get('cache_modal3d_01');
+    const data=canonical.data.slice();data[0]^=1;
+    const compile=vi.fn(),assets=new AssetRegistry({manifests:{}});
+    const pipeline=new AssetProductionPipeline({artifactRegistry:state.registry,byteStore:{get:()=>({...canonical,data})},assetCompiler:{compile},assetRegistry:assets});
+    await expect(pipeline.produce({artifactId:'artifact_modal3d_01',assetId:'asset_tampered'})).rejects.toMatchObject({code:'ARTIFACT_CACHE_IDENTITY_MISMATCH',details:{mismatches:['contentHash']}});
+    expect(compile).not.toHaveBeenCalled();expect(assets.has('asset_tampered')).toBe(false);
+    expect(state.registry.leasesFor('artifact_modal3d_01')).toEqual([]);
+  });
+  it('coalesces matching concurrent definitions and rejects conflicting ones before writing',async()=>{
+    const state=await fixture(),assets=new AssetRegistry({manifests:{}});
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    const compile=vi.fn(async({assetId,definition})=>{await gate;expect(definition).toEqual({a:1,b:2});return {manifest:readyManifest(assetId),quality:{status:'ready'}};});
+    const pipeline=new AssetProductionPipeline({artifactRegistry:state.registry,byteStore:state.byteStore,assetCompiler:{compile},assetRegistry:assets});
+    const input={artifactId:'artifact_modal3d_01',assetId:'asset_concurrent',definition:{a:1,b:2}};
+    const first=pipeline.produce(input);
+    const second=pipeline.produce({...input,definition:{b:2,a:1}});
+    await expect(pipeline.produce({...input,definition:{a:3}})).rejects.toMatchObject({code:'ASSET_ID_CONFLICT'});
+    input.definition.a=99;
+    release();
+    expect(await first).toMatchObject({registered:true,status:'asset-ready'});
+    expect(await second).toMatchObject({registered:false,reused:true});
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(assets.getManifest('asset_concurrent').provenance.assetProduction.definitionHash).toMatch(/^sha256:[a-f0-9]{64}$/);
+    await expect(pipeline.produce({...input,definition:{a:3}})).rejects.toMatchObject({code:'ASSET_ID_CONFLICT'});
+    expect(await pipeline.produce({...input,definition:{b:2,a:1}})).toMatchObject({reused:true,registered:false});
+    expect(state.registry.leasesFor('artifact_modal3d_01')).toEqual([]);
+  });
+  it('initializes exactly one producer pipeline across concurrent first calls',async()=>{
+    const state=await fixture(),assets=new AssetRegistry({manifests:{}});
+    const compile=vi.fn(async({assetId})=>({manifest:readyManifest(assetId),quality:{status:'ready'}}));
+    const getAssetCompiler=vi.fn(async()=>({compile}));
+    const produce=createAssetProducer({artifactRegistry:state.registry,byteStore:state.byteStore,assetRegistry:assets,getAssetCompiler});
+    const request={artifactId:'artifact_modal3d_01',assetId:'asset_startup'};
+    const results=await Promise.all([produce(request),produce(request)]);
+    expect(getAssetCompiler).toHaveBeenCalledTimes(1);expect(compile).toHaveBeenCalledTimes(1);
+    expect(results.map(r=>r.registered)).toEqual([true,false]);
+  });
+  it('releases a failed reservation so a later retry can succeed',async()=>{
+    const state=await fixture(),assets=new AssetRegistry({manifests:{}});
+    const compile=vi.fn().mockRejectedValueOnce(new Error('offline')).mockImplementation(async({assetId})=>({manifest:readyManifest(assetId),quality:{status:'ready'}}));
+    const pipeline=new AssetProductionPipeline({artifactRegistry:state.registry,byteStore:state.byteStore,assetCompiler:{compile},assetRegistry:assets});
+    const request={artifactId:'artifact_modal3d_01',assetId:'asset_retry'};
+    await expect(pipeline.produce(request)).rejects.toMatchObject({code:'COMPILER_FAILED'});
+    expect(await pipeline.produce(request)).toMatchObject({registered:true});
     expect(state.registry.leasesFor('artifact_modal3d_01')).toEqual([]);
   });
 });

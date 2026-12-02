@@ -2,6 +2,7 @@ import { assetAdmission } from '../model/admission.js';
 import { validateAssetManifest } from '../model/schema.js';
 import { requireSafeArtifactId } from '../../artifact/ArtifactDescriptor.js';
 import { createAssetRef } from '../model/AssetRef.js';
+import { assetDigest, canonicalAssetJson } from '../model/AssetInputContracts.js';
 
 const SAFE_ASSET_ID=/^[A-Za-z0-9_-]{1,160}$/;
 const CONTROL_RE=/[\u0000-\u001f\u007f]/;
@@ -59,7 +60,7 @@ function safeProducer(artifact) {
   };
 }
 
-function buildProvenance({artifact,assetId,admission}) {
+function buildProvenance({artifact,assetId,admission,definitionHash=null}) {
   return {
     sourceArtifact:{
       id:artifact.id,
@@ -69,6 +70,7 @@ function buildProvenance({artifact,assetId,admission}) {
       producer:safeProducer(artifact)
     },
     assetId,
+    ...(definitionHash?{definitionHash}:{}),
     admission:admission?{status:admission.status,reasons:[...(admission.reasons||[])]}:null
   };
 }
@@ -89,6 +91,7 @@ export class AssetProductionPipeline {
     this.events=events;
     this.now=now;
     this.idFactory=idFactory;
+    this.pending=new Map();
   }
 
   inspectInput({artifactId,assetId,label}={}) {
@@ -136,18 +139,49 @@ export class AssetProductionPipeline {
       throw new AssetProductionError('AUTHORING_INTENT_INVALID','Unsupported authored asset usage');
     }
     const input=this.inspectInput(request);
+    // Own the definition before any asynchronous work and include its
+    // canonical content in the request identity, not just the source GLB.
+    let definition=null,definitionJson=null;
+    if(request.definition!=null){
+      try{
+        if(typeof request.definition!=='object'||Array.isArray(request.definition))throw Error('Expected object');
+        definition=structuredClone(request.definition);
+        definitionJson=canonicalAssetJson(definition);
+        JSON.parse(definitionJson);
+      }catch{
+        throw new AssetProductionError('ASSET_DEFINITION_INVALID','Asset definition must be a JSON object');
+      }
+    }
+    const signature=canonicalAssetJson({artifactId:input.artifact.id,hash:input.artifact.hash,authoringIntent,definitionJson});
+    const active=this.pending.get(input.assetId);
+    if(active){
+      if(active.signature!==signature)throw new AssetProductionError('ASSET_ID_CONFLICT','Asset ID is already reserved by another production request',{assetId:input.assetId});
+      const result=clone(await active.work);
+      return result.stage==='registered'?{...result,registered:false,reused:true}:result;
+    }
+    // Publish the reservation before lease/event callbacks can re-enter produce.
+    const work=Promise.resolve().then(()=>this.produceInput(input,authoringIntent,definition,definitionJson));
+    const reservation={signature,work};
+    this.pending.set(input.assetId,reservation);
+    try{return await work;}
+    finally{if(this.pending.get(input.assetId)===reservation)this.pending.delete(input.assetId);}
+  }
+
+  async produceInput(input,authoringIntent,definition,definitionJson){
+    const definitionHash=definitionJson===null?null:'sha256:'+await assetDigest(new TextEncoder().encode(definitionJson));
     if (this.assetRegistry.has?.(input.assetId)) {
       const existing=this.assetRegistry.getManifest(input.assetId);
       const source=existing?.provenance?.assetProduction?.sourceArtifact;
       if (source?.id===input.artifact.id && source?.hash===input.artifact.hash
-        && JSON.stringify(existing.provenance?.authoringIntent || null)===JSON.stringify(authoringIntent)) {
+        && JSON.stringify(existing.provenance?.authoringIntent || null)===JSON.stringify(authoringIntent)
+        && (existing.provenance?.assetProduction?.definitionHash||null)===definitionHash) {
         const admission=assetAdmission(existing,{generated:true});
         return {
           status:admission.status==='ready'?'asset-ready':admission.status==='provisional'?'asset-provisional':'asset-rejected',
           stage:'registered',registered:false,reused:true,
           artifactId:input.artifact.id,assetId:input.assetId,
           manifest:existing,compiler:{quality:clone(existing.compiler?.quality||null)},admission,
-          provenance:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission})
+          provenance:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission,definitionHash})
         };
       }
       throw new AssetProductionError('ASSET_ID_CONFLICT','AgentScape assetId is already registered from different provenance',{
@@ -169,15 +203,19 @@ export class AssetProductionPipeline {
         artifactId:input.artifact.id,assetId:input.assetId,provider:input.artifact.producer?.provider||null
       });
 
+      // Metadata is not proof that the cached bytes still match. Verify the
+      // exact private buffer passed to the compiler while the lease is held.
+      const bytes=new Uint8Array(input.entry.data);
+      if('sha256:'+await assetDigest(bytes)!==input.artifact.hash)throw new AssetProductionError('ARTIFACT_CACHE_IDENTITY_MISMATCH','Artifact cached bytes no longer match the verified digest',{artifactId:input.artifact.id,mismatches:['contentHash']});
       let compiled;
       try {
         compiled=await this.assetCompiler.compile({
-          bytes:new Uint8Array(input.entry.data),
+          bytes,
           sourceName:input.sourceName,
           assetId:input.assetId,
           label:input.label,
           ...(authoringIntent ? { authoringIntent } : {}),
-          ...(request.definition ? {definition:request.definition} : {})
+          ...(definition ? {definition} : {})
         });
       } catch (error) {
         if (error?.code==='ASSET_COMPILE_REJECTED') {
@@ -186,7 +224,7 @@ export class AssetProductionPipeline {
             status:'asset-rejected',stage:'compiler',registered:false,
             artifactId:input.artifact.id,assetId:input.assetId,
             compiler:{quality:clone(error.details||null)},admission,
-            provenance:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission})
+            provenance:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission,definitionHash})
           };
           this.events?.emit?.('assetProduction.rejected',clone(result));
           return result;
@@ -204,7 +242,7 @@ export class AssetProductionPipeline {
       const admission=assetAdmission(manifest,{generated:true});
       manifest.provenance={
         ...(manifest.provenance||{}),
-        assetProduction:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission}),
+        assetProduction:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission,definitionHash}),
         admission:admission?{status:admission.status,reasons:[...(admission.reasons||[])]}:null
       };
       validateAssetManifest(manifest);
@@ -214,7 +252,7 @@ export class AssetProductionPipeline {
           status:'asset-rejected',stage:'admission',registered:false,
           artifactId:input.artifact.id,assetId:input.assetId,
           manifest,compiler:{quality:clone(compiled.quality||null)},admission,
-          provenance:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission})
+          provenance:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission,definitionHash})
         };
         this.events?.emit?.('assetProduction.rejected',clone(result));
         return result;
@@ -235,7 +273,7 @@ export class AssetProductionPipeline {
         artifactId:input.artifact.id,assetId:input.assetId,
         manifest:this.assetRegistry.getManifest?.(input.assetId)||clone(manifest),
         compiler:{quality:clone(compiled.quality||null)},admission,
-        provenance:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission})
+        provenance:buildProvenance({artifact:input.artifact,assetId:input.assetId,admission,definitionHash})
       };
       this.events?.emit?.('assetProduction.registered',{
         artifactId:input.artifact.id,assetId:input.assetId,status,admission:admission.status,provider:input.artifact.producer?.provider||null
@@ -255,14 +293,16 @@ export function createAssetProducer({
   if (typeof getAssetCompiler !== 'function') {
     throw new AssetProductionError('ASSET_PRODUCTION_INVALID', 'Asset production requires getAssetCompiler()');
   }
-  let pipeline = null;
+  let pipelinePromise = null;
   return async function produceAsset(request = {}) {
-    if (!pipeline) {
-      const assetCompiler = await getAssetCompiler();
-      pipeline = new AssetProductionPipeline({
+    if (!pipelinePromise) {
+      const initializing=Promise.resolve().then(getAssetCompiler).then(assetCompiler=>new AssetProductionPipeline({
         artifactRegistry, byteStore, assetCompiler, assetRegistry, onManifestRegistered, events, now, idFactory
-      });
+      }));
+      pipelinePromise=initializing;
+      initializing.catch(()=>{if(pipelinePromise===initializing)pipelinePromise=null;});
     }
+    const pipeline=await pipelinePromise;
     const result = await pipeline.produce(request);
     if (result.status === 'asset-ready' || result.status === 'asset-provisional') {
       return { ...result, assetRef: createAssetRef(result.assetId) };
