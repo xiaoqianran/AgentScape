@@ -20,6 +20,7 @@ export function registerAgentSkills(add,runtime){
     maxResults:integer,includeOccluded:bool
   }),a=>runtime.queries.observeAgents(a.actorIds,a));
   add('listPortals',meta('列出当前世界显式声明的传送门方向、入口位置、出口位置与入口半径。普通导航不会自动瞬移。',['world.read','spatial.read']),()=>runtime.queries.listPortals());
+  add('planPortalRoute',meta('只读规划步行和显式传送门的组合路线，可跨越普通导航无法连接的区域。返回有序 walk/portal 段和导航快照版本；不移动角色，执行前仍需逐段重新验证。',['world.read','spatial.read','physics.read'],['actorId','position'],{actorId:string,position:vec3,maxQueries:integer}),(a,execution)=>runtime.queries.planPortalRoute(a.actorId,a.position,{maxQueries:a.maxQueries,signal:execution?.context?.signal}));
   add('traversePortal',{...meta('角色抵达已声明的入口后显式穿越传送门。必须空手、停止移动、入口视线畅通，出口经导航与物理碰撞验证。不表示步行，也不可传入任意坐标。',['world.write','spatial.read','physics.read'],['actorId','portalId'],{actorId:string,portalId:string}),mutates:true,manualMutation:true,batchable:false},(a,execution)=>runtime.commands.traversePortal(a.actorId,a.portalId,{signal:execution.context.signal}));
   add('getAgentVisibility',meta('检查一个 Agent 是否能在当前视距和视场内真实看见目标；返回物理射线遮挡者。',['world.read','spatial.read'],['actorId','targetId'],{
     actorId:string,targetId:string,radius:{type:'number',minimum:.25,maximum:50},

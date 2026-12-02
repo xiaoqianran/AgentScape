@@ -7,17 +7,17 @@ import {SkillRegistry} from '../../application/skills/SkillRegistry.js';
 import {createSceneFacade} from '../../application/scene/SceneFacade.js';
 import {registerAgentSkills} from '../../application/skills/packs/agentSkills.js';
 
-async function createWorld(){
+async function createWorld({thirdIsland=false}={}){
   const world=new WorldRuntime({assetModule:createAssetModule({manifestStore:null,libraryStore:null}),environmentFactory:()=>{
     const root=new THREE.Group(),colliders=[];
-    for(const x of [-6,6]){
+    for(const x of (thirdIsland?[-6,6,18]:[-6,6])){
       const floor=new THREE.Mesh(new THREE.BoxGeometry(6,.2,8));
       floor.position.set(x,-.1,0);root.add(floor);
       colliders.push({shape:'box',halfExtents:[3,.1,4],translation:[x,-.1,0]});
     }
     return {id:'portal-islands',root,colliders,navigationColliders:colliders,
       portals:[{id:'east',entry:[-6,0,0],exit:[6,0,0]},{id:'west',entry:[6,0,0],exit:[-6,0,0]},
-        {id:'void',entry:[-6,0,0],exit:[0,0,0]}],
+        {id:'void',entry:[-6,0,0],exit:[0,0,0]},...(thirdIsland?[{id:'far-east',entry:[7,0,0],exit:[18,0,0]}]:[])],
       dispose(){root.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}};
   }});
   await world.init();return world;
@@ -116,3 +116,45 @@ it('exposes declared links through SceneFacade and cooperatively cancels before 
     expect(world.physics.getPosition('actor')[0]).toBeCloseTo(6,3);
   }finally{scene.close();world.dispose();}
 },30000);
+
+describe('read-only multi-portal route planning',()=>{
+  it('plans a two-portal route on a real Recast snapshot without moving or recording history',async()=>{
+    const world=await createWorld({thirdIsland:true});
+    try{
+      await world.spawn('agent',{id:'actor',position:[-7,.05,0]});
+      world.stepSimulation(1/60);
+      const start=world.physics.getPosition('actor'),history=world.history.status(),revision=world.revision;
+      expect((await world.navigation.findPath(start,[19,0,0])).reachable).toBe(false);
+      const registry=new SkillRegistry({runtime:world});
+      registerAgentSkills((name,options,handler)=>registry.register({name,...options,handler}),world);
+      const invocation=await registry.invoke('planPortalRoute',{actorId:'actor',position:[19,0,0]});
+      expect(invocation.success).toBe(true);
+      const result=invocation.result;
+      expect(result).toMatchObject({status:'planned',reachable:true,executionVerified:false,portalCount:2,optimalWithinSnapshot:true});
+      expect(result.legs.map(leg=>leg.kind)).toEqual(['walk','portal','walk','portal','walk']);
+      expect(result.legs.filter(leg=>leg.kind==='portal').map(leg=>leg.portalId)).toEqual(['east','far-east']);
+      expect(result.queryCount).toBeLessThanOrEqual(128);
+      expect(world.physics.getPosition('actor')).toEqual(start);
+      expect(world.history.status()).toEqual(history);expect(world.revision).toBe(revision);
+      const local=await world.queries.planPortalRoute('actor',[-6,0,1]);
+      expect(local).toMatchObject({reachable:true,portalCount:0});
+      const limited=await world.queries.planPortalRoute('actor',[19,0,0],{maxQueries:1});
+      expect(limited).toMatchObject({reachable:false,reason:'PORTAL_PLAN_BUDGET_EXHAUSTED',queryCount:1});
+    }finally{world.dispose();}
+  },30000);
+  it('excludes occupied exits and off-mesh portal destinations from candidate routes',async()=>{
+    const world=await createWorld();
+    try{
+      await world.spawn('agent',{id:'actor',position:[-6,.05,0]});
+      await world.spawn('agent',{id:'blocker',position:[6,.05,0]});
+      world.stepSimulation(1/60);
+      const start=world.physics.getPosition('actor');
+      expect(await world.queries.planPortalRoute('actor',[7,0,0])).toMatchObject({reachable:false,reason:'PORTAL_PLAN_NO_ROUTE'});
+      expect(world.physics.getPosition('actor')).toEqual(start);
+      world.remove('blocker');world.stepSimulation(1/60);
+      expect(await world.queries.planPortalRoute('actor',[7,0,0])).toMatchObject({reachable:true,portalCount:1,executionVerified:false});
+      const controller=new AbortController();controller.abort();
+      expect(await world.queries.planPortalRoute('actor',[7,0,0],{signal:controller.signal})).toMatchObject({reachable:false,reason:'ACTION_CANCELLED',queryCount:0});
+    }finally{world.dispose();}
+  },30000);
+});

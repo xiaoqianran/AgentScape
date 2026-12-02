@@ -26,6 +26,91 @@ export class WorldPortalSystem {
 
   list(){return portalDefinitions(this.runtime.environment);}
 
+  /** Read-only, bounded routing on one current navigation snapshot.
+   * Portal legs are explicit future actions, never verified traversal.
+   */
+  async planRoute(actorId,target,{maxQueries=128,signal}={}){
+    const runtime=this.runtime,navigation=runtime.navigation,environment=runtime.environment;
+    const base={schema:'agentscape.portal-route.v1',actorId,executionVerified:false};
+    let queryCount=0;
+    const fail=reason=>({...base,status:'unresolved',reachable:false,reason,legs:[],queryCount,optimalWithinSnapshot:false});
+    if(!vec3(target)||target.some(v=>Math.abs(v)>10000)||!Number.isInteger(maxQueries)||maxQueries<1||maxQueries>128)return fail('INVALID_INPUT');
+    target=[...target];
+    if(signal?.aborted)return fail('ACTION_CANCELLED');
+    const record=runtime.store.has(actorId)?runtime.store.get(actorId):null;
+    if(record?.manifest?.type!=='agent'||record.active===false)return fail('ACTOR_NOT_AGENT');
+    const current=()=>runtime.ready&&!runtime.disposed&&!runtime.restoring&&!runtime.mutationOwner&&!runtime.history?.pending&&record.active!==false&&runtime.environment===environment&&runtime.navigation===navigation&&runtime.store.has(actorId)&&runtime.store.get(actorId)===record;
+    if(!current()||!navigation?.ensureCurrent||!navigation.queryReadyPath)return fail('PORTAL_NAVIGATION_UNAVAILABLE');
+    const build=await navigation.ensureCurrent();
+    if(signal?.aborted)return fail('ACTION_CANCELLED');
+    if(!current())return fail('WORLD_OR_ACTOR_CHANGED');
+    if(!build.success||!navigation.isCurrentBuild(build.build))return fail(build.code||'NAVIGATION_ROUTE_STALE');
+    const physics=runtime.physics,start=physics.getPosition(actorId),rotation=physics.getRotation(actorId);
+    if(!vec3(start))return fail('ACTOR_POSE_UNAVAILABLE');
+    const portals=this.list().sort((a,b)=>a.id.localeCompare(b.id,'en'));
+    const canUsePortal=!runtime.interactions?.heldByAgent(actorId)&&record.manifest.physics?.body==='kinematic'&&
+      record.manifest.physics?.colliders?.length&&physics.hasCapability?.('character-controller')&&
+      physics.hasCapability?.('scene-query')&&physics.hasCapability?.('collision')&&Array.isArray(rotation)&&rotation.length===4&&rotation.every(Number.isFinite);
+    const query=(from,to,strict=false)=>{
+      if(queryCount>=maxQueries)return null;
+      queryCount++;
+      return navigation.queryReadyPath(from,to,{maxSnapDistance:strict?MAX_SNAP:navigation.config.maxSnapDistance,
+        endTolerance:strict?.2:navigation.config.endTolerance,scope:physics.getNavigationObstacles?'current':'static',build:build.build,dynamicObstacles:build.obstacles});
+    };
+    const walk=(from,to,route)=>({kind:'walk',from:[...from],to:[...to],path:route.path,cost:route.cost});
+    const arrivals=new Map(),settled=new Set();
+    // Dijkstra over directed portal exits, with a positive unit cost for
+    // each traversal. Score is a planning preference, not elapsed time.
+    const frontier=[{key:null,position:start,score:0,walkDistance:0,legs:[]}];
+    const bestScores=new Map([[null,0]]);
+    let best=null,exhausted=false;
+    const offer=(candidate)=>{if(candidate.score<(bestScores.get(candidate.key)??Infinity)){bestScores.set(candidate.key,candidate.score);frontier.push(candidate);}};
+    while(frontier.length&&!signal?.aborted){
+      frontier.sort((a,b)=>a.score-b.score);
+      const node=frontier.shift();
+      if(settled.has(node.key)||node.score!==bestScores.get(node.key))continue;
+      if(best&&node.score>=best.score)break;
+      settled.add(node.key);
+      const direct=query(node.position,target);
+      if(!direct){exhausted=true;break;}
+      if(direct.reachable&&Number.isFinite(direct.cost)){
+        const score=node.score+direct.cost;
+        if(!best||score<best.score)best={score,walkDistance:node.walkDistance+direct.cost,
+          legs:[...node.legs,walk(node.position,target,direct)]};
+      }
+      if(!canUsePortal)continue;
+      for(const portal of portals){
+        if(settled.has(portal.id)||node.score+1>=(best?.score??Infinity))continue;
+        const approach=query(node.position,portal.entry,true);
+        if(!approach){exhausted=true;break;}
+        if(!approach.reachable||!Number.isFinite(approach.cost)||!vec3(approach.path.at(-1))||
+          distance(approach.path.at(-1),portal.entry)>portal.entryRadius)continue;
+        if(!arrivals.has(portal.id)){
+          const exit=query(portal.exit,portal.exit,true);
+          if(!exit){exhausted=true;break;}
+          let arrival=null;
+          if(exit.reachable&&vec3(exit.end?.snapped)&&distance(exit.end.snapped,portal.exit)<=MAX_SNAP+.002){
+            const p=[exit.end.snapped[0],exit.end.snapped[1]+ARRIVAL_LIFT,exit.end.snapped[2]];
+            const ground=physics.raycast([p[0],p[1]+.1,p[2]],[p[0],p[1]-.55,p[2]],{excludeId:actorId});
+            if(ground&&physics.checkBodyPose(actorId,p,rotation)?.clear)arrival=p;
+          }
+          arrivals.set(portal.id,arrival);
+        }
+        const arrival=arrivals.get(portal.id);
+        if(!arrival)continue;
+        offer({key:portal.id,position:arrival,score:node.score+approach.cost+1,walkDistance:node.walkDistance+approach.cost,
+          legs:[...node.legs,walk(node.position,portal.entry,approach),{kind:'portal',portalId:portal.id,entry:[...portal.entry],exit:[...arrival],cost:1,requiresLiveVerification:true}]});
+      }
+      if(exhausted)break;
+    }
+    if(signal?.aborted)return fail('ACTION_CANCELLED');
+    if(!current()||!navigation.isCurrentBuild(build.build))return fail('NAVIGATION_ROUTE_STALE');
+    if(!best)return fail(exhausted?'PORTAL_PLAN_BUDGET_EXHAUSTED':'PORTAL_PLAN_NO_ROUTE');
+    return {...base,status:'planned',reachable:true,reason:null,legs:best.legs,walkDistance:best.walkDistance,score:best.score,
+      portalCount:best.legs.filter(leg=>leg.kind==='portal').length,queryCount,optimalWithinSnapshot:!exhausted,
+      navigationBuildVersion:navigation.buildVersion,obstacleSyncVersion:build.obstacles?.syncVersion??null};
+  }
+
   async traverse(actorId,portalId,{signal,isCancelled=()=>false}={}){
     const runtime=this.runtime,environment=runtime.environment,navigation=runtime.navigation,physics=runtime.physics;
     const blocked=(reason,evidence={})=>({status:'portal-blocked',committed:false,actorId,portalId,reason,...evidence});
