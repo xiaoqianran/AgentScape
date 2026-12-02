@@ -24,6 +24,7 @@ export class LocomotionSystem {
     this.tasks = new Map();
     this.pendingRoutes = new Map();
     this.agentPositions=new Map();
+    this.requestVersions=new WeakMap();
   }
 
   async navigate(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45, owner = null } = {}) {
@@ -85,6 +86,9 @@ export class LocomotionSystem {
   }
 
   isBusy(id){return this.tasks.has(id)||this.pendingRoutes.has(id);}
+  requestVersion(id){
+    return this.store?.has(id)?this.requestVersions.get(this.store.get(id))??0:null;
+  }
 
   status(id) {
     if (this.tasks.has(id)) {
@@ -351,6 +355,7 @@ export class LocomotionSystem {
   }
 
   cancel(id, reason = 'CANCELLED') {
+    if(this.store?.has(id)){const record=this.store.get(id);this.requestVersions.set(record,(this.requestVersions.get(record)??0)+1);}
     const pending=this.pendingRoutes.get(id);
     if(pending){pending.reason=reason;this.pendingRoutes.delete(id);}
     const task=this.tasks.get(id);

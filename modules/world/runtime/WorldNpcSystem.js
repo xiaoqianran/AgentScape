@@ -82,6 +82,7 @@ export class WorldNpcSystem {
     const action=this.pending.get(actorId);
     if(!action)return;
     this.pending.delete(actorId);
+    action.controller.abort();
     action.locomotion.cancelOwned(actorId,action,reason);
   }
   clear(){
@@ -104,15 +105,18 @@ export class WorldNpcSystem {
       const action=this.pending.get(actorId);
       if(!action)continue;
       if(action.state!==state||action.record!==record||action.locomotion!==world.locomotion){this.stop(actorId,'NPC_WORLD_CHANGED');continue;}
-      if(this.reserved(actorId)||--action.remaining<=0){
+      if(!this.ownsRequest(actorId,action)||this.reserved(actorId)||--action.remaining<=0){
         this.stop(actorId,'NPC_INTERRUPTED');state.outcome='cancelled';state.delay=state.config.intervalTicks;continue;
       }
       if(state.config.goal.kind==='follow'&&!state.memory&&!action.settled){
         this.stop(actorId,'NPC_MEMORY_EXPIRED');state.outcome='not-visible';state.delay=0;continue;
       }
       if(!action.settled)continue;
+      if(this.hasPatrolContinuation(action))continue;
       this.pending.delete(actorId);
-      state.outcome=outcomes.has(action.result?.status)?action.result.status:'error';
+      const status=action.phase==='plan'?'unreachable':action.phase==='portal'?
+        (action.result?.status==='portal-traversed'&&action.result.physicsVerified?'arrived':action.result?.reason==='ACTION_CANCELLED'?'cancelled':'blocked'):action.result?.status;
+      state.outcome=outcomes.has(status)?status:'error';
       if(state.outcome==='arrived'&&state.config.goal.kind==='patrol'){
         state.cursor=(state.cursor+1)%state.config.goal.waypoints.length;
         state.delay=Math.max(state.config.intervalTicks,state.config.goal.dwellTicks);
@@ -127,12 +131,13 @@ export class WorldNpcSystem {
       const index=(start+i)%entries.length,[actorId,record]=entries[index],state=record.npc;
       const action=this.pending.get(actorId);
       if(record.active===false||!state.config.enabled||state.delay||this.reserved(actorId))continue;
-      if(action&&state.config.goal.kind!=='follow')continue;
+      if(action&&state.config.goal.kind!=='follow'&&!this.hasPatrolContinuation(action))continue;
       if(!action&&world.locomotion.isBusy(actorId))continue;
       if(!action&&state.config.goal.kind!=='watch'&&this.pending.size>=MAX_IN_FLIGHT)continue;
       this.nextActor=entries[(index+1)%entries.length][0];decisions++;
       try{
-        if(action)this.refreshFollow(actorId,state,action);
+        if(action&&state.config.goal.kind==='patrol')this.advancePatrol(actorId,action);
+        else if(action)this.refreshFollow(actorId,state,action);
         else this.decide(actorId,record,state);
       }catch{state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);}
     }
@@ -160,6 +165,63 @@ export class WorldNpcSystem {
       if(!close)state.delay=0;
     }
   }
+  ownsRequest(actorId,action){
+    const version=action.locomotion.requestVersion?.(actorId);
+    return version===undefined||version===action.requestVersion;
+  }
+  currentAction(actorId,action){
+    return this.pending.get(actorId)===action&&!action.controller.signal.aborted&&
+      this.world.ready&&this.world.locomotion===action.locomotion&&this.world.store.has(actorId)&&
+      this.world.store.get(actorId)===action.record&&action.record.npc===action.state&&action.record.active!==false&&
+      this.ownsRequest(actorId,action)&&!this.reserved(actorId);
+  }
+  hasPatrolContinuation(action){
+    if(!action.settled||action.state.config.goal.kind!=='patrol')return false;
+    const result=action.result;
+    if(action.phase==='direct')return result?.status==='unreachable'&&
+      ['PARTIAL_PATH','NO_PATH'].includes(result.reason)&&Boolean(this.world.portals?.list().length);
+    if(action.phase==='plan')return result?.reachable===true&&result.portalCount>0&&Array.isArray(result.legs)&&result.legs.length>0;
+    if(action.phase==='walk'||action.phase==='portal'){
+      const success=action.phase==='walk'?result?.status==='arrived':
+        result?.status==='portal-traversed'&&result.committed===true&&result.physicsVerified===true;
+      return success&&action.legIndex+1<action.legs.length;
+    }
+    return false;
+  }
+  launch(actorId,action,phase,operation,{walk=false}={}){
+    action.phase=phase;action.settled=false;action.result=null;
+    const settle=result=>{
+      if(this.pending.get(actorId)!==action)return;
+      action.settled=true;action.result=result;
+    };
+    try{
+      const work=operation();
+      if(walk)action.requestVersion=action.locomotion.requestVersion?.(actorId);
+      Promise.resolve(work).then(settle,()=>settle({status:'error'}));
+    }catch{settle({status:'error'});}
+  }
+  advancePatrol(actorId,action){
+    if(!this.currentAction(actorId,action)||action.locomotion.isBusy(actorId)){
+      this.stop(actorId,'NPC_INTERRUPTED');action.state.outcome='cancelled';action.state.delay=action.state.config.intervalTicks;return;
+    }
+    const world=this.world;
+    if(action.phase==='direct'){
+      this.launch(actorId,action,'plan',()=>world.portals.planRoute(actorId,action.target,{signal:action.controller.signal}));
+      return;
+    }
+    if(action.phase==='plan'){action.legs=action.result.legs;action.legIndex=-1;}
+    const leg=action.legs[++action.legIndex];
+    if(leg.kind==='walk'){
+      this.launch(actorId,action,'walk',()=>world.commands.navigate(actorId,leg.to,{speed:action.state.config.speed,owner:action}),{walk:true});
+    }else if(leg.kind==='portal'){
+      // Reuse the transactional, physical traversal command. Every portal
+      // verifies live access and exit clearance; planned coordinates cannot
+      // publish a pose, even if the world changed after planning.
+      this.launch(actorId,action,'portal',()=>world.commands.traversePortal(actorId,leg.portalId,{
+        signal:action.controller.signal,isCancelled:()=>!this.currentAction(actorId,action)
+      }));
+    }else{action.settled=true;action.result={status:'error'};}
+  }
   decide(actorId,record,state){
     const {config}=state,{goal}=config;
     let target;
@@ -176,16 +238,9 @@ export class WorldNpcSystem {
       target=[x-dx/d*goal.distance,own[1],z-dz/d*goal.distance];
     }
     const locomotion=this.world.locomotion;
-    const action={record,state,locomotion,remaining:ROUTE_DEADLINE_TICKS,settled:false,result:null};
+    const action={record,state,locomotion,target:[...target],controller:new AbortController(),requestVersion:locomotion.requestVersion?.(actorId),remaining:ROUTE_DEADLINE_TICKS,settled:false,result:null};
     if(goal.kind==='follow')action.observedPosition=[...state.memory.position];
     this.pending.set(actorId,action);
-    const settle=result=>{
-      if(this.pending.get(actorId)!==action)return;
-      action.settled=true;action.result=result;
-    };
-    try{
-      Promise.resolve(this.world.commands.navigate(actorId,target,{speed:config.speed,owner:action}))
-        .then(settle,()=>settle({status:'error'}));
-    }catch{settle({status:'error'});}
+    this.launch(actorId,action,'direct',()=>this.world.commands.navigate(actorId,target,{speed:config.speed,owner:action}),{walk:true});
   }
 }

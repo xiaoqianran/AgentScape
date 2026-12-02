@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import {describe,it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {createSession} from '../../application/createSession.js';
@@ -126,5 +127,52 @@ it('replans a real moving leader using observed positions during an active follo
    const a=pos(f,'follower'),b=pos(f,'leader'),gap=Math.hypot(a[0]-b[0],a[2]-b[2]);
    expect(a[0]).toBeGreaterThan(3);
    expect(gap).toBeGreaterThan(1.5);expect(gap).toBeLessThan(2.4);
+ }finally{close(f);}
+},30000);
+
+async function portalFixture(){
+ const f=createSession(null,{environmentFactory:()=>{
+   const root=new THREE.Group(),colliders=[];
+   for(const x of [-8,0,8]){
+     const mesh=new THREE.Mesh(new THREE.BoxGeometry(5,.2,6));mesh.position.set(x,-.1,0);root.add(mesh);
+     colliders.push({shape:'box',halfExtents:[2.5,.1,3],translation:[x,-.1,0]});
+   }
+   return {id:'npc-portal-islands',root,colliders,navigationColliders:colliders,
+     portals:[{id:'first',entry:[-8,0,0],exit:[0,0,0]},{id:'second',entry:[1,0,0],exit:[8,0,0]}],
+     dispose(){root.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}};
+ }});
+ await f.world.init();return f;
+}
+
+it('executes two portal legs and real walks as a fixed-step patrol without marking planning as arrival',async()=>{
+ const f=await portalFixture();
+ try{
+   await add(f,'explorer',[-9,.05,0]);await f.world.navigation.ensureCurrent();
+   const traversals=[];f.world.events.on('portal.traversed',value=>traversals.push(value));
+   await set(f,'explorer',{goal:{kind:'patrol',waypoints:[[9,0,0]],dwellTicks:600},intervalTicks:6,speed:2});
+   for(let i=0;i<80;i++){await step(f,12);if((await status(f))[0].outcome==='arrived')break;}
+   expect((await status(f))[0]).toMatchObject({outcome:'arrived',inFlight:false});
+   expect(traversals.map(r=>r.portalId)).toEqual(['first','second']);
+   expect(traversals.every(r=>r.physicsVerified&&r.walked===false)).toBe(true);
+   expect(pos(f,'explorer')[0]).toBeGreaterThan(8.7);
+ }finally{close(f);}
+},30000);
+
+it('does not resume a planned portal patrol after a replacement manual route',async()=>{
+ const f=await portalFixture();
+ try{
+   await add(f,'explorer',[-9,.05,0]);await f.world.navigation.ensureCurrent();
+   await set(f,'explorer',{goal:{kind:'patrol',waypoints:[[9,0,0]],dwellTicks:600},intervalTicks:60,speed:2});
+   let release,entered=false;
+   const original=f.world.portals.planRoute.bind(f.world.portals);
+   f.world.portals.planRoute=async(...args)=>{entered=true;await new Promise(resolve=>{release=resolve;});return original(...args);};
+   for(let i=0;i<20&&!entered;i++)await step(f,1);
+   expect(entered).toBe(true);
+   const manual=f.world.commands.navigate('explorer',[-9,0,1],{speed:2});
+   release();await step(f,20);
+   expect((await status(f))[0]).toMatchObject({outcome:'cancelled',inFlight:false});
+   await step(f,30);
+   expect(await manual).toMatchObject({status:'arrived'});
+   expect(pos(f,'explorer')[0]).toBeLessThan(-7);
  }finally{close(f);}
 },30000);
