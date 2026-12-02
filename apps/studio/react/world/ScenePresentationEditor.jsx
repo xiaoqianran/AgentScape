@@ -23,6 +23,18 @@ function LightEditor({light,index,update,remove}){
     {light.type!=='directional'?<NumberField label={'距离 '+(index+1)} value={light.distance??0} min={0} onChange={distance=>update({distance})}/>:null}
     {light.type==='spot'?<><NumberField label={'锥角（度） '+(index+1)} value={Math.round((light.angle??Math.PI/4)*180/Math.PI)} min={1} max={90} step={1} onChange={angle=>update({angle:angle*Math.PI/180})}/><NumberField label={'柔边 '+(index+1)} value={light.penumbra??0} min={0} max={1} onChange={penumbra=>update({penumbra})}/></>:null}
     <label className="presentation-field">投射阴影<input type="checkbox" checked={light.castShadow??false} onChange={e=>update({castShadow:e.target.checked})}/></label>
+    {light.castShadow?<details className="presentation-shadow"><summary>阴影质量与覆盖范围</summary>
+      <label className="presentation-field">阴影分辨率<select aria-label={'阴影分辨率 '+(index+1)} value={light.shadow?.mapSize??1024} onChange={e=>update({shadow:{...light.shadow,mapSize:Number(e.target.value)}})}>
+        {(light.type==='point'?[512,1024]:[512,1024,2048,4096]).map(size=><option key={size} value={size}>{size} × {size}</option>)}
+      </select></label>
+      {light.type==='directional'?<NumberField label={'阴影覆盖半宽 '+(index+1)} value={light.shadow?.extent??5} min={.5} max={500} step={.5} onChange={extent=>update({shadow:{...light.shadow,extent}})}/>:null}
+      <NumberField label={'阴影深度偏移 '+(index+1)} value={light.shadow?.bias??0} min={-.01} max={.01} step={.0001} onChange={bias=>update({shadow:{...light.shadow,bias}})}/>
+      <NumberField label={'阴影法线偏移 '+(index+1)} value={light.shadow?.normalBias??0} min={0} max={.5} step={.005} onChange={normalBias=>update({shadow:{...light.shadow,normalBias}})}/>
+      <NumberField label={'阴影滤波半径 '+(index+1)} value={light.shadow?.radius??1} min={0} max={8} step={.1} onChange={radius=>update({shadow:{...light.shadow,radius}})}/>
+      <button type="button" onClick={()=>update({shadow:undefined})}>恢复默认阴影</button>
+      <small>精细分辨率与合理覆盖范围可减少锯齿。滤波效果因渲染后端而异；自定义灯光共用纹理预算。</small>
+    </details>:null}
+
   </div>;
 }
 function Draft({controls,source,sourceKey,creativeView,editing,selection,lightingStatus}){
