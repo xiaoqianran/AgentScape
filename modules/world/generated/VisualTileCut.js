@@ -26,22 +26,48 @@ export function prioritizeTileNodes(nodes,{position,camera,frustum}){
 // Choose a complete REPLACE target cut. Refinement always substitutes an
 // entire sibling group; score each node at most once per selection.
 export function selectTileCut(root,{position,camera,frustum,viewportHeight=540,targetError=4,maxTiles,previous=new Set()}){
-  const scores=new Map();
-  const score=node=>{
-    if(!scores.has(node))scores.set(node,tileScreenSpaceError(node,{position,camera,frustum,viewportHeight}));
-    return scores.get(node);
-  };
-  const cut=new Set([root]);
-  while(true){
-    let best=null,bestScore=0;
-    for(const node of cut){
-      if(!node.children.length||cut.size-1+node.children.length>maxTiles)continue;
-      const threshold=previous.has(node)?targetError*1.15:targetError*.85;
-      const value=score(node);
-      if(value>threshold&&value>bestScore){best=node;bestScore=value;}
+  // A max heap avoids rescanning the whole cut after every refinement.
+  // Insertion order breaks ties exactly as the former Set traversal did.
+  const cut=new Set([root]),heap=[];
+  let order=0;
+  const better=(a,b)=>a.score>b.score||(a.score===b.score&&a.order<b.order);
+  const enqueue=node=>{
+    if(!node.children.length||cut.size-1+node.children.length>maxTiles)return;
+    const threshold=previous.has(node)?targetError*1.15:targetError*.85;
+    const score=tileScreenSpaceError(node,{position,camera,frustum,viewportHeight});
+    if(!(score>threshold&&score>0))return;
+    const item={node,score,order:order++};
+    let i=heap.length;heap.push(item);
+    while(i>0){
+      const parent=(i-1)>>1;
+      if(!better(item,heap[parent]))break;
+      heap[i]=heap[parent];i=parent;
     }
-    if(!best)break;
-    cut.delete(best);for(const child of best.children)cut.add(child);
+    heap[i]=item;
+  };
+  const pop=()=>{
+    const top=heap[0],last=heap.pop();
+    if(heap.length){
+      let i=0;
+      while(i*2+1<heap.length){
+        let child=i*2+1;
+        if(child+1<heap.length&&better(heap[child+1],heap[child]))child++;
+        if(!better(heap[child],last))break;
+        heap[i]=heap[child];i=child;
+      }
+      heap[i]=last;
+    }
+    return top.node;
+  };
+  enqueue(root);
+  while(heap.length){
+    const best=pop();
+    // A split never decreases cut size, so an unaffordable candidate
+    // can be discarded permanently for this selection.
+    if(cut.size-1+best.children.length>maxTiles)continue;
+    cut.delete(best);
+    for(const child of best.children)cut.add(child);
+    for(const child of best.children)enqueue(child);
   }
   return prioritizeTileNodes([...cut],{position,camera,frustum});
 }
@@ -82,6 +108,8 @@ export function applyReadyTileTransitions(active,groups,{maxTiles,isReady}){
   const cut=new Set(active);
   let committed=0;
   for(const group of groups){
+    // Do not publish a stale transition planned for an older active cut.
+    if((!group.remove.length&&cut.size)||group.remove.some(node=>!cut.has(node))||group.add.some(node=>cut.has(node)&&!group.remove.includes(node)))continue;
     if(cut.size-group.remove.length+group.add.length>maxTiles||!group.add.every(isReady))continue;
     for(const node of group.remove)cut.delete(node);
     for(const node of group.add)cut.add(node);

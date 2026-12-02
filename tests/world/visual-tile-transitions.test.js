@@ -127,3 +127,42 @@ describe('progressive virtual geometry',()=>{
     }finally{stream.dispose();}
   });
 });
+
+it('matches the original greedy cut across budgets, equal scores and previous cuts',()=>{
+  const build=(id,depth,x,half)=>node(id,x,half,depth?depth*3:0,depth?[
+    build(id+'a',depth-1,x-half/2,half/2),build(id+'b',depth-1,x+half/2,half/2)
+  ]:[]);
+  const root=build('r',6,0,32);
+  const reference=(options)=>{
+    const cut=new Set([root]);
+    while(true){
+      let best=null,score=0;
+      for(const n of cut){
+        if(!n.children.length||cut.size-1+n.children.length>options.maxTiles)continue;
+        const value=tileScreenSpaceError(n,options);
+        const threshold=options.previous.has(n)?options.targetError*1.15:options.targetError*.85;
+        if(value>threshold&&value>score){best=n;score=value;}
+      }
+      if(!best)break;
+      cut.delete(best);best.children.forEach(child=>cut.add(child));
+    }
+    return prioritizeTileNodes([...cut],options);
+  };
+  let previous=new Set();
+  for(const maxTiles of [1,2,5,17,32,64,12,3]){
+    const options={...view,maxTiles,viewportHeight:1080,targetError:4,previous};
+    const actual=selectTileCut(root,options);
+    expect(actual).toEqual(reference(options));
+    assertCover(root,actual);
+    expect(actual.length).toBeLessThanOrEqual(maxTiles);
+    previous=new Set(actual);
+  }
+});
+it('rejects stale transition groups without publishing overlapping coverage',()=>{
+  const {root,a,b,a0,a1}=tree();
+  const stale=planTileTransitions(root,[root],[a,b],view);
+  const active=[a0,a1,b];
+  const result=applyReadyTileTransitions(active,stale,{maxTiles:4,isReady:()=>true});
+  expect(result).toEqual({cut:active,committed:0});
+  assertCover(root,result.cut);
+});
