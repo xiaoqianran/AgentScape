@@ -49,3 +49,18 @@ it('ignores agents on separate floors and preserves scaled body clearances',()=>
   records.delete('c');system.rebuildAgentIndex();
   expect(system.agentAvoidance('a',[0,0,0],[0,-1])).toEqual({x:0,z:-1,neighbors:0});
 });
+
+it('brakes a closing same-direction follower without unnecessary lateral steering',()=>{
+ const positions=new Map([['follower',[0,0,0]],['leader',[0,0,-1.2]]]);
+ const records=new Map([...positions.keys()].map(id=>[id,{manifest:{type:'agent',physics:{colliders:[{shape:'capsule',radius:.32,halfHeight:.53}]}},active:true}]));
+ const system=new LocomotionSystem({store:{entries:()=>records.entries()},physics:{getPosition:id=>positions.get(id)}});
+ system.tasks.set('follower',{path:[[0,0,-5]],step:0,v:3});
+ system.tasks.set('leader',{path:[[0,0,-5]],step:0,v:1});
+ system.rebuildAgentIndex();
+ const steering=system.agentAvoidance('follower',[0,0,0],[0,-1]);
+ expect(steering).toMatchObject({x:0,z:-1,neighbors:1});
+ expect(steering.speedLimit).toBeGreaterThan(1);
+ expect(steering.speedLimit).toBeLessThan(2);
+ // The same snapshot continues to steer deterministically if iteration order changes.
+ expect(system.agentAvoidance('follower',[99,0,99],[0,-1])).toEqual(steering);
+});

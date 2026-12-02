@@ -126,7 +126,11 @@ export class LocomotionSystem {
       const radius=(capsule?.radius??.32)*scale;
       const extent=(capsule?.halfHeight??.53)*scale+radius;
       const y=position[1]+(capsule?.translation?.[1]??.85)*scale;
-      this.agentPositions.set(id,{id,position:[...position],radius,minY:y-extent,maxY:y+extent});
+      const task=this.tasks.get(id),next=task&&!task.replanning?task.path[task.step]:null;
+      const dx=next?next[0]-position[0]:0,dz=next?next[2]-position[2]:0,length=Math.hypot(dx,dz);
+      this.agentPositions.set(id,{id,position:[...position],radius,minY:y-extent,maxY:y+extent,
+        heading:length>1e-5?[dx/length,dz/length]:null,speed:task?.v??0});
+
     }
   }
   agentAvoidance(id,position,forward){
@@ -135,15 +139,26 @@ export class LocomotionSystem {
     // The world caps agents at 64. A bounded scan is cheaper and simpler than
     // maintaining a second spatial index; it also handles scaled colliders.
     position=own.position;
-    let pushX=0,pushZ=0,lateral=0,neighbors=0;
+    let pushX=0,pushZ=0,lateral=0,neighbors=0,speedLimit=Infinity;
     for(const other of this.agentPositions.values()){
       if(other.id===id||own.maxY<=other.minY||other.maxY<=own.minY)continue;
       const dx=position[0]-other.position[0],dz=position[2]-other.position[2],distance=Math.hypot(dx,dz);
       const minimum=own.radius+other.radius+.22,range=minimum*1.65;
+      const ahead=-dx*forward[0]-dz*forward[1];
+      const across=Math.abs(dx*forward[1]-dz*forward[0]);
+      // Same-lane moving leaders need longitudinal following, not the
+      // reciprocal side-step used for head-on encounters. A snapshot-based
+      // closing-speed horizon starts braking before body contact.
+      if(other.heading&&ahead>0&&across<minimum*.75&&
+        other.heading[0]*forward[0]+other.heading[1]*forward[1]>.8&&
+        ahead<Math.max(range,minimum+Math.max(0,own.speed-other.speed)*1.25)){
+        neighbors++;
+        speedLimit=Math.min(speedLimit,Math.max(0,other.speed+(ahead-minimum)*2));
+        continue;
+      }
       if(distance>=range)continue;
       neighbors++;
       const weight=Math.max(0,Math.min(1,(range-distance)/(range-minimum*.35)));
-      const ahead=-dx*forward[0]-dz*forward[1];
       if(ahead>.12){
         // Both agents pass to the same LOCAL side, hence opposite world
         // offsets when their headings are opposite.
@@ -159,7 +174,8 @@ export class LocomotionSystem {
     const along=x*forward[0]+z*forward[1];
     if(along<.35){x+=forward[0]*(.35-along);z+=forward[1]*(.35-along);}
     const length=Math.hypot(x,z);
-    return length>1e-8?{x:x/length,z:z/length,neighbors}:{x:forward[0],z:forward[1],neighbors};
+    const speed=Number.isFinite(speedLimit)?{speedLimit}:{};
+    return length>1e-8?{x:x/length,z:z/length,neighbors,...speed}:{x:forward[0],z:forward[1],neighbors,...speed};
   }
 
   updateTask(task, dt) {
@@ -212,8 +228,9 @@ export class LocomotionSystem {
     const targetSpeed = Math.min(task.speed, brakeSpeed);
     const delta = task.accel * dt;
     task.v = targetSpeed > task.v ? Math.min(targetSpeed, task.v + delta) : Math.max(targetSpeed, task.v - delta);
-    const horizontalStep = Math.min(distance, task.v * dt);
     const direction=this.agentAvoidance(task.id,current,[dx/distance,dz/distance]);
+    if(Number.isFinite(direction.speedLimit))task.v=Math.min(task.v,direction.speedLimit);
+    const horizontalStep = Math.min(distance, task.v * dt);
     task.avoidanceCount=direction.neighbors;
     const carried = this.store.list().filter(([,record]) => record.state?.heldBy?.kind === 'agent' && record.state.heldBy.id === task.id);
     const nativeHeld=this.nativeHeldBy?.(task.id);

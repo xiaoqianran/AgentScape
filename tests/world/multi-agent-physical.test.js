@@ -76,3 +76,29 @@ describe('real Rapier + Recast multi-agent',()=>{
     }finally{f.dispose();}
   },15000);
 });
+
+it('follows a slower moving character on the same lane without body overlap',async()=>{
+ const f=await setup();
+ try{
+   f.add('follower',agentManifest,[0,.05,4],[.64,1.7,.64],.85);
+   f.add('leader',agentManifest,[0,.05,2],[.64,1.7,.64],.85);
+   for(let i=0;i<15;i++)f.step();
+   await f.navigation.ensureCurrent();
+   const lead=f.locomotion.navigate('leader',[0,0,-4],{speed:1.15,timeout:18});
+   const follow=f.locomotion.navigate('follower',[0,0,-2.6],{speed:2.8,timeout:18});
+   let results;const done=Promise.all([lead,follow]).then(r=>results=r);
+   let min=Infinity,maxLateral=0,followed=false;
+   for(let i=0;i<60*19&&!results;i++){
+     if(i%10===0)await new Promise(resolve=>setImmediate(resolve));
+     f.step();
+     const a=f.physics.getPosition('follower'),b=f.physics.getPosition('leader');
+     min=Math.min(min,Math.hypot(a[0]-b[0],a[2]-b[2]));maxLateral=Math.max(maxLateral,Math.abs(a[0]));
+     followed||=f.locomotion.status('follower').avoidanceCount>0;
+   }
+   if(!results)f.locomotion.cancelAll();
+   await done;
+   expect(results.map(r=>r.status)).toEqual(['arrived','arrived']);
+   expect(followed).toBe(true);expect(min).toBeGreaterThan(.58);
+   expect(maxLateral).toBeLessThan(.3);
+ }finally{f.dispose();}
+},30000);
