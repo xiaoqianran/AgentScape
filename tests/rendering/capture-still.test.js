@@ -68,3 +68,17 @@ describe('native WebGPU still capture',()=>{
   expect(h.renderer.getCanvasTarget()).toBe(h.canvas);expect(h.renderer.backend.trackTimestamp).toBe(true);
  });
 });
+
+it('keeps automatic viewport optimization out of the full-resolution still and preserves the live options',async()=>{
+  vi.stubGlobal('document',{createElement:()=>({width:1,height:1,getContext:()=>({putImageData:vi.fn()}),toBlob:cb=>cb(new Blob(['png'],{type:'image/png'}))})});
+  vi.stubGlobal('ImageData',class{});
+  const h=harness();h.postFx.options.ao={resolutionScale:'auto',samples:24};
+  h.renderer.readRenderTargetPixelsAsync.mockResolvedValue(new Uint8Array(1920*1080*4));
+  const render=vi.spyOn(WebGpuPostFxPipeline.prototype,'render').mockImplementation(function(){
+    expect(this.options.ao.resolutionScale).toBe(1);expect(this.aoNode.resolutionScale).toBe(1);return true;
+  });
+  try{
+    const result=await captureWebGpuStill(h);expect(result.gtao).toMatchObject({resolutionScale:1,policy:'fixed',reconstruction:'native',samples:24});
+    expect(h.postFx.options.ao.resolutionScale).toBe('auto');expect(render).toHaveBeenCalledOnce();
+  }finally{vi.restoreAllMocks();vi.unstubAllGlobals();}
+});

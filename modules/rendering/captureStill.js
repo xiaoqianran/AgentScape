@@ -52,7 +52,11 @@ export async function captureWebGpuStill({renderer,postFx,scene,camera,decoratio
       renderer.backend.trackTimestamp=false;
       if(decoration)decoration.visible=false;
       if(excludedRoot)excludedRoot.visible=false;
-      fx=new WebGpuPostFxPipeline({renderer,scene,camera:shot,options:postFx.options});
+      // Automatic viewport optimization does not lower an authored still.
+      // Explicit fixed AO settings remain an intentional caller choice.
+      const options=postFx.options?.ao?.resolutionScale==='auto'
+        ?{...postFx.options,ao:{...postFx.options.ao,resolutionScale:1}}:postFx.options;
+      fx=new WebGpuPostFxPipeline({renderer,scene,camera:shot,options});
       fx.configureAtmosphere(excludedRoot?{}:{clouds:postFx.cloudSource,lightShafts:postFx.raySource});
       fx.render();
       if(fx.diagnostics().lightShafts?.status==='waiting-for-shadow'){
@@ -78,7 +82,8 @@ export async function captureWebGpuStill({renderer,postFx,scene,camera,decoratio
     if(!context)throw new Error('STILL_ENCODE_CONTEXT_UNAVAILABLE');
     context.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer,pixels.byteOffset,pixels.byteLength),width,height),0,0);
     const blob=await pngBlob(image);
-    return {blob,width,height,backend:'webgpu',effects:fx.diagnostics().effects};
+    const diagnostics=fx.diagnostics();
+    return {blob,width,height,backend:'webgpu',effects:diagnostics.effects,...(diagnostics.gtao?{gtao:diagnostics.gtao}:{})};
   }finally{
     fx?.dispose();target.dispose();
     if(swapped)sizing.dispose();

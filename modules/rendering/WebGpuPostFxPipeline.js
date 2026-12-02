@@ -1,5 +1,5 @@
 import { RenderPipeline } from 'three/webgpu';
-import { Color } from 'three';
+import { Color, Vector2 } from 'three';
 import { convertToTexture, mrt, normalView, output, pass, renderOutput, uniform, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
@@ -7,14 +7,24 @@ import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import {createVolumetricClouds,CLOUD_STEPS} from './VolumetricClouds.js';
 import {godrays} from 'three/examples/jsm/tsl/display/GodraysNode.js';
+import {createGtaoReconstruction} from './GtaoReconstruction.js';
 
 const bounded=(value,fallback,min,max)=>Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback;
 const RAY_STEPS=32;
+export const GTAO_AUTO_MIN_PIXELS=8_000_000;
+
+// Preserve full-resolution AO below UHD-class output. At UHD and above,
+// half-resolution native integration + edge-aware reconstruction is used.
+export function resolveGtaoResolution(requested,width,height){
+  if(requested!=='auto')return bounded(requested,1,.25,2);
+  return Number.isFinite(width)&&Number.isFinite(height)&&width>0&&height>0&&width*height>=GTAO_AUTO_MIN_PIXELS?.5:1;
+}
 
 const DEFAULT_OPTIONS = Object.freeze({
   ao: Object.freeze({
     enabled: true,
-    resolutionScale: 1,
+    resolutionScale: 'auto',
+    reconstruction: 'bilateral',
     radius: 0.45,
     thickness: 1,
     distanceExponent: 1,
@@ -47,9 +57,12 @@ export function normalizeWebGpuPostFxOptions(options = {}) {
   // Legacy explicit FXAA options continue to select FXAA or no AA.
   const antialias = ['smaa','fxaa','none'].includes(options.antialias) ? options.antialias
     : options.fxaa == null ? 'smaa' : effectOptions(DEFAULT_OPTIONS.fxaa, options.fxaa).enabled ? 'fxaa' : 'none';
+  const ao=effectOptions(DEFAULT_OPTIONS.ao, options.ao);
+  ao.resolutionScale=Number.isFinite(ao.resolutionScale)?resolveGtaoResolution(ao.resolutionScale):'auto';
+  ao.reconstruction=ao.reconstruction==='linear'?'linear':'bilateral';
   return {
     antialias,
-    ao: effectOptions(DEFAULT_OPTIONS.ao, options.ao),
+    ao,
     bloom: effectOptions(DEFAULT_OPTIONS.bloom, options.bloom),
     fxaa: {enabled:antialias === 'fxaa'}
   };
@@ -77,6 +90,8 @@ export class WebGpuPostFxPipeline {
     this.pipeline = null;
     this.scenePass = null;
     this.aoNode = null;
+    this.aoVisibility = null;
+    this.aoSize = new Vector2();
     this.bloomNode = null;
     this.antialiasNode = null;
     this.antialiasInput = null;
@@ -120,14 +135,19 @@ export class WebGpuPostFxPipeline {
     if (this.options.ao.enabled) {
       const settings = this.options.ao;
       const aoNode = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), this.camera);
-      aoNode.resolutionScale = settings.resolutionScale;
+      aoNode.resolutionScale = resolveGtaoResolution(settings.resolutionScale);
       aoNode.radius.value = settings.radius;
       aoNode.thickness.value = settings.thickness;
       aoNode.distanceExponent.value = settings.distanceExponent;
       aoNode.distanceFallOff.value = settings.distanceFallOff;
       aoNode.scale.value = settings.scale;
       aoNode.samples.value = settings.samples;
-      const visibility = aoNode.getTextureNode().r;
+      const aoTexture=aoNode.getTextureNode();
+      const visibility=(settings.resolutionScale==='auto'||settings.resolutionScale<1)&&settings.reconstruction==='bilateral'
+        ?createGtaoReconstruction({aoTexture,depthTexture:scenePass.getTextureNode('depth'),normalTexture:scenePass.getTextureNode('normal'),
+          camera:this.camera,radius:aoNode.radius,reversedDepth:this.renderer.reversedDepthBuffer===true})
+        :aoTexture.r;
+      this.aoVisibility=visibility;
       composite = composite.mul(vec4(vec3(visibility), 1));
       this.aoNode = aoNode;
     }
@@ -202,6 +222,10 @@ export class WebGpuPostFxPipeline {
     if (!this.enabled || !this.pipeline) return false;
     this.prepareCamera(camera);
     this.syncAtmosphere();
+    if(this.aoNode&&this.options.ao.resolutionScale==='auto'){
+      const size=this.renderer.getDrawingBufferSize?.(this.aoSize);
+      this.aoNode.resolutionScale=resolveGtaoResolution('auto',size?.x,size?.y);
+    }
     this.clouds?.update(this.cloudSource);
     if(this.rayNode){
       const settings=this.raySource;
@@ -225,6 +249,8 @@ export class WebGpuPostFxPipeline {
         this.rayNode ? 'shadowed-light-shafts' : null,
         this.options.antialias !== 'none' ? this.options.antialias : null
       ].filter(Boolean),
+      ...(this.aoNode?{gtao:{resolutionScale:this.aoNode.resolutionScale,policy:this.options.ao.resolutionScale==='auto'?'auto':'fixed',
+        samples:this.aoNode.samples.value,reconstruction:this.aoNode.resolutionScale<1?this.options.ao.reconstruction:'native'}}:{}),
       ...(this.raySource?{lightShafts:{status:this.rayNode?'active':'waiting-for-shadow',steps:RAY_STEPS,resolutionScale:.5,method:'shadow-map-raymarch'}}:{}),
       ...(this.clouds?{volumetricClouds:{steps:CLOUD_STEPS,method:'depth-clipped-raymarch',cloudShadows:false}}:{})
     });
@@ -241,6 +267,7 @@ export class WebGpuPostFxPipeline {
     this.scenePass = null;
     this.aoNode?.dispose?.();
     this.aoNode = null;
+    this.aoVisibility = null;
     this.bloomNode?.dispose?.();
     this.bloomNode = null;
     this.pipeline?.dispose?.();

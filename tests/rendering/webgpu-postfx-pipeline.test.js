@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WebGpuPostFxPipeline,
   normalizeWebGpuPostFxOptions,
+  resolveGtaoResolution,
   supportsWebGpuPostFx
 } from '../../modules/rendering/WebGpuPostFxPipeline.js';
 
@@ -30,7 +31,8 @@ describe('WebGpuPostFxPipeline', () => {
     expect(pipeline.diagnostics()).toEqual({
       enabled:true,
       backend:'webgpu',
-      effects:['gtao','bloom','smaa']
+      effects:['gtao','bloom','smaa'],
+      gtao:{resolutionScale:1,policy:'auto',samples:24,reconstruction:'native'}
     });
     expect(pipeline.scenePass).toBeTruthy();
     expect(pipeline.scenePass.options.samples).toBe(0);
@@ -59,7 +61,7 @@ describe('WebGpuPostFxPipeline', () => {
       ao:{ resolutionScale:Number.NaN, samples:Number.POSITIVE_INFINITY, radius:'high' },
       bloom:{ strength:Number.NaN, threshold:Number.NEGATIVE_INFINITY }
     });
-    expect(options.ao).toMatchObject({ enabled:true, resolutionScale:1, radius:0.45, samples:24 });
+    expect(options.ao).toMatchObject({ enabled:true, resolutionScale:'auto', radius:0.45, samples:24 });
     expect(options.bloom).toMatchObject({ enabled:true, strength:0.18, radius:0.25, threshold:1.05 });
 
     const pipeline = new WebGpuPostFxPipeline({
@@ -161,4 +163,37 @@ it('waits for a native shadow texture, rebuilds only on source identity changes,
   source.density=.3;fx.syncAtmosphere();expect(fx.pipeline).toBe(graph);
   fx.configureAtmosphere({});expect(disposed).toHaveBeenCalledOnce();expect(fx.diagnostics().effects).toEqual([]);
  }finally{fx.dispose();light.shadow.dispose();}
+});
+
+it('selects the UHD automatic GTAO scale from physical pixels without rebuilding the postprocessing graph',()=>{
+  expect(resolveGtaoResolution('auto',1920,1080)).toBe(1);
+  expect(resolveGtaoResolution('auto',2560,1440)).toBe(1);
+  expect(resolveGtaoResolution('auto',3840,2160)).toBe(.5);
+  expect(resolveGtaoResolution('auto',2160,3840)).toBe(.5);
+  expect(resolveGtaoResolution('auto',NaN,2160)).toBe(1);
+  expect(resolveGtaoResolution(1,3840,2160)).toBe(1);
+  expect(resolveGtaoResolution(.75,1920,1080)).toBe(.75);
+  let size=[1920,1080];
+  const renderer={backend:{isWebGPUBackend:true},getDrawingBufferSize:target=>target.set(...size)};
+  const fx=new WebGpuPostFxPipeline({renderer,scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),options:{bloom:false,antialias:'none'}});
+  try{
+    const graph=fx.pipeline,node=fx.aoNode,visibility=fx.aoVisibility;
+    graph.render=vi.fn();
+    fx.render();expect(fx.diagnostics().gtao).toMatchObject({resolutionScale:1,policy:'auto',reconstruction:'native',samples:24});
+    size=[3840,2160];fx.render();expect(fx.diagnostics().gtao).toMatchObject({resolutionScale:.5,policy:'auto',reconstruction:'bilateral',samples:24});
+    size=[1920,1080];fx.render();expect(fx.diagnostics().gtao.resolutionScale).toBe(1);
+    expect(fx.pipeline).toBe(graph);expect(fx.aoNode).toBe(node);expect(fx.aoVisibility).toBe(visibility);
+    expect(graph.render).toHaveBeenCalledTimes(3);
+  }finally{fx.dispose();}
+});
+
+it('preserves explicit native or fractional GTAO choices and normalizes unsupported reconstruction names',()=>{
+  const renderer={backend:{isWebGPUBackend:true},getDrawingBufferSize:target=>target.set(3840,2160)};
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+  for(const [resolutionScale,reconstruction] of [[1,'native'],[.75,'bilateral'],[.5,'linear']]){
+    const fx=new WebGpuPostFxPipeline({renderer,scene,camera,options:{ao:{resolutionScale,reconstruction},bloom:false,antialias:'none'}});
+    try{fx.pipeline.render=vi.fn();fx.render();expect(fx.diagnostics().gtao).toMatchObject({resolutionScale,policy:'fixed',reconstruction});}
+    finally{fx.dispose();}
+  }
+  expect(normalizeWebGpuPostFxOptions({ao:{resolutionScale:0,reconstruction:'invalid'}}).ao).toMatchObject({resolutionScale:.25,reconstruction:'bilateral'});
 });
