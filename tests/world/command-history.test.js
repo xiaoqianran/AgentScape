@@ -55,3 +55,40 @@ describe('CommandHistory', () => {
     expect(history.status()).toMatchObject({ undo: 0, redo: 1 });
   });
 });
+
+describe('history snapshot ownership',()=>{
+  it('isolates captured input, event metadata and returned history commands',async()=>{
+    const before={v:[1]},after={v:[2]},physicsBefore=[{p:[1]}],physicsAfter=[{p:[2]}],meta={nested:{v:1}};
+    const restored=[];
+    const history=new CommandHistory({apply:async(state,physics)=>restored.push([state,physics]),events:{emit(type,payload){if(type==='history.recorded')payload.meta.nested.v=99;}}});
+    history.begin('edit',before,physicsBefore);history.commit(after,meta,physicsAfter);
+    before.v[0]=9;after.v[0]=9;physicsBefore[0].p[0]=9;physicsAfter[0].p[0]=9;meta.nested.v=9;
+    const result=await history.undo();
+    expect(restored[0]).toEqual([{v:[1]},[{p:[1]}]]);
+    expect(result.meta.nested.v).toBe(1);
+    result.after.v[0]=100;result.afterPhysics[0].p[0]=100;
+    await history.redo();expect(restored[1]).toEqual([{v:[2]},[{p:[2]}]]);
+  });
+  it('preserves original undo data when a mutating restore fails and is retried',async()=>{
+    let attempts=0;
+    const history=new CommandHistory({apply:async(state,physics)=>{
+      expect(state).toEqual({v:[1]});expect(physics).toEqual([{p:[1]}]);
+      state.v[0]=99;physics[0].p[0]=99;
+      if(++attempts===1)throw Error('partial restore failed');
+    }});
+    history.begin('edit',{v:[1]},[{p:[1]}]);history.commit({v:[2]}, {},[{p:[2]}]);
+    await expect(history.undo()).rejects.toThrow('partial restore failed');
+    expect(history.status()).toMatchObject({undo:1,redo:0});
+    await expect(history.undo()).resolves.toMatchObject({label:'edit'});
+    expect(history.status()).toMatchObject({undo:0,redo:1});
+  });
+  it('does not consume a new command when a queued undo outlives its original history',async()=>{
+    let run;
+    const history=new CommandHistory({apply:vi.fn(),runExclusive:operation=>new Promise(resolve=>{run=()=>resolve(operation());})});
+    history.begin('old',{v:0});history.commit({v:1});
+    const undo=history.undo();
+    history.clear();history.begin('new',{v:1});history.commit({v:2});
+    run();expect(await undo).toBe(false);
+    expect(history.apply).not.toHaveBeenCalled();expect(history.status()).toMatchObject({undo:1,redo:0});
+  });
+});
