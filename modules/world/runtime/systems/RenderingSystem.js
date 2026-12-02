@@ -4,7 +4,7 @@ import { nativePixelRatio, drawingBufferLimits, worldPixelRatio, resizeDrawingBu
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { captureStill } from '../../../rendering/captureStill.js';
+import { captureStill,captureWebGpuStill } from '../../../rendering/captureStill.js';
 import { createRenderer } from '../../../rendering/createRenderer.js';
 import { RendererProbe } from '../../../rendering/RendererProbe.js';
 import { WebGpuPostFxPipeline } from '../../../rendering/WebGpuPostFxPipeline.js';
@@ -367,18 +367,27 @@ export class RenderingSystem {
   }
 
   async captureStill(longEdge=1920,{excludedRoot}={}){
-    const version=this.lightingVersion;
-    await this.environmentTask;
-    if(version!==this.lightingVersion)throw new Error("STILL_LIGHTING_CHANGED");
-    if(this.lightingStatus==="failed"&&this.presentationLighting)throw new Error("STILL_HDRI_LOAD_FAILED");
-    if(!this.renderer)throw new Error('RENDERER_UNAVAILABLE');
-    if(this.generatedVisual)throw new Error('STILL_GENERATED_VISUAL_UNSUPPORTED');
-    if([...this.authoringScenes.values()].includes('replace')||[...this.authoringScenes].some(([scene,mode])=>mode==='overlay'&&scene.children.length))
-      throw new Error('STILL_AUTHORING_SCENE_UNSUPPORTED');
-    const camera=this.creativeCamera||this.camera;
-    this.visualEnvironment?.updateVisualResidency(camera,{complete:true});
-    return captureStill({scene:this.scene,camera,
-      decoration:this.decorationRoot,excludedRoot,exposure:this.renderer.toneMappingExposure,longEdge});
+    if(this.stillCapturePending)throw new Error('STILL_CAPTURE_BUSY');
+    this.stillCapturePending=true;
+    const version=this.lightingVersion,environmentVersion=this.environmentVersion,renderer=this.renderer;
+    const validate=()=>{
+      if(!renderer||this.renderer!==renderer)throw new Error('RENDERER_UNAVAILABLE');
+      if(version!==this.lightingVersion||environmentVersion!==this.environmentVersion)throw new Error('STILL_LIGHTING_CHANGED');
+      if(this.lightingStatus==="failed"&&this.presentationLighting)throw new Error("STILL_HDRI_LOAD_FAILED");
+      if(this.generatedVisual||this.visualChunks)throw new Error('STILL_GENERATED_VISUAL_UNSUPPORTED');
+      if([...this.authoringScenes.values()].includes('replace')||[...this.authoringScenes].some(([scene,mode])=>mode==='overlay'&&scene.children.length))
+        throw new Error('STILL_AUTHORING_SCENE_UNSUPPORTED');
+    };
+    try{
+      await this.environmentTask;
+      validate();
+      const camera=this.creativeCamera||this.camera;
+      this.visualEnvironment?.updateVisualResidency(camera,{complete:true});
+      const options={scene:this.scene,camera,decoration:this.decorationRoot,excludedRoot,longEdge};
+      if(renderer.backend?.isWebGPUBackend===true)
+        return await captureWebGpuStill({...options,renderer,postFx:this.postFx,validate});
+      return await captureStill({...options,exposure:renderer.toneMappingExposure});
+    }finally{this.stillCapturePending=false;}
   }
 
   async loadEnvironmentTexture(ibl, version) {
