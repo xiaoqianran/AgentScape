@@ -1,10 +1,15 @@
 import { RenderPipeline } from 'three/webgpu';
-import { convertToTexture, mrt, normalView, output, pass, renderOutput, vec3, vec4 } from 'three/tsl';
+import { Color } from 'three';
+import { convertToTexture, mrt, normalView, output, pass, renderOutput, uniform, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import {createVolumetricClouds,CLOUD_STEPS} from './VolumetricClouds.js';
+import {godrays} from 'three/examples/jsm/tsl/display/GodraysNode.js';
+
+const bounded=(value,fallback,min,max)=>Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback;
+const RAY_STEPS=32;
 
 const DEFAULT_OPTIONS = Object.freeze({
   ao: Object.freeze({
@@ -62,7 +67,11 @@ export class WebGpuPostFxPipeline {
 
     this.renderer = renderer;
     this.scene = scene;
-    this.camera = camera;
+    // TSL depth, AO and volume uniforms capture camera object/matrix identity.
+    // Copy the active view into one renderer-owned camera, never rebuild on
+    // view changes and never overwrite the authored/navigation camera.
+    this.sourceCamera = camera;
+    this.camera = camera.clone(false);
     this.options = normalizeWebGpuPostFxOptions(options);
     this.enabled = supportsWebGpuPostFx(renderer);
     this.pipeline = null;
@@ -72,8 +81,32 @@ export class WebGpuPostFxPipeline {
     this.antialiasNode = null;
     this.antialiasInput = null;
     this.cloudSource=null;this.clouds=null;
+    this.raySource=null;this.rayLight=null;this.rayDepth=null;this.rayNode=null;this.rayTint=null;
+    this.prepareCamera(camera);
 
     if (this.enabled) this.build();
+  }
+
+  prepareCamera(source=this.sourceCamera){
+    const camera=this.camera;
+    if(source===camera)return camera;
+    if(source.type!==camera.type)throw new TypeError('PostFX camera type mismatch');
+    source.updateWorldMatrix(true,false);
+    source.matrixWorld.decompose(camera.position,camera.quaternion,camera.scale);
+    camera.matrixAutoUpdate=true;camera.matrixWorldAutoUpdate=true;
+    camera.layers.mask=source.layers.mask;
+    for(const key of ['near','far','zoom','fov','focus','aspect','filmGauge','filmOffset','left','right','top','bottom']){
+      if(key in source)camera[key]=source[key];
+    }
+    camera.view=source.view?Object.assign(camera.view||{},source.view):null;
+    camera.coordinateSystem=this.renderer.coordinateSystem??source.coordinateSystem;
+    if(camera.coordinateSystem!==source.coordinateSystem||camera.reversedDepth!==source.reversedDepth)camera.updateProjectionMatrix();
+    else{
+      camera.projectionMatrix.copy(source.projectionMatrix);
+      camera.projectionMatrixInverse.copy(source.projectionMatrixInverse);
+    }
+    camera.updateMatrixWorld(true);
+    return camera;
   }
 
   build() {
@@ -105,6 +138,14 @@ export class WebGpuPostFxPipeline {
       composite = composite.add(this.bloomNode);
     }
 
+    if(this.rayLight){
+      this.rayNode=godrays(scenePass.getTextureNode('depth'),this.camera,this.rayLight);
+      this.rayNode.raymarchSteps.value=RAY_STEPS;
+      this.rayNode.resolutionScale=.5;
+      this.rayTint=uniform(new Color());
+      const amount=this.rayNode.getTextureNode().r.clamp(0,1);
+      composite=vec4(composite.rgb.mix(this.rayTint,amount),composite.a);
+    }
     if(this.cloudSource){
       this.clouds=createVolumetricClouds({depthNode:scenePass.getTextureNode('depth'),camera:this.camera,settings:this.cloudSource});
       composite=this.clouds.composite(composite);
@@ -129,19 +170,46 @@ export class WebGpuPostFxPipeline {
   }
 
   configureClouds(source){
-    if(!this.enabled)return false;
-    const next=source&&typeof source==='object'?source:null;
-    if(Boolean(next)!==Boolean(this.cloudSource)){
-      this.dispose();
-      this.enabled=supportsWebGpuPostFx(this.renderer);this.cloudSource=next;
-      if(this.enabled)this.build();
-    }else this.cloudSource=next;
+    this.configureAtmosphere({clouds:source,lightShafts:this.raySource});
     return Boolean(this.clouds);
   }
 
-  render() {
+  configureAtmosphere({clouds=null,lightShafts=null}={}){
+    if(!this.enabled)return false;
+    const next=clouds&&typeof clouds==='object'?clouds:null;
+    const changed=Boolean(next)!==Boolean(this.cloudSource);
+    this.cloudSource=next;
+    this.raySource=lightShafts?.light?.isDirectionalLight===true?lightShafts:null;
+    this.syncAtmosphere(changed);
+    return true;
+  }
+
+  syncAtmosphere(force=false){
+    const light=this.raySource?.light;
+    // The beauty pass must first produce the real native shadow texture.
+    // Until then render the rest of PostFX, rather than compiling against
+    // a null depth texture or inventing a light shaft.
+    const depth=light?.castShadow&&this.renderer.shadowMap?.enabled?light.shadow?.map?.depthTexture:null;
+    const active=depth?light:null;
+    if(force||active!==this.rayLight||(depth??null)!==this.rayDepth){
+      this.disposeGraph();
+      this.rayLight=active;this.rayDepth=depth??null;
+      this.build();
+    }
+  }
+
+  render(camera=this.sourceCamera) {
     if (!this.enabled || !this.pipeline) return false;
+    this.prepareCamera(camera);
+    this.syncAtmosphere();
     this.clouds?.update(this.cloudSource);
+    if(this.rayNode){
+      const settings=this.raySource;
+      this.rayNode.density.value=bounded(settings.density,.65,0,3)*bounded(this.rayLight.intensity,1,0,4)/3;
+      this.rayNode.maxDensity.value=bounded(settings.maxDensity,.35,0,.9);
+      this.rayNode.distanceAttenuation.value=bounded(settings.distanceAttenuation,1,0,4);
+      this.rayTint.value.setHex(bounded(settings.tint,0xffe1ae,0,0xffffff));
+    }
     this.pipeline.render();
     return true;
   }
@@ -154,14 +222,17 @@ export class WebGpuPostFxPipeline {
         this.options.ao.enabled ? 'gtao' : null,
         this.options.bloom.enabled ? 'bloom' : null,
         this.clouds ? 'volumetric-clouds' : null,
+        this.rayNode ? 'shadowed-light-shafts' : null,
         this.options.antialias !== 'none' ? this.options.antialias : null
       ].filter(Boolean),
+      ...(this.raySource?{lightShafts:{status:this.rayNode?'active':'waiting-for-shadow',steps:RAY_STEPS,resolutionScale:.5,method:'shadow-map-raymarch'}}:{}),
       ...(this.clouds?{volumetricClouds:{steps:CLOUD_STEPS,method:'depth-clipped-raymarch',cloudShadows:false}}:{})
     });
   }
 
-  dispose() {
-    this.clouds=null;this.cloudSource=null;
+  disposeGraph() {
+    this.clouds=null;
+    this.rayNode?.dispose();this.rayNode=null;this.rayTint=null;
     this.antialiasNode?.dispose?.();
     this.antialiasNode = null;
     if (this.antialiasInput?.isRTTNode) this.antialiasInput.dispose();
@@ -174,6 +245,11 @@ export class WebGpuPostFxPipeline {
     this.bloomNode = null;
     this.pipeline?.dispose?.();
     this.pipeline = null;
-    this.enabled = false;
+  }
+
+  dispose(){
+    this.disposeGraph();
+    this.cloudSource=null;this.raySource=null;this.rayLight=null;this.rayDepth=null;
+    this.enabled=false;
   }
 }

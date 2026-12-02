@@ -162,6 +162,9 @@ export class RenderingSystem {
     });
 
     this.renderer = result.renderer;
+    // This host submits all passes in one explicit render call. Count the
+    // whole world frame, not the last postprocess draw or a later RAF reset.
+    if(typeof this.renderer.info?.reset==='function')this.renderer.info.autoReset=false;
     this.drawingBufferLimits = drawingBufferLimits(this.renderer);
     this.info = result.info;
     this.probe = new RendererProbe(this.renderer, {
@@ -228,7 +231,10 @@ export class RenderingSystem {
     const fog = rendering.fog || { color: background, near: 22, far: 58 };
     this.scene.fog = fog.isFogExp2 ? fog : fog.type === 'exp2' ? new THREE.FogExp2(fog.color, fog.density) : new THREE.Fog(fog.color, fog.near, fog.far);
     this.renderer.toneMappingExposure = rendering.exposure ?? 1.1;
-    try{this.postFx?.configureClouds?.(rendering.volumetricClouds??null);}
+    try{
+      if(this.postFx?.configureAtmosphere)this.postFx.configureAtmosphere({clouds:rendering.volumetricClouds??null,lightShafts:rendering.lightShafts??null});
+      else this.postFx?.configureClouds?.(rendering.volumetricClouds??null);
+    }
     catch(error){this.disablePostFx(error);}
 
     const camera = environment.camera || {};
@@ -453,8 +459,24 @@ export class RenderingSystem {
       externalCandidates:Boolean(this.gpuStaticInstances?.batches.some(b=>!b.disposed)||this.visualChunks?.hasMeshletCandidates?.())}):render(null);
   }
 
+  renderPostprocessedWorld(camera){
+    try{
+      const active=this.postFx.prepareCamera?.(camera)??camera;
+      this.renderWorld(active,()=>this.postFx.render(active),{
+        occlusion:this.postFx instanceof WebGpuPostFxPipeline&&this.postFx.scenePass?.options?.samples===0
+          &&this.postFx.scenePass.getResolutionScale()===1
+      });
+      this.lastRenderPath='postfx';
+    }catch(error){
+      this.disablePostFx(error);
+      this.renderWorld(camera,()=>this.renderer.render(this.scene,camera));
+      this.lastRenderPath='direct';
+    }
+  }
+
   render(timestamp = performance.now()) {
     const started=performance.now();
+    this.renderer.info?.reset?.();
     // Moving between displays can change DPR without changing CSS dimensions.
     if (nativePixelRatio() !== this.resizeDevicePixelRatio) this.resize();
     if(this.creativeView&&this.creativeCamera){
@@ -464,7 +486,10 @@ export class RenderingSystem {
       this.visualEnvironment?.updateVisualResidency(camera);
       this.visualChunks?.update(camera.getWorldPosition(new THREE.Vector3()),{camera});
       const visible=this.decorationRoot.visible;this.decorationRoot.visible=false;
-      try{this.renderWorld(camera,()=>this.renderer.render(this.scene,camera));}
+      try{
+        if(this.postFx?.enabled)this.renderPostprocessedWorld(camera);
+        else{this.renderWorld(camera,()=>this.renderer.render(this.scene,camera));this.lastRenderPath='direct';}
+      }
       finally{this.decorationRoot.visible=visible;}
       this.probe?.afterRender(timestamp,performance.now()-started);
       return;
@@ -478,6 +503,7 @@ export class RenderingSystem {
       this.visualChunks?.update(this.camera.getWorldPosition(new THREE.Vector3()),{camera:this.camera});
     }
     if (replacement) {
+      this.lastRenderPath='authoring-replace';
       this.renderer.render(replacement[0], this.camera);
       if (this.authoringStageEnabled && replacement[0].children.length === 0) {
         const stageAutoClear = this.renderer.autoClear;
@@ -489,18 +515,9 @@ export class RenderingSystem {
         }
       }
     } else if (this.postFx?.enabled && overlays.length === 0) {
-      try {
-        this.renderWorld(this.camera,()=>this.postFx.render(),{
-          // The native MSAA path has different depth sample positions.
-          // Only the known full-resolution single-sample pass admits Hi-Z.
-          occlusion:this.postFx instanceof WebGpuPostFxPipeline&&this.postFx.scenePass?.options?.samples===0
-            &&this.postFx.scenePass.getResolutionScale()===1
-        });
-      } catch (error) {
-        this.disablePostFx(error);
-        this.renderWorld(this.camera,()=>this.renderer.render(this.scene, this.camera));
-      }
+      this.renderPostprocessedWorld(this.camera);
     } else {
+      this.lastRenderPath=overlays.length?'authoring-overlay':'direct';
       this.renderWorld(this.camera,()=>this.renderer.render(this.scene, this.camera));
     }
     // RenderPipeline presents its own target to the canvas. A subsequent direct
@@ -565,6 +582,8 @@ export class RenderingSystem {
         maxHeight:Number.isFinite(this.drawingBufferLimits?.height) ? this.drawingBufferLimits.height : null
       },
       postfx:this.postFx?.diagnostics?.() || { enabled:false, effects:[] },
+      renderPath:this.lastRenderPath??'none',
+      view:this.creativeView?'creative':'navigation',
       ...(this.postFxFailure?{postfxFailure:this.postFxFailure}:{}),
       generatedVisual:{...this.generatedVisualState},
       ...(this.gpuStaticInstances?{gpuStaticInstances:this.gpuStaticInstances.diagnostics()}:{}),

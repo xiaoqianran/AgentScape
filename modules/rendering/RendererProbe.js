@@ -63,6 +63,7 @@ export class RendererProbe {
     this.frameIntervals=[];
     this.lastFrameAt=null;
     this.renderCpuMs=[];
+    this.lastWorkload=null;
     this.timingIntervalMs = Math.max(250, Number(timingIntervalMs) || 1000);
     this.nextTimingAt = 0;
     this.timingPromise = null;
@@ -95,6 +96,10 @@ export class RendererProbe {
       this.lastFrameAt=timestamp;
     }
     if(Number.isFinite(renderCpuMs) && renderCpuMs>=0)pushSample(this.renderCpuMs,renderCpuMs);
+    // Three resets counters on its own animation tick. Snapshot them while
+    // the submitted world frame is still current, before asynchronous readback.
+    const render=this.renderer?.info?.render;
+    this.lastWorkload={drawCalls:render?.drawCalls??render?.calls??null,triangles:render?.triangles??null};
     if (!this.renderer?.backend?.trackTimestamp || this.health === 'lost') return;
     if (this.timingPromise || timestamp < this.nextTimingAt) return;
     const renderer=this.renderer,epoch=this.timingEpoch;
@@ -148,8 +153,8 @@ export class RendererProbe {
       frameIntervalMs:percentiles(this.frameIntervals),
       renderCpuMs:percentiles(this.renderCpuMs),
       workload:{
-        drawCalls:this.renderer?.info?.render?.drawCalls ?? this.renderer?.info?.render?.calls ?? null,
-        triangles:this.renderer?.info?.render?.triangles ?? null,
+        drawCalls:this.lastWorkload?.drawCalls??null,
+        triangles:this.lastWorkload?.triangles??null,
         geometries:this.renderer?.info?.memory?.geometries ?? null,
         textures:this.renderer?.info?.memory?.textures ?? null
       },

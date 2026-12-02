@@ -240,3 +240,11 @@ describe('renderer timing freshness and resource accounting',()=>{
    expect(probe.snapshot()).toMatchObject({gpuTimeMs:null,gpuRenderMs:{samples:0},gpuTimingState:'unavailable'});
  });
 });
+
+it('keeps the submitted draw workload when the renderer asynchronously resets its counters',()=>{
+ const renderer=new FakeRenderer();renderer.info={render:{drawCalls:42,triangles:1200},memory:{geometries:9}};
+ const probe=new RendererProbe(renderer);probe.afterRender(16,1);
+ renderer.info.render.drawCalls=0;renderer.info.render.triangles=0;
+ expect(probe.snapshot().workload).toMatchObject({drawCalls:42,triangles:1200,geometries:9});
+ probe.afterRender(32,1);expect(probe.snapshot().workload.drawCalls).toBe(0);probe.dispose();
+});

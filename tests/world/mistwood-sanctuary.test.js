@@ -104,3 +104,18 @@ describe('Mistwood sanctuary', {timeout:60000},()=>{
   },60000);
 
 });
+
+it('keeps native GPU instance admission by default and explicitly enables real shadow casters for volumetric lighting',()=>{
+ const ordinary=createMistwoodSanctuary({chunks:4,undergrowth:0});
+ const lit=createMistwoodSanctuary({chunks:4,undergrowth:0,volumetricLighting:true});
+ try{
+  expect(ordinary.rendering.lightShafts).toBeUndefined();
+  expect(ordinary.gpuDrivenBatches.every(mesh=>!mesh.castShadow)).toBe(true);
+  const shafts=lit.rendering.lightShafts;
+  expect(shafts.light.castShadow).toBe(true);expect(shafts.light.shadow.mapSize.toArray()).toEqual([2048,2048]);
+  expect(lit.gpuDrivenBatches.every(mesh=>mesh.castShadow)).toBe(true);
+  const initial=shafts.density;lit.applyTimelineEnvironment({weather:'fog',daylight:1},60);
+  expect(shafts.density).toBeGreaterThan(initial);
+  expect(lit.colliders).toEqual(ordinary.colliders);
+ }finally{ordinary.dispose();lit.dispose();}
+});

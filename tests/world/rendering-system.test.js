@@ -698,3 +698,31 @@ it('reuses the environment loader for a saved HDRI override and ignores stale re
   expect(scene.environmentIntensity).toBe(.8);
   rendering.dispose();
 });
+
+it('uses the same high-fidelity pass in creative view, preserves decoration visibility and returns to the navigation camera',async()=>{
+ const h=createHarness(),scene=new THREE.Scene();h.renderer.backend={isWebGPUBackend:true,trackTimestamp:false};
+ const active=new THREE.PerspectiveCamera(),postFx={enabled:true,prepareCamera:vi.fn(source=>{active.copy(source);return active;}),render:vi.fn(),dispose:vi.fn()};
+ const rendering=new RenderingSystem({container:h.container,scene,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,postFxFactory:()=>postFx});
+ try{
+  await rendering.init();
+  rendering.camera.position.set(1,2,3);
+  const authored=new THREE.PerspectiveCamera(27,1,.1,200);authored.position.set(4,5,6);
+  rendering.setPresentation({},authored);rendering.setCreativeView(true);
+  postFx.render.mockImplementationOnce(camera=>{expect(camera).toBe(active);expect(camera.position.toArray()).toEqual([4,5,6]);expect(rendering.decorationRoot.visible).toBe(false);});
+  rendering.render(1);
+  expect(postFx.prepareCamera).toHaveBeenLastCalledWith(rendering.previewCamera);
+  expect(rendering.diagnostics()).toMatchObject({renderPath:'postfx',view:'creative'});
+  expect(rendering.decorationRoot.visible).toBe(true);expect(authored.aspect).toBe(1);expect(rendering.camera.position.toArray()).toEqual([1,2,3]);
+  rendering.setCreativeView(false);rendering.render(2);
+  expect(postFx.prepareCamera).toHaveBeenLastCalledWith(rendering.camera);
+  expect(rendering.diagnostics()).toMatchObject({renderPath:'postfx',view:'navigation'});
+  expect(h.renderer.render).not.toHaveBeenCalled();
+ }finally{rendering.dispose();}
+});
+
+it('resets renderer workload once per world frame and keeps all postprocess draws in the sample',async()=>{
+ const h=createHarness();h.renderer.info={autoReset:true,render:{drawCalls:0,triangles:0},reset:vi.fn(()=>{h.renderer.info.render.drawCalls=0;h.renderer.info.render.triangles=0;})};
+ const postFx={enabled:true,render:vi.fn(()=>{h.renderer.info.render.drawCalls+=7;h.renderer.info.render.triangles+=42;}),dispose:vi.fn()};
+ const r=new RenderingSystem({container:h.container,scene:new THREE.Scene(),rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,postFxFactory:()=>postFx});
+ try{await r.init();expect(h.renderer.info.autoReset).toBe(false);r.render(16);r.render(32);expect(h.renderer.info.reset).toHaveBeenCalledTimes(2);expect(r.diagnostics().workload).toMatchObject({drawCalls:7,triangles:42});}finally{r.dispose();}
+});

@@ -126,3 +126,39 @@ it('normalizes cloud bounds, builds one optional depth-clipped effect, and relea
   expect(pipeline.diagnostics().effects).toEqual([]);
   pipeline.dispose();
 });
+
+it('keeps camera matrix identity across navigation/creative view switching and respects parented camera poses',()=>{
+ const scene=new THREE.Scene(),navigation=new THREE.PerspectiveCamera(45,2,.05,120);
+ const renderer={backend:{isWebGPUBackend:true},coordinateSystem:THREE.WebGPUCoordinateSystem};
+ const fx=new WebGpuPostFxPipeline({renderer,scene,camera:navigation,options:{ao:false,bloom:false,antialias:'none'}});
+ try{
+  const graph=fx.pipeline,pass=fx.scenePass,camera=fx.camera,inverse=camera.projectionMatrixInverse;
+  const parent=new THREE.Group();parent.position.set(3,2,-5);
+  const creative=new THREE.PerspectiveCamera(28,16/9,.2,400);creative.position.set(1,2,3);creative.layers.set(2);parent.add(creative);
+  fx.prepareCamera(creative);
+  expect(fx.camera).toBe(camera);expect(camera.projectionMatrixInverse).toBe(inverse);expect(pass.camera).toBe(camera);
+  expect(camera.position.toArray()).toEqual([4,4,-2]);expect(camera).toMatchObject({fov:28,near:.2,far:400,aspect:16/9});
+  expect(camera.layers.mask).toBe(creative.layers.mask);expect(camera.coordinateSystem).toBe(THREE.WebGPUCoordinateSystem);
+  expect(creative.coordinateSystem).toBe(THREE.WebGLCoordinateSystem);
+  fx.prepareCamera(navigation);expect(camera.position.toArray()).toEqual([0,0,0]);expect(camera.fov).toBe(45);
+  expect(fx.pipeline).toBe(graph);expect(fx.scenePass).toBe(pass);
+ }finally{fx.dispose();}
+});
+
+it('waits for a native shadow texture, rebuilds only on source identity changes, and disposes the light-shaft pass',()=>{
+ const renderer={backend:{isWebGPUBackend:true},shadowMap:{enabled:true}};
+ const scene=new THREE.Scene(),light=new THREE.DirectionalLight();scene.add(light);light.castShadow=true;
+ const fx=new WebGpuPostFxPipeline({renderer,scene,camera:new THREE.PerspectiveCamera(),options:{ao:false,bloom:false,antialias:'none'}});
+ const source={light,density:.9};
+ try{
+  fx.configureAtmosphere({lightShafts:source});
+  expect(fx.diagnostics().lightShafts.status).toBe('waiting-for-shadow');
+  const waiting=fx.pipeline;fx.syncAtmosphere();expect(fx.pipeline).toBe(waiting);
+  light.shadow.map=new THREE.RenderTarget(16,16,{depthTexture:new THREE.DepthTexture(16,16)});
+  fx.syncAtmosphere();
+  expect(fx.diagnostics()).toMatchObject({effects:['shadowed-light-shafts'],lightShafts:{status:'active',steps:32,resolutionScale:.5}});
+  const graph=fx.pipeline,node=fx.rayNode,disposed=vi.spyOn(node,'dispose');
+  source.density=.3;fx.syncAtmosphere();expect(fx.pipeline).toBe(graph);
+  fx.configureAtmosphere({});expect(disposed).toHaveBeenCalledOnce();expect(fx.diagnostics().effects).toEqual([]);
+ }finally{fx.dispose();light.shadow.dispose();}
+});
