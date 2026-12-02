@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {editKeyframeDraft} from './KeyframeDraft.js';
 
 const MAX_BYTES=256*1024;
 type Status={tracks:any[];playhead:number;duration:number;playing:boolean;tickRate:number;environment:{weather:string;daylight:number};environmentRendered:boolean;lastError:string|null};
@@ -6,7 +7,10 @@ const message=(cause:unknown)=>cause instanceof Error?cause.message:String(cause
 export function KeyframePanel({commands,selectedId,disabled=false}:{commands:any;selectedId?:string|null;disabled?:boolean}){
   const [open,setOpen]=useState(false);
   const [status,setStatus]=useState<Status|null>(null);
-  const [draft,setDraft]=useState('[]');
+  const [draft,setDraftState]=useState('[]');
+  const draftRef=useRef('[]');
+  // Focus-out and Apply may occur within the same browser event batch.
+  const setDraft=(value:string)=>{draftRef.current=value;setDraftState(value);};
   const [revision,setRevision]=useState<number|null>(null);
   const [seek,setSeek]=useState<number|null>(null);
   const [busy,setBusy]=useState(false);
@@ -35,9 +39,9 @@ export function KeyframePanel({commands,selectedId,disabled=false}:{commands:any
     return ()=>clearInterval(interval);
   },[commands,open,status?.playing]);
   if(!commands?.keyframes)return null;
-  const parseDraft=()=>{
-    if(new Blob([draft]).size>MAX_BYTES)throw new Error('轨道 JSON 超过 256 KiB');
-    const parsed=JSON.parse(draft);
+  const parseDraft=(source=draftRef.current)=>{
+    if(new Blob([source]).size>MAX_BYTES)throw new Error('轨道 JSON 超过 256 KiB');
+    const parsed=JSON.parse(source);
     if(!Array.isArray(parsed))throw new Error('轨道必须为数组');
     return parsed;
   };
@@ -61,6 +65,12 @@ export function KeyframePanel({commands,selectedId,disabled=false}:{commands:any
   const apply=()=>{try{void run({operation:'replace',tracks:parseDraft()});}catch(cause){setError(message(cause));}};
   const duration=status?.duration||0,rate=status?.tickRate||60,position=seek??status?.playhead??0;
   const controlsDisabled=disabled||busy||!status;
+  // A malformed hand-edited JSON draft remains editable in the text area;
+  // never let it crash the visual editor or silently replace the draft.
+  let editableTracks:any[]=[];
+  try{editableTracks=parseDraft(draft).filter(t=>typeof t?.id==='string'&&Array.isArray(t.keyframes)&&t.keyframes.length&&t.keyframes.every((f:any)=>Number.isInteger(f?.tick)));}catch{}
+  const editTrack=(trackId:string,operation:any)=>editDraft(tracks=>editKeyframeDraft(tracks,trackId,operation));
+
   return <details className="code-world-navigation" aria-label="关键帧时间轴" open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary>关键帧时间轴</summary>
     {open?<div>
@@ -90,6 +100,39 @@ export function KeyframePanel({commands,selectedId,disabled=false}:{commands:any
           return [...tracks.filter(t=>t.kind!=='visualTransform'||t.targetId!==target),{id:trackId,kind:'visualTransform',targetId:target,interpolation:'smooth',keyframes:[{tick:0,value:pose},{tick:300,value:{...pose,position:[pose.position[0]+2,pose.position[1],pose.position[2]]}}]}];
         })}>加入选中对象轨道</button>
       </div>
+      {editableTracks.length>0?<div aria-label="关键帧草稿编辑器">
+        <p>草稿编辑 · 拖动帧时间、设置插值、复制或删除帧；应用后才修改世界。</p>
+        {editableTracks.map(track=><fieldset key={track.id} disabled={controlsDisabled}>
+          <legend>{track.id}</legend>
+          <label>插值<select aria-label={track.id+' 插值'} value={track.interpolation||'linear'} onChange={event=>editTrack(track.id,{kind:'interpolation',value:event.target.value})}>
+            <option value="linear">线性</option><option value="smooth">平滑</option><option value="step">阶跃</option>
+          </select></label>
+          {track.keyframes.map((frame:any,index:number)=>{
+            const min=index?track.keyframes[index-1].tick+1:0;
+            const max=index+1<track.keyframes.length?track.keyframes[index+1].tick-1:216000;
+            const duplicateTick=Math.max(frame.tick+1,position);
+            const sliderMax=Math.max(frame.tick,Math.min(max,Math.max(duration,track.keyframes.at(-1).tick)+rate));
+            return <div key={index} className="code-project-action-buttons">
+              <label>帧 {index+1} · {(frame.tick/rate).toFixed(2)} s
+                <input type="range" aria-label={track.id+' 帧 '+(index+1)+' 时间'} min={min} max={sliderMax} step={1} value={frame.tick}
+                  disabled={index===0||min>sliderMax} onChange={event=>editTrack(track.id,{kind:'move',index,tick:Number(event.target.value)})}/>
+              </label>
+              <label>Tick<input key={frame.tick} type="number" aria-label={track.id+' 帧 '+(index+1)+' tick'} min={min} max={max} step={1} defaultValue={frame.tick} disabled={index===0}
+                onBlur={event=>{const input=event.currentTarget,value=Number(input.value);if(!input.value||!Number.isInteger(value)||value<min||value>max){input.value=String(frame.tick);setError('关键帧时间超出可编辑范围');return;}if(value!==frame.tick)editTrack(track.id,{kind:'move',index,tick:value});}}
+                onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
+              {track.kind==='environment'&&frame.value&&typeof frame.value==='object'?<>
+                <label>天气<select aria-label={track.id+' 帧 '+(index+1)+' 天气'} value={frame.value.weather||'clear'} onChange={event=>editTrack(track.id,{kind:'environment',index,weather:event.target.value})}>
+                  {['clear','rain','snow','fog','storm','dust'].map(weather=><option key={weather} value={weather}>{weather}</option>)}
+                </select></label>
+                <label>日光 {Math.round((Number(frame.value.daylight)||0)*100)}%<input type="range" aria-label={track.id+' 帧 '+(index+1)+' 日光'} min={0} max={1} step={.01} value={Number(frame.value.daylight)||0}
+                  onChange={event=>editTrack(track.id,{kind:'environment',index,daylight:Number(event.target.value)})}/></label>
+              </>:null}
+              <button type="button" disabled={duplicateTick>216000||track.keyframes.some((f:any)=>f.tick===duplicateTick)} onClick={()=>editTrack(track.id,{kind:'duplicate',index,tick:duplicateTick})}>复制帧</button>
+              <button type="button" disabled={index===0} onClick={()=>editTrack(track.id,{kind:'remove',index})}>删除帧</button>
+            </div>;
+          })}
+        </fieldset>)}
+      </div>:null}
       <label>轨道 JSON<textarea aria-label="关键帧轨道 JSON" rows={6} value={draft} disabled={disabled||busy} onChange={event=>setDraft(event.target.value)}/></label>
       <button type="button" disabled={controlsDisabled||revision===null} onClick={apply}>应用轨道</button>
       <small>最多 32 条轨道、1024 个关键帧。跳转只采样环境和无物理的视觉对象，不倒放物理模拟；应用轨道会从第 0 帧开始。</small>
