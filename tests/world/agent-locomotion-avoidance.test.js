@@ -77,3 +77,15 @@ it('assigns one deterministic yielding actor at a predicted perpendicular crossi
  system.tasks.get('a').path=[[-.8,0,0]];system.rebuildAgentIndex();
  expect(system.agentAvoidance('b',positions.get('b'),[0,-1])).not.toHaveProperty('crossingYield');
 });
+
+it('uses actual leader movement rather than requested speed when a queue stops',()=>{
+ const positions=new Map([['follower',[0,0,0]],['leader',[0,0,-.86]]]);
+ const records=new Map([...positions.keys()].map(id=>[id,{manifest:{type:'agent',physics:{colliders:[{shape:'capsule',radius:.32,halfHeight:.53}]}},active:true}]));
+ const system=new LocomotionSystem({store:{entries:()=>records.entries()},physics:{getPosition:id=>positions.get(id)}});
+ system.tasks.set('follower',{path:[[0,0,-5]],step:0,v:2,speed:2});
+ system.tasks.set('leader',{path:[[0,0,-5]],step:0,v:2,speed:2,measuredSpeed:0});
+ system.rebuildAgentIndex();
+ expect(system.agentAvoidance('follower',[0,0,0],[0,-1])).toMatchObject({following:true,speedLimit:0,x:0,z:-1});
+ system.tasks.get('leader').measuredSpeed=1;system.rebuildAgentIndex();
+ expect(system.agentAvoidance('follower',[0,0,0],[0,-1]).speedLimit).toBeCloseTo(1);
+});

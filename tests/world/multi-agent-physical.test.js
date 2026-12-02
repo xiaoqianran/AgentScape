@@ -145,3 +145,9 @@ it('lets four agents through two simultaneous perpendicular route conflicts',asy
    expect(minimum).toBeGreaterThan(.58);
  }finally{f.dispose();}
 },30000);
+
+it('clears a real 32-agent central junction with queued traffic instead of treating intentional waiting as stuck',async()=>{
+ const {measureCrowd}=await import('../../dev/experiments/world/crowd-conflicts-baseline.mjs');
+ const report=await measureCrowd(32,{scenario:'dense-central-junction'});
+ expect(report.arrived).toBe(32);expect(report.overlapTicks).toBe(0);expect(report.failures).toEqual([]);
+},30000);

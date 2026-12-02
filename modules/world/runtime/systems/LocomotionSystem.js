@@ -148,7 +148,7 @@ export class LocomotionSystem {
       const task=this.tasks.get(id),next=task&&!task.replanning?task.path[task.step]:null;
       const dx=next?next[0]-position[0]:0,dz=next?next[2]-position[2]:0,length=Math.hypot(dx,dz);
       this.agentPositions.set(id,{id,position:[...position],radius,minY:y-extent,maxY:y+extent,
-        heading:length>1e-5?[dx/length,dz/length]:null,speed:task?.v??0,segmentLength:length,cruiseSpeed:task?.speed??task?.v??0});
+        heading:length>1e-5?[dx/length,dz/length]:null,speed:task?.measuredSpeed??task?.v??0,segmentLength:length,cruiseSpeed:task?.speed??task?.v??0});
 
     }
   }
@@ -158,7 +158,7 @@ export class LocomotionSystem {
     // The world caps agents at 64. A bounded scan is cheaper and simpler than
     // maintaining a second spatial index; it also handles scaled colliders.
     position=own.position;
-    let pushX=0,pushZ=0,lateral=0,neighbors=0,speedLimit=Infinity,crossingYield=false;
+    let pushX=0,pushZ=0,lateral=0,neighbors=0,speedLimit=Infinity,crossingYield=false,following=false;
     for(const other of this.agentPositions.values()){
       if(other.id===id||own.maxY<=other.minY||other.maxY<=own.minY)continue;
       const dx=position[0]-other.position[0],dz=position[2]-other.position[2],distance=Math.hypot(dx,dz);
@@ -172,7 +172,8 @@ export class LocomotionSystem {
         other.heading[0]*forward[0]+other.heading[1]*forward[1]>.8&&
         ahead<Math.max(range,minimum+Math.max(0,own.speed-other.speed)*1.25)){
         neighbors++;
-        speedLimit=Math.min(speedLimit,Math.max(0,other.speed+(ahead-minimum)*2));
+        const limit=Math.max(0,other.speed+(ahead-minimum)*2);
+        speedLimit=Math.min(speedLimit,limit);following=true;
         continue;
       }
       const conflict=crossingConflict(own,other,forward,minimum);
@@ -199,7 +200,7 @@ export class LocomotionSystem {
     const along=x*forward[0]+z*forward[1];
     if(along<.35){x+=forward[0]*(.35-along);z+=forward[1]*(.35-along);}
     const length=Math.hypot(x,z);
-    const speed=Number.isFinite(speedLimit)?{speedLimit,...(crossingYield?{crossingYield:true}:{})}:{};
+    const speed=Number.isFinite(speedLimit)?{speedLimit,...(crossingYield?{crossingYield:true}:{}),...(following?{following:true}:{})}:{};
     return length>1e-8?{x:x/length,z:z/length,neighbors,...speed}:{x:forward[0],z:forward[1],neighbors,...speed};
   }
 
@@ -269,9 +270,12 @@ export class LocomotionSystem {
     if (movement.grounded) task.vy = -0.5;
 
     const movedHorizontally = Math.hypot(movement.movement[0], movement.movement[2]);
+    task.measuredSpeed=movedHorizontally/dt;
     const predicted = [current[0] + movement.movement[0], current[1] + movement.movement[1], current[2] + movement.movement[2]];
     const progress = distance - horizontalDistance(predicted, point);
-    if(direction.crossingYield&&direction.speedLimit<.12)task.stuck=0;
+    // A commanded queue stop is not a failed physics movement. The original
+    // task deadline remains the hard bound even if a leader never clears.
+    if((direction.crossingYield||direction.following)&&direction.speedLimit<.22)task.stuck=0;
     else if (movedHorizontally < horizontalStep * 0.12 || progress < 0.001) task.stuck += dt;
     else task.stuck = 0;
 
@@ -353,6 +357,7 @@ export class LocomotionSystem {
       task.path = route.path;
       task.step = 1;
       task.v = 0;
+      task.measuredSpeed = 0;
       task.stuck = 0;
       task.replanWait = 0;
       task.hits = [];
