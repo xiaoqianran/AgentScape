@@ -121,7 +121,7 @@ export async function runCabinetCupCase(worldId,{repeats=3,fault=null}={}) {
 export async function runCabinetCupAcceptance() {
   const cases=[];
   for (const worldId of CABINET_CUP_TASK_WORLDS) cases.push(await runCabinetCupCase(worldId));
-  for (const fault of ['missing-target','blocked-door','occupied-surface']) cases.push(await runCabinetCupCase('monument-hall',{repeats:1,fault}));
+  for (const fault of ['missing-target','blocked-door','occupied-surface']) cases.push(await runCabinetCupCase('woodland-workshop',{repeats:1,fault}));
   cases.push(await runCabinetCupCase('magic-cabin',{repeats:1,fault:'unreachable'}));
   return {schema:'agentscape.cabinet-cup-acceptance',schemaVersion:1,generatedAt:new Date().toISOString(),mode:'scripted-gateway-real-runtime',modelUsed:false,cases,passed:cases.every((row)=>row.passed)};
 }

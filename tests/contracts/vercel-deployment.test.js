@@ -8,9 +8,9 @@ const workflow = read('.github/workflows/production-smoke.yml');
 const smokeScript = read('dev/check-production-smoke.mjs');
 
 const entries = [
-  ['/', 'apps/spline-home/index.html', '<title>AgentScape Home</title>'],
+  ['/', 'apps/spline-home/index.html', '<title>AgentScape · 世界创作工作空间</title>'],
   ['/studio/', 'index.html', '<title>AgentScape</title>'],
-  ['/home/', 'apps/spline-home/index.html', '<title>AgentScape Home</title>'],
+  ['/home/', 'apps/spline-home/index.html', '<title>AgentScape · 世界创作工作空间</title>'],
   ['/starter/', 'apps/starter/index.html', '<title>AgentScape · First world</title>'],
   ['/observatory/', 'apps/observatory/index.html', '<title>AgentScape Observatory</title>'],
   ['/examples/code-project/', 'examples/code-project/index.html', '<title>自由代码世界 · AgentScape</title>'],

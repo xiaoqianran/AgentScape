@@ -31,10 +31,14 @@ export function createScenePersistence(world, { name, styles, assertIdle, exclus
         return result('importWorld', await importWorld(world, storage, source, { active:'bounded', ...options }));
       });
     },
-    async restoreSnapshot(snapshot, { prepared = false } = {}) {
+    async restoreSnapshot(snapshot, { prepared = false, validateEnvironmentState } = {}) {
       return exclusive(async () => {
         const copy = structuredClone(snapshot); world.serializer.validate(copy);
-        if (copy.assets.length || (!prepared && (copy.configuration?.behaviorBundle || copy.configuration?.physicsRequirements || copy.metadata?.environmentState || copy.metadata?.worldRevision))) throw sceneError('UNSUPPORTED_SAVE');
+        if (copy.assets.length || (!prepared && (copy.configuration?.behaviorBundle || copy.configuration?.physicsRequirements || copy.metadata?.worldRevision))) throw sceneError('UNSUPPORTED_SAVE');
+        if (!prepared && copy.metadata?.environmentState != null) {
+          if (!validateEnvironmentState) throw sceneError('UNSUPPORTED_SAVE');
+          validateEnvironmentState(copy.metadata.environmentState);
+        }
         for (const object of copy.objects) { id.parse(object.id); if (!world.assetModule.hasAsset(object.assetId)) throw sceneError('ASSET_UNAVAILABLE'); }
         await world.restore(copy); return result('restore', { objects: copy.objects.length });
       });

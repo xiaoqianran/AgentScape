@@ -8,6 +8,7 @@ if (command === 'mcp') {
   const { startServer } = await import('./dist/mcp.js');
   const server = await startServer({
     tokens: JSON.parse(process.env.AGENTSCAPE_MCP_TOKENS || '[]'),
+    toolProfile: process.env.AGENTSCAPE_MCP_TOOL_PROFILE,
     codeExecution: {
       mode: process.env.AGENTSCAPE_CODE_EXECUTION || 'worker-wasm',
       authorized: process.env.AGENTSCAPE_TRUSTED_CODE === '1',

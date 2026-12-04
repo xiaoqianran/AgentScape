@@ -3,7 +3,7 @@ import { createSession } from '../../application/createSession.js';
 import { AgentTools } from '../../application/AgentTools.js';
 import { bootstrapWorld } from '../../modules/agent/bootstrapWorld.js';
 import { createBlankWorld } from '../../modules/world/content/blankWorld.js';
-import { ENVIRONMENTS } from '../../modules/world/content/environments.js';
+import { industrialCabinetPreset } from '../helpers/industrialCabinetPreset.js';
 import { createIndustrialCabinet } from '../../modules/asset/loading/builtins/IndustrialCabinet.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
 import { validateAssetManifest } from '../../modules/asset/model/schema.js';
@@ -43,15 +43,13 @@ const checkParts = [
 
 for (const [partName, expected] of checkParts) {
   it(`Agent opens and closes ${partName} with verified physics`, async () => {
-    const definition = ENVIRONMENTS.find(value => value.id === 'industrial-cabinet-lab');
-    expect(definition).toBeTruthy();
     const session = createSession(null, {
       environmentFactory: () => createBlankWorld({ id:'industrial-cabinet-lab' })
     });
     await session.world.init();
     const { world, scene } = session;
     try {
-      await bootstrapWorld(new AgentTools(world, { actor:'agent_01', profile:'builder', source:'test' }), {...definition.bootstrap,agent:partName === 'right_door' ? [2,0,1.5] : definition.bootstrap.agent});
+      await bootstrapWorld(new AgentTools(world, { actor:'agent_01', profile:'builder', source:'test' }), {...industrialCabinetPreset,agent:partName === 'right_door' ? [2,0,1.5] : industrialCabinetPreset.agent});
       const target = 'industrial_cabinet_01';
       const parts = world.physics.entries.get(target).parts;
       expect([...parts.keys()].sort()).toEqual(['left_door','lower_drawer','right_door','upper_drawer']);

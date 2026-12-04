@@ -65,6 +65,7 @@ function RuntimeCopies({controls}:{controls:any}) {
 function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authoring:any }) {
   const state:any = useSyncExternalStore(controls.subscribe,controls.snapshot,controls.snapshot);
   const importRef = useRef<HTMLInputElement|null>(null);
+  const {originalOnly,portable}=controls.exportOptions();
   const worldImportRef = useRef<HTMLInputElement|null>(null);
   const selection = useStudioStore(state=>state.editor.selection);
   const interactionMode=useStudioStore(state=>state.editor.interactionMode);
@@ -94,7 +95,12 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
           <button id="save-scene" type="button" onClick={()=>guardAsync('保存本机场景', () => controls.saveScene())}>保存到本机</button>
           <RuntimeCopies controls={controls} />
           <button id="load-scene" type="button" onClick={()=>guardAsync('加载本机存档', () => controls.loadScene())}>加载本机存档</button>
-          <button id="export-scene" type="button" onClick={()=>controls.exportScene()}>导出 JSON</button>
+          {originalOnly
+            ? <button id="export-scene" type="button" onClick={()=>controls.exportScene('original')}>下载本机原始存档</button>
+            : <>
+                {portable && <button id="export-scene" type="button" onClick={()=>controls.exportScene('project')}>导出项目 JSON（含资源）</button>}
+                <button id={portable?'export-scene-snapshot':'export-scene'} type="button" onClick={()=>controls.exportScene('snapshot')}>导出运行快照 JSON（不含资源）</button>
+              </>}
           <button id="export-world-package" type="button" onClick={()=>guardAsync('导出世界包', () => controls.exportWorldPackage())}>导出世界包</button>
           <button id="import-scene" type="button" onClick={()=>importRef.current?.click()}>导入 JSON</button>
           <button id="import-world-package" type="button" onClick={()=>worldImportRef.current?.click()}>导入世界包</button>

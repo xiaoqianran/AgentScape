@@ -47,14 +47,15 @@ export const ENVIRONMENTS = Object.freeze([
 
 const byId=new Map(ENVIRONMENTS.map((value)=>[value.id,value]));
 // Saved v1 projects address their original environment even after it leaves the Studio catalog.
-const legacyProjectEnvironments = [
+const legacyProjectEnvironments = /** @type {const} */ ([
   { id:'monument-hall', load:()=>import('./monumentHall.js').then(m=>m.createMonumentHall) },
   { id:'ruined-courtyard', load:()=>import('./ruinedCourtyard.js').then(m=>m.createRuinedCourtyard) },
   { id:'mistwood-sanctuary', load:()=>import('./mistwoodSanctuary.js').then(m=>m.createMistwoodSanctuary) },
   { id:'alien-frontier', load:()=>import('./alienFrontier.js').then(m=>m.createAlienFrontier) },
   { id:'industrial-cabinet-lab', load:()=>import('./blankWorld.js').then(m=>()=>m.createBlankWorld({id:'industrial-cabinet-lab'})) }
-];
-const projectById = new Map([...byId, ...legacyProjectEnvironments.map(entry=>[entry.id,entry])]);
+]);
+const projectEnvironments = [...ENVIRONMENTS, ...legacyProjectEnvironments];
+const projectById = new Map(projectEnvironments.map(entry=>[entry.id,entry]));
 export const BUILTIN_ENVIRONMENT_IDS=Object.freeze([...projectById.keys()]);
 export const findProjectEnvironment=(id)=>projectById.get(id)||null;
 export const findEnvironment=(id)=>byId.get(id)||null;

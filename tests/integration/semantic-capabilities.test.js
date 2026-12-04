@@ -3,7 +3,7 @@ import { createSession } from '../../application/createSession.js';
 import { AgentTools } from '../../application/AgentTools.js';
 import { bootstrapWorld } from '../../modules/agent/bootstrapWorld.js';
 import { createBlankWorld } from '../../modules/world/content/blankWorld.js';
-import { ENVIRONMENTS } from '../../modules/world/content/environments.js';
+import { industrialCabinetPreset } from '../helpers/industrialCabinetPreset.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
 import { openCodeProject } from '../../application/native-scene/CodeProject.js';
@@ -37,7 +37,7 @@ it('executes arbitrary declared semantic names through a real articulated machin
   await session.world.init();
   const { world, scene } = session;
   try {
-    const preset = ENVIRONMENTS.find(entry => entry.id === 'industrial-cabinet-lab').bootstrap;
+    const preset = industrialCabinetPreset;
     await bootstrapWorld(new AgentTools(world, { actor:'agent_01', profile:'builder', source:'test' }), preset);
     const target = 'industrial_cabinet_01', actor = 'agent_01';
     const inspection = scene.inspect(target, { actor });
@@ -132,7 +132,7 @@ it('uses the same manifest-backed executor for existing open and close names', a
   await session.world.init();
   const { world, scene } = session;
   try {
-    const preset = ENVIRONMENTS.find(entry => entry.id === 'industrial-cabinet-lab').bootstrap;
+    const preset = industrialCabinetPreset;
     await bootstrapWorld(new AgentTools(world, { actor:'agent_01', profile:'builder', source:'test' }), preset);
     const target = 'industrial_cabinet_01', actor = 'agent_01', partName = 'upper_drawer';
     for (const [name, expected] of [['open', .45], ['close', 0]]) {

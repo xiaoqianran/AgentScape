@@ -707,6 +707,8 @@ it('encodes a tool invocation throw as a TOOL_ERROR outcome and keeps the loop r
 });
 
 it('only unwraps redundant quoted embodied arguments and never rewrites other values',()=>{
+  const custom={name:'constructor',args:{actorId:'"actor"'}};
+  expect(normalizeModelToolCall(custom)).toEqual(custom);
   expect(normalizeModelToolCall({name:'approachAndInteract',args:{actorId:'"agent_01"'}}).args.actorId).toBe('agent_01');
   expect(normalizeModelToolCall({name:'approachAndInteract',args:{actorId:{nested:1}}}).args.actorId).toEqual({nested:1});
   expect(normalizeModelToolCall({name:'approachAndInteract',args:{actorId:'"unterminated'}}).args.actorId).toBe('"unterminated');
@@ -714,6 +716,13 @@ it('only unwraps redundant quoted embodied arguments and never rewrites other va
   expect(normalizeModelToolCall({name:'approachAndInteract',args:{actorId:'"a" b'}}).args.actorId).toBe('"a" b');
   expect(normalizeModelToolCall({name:'approachAndInteract',args:{targetId:'"cabinet_01"',action:'open'}}).args)
     .toMatchObject({targetId:'cabinet_01',action:'open'});
+});
+
+it('accepts a read-only response from an injected gateway',async()=>{
+  const response=Object.freeze({message:'done',toolCalls:Object.freeze([])});
+  const gateway={isConfigured:()=>true,complete:async()=>response};
+  const result=await new ToolCallingAgent({tools:makeTools({}),gateway}).run('observe');
+  expect(result.message).toBe('done');
 });
 
 it('derives the same mutation identity regardless of argument key order',async()=>{

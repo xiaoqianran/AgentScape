@@ -27,10 +27,15 @@ export const actionSchemas={
  approachAndPickup:z.object({actorId:id,targetId:id,speed}).strict(),
  approachAndPlace:z.object({actorId:id,supportId:id,surfaceId:id.optional(),speed}).strict()
 };
-export function registerTools(server,manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope}={}) {
+const sceneSessionTools=new Set(['session_create','session_status','session_close']);
+
+export function registerTools(server,manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope,toolProfile='full'}={}) {
  const session={worldSessionId:z.uuid()};
  const sceneSession={worldSessionId:z.uuid().optional()};
- const add=(name,description,shape,fn)=>agentOnly && !AGENT_STUDIO_MCP_SET.has(name) ? null : server.registerTool(name,{description,inputSchema:z.object(shape).strict()},async(a,extra)=>{
+ const add=(name,description,shape,fn)=>{
+  if(agentOnly && !AGENT_STUDIO_MCP_SET.has(name)) return;
+  if(toolProfile==='scene' && !name.startsWith('scene_') && !sceneSessionTools.has(name)) return;
+  return server.registerTool(name,{description,inputSchema:z.object(shape).strict()},async(a,extra)=>{
   try {
     const result=await fn(a,extra);
     if(name==='scene_capture'&&a.operation==='capture'&&a.imageMode==='mcp'&&result?.status==='captured'){
@@ -40,7 +45,8 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
     return {content:[{type:'text',text:JSON.stringify(result)}]};
   }
   catch(e) { return {isError:true,content:[{type:'text',text:JSON.stringify(publicMcpError(e))}]}; }
- });
+  });
+ };
  add('studio_pair_create','Create a short-lived one-time pairing code for an explicitly approved local Studio world. The bearer token is never delivered to the browser.',{},()=>studioBridge.pair(owner));
  add('studio_sessions_list','List connected Studio worlds visible to this MCP identity. Use a worldSessionId from this list when multiple worlds are open.',{},()=>({worlds:studioBridge.listSessions(owner)}));
  add('studio_session_status','Check a Studio connection, or inspect the automatically connected local world without passing an ID.',sceneSession,a=>a.worldSessionId?studioBridge.status(owner,a.worldSessionId):studioBridge.currentSession(owner));

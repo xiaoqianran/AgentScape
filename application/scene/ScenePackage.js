@@ -7,6 +7,7 @@ import { stylePackSchema } from '../../modules/rendering/style/StylePack.js';
 import { RUNTIME_VERSION } from '../../foundation/version.js';
 import { ArticulationVerifier } from '../../modules/world/verification/ArticulationVerifier.js';
 import { SceneObjectForge } from '../object-forge/SceneObjectForge.js';
+import { SCENE_SCHEMA, SCENE_VERSION } from '../../modules/world/runtime/SceneSerializer.js';
 
 const maxAssets = 32;
 const maxBundleBytes = 96 * 1024 * 1024;
@@ -16,6 +17,19 @@ export function checkDocumentSize(input, limit, code) {
 }
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const vec3=z.tuple([z.number(),z.number(),z.number()]);
+// Preserve runtime-specific fields (e.g. camera, articulation and extensions) in the archive.
+// Portable snapshots keep resource bytes in the enclosing bundle's asset descriptors.
+const portableSnapshotSchema=z.looseObject({
+  schema:z.literal(SCENE_SCHEMA),schemaVersion:z.literal(SCENE_VERSION),
+  metadata:z.looseObject({name:z.string(),savedAt:z.string(),generator:z.string(),environment:z.string().nullable()}),
+  assets:z.tuple([]),
+  objects:z.array(z.looseObject({
+    id:z.string(),assetId:z.string(),state:z.record(z.string(),z.unknown()),
+    transform:z.looseObject({position:vec3,quaternion:z.tuple([z.number(),z.number(),z.number(),z.number()]),scale:vec3}),
+    active:z.boolean().optional()
+  }))
+});
 const descriptor = z.object({ id: z.string().min(1).max(100), sha256: hash, bytes: z.string().max(45 * 1024 * 1024), definition: z.record(z.string(), z.unknown()) }).strict();
 const schema = z.object({ schema: z.literal('agentscape.project-bundle'), schemaVersion: z.literal(1),
   project: z.unknown(), snapshot: z.unknown(),
@@ -83,23 +97,29 @@ export async function restoreRuntimeState(world, { snapshot, assets }, {deferNat
 
 export async function exportScenePackage(world, { name = 'Untitled World', readResource = null, style = null, editable = undefined } = {}) {
   const { snapshot, assets, assetAliases } = await exportRuntimeState(world, { name, readResource });
+  const resources = new Map(assets.map((asset,index)=>[asset.id,{asset,index}]));
   const project = parseSceneProject({ schema: 'agentscape.scene-project', schemaVersion: 1, name,
     environment: { type: 'builtin', id: world.environment.id },
     ...(style ? { style: './styles/current/style.json' } : {}),
-    objects: snapshot.objects.map(object => ({ id: object.id,
-      asset: assets.some(a=>a.id===object.assetId) ? `./assets/${assets.findIndex(a => a.id === object.assetId)}/model.glb` : `builtin://${object.assetId}`,
-      level: assets.find(a=>a.id===object.assetId)?.definition.capabilityLevel
-        || (assets.some(a=>a.id===object.assetId) ? 'physical' : world.assetModule.getManifest(object.assetId).capabilityLevel || 'physical'),
-      transform: { ...object.transform, scale: object.transform.scale[0] } })) });
+    objects: snapshot.objects.map(object => {
+      const resource=resources.get(object.assetId);
+      const definition=resource?.asset.definition ?? world.assetModule.getManifest(object.assetId);
+      return { id:object.id,
+        asset:resource ? `./assets/${resource.index}/model.glb` : `builtin://${object.assetId}`,
+        level:definition.capabilityLevel || 'physical',
+        transform:{...object.transform,scale:object.transform.scale[0]} };
+    }) });
   const localEditable=editable?.map(entry=>({...entry,assetId:assetAliases[entry.assetId]||entry.assetId}));
   const checked = editable === undefined ? undefined : SceneObjectForge.validateTransfer(snapshot,localEditable);
-  const payload = { project, snapshot, assets, ...(style ? { style: stylePackSchema.parse(style) } : {}),
+  const portableSnapshot=portableSnapshotSchema.parse(snapshot);
+  const payload = { project, snapshot:portableSnapshot, assets, ...(style ? { style: stylePackSchema.parse(style) } : {}),
     ...(checked !== undefined ? { editable:checked } : {}) };
   const content = await digestContent(payload);
   const bundle = { schema: 'agentscape.project-bundle', schemaVersion: 1, ...payload,
     lock: { engine: RUNTIME_VERSION, builtins: await builtinHash(), content } };
   checkDocumentSize(bundle,maxBundleBytes,'DOCUMENT_LIMIT');
-  return schema.parse(bundle);
+  const checkedBundle=schema.parse(bundle);
+  return {...checkedBundle,project,snapshot:portableSnapshot};
 }
 
 /** Prepare entirely in a fresh Runtime. Failure never mutates the caller's world. */
@@ -143,6 +163,7 @@ export async function openScenePackage(input, { container = null, assetModule = 
 
 /** Validate in an isolated session, then reuse Runtime's own transactional restore. */
 export async function importScenePackageInto(world, input, { applyStyle, getStyle, gltfLoader } = {}) {
+  checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   const bundle = schema.parse(structuredClone(typeof input === 'string' ? JSON.parse(input) : input));
   const ids = new Set(bundle.assets.map(asset => asset.id));
   const assets = createAssetModule({ volatile: true, manifests: Object.fromEntries(Object.entries(assetManifests).filter(([id]) => !ids.has(id))), manifestStore: null, libraryStore: null, gltfLoader });

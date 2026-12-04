@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {runProductionSmoke} from '../../dev/check-production-smoke.mjs';
 
 const titles=new Map([
-  ['/','AgentScape Home'],['/studio/','AgentScape'],['/home/','AgentScape Home'],
+  ['/','AgentScape · 世界创作工作空间'],['/studio/','AgentScape'],['/home/','AgentScape · 世界创作工作空间'],
   ['/starter/','AgentScape · First world'],['/observatory/','AgentScape Observatory'],
   ['/examples/code-project/','自由代码世界 · AgentScape'],
   ['/examples/native-scene/','原生 Three.js · AgentScape'],

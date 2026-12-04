@@ -4,7 +4,9 @@
 
 来源 SHA-256：`65a6ec7adc986ba46b913f54911eafa7389a1cd6b4a17c60e2ddca0262b46691`。
 
-`cabinContents.js` 由 `dev/scripts/migrate-magic-cabin.py` 从原 HTML 抽取场景构建与室内动画，约 6,000 行场景内容加对应动画。运行 `uv run --no-project --python 3.12 dev/scripts/migrate-magic-cabin.py` 可重新生成。需保留源 HTML 的结构标记；源文件变更后必须重新运行迁移测试。宿主适配位于 `../magicCabin.js`，Studio 的共享编辑浮层与拾取位于 `apps/studio/ui/WorldInteraction.js`（视角预设、物件目录、剖面开关与持久化键由本目录的 `magicCabin.js` 提供）。
+**日常维护直接修改本目录的 `cabinContents.js`。** 它是仓库内的场景源码，包含几何、陈设和室内动画。克隆仓库后即可修改和测试。宿主适配位于 `../magicCabin.js`，Studio 的共享编辑浮层与拾取位于 `apps/studio/ui/WorldInteraction.js`。
+
+同步上游 HTML 时，从仓库根目录运行 `python dev/scripts/migrate-magic-cabin.py <上游HTML路径> <新文件路径>`。脚本将迁移候选稿写入指定的新文件。与当前 `cabinContents.js` 对比，合入需要的改动，并运行下方测试。上游 HTML 仅在执行这一步时使用。
 
 迁移范围：
 
@@ -25,4 +27,4 @@ Agent 交互入口为 `listWorldAffordances` / `inspectWorldAffordance` / `execu
 
 验证：`tests/world/magic-cabin.test.js` 用 Canvas 绘制桩构建真实 Three 几何、逐项调用所有注册交互并推进动画，验证文字与图片编辑；用真实 Rapier 验证 collider 准入，用真实 Recast 验证关门阻断 / 开门连通及二楼平面路径。按用户要求没有浏览器或像素验证。
 
-已知限制：原版窄旋转楼梯对当前默认 Agent 尺寸尚未形成跨楼层 Recast 路径。保留原几何，不加入虚假的瞬移或贯穿楼板的导航连接；二楼可通过 Studio 视角切换与物件定位直接查看、交互。
+修改楼梯或门口几何后，运行 `npx vitest run tests/world/magic-cabin-stair-navmesh.test.js tests/world/magic-cabin-stair-locomotion.test.js`。前者检查开门后的跨层路径，后者推进物理与角色移动，检查角色实际抵达二楼。

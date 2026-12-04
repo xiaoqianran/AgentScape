@@ -1,10 +1,20 @@
 # AgentScape Remote MCP v0.3
 
+## 选择工具目录
+
+| 连接 | 工具范围 |
+| --- | --- |
+| `/mcp`，默认 `full` | 完整目录，包括历史接口、资产发布和 Studio 配对。已有客户端沿用此配置。 |
+| `/mcp`，`scene` | 全部已注册的 `scene_*` 工具，以及管理离线世界的 `session_create`、`session_status`、`session_close`。 |
+| `/agent-mcp` | Studio Agent 专用白名单。绑定项目的请求会进一步缩小可用范围。 |
+
+启动前设置 `AGENTSCAPE_MCP_TOOL_PROFILE=scene`，或在 JS 中调用 `startServer({tokens, toolProfile:'scene'})`。配置作用于该进程的 `/mcp`。离线场景的最短调用链是创建会话，将返回的 `worldSessionId` 传给 `scene_observe` 等操作，最后调用 `session_close`。项目包导出使用 `scene_save`，恢复使用 `scene_import`。
+
 自由代码项目可通过同一 Scene 工具发现并调用 `action:'custom'`、任意项目动作名和 JSON 参数；无验证器也允许执行，证据单列为未验证。现已新增统一 `action:'invoke'`：先 `scene_observe({target})` 读取 `capabilities`，再用 `scene_interact({interaction:{action:'invoke',target,name,actor?,partName?,args?}})` 调用已声明的资产关节、环境或代码项目动作。物理动作仍要求真实 Agent 和关节完成验证；保存重开不继承历史验证结果。代码、Shader、持续逻辑和作品迁移见 [Code Project](../../docs/modules/code-project.md)，示例入口 `/examples/code-project/`。源码由本地项目入口显式运行，MCP 不自动执行远端源码。`scene_capture(operation=capture, expectedRevision=...)` 可以只读获取正在运行项目的真实 JPEG 帧，并返回项目/Scene 修订号；只有当前源码修订正在运行且 Canvas 可读取时才允许，截图本身不做审美评价。Canvas 正在初始化时会短暂等待（最多约 2 秒）；若仍不可用则返回 `VISUAL_CANVAS_NOT_READY`，请针对同一运行修订重试。拒绝短边小于 32 像素的无效视觉证据。`studio_project(read)` 读取本地项目列表和已有共享列表缓存，不依赖共享仓库实时访问。`studio_files` 的 `preview_batch` 可对最多 32 项文件/资源操作预览差异但不发布；`apply_batch` 使用 `previewId` 和 `expectedRevision` 原子持久化，`discard_batch` 放弃预览，`undo_batch` 在无后续编辑时撤销最近一批；预览仅在当前 Studio 会话内有效。
 
 新增容器隔离的程序化资产构建/发布、不可变版本与文件存储、可信世界保存恢复。原有 33 个工具继续兼容；新增 4 个 Studio Live Bridge 配对/会话工具，使用同一个 `agentscape-world` 连接。契约、示例、隔离设施和保存边界见 [PROGRAMMATIC-ASSETS.md](./PROGRAMMATIC-ASSETS.md)。
 
-新增 scene_object_definition：将 AI 声明与真实 Three.js 节点结构分析结合，并通过 inspect/preview/apply/fork 对单实例进行版本化定点修正。详见 docs/modules/object-forge-refinement.md。当前 MCP 共 43 个工具。
+新增 scene_object_definition：将 AI 声明与真实 Three.js 节点结构分析结合，并通过 inspect/preview/apply/fork 对单实例进行版本化定点修正。详见 docs/modules/object-forge-refinement.md。可用工具以当前连接的 `tools/list` 返回值为准。
 
 Scene 工具为 `scene_thermal`（Asset Forge 材料实验查询、热功率和真实时步）、`scene_observe`、`scene_apply`、`scene_add_model`、`scene_interact`、`scene_job`、`scene_cancel`、`scene_verify`、`scene_save`、`scene_import`、`scene_object_definition`、`scene_set_style`。它们使用与 SDK/Studio 相同的 Scene 应用服务和 Runtime。`scene_interact` 立即返回 JobRef，由宿主推进模拟，调用方轮询任务并分别检查执行状态与验证证据。Recipe 可以直接作为 scene_add_model 的 model.asset 输入，无需生成 JavaScript。
 
@@ -156,7 +166,7 @@ Studio 命令绑定具体 Runtime 实例。切换世界会撤销排队命令；�
 ## 文件职责与验证
 
 - main.mjs：独立 HTTP 启动及关闭、官方 SDK Transport。
-- registerTools.js：九工具、严格动作参数 Schema、调用映射。
+- registerTools.js：按配置注册工具、校验动作参数并调用宿主。
 - security.js：私有身份鉴权、Host/Origin、请求体和频率预算。
 - SessionManager.js：所有权、互斥、幂等、TTL、原子导出。
 - HeadlessWorldHost.js：复用 createSession/WorldBuilder/AgentTools，独立模拟驱动、动作证据和释放。

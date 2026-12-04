@@ -94,6 +94,50 @@ export interface AgentPerceptionBatch {schema:'agentscape.perception-batch.v1';o
 export type Interaction = {action:'portal';actor:string;portalId:string} | { action: 'invoke'; target: string; name: string; actor?: string; partName?: string; source?:'asset'|'environment'|'project'|'native-physics'; args?: Record<string, unknown> } | { action: 'custom'; target: string; name: string; args?: Record<string, unknown>; actor?: string } | PhysicalInteraction | { action: 'navigate'; actor: string; position: Vec3 } | { action: 'pickup' | 'drop'; actor: string; target: string } | { action: 'place'; actor: string; target: string; surfaceId?: string } | { action: 'open' | 'close'; actor: string; target: string; partName?: string }
   | { action: 'turn_on' | 'turn_off' | 'pull_out' | 'return'; actor: string; target: string }
   | { action: 'write'; actor: string; target: string; args: { text: string } };
+export type BuiltinProjectEnvironmentId =
+  | 'grand-urban-block' | 'magic-cabin' | 'suzhou-garden' | 'woodland-workshop' | 'yuanmingyuan-western-mansions'
+  | 'monument-hall' | 'ruined-courtyard' | 'mistwood-sanctuary' | 'alien-frontier' | 'industrial-cabinet-lab';
+export interface ManagedSceneProject {
+  schema:'agentscape.scene-project';
+  schemaVersion:1;
+  name:string;
+  environment:{type:'builtin';id:BuiltinProjectEnvironmentId};
+  style?:string;
+  objects:Array<{id:string;asset:string;level:'visual'|'physical'|'interactive';transform:{position:Vec3;quaternion:[number,number,number,number];scale:number}}>;
+}
+export interface RuntimeSceneSnapshot {
+  [field:string]:unknown;
+  schema:'agentscape.scene';
+  schemaVersion:1;
+  metadata:{[field:string]:unknown;name:string;savedAt:string;generator:string;environment:string|null};
+  objects:Array<{[field:string]:unknown;id:string;assetId:string;active?:boolean;transform:{[field:string]:unknown;position:Vec3;quaternion:[number,number,number,number];scale:Vec3};state:Record<string,unknown>}>;
+  assets:Array<Record<string,unknown>>;
+}
+export interface PortableSceneSnapshot extends RuntimeSceneSnapshot {
+  assets:[];
+}
+export interface SceneStylePack {
+  schema:'agentscape.style-pack';
+  schemaVersion:1;
+  id:string;
+  version:string;
+  requires:string[];
+  material:{mode:'standard'|'toon'|'flat';roughness:number;metalness:number;unsupported:'preserve'|'reject'};
+  lighting:{ambient:number;directional:number};
+  scene:{background:string;fog?:{color:string;near:number;far:number}};
+  postprocessing:{exposure:number;toneMapping:'aces'|'linear';shadows:boolean};
+  fallbackStyle?:string;
+}
+export interface SceneProjectBundle {
+  schema:'agentscape.project-bundle';
+  schemaVersion:1;
+  project:ManagedSceneProject;
+  snapshot:PortableSceneSnapshot;
+  lock:{engine:string;builtins:string;content:string};
+  assets:Array<{id:string;sha256:string;bytes:string;definition:Record<string,unknown>}>;
+  style?:SceneStylePack;
+  editable?:Array<{id:string;assetId:string;revision:number;definition:unknown;originAssetId?:string}>;
+}
 export interface SceneHandle {
   registerEntity(definition: ProjectEntityDefinition): () => void;
   registerAction(definition: ProjectActionDefinition): () => void;
@@ -126,11 +170,13 @@ export interface SceneHandle {
   waitJob(id: string): Promise<JobRef & { result: SceneResult | null }>;
   cancelJob(id: string): JobRef & { cancellationRequested: boolean };
   verify(criteria?: unknown[]): SceneResult;
-  save(): Promise<SceneResult>;
+  snapshot():RuntimeSceneSnapshot;
+  save(): Promise<SceneResult<SceneProjectBundle>>;
+  importProject(input:SceneProjectBundle|string):Promise<SceneResult>;
   exportWorld(storage:WorldStorage,writer?:{write(data:Uint8Array):Promise<unknown>},options?:{name?:string;linked?:boolean;signal?:AbortSignal}):Promise<SceneResult<WorldBlockRef>>;
   prepareWorld(storage:WorldStorage,root:WorldBlockRef,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal}):Promise<PreparedWorld>;
   importWorld(storage:WorldStorage,source:AsyncIterable<Uint8Array>,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal}):Promise<SceneResult>;
-  setStyle(style: string | Record<string, unknown>, options?: { fallback?: 'reject' | 'declared' }): Promise<SceneResult>;
+  setStyle(style: string | SceneStylePack | Record<string, unknown>, options?: { fallback?: 'reject' | 'declared' }): Promise<SceneResult>;
   frame(timestamp: number): void; step(): unknown; close(): void;
 }
 export interface NativeSceneOptions {
@@ -312,7 +358,7 @@ export interface CodeProjectSession {
 }
 export declare function parseCodeProject(input:unknown,options?:{maxBytes?:number}):Promise<CodeProject>;
 export declare function openCodeProject(options:{project:CodeProject|string;container?:HTMLElement|null;authorized?:boolean;autoStart?:boolean;maxBytes?:number;assetBaseUrl?:string}):Promise<CodeProjectSession>;
-export declare function parseSceneProject(input: unknown): unknown;
+export declare function parseSceneProject(input: unknown): ManagedSceneProject;
 export declare const recipeSchema: { parse(input: unknown): unknown };
 export declare const assetPackageSchema: { parse(input: unknown): unknown };
 export declare const stylePackSchema: { parse(input: unknown): unknown };

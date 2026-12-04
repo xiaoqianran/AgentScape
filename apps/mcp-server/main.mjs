@@ -18,7 +18,8 @@ import { ProgrammaticAssets } from './ProgrammaticAssets.js';
 import { ProgrammaticAssetBuilder } from '../../application/programmatic-assets/ProgrammaticAssetBuilder.js';
 import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { installHeadlessAssetIO } from './HeadlessAssetIO.js';
-export async function startServer({tokens,port=39015,root=path.resolve('.mcp-sessions'),dataRoot=path.resolve('.mcp-assets'),security={},transferOptions={},managerOptions={},studioBridgeOptions={},buildRunner=null,studioOrigins,codeExecution={mode:'worker-wasm'}}={}) {
+export async function startServer({tokens,port=39015,root=path.resolve('.mcp-sessions'),dataRoot=path.resolve('.mcp-assets'),security={},transferOptions={},managerOptions={},studioBridgeOptions={},buildRunner=null,studioOrigins,toolProfile='full',codeExecution={mode:'worker-wasm'}}={}) {
+ if(!['full','scene'].includes(toolProfile))throw new Error('INVALID_MCP_TOOL_PROFILE');
  installHeadlessAssetIO();
  const repository=new FileAssetRepository(dataRoot);
  const runner=buildRunner || createCodeExecutor({...codeExecution,configPath:path.join(dataRoot,'sandbox.json')});
@@ -51,7 +52,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
    // The unified SDK handler supports modern per-request envelopes and legacy initialization.
    const handler=createMcpHandler(()=>{
     server=new McpServer({name:'AgentScape Remote MCP',version:'0.3.0'});
-    registerTools(server,manager,owner,assets,studioBridge,{agentOnly:req.url==='/agent-mcp'});
+    registerTools(server,manager,owner,assets,studioBridge,{toolProfile});
     connections.add(server);
     return server;
    });
@@ -76,7 +77,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
 if(process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) {
  // Deliberately do not load dotenv or the Studio configuration.
  const tokens=JSON.parse(process.env.AGENTSCAPE_MCP_TOKENS||'[]');
- const app=await startServer({tokens,dataRoot:process.env.AGENTSCAPE_MCP_DATA_ROOT || path.resolve('.mcp-assets'),codeExecution:{mode:process.env.AGENTSCAPE_CODE_EXECUTION || 'worker-wasm',authorized:process.env.AGENTSCAPE_TRUSTED_CODE==='1',remote:process.env.AGENTSCAPE_PUBLIC_SERVICE==='1'}});
+ const app=await startServer({tokens,toolProfile:process.env.AGENTSCAPE_MCP_TOOL_PROFILE,dataRoot:process.env.AGENTSCAPE_MCP_DATA_ROOT || path.resolve('.mcp-assets'),codeExecution:{mode:process.env.AGENTSCAPE_CODE_EXECUTION || 'worker-wasm',authorized:process.env.AGENTSCAPE_TRUSTED_CODE==='1',remote:process.env.AGENTSCAPE_PUBLIC_SERVICE==='1'}});
  console.log(`AgentScape Remote MCP: http://127.0.0.1:${app.port}/mcp`);
  for(const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>app.close().then(()=>process.exit(0)));
 }

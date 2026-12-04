@@ -1,4 +1,5 @@
 import { bootstrapWorld } from '../../../modules/agent/bootstrapWorld.js';
+import { findProjectEnvironment } from '../../../modules/world/content/environments.js';
 import { createSceneFacade } from '../../../application/scene/SceneFacade.js';
 import { exportSceneGLB } from '../../../application/world-authoring/SceneGLBExport.js';
 import { exportWorldFile, importWorldFile } from './WorldFileUI.js';
@@ -205,19 +206,31 @@ export function bindSceneControls({
     }
   };
 
-  const exportScene=async()=>{
+  const exportOptions=()=>({
+    originalOnly:Boolean(sceneStore.key && worldSession?.autosave?.blockedKey===sceneStore.key),
+    portable:Boolean(findProjectEnvironment(world.environment?.id))
+  });
+
+  /** @param {'project'|'snapshot'|'original'} [format] */
+  const exportScene=async(format)=>{
     try {
-      if(sceneStore.key && worldSession?.autosave?.blockedKey===sceneStore.key){
+      const {originalOnly,portable}=exportOptions();
+      format ??= originalOnly ? 'original' : world.environment?.id==='woodland-workshop' ? 'project' : 'snapshot';
+      if(originalOnly && format!=='original') throw new Error('WORLD_SESSION_RESTORE_FAILED');
+      if(format==='original'){
+        if(!originalOnly) throw new Error('ORIGINAL_SAVE_UNAVAILABLE');
         const original=await sceneStore.originalText();
         downloadBlob('agentscape-original.json',new Blob([original],{type:'application/json'}));
         return original;
       }
-      const portable = world.environment?.id === 'woodland-workshop';
-      const scene = portable ? (await sceneFacade.save({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)})).value : world.serialize({name:'AgentScape World'});
-      downloadJson(`agentscape-${currentEnvironmentDefinition().id}.json`,scene);
-      log(portable ? `完整项目已导出 · schema v${scene.schemaVersion}` : '当前环境已导出运行快照（不包含资源包）','result');
+      assertWorldIdle();
+      if(format==='project' && !portable) throw new Error('UNSUPPORTED_PROJECT_ENVIRONMENT');
+      const scene = format==='project' ? (await sceneFacade.save({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)})).value : world.serialize({name:'AgentScape World'});
+      downloadJson(`agentscape-${currentEnvironmentDefinition().id}.${format}.json`,scene);
+      fileStatus=format==='project' ? '已导出含资源的项目 JSON' : '已导出运行快照（不含资源文件）'; emit();
+      log(fileStatus,'result');
       return scene;
-    } catch(error) { log(`导出错误：${error.message}`,'error'); return null; }
+    } catch(error) { fileStatus='导出失败：'+error.message; emit(); log(fileStatus,'error'); return null; }
   };
 
   const importScene=async(file)=>{
@@ -227,16 +240,23 @@ export function bindSceneControls({
       if(file.size>96*1024*1024) throw new Error('PROJECT_LIMIT');
       const scene=JSON.parse(await file.text());
       assertWorldIdle();
-      editor.select(null);
       if(sceneStore.key && worldSession?.autosave?.blockedKey===sceneStore.key) throw new Error('WORLD_SESSION_RESTORE_FAILED');
       if(scene.schema==='agentscape.project-bundle') await sceneFacade.importProject(scene);
       else await world.restore(scene);
-      const receipt=await sceneStore.save(world.serialize({name:'AgentScape World'}));
+      editor.select(null);
+      let receipt;
+      try {
+        receipt=await sceneStore.save(world.serialize({name:'AgentScape World'}));
+      } catch(error) {
+        fileStatus='已导入当前场景，但本机保存失败：'+error.message; emit();
+        log(fileStatus,'error');
+        return scene;
+      }
       fileStatus=receipt?.status==='conflict-copy-saved' ? '项目已导入到 '+receipt.name : '项目已导入'; emit();
       log(`场景已导入 · ${world.store?.list?.().length ?? scene.objects?.length ?? 0} 个对象`,'result');
       return scene;
     } catch (error) {
-      fileStatus='项目导入失败，原项目已保留'; emit();
+      fileStatus='项目导入失败：'+error.message; emit();
       log(`导入错误：${error.message}`,'error');
       return null;
     }
@@ -290,7 +310,7 @@ export function bindSceneControls({
     resetWorld,
     saveScene,
     loadScene,
-    exportScene,
+    exportScene, exportOptions,
     importScene,
     exportWorldPackage,
     importWorldPackage,
@@ -308,7 +328,7 @@ export function bindSceneControls({
 }
 
 function downloadJson(filename,value) {
-  const blob=new Blob([JSON.stringify(value,null,2)],{ type:'application/json' });
+  const blob=new Blob([JSON.stringify(value)],{ type:'application/json' });
   const url=URL.createObjectURL(blob);
   const anchor=document.createElement('a');
   anchor.href=url;

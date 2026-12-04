@@ -2,14 +2,14 @@ import { buildAgentSystemPrompt } from '../prompt/index.js';
 import { invokeAgentTool } from './AgentToolInvoker.js';
 import { finalizeModelResponse, finalizePlanningLimit } from './AgentRunResults.js';
 import {
-  COMPLETE_OUTCOMES, stableValue, normalizeModelToolCall, mutationIdentity,
+  COMPLETE_OUTCOMES, stableValue, mutationIdentity,
   worldMutationRevisionId, worldPlanIdentity, worldProposalLineageFromExecution,
   worldRevisionRepairFromExecution, recoveryOriginIdentity, recoveryMutationIdentity,
   replanInstruction, annotateResult
 } from './AgentExecutionRules.js';
 
 /** One execution context per run. Tool and world authority remain in the injected AgentTools. */
-export async function executeAgentRun(agent, text, { signal, actor = agent.tools.actor } = {}) {
+export async function executeAgentRun(agent, text, { signal, actor = agent.tools.actor, requestDecision } = {}) {
   const { tools, gateway:configuredGateway, maxSteps, maxRecoveryReadRounds, maxUnchangedFailures } = agent;
   // Preserve the public logger callback's original Agent receiver.
   const log = (...args) => agent.log(...args);
@@ -70,7 +70,7 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
     if(task && sceneTaskPlan)task.plan={...structuredClone(sceneTaskPlan),verification:structuredClone(sceneGoalEvidence)};
     if (tools.runtime) tools.runtime.lastTaskObservation = task ? structuredClone(task) : null;
     let response;
-    try { response = await gateway.complete({
+    try { response = await requestDecision({
       messages,
       tools:toolDefinitions,
       context:{
@@ -82,18 +82,16 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
           readOnlyRoundsRemaining:Math.max(0,maxRecoveryReadRounds-recoveryReadRounds)
         } } : {})
       }
-    }, { signal }); }
+    }); }
     catch (error) {
       if (signal?.aborted) return { cancelled:cancelled(step + 1) };
       throw error;
     }
     if (signal?.aborted) return { cancelled:cancelled(step + 1) };
-    response.toolCalls = response.toolCalls.map(normalizeModelToolCall);
     return { response, scene, unresolved };
   }
 
   // COMPLETE: re-check declared goals; the model response alone is not proof.
-  // COMPLETE: a model reply is not proof of the requested world state.
   async function finishModelResponse(response, step) {
     await refreshSceneGoals();
     if (signal?.aborted) return cancelled(step + 1);

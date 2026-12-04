@@ -4,7 +4,7 @@ import { openCodeProject } from '../../application/native-scene/CodeProject.js';
 import { AgentTools } from '../../application/AgentTools.js';
 import { bootstrapWorld } from '../../modules/agent/bootstrapWorld.js';
 import { createBlankWorld } from '../../modules/world/content/blankWorld.js';
-import { ENVIRONMENTS } from '../../modules/world/content/environments.js';
+import { industrialCabinetPreset } from '../helpers/industrialCabinetPreset.js';
 
 async function finish(scene, job, limit = 2500) {
   for (let frame = 0; frame < limit && scene.getJob(job.id).status === 'running'; frame++) {
@@ -21,7 +21,7 @@ it('combines real articulated physics and project-defined semantics on one logic
   await session.world.init();
   const {world,scene}=session;
   try {
-    const preset=ENVIRONMENTS.find(item=>item.id==='industrial-cabinet-lab').bootstrap;
+    const preset=industrialCabinetPreset;
     await bootstrapWorld(new AgentTools(world,{actor:'agent_01',profile:'builder',source:'test'}),preset);
     const target='industrial_cabinet_01',actor='agent_01';
     const record=world.store.get(target);

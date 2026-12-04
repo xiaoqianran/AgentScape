@@ -12,7 +12,7 @@ describe('内置资产柜内取杯：真实 Runtime / Physics / Navigation / Int
   }
   for (const fault of ['missing-target','blocked-door','occupied-surface','unreachable']) {
     it(`${fault} 可解释地停止并保留当前真实状态`,async()=>{
-      const report=await runCabinetCupCase(fault === 'unreachable' ? 'magic-cabin' : 'monument-hall',{repeats:1,fault});
+      const report=await runCabinetCupCase(fault === 'unreachable' ? 'magic-cabin' : 'woodland-workshop',{repeats:1,fault});
       expect(report,JSON.stringify(report)).toMatchObject({passed:true});
       expect(report.attempts[0].stages.some((stage)=>stage.name === 'verify')).toBe(false);
       if (fault === 'occupied-surface') expect(report.attempts[0].heldAfterFailure).toMatchObject({id:'agent_01'});

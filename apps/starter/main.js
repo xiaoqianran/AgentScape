@@ -5,6 +5,7 @@ import './style.css';
 const status = document.querySelector('#status');
 const buttons = [...document.querySelectorAll('button')];
 const assetPicker = document.querySelector('#asset');
+const maxUploadBytes = 256 * 1024;
 const setBusy = value => {
   buttons.forEach(button => { button.disabled = value; });
   assetPicker.disabled = value;
@@ -70,17 +71,19 @@ try {
     return `Moved “${selectedId}”; its physics body follows the edit.`;
   });
   document.querySelector('#save').onclick = () => run(async () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify((await scene.save()).value, null, 2)], { type: 'application/json' }));
+    const blob = new Blob([JSON.stringify((await scene.save()).value)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url; link.download = 'my-world.json'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (blob.size > maxUploadBytes) return 'World downloaded. This file exceeds the Starter upload limit of 256 KiB. Open the woodland workshop in Studio and import the project JSON there.';
     return 'World downloaded. Open it here after reloading to restore the current composition.';
   });
   document.querySelector('#restore').onclick = () => document.querySelector('#file').click();
   document.querySelector('#file').onchange = event => run(async () => {
     const file = event.target.files[0]; event.target.value = '';
     if (!file) return 'No file selected.';
-    if (file.size > 256 * 1024) throw new Error('Save must be smaller than 256 KiB.');
+    if (file.size > maxUploadBytes) throw new Error('Starter accepts saves up to 256 KiB. Open larger project bundles in Studio.');
     const next = await AgentScape.open({ bundle: JSON.parse(await file.text()), canvas: '#viewport', autoStart: false });
     try { scene.close(); } catch (error) { next.close(); throw error; }
     scene = next;

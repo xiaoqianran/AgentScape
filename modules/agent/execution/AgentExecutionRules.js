@@ -7,39 +7,6 @@ export const stableValue = (value) => {
   return JSON.stringify(value);
 };
 
-const EMBODIED_STRING_ARGS = Object.freeze({
-  approachAndInteract:['actorId','targetId','action','partName'],
-  approachAndPickup:['actorId','targetId'],
-  approachAndPlace:['actorId','supportId','targetId','surfaceId']
-});
-
-const unwrapRedundantQuotedString = (value) => {
-  if (typeof value !== 'string') return value;
-  const trimmed=value.trim();
-  if (trimmed.length < 2 || trimmed[0] !== '"' || trimmed.at(-1) !== '"') return value;
-  try {
-    const parsed=JSON.parse(trimmed);
-    return typeof parsed === 'string' ? parsed : value;
-  } catch { return value; }
-};
-
-export const normalizeModelToolCall = (call) => {
-  if (!call || typeof call !== 'object') return call;
-  const args={...(call.args || {})};
-  for (const key of EMBODIED_STRING_ARGS[call.name] || []) {
-    if (key in args) args[key]=unwrapRedundantQuotedString(args[key]);
-  }
-  if (EMBODIED_STRING_ARGS[call.name] && args.actorId == null && args.agentId != null) {
-    args.actorId=unwrapRedundantQuotedString(args.agentId);
-    delete args.agentId;
-  }
-  if (call.name === 'approachAndPlace' && args.supportId == null && args.targetId != null) {
-    args.supportId=args.targetId;
-    delete args.targetId;
-  }
-  return {...call,args};
-};
-
 export const mutationIdentity = (call, result = null) => {
   const args = call.args || {};
   if(call.name==='interactScene')return `interactScene:${stableValue(args.interaction || {})}`;

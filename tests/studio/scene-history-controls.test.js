@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bindSceneControls } from '../../apps/studio/ui/bindSceneControls.js';
 
-function fixture({ undo = async () => {}, redo = async () => {}, worldSession = null, mutationOwner = null } = {}) {
+function fixture({ undo = async () => {}, redo = async () => {}, worldSession = null, mutationOwner = null, save = vi.fn() } = {}) {
   const keydown = [];
   const removeWindowListener = vi.fn((name, handler) => {
     if (name !== 'keydown') return;
@@ -24,7 +24,7 @@ function fixture({ undo = async () => {}, redo = async () => {}, worldSession = 
       queries:{listObjects:()=>[]}
     },
     editor:{ select, setMode:vi.fn(), duplicateSelected:async()=>{}, deleteSelected:vi.fn() },
-    sceneStore:{ save:vi.fn(), load:()=>null, clear:vi.fn() },
+    sceneStore:{ save, load:()=>null, clear:vi.fn() },
     worldSession,
     tools:{}, environmentDefinition:{ id:'monument-hall', bootstrap:{} },
     log, setTaskState:vi.fn()
@@ -91,5 +91,13 @@ it('rejects imports while a world writer is active without changing selection', 
   const f = fixture({ mutationOwner:'skill:navigateTo' });
   expect(await f.binding.importScene({ text:async () => JSON.stringify({objects:[]}) })).toBeNull();
   expect(f.select).not.toHaveBeenCalled();
+  f.binding.dispose();
+});
+
+it('reports a live import separately from a failed local save', async () => {
+  const f = fixture({save:vi.fn().mockRejectedValue(new Error('quota exceeded'))});
+  const scene = {schema:'agentscape.scene', objects:[]};
+  expect(await f.binding.importScene({text:async()=>JSON.stringify(scene)})).toEqual(scene);
+  expect(f.binding.snapshot().fileStatus).toContain('已导入当前场景，但本机保存失败');
   f.binding.dispose();
 });

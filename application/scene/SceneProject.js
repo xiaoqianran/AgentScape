@@ -1,3 +1,4 @@
+// @ts-check
 import * as z from 'zod/v4';
 import { BUILTIN_ENVIRONMENT_IDS } from '../../modules/world/content/environments.js';
 
@@ -6,9 +7,13 @@ export const sceneVector3Schema = z.tuple([z.number().finite().min(-10000).max(1
 const quaternionSchema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])
   .refine(value => Math.abs(Math.hypot(...value) - 1) < 0.0001, 'Quaternion must be normalized');
 const scaleSchema = z.number().finite().min(0.05).max(20);
+/** @returns {z.output<typeof sceneVector3Schema>} */
+const origin = () => [0, 0, 0];
+/** @returns {z.output<typeof quaternionSchema>} */
+const identityQuaternion = () => [0, 0, 0, 1];
 export const sceneTransformSchema = z.object({
-  position: sceneVector3Schema.default(() => [0, 0, 0]),
-  quaternion: quaternionSchema.default(() => [0, 0, 0, 1]),
+  position: sceneVector3Schema.default(origin),
+  quaternion: quaternionSchema.default(identityQuaternion),
   scale: scaleSchema.default(1)
 }).strict();
 const builtinAssetSchema = z.string().regex(/^builtin:\/\/[a-zA-Z][a-zA-Z0-9_-]{0,63}$/);
@@ -24,7 +29,7 @@ const sceneObjectSchema = z.object({
   id: sceneObjectIdSchema,
   asset: sceneAssetRefSchema,
   level: z.enum(['visual', 'physical', 'interactive']),
-  transform: sceneTransformSchema.default(() => ({ position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: 1 }))
+  transform: sceneTransformSchema.default(() => ({ position: origin(), quaternion: identityQuaternion(), scale: 1 }))
 }).strict();
 export const sceneProjectSchema = z.object({
   schema: z.literal('agentscape.scene-project'),
@@ -42,17 +47,20 @@ export const sceneProjectSchema = z.object({
   }
 });
 
+/** @param {unknown} input */
 export function parseSceneProject(input) {
   if (typeof input === 'string') {
     if (new TextEncoder().encode(input).byteLength > 256 * 1024) throw projectError('DOCUMENT_LIMIT');
     try { input = JSON.parse(input); } catch { throw projectError('INVALID_DOCUMENT'); }
   }
-  if (input?.schema === 'agentscape.scene-project' && input.schemaVersion !== 1) throw projectError('UNSUPPORTED_VERSION');
+  if (input && typeof input === 'object' && 'schema' in input && input.schema === 'agentscape.scene-project'
+    && (!('schemaVersion' in input) || input.schemaVersion !== 1)) throw projectError('UNSUPPORTED_VERSION');
   const result = sceneProjectSchema.safeParse(input);
   if (!result.success) throw projectError('INVALID_DOCUMENT', result.error.issues.map(issue => ({ path: issue.path, message: issue.message })));
   return result.data;
 }
 
+/** @param {string} code @param {Array<{path:PropertyKey[],message:string}>} diagnostics */
 function projectError(code, diagnostics = []) {
   return Object.assign(new Error(code), { code, diagnostics });
 }
@@ -60,6 +68,8 @@ function projectError(code, diagnostics = []) {
 /** Resolve an already extracted, bounded package of bytes. Never opens host files or URLs.
  * Filesystem/archive adapters must reject links before constructing this Map.
  * This is dependency resolution only, not asset admission or Runtime installation.
+ * @param {unknown} input
+ * @param {{resources?: Map<string, Uint8Array>, builtins?: Map<string, string>}} options
  */
 export async function resolveSceneProject(input, { resources = new Map(), builtins = new Map() } = {}) {
   const project = parseSceneProject(input);
@@ -82,7 +92,7 @@ export async function resolveSceneProject(input, { resources = new Map(), builti
     if (ref.startsWith('builtin://') || ref.startsWith('asset://')) {
       // The host supplies hashes from its versioned built-in resource catalog.
       sha256 = builtins.get(ref);
-      if (!/^[a-f0-9]{64}$/.test(sha256 ?? '')) throw projectError('RESOURCE_UNAVAILABLE');
+      if (!sha256 || !/^[a-f0-9]{64}$/.test(sha256)) throw projectError('RESOURCE_UNAVAILABLE');
     } else {
       const data = bytes.get(ref);
       if (!data) throw projectError('RESOURCE_UNAVAILABLE');

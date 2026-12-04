@@ -7,6 +7,33 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { startServer } from '../../apps/mcp-server/main.mjs';
 
 describe('Remote MCP real HTTP and physics',()=>{
+ it('opens and observes a world through the scene-only catalog',async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),'agentscape-scene-profile-'));
+  const token=randomBytes(32).toString('hex');
+  const app=await startServer({tokens:[{identity:'scene',token}],port:0,root,dataRoot:path.join(root,'assets'),toolProfile:'scene'});
+  const client=new Client({name:'scene-profile',version:'1'});
+  try {
+   const headers={Authorization:'Bearer '+token};
+   const url=new URL(`http://127.0.0.1:${app.port}/mcp`);
+   await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers}}));
+   const names=(await client.listTools()).tools.map(tool=>tool.name);
+   expect(names.filter(name=>!name.startsWith('scene_')).sort()).toEqual(['session_close','session_create','session_status']);
+   expect(names).toEqual(expect.arrayContaining(['scene_import','scene_save']));
+   const session=await client.callTool({name:'session_create',arguments:{}});
+   const {worldSessionId}=JSON.parse(session.content[0].text);
+   const observed=await client.callTool({name:'scene_observe',arguments:{worldSessionId,limit:1}});
+   expect(JSON.parse(observed.content[0].text)).toMatchObject({total:4});
+   const closed=await client.callTool({name:'session_close',arguments:{worldSessionId}});
+   expect(closed.isError).toBeFalsy();
+   const agent=await fetch(new URL('/agent-mcp',url),{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})});
+   const agentNames=(await agent.json()).result.tools.map(tool=>tool.name);
+   expect(agentNames).toContain('studio_files');
+   expect(agentNames).not.toContain('session_create');
+  } finally {await client.close();await app.close();await rm(root,{recursive:true,force:true});}
+ });
+ it('rejects a misspelled profile before starting',async()=>{
+  await expect(startServer({toolProfile:'scenes'})).rejects.toThrow('INVALID_MCP_TOOL_PROFILE');
+ });
  it('isolates owners, validates inputs, executes real cabinet/cup task and exports',async()=>{
   const root=await mkdtemp(path.join(tmpdir(),'agentscape-mcp-'));
   const token=randomBytes(32).toString('hex'),other=randomBytes(32).toString('hex');

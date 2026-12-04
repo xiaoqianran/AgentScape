@@ -18,6 +18,10 @@ const interaction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('navigate'), actorId: id, position }).strict()
 ]);
 const fail = (code, message = code) => Object.assign(new Error(message), { code });
+const workshopState = z.object({
+  schemaVersion:z.literal(1),
+  text:z.object({board:z.string(),sign:z.string()}).strict()
+}).strict();
 
 /** Legacy Starter adapter. All state and operations belong to SceneFacade. */
 export async function openStarterScene({ project, container = null } = {}) {
@@ -49,7 +53,7 @@ export async function openStarterScene({ project, container = null } = {}) {
         z.object({ position: vector, target: vector }).strict().parse(copy.camera);
       }
       for (const entry of copy.objects || []) { id.parse(entry.id); asset.parse(entry.assetId); }
-      return (await scene.restoreSnapshot(copy)).value;
+      return (await scene.restoreSnapshot(copy,{validateEnvironmentState:state=>workshopState.parse(state)})).value;
     },
     frame: timestamp => scene.frame(timestamp), step: () => scene.step(), close: () => scene.close()
   };

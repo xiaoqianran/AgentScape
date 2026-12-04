@@ -29,12 +29,18 @@ describe('experimental starter scene', () => {
       await scene.add({ id: 'chair_1', asset: 'chair', position: [-4, 0, 4] });
       await scene.move({ id: 'chair_1', position: [-3, 0, 6] });
       const save = JSON.parse(JSON.stringify(scene.save()));
+      save.metadata.environmentState.text.sign='工作台';
       restored = await openStarterScene({ project });
       await restored.load(save);
+      expect(restored.save().metadata.environmentState.text.sign).toBe('工作台');
       expect(restored.observe().objects).toHaveLength(5);
       expect(restored.observe().objects.find(o => o.id === 'chair_1').position).toEqual([-3, 0, 6]);
       expect(restored.observe().relations).toEqual(expect.arrayContaining([expect.objectContaining({ subject: 'mug', predicate: 'ON', object: 'desk' })]));
       const before = restored.save().objects;
+      const badWorkshop = structuredClone(save);
+      badWorkshop.metadata.environmentState.text.board = 42;
+      await expect(restored.load(badWorkshop)).rejects.toThrow();
+      expect(restored.save().metadata.environmentState).toEqual(save.metadata.environmentState);
       const bad = structuredClone(save); bad.objects[0].assetId = 'https://invalid.example/model.glb';
       await expect(restored.load(bad)).rejects.toThrow();
       expect(restored.save().objects).toEqual(before);

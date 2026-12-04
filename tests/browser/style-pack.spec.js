@@ -1,4 +1,5 @@
 import { test, expect, enterWorld, verifyRenderedWorld, expectSameCanvas, openFiles } from './fixtures.js';
+import { readFile } from 'node:fs/promises';
 
 test('three styles preserve world identity and survive complete project export/import', async ({ page, gateway }, info) => {
   await enterWorld(page);
@@ -28,8 +29,14 @@ test('three styles preserve world identity and survive complete project export/i
   }
   await openFiles(page);
   const download = page.waitForEvent('download');
-  await page.locator('#export-scene').click();
+  await page.getByRole('button',{name:'导出项目 JSON（含资源）',exact:true}).click();
   const file = await (await download).path();
+  const bundle=JSON.parse(await readFile(file,'utf8'));
+  expect(bundle).toMatchObject({schema:'agentscape.project-bundle',style:{id:'builtin/low-poly'},snapshot:{assets:[]}});
+  const styleControl=page.getByLabel('视觉风格',{exact:true});
+  await styleControl.selectOption('builtin://toon');
+  await expect(styleControl).toBeEnabled();
+  await expect(styleControl).toHaveValue('builtin://toon');
   await page.locator('#import-scene-file').setInputFiles(file);
   await expect(page.locator('#scene-file-status')).toContainText('项目已导入', { timeout: 60000 });
   await expect(page.getByLabel('视觉风格', { exact: true })).toHaveValue('builtin://low-poly', { timeout: 60000 });
