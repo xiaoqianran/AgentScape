@@ -1,0 +1,71 @@
+import {useEffect,useRef,useState} from 'react';
+import type {z} from 'zod';
+import type {npcConfigSchema,npcStateSchema} from '../../../../modules/world/runtime/WorldNpcSystem.js';
+type NpcConfig=z.input<typeof npcConfigSchema>;
+type NpcStatus={actors:Array<z.output<typeof npcStateSchema>&{actorId:string;inFlight:boolean}>};
+type Vec3=[number,number,number];
+
+const defaults={intervalTicks:30,memoryTicks:300,speed:1.6,radius:12,horizontalFov:120,verticalFov:90};
+const outcomes:Record<string,string>={idle:'待命',arrived:'已到达',unreachable:'不可达',blocked:'受阻',cancelled:'已取消',error:'错误',observed:'已观察','not-visible':'目标不可见',holding:'保持距离'};
+const message=(cause:unknown)=>cause instanceof Error?cause.message:String(cause);
+export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|null}){
+  const [open,setOpen]=useState(false),[status,setStatus]=useState<NpcStatus|null>(null);
+  const [actor,setActor]=useState(''),[kind,setKind]=useState<'patrol'|'watch'|'follow'>('watch');
+  const [target,setTarget]=useState(''),[points,setPoints]=useState('0, 0, 0');
+  const [config,setConfig]=useState(defaults),[distance,setDistance]=useState(2),[dwell,setDwell]=useState(60),[enabled,setEnabled]=useState(true);
+  const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const generation=useRef(0),lock=useRef(false);
+  const actors:{id:string}[]=commands?.listActors?.().agents??[];
+  const current=actors.some(a=>a.id===actor)?actor:actors[0]?.id??'';
+  const row=status?.actors.find(a=>a.actorId===current);
+  const read=async()=>{
+    const token=generation.current;
+    try{const result=await commands.npc({operation:'status'});if(token===generation.current){setStatus(result.value);setRevision(result.revision);setError('');}}
+    catch(cause){if(token===generation.current)setError(message(cause));}
+  };
+  useEffect(()=>{generation.current++;lock.current=false;setBusy(false);setStatus(null);setRevision(null);setError('');setActor('');if(open&&commands?.npc)void read();return()=>{generation.current++;};},[commands,open]);
+  const load=()=>{
+    if(!row)return;
+    const c=row.config;setKind(c.goal.kind);setEnabled(c.enabled!==false);
+    setConfig({intervalTicks:c.intervalTicks,memoryTicks:c.memoryTicks,speed:c.speed,radius:c.radius,horizontalFov:c.horizontalFov??360,verticalFov:c.verticalFov??180});
+    if(c.goal.kind==='patrol'){setPoints(c.goal.waypoints.map(p=>p.join(', ')).join('\n'));setDwell(c.goal.dwellTicks);}
+    else {setTarget(c.goal.targetId);if(c.goal.kind==='follow')setDistance(c.goal.distance??2);}
+  };
+  const run=async(operation:'set'|'remove')=>{
+    if(lock.current||!current||revision===null)return;
+    const token=generation.current;lock.current=true;setBusy(true);setError('');
+    try{
+      let request:unknown={operation:'remove',actorId:current};
+      if(operation==='set'){
+        const waypoints=points.trim().split(/\r?\n/).map(line=>line.split(',').map(v=>v.trim()===''?NaN:Number(v)));
+        if(kind==='patrol'&&(!waypoints.length||waypoints.some(p=>p.length!==3||p.some(v=>!Number.isFinite(v)))))throw new Error('每行输入三个逗号分隔的有限坐标');
+        if(kind!=='patrol'&&(!target.trim()||target.trim()===current))throw new Error('请选择其他实体作为目标');
+        const goal:NpcConfig['goal']=kind==='patrol'?{kind,waypoints:waypoints as Vec3[],dwellTicks:dwell}:kind==='follow'?{kind,targetId:target.trim(),distance}:{kind,targetId:target.trim()};
+        request={operation:'set',actorId:current,config:{...config,goal,enabled}};
+      }
+      const result=await commands.npc(request,{expectedRevision:revision});
+      if(token===generation.current){setStatus(result.value);setRevision(result.revision);}
+    }catch(cause){if(token===generation.current)setError(message(cause));}
+    finally{if(token===generation.current){lock.current=false;setBusy(false);}}
+  };
+  if(!commands?.npc)return null;
+  return <details className="code-world-navigation" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>NPC 自主行为</summary>
+    <p className="affordance-note">真实导航、视线和有限记忆；手动动作优先。</p>
+    <label>角色<select aria-label="NPC 角色" value={current} disabled={busy} onChange={e=>setActor(e.target.value)}>{actors.map(a=><option key={a.id} value={a.id}>{a.id}</option>)}</select></label>
+    {!current?<small>当前世界没有可导航角色。</small>:<>
+      <p role="status">{row?(outcomes[row.outcome]??row.outcome)+(row.inFlight?' · 执行中':''):'尚未配置策略'}{row?.memory?' · 记忆 '+row.memory.ageTicks+' tick':''}</p>
+      <div className="code-project-action-buttons"><button type="button" disabled={busy} onClick={()=>void read()}>刷新状态</button><button type="button" disabled={!row||busy} onClick={load}>载入现有策略</button></div>
+      <label>策略<select value={kind} disabled={busy} onChange={e=>setKind(e.target.value as typeof kind)}><option value="watch">观察</option><option value="follow">跟随</option><option value="patrol">巡逻</option></select></label>
+      {kind==='patrol'?<label>巡逻坐标（每行 X, Y, Z）<textarea rows={3} value={points} onChange={e=>setPoints(e.target.value)}/></label>:<><label>目标实体<input value={target} onChange={e=>setTarget(e.target.value)}/></label><button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setTarget(selectedId??'')}>使用当前选中实体</button></>}
+      {kind==='patrol'?<label>停留时间 (tick)<input type="number" min={0} max={3600} value={dwell} onChange={e=>setDwell(Number(e.target.value))}/></label>:null}
+      <label>决策间隔 (tick)<input type="number" min={6} max={600} value={config.intervalTicks} onChange={e=>setConfig(c=>({...c,intervalTicks:Number(e.target.value)}))}/></label>
+      <label>移动速度 (m/s)<input type="number" min={.1} max={4} step={.1} value={config.speed} onChange={e=>setConfig(c=>({...c,speed:Number(e.target.value)}))}/></label>
+      {kind==='follow'?<label>跟随距离 (m)<input type="number" min={1} max={10} step={.5} value={distance} onChange={e=>setDistance(Number(e.target.value))}/></label>:null}
+      {kind!=='patrol'?<>{([['radius','感知距离 (m)',.25,50],['horizontalFov','水平视角 (°)',1,360],['verticalFov','垂直视角 (°)',1,180],['memoryTicks','记忆 (tick)',1,3600]] as const).map(([key,label,min,max])=><label key={key}>{label}<input type="number" min={min} max={max} value={config[key]} onChange={e=>setConfig(c=>({...c,[key]:Number(e.target.value)}))}/></label>)}</>:null}
+      <label>启用<input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/></label>
+      <div className="code-project-action-buttons"><button type="button" disabled={busy||revision===null} onClick={()=>void run('set')}>应用策略</button><button type="button" disabled={busy||!row||revision===null} onClick={()=>void run('remove')}>移除策略</button></div>
+    </>}
+    {error?<p className="affordance-reason" role="alert">{error}</p>:null}
+  </details>;
+}

@@ -11,7 +11,8 @@ const goal=z.discriminatedUnion('kind',[
 export const npcConfigSchema=z.object({
   goal,enabled:z.boolean().default(true),intervalTicks:z.number().int().min(6).max(600).default(30),
   memoryTicks:z.number().int().min(1).max(3600).default(300),speed:z.number().positive().max(4).default(1.6),
-  radius:z.number().min(.25).max(50).default(12)
+  radius:z.number().min(.25).max(50).default(12),
+  horizontalFov:z.number().min(1).max(360).optional(),verticalFov:z.number().min(1).max(180).optional()
 }).strict();
 export const npcStateSchema=z.object({
   config:npcConfigSchema,cursor:z.number().int().min(0).max(31),delay:ticks,
@@ -144,7 +145,7 @@ export class WorldNpcSystem {
   }
   observeTarget(actorId,state){
     const {config}=state;
-    const seen=this.world.agents.canSee(actorId,config.goal.targetId,{radius:config.radius,horizontalFov:360,verticalFov:180});
+    const seen=this.world.agents.canSee(actorId,config.goal.targetId,{radius:config.radius,horizontalFov:config.horizontalFov??360,verticalFov:config.verticalFov??180});
     const visible=seen.visible&&vec3.safeParse(seen.position).success;
     if(visible)state.memory={position:[...seen.position],ageTicks:0};
     state.outcome=visible?'observed':'not-visible';

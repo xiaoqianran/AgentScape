@@ -92,3 +92,13 @@ describe('NPC follow refresh while a route is in flight',()=>{
    expect(active.size).toBe(0);expect(npcs.status().actors[0]).toMatchObject({memory:null,inFlight:false,outcome:'not-visible'});
  });
 });
+
+it('uses configured perception angles and retains legacy omnidirectional defaults',()=>{
+ const {world,npcs}=fixture(1);
+ world.store.add('leader',{manifest:{type:'agent',actions:['navigate']},active:true});
+ npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'watch',targetId:'leader'},horizontalFov:120,verticalFov:90}});
+ npcs.update();expect(world.agents.canSee).toHaveBeenLastCalledWith('actor_00','leader',{radius:12,horizontalFov:120,verticalFov:90});
+ npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'watch',targetId:'leader'}}});
+ npcs.update();expect(world.agents.canSee).toHaveBeenLastCalledWith('actor_00','leader',{radius:12,horizontalFov:360,verticalFov:180});
+ expect(()=>npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'watch',targetId:'leader'},horizontalFov:361}})).toThrow();
+});

@@ -3,6 +3,7 @@ import { SelectionActionDock } from './SelectionActionDock';
 import { PortalPanel } from './PortalPanel';
 import { PrefabPanel } from './PrefabPanel';
 import { KeyframePanel } from './KeyframePanel';
+import { NpcPanel } from './NpcPanel';
 import { StudioMcpConnection } from './StudioMcpConnection';
 import { StudioIcon } from '../shared/StudioIcon';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -87,6 +88,7 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
       <button id="duplicate" disabled={exploring || state.creativeView || selection?.source!=='runtime'} type="button" onClick={()=>guardAsync('复制对象', () => controls.duplicate())}>复制</button>
       <button id="delete" className="danger" disabled={exploring || state.creativeView || selection?.source!=='runtime'} type="button" onClick={()=>guardAsync('删除对象', () => controls.deleteSelected())}>删除</button>
       <ScenePresentationEditor controls={controls} state={state} />
+      <label title="仅影响当前视口像素，不影响物理或导出分辨率">画质 <select aria-label="视口渲染比例" value={state.renderScale??1} onChange={e=>controls.setRenderScale(Number(e.target.value))}>{[...new Set([.5,.75,1,1.25,1.5,2,state.renderScale??1])].sort((a,b)=>a-b).map(scale=><option key={scale} value={scale}>{scale===1?'原生 100%':`${Math.round(scale*100)}%`}</option>)}</select></label>
       <details className="toolbar-more scene-menu">
         <summary>保存与文件 <span aria-hidden="true">⌄</span></summary>
         <div className="toolbar-menu">
@@ -227,7 +229,7 @@ export function WorldEditorWorkspace({
           {contextView==='task' ? <div className="world-task-content">
             {active && bridgeState.agent ? <><TaskPanelView controller={bridgeState.agent.taskPanel} /><CommandBar taskPanel={bridgeState.agent.taskPanel} inputRef={commandInputRef} draft={bridgeState.commandDraft} /></> : <p role="status">任务面板启动中…</p>}
           </div> : <section className="inspector">
-            {active && contextOpen && projectState.visible ? <CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : active && contextOpen && content ? <><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /><section className="inspector-world-tools" aria-label="世界工具"><h3>世界工具</h3><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><KeyframePanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/></section></> : null}
+            {active && contextOpen && projectState.visible ? <CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : active && contextOpen && content ? <><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /><section className="inspector-world-tools" aria-label="世界工具"><h3>世界工具</h3><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><KeyframePanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><NpcPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/></section></> : null}
           </section>}
         </aside>
         <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '预览 r'+projectState.runningRevision+(projectState.revision!==projectState.runningRevision?' · 草稿 r'+projectState.revision:'') : selection ? '已选中 '+selection.id : '点击画布或左侧列表选择对象'}</span></div>

@@ -33,7 +33,7 @@ export function bindSceneControls({
   let fileStatus='';
   let history=world.history.status();
 
-  const snapshot=()=>Object.freeze({ mode, history, resetWorldArmed, resetBusy, fileStatus, presentation:world.presentation?.snapshot()??null, creativeView:Boolean(world.rendering?.creativeView),lightingStatus:world.rendering?.lightingStatus??"none" });
+  const snapshot=()=>Object.freeze({ renderScale:world.rendering?.pixelRatioScale??1, mode, history, resetWorldArmed, resetBusy, fileStatus, presentation:world.presentation?.snapshot()??null, creativeView:Boolean(world.rendering?.creativeView),lightingStatus:world.rendering?.lightingStatus??"none" });
   let viewSnapshot=snapshot();
   const emit=()=>{
     viewSnapshot=snapshot();
@@ -304,6 +304,7 @@ export function bindSceneControls({
     snapshot:getSnapshot,
     setMode,
     setPresentation,cameraFromView,setCreativeView,captureStill,exportGLB,
+    setRenderScale:scale=>{world.rendering?.setPixelRatioScale(scale);emit();},
     listCopies:async()=>({base:sceneStore.baseKey,active:sceneStore.key,rows:await sceneStore.copies()}),
     openCopy:id=>worldSession.openCopy(id),
     renameCopy:(id,name,version)=>sceneStore.renameCopy(id,name,version),

@@ -555,6 +555,14 @@ export class RenderingSystem {
     this.events?.emit?.('renderer.postfx-error', this.postFxFailure);
   }
 
+  /** Viewport quality only; world simulation and export resolution remain independent. */
+  setPixelRatioScale(scale) {
+    if (!Number.isFinite(scale) || scale < 0.5 || scale > 2) throw new RangeError('RenderingSystem pixelRatioScale must be between 0.5 and 2');
+    if (scale === this.pixelRatioScale) return false;
+    this.pixelRatioScale = scale;
+    return this.resize();
+  }
+
   resize() {
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;

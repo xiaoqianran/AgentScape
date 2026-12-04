@@ -100,6 +100,11 @@ export class EditorCommandQueue {
     const options={requestId:crypto.randomUUID(),expectedRevision:expectedRevision??this.scene.getRevision()};
     return this.enqueue({type:'keyframes',id:request.operation},()=>this.scene.keyframes(request,options));
   }
+  npc(request,{expectedRevision}={}){
+    if(request.operation==='status')return this.scene.npc(request);
+    const options={requestId:crypto.randomUUID(),expectedRevision:expectedRevision??this.scene.getRevision()};
+    return this.enqueue({type:'npc',id:request.actorId??request.operation},()=>this.scene.npc(request,options));
+  }
   capturePrefab({name,ids,origin}){return this.scene.prefab({operation:'capture',name,ids,...(origin?{origin}:{})});}
   instantiatePrefab(input){
     const request={...input,operation:'instantiate',requestId:crypto.randomUUID(),expectedRevision:this.scene.getRevision()};

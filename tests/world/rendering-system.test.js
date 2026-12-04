@@ -726,3 +726,22 @@ it('resets renderer workload once per world frame and keeps all postprocess draw
  const r=new RenderingSystem({container:h.container,scene:new THREE.Scene(),rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,postFxFactory:()=>postFx});
  try{await r.init();expect(h.renderer.info.autoReset).toBe(false);r.render(16);r.render(32);expect(h.renderer.info.reset).toHaveBeenCalledTimes(2);expect(r.diagnostics().workload).toMatchObject({drawCalls:7,triangles:42});}finally{r.dispose();}
 });
+
+it('changes live viewport quality without replacing the renderer or altering the camera aspect',async()=>{
+  const h=createHarness();
+  vi.stubGlobal('Image',class {});
+  vi.stubGlobal('devicePixelRatio',2);
+  const rendering=new RenderingSystem({container:h.container,scene:new THREE.Scene(),rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});
+  try{
+    await rendering.init();
+    expect(rendering.setPixelRatioScale(1.5)).toBe(true);
+    expect(h.renderer.setPixelRatio).toHaveBeenLastCalledWith(3);
+    expect(rendering.diagnostics().resolution.renderScale).toBe(1.5);
+    expect(rendering.camera.aspect).toBe(2);
+    expect(rendering.setPixelRatioScale(1.5)).toBe(false);
+    expect(()=>rendering.setPixelRatioScale(NaN)).toThrow(RangeError);
+    expect(rendering.setPixelRatioScale(1)).toBe(true);
+    expect(h.renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
+    expect(h.rendererFactory).toHaveBeenCalledTimes(1);
+  }finally{rendering.dispose();vi.unstubAllGlobals();}
+});

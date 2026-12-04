@@ -176,3 +176,18 @@ it('does not resume a planned portal patrol after a replacement manual route',as
    expect(pos(f,'explorer')[0]).toBeLessThan(-7);
  }finally{close(f);}
 },30000);
+
+it('persists directional perception and rejects targets behind an NPC without inventing memory',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'observer',[0,0,0]);await add(f,'target',[0,0,3]);
+   await set(f,'observer',{goal:{kind:'watch',targetId:'target'},horizontalFov:90,verticalFov:90,intervalTicks:6});
+   await step(f,1);
+   expect((await status(f))[0]).toMatchObject({outcome:'not-visible',memory:null});
+   await f.world.restore(f.world.snapshot());
+   expect((await status(f))[0].config).toMatchObject({horizontalFov:90,verticalFov:90});
+   await f.scene.setTransform({id:'target',transform:{position:[0,0,-3]}});
+   await step(f,7);
+   expect((await status(f))[0]).toMatchObject({outcome:'observed',memory:{position:[expect.any(Number),expect.any(Number),expect.any(Number)]}});
+ }finally{close(f);}
+});

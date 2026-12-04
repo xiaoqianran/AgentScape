@@ -79,3 +79,15 @@ it('routes prefab capture and instantiate through the shared Scene transaction a
   expect(scene.prefab).toHaveBeenLastCalledWith(expect.objectContaining({operation:'instantiate',instanceId:'station',expectedRevision:7,requestId:expect.any(String)}));
   expect(queue.snapshot().revision).toBe(1);
 });
+
+it('routes NPC edits through the same revision-aware scene queue',async()=>{
+  const scene={getRevision:()=>7,npc:vi.fn(async()=>({revision:8,value:{actors:[]}}))};
+  const queue=new EditorCommandQueue({tools:{call:vi.fn()},scene});
+  await queue.npc({operation:'status'});
+  expect(scene.npc).toHaveBeenLastCalledWith({operation:'status'});
+  expect(queue.snapshot().revision).toBe(0);
+  const request={operation:'set',actorId:'agent_01',config:{goal:{kind:'watch',targetId:'target'},horizontalFov:120}};
+  await queue.npc(request,{expectedRevision:6});
+  expect(scene.npc).toHaveBeenLastCalledWith(request,{requestId:expect.any(String),expectedRevision:6});
+  expect(queue.snapshot().revision).toBe(1);
+});

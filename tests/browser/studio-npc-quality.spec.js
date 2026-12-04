@@ -1,0 +1,32 @@
+import {test,expect,enterWorld,expectSameCanvas} from './fixtures.js';
+
+test('changes live viewport scale and edits an NPC policy through Studio',async({page})=>{
+  await enterWorld(page);
+  await page.getByRole('button',{name:'编辑',exact:true}).click();
+  const canvas=page.locator('#viewport canvas');
+  await expect(canvas).toBeVisible();
+  const original=await canvas.elementHandle();
+  const ratio=page.getByLabel('视口渲染比例');
+  const effective=async()=>canvas.evaluate(c=>Math.abs(c.width-Math.floor(c.clientWidth*devicePixelRatio*Number(document.querySelector('[aria-label="视口渲染比例"]').value)))<=1);
+  await ratio.selectOption('0.75');
+  await expect.poll(effective).toBe(true);
+  await ratio.selectOption('1.25');
+  await expect.poll(effective).toBe(true);
+  await ratio.selectOption('1');
+  await expect.poll(effective).toBe(true);
+  await expectSameCanvas(page,original);
+  const inspect=page.locator('[data-dock-view="inspect"]');
+  if(await inspect.getAttribute('aria-pressed')!=='true')await inspect.click();
+  const panel=page.locator('details').filter({has:page.getByText('NPC 自主行为',{exact:true})});
+  await panel.locator('summary').click();
+  await panel.getByLabel('NPC 角色').selectOption('agent_01');
+  await panel.getByLabel('目标实体').fill('cup_01');
+  await panel.getByLabel('水平视角 (°)').fill('100');
+  await panel.getByRole('button',{name:'应用策略'}).click();
+  await expect(panel.getByRole('button',{name:'载入现有策略'})).toBeEnabled();
+  await panel.getByRole('button',{name:'载入现有策略'}).click();
+  await expect(panel.getByLabel('水平视角 (°)')).toHaveValue('100');
+  await panel.getByRole('button',{name:'移除策略'}).click();
+  await expect(panel.getByText('尚未配置策略')).toBeVisible();
+  await expectSameCanvas(page,original);
+});
