@@ -47,6 +47,13 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
        {id:'deliver',kind:'place',targetId:'table_01',objectId:'cup_01',surfaceId:'top',dependsOn:['transport']}
      ]}}}});
    expect(logistics).toMatchObject({error:false,mutation:'committed',value:{actors:[{mission:{status:'running',goals:[{id:'collect',status:'ready'},{id:'transport',status:'waiting'},{id:'deliver',status:'waiting'}]}}]}});
+   const worker=await call(alice,'scene_add_model',{...base,requestId:randomUUID(),model:{id:'team_worker',asset:'builtin://agent',position:[0,0,4]}});
+   expect(worker.error,JSON.stringify(worker)).toBe(false);
+   const team=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'set',actorId:'agent_01',
+     config:{goal:{kind:'team',tasks:[{id:'arrival',candidates:['team_worker'],mission:{kind:'mission',goals:[{id:'visit',kind:'visit',destinations:[[0,0,4]]}]}}]},intervalTicks:6}}});
+   expect(team).toMatchObject({error:false,mutation:'committed',value:{actors:[{actorId:'agent_01',team:{status:'running',tasks:[{status:'ready'}]}}]}});
+   const worked=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'step',steps:60}});
+   expect(worked).toMatchObject({error:false,value:{actors:[{actorId:'agent_01',team:{status:'completed',tasks:[{assignment:{actorId:'team_worker',progress:[{evidence:{kind:'visit'}}]}}]}}]}});
    const removed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'remove',actorId:'agent_01'}});
    expect(removed).toMatchObject({error:false,value:{actors:[]}});
  }finally{await Promise.allSettled(clients.map(c=>c.close()));await app.close();await rm(root,{recursive:true,force:true});}

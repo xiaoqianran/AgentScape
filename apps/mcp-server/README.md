@@ -375,6 +375,40 @@ NPC 持有角色及目标的双端预约，预约竞争时等待，不消耗失�
 - place 需要正确释放同一对象、动态刚体、稳定完成回执、实际支撑面几何以及当前向下的有效 solver 接触，另检查运动速度（睡眠或线速度 <= 0.04 m/s、角速度 <= 0.12 rad/s）。仅凭 supportVerified 或历史回执不能通过。动作前的预约保护角色及被交互目标；放置后的载荷若被第三方移动，会因实时验收失败而不能完成该目标。不会为了通过验收自动拾取另一个对象。
 - 共享原有 4 决策/tick、8 在途动作预算。交互使用同一预约与导航所有权契约；手动接管、取消、目标删除时仅停止自己的动作。取消不会强行回滚已经发生的物理释放；仍由原 settle 流程观察物体。保存时不序列化 Promise，恢复后重新决策。成功证据是历史事件，不代表后续外部动作不能改变物体状态。
 - Studio 可编辑这些目标并查看证据；SDK 与 HTTP MCP 沿用原 scene_npc。没有引入新的 LLM 自动任务图生成或通用机械手模型。
+**多角色团队协作（team）**：通过原 scene_npc 的 set 操作，将一个可导航角色配置为协调者（不参与本团队实际行动）。例如：
+
+```json
+{
+  "operation": "set",
+  "actorId": "coordinator",
+  "config": {
+    "goal": {
+      "kind": "team",
+      "tasks": [
+        {
+          "id": "survey", "candidates": ["scout_a", "scout_b"],
+          "mission": {"kind": "mission", "goals": [
+            {"id": "see", "kind": "observe", "targetId": "station"}
+          ]}
+        },
+        {
+          "id": "transport", "candidates": ["porter"], "dependsOn": ["survey"],
+          "mission": {"kind": "mission", "goals": [
+            {"id": "collect", "kind": "pickup", "targetId": "payload"},
+            {"id": "deliver", "kind": "place", "objectId": "payload", "targetId": "station", "surfaceId": "top", "dependsOn": ["collect"]}
+          ]}
+        }
+      ]
+    }
+  }
+}
+```
+
+- 团队任务图最多 16 项，每项最多 8 名按顺序排列的候选，内层 mission 仍沿用既有最多 16 个目标及各动作校验。外层 dependsOn 必须是无环图，且只在前置子任务全部取得独立验证证据后启动。成员须为可导航受管角色，不可为协调者，不可已有个人 NPC 策略，不可对自己执行子任务目标；携带任务要求持有锚点。
+- 协调器按照声明顺序选择空闲候选。共享角色跨团队独占，候选正在执行其他任务、导航、预约或持有载荷时等待，不预占用户动作，也不承诺最优匹配或等待时间上界；当前只支持默认公平或固定优先级调度，沿用 4 决策/tick、8 在途动作。
+- 纯观察及不带载荷的到访任务失败或成员退出后，可从未尝试的候选重新执行该子任务；没有候选即失败。包含关节操作、拾取、携带或放置的子任务不跨角色重试，以免重复副作用或错误移交载荷。应将同一载荷的拾取至放置写在同一子任务中；不存在自动物体交接、协商、全局路径优化或 LLM 任务分解。成员删除/显式个人策略接管后永久退出当前团队配置，重建同 ID 不恢复原资格；未完成的子任务引用被删除目标时失败。
+- status 中协调者返回 team（status、tasks、assignment、attempts、failure、子 mission 证据），临时工作角色返回 teamAssignment（leaderId、taskId）及原 mission 状态。持久化只记录协调者的 teamProgress；实际工作上下文不写入角色个人 npc 字段，恢复后重建，继续原角色的子任务进度。尚未完成的物理操作不会序列化 Promise；取消不会回滚已实际发生的物理副作用。完成证据是历史事件，恢复校验结构与依赖关系，不认证外部存档真实性。
+- Studio 支持团队任务图 JSON 编辑、载入和状态查看。直接应用或移除工作角色的个人策略会退出协作；重新配置协调者会重置整个团队任务。多个团队之间按稳定 ID 次序检查，不提供跨团队最优调度承诺。
 分级调度通过 config.scheduling 选择，不配置时仍使用公平轮询：
 
 - 固定优先级：`{"kind":"priority","tier":"foreground"}`，tier 可为 foreground、normal、background。

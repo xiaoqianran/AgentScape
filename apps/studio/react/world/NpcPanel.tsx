@@ -1,11 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import type {z} from 'zod';
+import {teamGoalSchema,type teamProgressSchema} from '../../../../modules/world/runtime/NpcTeamCoordinator.js';
 import {missionGoalSchema,type missionProgressSchema} from '../../../../modules/world/runtime/NpcMission.js';
 import {MAX_SURVEY_MEMORY_TICKS,type npcConfigSchema,type npcStateSchema} from '../../../../modules/world/runtime/WorldNpcSystem.js';
 type NpcConfig=z.input<typeof npcConfigSchema>;
 type Tier='foreground'|'normal'|'background';
 type MissionStatus={status:string;goals:Array<z.output<typeof missionProgressSchema>[number]&{status:string}>};
-type NpcStatus={actors:Array<z.output<typeof npcStateSchema>&{actorId:string;inFlight:boolean;effectiveTier:Tier;mission?:MissionStatus}>};
+type TeamStatus={status:string;tasks:Array<z.output<typeof teamProgressSchema>['tasks'][number]&{status:string;mission?:MissionStatus}>};
+type NpcStatus={actors:Array<z.output<typeof npcStateSchema>&{actorId:string;inFlight:boolean;effectiveTier:Tier;mission?:MissionStatus;team?:TeamStatus;teamAssignment?:{leaderId:string;taskId:string}}>};
 type Vec3=[number,number,number];
 
 const defaults={intervalTicks:30,memoryTicks:300,speed:1.6,radius:12,horizontalFov:120,verticalFov:90};
@@ -18,6 +20,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
   const [actor,setActor]=useState(''),[kind,setKind]=useState<NpcConfig['goal']['kind']>('watch');
   const [target,setTarget]=useState(''),[points,setPoints]=useState('0, 0, 0'),[surveyTargets,setSurveyTargets]=useState('');
   const [missionGoals,setMissionGoals]=useState(JSON.stringify([{id:'arrival',kind:'visit',destinations:[[0,0,0],[2,0,0]]}],null,2));
+  const [teamTasks,setTeamTasks]=useState(JSON.stringify([{id:'survey',candidates:['scout'],mission:{kind:'mission',goals:[{id:'arrival',kind:'visit',destinations:[[0,0,0]]}]}}],null,2));
   const [config,setConfig]=useState(defaults),[distance,setDistance]=useState(2),[dwell,setDwell]=useState(60),[enabled,setEnabled]=useState(true);
   const [scheduleMode,setScheduleMode]=useState<'default'|'priority'|'distance'>('default'),[tier,setTier]=useState<Tier>('normal');
   const [focusId,setFocusId]=useState(''),[nearDistance,setNearDistance]=useState(8),[farDistance,setFarDistance]=useState(24);
@@ -44,6 +47,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     if(c.goal.kind==='patrol'){setPoints(c.goal.waypoints.map(p=>p.join(', ')).join('\n'));setDwell(c.goal.dwellTicks);}
     else if(c.goal.kind==='survey')setSurveyTargets(c.goal.targetIds.join('\n'));
     else if(c.goal.kind==='mission')setMissionGoals(JSON.stringify(c.goal.goals,null,2));
+    else if(c.goal.kind==='team')setTeamTasks(JSON.stringify(c.goal.tasks,null,2));
     else {setTarget(c.goal.targetId);if(c.goal.kind==='follow')setDistance(c.goal.distance??2);}
   };
   const run=async(operation:'set'|'remove')=>{
@@ -57,8 +61,8 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
         const targetIds=surveyTargets.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
         if(kind==='survey'&&(!targetIds.length||targetIds.length>32||new Set(targetIds).size!==targetIds.length||targetIds.includes(current)))
           throw new Error('请输入 1–32 个不同的目标实体，每行一个 ID，不可包含当前角色');
-        if(kind!=='patrol'&&kind!=='survey'&&kind!=='mission'&&(!target.trim()||target.trim()===current))throw new Error('请选择其他实体作为目标');
-        const goal:NpcConfig['goal']=kind==='patrol'?{kind,waypoints:waypoints as Vec3[],dwellTicks:dwell}:kind==='survey'?{kind,targetIds}:kind==='mission'?missionGoalSchema.parse({kind,goals:JSON.parse(missionGoals)}):kind==='follow'?{kind,targetId:target.trim(),distance}:{kind,targetId:target.trim()};
+        if(kind!=='patrol'&&kind!=='survey'&&kind!=='mission'&&kind!=='team'&&(!target.trim()||target.trim()===current))throw new Error('请选择其他实体作为目标');
+        const goal:NpcConfig['goal']=kind==='patrol'?{kind,waypoints:waypoints as Vec3[],dwellTicks:dwell}:kind==='survey'?{kind,targetIds}:kind==='mission'?missionGoalSchema.parse({kind,goals:JSON.parse(missionGoals)}):kind==='team'?teamGoalSchema.parse({kind,tasks:JSON.parse(teamTasks)}):kind==='follow'?{kind,targetId:target.trim(),distance}:{kind,targetId:target.trim()};
         if(scheduleMode==='distance'&&(!focusId.trim()||focusId.trim()===current||!Number.isFinite(nearDistance)||!Number.isFinite(farDistance)||nearDistance<0||nearDistance>=farDistance||farDistance>10000))
           throw new Error('请选择其他焦点实体，且近距离小于远距离（0–10000 m）');
         const scheduling:NpcConfig['scheduling']=scheduleMode==='priority'?{kind:'priority',tier}:
@@ -78,6 +82,11 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     {!current?<small>当前世界没有可导航角色。</small>:<>
       <p role="status">{row?(outcomes[row.outcome]??row.outcome)+(row.inFlight?' · 执行中':''):'尚未配置策略'}{row?.memory?' · 记忆 '+row.memory.ageTicks+' tick':''}</p>
       {row?<p aria-label="NPC 当前调度层">当前调度层：{tierNames[row.effectiveTier]??row.effectiveTier}</p>:null}
+      {row?.teamAssignment?<p className="affordance-note">协作执行中：{row.teamAssignment.leaderId} / {row.teamAssignment.taskId}。直接应用或移除策略会退出当前协作。</p>:null}
+      {row?.team?<div aria-label="NPC 团队任务进度">
+        <strong>{missionStates[row.team.status]} · {row.team.tasks.filter(t=>t.status==='completed').length}/{row.team.tasks.length}</strong>
+        <ul>{row.team.tasks.map(t=><li key={t.id}>{t.id} · {missionStates[t.status]??t.status}{t.assignment?' · '+t.assignment.actorId:''}{t.mission?' · '+t.mission.goals.filter(g=>g.status==='completed').length+'/'+t.mission.goals.length:''}{t.attempts.length?' · 已转派 '+t.attempts.length+' 次':''}{t.failure?' · '+t.failure:''}</li>)}</ul>
+      </div>:null}
       {row?.mission?<div aria-label="NPC 任务规划进度">
         <strong>{missionStates[row.mission.status]} · {row.mission.goals.filter(g=>g.status==='completed').length}/{row.mission.goals.length}</strong>
         <ul>{row.mission.goals.map(g=><li key={g.id}>{g.id} · {missionStates[g.status]??g.status}{g.failedAttempts?' · 失败 '+g.failedAttempts+' 次':''}{g.evidence?' · 已验证 '+(g.evidence.kind==='actuate'?g.evidence.partName+' / '+g.evidence.action+' · '+g.evidence.coordinate.toFixed(3)+' → '+g.evidence.target.toFixed(3):g.evidence.kind==='pickup'?g.evidence.targetId+' · 锚点误差 '+g.evidence.carry.anchorError.toFixed(3)+' m':g.evidence.kind==='place'?g.evidence.objectId+' → '+g.evidence.targetId+' / '+g.evidence.surfaceId+' · 接触已验证':g.evidence.position.map(v=>v.toFixed(2)).join(', ')+(g.evidence.kind==='visit'&&g.evidence.carry?' · 携带 '+g.evidence.carry.objectId:'')):''}{g.lastFailure&&!g.evidence?' · '+g.lastFailure:''}</li>)}</ul>
@@ -87,17 +96,20 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
         <ul>{(row.memories??[]).map(item=><li key={item.targetId}>{item.targetId} · 最后可见位置 {item.position.map(v=>v.toFixed(2)).join(', ')} · {Math.floor(item.ageTicks/60)} 秒前（模拟时间）</li>)}</ul>
       </div>:null}
       <div className="code-project-action-buttons"><button type="button" disabled={busy} onClick={()=>void read()}>刷新状态</button><button type="button" disabled={!row||busy} onClick={load}>载入现有策略</button></div>
-      <label>策略<select value={kind} disabled={busy} onChange={e=>{const next=e.target.value as typeof kind;setKind(next);if(next!=='survey')setConfig(c=>({...c,memoryTicks:Math.min(c.memoryTicks,3600)}));}}><option value="watch">观察</option><option value="follow">跟随</option><option value="patrol">巡逻</option><option value="survey">多目标观察</option><option value="mission">自主任务规划</option></select></label>
+      <label>策略<select value={kind} disabled={busy} onChange={e=>{const next=e.target.value as typeof kind;setKind(next);if(next==='team'&&scheduleMode==='distance')setScheduleMode('default');if(next!=='survey')setConfig(c=>({...c,memoryTicks:Math.min(c.memoryTicks,3600)}));}}><option value="watch">观察</option><option value="follow">跟随</option><option value="patrol">巡逻</option><option value="survey">多目标观察</option><option value="mission">自主任务规划</option><option value="team">多角色协作</option></select></label>
       {kind==='patrol'?<label>巡逻坐标（每行 X, Y, Z）<textarea rows={3} value={points} onChange={e=>setPoints(e.target.value)}/></label>:kind==='survey'?<>
         <label>目标实体（每行一个 ID）<textarea aria-label="NPC 多目标实体" rows={4} value={surveyTargets} onChange={e=>setSurveyTargets(e.target.value)}/></label>
         <button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setSurveyTargets(value=>[...new Set([...value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean),selectedId!])].join('\n'))}>添加当前选中实体</button>
       </>:kind==='mission'?<>
         <label>任务目标图（JSON）<textarea aria-label="NPC 任务目标图" rows={9} spellCheck={false} value={missionGoals} onChange={e=>setMissionGoals(e.target.value)}/></label>
         <small>最多 16 个目标。visit: destinations（等价位置）与 tolerance；observe: targetId 与 maxAttempts；actuate: targetId、action、可选 partName 与 maxAttempts；pickup: targetId；visit 可声明 carrying；place: objectId、targetId（支撑物）、可选 surfaceId。dependsOn 引用先决目标 ID。每次完成由实际位置或物理视线验证，重新应用会重置任务进度。</small>
+      </>:kind==='team'?<>
+        <label>团队任务图（JSON）<textarea aria-label="NPC 团队任务图" rows={12} spellCheck={false} value={teamTasks} onChange={e=>setTeamTasks(e.target.value)}/></label>
+        <small>每项含 id、candidates（按优先顺序）、dependsOn 与 mission。当前角色只负责协调；子任务由候选角色执行。拾取到放置应在同一个子任务中。重新应用会重置团队进度。</small>
       </>:<><label>目标实体<input value={target} onChange={e=>setTarget(e.target.value)}/></label><button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setTarget(selectedId??'')}>使用当前选中实体</button></>}
       {kind==='patrol'?<label>停留时间 (tick)<input type="number" min={0} max={3600} value={dwell} onChange={e=>setDwell(Number(e.target.value))}/></label>:null}
       <label>调度模式<select aria-label="NPC 调度模式" value={scheduleMode} disabled={busy} onChange={e=>setScheduleMode(e.target.value as typeof scheduleMode)}>
-        <option value="default">默认公平</option><option value="priority">固定优先级</option><option value="distance">距离分级</option>
+        <option value="default">默认公平</option><option value="priority">固定优先级</option><option value="distance" disabled={kind==='team'}>距离分级</option>
       </select></label>
       {scheduleMode==='priority'?<label>角色优先级<select aria-label="NPC 角色优先级" value={tier} disabled={busy} onChange={e=>setTier(e.target.value as Tier)}>
         <option value="foreground">重点</option><option value="normal">常规</option><option value="background">后台</option>
@@ -112,7 +124,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
       <label>决策间隔 (tick)<input type="number" min={6} max={600} value={config.intervalTicks} onChange={e=>setConfig(c=>({...c,intervalTicks:Number(e.target.value)}))}/></label>
       <label>移动速度 (m/s)<input type="number" min={.1} max={4} step={.1} value={config.speed} onChange={e=>setConfig(c=>({...c,speed:Number(e.target.value)}))}/></label>
       {kind==='follow'?<label>跟随距离 (m)<input type="number" min={1} max={10} step={.5} value={distance} onChange={e=>setDistance(Number(e.target.value))}/></label>:null}
-      {kind!=='patrol'?<>{([['radius','感知距离 (m)',.25,50],['horizontalFov','水平视角 (°)',1,360],['verticalFov','垂直视角 (°)',1,180],['memoryTicks','记忆 (tick)',1,kind==='survey'?MAX_SURVEY_MEMORY_TICKS:3600]] as const).filter(([key])=>kind!=='mission'||key!=='memoryTicks').map(([key,label,min,max])=><label key={key}>{label}<input type="number" min={min} max={max} value={config[key]} onChange={e=>setConfig(c=>({...c,[key]:Number(e.target.value)}))}/></label>)}</>:null}
+      {kind!=='patrol'?<>{([['radius','感知距离 (m)',.25,50],['horizontalFov','水平视角 (°)',1,360],['verticalFov','垂直视角 (°)',1,180],['memoryTicks','记忆 (tick)',1,kind==='survey'?MAX_SURVEY_MEMORY_TICKS:3600]] as const).filter(([key])=>(kind!=='mission'&&kind!=='team')||key!=='memoryTicks').map(([key,label,min,max])=><label key={key}>{label}<input type="number" min={min} max={max} value={config[key]} onChange={e=>setConfig(c=>({...c,[key]:Number(e.target.value)}))}/></label>)}</>:null}
       <label>启用<input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/></label>
       <div className="code-project-action-buttons"><button type="button" disabled={busy||revision===null} onClick={()=>void run('set')}>应用策略</button><button type="button" disabled={busy||!row||revision===null} onClick={()=>void run('remove')}>移除策略</button></div>
     </>}

@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
+import {NpcTeamCoordinator,teamGoalSchema,teamProgressSchema,validTeamProgress,teamMembers,teamTargets,initTeam,teamView} from './NpcTeamCoordinator.js';
 import {resolveMissionActuation,verifyMissionActuation} from './NpcMissionActuation.js';
 import {validCarryGoal,heldIdentity,carryEvidence,verifyCarryOperation} from './NpcMissionCarry.js';
 
@@ -10,9 +11,10 @@ export const MAX_SURVEY_MEMORY_TICKS=216000;
 const memoryAge=z.number().int().min(0).max(MAX_SURVEY_MEMORY_TICKS);
 const uniqueIds=values=>new Set(values).size===values.length;
 const surveyTargets=z.array(id).min(1).max(32).refine(uniqueIds,'Duplicate survey target');
-const goalTargets=goal=>goal.kind==='mission'?missionTargets(goal):goal.kind==='survey'?goal.targetIds:goal.kind==='patrol'?[]:[goal.targetId];
+const goalTargets=goal=>goal.kind==='team'?teamTargets(goal):goal.kind==='mission'?missionTargets(goal):goal.kind==='survey'?goal.targetIds:goal.kind==='patrol'?[]:[goal.targetId];
 const goal=z.discriminatedUnion('kind',[
   missionGoalSchema,
+  teamGoalSchema,
   z.object({kind:z.literal('patrol'),waypoints:z.array(vec3).min(1).max(32),dwellTicks:ticks.default(60)}).strict(),
   z.object({kind:z.literal('watch'),targetId:id}).strict(),
   z.object({kind:z.literal('survey'),targetIds:surveyTargets}).strict(),
@@ -28,17 +30,21 @@ export const npcConfigSchema=z.object({
   memoryTicks:z.number().int().min(1).max(MAX_SURVEY_MEMORY_TICKS).default(300),speed:z.number().positive().max(4).default(1.6),
   radius:z.number().min(.25).max(50).default(12),
   horizontalFov:z.number().min(1).max(360).optional(),verticalFov:z.number().min(1).max(180).optional()
-}).strict().refine(c=>c.goal.kind==='survey'||c.memoryTicks<=3600,'Only survey supports extended memory');
+}).strict().refine(c=>c.goal.kind==='survey'||c.memoryTicks<=3600,'Only survey supports extended memory')
+  .refine(c=>c.goal.kind!=='team'||c.scheduling?.kind!=='distance','Team scheduling requires fixed priority or default fairness');
 export const npcStateSchema=z.object({
   config:npcConfigSchema,cursor:z.number().int().min(0).max(31),delay:ticks,
   memory:z.object({position:vec3,ageTicks:ticks}).strict().nullable(),
   missionProgress:missionProgressSchema.optional(),
+  teamProgress:teamProgressSchema.optional(),
   memories:z.array(z.object({targetId:id,position:vec3,ageTicks:memoryAge}).strict()).max(32).optional(),
   outcome:z.enum(['idle','arrived','unreachable','blocked','cancelled','error','observed','not-visible','holding'])
 }).strict().refine(s=>{
   const {goal,memoryTicks}=s.config;
   const count=goal.kind==='patrol'?goal.waypoints.length:goal.kind==='survey'?goal.targetIds.length:1;
   if(s.cursor>=count)return false;
+  if(goal.kind==='team')return s.memory===null&&s.memories===undefined&&s.missionProgress===undefined&&validTeamProgress(goal,s.teamProgress);
+  if(s.teamProgress!==undefined)return false;
   if(goal.kind==='mission')return s.memory===null&&s.memories===undefined&&validMissionProgress(goal,s.missionProgress);
   if(s.missionProgress!==undefined)return false;
   if(goal.kind==='survey')return s.memory===null&&Array.isArray(s.memories)&&
@@ -65,7 +71,7 @@ const isAgent=record=>record?.manifest?.type==='agent'&&record.manifest.actions?
  * Only SimulationSession ticks run decisions; only LocomotionSystem moves bodies.
  */
 export class WorldNpcSystem {
-  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.scheduler=new NpcDecisionScheduler();}
+  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.scheduler=new NpcDecisionScheduler();this.teams=new NpcTeamCoordinator(this);}
   actor(actorId){
     const record=this.world.store.has(actorId)?this.world.store.get(actorId):null;
     if(!isAgent(record))throw fail('NPC_ACTOR_NOT_NAVIGABLE');
@@ -81,40 +87,59 @@ export class WorldNpcSystem {
       const {goal}=args.config;
       if(goalTargets(goal).some(targetId=>targetId===args.actorId||!this.world.store.has(targetId)))throw fail('NPC_TARGET_INVALID');
       this.validateFocus(args.actorId,args.config,{requirePresent:true});
-      if(goal.kind==='mission'){
-        for(const item of goal.goals){
-          if(item.kind==='actuate'&&!resolveMissionActuation(this.world,item))throw fail('NPC_ACTION_UNSUPPORTED');
-          if((item.kind==='pickup'||item.kind==='place'||item.carrying)&&!validCarryGoal(this.world,item))throw fail('NPC_ACTION_UNSUPPORTED');
+      if(goal.kind==='mission')this.validateMission(goal);
+      if(goal.kind==='team'){
+        if(teamMembers(goal).includes(args.actorId))throw fail('NPC_TEAM_COORDINATOR_IS_MEMBER');
+        for(const task of goal.tasks){
+          this.validateMission(task.mission);
+          for(const id of task.candidates){
+            const candidate=this.actor(id);
+            if(candidate.npc||missionTargets(task.mission).includes(id))throw fail('NPC_TEAM_MEMBER_INVALID');
+            if(task.mission.goals.some(g=>g.kind==='pickup'||g.kind==='place'||g.carrying)&&!candidate.manifest.embodiment?.holdAnchor)
+              throw fail('NPC_TEAM_MEMBER_CAPABILITY');
+          }
         }
       }
+      this.teams.detachLeader(args.actorId);
+      this.teams.retire(args.actorId);
       this.stop(args.actorId,'NPC_RECONFIGURED');
-      record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle',...(goal.kind==='survey'?{memories:[]}:{}),...(goal.kind==='mission'?{missionProgress:initMission(goal)}:{})};
+      record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle',...(goal.kind==='survey'?{memories:[]}:{}),...(goal.kind==='mission'?{missionProgress:initMission(goal)}:{}),...(goal.kind==='team'?{teamProgress:initTeam(goal)}:{})};
       this.configured.set(args.actorId,record);this.ordered=null;
     }else{
+      this.teams.detachLeader(args.actorId);this.teams.retire(args.actorId);
       this.stop(args.actorId,'NPC_REMOVED');
       delete record.npc;
       this.configured.delete(args.actorId);this.ordered=null;
     }
     return this.status();
   }
+  validateMission(goal){
+    for(const item of goal.goals){
+      if(item.kind==='actuate'&&!resolveMissionActuation(this.world,item))throw fail('NPC_ACTION_UNSUPPORTED');
+      if((item.kind==='pickup'||item.kind==='place'||item.carrying)&&!validCarryGoal(this.world,item))throw fail('NPC_ACTION_UNSUPPORTED');
+    }
+  }
+  stateFor(actorId,record){return this.teams.worker(actorId)?.state??record.npc;}
   entries(){
-    return this.ordered??=[...this.configured].sort(([a],[b])=>a.localeCompare(b));
+    return this.ordered??=[...this.configured,...[...this.teams.workers].map(([id,w])=>[id,w.record])].sort(([a],[b])=>a.localeCompare(b));
   }
   restore(actorId,state){
     const record=this.actor(actorId);
     const parsed=npcStateSchema.parse(state);
     if(goalTargets(parsed.config.goal).includes(actorId))throw fail('NPC_TARGET_INVALID');
+    if(parsed.config.goal.kind==='team'&&teamMembers(parsed.config.goal).includes(actorId))throw fail('NPC_TEAM_COORDINATOR_IS_MEMBER');
     this.validateFocus(actorId,parsed.config);
     record.npc=parsed;
     this.configured.set(actorId,record);this.ordered=null;
   }
   forget(actorId){
+    this.teams.forget(actorId);
     this.stop(actorId,'OBJECT_REMOVED');this.configured.delete(actorId);this.ordered=null;
     // An explicit deletion invalidates the remembered identity, even when
     // another entity will later reuse the same ID.
     for(const [id,record] of this.configured){
       const state=record.npc,{goal}=state.config;
-      if(!goalTargets(goal).includes(actorId))continue;
+      if(goal.kind==='team'||!goalTargets(goal).includes(actorId))continue;
       if(goal.kind==='mission'){
         for(let i=0;i<goal.goals.length;i++){
           const g=goal.goals[i],p=state.missionProgress[i];
@@ -135,7 +160,7 @@ export class WorldNpcSystem {
       throw fail('NPC_FOCUS_INVALID');
   }
   effectiveTier(actorId,record,positions){
-    const schedule=record.npc.config.scheduling;
+    const schedule=this.stateFor(actorId,record).config.scheduling;
     if(!schedule)return 'normal';
     if(schedule.kind==='priority')return schedule.tier;
     const position=id=>{
@@ -157,9 +182,14 @@ export class WorldNpcSystem {
   status(){
     const positions=new Map();
     return {tickRate:60,maxDecisionsPerTick:MAX_DECISIONS_PER_TICK,maxInFlight:MAX_IN_FLIGHT,
-      actors:this.entries().map(([actorId,r])=>({actorId,active:r.active!==false,...structuredClone(r.npc),
-        ...(r.npc.config.goal.kind==='mission'?{mission:structuredClone(missionView(r.npc.config.goal,r.npc.missionProgress))}:{}),
-        effectiveTier:this.effectiveTier(actorId,r,positions),inFlight:this.pending.has(actorId)}))};
+      actors:this.entries().map(([actorId,r])=>{
+        const state=this.stateFor(actorId,r),worker=this.teams.worker(actorId);
+        return {actorId,active:r.active!==false,...structuredClone(state),
+          ...(state.config.goal.kind==='mission'?{mission:structuredClone(missionView(state.config.goal,state.missionProgress))}:{}),
+          ...(state.config.goal.kind==='team'?{team:structuredClone(teamView(state.config.goal,state.teamProgress))}:{}),
+          ...(worker?{teamAssignment:{leaderId:worker.leaderId,taskId:worker.taskId}}:{}),
+          effectiveTier:this.effectiveTier(actorId,r,positions),inFlight:this.pending.has(actorId)};
+      })};
   }
   stop(actorId,reason){
     const action=this.pending.get(actorId);
@@ -172,19 +202,22 @@ export class WorldNpcSystem {
     }finally{action.reservation?.release();}
   }
   clear(){
+    this.teams.clear();
     for(const actorId of [...this.pending.keys()])this.stop(actorId,'NPC_WORLD_CHANGED');
     this.scheduler.reset();
   }
-  reset(){this.configured.clear();this.ordered=null;this.scheduler.reset();}
+  reset(){this.teams.clear();this.configured.clear();this.ordered=null;this.scheduler.reset();}
   reserved(actorId,reservation=null){
     try{this.world.agents.assertAvailable(actorId,reservation);return false;}catch{return true;}
   }
   update(){
     const world=this.world;
     if(!this.configured.size||!world.ready||world.restoring||world.mutationOwner||world.history?.pending||world.history?.suspended||world.history?.applying||!world.locomotion)return;
+    this.teams.update();
     const entries=this.entries();
     for(const [actorId,record] of entries){
-      const state=record.npc;
+      const state=this.stateFor(actorId,record);
+      if(state.config.goal.kind==='team')continue;
       // Knowledge ages with runnable world ticks, even if its owner is
       // temporarily inactive. Deactivation must not make stale sight fresh.
       if(state.memory&&++state.memory.ageTicks>=state.config.memoryTicks)state.memory=null;
@@ -227,7 +260,8 @@ export class WorldNpcSystem {
     }
     const positions=new Map();
     this.scheduler.run(entries,(actorId,record)=>this.effectiveTier(actorId,record,positions),(actorId,record)=>{
-      const state=record.npc,action=this.pending.get(actorId);
+      const state=this.stateFor(actorId,record),action=this.pending.get(actorId);
+      if(state.config.goal.kind==='team')return false;
       if(record.active===false||!state.config.enabled||state.delay||this.reserved(actorId))return false;
       if(action&&state.config.goal.kind!=='follow'&&!this.hasRouteContinuation(action))return false;
       if(!action&&world.locomotion.isBusy(actorId))return false;
@@ -282,7 +316,7 @@ export class WorldNpcSystem {
   currentAction(actorId,action){
     return this.pending.get(actorId)===action&&!action.controller.signal.aborted&&
       this.world.ready&&this.world.locomotion===action.locomotion&&this.world.store.has(actorId)&&
-      this.world.store.get(actorId)===action.record&&action.record.npc===action.state&&action.record.active!==false&&
+      this.world.store.get(actorId)===action.record&&this.stateFor(actorId,action.record)===action.state&&action.record.active!==false&&
       this.ownsRequest(actorId,action)&&!this.reserved(actorId);
   }
   hasRouteContinuation(action){

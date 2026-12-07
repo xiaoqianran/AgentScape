@@ -448,3 +448,118 @@ it('fails an in-flight carrying visit if the payload is released and never verif
    expect(f.world.interactions.heldByAgent('porter')).toBeNull();
  }finally{close(f);}
 },30000);
+
+it('coordinates independent real workers, reassigns a failed observation and releases a cross-agent dependency only after verified sight',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'coordinator',[-8,0,-8]);await add(f,'far_scout',[-7,0,0]);await add(f,'near_scout',[0,0,1]);await add(f,'courier',[5,0,2]);
+   await f.world.spawn('cup',{id:'beacon',position:[0,.05,-1]});await f.world.navigation.ensureCurrent();
+   const task=(id,candidates,goals,dependsOn=[])=>({id,candidates,dependsOn,mission:{kind:'mission',goals}});
+   await set(f,'coordinator',{goal:{kind:'team',tasks:[
+     task('survey',['far_scout','near_scout'],[{id:'inspect',kind:'observe',targetId:'beacon',maxAttempts:1}]),
+     task('patrol',['courier'],[{id:'reach',kind:'visit',destinations:[[4,0,5]],tolerance:.4}]),
+     task('confirm',['far_scout'],[{id:'arrive',kind:'visit',destinations:[[-4,0,2]],tolerance:.4}],['survey'])
+   ]},radius:3,intervalTicks:6,speed:2});
+   const team=async()=>(await status(f)).find(a=>a.actorId==='coordinator').team;
+   await step(f,1);
+   const initial=await team();
+   expect(initial.tasks).toMatchObject([
+     {assignment:{actorId:'far_scout'}},{assignment:{actorId:'courier'}},{status:'waiting',assignment:null}
+   ]);
+   await step(f,1);
+   const reassigned=await team();
+   expect(reassigned.tasks[0]).toMatchObject({attempts:[{actorId:'far_scout',reason:'mission-failed'}],assignment:{actorId:'near_scout'}});
+   // Workers are transient; only coordinator state is durable.
+   const snapshot=f.world.snapshot();
+   expect(snapshot.objects.filter(o=>o.npc).map(o=>o.id)).toEqual(['coordinator']);
+   expect(snapshot.objects.find(o=>o.id==='coordinator').npc.teamProgress.tasks[0].assignment.actorId).toBe('near_scout');
+   await f.world.restore(snapshot);
+   expect(await team()).toEqual(reassigned);
+   for(let i=0;i<200;i++){await step(f,12);if((await team()).status!=='running')break;}
+   const completed=await team();
+   expect(completed,JSON.stringify(completed)).toMatchObject({status:'completed',tasks:[
+     {status:'completed',assignment:{actorId:'near_scout',progress:[{evidence:{kind:'observe',targetId:'beacon'}}]}},
+     {status:'completed',assignment:{actorId:'courier',progress:[{evidence:{kind:'visit'}}]}},
+     {status:'completed',assignment:{actorId:'far_scout',progress:[{evidence:{kind:'visit'}}]}}
+   ]});
+   expect(pos(f,'courier')[2]).toBeGreaterThan(4.5);
+   expect(pos(f,'far_scout')[0]).toBeGreaterThan(-4.5);
+   await step(f,120);expect((await status(f)).map(a=>a.actorId)).toEqual(['coordinator']);
+   expect(await team()).toEqual(completed);
+ }finally{close(f);}
+},30000);
+
+it('keeps a physical logistics chain on one worker while another verifies a separate destination and unlocks the delivery',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'coordinator',[-8,0,-8]);await add(f,'porter',[-3,0,1]);await add(f,'inspector',[4,0,2]);
+   await f.world.spawn('cup',{id:'payload',position:[-2,.05,0]});
+   await f.world.spawn('table',{id:'destination',position:[3,0,0]});await f.world.navigation.ensureCurrent();
+   const task=(id,candidates,goals,dependsOn=[])=>({id,candidates,dependsOn,mission:{kind:'mission',goals}});
+   await set(f,'coordinator',{goal:{kind:'team',tasks:[
+     task('survey',['inspector'],[{id:'visible',kind:'observe',targetId:'destination',maxAttempts:2}]),
+     task('logistics',['porter'],[
+       {id:'collect',kind:'pickup',targetId:'payload'},
+       {id:'transport',kind:'visit',carrying:'payload',destinations:[[0,0,2]],dependsOn:['collect'],tolerance:.4},
+       {id:'deliver',kind:'place',targetId:'destination',objectId:'payload',surfaceId:'top',dependsOn:['transport']}
+     ],['survey'])
+   ]},radius:8,intervalTicks:12,speed:2});
+   const team=async()=>(await status(f)).find(a=>a.actorId==='coordinator').team;
+   let carried=false;
+   for(let i=0;i<400;i++){
+     await step(f,6);const state=await team();
+     if(state.tasks[1].assignment?.progress[0].evidence){
+       expect(state.tasks[0].status).toBe('completed');
+       expect(f.world.interactions.heldByAgent('porter')).toBe('payload');
+       const saved=f.world.snapshot();await f.world.restore(saved);
+       expect(await team()).toEqual(state);carried=true;break;
+     }
+     if(state.status==='failed')break;
+   }
+   expect(carried,JSON.stringify(await team())).toBe(true);
+   for(let i=0;i<320;i++){await step(f,12);if((await team()).status!=='running')break;}
+   const final=await team();
+   expect(final,JSON.stringify(final)).toMatchObject({status:'completed',tasks:[
+     {status:'completed',assignment:{actorId:'inspector'}},
+     {status:'completed',assignment:{actorId:'porter',progress:[{evidence:{kind:'pickup'}},{evidence:{kind:'visit',carry:{objectId:'payload'}}},{evidence:{kind:'place',contactVerified:true}}]}}
+   ]});
+   expect(f.world.spatial.supportGeometry('payload','destination',{surfaceId:'top'}).supported).toBe(true);
+   expect(f.world.agents.status().reservations).toEqual([]);
+ }finally{close(f);}
+},30000);
+
+it('serializes contending real worker operations on the same physical asset',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'coordinator',[-8,0,-8]);await add(f,'left_operator',[-2,0,1.5]);await add(f,'right_operator',[2,0,1.5]);
+   await f.world.spawn('industrial_cabinet',{id:'station',position:[0,0,-2.5]});await f.world.navigation.ensureCurrent();
+   const task=(id,actorId,partName)=>({id,candidates:[actorId],mission:{kind:'mission',goals:[{id:'open',kind:'actuate',targetId:'station',partName,action:'open',maxAttempts:3}]}});
+   await set(f,'coordinator',{goal:{kind:'team',tasks:[task('left','left_operator','left_door'),task('right','right_operator','right_door')]},intervalTicks:6,speed:2});
+   const team=async()=>(await status(f)).find(a=>a.actorId==='coordinator').team;
+   const owners=new Set(),receipts=[];
+   const execute=f.world.commands.approachAndInteract.bind(f.world.commands);
+   f.world.commands.approachAndInteract=async(...args)=>{
+     try{const result=await execute(...args);receipts.push({actor:args[0],result});return result;}
+     catch(error){receipts.push({actor:args[0],error:error.code??error.message,details:error.details});throw error;}
+   };
+   for(let i=0;i<2000;i++){
+     await step(f,1);
+     const leases=f.world.agents.status().reservations.filter(r=>r.targetId==='station');
+     expect(leases.length).toBeLessThanOrEqual(1);
+     if(leases[0])owners.add(leases[0].actorId);
+     if(i%6===0&&(await team()).status!=='running')break;
+   }
+   expect(owners).toEqual(new Set(['left_operator','right_operator']));
+   const final=await team();
+   expect(receipts.map(r=>({actor:r.actor,status:r.result?.status}))).toEqual([
+     {actor:'left_operator',status:'action-completed'},{actor:'right_operator',status:'action-completed'}
+   ]);
+   expect(receipts[1].result.arrivalCorrection).toMatchObject({status:'arrived'});
+   expect(receipts[1].result.reach).toMatchObject({interactable:true,visible:true});
+   expect(final,JSON.stringify(final)).toMatchObject({status:'completed',tasks:[
+     {status:'completed',assignment:{actorId:'left_operator',progress:[{evidence:{kind:'actuate',partName:'left_door'}}]}},
+     {status:'completed',assignment:{actorId:'right_operator',progress:[{evidence:{kind:'actuate',partName:'right_door'}}]}}
+   ]});
+   expect(f.world.agents.status().reservations).toEqual([]);
+ }finally{close(f);}
+},30000);

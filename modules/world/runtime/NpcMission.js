@@ -13,7 +13,7 @@ const goalSchema=z.discriminatedUnion('kind',[
   z.object({id,kind:z.literal('pickup'),dependsOn:dependencies,targetId:id,maxAttempts:z.number().int().min(1).max(8).default(3)}).strict(),
   z.object({id,kind:z.literal('place'),dependsOn:dependencies,targetId:id,objectId:id,surfaceId:id.optional(),maxAttempts:z.number().int().min(1).max(8).default(3)}).strict().refine(g=>g.targetId!==g.objectId,'Object and support must differ')
 ]);
-function acyclic(goals){
+export function acyclic(goals){
   const byId=new Map(goals.map(goal=>[goal.id,goal])),visiting=new Set(),done=new Set();
   if(byId.size!==goals.length)return false;
   const visit=id=>{
