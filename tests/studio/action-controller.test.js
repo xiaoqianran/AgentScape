@@ -67,3 +67,25 @@ it('routes portal clicks through the verified Scene Job without inspecting a por
  await first;
  expect(queue.actionSnapshot('agent','$portal:east')).toMatchObject({status:'succeeded',feedback:'物理状态已验证'});
 });
+
+it('keeps a verified action successful when presentation or logging observers fail', async()=>{
+  const report=vi.spyOn(console,'error').mockImplementation(()=>{});
+  try {
+    const {queue,scene,release}=harness();
+    queue.actions.log=()=>{throw new Error('broken logger');};
+    queue.subscribeActions(()=>{throw new Error('broken action observer');});
+    const observed=vi.fn();
+    queue.subscribeActions(observed);
+    const input={actor:'agent',target:'cup',action:'pickup'};
+    const pending=queue.executeAffordance(input);
+    expect(queue.executeAffordance(input)).toBe(pending);
+    await Promise.resolve();await Promise.resolve();
+    release({status:'succeeded',result:{verification:{status:'verified'}}});
+    await expect(pending).resolves.toEqual({verification:{status:'verified'}});
+    expect(scene.interact).toHaveBeenCalledOnce();
+    expect(queue.actionSnapshot('agent','cup').status).toBe('succeeded');
+    expect(queue.isActionPending('cup')).toBe(false);
+    expect(observed).toHaveBeenCalled();
+    expect(report).toHaveBeenCalled();
+  } finally {report.mockRestore();}
+});

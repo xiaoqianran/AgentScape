@@ -91,3 +91,48 @@ it('routes NPC edits through the same revision-aware scene queue',async()=>{
   expect(scene.npc).toHaveBeenLastCalledWith(request,{requestId:expect.any(String),expectedRevision:6});
   expect(queue.snapshot().revision).toBe(1);
 });
+
+it('isolates failing state observers without blocking operations or leaking pending state', async () => {
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const call = vi.fn(async () => ({ok:true}));
+    const queue = new EditorCommandQueue({tools:{call}});
+    const off = queue.subscribe(() => { throw new Error('broken state observer'); });
+    const seen = vi.fn();
+    queue.subscribe(seen);
+    await expect(queue.runtimeAction('open','first')).resolves.toEqual({ok:true});
+    off();
+    await expect(queue.runtimeAction('open','second')).resolves.toEqual({ok:true});
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(seen).toHaveBeenCalledTimes(4);
+    expect(queue.snapshot()).toMatchObject({pending:0,revision:2,lastError:null});
+    expect(report).toHaveBeenCalled();
+  } finally { report.mockRestore(); }
+});
+
+it('does not turn a committed command or actor selection into a failed operation', async () => {
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const call = vi.fn(async () => ({ok:true}));
+    const scene = {selectActor:vi.fn(() => ({selected:'agent'}))};
+    const queue = new EditorCommandQueue({tools:{call},scene,onCommitted:()=>{throw new Error('broken commit observer');}});
+    await expect(queue.runtimeAction('open','first')).resolves.toEqual({ok:true});
+    expect(queue.selectActor('agent')).toEqual({selected:'agent'});
+    expect(call).toHaveBeenCalledOnce();
+    expect(scene.selectActor).toHaveBeenCalledOnce();
+    expect(queue.snapshot()).toMatchObject({pending:0,revision:1,lastError:null});
+    expect(report).toHaveBeenCalledTimes(2);
+  } finally { report.mockRestore(); }
+});
+
+it('keeps the actual command error when async presentation observers fail', async () => {
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const failure = new Error('command rejected');
+    const queue = new EditorCommandQueue({tools:{call:async()=>{throw failure;}}});
+    queue.subscribe(async () => {throw new Error('async observer');});
+    await expect(queue.runtimeAction('open','first')).rejects.toBe(failure);
+    expect(queue.snapshot()).toMatchObject({pending:0,revision:0,lastError:'command rejected'});
+    expect(report).toHaveBeenCalledTimes(2);
+  } finally { report.mockRestore(); }
+});

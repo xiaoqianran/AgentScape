@@ -77,7 +77,7 @@ export class RuleRuntime {
         error:{ code:error.code || 'RULE_RUNTIME_ERROR', message:error.message },
         sourceEvent:entry.event.type,
         meta:{ ruleCascadeDepth:entry.event.meta.ruleCascadeDepth + 1 }
-      });
+      }, {isolateListeners:true});
     });
   }
 
@@ -109,7 +109,7 @@ export class RuleRuntime {
     }
     this.events.emit('rule.effects-applied', {
       eventType:event.type, count:uniqueEffects.length, meta:{ ruleCascadeDepth:cascadeDepth + 1 }, result
-    });
+    }, {isolateListeners:true});
     return { status:'rules-applied', event:event.type, effects:uniqueEffects, result };
   }
 }

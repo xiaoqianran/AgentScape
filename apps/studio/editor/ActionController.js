@@ -1,3 +1,5 @@
+import { notifyObserver } from '../../../foundation/notifyObserver.js';
+
 // Owns operation identity and presentation state; Scene jobs still verify the result.
 export class ActionController {
   constructor({ log = () => {} } = {}) {
@@ -18,7 +20,11 @@ export class ActionController {
     return () => this.listeners.delete(listener);
   }
 
-  emit() { for (const listener of this.listeners) listener(); }
+  emit() {
+    for (const listener of [...this.listeners]) {
+      if (this.listeners.has(listener)) notifyObserver('Action state observer failed', listener);
+    }
+  }
 
   publish(key, state) {
     this.states.set(key, Object.freeze(state));
@@ -71,7 +77,7 @@ export class ActionController {
           : '状态已验证（非抓取力或物理力学证明）';
       if (isCurrent()) {
         this.publish(key, { ...operation, status: 'succeeded', feedback });
-        this.log(input.target + '：' + feedback, 'result');
+        notifyObserver('Action log observer failed', () => this.log(input.target + '：' + feedback, 'result'));
       }
       return result;
     }, error => {
@@ -82,7 +88,7 @@ export class ActionController {
           return Promise.reject(error);
         }
         this.publish(key, { ...operation, status: 'failed', error: message });
-        this.log(input.target + '：' + message, 'error');
+        notifyObserver('Action log observer failed', () => this.log(input.target + '：' + message, 'error'));
       }
       throw error;
     }).finally(() => {

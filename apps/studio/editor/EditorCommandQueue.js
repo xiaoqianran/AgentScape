@@ -1,4 +1,5 @@
 import { ActionController } from './ActionController.js';
+import { notifyObserver } from '../../../foundation/notifyObserver.js';
 export class EditorCommandQueue {
   /** @param {{tools?:{call:(name:string,args:any)=>any},scene?:any,authoring?:any,legacyAction?:any,onCommitted?:(command:any,result:any)=>void,log?:(message:string,kind?:string)=>void}} [options] */
   constructor({
@@ -40,7 +41,9 @@ export class EditorCommandQueue {
 
   emit() {
     const snapshot=this.snapshot();
-    for (const listener of this.listeners) listener(snapshot);
+    for (const listener of [...this.listeners]) {
+      if (this.listeners.has(listener)) notifyObserver('Editor state observer failed', () => listener(snapshot));
+    }
   }
 
   enqueue(command, operation) {
@@ -49,11 +52,11 @@ export class EditorCommandQueue {
 
     const run=async()=>{
       this.state={...this.state,pending:this.state.pending+1,lastCommand:command,lastError:null};
-      this.emit();
       try {
+        this.emit();
         const result=await operation();
         this.state={...this.state,revision:this.state.revision+1,lastError:null};
-        this.onCommitted(command,result);
+        notifyObserver('Editor commit observer failed', () => this.onCommitted(command,result));
         return result;
       } catch (error) {
         const message=error instanceof Error ? error.message : String(error);
@@ -81,7 +84,11 @@ export class EditorCommandQueue {
 
   /** The SDK, MCP and Studio share the same SceneFacade job/verification boundary. */
   listActors() {return this.scene?.actors?.() || {agents:[],selected:null};}
-  selectActor(actor) {const result=this.scene.selectActor(actor);this.onCommitted({type:'actor-selection'},result);return result;}
+  selectActor(actor) {
+    const result=this.scene.selectActor(actor);
+    notifyObserver('Editor actor-selection observer failed', () => this.onCommitted({type:'actor-selection'},result));
+    return result;
+  }
   executeLegacy(target) {
     if(!this.legacyAction) return Promise.reject(new Error('Legacy interaction unavailable'));
     return this.actions.execute({actor:null,target,action:'legacy'},(isCurrent)=>this.enqueue({type:'legacy-action',source:'environment',id:target},async()=>{if(!isCurrent())throw new Error('世界已切换');await this.legacyAction(target);return {legacy:true};}));

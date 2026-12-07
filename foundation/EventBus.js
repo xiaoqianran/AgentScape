@@ -1,3 +1,5 @@
+import { notifyObserver } from './notifyObserver.js';
+
 export class EventBus {
   constructor() { this.listeners = new Map(); }
 
@@ -17,16 +19,15 @@ export class EventBus {
 
   emit(type, payload = {}, { isolateListeners = false } = {}) {
     const event = { type, at: Date.now(), ...payload };
-    const notify = handler => {
-      if (!isolateListeners) return handler(event);
-      const report = error => console.error(`Event listener failed for ${type}`, error);
-      try {
-        const pending = handler(event);
-        if (pending?.then) Promise.resolve(pending).catch(report);
-      } catch (error) { report(error); }
-    };
-    this.listeners.get(type)?.forEach((_, handler) => notify(handler));
-    this.listeners.get('*')?.forEach((_, handler) => notify(handler));
+    const types = type === '*' ? ['*'] : [type, '*'];
+    const dispatch = types.map(key => [key, [...(this.listeners.get(key) || [])]]);
+    for (const [key, subscriptions] of dispatch) {
+      for (const [handler, identity] of subscriptions) {
+        if (this.listeners.get(key)?.get(handler) !== identity) continue;
+        if (isolateListeners) notifyObserver('Event listener failed for ' + type, () => handler(event));
+        else handler(event);
+      }
+    }
     return event;
   }
 

@@ -24,3 +24,39 @@ describe('RuleRuntime',()=>{
     await expect(engine.dispatchEvent({type:'loop'},{cascadeDepth:1})).rejects.toMatchObject({code:'RULE_CASCADE_DEPTH_EXCEEDED'});
   });
 });
+
+it('does not let a failing rule-error observer poison subsequent rule execution', async () => {
+  const events = new EventBus();
+  const mutate = vi.fn()
+    .mockRejectedValueOnce(new Error('operation failed'))
+    .mockImplementation(async (_label, fn) => fn());
+  const applyStateTransition = vi.fn(() => ({status:'state-transition-applied',changed:true}));
+  const engine = new RuleRuntime({events, mutate, applyStateTransition});
+  engine.load([{id:'on',event:'switch.clicked',effect:{kind:'set-state',targetId:'light',stateKey:'enabled',value:true}}]);
+  engine.start();
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    events.on('rule.error', () => {throw new Error('broken diagnostic observer');});
+    events.emit('switch.clicked');
+    await expect(engine.queue).resolves.toBeUndefined();
+    events.emit('switch.clicked');
+    await engine.queue;
+    expect(applyStateTransition).toHaveBeenCalledOnce();
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenCalled();
+  } finally {engine.stop();report.mockRestore();}
+});
+
+it('does not let a failing effect observer misreport an already committed rule', async () => {
+  const events = new EventBus();
+  const applyStateTransition = vi.fn(() => ({status:'state-transition-applied',changed:true}));
+  const engine = new RuleRuntime({events,mutate:async(_label,fn)=>fn(),applyStateTransition});
+  engine.load([{id:'on',event:'switch.clicked',effect:{kind:'set-state',targetId:'light',stateKey:'enabled',value:true}}]);
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    events.on('rule.effects-applied', () => {throw new Error('broken effect observer');});
+    await expect(engine.dispatchEvent({type:'switch.clicked'})).resolves.toMatchObject({status:'rules-applied'});
+    expect(applyStateTransition).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalled();
+  } finally {report.mockRestore();}
+});
