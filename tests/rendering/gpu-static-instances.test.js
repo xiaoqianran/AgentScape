@@ -128,3 +128,19 @@ describe('shared depth visibility for static instance batches',()=>{
     }finally{adapter.dispose();f.dispose();}
   });
 });
+
+describe('invalid GPU static bounds',()=>{
+  it('never admits Float32-overflowing bounds that would create invalid GPU visibility arithmetic',()=>{
+    const f=fixture({count:256}),r=fakeRenderer(),m=new THREE.Matrix4();
+    f.geometry.scale(10,10,10);f.geometry.computeBoundingBox();
+    m.makeScale(1e38,1e38,1e38);f.mesh.setMatrixAt(0,m);
+    f.mesh.instanceMatrix.needsUpdate=true;
+    const report=vi.fn(),adapter=new GpuStaticInstances(r,[f.mesh],report);
+    try{
+      expect(adapter.batches).toHaveLength(0);
+      expect(report).toHaveBeenCalledOnce();
+      adapter.render(f.camera,()=>expect(f.mesh.visible).toBe(true));
+      expect(r.compute).not.toHaveBeenCalled();
+    }finally{adapter.dispose();f.dispose();}
+  });
+});

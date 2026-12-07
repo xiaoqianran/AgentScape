@@ -49,6 +49,7 @@ export function buildStaticInstanceBounds(mesh){
       bounds[j+k]=c;
       // Account for Float32 rounding of the center/extent.
       bounds[j+4+k]=e+(Math.abs(c)+e+1)*1e-6;
+      if(!Number.isFinite(bounds[j+k])||!Number.isFinite(bounds[j+4+k]))throw new Error('GPU_STATIC_BOUNDS_INVALID');
     }
   }
   return bounds;
