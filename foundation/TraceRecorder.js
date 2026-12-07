@@ -18,13 +18,13 @@ function compact(value, depth = 0) {
   return String(value);
 }
 
-function stable(value) {
+export function stable(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
   return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stable(value[key])}`).join(',')}}`;
 }
 
-function fnv1a(input) {
+export function fnv1a(input) {
   let hash = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {
     hash ^= input.charCodeAt(i);

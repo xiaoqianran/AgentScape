@@ -480,3 +480,12 @@ Studio 的 NPC 自主行为在任务/团队终止失败后显示 AI 恢复建议
 - 导航未就绪时复用现有 ensureBuilt，世界仅跟踪一个当前构建作业；完成回调不写 NPC 状态。下一轮重新验证当前对象及失败状态。等待预算按每轮 30 tick 计，最多 20 轮（600 名义 tick；多角色排队可能延长实际等待）。无安全候选、构建失败或耗尽预算时停止，持久化 autoRecovery 的 review-required、repairCount、waitTicks 和 reason，不重复查询或调用模型。
 - 自动与确认式恢复共用最多 3 次增量修复及每 mission 16 节点上限。人工成功应用恢复后清除停止记录；显式关闭再启用可重新评估当前失败，但不能重置已消耗的恢复预算。保存恢复保留启用状态、失败停止状态及自动恢复历史；不保证调度游标或 NavMesh 缓存确定性回放。
 - 本地恢复使用明确授权的作者位置目录，不代表角色已经看到目标；不放宽视角、距离和物理证据。仅终止失败的安全非携带到访或 not-visible 观察，不强行打开阻挡物、不自动解决载荷死锁或重放关节/拾取/放置等副作用。不承诺任意障碍或目标可自动恢复。
+**世界任务事件回放（World Event Replay，任务投影 v1）**
+
+使用 scene_npc request={operation:"replay",action:"start"|"stop"|"read"}。显式开始记录，默认关闭；不改变世界编辑 revision，不进入编辑历史或要求 requestId。start 若已在记录则拒绝；停止后再次 start 替换旧记录，请先导出。read 未开启时返回 null。stop 在当前已提交 tick 采样最终任务状态并停止；read 仅返回现有归档副本。现有会话授权仍适用。
+
+- 每个完成的模拟 tick 后，捕获受管 mission/team 根策略的规范化 config、任务/团队进度（真实物理完成证据、分配、失败和等待）、恢复历史、结果及 active 状态。团队工作者的子任务证据包含在协调者任务内，不重复保存工作者临时策略。只记录发生变化的角色投影，按 tick 与连续 seq 排列；同一个 tick 的变化是一个原子批次。无连续位姿流、未提交编辑、每条低层命令或 tick 内瞬态的完整记录。两次采样之间同 ID 的删除重建可能仅体现为状态变化，不能证明实体身份连续。
+- agentscape.npc-replay v1：checkpoint（seq/tick/hash/actors/digest）、events（seq/tick/previousHash/hash/changes）、lastSeq/lastHash/dropped/status。change 为 {actorId,before:旧投影校验值,after:新投影或 null}。最多 256 个事件、2,000,000 序列化字符（非实际 JS 堆内存字节数），单检查点最多 500,000 字符；超限折叠旧事件到检查点，dropped 明示已不可逐事件读取的前缀；单状态过大停止为 capacity，保留此前可验证归档。记录异常停止为 capture-error，不阻断世界物理执行。
+- 复用 foundation/TraceRecorder 的稳定序列化和 FNV-1a 校验函数，但不使用通用 trace 的截断负载。NpcReplayJournal.js 提供独立纯函数 verifyNpcReplay、replayNpcAt(archive,seq)、diffNpcReplay(archive,from,to)。校验检查点、序列、单调 tick、哈希链、变更前提、结尾及目标图/证据结构；不能证明外部日志真实性、抗主动篡改或完整历史未被重新生成（非加密签名）。已完成的物理证据为历史结果，不证明物体当前位置或当前视线。
+- Studio → NPC → 世界任务事件回放：开始/停止/读取、选择起始与目标事件、历史任务投影及角色级前后差异、JSON 导出。历史浏览为只读，不修改当前场景，不执行历史动作。MCP 返回相同归档，SDK 类型提供 replay overload。
+- 世界还原、环境替换及 Runtime 清理结束当前记录（world-boundary）；已停止归档仅保留在当前 Runtime 内存，完整会话销毁即丢失，需主动导出。不会自动嵌入世界存档；不支持跨恢复边界的连续确定性重演、全量场景状态或可恢复物理快照。

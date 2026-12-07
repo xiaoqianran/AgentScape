@@ -1,3 +1,4 @@
+import {verifyNpcReplay,replayNpcAt,diffNpcReplay} from '../../modules/world/runtime/NpcReplayJournal.js';
 import * as THREE from 'three';
 import {describe,it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
@@ -696,6 +697,8 @@ it('relays the same payload between distinct real agents through a verified supp
    ]};
    await set(f,'coordinator',{goal,intervalTicks:6,speed:2});
    const team=async()=>(await status(f)).find(a=>a.actorId==='coordinator').team;
+   const replay=async action=>(await f.scene.npc({operation:'replay',action})).value;
+   await replay('start');
    const custody=[];let restored=false;
    for(let i=0;i<2800;i++){
      await step(f,1);
@@ -707,7 +710,18 @@ it('relays the same payload between distinct real agents through a verified supp
      if(b&&!restored&&current.tasks[1].assignment?.progress[0].evidence){
        expect(current.tasks[0].status).toBe('completed');
        expect(current.tasks[1].assignment.progress[0].evidence.sourceSupport).toMatchObject({targetId:'relay_station',surfaceId:'top',contactVerified:true});
+       const log=await replay('read');
+       expect(verifyNpcReplay(log).ok).toBe(true);
+       let donorPlaced=null,receiverPicked=null;
+       for(let seq=log.checkpoint.seq;seq<=log.lastSeq;seq++){
+         const frame=replayNpcAt(log,seq),tasks=frame.actors[0].state.teamProgress.tasks;
+         if(donorPlaced===null&&tasks[0].assignment?.progress[1].evidence?.kind==='place')donorPlaced=seq;
+         if(receiverPicked===null&&tasks[1].assignment?.progress[0].evidence?.sourceSupport)receiverPicked=seq;
+       }
+       expect(donorPlaced).not.toBeNull();expect(receiverPicked).not.toBeNull();expect(receiverPicked).toBeGreaterThan(donorPlaced);
        const saved=f.world.snapshot();await f.world.restore(saved);
+       expect(await replay('read')).toMatchObject({status:'world-boundary',lastHash:log.lastHash});
+       await replay('start');
        expect(await team()).toEqual(current);
        expect(f.world.interactions.heldByAgent('receiver')).toBe('payload');restored=true;
        // A completed source proof is historical; removing its station now must not cancel delivery.
@@ -721,6 +735,9 @@ it('relays the same payload between distinct real agents through a verified supp
      {status:'completed',assignment:{actorId:'donor',progress:[{evidence:{kind:'pickup'}},{evidence:{kind:'place',targetId:'relay_station',contactVerified:true}}]}},
      {status:'completed',assignment:{actorId:'receiver',progress:[{evidence:{kind:'pickup',targetId:'payload',sourceSupport:{targetId:'relay_station',surfaceId:'top',contactVerified:true}}},{evidence:{kind:'place',targetId:'delivery_station',contactVerified:true}}]}}
    ]});
+   const deliveryLog=await replay('stop');
+   expect(verifyNpcReplay(deliveryLog).ok).toBe(true);
+   expect(replayNpcAt(deliveryLog,deliveryLog.lastSeq).actors[0].state.teamProgress.tasks[1].assignment.progress[1].evidence).toEqual(final.tasks[1].assignment.progress[1].evidence);
    expect(restored).toBe(true);
    expect(custody).toEqual([null,'donor',null,'receiver',null]);
    expect(f.world.spatial.supportGeometry('payload','delivery_station',{surfaceId:'top'}).supported).toBe(true);
@@ -837,5 +854,44 @@ it('autonomously recovers a terminal team while preserving the completed indepen
    expect(final.team,JSON.stringify(final)).toMatchObject({status:'completed',tasks:[{status:'completed'},{status:'completed',assignment:{actorId:'scout'}}]});
    expect(final.teamProgress.tasks[0]).toEqual(evidence);
    expect(final.repairHistory).toMatchObject([{strategy:'local',workerId:'scout',taskId:'scout',previous:{lastFailure:'not-visible'}}]);
+ }finally{close(f);}
+},30000);
+
+it('records real failed observation and autonomous recovery evidence, reconstructs history without mutating the world',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'explorer',[-6,0,0]);await f.world.spawn('cup',{id:'signal',position:[3,.05,0]});
+   await f.world.navigation.ensureCurrent();
+   await set(f,'explorer',{goal:{kind:'mission',goals:[
+     {id:'origin',kind:'visit',destinations:[[-6,0,0]]},
+     {id:'inspect',kind:'observe',targetId:'signal',maxAttempts:1,dependsOn:['origin']},
+     {id:'return',kind:'visit',destinations:[[-6,0,2]],dependsOn:['inspect']}
+   ]},radius:3,intervalTicks:6,speed:2});
+   const replay=async action=>(await f.scene.npc({operation:'replay',action})).value;
+   expect(await replay('read')).toBeNull();
+   const initial=await replay('start'),revision=f.scene.getRevision();
+   expect(initial).toMatchObject({status:'recording',checkpoint:{seq:0},events:[]});
+   const actor=async()=>(await status(f))[0];
+   for(let i=0;i<20;i++){await step(f,6);if((await actor()).mission.status==='failed')break;}
+   const failed=await actor(),failureArchive=await replay('read');
+   expect(failed.mission.status).toBe('failed');
+   const failedFrame=replayNpcAt(failureArchive,failureArchive.lastSeq);
+   expect(failedFrame.actors[0].state.missionProgress).toEqual(failed.missionProgress);
+   expect(f.scene.getRevision()).toBe(revision);
+   await f.scene.npc({operation:'set-auto-repair',actorId:'explorer',enabled:true},{expectedRevision:revision});
+   for(let i=0;i<200;i++){await step(f,12);if((await actor()).mission.status==='completed')break;}
+   const final=await actor();expect(final.mission.status).toBe('completed');
+   const before=f.world.snapshot(),archive=await replay('stop');
+   expect(archive.status).toBe('stopped');expect(verifyNpcReplay(archive).ok).toBe(true);
+   const reconstructed=replayNpcAt(archive,archive.lastSeq).actors[0].state;
+   expect(reconstructed.missionProgress).toEqual(final.missionProgress);
+   expect(reconstructed.repairHistory).toEqual(final.repairHistory);
+   expect(reconstructed.missionProgress[0]).toEqual(failed.missionProgress[0]);
+   expect(reconstructed.missionProgress[1].evidence).toMatchObject({kind:'observe',targetId:'signal'});
+   expect(diffNpcReplay(archive,failureArchive.lastSeq,archive.lastSeq)).toMatchObject([{actorId:'explorer',kind:'changed'}]);
+   expect(f.world.snapshot()).toEqual(before);
+   await step(f,60);expect(await replay('read')).toEqual(archive);
+   await replay('start');await f.world.restore(f.world.snapshot());
+   expect(await replay('read')).toMatchObject({status:'world-boundary'});
  }finally{close(f);}
 },30000);

@@ -61,6 +61,11 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    const invalidResult=await alice.callTool({name:'scene_npc',arguments:{...base,request:{operation:'preview',actorId:'agent_01',config:invalidRelay}}});
    expect(invalidResult.isError).toBe(true);
    expect(invalidResult.content[0].text).toContain('Handoff requires distinct workers');
+   const readReplay=action=>call(alice,'scene_npc',{...base,request:{operation:'replay',action}});
+   expect((await readReplay('read')).value).toBeNull();
+   const replayStart=await readReplay('start');
+   expect(replayStart).toMatchObject({error:false,mutation:'none',value:{status:'recording',events:[],lastSeq:0}});
+   expect((await call(bob,'scene_npc',{...base,request:{operation:'replay',action:'read'}})).code).toBe('SESSION_NOT_FOUND');
    const catalog=await call(alice,'scene_npc',{...base,request:{operation:'catalog',actorId:'agent_01'}});
    expect(catalog).toMatchObject({error:false,value:{actorId:'agent_01',entities:expect.arrayContaining([expect.objectContaining({id:'team_worker',navigate:true})])}});
    expect((await call(bob,'scene_npc',{...base,request:{operation:'catalog',actorId:'agent_01'}})).code).toBe('SESSION_NOT_FOUND');
@@ -98,6 +103,10 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    expect((await call(alice,'scene_npc',{...base,request:repairRequest})).code).toBe('REQUEST_ID_REQUIRED');
    const repaired=await call(alice,'scene_npc',{...base,requestId:randomUUID(),expectedRevision:repairContext.revision,request:repairRequest});
    expect(repaired).toMatchObject({error:false,mutation:'committed',value:{actors:[{repairHistory:[{goalId:'inspect',previous:{lastFailure:'not-visible'}}]}]}});
+   const replayStop=await readReplay('stop');
+   expect(replayStop).toMatchObject({error:false,mutation:'none',value:{status:'stopped'}});
+   expect(replayStop.value.events.length).toBeGreaterThan(0);
+   expect((await readReplay('read')).value).toEqual(replayStop.value);
    const removed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'remove',actorId:'agent_01'}});
    expect(removed).toMatchObject({error:false,value:{actors:[]}});
  }finally{await Promise.allSettled(clients.map(c=>c.close()));await app.close();await rm(root,{recursive:true,force:true});}

@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
+import {NpcReplayJournal} from './NpcReplayJournal.js';
 import {advanceResourceWait,exclusiveWaitCycles,resourceFailure,RESOURCE_WAIT_LIMIT} from './NpcResourceWait.js';
 import {npcRepairProposalSchema,npcRepairHistorySchema,validRepairHistory,captureNpcRepairContext,prepareNpcRepair,selectNpcRepair,planLocalNpcRepair,MAX_NPC_REPAIRS,AUTO_RECOVERY_INTERVAL,AUTO_RECOVERY_NAV_LIMIT} from './NpcRepair.js';
 import {captureNpcPlanCatalog,npcPlanGoalSchema,validateNpcPlanReferences} from './NpcPlanCatalog.js';
@@ -65,6 +66,7 @@ export const npcStateSchema=z.object({
 },'Invalid NPC progress');
 export const npcCommandSchema=z.discriminatedUnion('operation',[
   z.object({operation:z.literal('status')}).strict(),
+  z.object({operation:z.literal('replay'),action:z.enum(['start','stop','read'])}).strict(),
   z.object({operation:z.literal('set-auto-repair'),actorId:id,enabled:z.boolean()}).strict(),
   z.object({operation:z.literal('catalog'),actorId:id}).strict(),
   z.object({operation:z.literal('repair-context'),actorId:id}).strict(),
@@ -90,7 +92,7 @@ const isAgent=record=>record?.manifest?.type==='agent'&&record.manifest.actions?
  * Only SimulationSession ticks run decisions; only LocomotionSystem moves bodies.
  */
 export class WorldNpcSystem {
-  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.scheduler=new NpcDecisionScheduler();this.teams=new NpcTeamCoordinator(this);this.autoCooldown=0;this.autoBuild=null;}
+  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.scheduler=new NpcDecisionScheduler();this.teams=new NpcTeamCoordinator(this);this.autoCooldown=0;this.autoBuild=null;this.replay=new NpcReplayJournal();}
   actor(actorId){
     const record=this.world.store.has(actorId)?this.world.store.get(actorId):null;
     if(!isAgent(record))throw fail('NPC_ACTOR_NOT_NAVIGABLE');
@@ -99,6 +101,14 @@ export class WorldNpcSystem {
   command(input){
     const args=npcCommandSchema.parse(input);
     if(args.operation==='status')return this.status();
+    if(args.operation==='replay'){
+      if(args.action==='start')return this.replay.start(this.world.simulation.tick,this.replayActors());
+      if(args.action==='stop'){
+        if(this.replay.recording)this.replay.capture(this.world.simulation.tick,this.replayActors());
+        this.replay.stop();
+      }
+      return this.replay.read();
+    }
     if(args.operation==='catalog')return captureNpcPlanCatalog(this,args.actorId);
     if(args.operation==='repair-context')return captureNpcRepairContext(this,args.actorId);
     if(args.operation==='preview-repair'||args.operation==='apply-repair')return this.repair(args);
@@ -262,11 +272,12 @@ export class WorldNpcSystem {
     }finally{action.reservation?.release();}
   }
   clear(){
+    this.replay.stop('world-boundary');
     this.teams.clear();
     for(const actorId of [...this.pending.keys()])this.stop(actorId,'NPC_WORLD_CHANGED');
     this.scheduler.reset();this.autoBuild=null;this.autoCooldown=0;
   }
-  reset(){this.autoBuild=null;this.autoCooldown=0;this.teams.clear();this.configured.clear();this.ordered=null;this.scheduler.reset();}
+  reset(){this.replay.stop('world-boundary');this.autoBuild=null;this.autoCooldown=0;this.teams.clear();this.configured.clear();this.ordered=null;this.scheduler.reset();}
   reserved(actorId,reservation=null){
     try{this.world.agents.assertAvailable(actorId,reservation);return false;}catch{return true;}
   }
@@ -374,6 +385,27 @@ export class WorldNpcSystem {
       }
       return;
     }
+  }
+  replayActors(){
+    const result=[];
+    for(const [actorId,record] of this.configured){
+      const s=record.npc;
+      if(!['mission','team'].includes(s.config.goal.kind))continue;
+      // Exclude continuous clocks and pose streams. Keep exact physical
+      // completion evidence and durable graph / recovery state.
+      result.push({actorId,active:record.active!==false,state:{
+        config:s.config,...(s.missionProgress?{missionProgress:s.missionProgress}:{}),
+        ...(s.teamProgress?{teamProgress:s.teamProgress}:{}),
+        ...(s.repairHistory?{repairHistory:s.repairHistory}:{}),
+        ...(s.autoRecovery?{autoRecovery:s.autoRecovery}:{}),outcome:s.outcome
+      }});
+    }
+    return result;
+  }
+  captureReplay(tick){
+    if(!this.replay.recording)return;
+    try{this.replay.capture(tick,this.replayActors());}
+    catch{this.replay.stop('capture-error');}
   }
   update(){
     const world=this.world;

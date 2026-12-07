@@ -83,7 +83,7 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
     async npc(input,{requestId,expectedRevision}={}){
       const args=npcCommandSchema.parse(input);assertOpen();
       if(args.operation==='status')return result('npc.status',world.npcs.status());
-      if(['catalog','preview','repair-context','preview-repair'].includes(args.operation))return exclusive(async()=>{
+      if(['catalog','preview','repair-context','preview-repair','replay'].includes(args.operation))return exclusive(async()=>{
         if(expectedRevision!=null&&expectedRevision!==getRevision())throw sceneError('REVISION_CONFLICT');
         return result('npc.'+args.operation,await world.npcs.command(args),{mutation:'none'});
       });

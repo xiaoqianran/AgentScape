@@ -102,7 +102,7 @@ export class EditorCommandQueue {
   }
   npc(request,{expectedRevision}={}){
     if(request.operation==='status')return this.scene.npc(request);
-    if(['catalog','preview','repair-context','preview-repair'].includes(request.operation))return this.scene.npc(request,{expectedRevision});
+    if(['catalog','preview','repair-context','preview-repair','replay'].includes(request.operation))return this.scene.npc(request,{expectedRevision});
     const options={requestId:crypto.randomUUID(),expectedRevision:expectedRevision??this.scene.getRevision()};
     return this.enqueue({type:'npc',id:request.actorId??request.operation},()=>this.scene.npc(request,options));
   }

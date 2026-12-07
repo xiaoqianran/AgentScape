@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {NpcReplayPanel} from './NpcReplayPanel.js';
 import type {z} from 'zod';
 import {npcPlanCatalogSchema,npcPlanDraftSchema,reviewNpcPlan} from '../../../../modules/world/runtime/NpcPlanCatalog.js';
 import {npcRepairContextSchema,reviewNpcRepairChoice,type npcRepairProposalSchema} from '../../../../modules/world/runtime/NpcRepair.js';
@@ -227,6 +228,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
           <button type="button" disabled={busy||!reviewed.config||reviewed.actorId!==current} onClick={()=>void applyPlan()}>应用 AI 草案</button>
         </div>:null}
       </details>
+      <NpcReplayPanel commands={commands}/>
       <div className="code-project-action-buttons"><button type="button" disabled={busy} onClick={()=>void read()}>刷新状态</button><button type="button" disabled={!row||busy} onClick={load}>载入现有策略</button></div>
       <label>策略<select value={kind} disabled={busy} onChange={e=>{const next=e.target.value as typeof kind;setKind(next);if(next==='team'&&scheduleMode==='distance')setScheduleMode('default');if(next!=='survey')setConfig(c=>({...c,memoryTicks:Math.min(c.memoryTicks,3600)}));}}><option value="watch">观察</option><option value="follow">跟随</option><option value="patrol">巡逻</option><option value="survey">多目标观察</option><option value="mission">自主任务规划</option><option value="team">多角色协作</option></select></label>
       {kind==='patrol'?<label>巡逻坐标（每行 X, Y, Z）<textarea rows={3} value={points} onChange={e=>setPoints(e.target.value)}/></label>:kind==='survey'?<>

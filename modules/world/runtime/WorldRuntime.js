@@ -142,7 +142,7 @@ export class WorldRuntime {
     this.simulation = new SimulationSession({
       fixedDt:1/60,
       executeStep:(dt,context)=>this.stepSimulation(dt,context),
-      afterStep:({tick})=>this.timeline.advance(tick),
+      afterStep:({tick})=>{this.timeline.advance(tick);this.npcs?.captureReplay(tick);},
       snapshotWorld:()=>this.snapshot(),
       restoreWorld:(scene)=>this.restore(scene),
       events:this.events
