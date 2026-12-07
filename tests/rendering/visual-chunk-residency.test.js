@@ -76,3 +76,34 @@ describe('VisualChunkResidency',()=>{
     expect(()=>new VisualChunkResidency({parent:new Group(),chunks:[],load:()=>resource(),maxBytes:0})).toThrow('VISUAL_PARTITION_BUDGET_INVALID');
   });
 });
+
+it('matches exhaustive selection across seeded sparse, dense and elongated worlds',()=>{
+  let seed=74813;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32);
+  for(const [sx,sz] of [[1000,1000],[10,10000],[10000,10],[30,30]]){
+    const chunks=Array.from({length:2048},(_,i)=>({
+      id:'c'+i,x:(random()-.5)*sx,z:(random()-.5)*sz,bytes:1+Math.floor(random()*150)
+    }));
+    chunks.push({id:'boundary-a',x:25,z:0,bytes:2},{id:'boundary-b',x:0,z:25,bytes:3});
+    const partition=new VisualChunkResidency({parent:new Group(),chunks,radius:25,retention:7,maxChunks:12,maxBytes:500,load:c=>resource(c.bytes)});
+    const exhaustive=(x,z)=>{
+      const candidates=[];
+      for(const c of chunks){
+        const distance=Math.hypot(c.x-x,c.z-z), request=partition.stream.pending.get(c.id);
+        const retained=partition.stream.resident.has(c.id)||Boolean(request&&!request.signal.aborted);
+        if(distance<=25+(retained?7:0))candidates.push({c,priority:Math.max(0,distance-(retained?3.5:0))});
+      }
+      candidates.sort((a,b)=>a.priority-b.priority||(a.c.id<b.c.id?-1:a.c.id>b.c.id?1:0));
+      const ids=[];let bytes=0;
+      for(const {c} of candidates){if(ids.length>=12)break;if(bytes+c.bytes<=500){ids.push(c.id);bytes+=c.bytes;}}
+      return ids;
+    };
+    try{
+      for(let i=0;i<90;i++){
+        const [x,z]=i===0?[0,0]:i===1?[1,1]:[(random()-.5)*sx,(random()-.5)*sz];
+        expect(partition.select(x,z)).toEqual(exhaustive(x,z));
+        partition.update(x,z);
+      }
+    }finally{partition.dispose();}
+  }
+});
