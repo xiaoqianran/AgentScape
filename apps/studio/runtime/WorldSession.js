@@ -1,5 +1,6 @@
 import { bootstrapWorld } from '../../../modules/agent/bootstrapWorld.js';
 import { replaceStudioEnvironment } from './replaceStudioEnvironment.js';
+import { releaseWorldEnvironment } from '../../../modules/world/runtime/WorldResources.js';
 import { resolveStudioWorldIdentity, studioSceneStoreKey } from './StudioWorldIdentity.js';
 
 const asMessage=(error)=>error?.message || String(error);
@@ -180,7 +181,7 @@ export class WorldSession {
       }); } catch(error) { this.log(asMessage(error),'error'); }
 
       let warning=result.warning || null;
-      try { previousEnvironment?.dispose?.(); }
+      try { releaseWorldEnvironment(previousEnvironment); }
       catch(error) {
         warning={code:'PREVIOUS_ENVIRONMENT_DISPOSE_FAILED',message:asMessage(error)};
       }
@@ -199,7 +200,7 @@ export class WorldSession {
       return committed;
     } catch(error) {
       if(!replacementStarted) {
-        try { nextEnvironment?.dispose?.(); } catch { /* Preserve the persistence failure. */ }
+        try { releaseWorldEnvironment(nextEnvironment); } catch { /* Preserve the persistence failure. */ }
         throw error;
       }
       if(!replaced) throw error;
@@ -228,6 +229,7 @@ export class WorldSession {
   }) {
     let rollbackError=null;
     try {
+      if(this.world.disposed || this.world.faultCode) throw error;
       this.autosave.cancelPending();
       this.store.setKey(previousStoreKey);
       await this.world.clearObjects({silent:true});
@@ -254,16 +256,20 @@ export class WorldSession {
       rollbackError=cause;
     }
 
-    try { nextEnvironment?.dispose?.(); }
-    catch(disposeError) {
-      rollbackError ||= disposeError;
+    for(const environment of [nextEnvironment,previousEnvironment]) {
+      if(this.world.disposed || this.world.environment!==environment) {
+        try { releaseWorldEnvironment(environment); }
+        catch(disposeError) { console.warn('Detached environment disposal failed',disposeError); }
+      }
     }
 
     if(rollbackError) {
+      this.autosave.blockedKey=this.store.key;
+      if(this.world.disposed) throw error;
       const failure=new AggregateError([error,rollbackError],'WorldSession replacement rollback failed',{cause:error});
       failure.code='WORLD_SESSION_ROLLBACK_FAILED';
-      this.autosave.blockedKey=this.store.key;
       failure.rollbackError=rollbackError;
+      this.world.quarantine?.(failure.code);
       throw failure;
     }
   }

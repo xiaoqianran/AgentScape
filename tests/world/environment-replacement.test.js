@@ -68,3 +68,21 @@ describe('WorldRuntime environment replacement',()=>{
     runtime.remove('cup_01',{silent:true}); runtime.navigation.dispose(); runtime.physics.dispose(); first.dispose(); second.dispose();
   });
 });
+
+it('restores the original environment and navigation when the first physics reset throws',async()=>{
+  const runtime=await runtimeFixture();
+  const first=makeEnvironment({id:'first',label:'door'}),second=makeEnvironment({id:'second',label:'bench'});
+  runtime.installEnvironment(first);runtime.createEnvironmentSystems();
+  const original=runtime.physics.resetWorld.bind(runtime.physics);
+  const reset=vi.spyOn(runtime.physics,'resetWorld').mockImplementationOnce(()=>{throw Error('RESET_FAILURE');});
+  try {
+    await expect(runtime.replaceEnvironment(second)).rejects.toThrow('RESET_FAILURE');
+    expect(runtime.environment).toBe(first);
+    expect(runtime.scene.children).toContain(first.root);
+    expect(runtime.scene.children).not.toContain(second.root);
+    expect(runtime.navigation.environmentRoots).toEqual([first.root]);
+    expect(runtime.faultCode).toBeUndefined();
+    expect(first.dispose).not.toHaveBeenCalled();
+    expect(reset).toHaveBeenCalledTimes(2);
+  } finally {runtime.physics.resetWorld=original;runtime.dispose();second.dispose();}
+});

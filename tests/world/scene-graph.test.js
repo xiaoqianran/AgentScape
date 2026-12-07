@@ -167,3 +167,18 @@ describe('SceneGraph', () => {
   });
 
 });
+
+it('does not let completion of a pre-reset batch close a newer batch or produce negative depth',async()=>{
+  const store=new ObjectStore(),graph=new SceneGraph({store,spatial:new SpatialSystem({store})});
+  let releaseOld,releaseNew;
+  const oldGate=new Promise(resolve=>{releaseOld=resolve;});
+  const newGate=new Promise(resolve=>{releaseNew=resolve;});
+  const old=graph.batch(()=>oldGate);
+  graph.reset();
+  const current=graph.batch(()=>newGate);
+  expect(graph.batchDepth).toBe(1);
+  releaseOld();await old;
+  expect(graph.batchDepth).toBe(1);
+  releaseNew();await current;
+  expect(graph.batchDepth).toBe(0);
+});

@@ -198,14 +198,16 @@ export class SceneSerializer {
         if (!runtime.assetModule.hasAsset(manifest.id) && runtime.assetModule.registry.registerManifest(manifest)) added.push(manifest.id);
       }
       const applied = await this.applyScene(runtime, scene);
+      runtime.assertWritable?.();
       if (physics) { runtime.physics.restoreState(physics); runtime.sceneGraph?.invalidate(); }
       runtime.projectCapabilities?.rebindAttachments?.(attachments);
       return applied;
     } catch (error) {
       for (const id of added) runtime.assetModule.registry.removeManifest(id);
-      if (!previous) throw error;
+      if (!previous || runtime.disposed || runtime.faultCode) throw error;
       try {
         await this.applyScene(runtime, previous);
+        runtime.assertWritable?.();
         if (previousPhysics) {
           runtime.physics.restoreState(previousPhysics);
           runtime.sceneGraph?.invalidate?.();
@@ -213,6 +215,7 @@ export class SceneSerializer {
         restoreWorldAuthority(runtime, previousAuthority);
         runtime.projectCapabilities?.rebindAttachments?.(attachments);
       } catch (rollbackError) {
+        if (runtime.disposed) throw error;
         const failure = new AggregateError([error, rollbackError], 'Scene restore rollback failed', { cause:error });
         failure.code = 'SCENE_RESTORE_ROLLBACK_FAILED';
         runtime.quarantine?.(failure.code);
@@ -224,7 +227,12 @@ export class SceneSerializer {
   }
 
   // 破坏性应用。调用方必须保证 scene 已经 validate 并通过全部预检。
-  async applyScene(runtime, scene) {
+  async applyScene(runtime, scene, { signal } = {}) {
+    const check = () => {
+      runtime.assertWritable?.();
+      if (signal?.aborted) throw Object.assign(new Error('WORLD_CANCELLED'), {code:'WORLD_CANCELLED'});
+    };
+    check();
     const nativePhysics=scene.nativePhysics??captureNativePhysics(runtime,{identity:true});
     const preparedNative=nativePhysics?prepareNativePhysics(runtime,nativePhysics,scene.objects):null;
     runtime.npcs?.clear();
@@ -248,14 +256,17 @@ export class SceneSerializer {
 
     await runtime.sceneGraph.batch(async () => {
       await runtime.clearObjects({silent:true});
+      check();
       for (const item of scene.objects) {
         await runtime.spawn(item.assetId, {
           id:item.id,
           position:item.transform.position,
           quaternion:item.transform.quaternion,
           scale:item.transform.scale,
-          active: item.active !== false
+          active: item.active !== false,
+          ...(signal ? {signal} : {})
         });
+        check();
         const record = runtime.store.get(item.id);
         if(item.simulation)runtime.thermal.restore(item.id,item.simulation);
         runtime.restoreObjectState(item.id, clone(item.state || {}));
@@ -270,6 +281,7 @@ export class SceneSerializer {
       runtime.sceneGraph.changed();
     });
 
+    check();
     if(scene.metadata?.environmentState) runtime.environment?.restore?.(scene.metadata.environmentState);
     runtime.navigation?.invalidate?.('scene-restored');
     if (scene.camera) runtime.rendering?.applyCameraState?.(scene.camera);
@@ -280,6 +292,7 @@ export class SceneSerializer {
       if(style) await runtime.styleSystem.set(style);
       else runtime.styleSystem.clear();
     }
+    check();
     runtime.currentWorldRevision=scene.metadata?.worldRevision ? clone(scene.metadata.worldRevision) : null;
     runtime.restoredAcceptanceEvidence=scene.verification?.acceptanceEvidence ? clone(scene.verification.acceptanceEvidence) : null;
     runtime.lastAcceptanceBundle=null;

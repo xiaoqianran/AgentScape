@@ -2,10 +2,12 @@ const copy=value=>value===undefined?undefined:structuredClone(value);
 const detachedCommand=({apply,...data})=>({...copy(data),...(apply?{apply}:{})});
 
 export class CommandHistory {
-  constructor({ apply, runExclusive = (operation) => operation(), limit = 100, onCommit = () => {}, events = null } = {}) {
+  constructor({ apply, runExclusive = (operation) => operation(), limit = 100, onCommit = () => {}, events = null, assertAvailable = () => {} } = {}) {
     this.apply = apply;
     this.onCommit = onCommit;
     this.runExclusive = runExclusive;
+    this.assertAvailable = assertAvailable;
+    this.disposed = false;
     this.limit = limit;
     this.events = events;
     this.undoStack = [];
@@ -15,17 +17,24 @@ export class CommandHistory {
     this.applying = false;
   }
 
+  assertOpen() {
+    this.assertAvailable();
+    if (this.disposed) throw Object.assign(new Error('HISTORY_DISPOSED'), {code:'HISTORY_DISPOSED'});
+  }
+
   notify(type, payload) {
     this.events?.emit(type, payload, { isolateListeners:true });
   }
 
   begin(label, before, beforePhysics) {
+    this.assertOpen();
     if (this.suspended || this.pending) return false;
     this.pending = { label, before:copy(before), beforePhysics:copy(beforePhysics) };
     return true;
   }
 
   commit(after, meta = {}, afterPhysics) {
+    this.assertOpen();
     if (this.suspended || !this.pending) return false;
     const command = { ...this.pending, after:copy(after), afterPhysics:copy(afterPhysics), meta:copy(meta), at: Date.now() };
     this.pending = null;
@@ -45,6 +54,7 @@ export class CommandHistory {
    * serializable state. Applying an old command remains guarded by runExclusive.
    */
   recordExternal(label, before, after, apply, meta = {}) {
+    this.assertOpen();
     if (this.suspended || this.pending || this.applying) {
       const error = new Error('History is busy');
       error.code = 'WORLD_MUTATION_BUSY';
@@ -72,6 +82,7 @@ export class CommandHistory {
   // 恢复成功后才转移历史栈：apply 抛错时命令留在原栈，历史记录不会丢失。
   // applying 同时阻止重入，避免 UI 连点让两次恢复交错执行。
   async step(direction) {
+    this.assertOpen();
     if (this.applying) return false;
     if (this.pending) {
       const error = new Error('Cannot restore history during an unfinished mutation');
@@ -84,6 +95,7 @@ export class CommandHistory {
   }
 
   async applyStep(direction,expected) {
+    this.assertOpen();
     if(this.applying)return false;
     if(this.pending)throw Object.assign(new Error('Cannot restore history during an unfinished mutation'),{code:'WORLD_MUTATION_BUSY'});
     const undoing = direction === 'undo';
@@ -100,6 +112,7 @@ export class CommandHistory {
       const state = copy(undoing ? command.before : command.after);
       if (command.apply) await command.apply(state);
       else await this.apply(state, copy(undoing ? command.beforePhysics : command.afterPhysics));
+      this.assertOpen();
     } finally {
       this.suspended = false;
       this.applying = false;
@@ -112,7 +125,16 @@ export class CommandHistory {
     return detachedCommand(command);
   }
 
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.pending = null;
+    this.undoStack.length = 0;
+    this.redoStack.length = 0;
+  }
+
   clear() {
+    this.assertOpen();
     if(this.applying)throw Object.assign(new Error('Cannot clear history while restoring'),{code:'WORLD_MUTATION_BUSY'});
     this.undoStack.length = 0;
     this.redoStack.length = 0;

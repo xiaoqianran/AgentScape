@@ -27,6 +27,7 @@ const facadeSkills = ['verifyScene', 'observeScene', 'interactScene', 'planScene
 
 /** One application service per existing Runtime. No entity or asset cache. */
 export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled World', codeExecutor = null, codeGLTFLoader = undefined, lifecycle = null, nativeEditables = null } = {}) {
+  if (world.disposed) throw sceneError('SCENE_CLOSED');
   if (services.has(world)) return services.get(world);
   lifecycle ||= createSceneLifecycle(world);
   let selectedActor = null;
@@ -274,6 +275,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     close() {
       if (!lifecycle.close()) return;
       services.delete(world);
+      jobController.dispose();
       for (const name of facadeSkills) world.skills?.unregister?.(name);
       edit.dispose();
       styles.dispose();

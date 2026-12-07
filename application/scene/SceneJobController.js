@@ -7,14 +7,15 @@ import { verifyInteractionResult } from '../../modules/world/runtime/interaction
 /** Manages asynchronous Scene actions through one cancellable Job lifecycle. */
 export function createSceneJobController(world, { tools, assertIdle, assertOpen, setBusy, quarantine, actors, onProjectAction = () => {}, result }) {
   const jobs = new Map();
+  let closed = false;
   // Historical Scene commands remain supported; capability invocation is
   // dispatched by executor, with arbitrary articulated names read from manifests.
   const physicalActions = new Set(['push', 'drag', 'rotate', 'slide', 'rotateJoint']);
   const cancelPending = () => {
     if ([...jobs.values()].some(job => job.status === 'running' && job.cancelled && !job.controller && !job.cooperativeCancel)) {
-      world.interactions.cancelPending('SCENE_CANCELLED');
-      world.locomotion.cancelAll('SCENE_CANCELLED');
-      world.affordances.cancel('SCENE_CANCELLED');
+      world.interactions?.cancelPending('SCENE_CANCELLED');
+      world.locomotion?.cancelAll('SCENE_CANCELLED');
+      world.affordances?.cancel('SCENE_CANCELLED');
     }
   };
 
@@ -29,36 +30,62 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     },
     getJob(key) {
       const job = getJob(key);
-      if(job.status!=='quarantined')assertOpen();
+      if(closed || world.disposed || job.status!=='quarantined')assertOpen();
       return structuredClone({ id: job.id, status: job.status, result: job.result });
     },
     async waitJob(key) {
       const job = getJob(key);
-      if(job.status!=='quarantined')assertOpen();
+      if(closed || world.disposed || job.status!=='quarantined')assertOpen();
       await job.promise;
       return controller.getJob(key);
     },
     cancelJob(key) {
       assertOpen();
       const job = getJob(key);
-      if (job.status === 'running') {
-        job.cancelled = true;
-        job.controller?.abort();
-        if(job.controller && !job.graceTimer) {
-          job.graceTimer=setTimeout(()=>{
-            if(job.status!=='running')return;
-            quarantine?.();
-            job.status='quarantined';
-            job.result=result('interact',null,{status:job.status,mutation:'unknown',verification:{status:'unverified'},diagnostics:[{code:'PROJECT_RUNTIME_QUARANTINED'}]});
-            job.releaseWaiter();
-          },250);
-          job.graceTimer.unref?.();
-        }
-        if (!job.controller && !job.cooperativeCancel) cancelPending();
-      }
+      requestCancel(job);
       return { id: job.id, status: job.status, cancellationRequested: Boolean(job.cancelled) };
     }
   };
+
+  function clearTimers(job) {
+    clearTimeout(job.graceTimer);
+    clearTimeout(job.timer);
+  }
+
+  // Terminalize before aborting: callbacks may reenter the Scene.
+  // A closed/quarantined world cannot publish a late verification receipt.
+  function terminate(job, status, code) {
+    if (job.status !== 'running') return;
+    job.cancelled = true;
+    job.status = status;
+    clearTimers(job);
+    job.result = result('interact', null, { status, mutation:'unknown',
+      verification:{status:'unverified'}, diagnostics:[{code}] });
+    setBusy(false);
+    job.controller?.abort();
+    job.releaseWaiter();
+  }
+
+  function terminateRunning(status, code) {
+    for (const job of jobs.values()) terminate(job, status, code);
+  }
+
+  function requestCancel(job) {
+    if (job.status !== 'running') return;
+    if (closed || world.disposed) return terminate(job, 'cancelled', 'SCENE_CLOSED');
+    if (world.faultCode) return terminate(job, 'quarantined', 'PROJECT_RUNTIME_QUARANTINED');
+    job.cancelled = true;
+    job.controller?.abort();
+    if (job.controller && !job.graceTimer && job.status === 'running') {
+      job.graceTimer = setTimeout(() => {
+        if (job.status !== 'running') return;
+        quarantine?.();
+        terminate(job, 'quarantined', 'PROJECT_RUNTIME_QUARANTINED');
+      }, 250);
+      job.graceTimer.unref?.();
+    }
+    if (!job.controller && !job.cooperativeCancel) cancelPending();
+  }
 
   function startPortalAction({actor,portalId}){
     return startJob({immediate:true,cooperativeCancel:true,commitWinsCancellation:true,
@@ -288,6 +315,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     }
     const job = { id:'job_' + crypto.randomUUID(), status:'running', result:null,cooperativeCancel };
     if (abortable) job.controller = new AbortController();
+    const terminated = new Promise(resolve => { job.releaseWaiter = resolve; });
     jobs.set(job.id, job);
     setBusy(true);
     let pending;
@@ -297,14 +325,14 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       pending = Promise.reject(error);
     }
     const completionPromise = pending.then(value => {
-      if(job.status==='quarantined')return;
+      if(job.status!=='running')return;
       // Cancellation cannot undo an already committed atomic portal action.
       if(commitWinsCancellation&&value?.committed===true)job.cancelled=false;
       const completion = settle(value, job);
       job.status = job.cancelled ? 'cancelled' : completion.status;
       job.result = result('interact', value, { ...completion, status:job.status });
     }).catch(error => {
-      if(job.status==='quarantined')return;
+      if(job.status!=='running')return;
       if(error?.projectMutation)onProjectAction();
       job.status = job.cancelled ? 'cancelled' : 'failed';
       job.result = result('interact', error?.projectMutation || null, {
@@ -313,13 +341,12 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
         diagnostics:[diagnostic(error)]
       });
     }).finally(() => {
-      clearTimeout(job.graceTimer);
-      clearTimeout(job.timer);
+      clearTimers(job);
       setBusy(false);
     });
-    job.promise=abortable ? Promise.race([completionPromise,new Promise(resolve=>{job.releaseWaiter=resolve;})]) : completionPromise;
-    if (timeoutMs != null) {
-      job.timer = setTimeout(() => controller.cancelJob(job.id), timeoutMs);
+    job.promise = Promise.race([completionPromise, terminated]);
+    if (timeoutMs != null && job.status === 'running') {
+      job.timer = setTimeout(() => requestCancel(job), timeoutMs);
       job.timer.unref?.();
     }
     return { id:job.id, status:job.status };
@@ -330,5 +357,14 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     if (!job) throw sceneError('JOB_NOT_FOUND');
     return job;
   }
-  return { ...controller, cancelPending };
+  const stopDisposing = world.events?.on('world.disposing', () => dispose());
+  const stopQuarantined = world.events?.on('world.quarantined', () => terminateRunning('quarantined', 'PROJECT_RUNTIME_QUARANTINED'));
+  function dispose() {
+    if (closed) return;
+    closed = true;
+    stopDisposing?.();
+    stopQuarantined?.();
+    terminateRunning('cancelled', 'SCENE_CLOSED');
+  }
+  return { ...controller, cancelPending, dispose };
 }

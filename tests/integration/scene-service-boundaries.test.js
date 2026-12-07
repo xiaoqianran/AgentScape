@@ -99,3 +99,27 @@ describe('Scene service boundaries', () => {
     expect(world.restore).toHaveBeenCalledWith(valid);
   });
 });
+
+it('terminates non-abortable jobs and removes their timeout when the world is disposed',async()=>{
+  const {EventBus}=await import('../../foundation/EventBus.js');
+  const {createSceneLifecycle}=await import('../../application/scene/SceneLifecycle.js');
+  vi.useFakeTimers();
+  const world={events:new EventBus(),revision:0,affordances:{get:()=>null}};
+  const lifecycle=createSceneLifecycle(world);
+  let release;
+  const operation=new Promise(resolve=>{release=resolve;});
+  const tools={call:vi.fn(()=>operation),executionPolicy:vi.fn(()=>({outcome:{verified:true}}))};
+  const jobs=createSceneJobController(world,{...lifecycle,tools,actors:()=>({agents:[]})});
+  const job=jobs.interact({action:'navigate',actor:'agent',position:[1,0,1]});
+  const waiter=jobs.waitJob(job.id).then(()=> 'resolved',error=>error.code);
+  try {
+    expect(vi.getTimerCount()).toBe(1);
+    world.disposed=true;world.events.emit('world.disposing');
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await waiter).toBe('SCENE_CLOSED');
+    await vi.advanceTimersByTimeAsync(60_001);
+    release({status:'arrived'});await Promise.resolve();await Promise.resolve();
+    expect(tools.executionPolicy).not.toHaveBeenCalled();
+    expect(()=>jobs.getJob(job.id)).toThrow('SCENE_CLOSED');
+  } finally {release({status:'arrived'});await waiter;jobs.dispose();vi.useRealTimers();}
+});

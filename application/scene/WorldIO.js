@@ -1,6 +1,7 @@
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
 import { SceneSerializer } from '../../modules/world/runtime/SceneSerializer.js';
+import { releaseWorldEnvironment } from '../../modules/world/runtime/WorldResources.js';
 import { inspectWorldDocument, writeWorldDocument, EnvironmentPlugins } from './WorldDocument.js';
 import { importWorldArchive, exportWorldArchive } from './WorldArchive.js';
 import { checkCancelled, worldStorageError } from './WorldStorage.js';
@@ -30,6 +31,19 @@ export async function prepareWorld(storage, root, {
   const assets = createAssetModule({ volatile: true, manifests: builtinManifests, manifestStore: null, libraryStore: null, gltfLoader });
   // A failed pre-commit preparation must release resources that were never installed.
   let environment = null;
+  let loaderReleased = false;
+  const releaseAssets = () => {
+    if (loaderReleased) return;
+    loaderReleased = true;
+    assets.loader.gltfLoader.dispose?.();
+  };
+  const cleanup = (runtime = null) => {
+    const release = operation => {
+      try { operation(); } catch (error) { console.warn('Prepared world cleanup failed', error); }
+    };
+    if (!runtime || runtime.disposed || runtime.environment !== environment) release(() => releaseWorldEnvironment(environment));
+    if (!runtime || runtime.disposed || runtime.assetModule !== assets) release(releaseAssets);
+  };
   try {
     const ids = new Set(), manifests = [];
     for await (const page of storage.pages(document.assets, 'assets', { signal })) {
@@ -71,7 +85,7 @@ export async function prepareWorld(storage, root, {
     onStage('validate');
     const snapshot = new SceneSerializer().validate({ ...document.header, objects: ordered, assets: manifests });
     checkCancelled(signal);
-    environment = await plugins.create(document.environment, {});
+    environment = await plugins.create(document.environment, { signal });
     checkCancelled(signal);
     if (environment?.id !== document.environment.plugin) throw worldStorageError('WORLD_PLUGIN_ID_MISMATCH');
     let state = 'prepared';
@@ -79,16 +93,24 @@ export async function prepareWorld(storage, root, {
       summary: { entities: objects.length, assets: ids.size, activeEntities: activeCount, dormantEntities: objects.length - activeCount, environment: environment.id },
       async commit(runtime) {
         if (state !== 'prepared') throw worldStorageError('WORLD_PREPARED_STATE');
-        checkCancelled(signal); state = 'committing'; onStage('commit');
-        try { await runtime.installWorld({ snapshot, assetModule: assets, environment }); state = 'committed'; }
-        catch (error) { state = 'failed'; environment.dispose?.(); assets.loader.gltfLoader.dispose?.(); throw error; }
+        state = 'committing';
+        try {
+          checkCancelled(signal);
+          onStage('commit');
+          checkCancelled(signal);
+          await runtime.installWorld({ snapshot, assetModule: assets, environment, signal, releaseAssets });
+          state = 'committed';
+        } catch (error) {
+          state = 'failed';
+          cleanup(runtime);
+          throw error;
+        }
         return { root, entities: objects.length };
       },
-      dispose() { if (state === 'prepared') { state = 'disposed'; environment.dispose?.(); assets.loader.gltfLoader.dispose?.(); } }
+      dispose() { if (state === 'prepared') { state = 'disposed'; cleanup(); } }
     };
   } catch (error) {
-    environment?.dispose?.();
-    assets.loader.gltfLoader.dispose?.();
+    cleanup();
     throw error;
   }
 }

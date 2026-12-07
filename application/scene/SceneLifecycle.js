@@ -5,11 +5,12 @@ export function createSceneLifecycle(world) {
   let busy = false;
   let closed = false;
   const isolated = () => Boolean(world.faultCode);
+  const unavailable = () => closed || Boolean(world.disposed);
   world.revision ??= 0;
 
   const assertOpen = () => {
-    if (isolated() && !closed) throw sceneError('PROJECT_RUNTIME_QUARANTINED');
-    if (closed) throw sceneError('SCENE_CLOSED');
+    if (unavailable()) throw sceneError('SCENE_CLOSED');
+    if (isolated()) throw sceneError('PROJECT_RUNTIME_QUARANTINED');
   };
   const assertIdle = () => {
     assertOpen();
@@ -19,7 +20,9 @@ export function createSceneLifecycle(world) {
     assertIdle();
     busy = true;
     try {
-      return await operation();
+      const value = await operation();
+      assertOpen();
+      return value;
     } finally {
       busy = false;
     }
@@ -38,8 +41,12 @@ export function createSceneLifecycle(world) {
   });
 
   return {
-    getState: () => closed ? 'closed' : isolated() ? 'quarantined' : busy || world.mutationOwner ? 'executing' : 'ready',
-    quarantine: () => { if (world.quarantine) world.quarantine(); else world.faultCode = 'PROJECT_RUNTIME_QUARANTINED'; world.revision++; },
+    getState: () => unavailable() ? 'closed' : isolated() ? 'quarantined' : busy || world.mutationOwner ? 'executing' : 'ready',
+    quarantine: () => {
+      if (unavailable() || isolated()) return;
+      world.revision++;
+      if (world.quarantine) world.quarantine(); else world.faultCode = 'PROJECT_RUNTIME_QUARANTINED';
+    },
     getRevision: () => world.revision,
     incrementRevision: () => { world.revision++; },
     setBusy: value => { busy = value; },
@@ -49,7 +56,7 @@ export function createSceneLifecycle(world) {
     result,
     close() {
       if (closed) return false;
-      if (!isolated()) assertIdle();
+      if (!world.disposed && !isolated()) assertIdle();
       closed = true;
       return true;
     }

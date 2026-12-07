@@ -40,6 +40,7 @@ import { WorldNpcSystem } from './WorldNpcSystem.js';
 import { WorldAgentSystem, MAX_RUNTIME_AGENTS } from './WorldAgentSystem.js';
 import { WorldPortalSystem, portalDefinitions } from './WorldPortalSystem.js';
 import { RUNTIME_VERSION } from '../../../foundation/version.js';
+import { releaseWorldEnvironment } from './WorldResources.js';
 
 const mutationResultCommitted=(result)=>!(
   result?.committed===false ||
@@ -52,16 +53,22 @@ const sameSnapshot = (left, right) => JSON.stringify(left) === JSON.stringify(ri
 const batchOwners = new WeakMap();
 const switchOwners = new WeakMap();
 
-function assertWorldWritable(runtime, batch) {
+function assertWorldLive(runtime) {
   if (runtime.disposed) throw Object.assign(new Error('WORLD_RUNTIME_DISPOSED'),{code:'WORLD_RUNTIME_DISPOSED'});
-  if (runtime.writesFrozen || (batchOwners.has(runtime) && runtime.mutationOwner === 'scene:batch' && batchOwners.get(runtime) !== batch)) throw Object.assign(new Error('WORLD_MUTATION_BUSY'), {code:'WORLD_MUTATION_BUSY'});
   if (runtime.faultCode) throw Object.assign(new Error('PROJECT_RUNTIME_QUARANTINED'), { code:'PROJECT_RUNTIME_QUARANTINED', cause:runtime.faultCode });
 }
 
+function assertWorldWritable(runtime, batch) {
+  assertWorldLive(runtime);
+  if (runtime.writesFrozen || (batchOwners.has(runtime) && runtime.mutationOwner === 'scene:batch' && batchOwners.get(runtime) !== batch)) throw Object.assign(new Error('WORLD_MUTATION_BUSY'), {code:'WORLD_MUTATION_BUSY'});
+}
+
 function quarantineWorld(runtime, code) {
+  const first = !runtime.faultCode;
   runtime.faultCode ??= code;
   runtime.ready = false;
   runtime.simulation?.pause();
+  if (first) runtime.events?.emit?.('world.quarantined', { code:runtime.faultCode }, { isolateListeners:true });
 }
 
 function beginWorldWrite(runtime, label, ruleCascadeDepth = 0, batch) {
@@ -208,6 +215,7 @@ export class WorldRuntime {
     this.history = new CommandHistory({
       onCommit: () => { this.revision++; },
       apply: (scene, physics) => this.restoreSnapshot(scene, physics),
+      assertAvailable: () => assertWorldLive(this),
       runExclusive: (operation) => this.exclusiveMutation('history:restore', operation),
       events: this.events
     });
@@ -300,10 +308,10 @@ export class WorldRuntime {
     const previous=this.environment || null;
     if(!this.restoring&&previous!==environment&&nativePhysicsBindings(this).size)throw Object.assign(new Error('NATIVE_PHYSICS_ENVIRONMENT_REPLACE_UNSUPPORTED'),{code:'NATIVE_PHYSICS_ENVIRONMENT_REPLACE_UNSUPPORTED'});
     if (previous===environment) return {status:'environment-ready',environmentId:environment.id || null,previousEnvironmentId:previous?.id || null,reused:true};
-    this.teardownEnvironmentSystems('ENVIRONMENT_REPLACED');
-    if (previous?.root?.parent===this.scene) this.scene.remove(previous.root);
-    this.physics.resetWorld();
     try {
+      this.teardownEnvironmentSystems('ENVIRONMENT_REPLACED');
+      if (previous?.root?.parent===this.scene) this.scene.remove(previous.root);
+      this.physics.resetWorld();
       this.installEnvironment(environment);
       this.createEnvironmentSystems();
       this.sceneGraph?.changed();
@@ -311,7 +319,7 @@ export class WorldRuntime {
       this.preservedSceneExtensions={};
       this.audio?.restoreMix({});
       if(notify) this.events?.emit('environment.replaced',{id:environment.id || null,previousId:previous?.id || null,reason},{isolateListeners:true});
-      try { if (disposePrevious) previous?.dispose?.(); } catch(error) { console.warn("Previous environment disposal failed",error); }
+      try { if (disposePrevious) releaseWorldEnvironment(previous); } catch(error) { console.warn("Previous environment disposal failed",error); }
       return {status:'environment-ready',environmentId:environment.id || null,previousEnvironmentId:previous?.id || null,reused:false};
     } catch (error) {
       let rollbackError=null;
@@ -359,7 +367,8 @@ export class WorldRuntime {
     let attached = false;
     try {
       signal?.throwIfAborted();
-      if(this.disposed || sourceEnvironment!==this.environment) throw Object.assign(new Error('WORLD_RUNTIME_CHANGED'),{code:'WORLD_RUNTIME_CHANGED'});
+      assertWorldLive(this);
+      if(sourceEnvironment!==this.environment) throw Object.assign(new Error('WORLD_RUNTIME_CHANGED'),{code:'WORLD_RUNTIME_CHANGED'});
       const physicsManifest = physicsManifestForUniformScale(manifest,uniformScale);
       object.position.fromArray(position);
       object.quaternion.fromArray(quaternion).normalize();
@@ -542,10 +551,13 @@ export class WorldRuntime {
     beginWorldWrite(this,'scene:batch');
     const batch = {};
     batchOwners.set(this,batch);
-    try { return await operation(batch); }
-    finally {
+    try {
+      const result = await operation(batch);
+      assertWorldLive(this);
+      return result;
+    } finally {
       batchOwners.delete(this);
-      endWorldWrite(this,true);
+      endWorldWrite(this,!this.disposed && !this.faultCode);
     }
   }
 
@@ -566,6 +578,7 @@ export class WorldRuntime {
     let committed = false;
     try {
       const result = await operation();
+      assertWorldLive(this);
       committed = mutationResultCommitted(result);
       return result;
     } finally { endWorldWrite(this, committed, batch); }
@@ -588,8 +601,10 @@ export class WorldRuntime {
         let result;
         await this.sceneGraph.batch(async () => {
           result = await operation();
+          assertWorldLive(this);
           if (mutationResultCommitted(result) && !transformOnly) this.sceneGraph.changed();
         });
+        assertWorldLive(this);
         if (!mutationResultCommitted(result)) {
           this.history.cancel();
           rollingBack = true;
@@ -606,11 +621,13 @@ export class WorldRuntime {
         return result;
       } catch (error) {
         this.history.cancel();
-        if (this.faultCode) throw error;
+        // Disposal owns teardown; never reconstruct a released world during rollback.
+        if (this.disposed || this.faultCode) throw error;
         try {
           if (rollingBack) throw error;
           await rollbackMutation(this, before, authorityBefore, physicsBefore);
         } catch (rollbackError) {
+          if (this.disposed) throw error;
           const failure = new AggregateError([error, rollbackError],
             `World mutation rollback failed: ${label}`, { cause:error });
           failure.code = 'WORLD_MUTATION_ROLLBACK_FAILED';
@@ -666,45 +683,83 @@ export class WorldRuntime {
       for (const id of ids) this.remove(id,{silent});
       this.sceneGraph.changed();
     });
+    assertWorldLive(this);
     this.timeline.reset();
     if(!silent) this.events.emit('scene.cleared', { count: ids.length });
   }
 
   serialize(options) { return this.serializer.serialize(this, options); }
-  async installWorld({ snapshot, assetModule, environment }) {
+  async installWorld({ snapshot, assetModule, environment, signal, releaseAssets }) {
+    const checkCommit = () => {
+      assertWorldLive(this);
+      if (signal?.aborted) throw Object.assign(new Error('WORLD_CANCELLED'), {code:'WORLD_CANCELLED'});
+    };
+    checkCommit();
     this.serializer.validate(snapshot,this);
     return this.exclusiveMutation('world:commit', async () => {
+      checkCommit();
       const previous = this.snapshot(), oldAssets = this.assetModule, oldEnvironment = this.environment;
+      const oldReleaseAssets = this.releaseImportedAssets;
       if(previous.nativePhysics&&environment.id!==oldEnvironment.id)throw Object.assign(new Error('NATIVE_PHYSICS_ENVIRONMENT_MISMATCH'),{code:'NATIVE_PHYSICS_ENVIRONMENT_MISMATCH'});
       if(previous.nativePhysics&&!snapshot.nativePhysics)snapshot={...snapshot,nativePhysics:previous.nativePhysics};
       if(snapshot.nativePhysics)prepareNativePhysics(this,snapshot.nativePhysics,snapshot.objects);
       const authority = captureWorldAuthority(this), physics = this.physics.captureState();
       const running = this.simulation.running;
+      const releaseRetired = () => {
+        if (this.environment !== oldEnvironment) {
+          try { releaseWorldEnvironment(oldEnvironment); }
+          catch (error) { console.warn('Previous environment disposal failed', error); }
+        }
+        if (this.releaseImportedAssets !== oldReleaseAssets) {
+          try { oldReleaseAssets?.(); }
+          catch (error) { console.warn('Previous asset loader disposal failed', error); }
+        }
+      };
+      const stopDisposing = this.events.on('world.disposing', releaseRetired);
       this.simulation.pause(); this.restoring = true; this.ruleRuntime.suspendEvents();
       try {
         await this.clearObjects({ silent: true });
+        checkCommit();
         await this.replaceEnvironment(environment, { disposePrevious: false, notify:false });
+        checkCommit();
         this.assetModule = assetModule;
-        await this.serializer.applyScene(this, snapshot);
+        this.releaseImportedAssets = assetModule === oldAssets ? oldReleaseAssets : releaseAssets;
+        await this.serializer.applyScene(this, snapshot, { signal });
+        checkCommit();
+        // Cancellation before this boundary rolls back. After it, the commit wins.
         this.history.clear();
+        assertWorldLive(this);
       } catch (error) {
+        if (this.disposed || this.faultCode) throw error;
+        const failure = signal?.aborted && error?.code !== 'WORLD_CANCELLED'
+          ? Object.assign(new Error('WORLD_CANCELLED', {cause:error}), {code:'WORLD_CANCELLED'}) : error;
         try {
-          await this.clearObjects({ silent: true }); this.assetModule = oldAssets;
+          await this.clearObjects({ silent: true });
+          assertWorldLive(this);
+          this.assetModule = oldAssets;
+          this.releaseImportedAssets = oldReleaseAssets;
           if (this.environment !== oldEnvironment) await this.replaceEnvironment(oldEnvironment, { disposePrevious: false, notify:false });
-          await this.serializer.applyScene(this, previous); this.physics.restoreState(physics); restoreWorldAuthority(this, authority);
+          assertWorldLive(this);
+          await this.serializer.applyScene(this, previous);
+          assertWorldLive(this);
+          this.physics.restoreState(physics); restoreWorldAuthority(this, authority);
         } catch (rollbackError) {
+          if (this.disposed) throw rollbackError;
           this.quarantine('WORLD_COMMIT_ROLLBACK_FAILED');
-          throw Object.assign(new AggregateError([error, rollbackError], 'World commit rollback failed'), { code: 'WORLD_COMMIT_ROLLBACK_FAILED' });
+          throw Object.assign(new AggregateError([failure, rollbackError], 'World commit rollback failed', {cause:failure}), { code: 'WORLD_COMMIT_ROLLBACK_FAILED' });
         }
-        throw error;
+        throw failure;
       } finally {
-        this.restoring = false; this.ruleRuntime.resumeEvents(); if (running && !this.faultCode) this.simulation.play();
+        stopDisposing();
+        releaseRetired();
+        this.restoring = false;
+        this.ruleRuntime.resumeEvents();
+        if (running && !this.disposed && !this.faultCode) this.simulation.play();
       }
+      assertWorldLive(this);
       this.revision++;
       if(oldEnvironment!==environment) {
         this.events.emit('environment.replaced',{id:environment.id,previousId:oldEnvironment?.id,reason:'environment-replaced'},{isolateListeners:true});
-        try { oldEnvironment?.dispose?.(); }
-        catch(error) { console.warn('Previous environment disposal failed',error); }
       }
       this.events.emit('world.committed', { entities: this.store.size },{isolateListeners:true});
     });
@@ -730,11 +785,15 @@ export class WorldRuntime {
     this.restoring = true;
     this.simulation?.pause();
     this.ruleRuntime?.suspendEvents();
-    try { return await this.serializer.restore(this, scene, physics); }
+    try {
+      const restored = await this.serializer.restore(this, scene, physics);
+      assertWorldLive(this);
+      return restored;
+    }
     finally {
       this.restoring = false;
       this.ruleRuntime?.resumeEvents();
-      if (wasRunning && !this.faultCode) this.simulation.play();
+      if (wasRunning && !this.disposed && !this.faultCode) this.simulation.play();
     }
   }
 
@@ -845,6 +904,7 @@ export class WorldRuntime {
     release(()=>this.projectCapabilities?.dispose());
     release(()=>this.thermal?.clear?.());
     release(()=>this.ruleRuntime?.stop());
+    release(()=>this.history?.dispose?.());
     release(()=>this.affordances?.cancel('RUNTIME_DISPOSED'));
     release(()=>this.interactions?.cancelPending('RUNTIME_DISPOSED'));
     release(()=>this.locomotion?.cancelAll());
@@ -858,8 +918,11 @@ export class WorldRuntime {
     }
     release(()=>this.sceneGraph?.reset());
     release(()=>this.animations?.dispose());
-    release(()=>this.environment?.dispose());
+    release(()=>releaseWorldEnvironment(this.environment));
     this.environment=null;
+    const releaseAssets = this.releaseImportedAssets;
+    this.releaseImportedAssets = null;
+    release(()=>releaseAssets?.());
     release(()=>this.presentation?.dispose());
     release(()=>disposeObject3D(this.scene));
     release(()=>this.navigation?.dispose());

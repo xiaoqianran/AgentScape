@@ -53,6 +53,7 @@ export class SceneGraph {
     this.rebuiltKeys = new Set();
     this.environmentFacts = [];
     this.batchDepth = 0;
+    this.batchGeneration = 0;
     this.index = null;
     this.dirtyObjects = new Set();
     this.dirty = true;
@@ -76,7 +77,7 @@ export class SceneGraph {
     return this.edges.delete(key);
   }
   clear() { this.index = null; this.dirtyObjects.clear(); this.edges.clear(); this.neighbors.clear(); this.nearCenters.clear(); this.rebuiltKeys.clear(); }
-  reset() { this.clear(); this.environmentFacts = []; this.dirty = false; this.batchDepth = 0; }
+  reset() { this.clear(); this.environmentFacts = []; this.dirty = false; this.batchDepth = 0; this.batchGeneration++; }
 
 
   setEnvironmentSemantics(environmentId, value = null) {
@@ -112,12 +113,15 @@ export class SceneGraph {
   }
 
   async batch(operation) {
+    const generation = this.batchGeneration;
     this.batchDepth += 1;
     try {
       return await operation();
     } finally {
-      this.batchDepth -= 1;
-      if (this.batchDepth === 0) this.update();
+      if (generation === this.batchGeneration) {
+        this.batchDepth -= 1;
+        if (this.batchDepth === 0) this.update();
+      }
     }
   }
 

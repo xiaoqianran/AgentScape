@@ -214,3 +214,77 @@ it('separates editor discovery from live observation and reflects runtime capabi
     expect(scene.editorView().project.entities).toEqual([]);
   }finally{scene.close();world.dispose();}
 });
+
+it('invalidates Scene reads and allows cleanup when its Runtime is directly disposed', async () => {
+  const {world,scene}=createSession(null,{environmentFactory:createBlankWorld});
+  await world.init();
+  world.dispose();
+  expect(scene.getLifecycleState()).toBe('closed');
+  expect(()=>scene.observe()).toThrow('SCENE_CLOSED');
+  expect(()=>scene.getRevision()).toThrow('SCENE_CLOSED');
+  expect(()=>scene.close()).not.toThrow();
+});
+
+it('rejects a late capture instead of reporting a successful result after disposal', async () => {
+  const {world,scene}=createSession(null,{environmentFactory:createBlankWorld});
+  await world.init();
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const pending=scene.captureProjectState(async()=>{await gate;return {captured:true};});
+  try {
+    world.dispose();
+    release();
+    await expect(pending).rejects.toMatchObject({code:'SCENE_CLOSED'});
+    expect(scene.getLifecycleState()).toBe('closed');
+  } finally {release();await pending.catch(()=>{});scene.close();}
+});
+
+it('settles a waiting custom job on direct Runtime disposal without invoking late project callbacks', async () => {
+  const {world,scene}=createSession(null,{environmentFactory:createBlankWorld});
+  await world.init();
+  let release,started;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const entered=new Promise(resolve=>{started=resolve;});
+  const read=vi.fn(()=>({value:0})),verify=vi.fn(()=>true);
+  scene.registerEntity({id:'probe',read});
+  scene.registerAction({target:'probe',name:'delayed',timeoutMs:null,execute:async()=>{started();await gate;return 1;},verify});
+  const job=scene.interact({action:'custom',target:'probe',name:'delayed'});
+  const waiter=scene.waitJob(job.id).then(()=> 'resolved',error=>error.code);
+  await entered;
+  const reads=read.mock.calls.length,revision=world.revision;
+  let timer;
+  try {
+    world.dispose();
+    const outcome=await Promise.race([waiter,new Promise(resolve=>{timer=setTimeout(()=>resolve('still-waiting'),80);})]);
+    expect(outcome).toBe('SCENE_CLOSED');
+    release();await gate;
+    await new Promise(resolve=>setImmediate(resolve));
+    expect(read).toHaveBeenCalledTimes(reads);
+    expect(verify).not.toHaveBeenCalled();
+    expect(world.revision).toBe(revision);
+  } finally {clearTimeout(timer);release();await waiter;scene.close();}
+});
+
+it('quarantines an outstanding custom job promptly when the Runtime faults independently', async () => {
+  const {world,scene}=createSession(null,{environmentFactory:createBlankWorld});
+  await world.init();
+  let release,started;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const entered=new Promise(resolve=>{started=resolve;});
+  const verify=vi.fn(()=>true);
+  scene.registerEntity({id:'probe',read:()=>({value:0})});
+  scene.registerAction({target:'probe',name:'delayed',timeoutMs:null,execute:async()=>{started();await gate;return 1;},verify});
+  const job=scene.interact({action:'custom',target:'probe',name:'delayed'});
+  const waiter=scene.waitJob(job.id).catch(error=>({code:error.code}));
+  await entered;
+  let timer;
+  try {
+    world.quarantine('EXTERNAL_TEST_FAULT');
+    const outcome=await Promise.race([waiter,new Promise(resolve=>{timer=setTimeout(()=>resolve('still-waiting'),80);})]);
+    expect(outcome).toMatchObject({status:'quarantined',result:{verification:{status:'unverified'},mutation:'unknown'}});
+    expect(scene.getLifecycleState()).toBe('quarantined');
+    release();await gate;await new Promise(resolve=>setImmediate(resolve));
+    expect(verify).not.toHaveBeenCalled();
+    expect(scene.getJob(job.id)).toEqual(outcome);
+  } finally {clearTimeout(timer);release();await waiter;scene.close();world.dispose();}
+});

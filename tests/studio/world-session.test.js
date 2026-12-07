@@ -228,3 +228,25 @@ it('keeps the original record when restore fails even if bootstrap could succeed
   expect(h.store.load()).toEqual(original);
   session.dispose();
 });
+
+it('quarantines a failed rollback and retains the currently attached environment until Runtime teardown',async()=>{
+  const h=harness({restore:async()=>{throw Error('CANDIDATE_RESTORE_FAILED');}});
+  const next={id:'generated-broken',generated:{artifacts:{'world-manifest':'manifest_broken'}},dispose:vi.fn()};
+  const identity=resolveStudioWorldIdentity(next);
+  seed(h.store,studioSceneStoreKey(identity),{schema:'agentscape.scene',objects:[{id:'bad',type:'prop'}]});
+  const original=h.world.replaceEnvironment.getMockImplementation();
+  h.world.replaceEnvironment.mockImplementation(async(environment,options)=>{
+    if(environment===h.previous)throw Error('ROLLBACK_REPLACEMENT_FAILED');
+    return original(environment,options);
+  });
+  h.world.quarantine=vi.fn(code=>{h.world.faultCode=code;});
+  const session=new WorldSession({...h,builtins:[builtin],fallback:builtin});
+  try {
+    await expect(session.replace(next)).rejects.toMatchObject({code:'WORLD_SESSION_ROLLBACK_FAILED'});
+    expect(h.world.environment).toBe(next);
+    expect(next.dispose).not.toHaveBeenCalled();
+    expect(h.previous.dispose).toHaveBeenCalledOnce();
+    expect(h.world.quarantine).toHaveBeenCalledWith('WORLD_SESSION_ROLLBACK_FAILED');
+    expect(h.autosave.blockedKey).toBe(h.store.key);
+  } finally {session.dispose();}
+});

@@ -204,9 +204,13 @@ export class ProjectCapabilities {
     if (entry.attachedTo && !attachment) throw fail('PROJECT_ATTACHMENT_TARGET_MISSING');
     const context = { actor, target, object: this.actionObject(entry), signal };
     const assertStable = () => {
+      this.assertOpen();
+      if (this.runtime.disposed) throw fail('WORLD_RUNTIME_DISPOSED');
+      if (this.runtime.faultCode) throw fail('PROJECT_RUNTIME_QUARANTINED');
       if (entry.attachedTo && this.attachmentRecord(entry) !== attachment) throw fail('PROJECT_ATTACHMENT_TARGET_CHANGED');
     };
     if (signal?.aborted) throw fail('PROJECT_ACTION_CANCELLED');
+    assertStable();
     if (action.available && action.available(context) !== true) throw fail('PROJECT_ACTION_UNAVAILABLE');
     const before = this.read(entry);
     try {
@@ -228,7 +232,10 @@ export class ProjectCapabilities {
       return result;
     } catch(cause) {
       let after=null;
-      try { after=this.read(entry); } catch { /* The action may have removed the entity. */ }
+      // A retired or isolated project must not receive fresh read callbacks.
+      if (!this.closed && !this.runtime.disposed && !this.runtime.faultCode) {
+        try { after=this.read(entry); } catch { /* The action may have removed the entity. */ }
+      }
       throw Object.assign(new Error(cause?.message || 'PROJECT_ACTION_FAILED',{cause}),{
         code:cause?.code || 'PROJECT_ACTION_FAILED', projectMutation:{
           mutation:JSON.stringify(before)!==JSON.stringify(after)?'partial':'unknown',before,after

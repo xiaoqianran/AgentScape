@@ -64,3 +64,19 @@ describe('replaceStudioEnvironment',()=>{
     await expect(replaceStudioEnvironment(world,next)).rejects.toMatchObject({code:'STUDIO_ENVIRONMENT_REPLACE_ROLLBACK_FAILED'});
   });
 });
+
+it('releases a detached candidate even if restoring the old scene fails',async()=>{
+  const {world,previous,next}=fixture({replaceFails:true,restoreFails:true});
+  world.quarantine=vi.fn();
+  await expect(replaceStudioEnvironment(world,next)).rejects.toMatchObject({code:'STUDIO_ENVIRONMENT_REPLACE_ROLLBACK_FAILED'});
+  expect(next.dispose).toHaveBeenCalledOnce();
+  expect(previous.dispose).not.toHaveBeenCalled();
+  expect(world.quarantine).toHaveBeenCalledWith('STUDIO_ENVIRONMENT_REPLACE_ROLLBACK_FAILED');
+});
+
+it('does not clear or dispose a live environment when asked to replace it with itself',async()=>{
+  const {world,previous}=fixture();
+  await expect(replaceStudioEnvironment(world,previous)).resolves.toMatchObject({status:'world-opened',clearedObjects:0,reused:true});
+  expect(world.clearObjects).not.toHaveBeenCalled();
+  expect(previous.dispose).not.toHaveBeenCalled();
+});
