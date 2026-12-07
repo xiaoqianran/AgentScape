@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {WorldNpcSystem,npcStateSchema} from '../../modules/world/runtime/WorldNpcSystem.js';
 import {ObjectStore} from '../../modules/world/runtime/ObjectStore.js';
-import {npcRepairProposalSchema,reviewNpcRepairChoice,MAX_NPC_REPAIRS} from '../../modules/world/runtime/NpcRepair.js';
+import {npcRepairProposalSchema,reviewNpcRepairChoice,MAX_NPC_REPAIRS,AUTO_RECOVERY_INTERVAL,AUTO_RECOVERY_NAV_LIMIT} from '../../modules/world/runtime/NpcRepair.js';
 import {compileNpcRepair} from '../../apps/agent-host/NpcPlanCompiler.js';
 import {initMission} from '../../modules/world/runtime/NpcMission.js';
 
@@ -121,5 +121,88 @@ describe('incremental repair invariants',()=>{
    expect(reviewNpcRepairChoice(context,{candidateId:null,reason:'uncertain'}).status).toBe('review-required');
    expect((await compileNpcRepair({...input,context:{...context,candidates:[]}},{configuration,request})).status).toBe('review-required');
    expect(request).toHaveBeenCalledTimes(1);
+ });
+});
+
+describe('opt-in local automatic recovery',()=>{
+ const setup=(options={})=>{
+   const f=fixture(options),nav=f.world.navigation;
+   Object.assign(nav,{lastBuild:{success:true},isCurrentBuild:vi.fn(()=>true),reconcileDynamicObstacles:vi.fn(()=>({success:true})),
+     queryReadyPath:vi.fn((a,b)=>({reachable:true,cost:Math.hypot(...b.map((v,i)=>v-a[i]))})),ensureBuilt:vi.fn(async()=>({success:true}))});
+   const toggle=enabled=>f.npcs.command({operation:'set-auto-repair',actorId:'leader',enabled});
+   const pass=()=>{for(let i=0;i<AUTO_RECOVERY_INTERVAL;i++)f.npcs.updateAutoRecovery();};
+   return {...f,nav,toggle,pass};
+ };
+ it('does nothing by default and deterministic opt-in preserves the original graph and progress',()=>{
+   const f=setup(),before=structuredClone(f.state());
+   f.pass();expect(f.nav.queryReadyPath).not.toHaveBeenCalled();expect(f.state()).toEqual(before);
+   f.toggle(true);f.pass();
+   const after=f.state();
+   expect(after.repairHistory).toMatchObject([{strategy:'local',position:[1.3,0,0],previous:before.missionProgress[1]}]);
+   expect(after.missionProgress[0]).toEqual(before.missionProgress[0]);
+   expect(after.config.goal.goals[1]).toEqual({...before.config.goal.goals[1],dependsOn:['done','recovery_1']});
+   expect(f.nav.findPath).not.toHaveBeenCalled();expect(f.nav.queryReadyPath.mock.calls.length).toBeLessThanOrEqual(8);
+   f.toggle(false);
+   expect(f.state().config.autoRepair).toBeUndefined();
+   expect(f.state().repairHistory).toEqual(after.repairHistory);
+ });
+ it('latches an empty reachable candidate set across ticks and JSON restore until explicit re-enable',()=>{
+   const f=setup();f.toggle(true);f.nav.queryReadyPath.mockReturnValue({reachable:false,cost:null});
+   f.pass();const count=f.nav.queryReadyPath.mock.calls.length;
+   expect(f.state().autoRecovery).toMatchObject({status:'review-required',repairCount:0,reason:'NPC_REPAIR_NO_REACHABLE_CANDIDATE'});
+   const saved=JSON.parse(JSON.stringify(f.state()));f.npcs.restore('leader',saved);
+   for(let i=0;i<10;i++)f.pass();
+   expect(f.nav.queryReadyPath).toHaveBeenCalledTimes(count);expect(f.state()).toEqual(saved);
+   f.toggle(true);f.pass();expect(f.nav.queryReadyPath).toHaveBeenCalledTimes(count);
+   f.toggle(false);f.toggle(true);
+   f.nav.queryReadyPath.mockImplementation((a,b)=>({reachable:true,cost:Math.hypot(...b.map((v,i)=>v-a[i]))}));
+   f.pass();expect(f.state().repairHistory).toHaveLength(1);
+ });
+ it('never automatically retries with cargo or an external reservation',()=>{
+   for(const block of ['cargo','reservation']){
+     const f=setup();f.toggle(true);
+     if(block==='cargo')f.world.interactions.heldByAgent.mockReturnValue('payload');
+     else f.world.agents.assertAvailable.mockImplementation(()=>{throw Error('reserved');});
+     f.pass();
+     expect(f.state().autoRecovery).toMatchObject({status:'review-required',reason:'NPC_REPAIR_NO_SAFE_FAILURE'});
+     expect(f.nav.queryReadyPath).not.toHaveBeenCalled();expect(f.state().repairHistory).toBeUndefined();
+   }
+ });
+ it('does not accept a helper when the original visit remains unreachable',()=>{
+   const f=setup({visit:true});f.toggle(true);
+   f.nav.queryReadyPath.mockImplementation((_a,b)=>({reachable:b[0]!==3||b[2]!==0,cost:2}));
+   f.pass();
+   expect(f.state().autoRecovery).toMatchObject({status:'review-required',reason:'NPC_REPAIR_NO_REACHABLE_CANDIDATE'});
+   expect(f.state().repairHistory).toBeUndefined();
+ });
+ it('uses the same three-repair budget for automatic and manual recovery',()=>{
+   const f=setup();f.toggle(true);f.pass();
+   for(let i=1;i<=MAX_NPC_REPAIRS;i++){
+     const helper=f.state().missionProgress.at(-1);helper.failedAttempts=1;helper.triedDestinations=[0];helper.lastFailure='unreachable';
+     f.pass();
+   }
+   expect(f.state().repairHistory).toHaveLength(MAX_NPC_REPAIRS);
+   expect(f.state().autoRecovery).toMatchObject({status:'review-required',repairCount:3,reason:'NPC_REPAIR_LIMIT'});
+   expect(npcStateSchema.safeParse(f.state()).success).toBe(true);
+ });
+ it('warms a dirty navigation build once and never commits an asynchronous late result',async()=>{
+   const f=setup();f.toggle(true);f.nav.isCurrentBuild.mockReturnValue(false);
+   let complete;f.nav.ensureBuilt.mockImplementation(()=>new Promise(resolve=>{complete=resolve;}));
+   f.pass();f.pass();expect(f.nav.ensureBuilt).toHaveBeenCalledTimes(1);
+   expect(f.state().autoRecovery).toMatchObject({status:'waiting-navigation',waitTicks:60});
+   f.toggle(false);const disabled=structuredClone(f.state());
+   complete({success:true});await Promise.resolve();
+   f.nav.isCurrentBuild.mockReturnValue(true);f.pass();
+   expect(f.state()).toEqual(disabled);expect(f.nav.queryReadyPath).not.toHaveBeenCalled();
+   f.toggle(true);f.pass();expect(f.state().repairHistory).toHaveLength(1);
+ });
+ it('ends a never-resolving navigation warmup after the bounded check budget',()=>{
+   const f=setup();f.toggle(true);f.nav.isCurrentBuild.mockReturnValue(false);
+   f.nav.ensureBuilt.mockReturnValue(new Promise(()=>{}));
+   for(let i=0;i<AUTO_RECOVERY_NAV_LIMIT/AUTO_RECOVERY_INTERVAL;i++)f.pass();
+   expect(f.nav.ensureBuilt).toHaveBeenCalledTimes(1);
+   expect(f.state().autoRecovery).toMatchObject({status:'review-required',waitTicks:AUTO_RECOVERY_NAV_LIMIT,reason:'NPC_REPAIR_NAVIGATION_UNAVAILABLE'});
+   const frozen=structuredClone(f.state());f.pass();expect(f.state()).toEqual(frozen);
+   expect(npcStateSchema.safeParse(f.state()).success).toBe(true);
  });
 });

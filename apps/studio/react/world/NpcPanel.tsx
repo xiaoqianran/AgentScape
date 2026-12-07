@@ -36,6 +36,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
   const [missionGoals,setMissionGoals]=useState(JSON.stringify([{id:'arrival',kind:'visit',destinations:[[0,0,0],[2,0,0]]}],null,2));
   const [teamTasks,setTeamTasks]=useState(JSON.stringify([{id:'survey',candidates:['scout'],mission:{kind:'mission',goals:[{id:'arrival',kind:'visit',destinations:[[0,0,0]]}]}}],null,2));
   const [config,setConfig]=useState(defaults),[distance,setDistance]=useState(2),[dwell,setDwell]=useState(60),[enabled,setEnabled]=useState(true);
+  const [autoRepair,setAutoRepair]=useState(false);
   const [scheduleMode,setScheduleMode]=useState<'default'|'priority'|'distance'>('default'),[tier,setTier]=useState<Tier>('normal');
   const [focusId,setFocusId]=useState(''),[nearDistance,setNearDistance]=useState(8),[farDistance,setFarDistance]=useState(24);
   const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -51,10 +52,10 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     try{const result=await commands.npc({operation:'status'});if(token===generation.current){setStatus(result.value);setRevision(result.revision);setError('');}}
     catch(cause){if(token===generation.current)setError(message(cause));}
   };
-  useEffect(()=>{generation.current++;planningController.current?.abort();planningController.current=null;lock.current=false;setBusy(false);setPlanning(false);setReviewed(null);setReviewedRepair(null);setPrompt('');setStatus(null);setRevision(null);setError('');setActor('');if(open&&commands?.npc)void read();return()=>{generation.current++;planningController.current?.abort();};},[commands,open]);
+  useEffect(()=>{generation.current++;planningController.current?.abort();planningController.current=null;lock.current=false;setBusy(false);setPlanning(false);setReviewed(null);setReviewedRepair(null);setPrompt('');setStatus(null);setRevision(null);setError('');setActor('');setAutoRepair(false);if(open&&commands?.npc)void read();return()=>{generation.current++;planningController.current?.abort();};},[commands,open]);
   const load=()=>{
     if(!row)return;
-    const c=row.config;setKind(c.goal.kind);setEnabled(c.enabled!==false);
+    const c=row.config;setKind(c.goal.kind);setEnabled(c.enabled!==false);setAutoRepair(c.autoRepair==='local');
     setScheduleMode(c.scheduling?.kind??'default');
     if(c.scheduling?.kind==='priority')setTier(c.scheduling.tier);
     if(c.scheduling?.kind==='distance'){
@@ -84,7 +85,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
           throw new Error('请选择其他焦点实体，且近距离小于远距离（0–10000 m）');
         const scheduling:NpcConfig['scheduling']=scheduleMode==='priority'?{kind:'priority',tier}:
           scheduleMode==='distance'?{kind:'distance',focusId:focusId.trim(),nearDistance,farDistance}:undefined;
-        request={operation:'set',actorId:current,config:{...config,goal,enabled,...(scheduling?{scheduling}:{})}};
+        request={operation:'set',actorId:current,config:{...config,goal,enabled,...(autoRepair&&(kind==='mission'||kind==='team')?{autoRepair:'local'}:{}),...(scheduling?{scheduling}:{})}};
       }
       const result=await commands.npc(request,{expectedRevision:revision});
       if(token===generation.current){setStatus(result.value);setRevision(result.revision);}
@@ -155,11 +156,21 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     }catch(cause){if(token===generation.current){setReviewedRepair(null);setError('恢复应用失败：'+message(cause)+'。请重新检查当前失败状态。');}}
     finally{if(token===generation.current){lock.current=false;setBusy(false);}}
   };
+  const toggleAutoRepair=async()=>{
+    if(lock.current||!row||row.teamAssignment||revision===null)return;
+    const token=generation.current,enabled=row.config.autoRepair!=='local';
+    lock.current=true;setBusy(true);setError('');setReviewedRepair(null);setReviewed(null);
+    try{
+      const result=await commands.npc({operation:'set-auto-repair',actorId:current,enabled},{expectedRevision:revision});
+      if(token===generation.current){setStatus(result.value);setRevision(result.revision);setAutoRepair(enabled);}
+    }catch(cause){if(token===generation.current)setError(message(cause));}
+    finally{if(token===generation.current){lock.current=false;setBusy(false);}}
+  };
   if(!commands?.npc)return null;
   return <details className="code-world-navigation" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>NPC 自主行为</summary>
     <p className="affordance-note">真实导航、视线和有限记忆；手动动作优先。多目标观察只记录实际看到的目标。</p>
-    <label>角色<select aria-label="NPC 角色" value={current} disabled={busy} onChange={e=>{setActor(e.target.value);setReviewed(null);setReviewedRepair(null);}}>{actors.map(a=><option key={a.id} value={a.id}>{a.id}</option>)}</select></label>
+    <label>角色<select aria-label="NPC 角色" value={current} disabled={busy} onChange={e=>{setActor(e.target.value);setReviewed(null);setReviewedRepair(null);setAutoRepair(false);}}>{actors.map(a=><option key={a.id} value={a.id}>{a.id}</option>)}</select></label>
     {!current?<small>当前世界没有可导航角色。</small>:<>
       <p role="status">{row?(outcomes[row.outcome]??row.outcome)+(row.inFlight?' · 执行中':''):'尚未配置策略'}{row?.memory?' · 记忆 '+row.memory.ageTicks+' tick':''}</p>
       {row?<p aria-label="NPC 当前调度层">当前调度层：{tierNames[row.effectiveTier]??row.effectiveTier}</p>:null}
@@ -176,9 +187,15 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
         <small>下一个目标：{row.config.goal.targetIds[row.cursor]} · 已记忆 {row.memories?.length??0}/{row.config.goal.targetIds.length}</small>
         <ul>{(row.memories??[]).map(item=><li key={item.targetId}>{item.targetId} · 最后可见位置 {item.position.map(v=>v.toFixed(2)).join(', ')} · {Math.floor(item.ageTicks/60)} 秒前（模拟时间）</li>)}</ul>
       </div>:null}
+      {row&&!row.teamAssignment&&(row.config.goal.kind==='mission'||row.config.goal.kind==='team')?<div aria-label="NPC 自动恢复状态">
+        <p>本地自主恢复：{row.config.autoRepair==='local'?'已启用':'未启用'}</p>
+        <button type="button" disabled={busy||revision===null} onClick={()=>void toggleAutoRepair()}>{row.config.autoRepair==='local'?'关闭自动恢复':'启用自动恢复'}</button>
+        <small>不重置已有目标或证据。仅安全导航/观察失败，最多三次，不调用外部模型。</small>
+        {row.autoRecovery?<p>{row.autoRecovery.status==='review-required'?'需人工处理':'等待导航就绪'} · {row.autoRecovery.reason}</p>:null}
+      </div>:null}
       {row?.repairHistory?.length?<div aria-label="NPC 恢复历史">
         <strong>已使用 {row.repairHistory.length}/3 次增量恢复</strong>
-        <ul>{row.repairHistory.map(h=><li key={(h.taskId??'')+'/'+h.waypointId}>{h.taskId?h.taskId+' / ':''}{h.goalId} · {h.previous.lastFailure} · {h.waypointId} · {h.reason}</li>)}</ul>
+        <ul>{row.repairHistory.map(h=><li key={(h.taskId??'')+'/'+h.waypointId}>{h.taskId?h.taskId+' / ':''}{h.goalId} · {h.previous.lastFailure} · {h.waypointId} · {h.strategy==='local'?'本地自动恢复 · ':''}{h.reason}</li>)}</ul>
       </div>:null}
       {!row?.teamAssignment&&(row?.mission?.status==='failed'||row?.team?.status==='failed')?<div aria-label="NPC 失败恢复">
         <p>只对终止失败的安全导航/观察目标增加辅助到访点并重试。原目标、已完成证据和其他角色策略保持不变；最多三次。生成时将失败进度及候选路线目录发送给已配置模型。</p>
@@ -240,6 +257,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
       <label>移动速度 (m/s)<input type="number" min={.1} max={4} step={.1} value={config.speed} onChange={e=>setConfig(c=>({...c,speed:Number(e.target.value)}))}/></label>
       {kind==='follow'?<label>跟随距离 (m)<input type="number" min={1} max={10} step={.5} value={distance} onChange={e=>setDistance(Number(e.target.value))}/></label>:null}
       {kind!=='patrol'?<>{([['radius','感知距离 (m)',.25,50],['horizontalFov','水平视角 (°)',1,360],['verticalFov','垂直视角 (°)',1,180],['memoryTicks','记忆 (tick)',1,kind==='survey'?MAX_SURVEY_MEMORY_TICKS:3600]] as const).filter(([key])=>(kind!=='mission'&&kind!=='team')||key!=='memoryTicks').map(([key,label,min,max])=><label key={key}>{label}<input type="number" min={min} max={max} value={config[key]} onChange={e=>setConfig(c=>({...c,[key]:Number(e.target.value)}))}/></label>)}</>:null}
+      {(kind==="mission"||kind==="team")?<label>允许本地自动恢复<input type="checkbox" checked={autoRepair} onChange={e=>setAutoRepair(e.target.checked)}/></label>:null}
       <label>启用<input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/></label>
       <div className="code-project-action-buttons"><button type="button" disabled={busy||revision===null} onClick={()=>void run('set')}>应用策略</button><button type="button" disabled={busy||!row||revision===null} onClick={()=>void run('remove')}>移除策略</button></div>
     </>}

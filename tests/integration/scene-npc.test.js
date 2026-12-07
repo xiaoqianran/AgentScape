@@ -776,3 +776,66 @@ it('detects a real mutual custody wait without dropping either payload or fabric
    expect(await status(f)).toEqual(failed);
  }finally{close(f);}
 },30000);
+
+it('automatically recovers a real failed mission only after explicit opt-in, retaining original progress',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'explorer',[-6,0,0]);
+   await f.world.spawn('cup',{id:'signal',position:[3,.05,0]});await f.world.navigation.ensureCurrent();
+   await set(f,'explorer',{goal:{kind:'mission',goals:[
+     {id:'origin',kind:'visit',destinations:[[-6,0,0]]},
+     {id:'inspect',kind:'observe',targetId:'signal',maxAttempts:1,dependsOn:['origin']},
+     {id:'return',kind:'visit',destinations:[[-6,0,2]],dependsOn:['inspect']}
+   ]},radius:3,intervalTicks:6,speed:2});
+   const actor=async()=>(await status(f))[0];
+   for(let i=0;i<20;i++){await step(f,6);if((await actor()).mission.status==='failed')break;}
+   const failed=await actor();
+   expect(failed.mission.status).toBe('failed');
+   await step(f,120);expect((await actor()).repairHistory).toBeUndefined();
+   expect((await actor()).missionProgress).toEqual(failed.missionProgress);
+   const toggle={operation:'set-auto-repair',actorId:'explorer',enabled:true};
+   await expect(f.scene.npc(toggle)).rejects.toThrow('REVISION_REQUIRED');
+   const revision=f.scene.getRevision();
+   await f.scene.npc(toggle,{expectedRevision:revision});
+   expect((await actor()).missionProgress).toEqual(failed.missionProgress);
+   const saved=f.world.snapshot();await f.world.restore(saved);
+   for(let i=0;i<200;i++){await step(f,12);if((await actor()).mission.status==='completed')break;}
+   const final=await actor();
+   expect(final.mission,JSON.stringify(final)).toMatchObject({status:'completed',goals:[
+     {id:'origin',evidence:failed.missionProgress[0].evidence},
+     {id:'inspect',evidence:{kind:'observe',targetId:'signal'}},
+     {id:'return',evidence:{kind:'visit'}},
+     {id:'recovery_1',evidence:{kind:'visit'}}
+   ]});
+   expect(final.repairHistory).toMatchObject([{strategy:'local',previous:failed.missionProgress[1]}]);
+   expect(final.autoRecovery).toBeUndefined();
+   await f.scene.npc({...toggle,enabled:false},{expectedRevision:f.scene.getRevision()});
+   expect((await actor()).config.autoRepair).toBeUndefined();
+   expect((await actor()).missionProgress).toEqual(final.missionProgress);
+ }finally{close(f);}
+},30000);
+
+it('autonomously recovers a terminal team while preserving the completed independent task',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'coordinator',[-8,0,-8]);await add(f,'scout',[-6,0,0]);await add(f,'watcher',[3,0,2]);
+   await f.world.spawn('cup',{id:'signal',position:[3,.05,0]});await f.world.navigation.ensureCurrent();
+   await set(f,'coordinator',{goal:{kind:'team',tasks:[
+     {id:'prior',candidates:['watcher'],mission:{kind:'mission',goals:[{id:'see',kind:'observe',targetId:'signal',maxAttempts:1}]}},
+     {id:'scout',candidates:['scout'],dependsOn:['prior'],mission:{kind:'mission',goals:[
+       {id:'start',kind:'visit',destinations:[[-6,0,0]]},{id:'see',kind:'observe',targetId:'signal',maxAttempts:1,dependsOn:['start']}
+     ]}}
+   ]},radius:3,intervalTicks:6,speed:2,autoRepair:'local'});
+   const team=async()=>(await status(f)).find(a=>a.actorId==='coordinator');
+   let evidence;
+   for(let i=0;i<220;i++){
+     await step(f,6);const row=await team();
+     if(row.team.tasks[0].status==='completed'&&!evidence)evidence=structuredClone(row.teamProgress.tasks[0]);
+     if(row.team.status==='completed')break;
+   }
+   const final=await team();
+   expect(final.team,JSON.stringify(final)).toMatchObject({status:'completed',tasks:[{status:'completed'},{status:'completed',assignment:{actorId:'scout'}}]});
+   expect(final.teamProgress.tasks[0]).toEqual(evidence);
+   expect(final.repairHistory).toMatchObject([{strategy:'local',workerId:'scout',taskId:'scout',previous:{lastFailure:'not-visible'}}]);
+ }finally{close(f);}
+},30000);

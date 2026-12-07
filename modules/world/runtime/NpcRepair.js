@@ -3,6 +3,8 @@ import {npcIdSchema as id,npcPositionSchema as position,missionGoalSchema,missio
 import {teamGoalSchema,teamView,validTeamProgress} from './NpcTeamCoordinator.js';
 
 export const MAX_NPC_REPAIRS=3;
+export const AUTO_RECOVERY_INTERVAL=30;
+export const AUTO_RECOVERY_NAV_LIMIT=600;
 const retryReasons=['unreachable','blocked','not-visible','position-unverified','timeout'];
 const candidate=z.object({id,position,cost:z.number().finite().nonnegative()}).strict();
 const reason=z.string().trim().min(1).max(500);
@@ -20,7 +22,7 @@ export const npcRepairContextSchema=z.object({
   new Set(c.candidates.map(p=>p.id)).size===c.candidates.length,'Invalid recovery context');
 export const npcRepairHistorySchema=z.array(z.object({
   workerId:id,taskId:id.optional(),goalId:id,previous:missionProgressSchema.element,
-  waypointId:id,position,reason,priorTeamAttempt:z.object({actorId:id,reason:z.literal('mission-failed')}).strict().optional()
+  waypointId:id,position,reason,strategy:z.literal('local').optional(),priorTeamAttempt:z.object({actorId:id,reason:z.literal('mission-failed')}).strict().optional()
 }).strict()).max(MAX_NPC_REPAIRS);
 const fail=code=>Object.assign(new Error(code),{code});
 const round=n=>Math.round(n*10)/10||0;
@@ -185,6 +187,7 @@ export function buildNpcRepair(selection,proposal){
     nextState.config.goal=nextMission;nextState.missionProgress=nextProgress;
   }
   nextState.repairHistory=[...(nextState.repairHistory??[]),history];
+  delete nextState.autoRecovery;
   nextState.delay=0;nextState.outcome='idle';
   if(!validRepairHistory(nextState))throw fail('NPC_REPAIR_INVALID_HISTORY');
   return {state:nextState,history};
@@ -216,4 +219,35 @@ export function reviewNpcRepairChoice(rawContext,rawChoice){
   const proposal=npcRepairProposalSchema.parse({workerId:context.workerId,...(context.taskId?{taskId:context.taskId}:{}),
     goalId:context.goalId,repairCount:context.repairCount,candidateId:selected.id,position:selected.position,reason:choice.reason});
   return {schema:'agentscape.npc-repair-draft',schemaVersion:1,status:'draft',...choice,proposal};
+}
+/** A local recovery is selected and applied in the same simulation tick.
+ * No network call, no asynchronous graph write, and no alternate endpoint
+ * may satisfy the original visit. The caller warms a dirty navmesh first. */
+export function planLocalNpcRepair(npcs,actorId){
+  const selection=selectNpcRepair(npcs,actorId),nav=npcs.world.navigation;
+  if(!nav?.isCurrentBuild?.(nav.lastBuild))throw fail('NPC_REPAIR_NAVIGATION_NOT_READY');
+  const obstacles=nav.reconcileDynamicObstacles();
+  if(!obstacles.success)throw fail('NPC_REPAIR_NAVIGATION_NOT_READY');
+  const {workerPosition,points}=candidatePositions(npcs,selection);
+  const options={maxSnapDistance:.25,endTolerance:.2,scope:'current',build:nav.lastBuild,dynamicObstacles:obstacles};
+  const route=(a,b)=>nav.queryReadyPath(a,b,options);
+  const valid=r=>r?.reachable&&nav.isRouteCurrent(r)&&Number.isFinite(r.cost)&&r.cost>=0;
+  const candidates=[];
+  for(const point of points){
+    const r=route(workerPosition,point.position);
+    if(!valid(r))continue;
+    if(selection.goal.kind==='visit'&&!selection.goal.destinations.some(end=>valid(route(point.position,end))))continue;
+    candidates.push({...point,cost:r.cost});
+  }
+  candidates.sort((a,b)=>a.cost-b.cost||a.id.localeCompare(b.id));
+  const chosen=candidates[0];
+  if(!chosen)throw fail('NPC_REPAIR_NO_REACHABLE_CANDIDATE');
+  const current=selectNpcRepair(npcs,actorId);
+  if(!sameSelection(selection,current))throw fail('NPC_REPAIR_STALE');
+  const proposal=npcRepairProposalSchema.parse({workerId:current.workerId,...(current.taskId?{taskId:current.taskId}:{}),
+    goalId:current.goal.id,repairCount:current.repairCount,candidateId:chosen.id,position:chosen.position,
+    reason:'Local recovery: shortest verified candidate path to retry the original goal.'});
+  const result=buildNpcRepair(current,proposal);
+  result.history.strategy='local';
+  return {...result,record:current.record,previousState:current.state};
 }

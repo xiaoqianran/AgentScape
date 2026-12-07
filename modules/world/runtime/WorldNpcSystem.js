@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
 import {advanceResourceWait,exclusiveWaitCycles,resourceFailure,RESOURCE_WAIT_LIMIT} from './NpcResourceWait.js';
-import {npcRepairProposalSchema,npcRepairHistorySchema,validRepairHistory,captureNpcRepairContext,prepareNpcRepair} from './NpcRepair.js';
+import {npcRepairProposalSchema,npcRepairHistorySchema,validRepairHistory,captureNpcRepairContext,prepareNpcRepair,selectNpcRepair,planLocalNpcRepair,MAX_NPC_REPAIRS,AUTO_RECOVERY_INTERVAL,AUTO_RECOVERY_NAV_LIMIT} from './NpcRepair.js';
 import {captureNpcPlanCatalog,npcPlanGoalSchema,validateNpcPlanReferences} from './NpcPlanCatalog.js';
 import {NpcTeamCoordinator,teamGoalSchema,teamProgressSchema,validTeamProgress,teamMembers,teamTargets,initTeam,teamView} from './NpcTeamCoordinator.js';
 import {resolveMissionActuation,verifyMissionActuation} from './NpcMissionActuation.js';
@@ -29,24 +29,32 @@ const scheduling=z.discriminatedUnion('kind',[
     farDistance:z.number().finite().positive().max(10000)}).strict()
 ]).refine(value=>value.kind!=='distance'||value.nearDistance<value.farDistance,'Invalid NPC distance thresholds');
 export const npcConfigSchema=z.object({
-  goal,scheduling:scheduling.optional(),enabled:z.boolean().default(true),intervalTicks:z.number().int().min(6).max(600).default(30),
+  goal,scheduling:scheduling.optional(),autoRepair:z.literal('local').optional(),enabled:z.boolean().default(true),intervalTicks:z.number().int().min(6).max(600).default(30),
   memoryTicks:z.number().int().min(1).max(MAX_SURVEY_MEMORY_TICKS).default(300),speed:z.number().positive().max(4).default(1.6),
   radius:z.number().min(.25).max(50).default(12),
   horizontalFov:z.number().min(1).max(360).optional(),verticalFov:z.number().min(1).max(180).optional()
 }).strict().refine(c=>c.goal.kind==='survey'||c.memoryTicks<=3600,'Only survey supports extended memory')
-  .refine(c=>c.goal.kind!=='team'||c.scheduling?.kind!=='distance','Team scheduling requires fixed priority or default fairness');
+  .refine(c=>c.goal.kind!=='team'||c.scheduling?.kind!=='distance','Team scheduling requires fixed priority or default fairness')
+  .refine(c=>!c.autoRepair||['mission','team'].includes(c.goal.kind),'Local recovery requires a mission or team');
 export const npcStateSchema=z.object({
   config:npcConfigSchema,cursor:z.number().int().min(0).max(31),delay:ticks,
   memory:z.object({position:vec3,ageTicks:ticks}).strict().nullable(),
   missionProgress:missionProgressSchema.optional(),
   teamProgress:teamProgressSchema.optional(),
   repairHistory:npcRepairHistorySchema.optional(),
+  autoRecovery:z.object({status:z.enum(['waiting-navigation','review-required']),repairCount:z.number().int().min(0).max(MAX_NPC_REPAIRS),
+    waitTicks:z.number().int().min(0).max(AUTO_RECOVERY_NAV_LIMIT),reason:z.string().min(1).max(128)}).strict().optional(),
   memories:z.array(z.object({targetId:id,position:vec3,ageTicks:memoryAge}).strict()).max(32).optional(),
   outcome:z.enum(['idle','arrived','unreachable','blocked','cancelled','error','observed','not-visible','holding'])
 }).strict().refine(s=>{
   const {goal,memoryTicks}=s.config;
   const count=goal.kind==='patrol'?goal.waypoints.length:goal.kind==='survey'?goal.targetIds.length:1;
   if(s.cursor>=count||!validRepairHistory(s))return false;
+  if(s.autoRecovery&&(!s.config.autoRepair||s.autoRecovery.repairCount!==(s.repairHistory?.length??0)))return false;
+  if(s.autoRecovery){
+    if(goal.kind==='mission'&&(!validMissionProgress(goal,s.missionProgress)||missionView(goal,s.missionProgress).status!=='failed'))return false;
+    if(goal.kind==='team'&&(!validTeamProgress(goal,s.teamProgress)||teamView(goal,s.teamProgress).status!=='failed'))return false;
+  }
   if(goal.kind==='team')return s.memory===null&&s.memories===undefined&&s.missionProgress===undefined&&validTeamProgress(goal,s.teamProgress);
   if(s.teamProgress!==undefined)return false;
   if(goal.kind==='mission')return s.memory===null&&s.memories===undefined&&validMissionProgress(goal,s.missionProgress);
@@ -57,6 +65,7 @@ export const npcStateSchema=z.object({
 },'Invalid NPC progress');
 export const npcCommandSchema=z.discriminatedUnion('operation',[
   z.object({operation:z.literal('status')}).strict(),
+  z.object({operation:z.literal('set-auto-repair'),actorId:id,enabled:z.boolean()}).strict(),
   z.object({operation:z.literal('catalog'),actorId:id}).strict(),
   z.object({operation:z.literal('repair-context'),actorId:id}).strict(),
   z.object({operation:z.literal('preview-repair'),actorId:id,proposal:npcRepairProposalSchema}).strict(),
@@ -81,7 +90,7 @@ const isAgent=record=>record?.manifest?.type==='agent'&&record.manifest.actions?
  * Only SimulationSession ticks run decisions; only LocomotionSystem moves bodies.
  */
 export class WorldNpcSystem {
-  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.scheduler=new NpcDecisionScheduler();this.teams=new NpcTeamCoordinator(this);}
+  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.scheduler=new NpcDecisionScheduler();this.teams=new NpcTeamCoordinator(this);this.autoCooldown=0;this.autoBuild=null;}
   actor(actorId){
     const record=this.world.store.has(actorId)?this.world.store.get(actorId):null;
     if(!isAgent(record))throw fail('NPC_ACTOR_NOT_NAVIGABLE');
@@ -103,6 +112,15 @@ export class WorldNpcSystem {
     if(args.operation==='step')throw fail('NPC_STEP_REQUIRES_SCENE');
     this.world.assertWritable();
     const record=this.actor(args.actorId);
+    if(args.operation==='set-auto-repair'){
+      const state=record.npc;
+      if(!state||!['mission','team'].includes(state.config.goal.kind))throw fail('NPC_REPAIR_NO_FAILED_PLAN');
+      if(args.enabled&&state.config.autoRepair!=='local'){
+        state.config.autoRepair='local';if(this.autoBuild?.settled)this.autoBuild=null;
+      }
+      else if(!args.enabled){delete state.config.autoRepair;delete state.autoRecovery;}
+      return this.status();
+    }
     if(args.operation==='set'||args.operation==='apply-plan'){
       if(args.operation==='apply-plan'){
         if(this.stateFor(args.actorId,record)&&!args.allowReplace)throw fail('NPC_PLAN_REPLACEMENT_CONFIRMATION_REQUIRED');
@@ -246,9 +264,9 @@ export class WorldNpcSystem {
   clear(){
     this.teams.clear();
     for(const actorId of [...this.pending.keys()])this.stop(actorId,'NPC_WORLD_CHANGED');
-    this.scheduler.reset();
+    this.scheduler.reset();this.autoBuild=null;this.autoCooldown=0;
   }
-  reset(){this.teams.clear();this.configured.clear();this.ordered=null;this.scheduler.reset();}
+  reset(){this.autoBuild=null;this.autoCooldown=0;this.teams.clear();this.configured.clear();this.ordered=null;this.scheduler.reset();}
   reserved(actorId,reservation=null){
     try{this.world.agents.assertAvailable(actorId,reservation);return false;}catch{return true;}
   }
@@ -310,6 +328,51 @@ export class WorldNpcSystem {
     for(const a of assessments.values()){
       const entry=a.waiting?.entry;
       if(entry&&!resourceFailure(entry.lastFailure)&&entry.resourceWait.ticks===RESOURCE_WAIT_LIMIT)entry.lastFailure='resource-timeout';
+    }
+  }
+  /** One world-local planning pass per 30 ticks, default off. A failed
+   * automatic pass is latched durably; no model calls or infinite retries. */
+  updateAutoRecovery(){
+    if(this.autoCooldown>0){this.autoCooldown--;return;}
+    const nav=this.world.navigation;
+    for(const [actorId,record] of this.configured){
+      const state=record.npc,config=state.config;
+      if(config.autoRepair!=='local'||!config.enabled||record.active===false||state.autoRecovery?.status==='review-required')continue;
+      const goal=config.goal,view=goal.kind==='mission'?missionView(goal,state.missionProgress):teamView(goal,state.teamProgress);
+      if(view.status!=='failed')continue;
+      const repairCount=state.repairHistory?.length??0;
+      const stop=reason=>{
+        state.autoRecovery={status:'review-required',repairCount,waitTicks:state.autoRecovery?.waitTicks??0,reason};
+      };
+      this.autoCooldown=AUTO_RECOVERY_INTERVAL-1;
+      try{
+        selectNpcRepair(this,actorId);
+        if(!nav?.isCurrentBuild?.(nav.lastBuild)){
+          const waitTicks=Math.min(AUTO_RECOVERY_NAV_LIMIT,(state.autoRecovery?.waitTicks??0)+AUTO_RECOVERY_INTERVAL);
+          state.autoRecovery={status:'waiting-navigation',repairCount,waitTicks,reason:'NPC_REPAIR_NAVIGATION_NOT_READY'};
+          if(waitTicks>=AUTO_RECOVERY_NAV_LIMIT||!nav?.ensureBuilt||
+            (this.autoBuild?.navigation===nav&&this.autoBuild.failed)){
+            stop('NPC_REPAIR_NAVIGATION_UNAVAILABLE');return;
+          }
+          if(this.autoBuild?.navigation!==nav||this.autoBuild.settled){
+            const job={navigation:nav,settled:false,failed:false};this.autoBuild=job;
+            // Only navigation's existing build cache may change asynchronously.
+            // No actor progress, state or graph is written by the callback.
+            Promise.resolve(nav.ensureBuilt()).then(result=>{job.settled=true;job.failed=!result?.success;},
+              ()=>{job.settled=true;job.failed=true;});
+          }
+          // Other opted-in actors may proceed while this build is pending.
+          continue;
+        }
+        const prepared=planLocalNpcRepair(this,actorId);
+        const next=npcStateSchema.parse(prepared.state);
+        if(prepared.record!==record||record.npc!==prepared.previousState)throw fail('NPC_REPAIR_STALE');
+        record.npc=next;this.autoBuild=null;
+      }catch(error){
+        const code=typeof error?.code==='string'&&/^NPC_REPAIR_[A-Z_]+$/.test(error.code)?error.code:'NPC_REPAIR_LOCAL_ERROR';
+        stop(code);
+      }
+      return;
     }
   }
   update(){
@@ -384,6 +447,7 @@ export class WorldNpcSystem {
       }catch{state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);}
       return true;
     },MAX_DECISIONS_PER_TICK);
+    this.updateAutoRecovery();
   }
   observeTarget(actorId,state,targetId=state.config.goal.targetId){
     const {config}=state;

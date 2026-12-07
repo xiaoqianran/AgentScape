@@ -78,6 +78,14 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    expect(failing.error).toBe(false);
    const failed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'step',steps:60}});
    expect(failed).toMatchObject({error:false,value:{actors:[{mission:{status:'failed',goals:[{lastFailure:'not-visible'}]}}]}});
+   const toggle={operation:'set-auto-repair',actorId:'agent_01',enabled:true};
+   expect((await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:toggle})).error).toBe(true);
+   const opted=await call(alice,'scene_npc',{...base,requestId:randomUUID(),expectedRevision:failed.revision,request:toggle});
+   expect(opted).toMatchObject({error:false,value:{actors:[{config:{autoRepair:'local'},mission:{status:'failed'}}]}});
+   expect(opted.value.actors[0].missionProgress).toEqual(failed.value.actors[0].missionProgress);
+   const disabled=await call(alice,'scene_npc',{...base,requestId:randomUUID(),expectedRevision:opted.revision,request:{...toggle,enabled:false}});
+   expect(disabled.error).toBe(false);expect(disabled.value.actors[0].config.autoRepair).toBeUndefined();
+   expect(disabled.value.actors[0].missionProgress).toEqual(failed.value.actors[0].missionProgress);
    const repairContext=await call(alice,'scene_npc',{...base,request:{operation:'repair-context',actorId:'agent_01'}});
    expect(repairContext).toMatchObject({error:false,value:{goalId:'inspect',repairCount:0}});
    expect((await call(bob,'scene_npc',{...base,request:{operation:'repair-context',actorId:'agent_01'}})).code).toBe('SESSION_NOT_FOUND');

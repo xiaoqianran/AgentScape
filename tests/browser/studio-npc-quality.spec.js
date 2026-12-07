@@ -93,6 +93,15 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('relay_pickup');
   await panel.getByRole('button',{name:'载入现有策略'}).click();
   await expect(panel.getByLabel('NPC 任务目标图')).toHaveValue(/"fromSupport"/);
+  await expect(panel.getByLabel('NPC 自动恢复状态')).toContainText('未启用');
+  await panel.getByRole('button',{name:'启用自动恢复'}).click();
+  await expect(panel.getByLabel('NPC 自动恢复状态')).toContainText('已启用');
+  await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('relay_pickup');
+  await panel.getByRole('button',{name:'载入现有策略'}).click();
+  await expect(panel.getByLabel('允许本地自动恢复')).toBeChecked();
+  await panel.getByRole('button',{name:'关闭自动恢复'}).click();
+  await expect(panel.getByLabel('NPC 自动恢复状态')).toContainText('未启用');
+  await expect(panel.getByLabel('允许本地自动恢复')).not.toBeChecked();
   await panel.getByRole('button',{name:'移除策略'}).click();
   await panel.getByLabel('启用',{exact:true}).check();
   await expect(panel.getByText('尚未配置策略')).toBeVisible();
