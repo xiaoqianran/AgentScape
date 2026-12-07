@@ -343,3 +343,108 @@ it('stops an owned real joint motor when its NPC policy is removed without cance
    expect(f.world.store.get('station').state.partTargets?.upper_drawer).toBeUndefined();
  }finally{close(f);}
 },30000);
+
+it('picks up a specific payload, carries it along a physical route, restores while holding it and places it on a verified surface',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'porter',[-3,0,1]);
+   await f.world.spawn('cup',{id:'payload',position:[-2,.05,0]});
+   await f.world.spawn('table',{id:'destination',position:[3,0,0]});
+   await f.world.navigation.ensureCurrent();
+   const goals=[
+     {id:'collect',kind:'pickup',targetId:'payload'},
+     {id:'transport',kind:'visit',carrying:'payload',destinations:[[0,0,2]],dependsOn:['collect'],tolerance:.4},
+     {id:'deliver',kind:'place',targetId:'destination',objectId:'payload',surfaceId:'top',dependsOn:['transport']}
+   ];
+   await set(f,'porter',{goal:{kind:'mission',goals},intervalTicks:30,speed:2});
+   let collected=false;
+   for(let i=0;i<300;i++){
+     await step(f,6);const current=(await status(f))[0];
+     if(current.mission.goals[0].status==='completed'){
+       expect(current.mission.goals[0].evidence).toMatchObject({kind:'pickup',carry:{objectId:'payload',attachment:'kinematic-anchor',graspVerified:false}});
+       expect(f.world.interactions.heldByAgent('porter')).toBe('payload');
+       const saved=f.world.snapshot();await f.world.restore(saved);
+       expect(f.world.interactions.heldByAgent('porter')).toBe('payload');
+       expect((await status(f))[0].mission).toEqual(current.mission);
+       collected=true;break;
+     }
+     if(current.mission.status==='failed')break;
+   }
+   expect(collected,JSON.stringify((await status(f))[0])).toBe(true);
+   for(let i=0;i<320;i++){await step(f,12);if((await status(f))[0].mission.status!=='running')break;}
+   const final=(await status(f))[0].mission;
+   expect(final,JSON.stringify(final)).toMatchObject({status:'completed',goals:[
+     {status:'completed',evidence:{kind:'pickup'}},
+     {status:'completed',evidence:{kind:'visit',carry:{objectId:'payload',graspVerified:false}}},
+     {status:'completed',evidence:{kind:'place',targetId:'destination',objectId:'payload',surfaceId:'top',settled:true,contactVerified:true}}
+   ]});
+   expect(f.world.interactions.heldByAgent('porter')).toBeNull();
+   expect(f.world.spatial.supportGeometry('payload','destination',{surfaceId:'top'}).supported).toBe(true);
+   expect(f.world.physics.manipulationBody('payload').body).toBe('dynamic');
+   expect(f.world.agents.status().reservations).toEqual([]);
+   await step(f,120);
+   expect(f.world.spatial.supportGeometry('payload','destination',{surfaceId:'top'}).supported).toBe(true);
+   expect((await status(f))[0].mission).toEqual(final);
+ }finally{close(f);}
+},30000);
+
+it('never delivers the wrong carried payload when a placement goal names a different object',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'porter',[-2,0,1]);
+   await f.world.spawn('cup',{id:'payload_a',position:[-1,.05,0]});
+   await f.world.spawn('cup',{id:'payload_b',position:[-3,.05,-2]});
+   await f.world.spawn('table',{id:'destination',position:[3,0,0]});
+   await f.world.navigation.ensureCurrent();
+   await set(f,'porter',{goal:{kind:'mission',goals:[
+     {id:'collect',kind:'pickup',targetId:'payload_a'},
+     {id:'wrong',kind:'place',targetId:'destination',objectId:'payload_b',maxAttempts:1,dependsOn:['collect']}
+   ]},intervalTicks:6,speed:2});
+   for(let i=0;i<300;i++){await step(f,12);if((await status(f))[0].mission.status!=='running')break;}
+   const state=(await status(f))[0].mission;
+   expect(state,JSON.stringify(state)).toMatchObject({status:'failed',goals:[{status:'completed'},{status:'failed',lastFailure:'carry-unverified',evidence:null}]});
+   expect(f.world.interactions.heldByAgent('porter')).toBe('payload_a');
+   expect(f.world.agents.status().reservations).toEqual([]);
+ }finally{close(f);}
+},30000);
+
+it('cancels an owned real pickup approach before transfer, then leaves a manual replacement route untouched',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'porter',[-6,0,0]);
+   await f.world.spawn('cup',{id:'payload',position:[3,.05,0]});
+   await f.world.navigation.ensureCurrent();
+   await set(f,'porter',{goal:{kind:'mission',goals:[{id:'collect',kind:'pickup',targetId:'payload'}]},intervalTicks:6,speed:2});
+   for(let i=0;i<180;i++){await step(f,1);if(f.world.locomotion.isBusy('porter'))break;}
+   expect(f.world.locomotion.isBusy('porter')).toBe(true);
+   expect(f.world.agents.status().reservations).toMatchObject([{actorId:'porter',targetId:'payload'}]);
+   const manual=f.world.commands.navigate('porter',[-6,0,3],{speed:2});
+   await f.scene.npc({operation:'remove',actorId:'porter'});
+   await step(f,300);expect(await manual).toMatchObject({status:'arrived'});
+   expect(f.world.interactions.heldByAgent('porter')).toBeNull();
+   expect(f.world.store.get('payload').state.heldBy).toBeUndefined();
+   expect(f.world.agents.status().reservations).toEqual([]);
+   expect(await status(f)).toEqual([]);
+ }finally{close(f);}
+},30000);
+
+it('fails an in-flight carrying visit if the payload is released and never verifies an empty-handed arrival',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'porter',[-3,0,1]);await f.world.spawn('cup',{id:'payload',position:[-2,.05,0]});
+   await f.world.navigation.ensureCurrent();
+   await set(f,'porter',{goal:{kind:'mission',goals:[
+     {id:'collect',kind:'pickup',targetId:'payload'},
+     {id:'transport',kind:'visit',carrying:'payload',destinations:[[5,0,3]],dependsOn:['collect']}
+   ]},intervalTicks:6,speed:2});
+   let started=false;
+   for(let i=0;i<360;i++){await step(f,3);const current=(await status(f))[0];if(current.mission.goals[0].status==='completed'&&f.world.locomotion.isBusy('porter')){started=true;break;}}
+   expect(started).toBe(true);
+   f.world.interactions.releaseHeld('payload','MANUAL_RELEASE');
+   await step(f,12);
+   const current=(await status(f))[0];
+   expect(current.mission).toMatchObject({status:'failed',goals:[{status:'completed'},{status:'failed',lastFailure:'carry-unverified',evidence:null}]});
+   expect(f.world.locomotion.isBusy('porter')).toBe(false);
+   expect(f.world.interactions.heldByAgent('porter')).toBeNull();
+ }finally{close(f);}
+},30000);

@@ -360,6 +360,21 @@ watch/follow 的 targetId 必须引用当前受管实体，follow 可指定 dist
 action 必须是目标资产 Manifest 已声明且能编译成关节目标的动作；platform、deploy、slide 仅为示例，须使用场景中真实注册的实体与动作。若动作对应多个部件，必须指定 partName。当前支持受管资产的旋转或滑动关节，不包含任意脚本/项目动作、拾取搬运及自由关节数值输入。设置策略时校验能力，执行时重新解析；自动寻找可交互位置并导航，使用已有物理扫掠、可达性和稳定性检查。目标由任务作者明确指定，接近过程可访问该目标的已注册几何；这不是从未知世界自主发现目标。
 
 NPC 持有角色及目标的双端预约，预约竞争时等待，不消耗失败次数；采用独立 owner 与取消信号，移除策略会停止其自有路线及关节任务，不取消其他所有者的操作。手动替代导航会令旧交互失效。操作失败或物理终态不符时按 maxAttempts 有限重试，动作完成必须同时满足已稳定的物理回执和实时关节坐标核验。证据记录 targetId、partName、action、jointType、coordinate、target、settled。滑动容差 0.03 m、旋转容差 0.08 rad，沿用物理系统。证据描述已发生的事件，而非关节将永远保持该状态；恢复时校验结构和数值一致性，不认证外部篡改的历史。
+**自主物流目标（pickup / carrying visit / place）**：可在一个 mission 中声明连续依赖：
+
+```json
+[
+  {"id":"collect","kind":"pickup","targetId":"payload"},
+  {"id":"transport","kind":"visit","carrying":"payload","destinations":[[2,0,3]],"dependsOn":["collect"]},
+  {"id":"deliver","kind":"place","targetId":"station","objectId":"payload","surfaceId":"top","dependsOn":["transport"]}
+]
+```
+
+- pickup 与 place 的 maxAttempts 为 1–8，默认 3。设置时检查携带能力与指定支撑面；只接受已注册受管资产。place 的 objectId 必须明确，不能把角色当前携带的任意物体当作正确载荷。surfaceId 不填时沿用现有选面逻辑。visit.carrying 可选，声明后到访还要求指定载荷仍由该角色持有，并核验实际锚点。
+- 复用交互系统的接近规划、碰撞检测、携带和释放；pickup 需要真实持有关系、运动学刚体与实际锚点误差不超过 0.12 m，graspVerified 固定为 false（不是力控抓握）。carrying visit 在执行中监测载荷身份及持有关系，丢失则取消自有路线并计失败；到达时再次检查锚点。现有携带传送门限制保持不变。
+- place 需要正确释放同一对象、动态刚体、稳定完成回执、实际支撑面几何以及当前向下的有效 solver 接触，另检查运动速度（睡眠或线速度 <= 0.04 m/s、角速度 <= 0.12 rad/s）。仅凭 supportVerified 或历史回执不能通过。动作前的预约保护角色及被交互目标；放置后的载荷若被第三方移动，会因实时验收失败而不能完成该目标。不会为了通过验收自动拾取另一个对象。
+- 共享原有 4 决策/tick、8 在途动作预算。交互使用同一预约与导航所有权契约；手动接管、取消、目标删除时仅停止自己的动作。取消不会强行回滚已经发生的物理释放；仍由原 settle 流程观察物体。保存时不序列化 Promise，恢复后重新决策。成功证据是历史事件，不代表后续外部动作不能改变物体状态。
+- Studio 可编辑这些目标并查看证据；SDK 与 HTTP MCP 沿用原 scene_npc。没有引入新的 LLM 自动任务图生成或通用机械手模型。
 分级调度通过 config.scheduling 选择，不配置时仍使用公平轮询：
 
 - 固定优先级：`{"kind":"priority","tier":"foreground"}`，tier 可为 foreground、normal、background。

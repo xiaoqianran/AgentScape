@@ -40,6 +40,13 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
      config:{goal:{kind:'mission',goals:[{id:'arrival',kind:'visit',destinations:[[1,0,0],[2,0,0]]},
        {id:'observe',kind:'observe',targetId:'cabinet_01',dependsOn:['arrival']},{id:'articulate',kind:'actuate',targetId:'cabinet_01',action:'open',partName:'door',dependsOn:['observe']}]}}}});
    expect(mission).toMatchObject({error:false,mutation:'committed',value:{actors:[{mission:{status:'running',goals:[{id:'arrival',status:'ready'},{id:'observe',status:'waiting'},{id:'articulate',status:'waiting'}]}}]}});
+   const logistics=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'set',actorId:'agent_01',
+     config:{goal:{kind:'mission',goals:[
+       {id:'collect',kind:'pickup',targetId:'cup_01'},
+       {id:'transport',kind:'visit',carrying:'cup_01',destinations:[[1,0,0]],dependsOn:['collect']},
+       {id:'deliver',kind:'place',targetId:'table_01',objectId:'cup_01',surfaceId:'top',dependsOn:['transport']}
+     ]}}}});
+   expect(logistics).toMatchObject({error:false,mutation:'committed',value:{actors:[{mission:{status:'running',goals:[{id:'collect',status:'ready'},{id:'transport',status:'waiting'},{id:'deliver',status:'waiting'}]}}]}});
    const removed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'remove',actorId:'agent_01'}});
    expect(removed).toMatchObject({error:false,value:{actors:[]}});
  }finally{await Promise.allSettled(clients.map(c=>c.close()));await app.close();await rm(root,{recursive:true,force:true});}

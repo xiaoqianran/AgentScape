@@ -56,6 +56,12 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('articulate');
   await panel.getByRole('button',{name:'载入现有策略'}).click();
   await expect(panel.getByLabel('NPC 任务目标图')).toHaveValue(/"inspection"/);
+  await panel.getByLabel('NPC 任务目标图').fill(JSON.stringify([{id:'collect',kind:'pickup',targetId:'cup_01'},{id:'transport',kind:'visit',carrying:'cup_01',destinations:[[0,0,0]],dependsOn:['collect']},{id:'deliver',kind:'place',targetId:'table_01',objectId:'cup_01',surfaceId:'top',dependsOn:['transport']}]));
+  await panel.getByRole('button',{name:'应用策略'}).click();
+  await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('collect');
+  await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('deliver');
+  await panel.getByRole('button',{name:'载入现有策略'}).click();
+  await expect(panel.getByLabel('NPC 任务目标图')).toHaveValue(/"carrying": "cup_01"/);
   await panel.getByRole('button',{name:'移除策略'}).click();
   await expect(panel.getByText('尚未配置策略')).toBeVisible();
   await expectSameCanvas(page,original);

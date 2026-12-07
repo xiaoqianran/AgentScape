@@ -273,31 +273,41 @@ export class InteractionSystem {
 
   async correctToPose(...args) { this.approach.locomotion = this.locomotion; return this.approach.correctToPose(...args); }
 
+  approachReservation(actorId,targetId,kind,{reservation,owner}={}){
+    if(reservation){
+      if(!owner||!this.agentCoordinator||reservation.actorId!==actorId||reservation.targetId!==targetId)
+        throw Errors.interactionUnavailable(actorId,targetId,'TARGET_RESERVATION_INVALID');
+      this.agentCoordinator.assertAvailable(actorId,reservation);
+      this.agentCoordinator.assertAvailable(targetId,reservation);
+      return reservation;
+    }
+    return this.agentCoordinator?.reserveTarget(actorId,targetId,kind);
+  }
+
+  approachOwnership(actorId,{owner=null,signal,reservation}={}){
+    const epoch=this.manipulationEpoch,locomotion=this.locomotion;
+    let version=locomotion?.requestVersion?.(actorId);
+    return {
+      valid:()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent())&&!signal?.aborted&&
+        (!owner||(this.locomotion===locomotion&&locomotion?.requestVersion?.(actorId)===version)),
+      move:(method,pose,options)=>{
+        const pending=this[method](actorId,pose,{...options,owner});
+        version=locomotion?.requestVersion?.(actorId);
+        return pending;
+      }
+    };
+  }
+
   async approachAndInteract(actorId,targetId,action,options={}) {
     const external=options.reservation;
-    if(external){
-      if(!options.owner||!this.agentCoordinator||external.actorId!==actorId||external.targetId!==targetId)
-        throw Errors.interactionUnavailable(actorId,targetId,'TARGET_RESERVATION_INVALID');
-      this.agentCoordinator.assertAvailable(actorId,external);
-      this.agentCoordinator.assertAvailable(targetId,external);
-    }
-    const reservation=external||this.agentCoordinator?.reserveTarget(actorId,targetId,'interaction');
+    const reservation=this.approachReservation(actorId,targetId,'interaction',options);
     if(reservation&&!reservation.acquired)return {status:'interaction-blocked',reason:reservation.reason,actorId,targetId,action,reservedBy:reservation.owner||null};
     try{return await this.performApproachAndInteract(actorId,targetId,action,options,reservation);}
     finally{if(!external)reservation?.release?.();}
   }
 
   async performApproachAndInteract(actorId, targetId, action, { partName = null, maxDistance = DEFAULT_INTERACTION_DISTANCE, speed, owner = null, signal } = {},reservation=null) {
-    const epoch=this.manipulationEpoch;
-    const locomotionSystem=this.locomotion;
-    let version=locomotionSystem?.requestVersion?.(actorId);
-    const valid=()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent())&&!signal?.aborted&&
-      (!owner||(this.locomotion===locomotionSystem&&locomotionSystem?.requestVersion?.(actorId)===version));
-    const move=(method,pose,options)=>{
-      const pending=this[method](actorId,pose,{...options,owner});
-      version=locomotionSystem?.requestVersion?.(actorId);
-      return pending;
-    };
+    const {valid,move}=this.approachOwnership(actorId,{owner,signal,reservation});
     const cancelled=()=>({status:'interaction-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED',actorId,targetId,action});
     // Any declared physical part target may use the existing approach and joint verifier.
     if(!valid())return cancelled();
@@ -415,29 +425,30 @@ export class InteractionSystem {
 
   async approachAndPickup(actorId,targetId,options={}) {
     this.assertAgentCarryable(actorId,targetId);
-    const reservation=this.agentCoordinator?.reserveTarget(actorId,targetId,'pickup');
+    const reservation=this.approachReservation(actorId,targetId,'pickup',options);
     if(reservation&&!reservation.acquired)return {status:'pickup-blocked',reason:reservation.reason,actorId,targetId,held:false,reservedBy:reservation.owner||null};
     try{return await this.performApproachAndPickup(actorId,targetId,options,reservation);}
-    finally{reservation?.release?.();}
+    finally{if(!options.reservation)reservation?.release?.();}
   }
 
-  async performApproachAndPickup(actorId, targetId, { speed, maxDistance = DEFAULT_INTERACTION_DISTANCE } = {},reservation=null) {
+  async performApproachAndPickup(actorId, targetId, { speed, maxDistance = DEFAULT_INTERACTION_DISTANCE, owner=null, signal } = {},reservation=null) {
     const target = this.assertAgentCarryable(actorId,targetId);
     if (target.state?.heldBy?.kind === 'agent' && target.state.heldBy.id === actorId) {
       return { status:'held',actorId,targetId,attachment:'kinematic-anchor',graspVerified:false,alreadyHeld:true };
     }
-    const epoch=this.manipulationEpoch;
+    const ownership=this.approachOwnership(actorId,{owner,signal,reservation});
     const native=this.entities?.get(targetId)?.source==='native';
     const identity=this.entities?.get(targetId);
-    const valid=()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent())&&(!native||nativePhysicalTarget(this.entities,this.physics,targetId)===identity);
+    const valid=()=>ownership.valid()&&(!native||nativePhysicalTarget(this.entities,this.physics,targetId)===identity);
     const cancelled=()=>({status:'pickup-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED',actorId,targetId,held:false});
+    if(!valid())return cancelled();
     const plan=await this.findPickupPlan(actorId,targetId,{maxDistance});
     if(!valid())return cancelled();
     const pose=plan.pose;
-    const locomotion=await this.navigateToPose(actorId,pose,{speed});
+    const locomotion=await ownership.move('navigateToPose',pose,{speed});
     if (locomotion && locomotion.status!=='arrived') return {status:'pickup-blocked',reason:'APPROACH_FAILED',actorId,targetId,pose,locomotion,held:false};
     if(!valid())return cancelled();
-    const arrivalCorrection=await this.correctToPose(actorId,pose,{speed});
+    const arrivalCorrection=await ownership.move('correctToPose',pose,{speed});
     if (arrivalCorrection && arrivalCorrection.status!=='arrived') return {
       status:'pickup-blocked',reason:'APPROACH_CORRECTION_FAILED',actorId,targetId,pose,locomotion,arrivalCorrection,held:false
     };
@@ -519,29 +530,33 @@ export class InteractionSystem {
 
   async approachAndPlace(actorId,targetId,options={}) {
     const heldId=this.heldByAgent(actorId);
-    const reservation=heldId?this.agentCoordinator?.reserveTarget(actorId,targetId,'place'):null;
+    const reservation=heldId||options.reservation?this.approachReservation(actorId,targetId,'place',options):null;
     if(reservation&&!reservation.acquired)return {status:'place-blocked',reason:reservation.reason,actorId,targetId,heldId,stillHeld:true,reservedBy:reservation.owner||null};
     try{return await this.performApproachAndPlace(actorId,targetId,options,reservation);}
-    finally{reservation?.release?.();}
+    finally{if(!options.reservation)reservation?.release?.();}
   }
 
-  async performApproachAndPlace(actorId, targetId, { surfaceId = null, speed, clearance = 0.03 } = {},reservation=null) {
+  async performApproachAndPlace(actorId, targetId, { surfaceId = null, speed, clearance = 0.03, expectedHeldId=null, owner=null, signal } = {},reservation=null) {
     const heldId = this.heldByAgent(actorId);
     if (!heldId) return {
       status:'place-blocked', reason:'NOT_HOLDING_OBJECT', actorId,targetId,heldId:null,
       requires:'approachAndPickup', stillHeld:false
     };
+    if(expectedHeldId&&heldId!==expectedHeldId)return {status:'place-blocked',reason:'HELD_OBJECT_MISMATCH',actorId,targetId,heldId,stillHeld:true};
     this.assertSupports(heldId, 'place');
     const target = this.spatial.interactionRecord?.(targetId)||this.store.get(targetId);
     if (!target.manifest.surfaces?.length) throw Errors.placeUnavailable(actorId, targetId, 'TARGET_HAS_NO_SURFACE');
     if (!this.locomotion) throw Errors.placeUnavailable(actorId, targetId, 'LOCOMOTION_UNAVAILABLE');
 
-    const epoch=this.manipulationEpoch;
+    const ownership=this.approachOwnership(actorId,{owner,signal,reservation});
     const heldIdentity=this.entities?.get(heldId),supportIdentity=this.entities?.get(targetId);
-    const valid=()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent())&&this.heldByAgent(actorId)===heldId&&
+    const heldRecord=this.store.has(heldId)?this.store.get(heldId):null;
+    const current=()=>ownership.valid()&&(!heldRecord||(this.store.has(heldId)&&this.store.get(heldId)===heldRecord))&&
       (heldIdentity?.source!=='native'||nativePhysicalTarget(this.entities,this.physics,heldId)===heldIdentity)&&
       (supportIdentity?.source!=='native'||nativePhysicalTarget(this.entities,this.physics,targetId)===supportIdentity);
+    const valid=()=>current()&&this.heldByAgent(actorId)===heldId;
     const cancelled=()=>({status:'place-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED',actorId,targetId,heldId,stillHeld:this.heldByAgent(actorId)===heldId});
+    if(!valid())return cancelled();
     let release = this.spatial.findFreeSpace(heldId,targetId,{surfaceId,clearance,ignore:[actorId]});
     if (!release) throw Errors.placeUnavailable(actorId,targetId,'NO_FREE_SURFACE_SPACE',{heldId,surfaceId});
     const anchor = this.holdAnchor(actorId);
@@ -559,10 +574,10 @@ export class InteractionSystem {
     if(!valid())return cancelled();
     if (!pose) throw Errors.placeUnavailable(actorId,targetId,'NO_INTERACTION_POSE',{heldId});
 
-    const locomotion = await this.navigateToPose(actorId,pose,{speed});
+    const locomotion = await ownership.move('navigateToPose',pose,{speed});
     if (locomotion && locomotion.status !== 'arrived') return { status:'place-blocked', reason:'APPROACH_FAILED', actorId,targetId,heldId,pose,locomotion,stillHeld:true };
     if(!valid())return cancelled();
-    const arrivalCorrection=await this.correctToPose(actorId,pose,{speed});
+    const arrivalCorrection=await ownership.move('correctToPose',pose,{speed});
     if (arrivalCorrection && arrivalCorrection.status!=='arrived') return {
       status:'place-blocked',reason:'APPROACH_CORRECTION_FAILED',actorId,targetId,heldId,
       pose,locomotion,arrivalCorrection,stillHeld:true
@@ -589,7 +604,7 @@ export class InteractionSystem {
     const selectedSurface = this.spatial.getSupportSurface(targetId,surfaceId)?.id || surfaceId;
     this.releaseHeld(heldId,'PLACE_RELEASE');
     const settled = await this.waitForPlacementSettle(heldId,targetId,selectedSurface);
-    if(reservation&&!reservation.isCurrent())return cancelled();
+    if(!current())return cancelled();
     this.notifyObjectTransform(heldId, 'interaction.place');
     return {
       ...settled, actorId,targetId,heldId,pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,reorientation,
