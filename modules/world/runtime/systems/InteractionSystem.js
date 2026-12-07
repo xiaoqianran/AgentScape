@@ -5,6 +5,7 @@ import { ArticulationRuntime } from '../interaction/ArticulationRuntime.js';
 import { SettleRuntime } from '../interaction/SettleRuntime.js';
 import { InteractionApproach, DEFAULT_INTERACTION_DISTANCE, INTERACTION_APPROACH_MARGIN } from '../interaction/InteractionApproach.js';
 import { CarryRuntime } from '../interaction/CarryRuntime.js';
+import { sourceSupportEvidence } from '../NpcMissionCarry.js';
 import { RecoveryRuntime } from '../interaction/RecoveryRuntime.js';
 import { assetAdmission } from '../../../asset/model/admission.js';
 import { inferCarryCapability, isCarryOperation } from '../interaction/CarryCapability.js';
@@ -439,8 +440,13 @@ export class InteractionSystem {
     finally{if(!options.reservation)reservation?.release?.();}
   }
 
-  async performApproachAndPickup(actorId, targetId, { speed, maxDistance = DEFAULT_INTERACTION_DISTANCE, owner=null, signal } = {},reservation=null) {
+  async performApproachAndPickup(actorId, targetId, { speed, maxDistance = DEFAULT_INTERACTION_DISTANCE, owner=null, signal, fromSupport } = {},reservation=null) {
     const target = this.assertAgentCarryable(actorId,targetId);
+    const sourceRecord=fromSupport&&this.store.has(fromSupport.targetId)?this.store.get(fromSupport.targetId):null;
+    const sourceProof=()=>fromSupport&&sourceRecord&&this.store.has(fromSupport.targetId)&&this.store.get(fromSupport.targetId)===sourceRecord?
+      sourceSupportEvidence({store:this.store,physics:this.physics,spatial:this.spatial,interactions:this},targetId,fromSupport):null;
+    const invalidSource=()=>({status:'pickup-blocked',reason:'HANDOFF_SOURCE_UNVERIFIED',actorId,targetId,held:false});
+    if(fromSupport&&!sourceProof())return invalidSource();
     if (target.state?.heldBy?.kind === 'agent' && target.state.heldBy.id === actorId) {
       return { status:'held',actorId,targetId,attachment:'kinematic-anchor',graspVerified:false,alreadyHeld:true };
     }
@@ -471,6 +477,8 @@ export class InteractionSystem {
     this.physics.setCharacterYaw(actorId,facingYaw);
     const anchorPose=this.physics.anchorPose(actorId,this.holdAnchor(actorId));
     if (!anchorPose) return {status:'pickup-blocked',reason:'HOLD_ANCHOR_UNAVAILABLE',actorId,targetId,pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),held:false};
+    const verifiedSource=sourceProof();
+    if(fromSupport&&!verifiedSource)return invalidSource();
     const supportIds=this.pickupSupportIds(targetId);
     let transfer;
     if (supportIds.length) {
@@ -491,7 +499,7 @@ export class InteractionSystem {
     this.events.emit('interaction',{action:'pickup',id:targetId,actorId,heldBy:target.state.heldBy});
     return {
       status:'held',actorId,targetId,attachment:'kinematic-anchor',graspVerified:false,
-      pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,transfer,facingYaw,anchor:{name:'hold',position:anchorPose.position},supportIds
+      pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,transfer,facingYaw,anchor:{name:'hold',position:anchorPose.position},supportIds,...(verifiedSource?{sourceSupport:verifiedSource}:{})
     };
   }
 

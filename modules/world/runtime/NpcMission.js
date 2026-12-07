@@ -1,16 +1,18 @@
 import {z} from 'zod';
+import {resourceWaitSchema,resourceFailure,RESOURCE_WAIT_LIMIT} from './NpcResourceWait.js';
 
 export const npcIdSchema=z.string().min(1).max(128);
 export const npcPositionSchema=z.tuple([z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000)]);
 const id=npcIdSchema,position=npcPositionSchema;
 const unique=items=>new Set(items).size===items.length;
 const dependencies=z.array(id).max(15).refine(unique).default([]);
+const sourceSupport=z.object({targetId:id,surfaceId:id}).strict();
 const goalSchema=z.discriminatedUnion('kind',[
   z.object({id,kind:z.literal('visit'),dependsOn:dependencies,destinations:z.array(position).min(1).max(8).refine(values=>unique(values.map(v=>JSON.stringify(v)))),
     tolerance:z.number().finite().min(.2).max(1).default(.3),carrying:id.optional()}).strict(),
   z.object({id,kind:z.literal('observe'),dependsOn:dependencies,targetId:id,maxAttempts:z.number().int().min(1).max(8).default(3)}).strict(),
   z.object({id,kind:z.literal('actuate'),dependsOn:dependencies,targetId:id,action:id,partName:id.optional(),maxAttempts:z.number().int().min(1).max(8).default(3)}).strict(),
-  z.object({id,kind:z.literal('pickup'),dependsOn:dependencies,targetId:id,maxAttempts:z.number().int().min(1).max(8).default(3)}).strict(),
+  z.object({id,kind:z.literal('pickup'),dependsOn:dependencies,targetId:id,fromSupport:sourceSupport.optional(),maxAttempts:z.number().int().min(1).max(8).default(3)}).strict().refine(g=>!g.fromSupport||g.fromSupport.targetId!==g.targetId,'Pickup source and payload must differ'),
   z.object({id,kind:z.literal('place'),dependsOn:dependencies,targetId:id,objectId:id,surfaceId:id.optional(),maxAttempts:z.number().int().min(1).max(8).default(3)}).strict().refine(g=>g.targetId!==g.objectId,'Object and support must differ')
 ]);
 export function acyclic(goals){
@@ -26,27 +28,27 @@ export function acyclic(goals){
   return goals.every(goal=>visit(goal.id));
 }
 export const missionGoalSchema=z.object({kind:z.literal('mission'),goals:z.array(goalSchema).min(1).max(16).refine(acyclic,'Mission dependencies must form a DAG')}).strict();
-const failure=z.enum(['unreachable','blocked','error','not-visible','position-unverified','timeout','target-removed','action-unverified','action-unsupported','carry-unverified']);
+const failure=z.enum(['unreachable','blocked','error','not-visible','position-unverified','timeout','target-removed','action-unverified','action-unsupported','carry-unverified','resource-timeout','resource-deadlock']);
 const carryEvidence=z.object({objectId:id,position,anchorError:z.number().finite().min(0).max(.12),attachment:z.literal('kinematic-anchor'),graspVerified:z.literal(false)}).strict();
 const evidence=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('visit'),destinationIndex:z.number().int().min(0).max(7),position,carry:carryEvidence.optional()}).strict(),
   z.object({kind:z.literal('observe'),targetId:id,position}).strict(),
   z.object({kind:z.literal('actuate'),targetId:id,partName:id,action:id,jointType:z.enum(['prismatic','revolute']),
     coordinate:z.number().finite(),target:z.number().finite(),settled:z.literal(true)}).strict(),
-  z.object({kind:z.literal('pickup'),targetId:id,carry:carryEvidence}).strict(),
+  z.object({kind:z.literal('pickup'),targetId:id,carry:carryEvidence,sourceSupport:sourceSupport.extend({contactVerified:z.literal(true),position}).optional()}).strict(),
   z.object({kind:z.literal('place'),targetId:id,objectId:id,surfaceId:id,position,settled:z.literal(true),contactVerified:z.literal(true)}).strict()
 ]);
 export const missionProgressSchema=z.array(z.object({
   id,failedAttempts:z.number().int().min(0).max(8),triedDestinations:z.array(z.number().int().min(0).max(7)).max(8).refine(unique),
-  evidence:evidence.nullable(),lastFailure:failure.nullable()
+  evidence:evidence.nullable(),lastFailure:failure.nullable(),resourceWait:resourceWaitSchema.optional()
 }).strict()).min(1).max(16);
 
 export const initMission=goal=>goal.goals.map(({id})=>({id,failedAttempts:0,triedDestinations:[],evidence:null,lastFailure:null}));
-export const missionGoalTargets=g=>g.kind==='visit'?(g.carrying?[g.carrying]:[]):g.kind==='place'?[g.targetId,g.objectId]:[g.targetId];
+export const missionGoalTargets=g=>g.kind==='visit'?(g.carrying?[g.carrying]:[]):g.kind==='place'?[g.targetId,g.objectId]:g.kind==='pickup'&&g.fromSupport?[g.targetId,g.fromSupport.targetId]:[g.targetId];
 export const missionTargets=goal=>goal.goals.flatMap(missionGoalTargets);
 export const atDestination=(own,destination,tolerance)=>position.safeParse(own).success&&
   Math.hypot(own[0]-destination[0],own[2]-destination[2])<=tolerance&&Math.abs(own[1]-destination[1])<=.42;
-const exhausted=(goal,entry)=>entry.lastFailure==='target-removed'||entry.failedAttempts>=(goal.kind==='visit'?goal.destinations.length:goal.maxAttempts);
+const exhausted=(goal,entry)=>(entry.lastFailure==='target-removed'||resourceFailure(entry.lastFailure))||entry.failedAttempts>=(goal.kind==='visit'?goal.destinations.length:goal.maxAttempts);
 
 /** A mission records achieved events, not a conjunction of current poses.
  * Status is derived from evidence and immutable goal dependencies. */
@@ -74,8 +76,14 @@ export function validMissionProgress(goal,progress){
   return goal.goals.every((g,i)=>{
     const p=progress[i];
     if(p.id!==g.id||p.failedAttempts>(g.kind==='visit'?g.destinations.length:g.maxAttempts))return false;
-    if((p.failedAttempts===0)!==(p.lastFailure===null)&&p.lastFailure!=='target-removed')return false;
+    if((p.failedAttempts===0)!==(p.lastFailure===null)&&p.lastFailure!=='target-removed'&&!resourceFailure(p.lastFailure))return false;
     if(p.lastFailure==='target-removed'&&(!missionGoalTargets(g).length||p.evidence))return false;
+    if(p.resourceWait&&p.evidence)return false;
+    if(resourceFailure(p.lastFailure)&&(!p.resourceWait||p.evidence||
+      (p.lastFailure==='resource-timeout'&&p.resourceWait.ticks!==RESOURCE_WAIT_LIMIT)||
+      (p.lastFailure==='resource-deadlock'&&!p.resourceWait.cycle)))return false;
+    if(p.resourceWait?.cycle&&(p.lastFailure!=='resource-deadlock'||p.resourceWait.reason!=='payload-held'||!p.resourceWait.cycle.includes(p.resourceWait.ownerId)))return false;
+    if(p.resourceWait&&!resourceFailure(p.lastFailure)&&(p.resourceWait.ticks>=RESOURCE_WAIT_LIMIT||!g.dependsOn.every(id=>Boolean(byId.get(id)?.evidence))))return false;
     if(g.kind==='visit'){
       if(p.failedAttempts!==p.triedDestinations.length||p.triedDestinations.some(i=>i>=g.destinations.length))return false;
       if(p.evidence&&(p.evidence.kind!=='visit'||!g.destinations[p.evidence.destinationIndex]||
@@ -86,7 +94,8 @@ export function validMissionProgress(goal,progress){
       const e=p.evidence;
       if(e&&(e.kind!==g.kind||e.targetId!==g.targetId))return false;
       if(e?.kind==='actuate'&&(e.action!==g.action||(g.partName!=null&&e.partName!==g.partName)||!jointAtTarget(e)))return false;
-      if(e?.kind==='pickup'&&e.carry.objectId!==g.targetId)return false;
+      if(e?.kind==='pickup'&&(e.carry.objectId!==g.targetId||
+        (g.fromSupport?(e.sourceSupport?.targetId!==g.fromSupport.targetId||e.sourceSupport?.surfaceId!==g.fromSupport.surfaceId):e.sourceSupport!==undefined)))return false;
       if(e?.kind==='place'&&(e.objectId!==g.objectId||(g.surfaceId&&e.surfaceId!==g.surfaceId)))return false;
     }
     if(p.evidence&&exhausted(g,p))return false;
@@ -94,15 +103,14 @@ export function validMissionProgress(goal,progress){
   });
 }
 
-export function nextMissionGoal(goal,progress,{allowVisit=true}={}){
+export function readyMissionGoals(goal,progress){
   const view=missionView(goal,progress);
-  let selected=null;
-  for(let i=0;i<goal.goals.length;i++){
-    const g=goal.goals[i],p=progress[i];
-    if(view.goals[i].status!=='ready'||(!allowVisit&&g.kind!=='observe'))continue;
-    if(!selected||p.failedAttempts<selected.entry.failedAttempts)selected={goal:g,entry:p};
-  }
-  return selected;
+  return goal.goals.map((g,i)=>({goal:g,entry:progress[i],status:view.goals[i].status}))
+    .filter(s=>s.status==='ready').sort((a,b)=>a.entry.failedAttempts-b.entry.failedAttempts);
+}
+export function nextMissionGoal(goal,progress,{allowVisit=true}={}){
+  const selected=readyMissionGoals(goal,progress).find(s=>allowVisit||s.goal.kind==='observe');
+  return selected?{goal:selected.goal,entry:selected.entry}:null;
 }
 export function chooseDestination(goal,entry,own){
   if(!position.safeParse(own).success)return null;

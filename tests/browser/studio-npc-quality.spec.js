@@ -83,6 +83,19 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   await expect(panel.getByLabel('NPC 团队任务图')).toHaveValue(/"candidates"/);
   await panel.getByRole('button',{name:'移除策略'}).click();
   await expect(panel.getByText('尚未配置策略')).toBeVisible();
+  // A source-bound pickup can be edited and restored without executing it.
+  // Distinct-worker team relay admission and execution are covered through
+  // real HTTP MCP and the Rapier/Recast integration scene respectively.
+  await panel.getByLabel('策略').selectOption('mission');
+  await panel.getByLabel('NPC 任务目标图').fill(JSON.stringify([{id:'relay_pickup',kind:'pickup',targetId:'cup_01',fromSupport:{targetId:'table_01',surfaceId:'top'}}]));
+  await panel.getByLabel('启用',{exact:true}).uncheck();
+  await panel.getByRole('button',{name:'应用策略'}).click();
+  await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('relay_pickup');
+  await panel.getByRole('button',{name:'载入现有策略'}).click();
+  await expect(panel.getByLabel('NPC 任务目标图')).toHaveValue(/"fromSupport"/);
+  await panel.getByRole('button',{name:'移除策略'}).click();
+  await panel.getByLabel('启用',{exact:true}).check();
+  await expect(panel.getByText('尚未配置策略')).toBeVisible();
   let mode='unresolved',calls=0;
   await page.route('http://127.0.0.1:8789/plan-npc',async route=>{
     const headers={'access-control-allow-origin':new URL(page.url()).origin,'access-control-allow-headers':'content-type','access-control-allow-methods':'POST, OPTIONS'};

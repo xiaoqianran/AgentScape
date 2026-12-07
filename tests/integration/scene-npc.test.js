@@ -675,3 +675,104 @@ it('recovers the last failed team worker, retaining the prior completed team tas
    expect((await team()).team,JSON.stringify((await team()).team)).toMatchObject({status:'completed',tasks:[{status:'completed'},{status:'completed',assignment:{actorId:'scout'}}]});
  }finally{close(f);}
 },30000);
+
+it('relays the same payload between distinct real agents through a verified support surface and restores in transit',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'coordinator',[-8,0,-8]);await add(f,'donor',[-3,0,1]);await add(f,'receiver',[5,0,2]);
+   await f.world.spawn('cup',{id:'payload',position:[-2,.05,0]});
+   await f.world.spawn('table',{id:'relay_station',position:[3,0,0]});
+   await f.world.spawn('table',{id:'delivery_station',position:[-3,0,-4]});
+   await f.world.navigation.ensureCurrent();
+   const goal={kind:'team',tasks:[
+     {id:'send',candidates:['donor'],mission:{kind:'mission',goals:[
+       {id:'collect',kind:'pickup',targetId:'payload'},
+       {id:'drop_at_relay',kind:'place',targetId:'relay_station',objectId:'payload',surfaceId:'top',dependsOn:['collect']}
+     ]}},
+     {id:'receive',candidates:['receiver'],dependsOn:['send'],handoffFrom:'send',mission:{kind:'mission',goals:[
+       {id:'collect_relay',kind:'pickup',targetId:'payload',fromSupport:{targetId:'relay_station',surfaceId:'top'}},
+       {id:'deliver',kind:'place',targetId:'delivery_station',objectId:'payload',surfaceId:'top',dependsOn:['collect_relay']}
+     ]}}
+   ]};
+   await set(f,'coordinator',{goal,intervalTicks:6,speed:2});
+   const team=async()=>(await status(f)).find(a=>a.actorId==='coordinator').team;
+   const custody=[];let restored=false;
+   for(let i=0;i<2800;i++){
+     await step(f,1);
+     const a=f.world.interactions.heldByAgent('donor'),b=f.world.interactions.heldByAgent('receiver');
+     expect(Boolean(a)&&Boolean(b)).toBe(false);
+     const holder=a?'donor':b?'receiver':null;
+     if(custody.at(-1)!==holder)custody.push(holder);
+     const current=await team();
+     if(b&&!restored&&current.tasks[1].assignment?.progress[0].evidence){
+       expect(current.tasks[0].status).toBe('completed');
+       expect(current.tasks[1].assignment.progress[0].evidence.sourceSupport).toMatchObject({targetId:'relay_station',surfaceId:'top',contactVerified:true});
+       const saved=f.world.snapshot();await f.world.restore(saved);
+       expect(await team()).toEqual(current);
+       expect(f.world.interactions.heldByAgent('receiver')).toBe('payload');restored=true;
+       // A completed source proof is historical; removing its station now must not cancel delivery.
+       await f.scene.remove({id:'relay_station'});
+       expect((await team()).tasks[1].failure).toBeNull();
+     }
+     if(current.status!=='running')break;
+   }
+   const final=await team();
+   expect(final,JSON.stringify(final)).toMatchObject({status:'completed',tasks:[
+     {status:'completed',assignment:{actorId:'donor',progress:[{evidence:{kind:'pickup'}},{evidence:{kind:'place',targetId:'relay_station',contactVerified:true}}]}},
+     {status:'completed',assignment:{actorId:'receiver',progress:[{evidence:{kind:'pickup',targetId:'payload',sourceSupport:{targetId:'relay_station',surfaceId:'top',contactVerified:true}}},{evidence:{kind:'place',targetId:'delivery_station',contactVerified:true}}]}}
+   ]});
+   expect(restored).toBe(true);
+   expect(custody).toEqual([null,'donor',null,'receiver',null]);
+   expect(f.world.spatial.supportGeometry('payload','delivery_station',{surfaceId:'top'}).supported).toBe(true);
+   expect(f.world.agents.status().reservations).toEqual([]);
+ }finally{close(f);}
+},30000);
+
+it('does not pick up a source-bound payload moved off the verified relay surface during the approach',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'receiver',[-6,0,0]);
+   await f.world.spawn('table',{id:'relay_station',position:[2,0,0]});
+   // Produce actual support using the ordinary placement action, not a receipt.
+   await add(f,'donor',[-1,0,2]);await f.world.spawn('cup',{id:'payload',position:[-1,.05,1]});
+   await f.world.navigation.ensureCurrent();
+   await set(f,'donor',{goal:{kind:'mission',goals:[{id:'collect',kind:'pickup',targetId:'payload'},{id:'place',kind:'place',targetId:'relay_station',objectId:'payload',surfaceId:'top',dependsOn:['collect']}]},intervalTicks:6,speed:2});
+   const actor=async id=>(await status(f)).find(a=>a.actorId===id);
+   for(let i=0;i<200;i++){await step(f,12);if((await actor('donor')).mission.status!=='running')break;}
+   expect((await actor('donor')).mission.status).toBe('completed');
+   await set(f,'receiver',{goal:{kind:'mission',goals:[{id:'receive',kind:'pickup',targetId:'payload',fromSupport:{targetId:'relay_station',surfaceId:'top'},maxAttempts:1}]},intervalTicks:6,speed:2});
+   let started=false;
+   for(let i=0;i<240;i++){await step(f,1);if(f.world.locomotion.isBusy('receiver')){started=true;break;}}
+   expect(started).toBe(true);
+   // Move the support, not the reserved payload. The original physical
+   // support cannot be trusted merely because the pickup had started.
+   await f.scene.setTransform({id:'relay_station',transform:{position:[6,0,-4]}});
+   for(let i=0;i<220;i++){await step(f,12);if((await actor('receiver')).mission.status!=='running')break;}
+   expect((await actor('receiver')).mission).toMatchObject({status:'failed',goals:[{evidence:null,lastFailure:'action-unverified'}]});
+   expect(f.world.interactions.heldByAgent('receiver')).toBeNull();
+   expect(f.world.agents.status().reservations).toEqual([]);
+ }finally{close(f);}
+},30000);
+
+it('detects a real mutual custody wait without dropping either payload or fabricating a successful transfer',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'alice',[-3,0,1]);await add(f,'bob',[3,0,1]);
+   await f.world.spawn('cup',{id:'payload_a',position:[-2,.05,0]});
+   await f.world.spawn('cup',{id:'payload_b',position:[2,.05,0]});await f.world.navigation.ensureCurrent();
+   for(const [actorId,targetId] of [['alice','payload_a'],['bob','payload_b']])
+     await set(f,actorId,{goal:{kind:'mission',goals:[{id:'collect',kind:'pickup',targetId}]},intervalTicks:6,speed:2});
+   for(let i=0;i<150;i++){await step(f,12);if((await status(f)).every(a=>a.mission.status==='completed'))break;}
+   expect((await status(f)).every(a=>a.mission.status==='completed')).toBe(true);
+   for(const [actorId,targetId] of [['alice','payload_b'],['bob','payload_a']])
+     await set(f,actorId,{goal:{kind:'mission',goals:[{id:'exchange',kind:'pickup',targetId}]},intervalTicks:6,speed:2});
+   await step(f,1);
+   const failed=await status(f);
+   for(const a of failed)expect(a.mission).toMatchObject({status:'failed',goals:[{lastFailure:'resource-deadlock',failedAttempts:0,evidence:null,resourceWait:{reason:'payload-held',ticks:1,cycle:['alice','bob']}}]});
+   expect(f.world.interactions.heldByAgent('alice')).toBe('payload_a');
+   expect(f.world.interactions.heldByAgent('bob')).toBe('payload_b');
+   expect(f.world.agents.status().reservations).toEqual([]);
+   const saved=f.world.snapshot();await f.world.restore(saved);
+   expect(await status(f)).toEqual(failed);
+ }finally{close(f);}
+},30000);

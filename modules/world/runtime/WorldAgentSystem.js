@@ -85,6 +85,10 @@ export class WorldAgentSystem {
       release:()=>this.releaseLease(lease)});
     return lease.handle;
   }
+  blockingLease(id){
+    const lease=this.liveLease(this.reservations,id)||this.liveLease(this.actorReservations,id);
+    return lease?{actorId:lease.actorId,targetId:lease.targetId,kind:lease.kind}:null;
+  }
   assertAvailable(id,reservation=null){
     const lease=this.liveLease(this.reservations,id)||this.liveLease(this.actorReservations,id);
     if(reservation&&(!lease||reservation!==lease.handle||!reservation.isCurrent()))

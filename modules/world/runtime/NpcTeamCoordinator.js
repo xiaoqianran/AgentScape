@@ -1,20 +1,39 @@
 import {z} from 'zod';
-import {npcIdSchema as id,missionGoalSchema,missionProgressSchema,initMission,missionView,validMissionProgress,missionTargets,acyclic} from './NpcMission.js';
+import {advanceResourceWait,resourceWaitSchema,RESOURCE_WAIT_LIMIT} from './NpcResourceWait.js';
+import {npcIdSchema as id,missionGoalSchema,missionProgressSchema,initMission,missionView,validMissionProgress,missionTargets,missionGoalTargets,acyclic} from './NpcMission.js';
 
 const unique=items=>new Set(items).size===items.length;
-const reasons=z.enum(['mission-failed','member-unavailable','target-removed','no-candidates']);
+const reasons=z.enum(['mission-failed','member-unavailable','target-removed','no-candidates','resource-timeout']);
 const taskSchema=z.object({
   id,candidates:z.array(id).min(1).max(8).refine(unique),dependsOn:z.array(id).max(15).refine(unique).default([]),
-  mission:missionGoalSchema
+  mission:missionGoalSchema,handoffFrom:id.optional()
 }).strict();
-export const teamGoalSchema=z.object({kind:z.literal('team'),tasks:z.array(taskSchema).min(1).max(16).refine(acyclic,'Team dependencies must form a DAG').refine(tasks=>tasks.every(task=>task.candidates.every(id=>!missionTargets(task.mission).includes(id))),'Worker cannot target itself')}).strict();
+// Handoff is a physical relay, not a direct reassignment of a hold anchor.
+// A donor must finish by placing the exact object on the specified surface;
+// the receiver starts with a source-verified pickup, using a different actor.
+function validHandoffs(tasks){
+  const byId=new Map(tasks.map(t=>[t.id,t])),handoffs=tasks.filter(t=>t.handoffFrom).map(t=>t.handoffFrom);
+  if(new Set(handoffs).size!==handoffs.length)return false;
+  return tasks.every(receiver=>{
+    if(!receiver.handoffFrom)return true;
+    const donor=byId.get(receiver.handoffFrom);
+    if(!donor||!receiver.dependsOn.includes(donor.id)||donor.candidates.some(id=>receiver.candidates.includes(id)))return false;
+    const roots=receiver.mission.goals.filter(g=>!g.dependsOn.length);
+    const terminals=donor.mission.goals.filter(g=>!donor.mission.goals.some(other=>other.dependsOn.includes(g.id)));
+    if(roots.length!==1||terminals.length!==1)return false;
+    const pickup=roots[0],place=terminals[0];
+    return pickup.kind==='pickup'&&pickup.fromSupport&&place.kind==='place'&&
+      pickup.targetId===place.objectId&&pickup.fromSupport.targetId===place.targetId&&pickup.fromSupport.surfaceId===place.surfaceId;
+  });
+}
+export const teamGoalSchema=z.object({kind:z.literal('team'),tasks:z.array(taskSchema).min(1).max(16).refine(acyclic,'Team dependencies must form a DAG').refine(validHandoffs,'Handoff requires distinct workers, a matching terminal place and a source-verified root pickup').refine(tasks=>tasks.every(task=>task.candidates.every(id=>!missionTargets(task.mission).includes(id))),'Worker cannot target itself')}).strict();
 export const teamProgressSchema=z.object({
   retiredActors:z.array(id).max(64).refine(unique),
   tasks:z.array(z.object({
     id,attempts:z.array(z.object({actorId:id,reason:reasons}).strict()).max(8),
     assignment:z.object({actorId:id,progress:missionProgressSchema}).strict().nullable(),
     lastFailedAssignment:z.object({actorId:id,progress:missionProgressSchema}).strict().optional(),
-    failure:reasons.nullable()
+    failure:reasons.nullable(),resourceWait:resourceWaitSchema.optional()
   }).strict()).min(1).max(16)
 }).strict();
 
@@ -51,6 +70,9 @@ export function validTeamProgress(goal,progress){
   const completed=new Set(),active=new Set();
   for(let i=0;i<goal.tasks.length;i++){
     const t=goal.tasks[i],e=progress.tasks[i],a=e.assignment;
+    if(e.failure==='resource-timeout'&&e.resourceWait?.ticks!==RESOURCE_WAIT_LIMIT)return false;
+    if(e.resourceWait&&(e.resourceWait.cycle||!['worker-busy','worker-cargo'].includes(e.resourceWait.reason)||
+      (e.failure!=='resource-timeout'&&e.resourceWait.ticks>=RESOURCE_WAIT_LIMIT)))return false;
     if(e.id!==t.id||!unique(e.attempts.map(a=>a.actorId))||e.attempts.some(a=>!t.candidates.includes(a.actorId))||
       (!readOnlyTask(t)&&e.attempts.length))return false;
     if(e.lastFailedAssignment){
@@ -61,7 +83,7 @@ export function validTeamProgress(goal,progress){
     if(a){
       if(!t.candidates.includes(a.actorId)||e.attempts.some(x=>x.actorId===a.actorId)||!validMissionProgress(t.mission,a.progress))return false;
       if(missionView(t.mission,a.progress).status==='completed'){
-        if(e.failure)return false;
+        if(e.failure||e.resourceWait)return false;
         completed.add(t.id);
       }else if(!e.failure){
         if(active.has(a.actorId)||progress.retiredActors.includes(a.actorId))return false;
@@ -71,7 +93,7 @@ export function validTeamProgress(goal,progress){
   }
   return goal.tasks.every((t,i)=>{
     const e=progress.tasks[i];
-    return !(e.assignment||e.attempts.length)||t.dependsOn.every(id=>completed.has(id));
+    return !(e.assignment||e.attempts.length||e.resourceWait)||t.dependsOn.every(id=>completed.has(id));
   });
 }
 
@@ -95,6 +117,7 @@ export class NpcTeamCoordinator {
   }
   failTask(task,entry,reason){
     const assignment=entry.assignment;
+    delete entry.resourceWait;
     if(assignment&&readOnlyTask(task)&&reason!=='target-removed'){
       if(reason==='mission-failed'&&missionView(task.mission,assignment.progress).status==='failed')
         entry.lastFailedAssignment=structuredClone(assignment);
@@ -124,11 +147,10 @@ export class NpcTeamCoordinator {
       const {goal}=leader.npc.config,p=leader.npc.teamProgress;
       for(let i=0;i<goal.tasks.length;i++){
         const t=goal.tasks[i],e=p.tasks[i];
-        if(!missionTargets(t.mission).includes(id)||
-          (e.assignment&&missionView(t.mission,e.assignment.progress).status==='completed'))continue;
+        if(!t.mission.goals.some((g,index)=>missionGoalTargets(g).includes(id)&&!e.assignment?.progress[index]?.evidence))continue;
         if(e.assignment&&this.worker(e.assignment.actorId)?.leaderId===leaderId&&this.worker(e.assignment.actorId)?.taskId===t.id)
           this.release(e.assignment.actorId,'NPC_TEAM_TARGET_REMOVED');
-        e.failure='target-removed';
+        e.failure='target-removed';delete e.resourceWait;
       }
     }
   }
@@ -143,7 +165,13 @@ export class NpcTeamCoordinator {
     if(!existing&&world.interactions?.heldByAgent?.(id))return 'busy';
     return 'ready';
   }
+  waitForWorker(entry,actorId,existing=false){
+    const cargo=!existing&&this.world.interactions?.heldByAgent?.(actorId);
+    entry.resourceWait=advanceResourceWait(entry.resourceWait,{reason:cargo?'worker-cargo':'worker-busy',resourceId:cargo||actorId,ownerId:actorId});
+    if(entry.resourceWait.ticks===RESOURCE_WAIT_LIMIT)entry.failure='resource-timeout';
+  }
   attach(leaderId,leader,task,entry){
+    delete entry.resourceWait;
     const actorId=entry.assignment.actorId,record=this.world.store.get(actorId);
     const {goal,scheduling,...config}=leader.npc.config;
     const worker={leaderId,taskId:task.id,record,state:{config:{...config,goal:task.mission,
@@ -175,6 +203,7 @@ export class NpcTeamCoordinator {
           this.failTask(task,entry,'member-unavailable');continue;
         }
         if(availability==='ready')this.attach(leaderId,leader,task,entry);
+        else this.waitForWorker(entry,actorId,true);
       }
       const view=teamView(goal,p);
       for(let i=0;i<goal.tasks.length;i++){
@@ -184,7 +213,8 @@ export class NpcTeamCoordinator {
         const available=candidates.map(id=>[id,this.available(id,task)]);
         const selected=available.find(([,state])=>state==='ready');
         if(!selected){
-          if(available.every(([,state])=>state==='unavailable'))entry.failure='no-candidates';
+          if(available.every(([,state])=>state==='unavailable')){entry.failure='no-candidates';delete entry.resourceWait;}
+          else this.waitForWorker(entry,available.find(([,state])=>state==='busy')[0]);
           continue;
         }
         delete entry.lastFailedAssignment;

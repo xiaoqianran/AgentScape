@@ -1,13 +1,14 @@
 import {z} from 'zod';
 import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
+import {advanceResourceWait,exclusiveWaitCycles,resourceFailure,RESOURCE_WAIT_LIMIT} from './NpcResourceWait.js';
 import {npcRepairProposalSchema,npcRepairHistorySchema,validRepairHistory,captureNpcRepairContext,prepareNpcRepair} from './NpcRepair.js';
 import {captureNpcPlanCatalog,npcPlanGoalSchema,validateNpcPlanReferences} from './NpcPlanCatalog.js';
 import {NpcTeamCoordinator,teamGoalSchema,teamProgressSchema,validTeamProgress,teamMembers,teamTargets,initTeam,teamView} from './NpcTeamCoordinator.js';
 import {resolveMissionActuation,verifyMissionActuation} from './NpcMissionActuation.js';
-import {validCarryGoal,heldIdentity,carryEvidence,verifyCarryOperation} from './NpcMissionCarry.js';
+import {validCarryGoal,heldIdentity,carryEvidence,verifyCarryOperation,sourceSupportEvidence} from './NpcMissionCarry.js';
 
 import {npcIdSchema as id,npcPositionSchema as vec3,missionGoalSchema,missionProgressSchema,initMission,missionTargets,missionGoalTargets,
-  missionView,validMissionProgress,nextMissionGoal,chooseDestination,completeVisit,failMissionAttempt} from './NpcMission.js';
+  missionView,validMissionProgress,readyMissionGoals,chooseDestination,completeVisit,failMissionAttempt} from './NpcMission.js';
 const ticks=z.number().int().min(0).max(3600);
 export const MAX_SURVEY_MEMORY_TICKS=216000;
 const memoryAge=z.number().int().min(0).max(MAX_SURVEY_MEMORY_TICKS);
@@ -184,7 +185,7 @@ export class WorldNpcSystem {
       if(goal.kind==='mission'){
         for(let i=0;i<goal.goals.length;i++){
           const g=goal.goals[i],p=state.missionProgress[i];
-          if(missionGoalTargets(g).includes(actorId)&&!p.evidence)p.lastFailure='target-removed';
+          if(missionGoalTargets(g).includes(actorId)&&!p.evidence){p.lastFailure='target-removed';delete p.resourceWait;}
         }
         const pending=this.pending.get(id);
         if(pending?.mission&&missionGoalTargets(pending.mission.goal).includes(actorId))this.stop(id,'NPC_TARGET_REMOVED');
@@ -251,11 +252,71 @@ export class WorldNpcSystem {
   reserved(actorId,reservation=null){
     try{this.world.agents.assertAvailable(actorId,reservation);return false;}catch{return true;}
   }
+  missionBlocker(actorId,goal){
+    const world=this.world,lease=id=>world.agents.blockingLease?.(id);
+    const blocked=(reason,resourceId,ownerId)=>({reason,resourceId,...(ownerId&&ownerId!==actorId?{ownerId}:{})});
+    const actorLease=lease(actorId);
+    if(actorLease||this.reserved(actorId))return blocked('actor-reserved',actorId,actorLease?.actorId);
+    if(world.locomotion.isBusy(actorId))return blocked('actor-navigating',actorId);
+    if(!['actuate','pickup','place'].includes(goal.kind))return null;
+    const objectId=goal.kind==='place'?goal.objectId:goal.kind==='pickup'?goal.targetId:null;
+    if(goal.kind==='pickup'&&world.store.has(objectId)){
+      const held=world.store.get(objectId).state?.heldBy;
+      if(held&&(held.kind!=='agent'||held.id!==actorId)){
+        const owner=held.kind==='agent'&&heldIdentity(world,held.id,objectId,world.store.get(objectId))?held.id:undefined;
+        return blocked('payload-held',objectId,owner);
+      }
+    }
+    for(const id of [goal.targetId,goal.fromSupport?.targetId,objectId].filter(Boolean)){
+      const l=lease(id);
+      if(l)return blocked('target-reserved',id,l.actorId);
+    }
+    if(objectId&&world.interactions?.settleTasks?.has(objectId))return blocked('object-settling',objectId);
+    if(goal.kind==='actuate'&&world.interactions?.articulationTasks?.size){
+      let effect=null;
+      try{effect=resolveMissionActuation(world,goal);}catch{/* Admission will report unsupported. */}
+      if(effect&&world.interactions?.articulationTasks?.has(effect.targetId+':'+effect.partName))return blocked('joint-busy',goal.targetId);
+    }
+    return null;
+  }
+  // Only charge resource wait when no ready goal can proceed. Capacity and
+  // decision scheduling are not resource deadlocks.
+  assessMission(actorId,state){
+    const mission=state.config.goal,progress=state.missionProgress,ready=readyMissionGoals(mission,progress);
+    const open=[],blocked=[];
+    for(const selection of ready){
+      const blocker=this.missionBlocker(actorId,selection.goal);
+      (blocker?blocked:open).push({...selection,blocker});
+    }
+    const waiting=!open.length?blocked[0]:null;
+    // Preserve diagnostic of terminal failures; a new runnable alternative
+    // resets any non-terminal continuous resource wait.
+    for(const entry of progress)if(!resourceFailure(entry.lastFailure)&&entry!==waiting?.entry)delete entry.resourceWait;
+    if(!waiting)return {open};
+    waiting.entry.resourceWait=advanceResourceWait(waiting.entry.resourceWait,waiting.blocker);
+    const owner=waiting.blocker.ownerId;
+    return {open,waiting,owner:owner&&blocked.every(s=>s.blocker.reason==='payload-held'&&s.blocker.ownerId===owner)?owner:null};
+  }
+  resolveResourceWaits(assessments){
+    const edges=new Map();
+    for(const [id,a] of assessments)if(a.owner&&assessments.has(a.owner))edges.set(id,a.owner);
+    for(const cycle of exclusiveWaitCycles(edges)){
+      for(const id of cycle){
+        const a=assessments.get(id);
+        a.waiting.entry.resourceWait.cycle=cycle;
+        a.waiting.entry.lastFailure='resource-deadlock';
+      }
+    }
+    for(const a of assessments.values()){
+      const entry=a.waiting?.entry;
+      if(entry&&!resourceFailure(entry.lastFailure)&&entry.resourceWait.ticks===RESOURCE_WAIT_LIMIT)entry.lastFailure='resource-timeout';
+    }
+  }
   update(){
     const world=this.world;
     if(!this.configured.size||!world.ready||world.restoring||world.mutationOwner||world.history?.pending||world.history?.suspended||world.history?.applying||!world.locomotion)return;
     this.teams.update();
-    const entries=this.entries();
+    const entries=this.entries(),assessments=new Map();
     for(const [actorId,record] of entries){
       const state=this.stateFor(actorId,record);
       if(state.config.goal.kind==='team')continue;
@@ -267,7 +328,11 @@ export class WorldNpcSystem {
       if(record.active===false||!state.config.enabled){this.stop(actorId,'NPC_DISABLED');continue;}
       if(state.delay>0)state.delay--;
       const action=this.pending.get(actorId);
-      if(!action)continue;
+      if(!action){
+        if(state.config.goal.kind==='mission'&&(!state.delay||state.missionProgress.some(p=>p.resourceWait&&!resourceFailure(p.lastFailure))))
+          assessments.set(actorId,this.assessMission(actorId,state));
+        continue;
+      }
       if(action.state!==state||action.record!==record||action.locomotion!==world.locomotion){this.stop(actorId,'NPC_WORLD_CHANGED');continue;}
       if(!this.ownsRequest(actorId,action)||this.reserved(actorId,action.reservation)){
         this.stop(actorId,'NPC_INTERRUPTED');state.outcome='cancelled';state.delay=state.config.intervalTicks;continue;
@@ -299,6 +364,7 @@ export class WorldNpcSystem {
         state.delay=Math.max(state.config.intervalTicks,state.config.goal.dwellTicks);
       }else state.delay=Math.max(state.config.intervalTicks,['blocked','unreachable','error'].includes(state.outcome)?60:0);
     }
+    this.resolveResourceWaits(assessments);
     const positions=new Map();
     this.scheduler.run(entries,(actorId,record)=>this.effectiveTier(actorId,record,positions),(actorId,record)=>{
       const state=this.stateFor(actorId,record),action=this.pending.get(actorId);
@@ -308,7 +374,7 @@ export class WorldNpcSystem {
       if(!action&&world.locomotion.isBusy(actorId))return false;
       if(!action&&['patrol','follow'].includes(state.config.goal.kind)&&this.pending.size>=MAX_IN_FLIGHT)return false;
       const selection=!action&&state.config.goal.kind==='mission'?
-        nextMissionGoal(state.config.goal,state.missionProgress,{allowVisit:this.pending.size<MAX_IN_FLIGHT}):null;
+        (assessments.get(actorId)?.open??[]).find(s=>s.goal.kind==='observe'||this.pending.size<MAX_IN_FLIGHT):null;
       if(!action&&state.config.goal.kind==='mission'&&!selection)return false;
       try{
         if(action&&(state.config.goal.kind==='patrol'||action.mission))this.advanceRoute(actorId,action);
@@ -431,7 +497,7 @@ export class WorldNpcSystem {
       if(goal.kind==='actuate')effect=resolveMissionActuation(world,goal);
       else if(validCarryGoal(world,goal)){
         const objectId=goal.kind==='place'?goal.objectId:goal.targetId;
-        effect={kind:goal.kind,targetId:goal.targetId,objectId,record:world.store.get(goal.targetId),object:world.store.get(objectId),surfaceId:goal.surfaceId};
+        effect={kind:goal.kind,targetId:goal.targetId,objectId,record:world.store.get(goal.targetId),object:world.store.get(objectId),surfaceId:goal.surfaceId,...(goal.fromSupport?{fromSupport:goal.fromSupport,sourceRecord:world.store.get(goal.fromSupport.targetId)}:{})};
       }
     }catch{/* Invalid asset contract. */}
     if(!effect){
@@ -439,6 +505,11 @@ export class WorldNpcSystem {
     }
     // Never attach to an unrelated joint operation or pre-empt its owner.
     if(goal.kind==='actuate'&&world.interactions?.articulationTasks?.has(effect.targetId+':'+effect.partName)){state.delay=config.intervalTicks;return;}
+    if(goal.kind==='pickup'&&goal.fromSupport){
+      let proof=null;
+      try{proof=sourceSupportEvidence(world,effect.objectId,goal.fromSupport);}catch{/* Missing physical evidence. */}
+      if(!proof){failMissionAttempt(goal,entry,'action-unverified');state.outcome='error';state.delay=Math.max(config.intervalTicks,60);return;}
+    }
     if(goal.kind==='place'&&!heldIdentity(world,actorId,effect.objectId,effect.object)){
       failMissionAttempt(goal,entry,'carry-unverified');state.outcome='error';state.delay=Math.max(config.intervalTicks,60);return;
     }
@@ -450,7 +521,7 @@ export class WorldNpcSystem {
     this.pending.set(actorId,action);
     const options={speed:config.speed,owner:action,reservation,signal:action.controller.signal};
     this.launch(actorId,action,goal.kind,()=>{
-      if(goal.kind==='pickup')return world.commands.approachAndPickup(actorId,effect.targetId,options);
+      if(goal.kind==='pickup')return world.commands.approachAndPickup(actorId,effect.targetId,{...options,...(goal.fromSupport?{fromSupport:goal.fromSupport}:{})});
       if(goal.kind==='place')return world.commands.approachAndPlace(actorId,effect.targetId,{...options,surfaceId:goal.surfaceId,expectedHeldId:effect.objectId});
       return world.commands.approachAndInteract(actorId,effect.targetId,effect.action,{...options,partName:effect.partName});
     });

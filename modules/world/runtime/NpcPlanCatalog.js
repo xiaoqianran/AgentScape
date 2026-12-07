@@ -69,6 +69,7 @@ export function validateNpcPlanReferences(goal,catalog){
       if(g.kind==='actuate'&&target.actions.filter(a=>a.action===g.action&&(!g.partName||a.partName===g.partName)).length!==1)
         throw invalid('NPC_PLAN_ACTION_UNSUPPORTED');
       if(g.kind==='pickup'&&!target.carryable)throw invalid('NPC_PLAN_CARRY_UNSUPPORTED');
+      if(g.kind==='pickup'&&g.fromSupport&&!entities.get(g.fromSupport.targetId)?.surfaces.includes(g.fromSupport.surfaceId))throw invalid('NPC_PLAN_SUPPORT_UNSUPPORTED');
       if(g.kind==='place'&&(!entities.get(g.objectId)?.carryable||!target.surfaces.some(s=>!g.surfaceId||s===g.surfaceId)))
         throw invalid('NPC_PLAN_SUPPORT_UNSUPPORTED');
     }

@@ -21,6 +21,14 @@ const outcomes:Record<string,string>={idle:'待命',arrived:'已到达',unreacha
 const tierNames:Record<Tier,string>={foreground:'重点',normal:'常规',background:'后台'};
 const missionStates:Record<string,string>={running:'进行中',completed:'已完成',failed:'未完成',ready:'就绪',waiting:'等待依赖',blocked:'依赖失败'};
 const message=(cause:unknown)=>cause instanceof Error?cause.message:String(cause);
+type ResourceWait=NonNullable<z.output<typeof missionProgressSchema>[number]['resourceWait']>;
+const waitNames:Record<ResourceWait['reason'],string>={
+  'actor-reserved':'角色预约','actor-navigating':'外部导航','target-reserved':'目标预约',
+  'payload-held':'载荷已被持有','object-settling':'物体稳定中','joint-busy':'关节操作中',
+  'worker-busy':'工作角色忙碌','worker-cargo':'工作角色已有载荷'
+};
+const waitText=(wait:ResourceWait)=>waitNames[wait.reason]+' · '+wait.resourceId+
+  (wait.ownerId?' · 占用者 '+wait.ownerId:'')+' · '+wait.ticks+'/3600 tick'+(wait.cycle?' · 循环等待 '+wait.cycle.join(' → '):'');
 export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|null}){
   const [open,setOpen]=useState(false),[status,setStatus]=useState<NpcStatus|null>(null);
   const [actor,setActor]=useState(''),[kind,setKind]=useState<NpcConfig['goal']['kind']>('watch');
@@ -158,11 +166,11 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
       {row?.teamAssignment?<p className="affordance-note">协作执行中：{row.teamAssignment.leaderId} / {row.teamAssignment.taskId}。直接应用或移除策略会退出当前协作。</p>:null}
       {row?.team?<div aria-label="NPC 团队任务进度">
         <strong>{missionStates[row.team.status]} · {row.team.tasks.filter(t=>t.status==='completed').length}/{row.team.tasks.length}</strong>
-        <ul>{row.team.tasks.map(t=><li key={t.id}>{t.id} · {missionStates[t.status]??t.status}{t.assignment?' · '+t.assignment.actorId:''}{t.mission?' · '+t.mission.goals.filter(g=>g.status==='completed').length+'/'+t.mission.goals.length:''}{t.attempts.length?' · 已转派 '+t.attempts.length+' 次':''}{t.failure?' · '+t.failure:''}</li>)}</ul>
+        <ul>{row.team.tasks.map(t=><li key={t.id}>{t.id} · {missionStates[t.status]??t.status}{t.assignment?' · '+t.assignment.actorId:''}{t.mission?' · '+t.mission.goals.filter(g=>g.status==='completed').length+'/'+t.mission.goals.length:''}{t.attempts.length?' · 已转派 '+t.attempts.length+' 次':''}{t.failure?' · '+t.failure:''}{t.resourceWait?' · '+waitText(t.resourceWait):''}{t.mission?.goals.filter(g=>g.resourceWait).map(g=><small key={g.id}> · {g.id} {waitText(g.resourceWait!)}</small>)}{t.mission?.goals.filter(g=>g.evidence?.kind==='pickup'&&g.evidence.sourceSupport).map(g=><small key={g.id}> · {g.id} 交接来源已验证</small>)}</li>)}</ul>
       </div>:null}
       {row?.mission?<div aria-label="NPC 任务规划进度">
         <strong>{missionStates[row.mission.status]} · {row.mission.goals.filter(g=>g.status==='completed').length}/{row.mission.goals.length}</strong>
-        <ul>{row.mission.goals.map(g=><li key={g.id}>{g.id} · {missionStates[g.status]??g.status}{g.failedAttempts?' · 失败 '+g.failedAttempts+' 次':''}{g.evidence?' · 已验证 '+(g.evidence.kind==='actuate'?g.evidence.partName+' / '+g.evidence.action+' · '+g.evidence.coordinate.toFixed(3)+' → '+g.evidence.target.toFixed(3):g.evidence.kind==='pickup'?g.evidence.targetId+' · 锚点误差 '+g.evidence.carry.anchorError.toFixed(3)+' m':g.evidence.kind==='place'?g.evidence.objectId+' → '+g.evidence.targetId+' / '+g.evidence.surfaceId+' · 接触已验证':g.evidence.position.map(v=>v.toFixed(2)).join(', ')+(g.evidence.kind==='visit'&&g.evidence.carry?' · 携带 '+g.evidence.carry.objectId:'')):''}{g.lastFailure&&!g.evidence?' · '+g.lastFailure:''}</li>)}</ul>
+        <ul>{row.mission.goals.map(g=><li key={g.id}>{g.id} · {missionStates[g.status]??g.status}{g.failedAttempts?' · 失败 '+g.failedAttempts+' 次':''}{g.evidence?' · 已验证 '+(g.evidence.kind==='actuate'?g.evidence.partName+' / '+g.evidence.action+' · '+g.evidence.coordinate.toFixed(3)+' → '+g.evidence.target.toFixed(3):g.evidence.kind==='pickup'?g.evidence.targetId+' · 锚点误差 '+g.evidence.carry.anchorError.toFixed(3)+' m':g.evidence.kind==='place'?g.evidence.objectId+' → '+g.evidence.targetId+' / '+g.evidence.surfaceId+' · 接触已验证':g.evidence.position.map(v=>v.toFixed(2)).join(', ')+(g.evidence.kind==='visit'&&g.evidence.carry?' · 携带 '+g.evidence.carry.objectId:'')):''}{g.lastFailure&&!g.evidence?' · '+g.lastFailure:''}{g.resourceWait?' · '+waitText(g.resourceWait):''}{g.evidence?.kind==='pickup'&&g.evidence.sourceSupport?' · 交接来源 '+g.evidence.sourceSupport.targetId+' / '+g.evidence.sourceSupport.surfaceId+' · 接触已验证':''}</li>)}</ul>
       </div>:null}
       {row?.config.goal.kind==='survey'?<div aria-label="多目标观察记忆">
         <small>下一个目标：{row.config.goal.targetIds[row.cursor]} · 已记忆 {row.memories?.length??0}/{row.config.goal.targetIds.length}</small>
@@ -212,7 +220,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
         <small>最多 16 个目标。visit: destinations（等价位置）与 tolerance；observe: targetId 与 maxAttempts；actuate: targetId、action、可选 partName 与 maxAttempts；pickup: targetId；visit 可声明 carrying；place: objectId、targetId（支撑物）、可选 surfaceId。dependsOn 引用先决目标 ID。每次完成由实际位置或物理视线验证，重新应用会重置任务进度。</small>
       </>:kind==='team'?<>
         <label>团队任务图（JSON）<textarea aria-label="NPC 团队任务图" rows={12} spellCheck={false} value={teamTasks} onChange={e=>setTeamTasks(e.target.value)}/></label>
-        <small>每项含 id、candidates（按优先顺序）、dependsOn 与 mission。当前角色只负责协调；子任务由候选角色执行。拾取到放置应在同一个子任务中。重新应用会重置团队进度。</small>
+        <small>每项含 id、candidates（按优先顺序）、dependsOn 与 mission。当前角色只负责协调；子任务由候选角色执行。接力交接需指定 handoffFrom 与接收目标 fromSupport，前一任务必须真实放稳同一载荷。重新应用会重置团队进度。</small>
       </>:<><label>目标实体<input value={target} onChange={e=>setTarget(e.target.value)}/></label><button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setTarget(selectedId??'')}>使用当前选中实体</button></>}
       {kind==='patrol'?<label>停留时间 (tick)<input type="number" min={0} max={3600} value={dwell} onChange={e=>setDwell(Number(e.target.value))}/></label>:null}
       <label>调度模式<select aria-label="NPC 调度模式" value={scheduleMode} disabled={busy} onChange={e=>setScheduleMode(e.target.value as typeof scheduleMode)}>

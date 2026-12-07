@@ -49,6 +49,18 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    expect(logistics).toMatchObject({error:false,mutation:'committed',value:{actors:[{mission:{status:'running',goals:[{id:'collect',status:'ready'},{id:'transport',status:'waiting'},{id:'deliver',status:'waiting'}]}}]}});
    const worker=await call(alice,'scene_add_model',{...base,requestId:randomUUID(),model:{id:'team_worker',asset:'builtin://agent',position:[0,0,4]}});
    expect(worker.error,JSON.stringify(worker)).toBe(false);
+   const relayWorker=await call(alice,'scene_add_model',{...base,requestId:randomUUID(),model:{id:'relay_worker',asset:'builtin://agent',position:[4,0,4]}});
+   expect(relayWorker.error,JSON.stringify(relayWorker)).toBe(false);
+   const handoff={goal:{kind:'team',tasks:[
+     {id:'send',candidates:['team_worker'],mission:{kind:'mission',goals:[{id:'collect',kind:'pickup',targetId:'cup_01'},{id:'deposit',kind:'place',targetId:'table_01',objectId:'cup_01',surfaceId:'top',dependsOn:['collect']}]}},
+     {id:'receive',candidates:['relay_worker'],handoffFrom:'send',dependsOn:['send'],mission:{kind:'mission',goals:[{id:'relay_pickup',kind:'pickup',targetId:'cup_01',fromSupport:{targetId:'table_01',surfaceId:'top'}}]}}
+   ]}};
+   const relayPreview=await call(alice,'scene_npc',{...base,request:{operation:'preview',actorId:'agent_01',config:handoff}});
+   expect(relayPreview).toMatchObject({error:false,value:{valid:true,config:{goal:{kind:'team',tasks:[{id:'send'},{id:'receive',handoffFrom:'send',mission:{goals:[{fromSupport:{targetId:'table_01',surfaceId:'top'}}]}}]}}}});
+   const invalidRelay=structuredClone(handoff);invalidRelay.goal.tasks[1].mission.goals[0].fromSupport.surfaceId='other';
+   const invalidResult=await alice.callTool({name:'scene_npc',arguments:{...base,request:{operation:'preview',actorId:'agent_01',config:invalidRelay}}});
+   expect(invalidResult.isError).toBe(true);
+   expect(invalidResult.content[0].text).toContain('Handoff requires distinct workers');
    const catalog=await call(alice,'scene_npc',{...base,request:{operation:'catalog',actorId:'agent_01'}});
    expect(catalog).toMatchObject({error:false,value:{actorId:'agent_01',entities:expect.arrayContaining([expect.objectContaining({id:'team_worker',navigate:true})])}});
    expect((await call(bob,'scene_npc',{...base,request:{operation:'catalog',actorId:'agent_01'}})).code).toBe('SESSION_NOT_FOUND');
