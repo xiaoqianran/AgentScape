@@ -239,3 +239,53 @@ it('classifies a moving physical focus and restores the distance policy without 
    expect(pos(f,'observer')[0]).toBeCloseTo(0,1);
  }finally{close(f);}
 },30000);
+
+it('recovers from a real unreachable visit, restores completed evidence and observes the dependent target',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'explorer',[0,0,0]);await add(f,'beacon',[0,0,-5]);await f.world.navigation.ensureCurrent();
+   const goals=[
+     {id:'inspect',kind:'observe',targetId:'beacon',dependsOn:['reach']},
+     {id:'reach',kind:'visit',destinations:[[0,2,0],[0,0,-3]],tolerance:.4},
+     {id:'return',kind:'visit',destinations:[[0,0,0]],dependsOn:['inspect'],tolerance:.4}
+   ];
+   // The closer suspended point cannot be reached by a ground navigation endpoint.
+   await set(f,'explorer',{goal:{kind:'mission',goals},intervalTicks:6,speed:2,radius:4});
+   let recovered=false;
+   for(let i=0;i<100;i++){
+     await step(f,6);const progress=(await status(f))[0].mission;
+     if(progress.goals[1].status==='completed'){
+       expect(progress.goals[1]).toMatchObject({failedAttempts:1,evidence:{kind:'visit',destinationIndex:1}});
+       const before=(await status(f))[0];
+       await f.world.restore(f.world.snapshot());expect((await status(f))[0]).toEqual(before);
+       recovered=true;break;
+     }
+   }
+   expect(recovered).toBe(true);
+   for(let i=0;i<100;i++){await step(f,6);if((await status(f))[0].mission.status!=='running')break;}
+   const final=(await status(f))[0].mission;
+   expect(final).toMatchObject({status:'completed',goals:[{id:'inspect',status:'completed',evidence:{kind:'observe',targetId:'beacon'}},
+     {id:'reach',status:'completed',failedAttempts:1},{id:'return',status:'completed'}]});
+   expect(Math.hypot(...pos(f,'explorer'))).toBeLessThan(.5);
+   const saved=f.world.snapshot();const after=(await status(f))[0];await f.world.restore(saved);
+   await step(f,120);expect((await status(f))[0].mission).toEqual(after.mission);
+ }finally{close(f);}
+},30000);
+
+it('executes a mission over two verified portal legs and refuses a geometrically impossible saved completion',async()=>{
+ const f=await portalFixture();
+ try{
+   await add(f,'explorer',[-9,.05,0]);await f.world.navigation.ensureCurrent();
+   const traversals=[];f.world.events.on('portal.traversed',r=>traversals.push(r));
+   await set(f,'explorer',{goal:{kind:'mission',goals:[{id:'cross',kind:'visit',destinations:[[9,0,0]],tolerance:.4}]},intervalTicks:6,speed:2});
+   for(let i=0;i<100;i++){await step(f,12);if((await status(f))[0].mission.status!=='running')break;}
+   const state=(await status(f))[0];
+   expect(state.mission).toMatchObject({status:'completed',goals:[{status:'completed',evidence:{kind:'visit',destinationIndex:0}}]});
+   expect(traversals.map(r=>r.portalId)).toEqual(['first','second']);
+   expect(traversals.every(r=>r.physicsVerified&&r.walked===false)).toBe(true);
+   expect(pos(f,'explorer')[0]).toBeGreaterThan(8.6);
+   const bad=f.world.snapshot();bad.objects.find(o=>o.id==='explorer').npc.missionProgress[0].evidence.position=[-9,0,0];
+   await expect(f.world.restore(bad)).rejects.toThrow();
+   expect((await status(f))[0]).toEqual(state);
+ }finally{close(f);}
+},30000);

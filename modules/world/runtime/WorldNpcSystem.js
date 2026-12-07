@@ -1,15 +1,16 @@
 import {z} from 'zod';
 import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
 
-const id=z.string().min(1).max(128);
-const vec3=z.tuple([z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000)]);
+import {npcIdSchema as id,npcPositionSchema as vec3,missionGoalSchema,missionProgressSchema,initMission,missionTargets,
+  missionView,validMissionProgress,nextMissionGoal,chooseDestination,completeVisit,failMissionAttempt} from './NpcMission.js';
 const ticks=z.number().int().min(0).max(3600);
 export const MAX_SURVEY_MEMORY_TICKS=216000;
 const memoryAge=z.number().int().min(0).max(MAX_SURVEY_MEMORY_TICKS);
 const uniqueIds=values=>new Set(values).size===values.length;
 const surveyTargets=z.array(id).min(1).max(32).refine(uniqueIds,'Duplicate survey target');
-const goalTargets=goal=>goal.kind==='survey'?goal.targetIds:goal.kind==='patrol'?[]:[goal.targetId];
+const goalTargets=goal=>goal.kind==='mission'?missionTargets(goal):goal.kind==='survey'?goal.targetIds:goal.kind==='patrol'?[]:[goal.targetId];
 const goal=z.discriminatedUnion('kind',[
+  missionGoalSchema,
   z.object({kind:z.literal('patrol'),waypoints:z.array(vec3).min(1).max(32),dwellTicks:ticks.default(60)}).strict(),
   z.object({kind:z.literal('watch'),targetId:id}).strict(),
   z.object({kind:z.literal('survey'),targetIds:surveyTargets}).strict(),
@@ -29,12 +30,15 @@ export const npcConfigSchema=z.object({
 export const npcStateSchema=z.object({
   config:npcConfigSchema,cursor:z.number().int().min(0).max(31),delay:ticks,
   memory:z.object({position:vec3,ageTicks:ticks}).strict().nullable(),
+  missionProgress:missionProgressSchema.optional(),
   memories:z.array(z.object({targetId:id,position:vec3,ageTicks:memoryAge}).strict()).max(32).optional(),
   outcome:z.enum(['idle','arrived','unreachable','blocked','cancelled','error','observed','not-visible','holding'])
 }).strict().refine(s=>{
   const {goal,memoryTicks}=s.config;
   const count=goal.kind==='patrol'?goal.waypoints.length:goal.kind==='survey'?goal.targetIds.length:1;
   if(s.cursor>=count)return false;
+  if(goal.kind==='mission')return s.memory===null&&s.memories===undefined&&validMissionProgress(goal,s.missionProgress);
+  if(s.missionProgress!==undefined)return false;
   if(goal.kind==='survey')return s.memory===null&&Array.isArray(s.memories)&&
     uniqueIds(s.memories.map(m=>m.targetId))&&s.memories.every(m=>goal.targetIds.includes(m.targetId)&&m.ageTicks<memoryTicks);
   return s.memories===undefined&&(!s.memory||(goal.kind!=='patrol'&&s.memory.ageTicks<memoryTicks));
@@ -76,7 +80,7 @@ export class WorldNpcSystem {
       if(goalTargets(goal).some(targetId=>targetId===args.actorId||!this.world.store.has(targetId)))throw fail('NPC_TARGET_INVALID');
       this.validateFocus(args.actorId,args.config,{requirePresent:true});
       this.stop(args.actorId,'NPC_RECONFIGURED');
-      record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle',...(goal.kind==='survey'?{memories:[]}:{})};
+      record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle',...(goal.kind==='survey'?{memories:[]}:{}),...(goal.kind==='mission'?{missionProgress:initMission(goal)}:{})};
       this.configured.set(args.actorId,record);this.ordered=null;
     }else{
       this.stop(args.actorId,'NPC_REMOVED');
@@ -103,7 +107,12 @@ export class WorldNpcSystem {
     for(const [id,record] of this.configured){
       const state=record.npc,{goal}=state.config;
       if(!goalTargets(goal).includes(actorId))continue;
-      if(goal.kind==='survey')state.memories=state.memories.filter(m=>m.targetId!==actorId);
+      if(goal.kind==='mission'){
+        for(let i=0;i<goal.goals.length;i++){
+          const g=goal.goals[i],p=state.missionProgress[i];
+          if(g.kind==='observe'&&g.targetId===actorId&&!p.evidence)p.lastFailure='target-removed';
+        }
+      }else if(goal.kind==='survey')state.memories=state.memories.filter(m=>m.targetId!==actorId);
       else{
         state.memory=null;this.stop(id,'NPC_TARGET_REMOVED');
         state.outcome='not-visible';state.delay=0;
@@ -139,6 +148,7 @@ export class WorldNpcSystem {
     const positions=new Map();
     return {tickRate:60,maxDecisionsPerTick:MAX_DECISIONS_PER_TICK,maxInFlight:MAX_IN_FLIGHT,
       actors:this.entries().map(([actorId,r])=>({actorId,active:r.active!==false,...structuredClone(r.npc),
+        ...(r.npc.config.goal.kind==='mission'?{mission:structuredClone(missionView(r.npc.config.goal,r.npc.missionProgress))}:{}),
         effectiveTier:this.effectiveTier(actorId,r,positions),inFlight:this.pending.has(actorId)}))};
   }
   stop(actorId,reason){
@@ -172,18 +182,24 @@ export class WorldNpcSystem {
       const action=this.pending.get(actorId);
       if(!action)continue;
       if(action.state!==state||action.record!==record||action.locomotion!==world.locomotion){this.stop(actorId,'NPC_WORLD_CHANGED');continue;}
-      if(!this.ownsRequest(actorId,action)||this.reserved(actorId)||--action.remaining<=0){
+      if(!this.ownsRequest(actorId,action)||this.reserved(actorId)){
         this.stop(actorId,'NPC_INTERRUPTED');state.outcome='cancelled';state.delay=state.config.intervalTicks;continue;
+      }
+      if(--action.remaining<=0){
+        this.stop(actorId,'NPC_DEADLINE');state.outcome='cancelled';state.delay=state.config.intervalTicks;
+        if(action.mission)this.finishMissionRoute(actorId,action,'timeout');
+        continue;
       }
       if(state.config.goal.kind==='follow'&&!state.memory&&!action.settled){
         this.stop(actorId,'NPC_MEMORY_EXPIRED');state.outcome='not-visible';state.delay=0;continue;
       }
       if(!action.settled)continue;
-      if(this.hasPatrolContinuation(action))continue;
+      if(this.hasRouteContinuation(action))continue;
       this.pending.delete(actorId);
       const status=action.phase==='plan'?'unreachable':action.phase==='portal'?
         (action.result?.status==='portal-traversed'&&action.result.physicsVerified?'arrived':action.result?.reason==='ACTION_CANCELLED'?'cancelled':'blocked'):action.result?.status;
       state.outcome=outcomes.has(status)?status:'error';
+      if(action.mission){this.finishMissionRoute(actorId,action,status);continue;}
       if(state.outcome==='arrived'&&state.config.goal.kind==='patrol'){
         state.cursor=(state.cursor+1)%state.config.goal.waypoints.length;
         state.delay=Math.max(state.config.intervalTicks,state.config.goal.dwellTicks);
@@ -193,12 +209,16 @@ export class WorldNpcSystem {
     this.scheduler.run(entries,(actorId,record)=>this.effectiveTier(actorId,record,positions),(actorId,record)=>{
       const state=record.npc,action=this.pending.get(actorId);
       if(record.active===false||!state.config.enabled||state.delay||this.reserved(actorId))return false;
-      if(action&&state.config.goal.kind!=='follow'&&!this.hasPatrolContinuation(action))return false;
+      if(action&&state.config.goal.kind!=='follow'&&!this.hasRouteContinuation(action))return false;
       if(!action&&world.locomotion.isBusy(actorId))return false;
       if(!action&&['patrol','follow'].includes(state.config.goal.kind)&&this.pending.size>=MAX_IN_FLIGHT)return false;
+      const selection=!action&&state.config.goal.kind==='mission'?
+        nextMissionGoal(state.config.goal,state.missionProgress,{allowVisit:this.pending.size<MAX_IN_FLIGHT}):null;
+      if(!action&&state.config.goal.kind==='mission'&&!selection)return false;
       try{
-        if(action&&state.config.goal.kind==='patrol')this.advancePatrol(actorId,action);
+        if(action&&(state.config.goal.kind==='patrol'||action.mission))this.advanceRoute(actorId,action);
         else if(action)this.refreshFollow(actorId,state,action);
+        else if(selection)this.decideMission(actorId,record,state,selection);
         else this.decide(actorId,record,state);
       }catch{state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);}
       return true;
@@ -244,8 +264,8 @@ export class WorldNpcSystem {
       this.world.store.get(actorId)===action.record&&action.record.npc===action.state&&action.record.active!==false&&
       this.ownsRequest(actorId,action)&&!this.reserved(actorId);
   }
-  hasPatrolContinuation(action){
-    if(!action.settled||action.state.config.goal.kind!=='patrol')return false;
+  hasRouteContinuation(action){
+    if(!action.settled||(action.state.config.goal.kind!=='patrol'&&!action.mission))return false;
     const result=action.result;
     if(action.phase==='direct')return result?.status==='unreachable'&&
       ['PARTIAL_PATH','NO_PATH'].includes(result.reason)&&Boolean(this.world.portals?.list().length);
@@ -269,7 +289,7 @@ export class WorldNpcSystem {
       Promise.resolve(work).then(settle,()=>settle({status:'error'}));
     }catch{settle({status:'error'});}
   }
-  advancePatrol(actorId,action){
+  advanceRoute(actorId,action){
     if(!this.currentAction(actorId,action)||action.locomotion.isBusy(actorId)){
       this.stop(actorId,'NPC_INTERRUPTED');action.state.outcome='cancelled';action.state.delay=action.state.config.intervalTicks;return;
     }
@@ -291,6 +311,41 @@ export class WorldNpcSystem {
       }));
     }else{action.settled=true;action.result={status:'error'};}
   }
+  finishMissionRoute(actorId,action,status){
+    const {goal,entry,index}=action.mission,state=action.state;
+    // Do not trust the navigation receipt (including snapped endpoints).
+    // A visit is completed only by the actor's real current pose.
+    let own=null;
+    try{own=this.world.physics?.getPosition?.(actorId);}catch{/* No pose evidence. */}
+    if(status==='arrived'&&completeVisit(goal,entry,index,own)){
+      state.outcome='arrived';state.delay=state.config.intervalTicks;return;
+    }
+    if(status==='cancelled'){state.delay=state.config.intervalTicks;return;}
+    const reason=status==='arrived'?'position-unverified':['unreachable','blocked','timeout'].includes(status)?status:'error';
+    failMissionAttempt(goal,entry,reason,index);
+    state.outcome=reason==='unreachable'?'unreachable':reason==='blocked'?'blocked':'error';
+    state.delay=Math.max(state.config.intervalTicks,60);
+  }
+  decideMission(actorId,record,state,{goal,entry}){
+    const config=state.config;
+    if(goal.kind==='observe'){
+      let seen;
+      try{seen=this.world.agents.canSee(actorId,goal.targetId,{radius:config.radius,horizontalFov:config.horizontalFov??360,verticalFov:config.verticalFov??180});}
+      catch{
+        failMissionAttempt(goal,entry,'error');state.outcome='error';state.delay=Math.max(config.intervalTicks,60);return;
+      }
+      if(seen?.visible===true&&vec3.safeParse(seen.position).success){
+        entry.evidence={kind:'observe',targetId:goal.targetId,position:[...seen.position]};state.outcome='observed';
+      }else{failMissionAttempt(goal,entry,'not-visible');state.outcome='not-visible';}
+      state.delay=config.intervalTicks;return;
+    }
+    const own=this.world.physics?.getPosition?.(actorId),choice=chooseDestination(goal,entry,own);
+    if(!choice){state.outcome='error';state.delay=Math.max(config.intervalTicks,60);return;}
+    if(choice.arrived){
+      completeVisit(goal,entry,choice.index,own);state.outcome='arrived';state.delay=config.intervalTicks;return;
+    }
+    this.startRoute(actorId,record,state,choice.target,{goal,entry,index:choice.index});
+  }
   decide(actorId,record,state){
     const {config}=state,{goal}=config;
     if(goal.kind==='survey'){
@@ -311,8 +366,11 @@ export class WorldNpcSystem {
       if(d<=goal.distance){state.outcome='holding';return;}
       target=[x-dx/d*goal.distance,own[1],z-dz/d*goal.distance];
     }
-    const locomotion=this.world.locomotion;
-    const action={record,state,locomotion,target:[...target],controller:new AbortController(),requestVersion:locomotion.requestVersion?.(actorId),remaining:ROUTE_DEADLINE_TICKS,settled:false,result:null};
+    this.startRoute(actorId,record,state,target);
+  }
+  startRoute(actorId,record,state,target,mission=null){
+    const {config}=state,goal=config.goal,locomotion=this.world.locomotion;
+    const action={record,state,locomotion,mission,target:[...target],controller:new AbortController(),requestVersion:locomotion.requestVersion?.(actorId),remaining:ROUTE_DEADLINE_TICKS,settled:false,result:null};
     if(goal.kind==='follow')action.observedPosition=[...state.memory.position];
     this.pending.set(actorId,action);
     this.launch(actorId,action,'direct',()=>this.world.commands.navigate(actorId,target,{speed:config.speed,owner:action}),{walk:true});

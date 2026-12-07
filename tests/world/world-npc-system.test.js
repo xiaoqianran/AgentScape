@@ -267,3 +267,116 @@ describe('tiered NPC decision scheduling',()=>{
    expect(counts.size).toBe(120);
  });
 });
+
+describe('NPC mission planning with live verification',()=>{
+ const actorId='actor_00';
+ const visit=(id,destinations,dependsOn=[])=>({id,kind:'visit',destinations,dependsOn});
+ const observe=(id,targetId,dependsOn=[],maxAttempts=2)=>({id,kind:'observe',targetId,dependsOn,maxAttempts});
+ const setup=(goals)=>{
+   const f=fixture(1);
+   f.world.store.add('marker',{active:true});
+   let position=[0,0,0];f.world.physics.getPosition=()=>position;
+   f.npcs.command({operation:'set',actorId,config:{goal:{kind:'mission',goals},intervalTicks:6}});
+   return {...f,move:next=>{position=next;},progress:()=>f.npcs.status().actors[0].mission,
+     settle:async result=>{const action=f.active.get(actorId);f.active.delete(actorId);action.resolve(result);await Promise.resolve();f.npcs.update();},
+     advance:n=>{for(let i=0;i<n;i++)f.npcs.update();}};
+ };
+ it('rejects missing dependencies, cycles, duplicate IDs and invalid targets before replacing a policy',()=>{
+   const {world,npcs}=fixture(1);const original=npcs.status();
+   const invalid=[
+     [visit('a',[[1,0,0]],['missing'])],
+     [visit('a',[[1,0,0]],['b']),visit('b',[[2,0,0]],['a'])],
+     [visit('a',[[1,0,0]]),visit('a',[[2,0,0]])],
+     [observe('a','missing')],
+     [observe('a',actorId)]
+   ];
+   for(const goals of invalid)expect(()=>npcs.command({operation:'set',actorId,config:{goal:{kind:'mission',goals}}})).toThrow();
+   expect(npcs.status()).toEqual(original);
+ });
+ it('replans after a false arrived receipt, verifies a real alternative, then releases the dependent observation',async()=>{
+   const f=setup([observe('inspect','marker',['arrive']),visit('arrive',[[2,0,0],[4,0,0]])]);
+   f.npcs.update();expect(f.active.get(actorId).target).toEqual([2,0,0]);
+   expect(f.world.agents.canSee).not.toHaveBeenCalled();
+   await f.settle({status:'arrived',position:[2,0,0]});
+   expect(f.progress().goals.find(g=>g.id==='arrive')).toMatchObject({status:'ready',failedAttempts:1,lastFailure:'position-unverified'});
+   f.advance(60);expect(f.active.get(actorId).target).toEqual([4,0,0]);
+   f.move([4,0,0]);await f.settle({status:'arrived'});
+   expect(f.progress().goals.find(g=>g.id==='arrive')).toMatchObject({status:'completed',evidence:{kind:'visit',destinationIndex:1,position:[4,0,0]}});
+   f.world.agents.canSee.mockReturnValue({visible:true,position:[4,0,-1]});f.advance(6);
+   expect(f.progress()).toMatchObject({status:'completed',goals:[{id:'inspect',status:'completed',evidence:{kind:'observe',targetId:'marker',position:[4,0,-1]}},{id:'arrive',status:'completed'}]});
+   f.advance(500);expect(f.world.commands.navigate).toHaveBeenCalledTimes(2);expect(f.world.agents.canSee).toHaveBeenCalledTimes(1);
+ });
+ it('continues independent goals after exhausting alternatives and never executes blocked descendants',async()=>{
+   const f=setup([visit('bad',[[2,0,0]]),observe('blocked','marker',['bad']),visit('independent',[[0,0,0]])]);
+   f.npcs.update();await f.settle({status:'unreachable'});
+   f.advance(60);
+   expect(f.progress()).toMatchObject({status:'failed',goals:[{id:'bad',status:'failed'},{id:'blocked',status:'blocked'},{id:'independent',status:'completed'}]});
+   expect(f.world.agents.canSee).not.toHaveBeenCalled();
+   f.advance(500);expect(f.world.commands.navigate).toHaveBeenCalledTimes(1);
+ });
+ it('bounds observation retries, never accepts hidden coordinates and preserves mission progress across restore',()=>{
+   const f=setup([observe('see','marker',[],2)]);
+   f.world.agents.canSee.mockReturnValue({visible:false,position:[99,0,99]});
+   f.npcs.update();
+   const snapshot=structuredClone(f.world.store.get(actorId).npc);
+   const reopened=new WorldNpcSystem(f.world);reopened.restore(actorId,snapshot);
+   expect(reopened.status().actors[0].mission).toEqual(f.progress());
+   for(let i=0;i<120;i++)reopened.update();
+   expect(reopened.status().actors[0].mission).toMatchObject({status:'failed',goals:[{status:'failed',failedAttempts:2,evidence:null,lastFailure:'not-visible'}]});
+   expect(f.world.agents.canSee).toHaveBeenCalledTimes(2);
+ });
+ it('does not charge a manually interrupted route as a failed attempt or accept its late receipt',async()=>{
+   const f=setup([visit('arrive',[[2,0,0]])]);
+   f.npcs.update();const old=f.active.get(actorId);
+   f.world.agents.assertAvailable=()=>{throw new Error('TARGET_RESERVED');};f.npcs.update();
+   old.resolve({status:'arrived'});await Promise.resolve();f.advance(12);
+   expect(f.progress().goals[0]).toMatchObject({status:'ready',failedAttempts:0,evidence:null});
+   f.world.agents.assertAvailable=()=>{};f.npcs.update();
+   expect(f.active.get(actorId).target).toEqual([2,0,0]);
+ });
+});
+
+it('does not bind a pending observation mission to a new object reusing a deleted target ID',()=>{
+ const {world,npcs}=fixture(1);
+ world.store.add('signal',{active:true});
+ npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'mission',goals:[
+   {id:'observe',kind:'observe',targetId:'signal'},{id:'visit',kind:'visit',destinations:[[0,0,0]],dependsOn:['observe']}
+ ]}}});
+ npcs.forget('signal');world.store.delete('signal');world.store.add('signal',{active:true});
+ world.agents.canSee.mockReturnValue({visible:true,position:[0,0,-1]});
+ for(let i=0;i<120;i++)npcs.update();
+ expect(npcs.status().actors[0].mission).toMatchObject({status:'failed',goals:[
+   {id:'observe',status:'failed',lastFailure:'target-removed',evidence:null},{id:'visit',status:'blocked'}
+ ]});
+ expect(world.agents.canSee).not.toHaveBeenCalled();
+ const reopened=new WorldNpcSystem(world);
+ reopened.restore('actor_00',structuredClone(world.store.get('actor_00').npc));
+ expect(reopened.status().actors[0].mission).toEqual(npcs.status().actors[0].mission);
+});
+
+it('bounds a hanging route and observation backend failures without accepting a late result',async()=>{
+ const {world,npcs,active}=fixture(1);
+ world.store.add('signal',{active:true});
+ npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'mission',goals:[
+   {id:'arrive',kind:'visit',destinations:[[1,0,0],[2,0,0]]},
+   {id:'see',kind:'observe',targetId:'signal',maxAttempts:2}
+ ]},intervalTicks:6}});
+ world.agents.canSee.mockImplementation(()=>{throw Error('physics unavailable');});
+ npcs.update();const old=active.get('actor_00');
+ for(let i=0;i<3600;i++)npcs.update();
+ const state=()=>npcs.status().actors[0].mission;
+ expect(state().goals[0]).toMatchObject({failedAttempts:1,lastFailure:'timeout'});
+ expect(active.size).toBe(0);
+ old.resolve({status:'arrived'});await Promise.resolve();
+ for(let i=0;i<60;i++)npcs.update();
+ expect(world.agents.canSee).toHaveBeenCalledTimes(1);
+ for(let i=0;i<60;i++)npcs.update();
+ expect(active.get('actor_00').target).toEqual([2,0,0]);
+ world.physics.getPosition=()=>[2,0,0];
+ const next=active.get('actor_00');active.delete('actor_00');next.resolve({status:'arrived'});await Promise.resolve();npcs.update();
+ for(let i=0;i<126;i++)npcs.update();
+ expect(state()).toMatchObject({status:'failed',goals:[
+   {id:'arrive',status:'completed',failedAttempts:1},{id:'see',status:'failed',failedAttempts:2,lastFailure:'error',evidence:null}
+ ]});
+ expect(world.agents.canSee).toHaveBeenCalledTimes(2);
+});

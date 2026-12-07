@@ -324,6 +324,33 @@ watch/follow 的 targetId 必须引用当前受管实体，follow 可指定 dist
 只保存最后一次真实可见的位置；被遮挡后不会读取隐藏目标的当前位置。跟随记忆到期时取消尚未完成的自有导航，不取消人工接管的路线。所有移动由原 Recast/Rapier 路径执行。
 
 多目标观察示例 request：`{"operation":"set","actorId":"agent_01","config":{"goal":{"kind":"survey","targetIds":["cup_01","cabinet_01"]},"intervalTicks":30,"memoryTicks":216000}}`。目标列表为 1–32 个不同的受管实体，不得包含观察者。每次决策观察一个目标；所有策略仍共享每 tick 四次决策上限。survey 支持最长 216000 tick（60 Hz 下对应 1 小时）；其他策略仍为最多 3600 tick。status 中的 memories 包含 targetId、最后可见位置、ageTicks，各自过期。记忆及游标随世界存档保存，世界可运行时按固定 tick 老化，暂停墙钟时间不计入；被删除的目标身份不会继承原记忆。该策略不移动角色、不代表完整 LLM 长期记忆或多目标行动规划。
+**自主任务目标图（mission）**
+
+示例 request（由使用者提供实际目标坐标和实体 ID）：
+
+```json
+{
+  "operation": "set",
+  "actorId": "explorer",
+  "config": {
+    "goal": {
+      "kind": "mission",
+      "goals": [
+        {"id": "arrival", "kind": "visit", "destinations": [[2,0,0],[4,0,0]], "tolerance": 0.3},
+        {"id": "inspection", "kind": "observe", "targetId": "beacon", "dependsOn": ["arrival"], "maxAttempts": 3}
+      ]
+    },
+    "intervalTicks": 30
+  }
+}
+```
+
+- goals 最多 16 项，ID 唯一，dependsOn 必须是图内 ID 且无环；未满足依赖的目标不能执行。observe 的目标须是其他受管实体。
+- visit 表示实际到访事件，可给出 1–8 个等价位置。选择最近的未尝试位置，失败则转向其他位置；每个候选最多一次失败。水平容差 0.2–1 m（默认 0.3），垂直容差 0.42 m。导航返回 arrived 不能代替当前物理位置的核验；可通过原有物理传送门路线到达。
+- observe 表示实际看见实体的事件；只接受物理可见且坐标有效的证据。失败尝试最多 1–8 次（默认 3）。使用 visit 依赖可指定观察位置；不会自动发现任意观察地点或偷读隐藏坐标。删除待观察实体会失败，不继承重建同 ID 实体的身份。
+- 调度器从已满足依赖的目标中优先处理失败次数较少者，失败目标的依赖后续被阻塞，独立目标仍可推进。沿用共享 4 决策/tick、8 在途导航、手动接管和所有权保护。挂起的自有路线达到 3600 tick 时计为失败；人工取消不消耗尝试。不可读取角色姿态、手动路线或预约占用时等待，不能据此宣称任务完成。
+- status 返回 mission.status（running/completed/failed）、mission.goals（ready/waiting/completed/failed/blocked）及证据、失败次数和原因。历史到访和观察事件可持久化，不表示当前仍在原位置或仍可见；存档验证检查图与证据结构及位置一致性，不提供密码学真实性证明。保存中的在途 Promise 不序列化，恢复时依据剩余目标和当前物理状态重新决策。
+- Studio 支持目标图 JSON 编辑、配置载入和进度查看；重新 set 策略会重置进度。本功能不是任意物体操作规划、开放式 LLM 自动目标分解或完整世界事件回放。
 分级调度通过 config.scheduling 选择，不配置时仍使用公平轮询：
 
 - 固定优先级：`{"kind":"priority","tier":"foreground"}`，tier 可为 foreground、normal、background。
