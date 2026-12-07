@@ -314,11 +314,13 @@ MCP 会话默认允许最多 `maxSessions` 个活跃世界。退出会话后仍�
 ### NPC 自主行为（scene_npc）
 
 - status：读取独立角色的目标、巡逻游标、记忆、结果及在途状态。
-- set：设置巡逻、观察或跟随策略；actorId 必须是受管可导航角色。配置变更可撤销。
+- set：设置巡逻、观察、跟随或多目标观察策略；actorId 必须是受管可导航角色。配置变更可撤销。
 - remove：移除策略，只取消其自身所有的导航，不取消人工接管后的任务。
 - step：推进共享固定步长模拟 1–600 tick（包括物理与时间轴），用于 Headless；不是只推进 NPC。
 - 写入与 step 必须提供 requestId，支持 expectedRevision 与幂等保护，沿用世界会话权限。
 
 示例 request：`{"operation":"set","actorId":"agent_01","config":{"goal":{"kind":"patrol","waypoints":[[0,0,0],[3,0,0]],"dwellTicks":60},"intervalTicks":30}}`。
 watch/follow 的 targetId 必须引用当前受管实体，follow 可指定 distance（水平间距）。
-只保存最后一次真实可见的位置；被遮挡后不会读取隐藏目标的当前位置。记忆到期禁止开启新的追踪路段，已开始的路段可以完成。所有移动由原 Recast/Rapier 路径执行。
+只保存最后一次真实可见的位置；被遮挡后不会读取隐藏目标的当前位置。跟随记忆到期时取消尚未完成的自有导航，不取消人工接管的路线。所有移动由原 Recast/Rapier 路径执行。
+
+多目标观察示例 request：`{"operation":"set","actorId":"agent_01","config":{"goal":{"kind":"survey","targetIds":["cup_01","cabinet_01"]},"intervalTicks":30,"memoryTicks":216000}}`。目标列表为 1–32 个不同的受管实体，不得包含观察者。每次决策观察一个目标；所有策略仍共享每 tick 四次决策上限。survey 支持最长 216000 tick（60 Hz 下对应 1 小时）；其他策略仍为最多 3600 tick。status 中的 memories 包含 targetId、最后可见位置、ageTicks，各自过期。记忆及游标随世界存档保存，世界可运行时按固定 tick 老化，暂停墙钟时间不计入；被删除的目标身份不会继承原记忆。该策略不移动角色、不代表完整 LLM 长期记忆或多目标行动规划。

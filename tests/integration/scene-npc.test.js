@@ -191,3 +191,26 @@ it('persists directional perception and rejects targets behind an NPC without in
    expect((await status(f))[0]).toMatchObject({outcome:'observed',memory:{position:[expect.any(Number),expect.any(Number),expect.any(Number)]}});
  }finally{close(f);}
 });
+
+it('restores independently observed survey targets from a real Runtime checkpoint without following hidden positions',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'observer',[0,0,0]);await add(f,'target_a',[-3,0,-3]);await add(f,'target_b',[3,0,-3]);
+   await set(f,'observer',{goal:{kind:'survey',targetIds:['target_a','target_b']},intervalTicks:6,memoryTicks:6000,radius:8});
+   await step(f,7);
+   const seen=(await status(f))[0];
+   expect(seen.memories.map(m=>m.targetId)).toEqual(['target_a','target_b']);
+   const first=seen.memories[0].position;
+   await f.scene.setTransform({id:'target_a',transform:{position:[12,0,0]}});
+   await step(f,12);
+   const before=(await status(f))[0];
+   expect(before.memories.find(m=>m.targetId==='target_a').position).toEqual(first);
+   expect(before.memories.find(m=>m.targetId==='target_a').ageTicks).toBeGreaterThan(0);
+   const checkpoint=f.world.snapshot();
+   await f.world.restore(checkpoint);
+   expect((await status(f))[0]).toEqual(before);
+   await step(f,12);
+   expect((await status(f))[0].memories.find(m=>m.targetId==='target_a').position).toEqual(first);
+   expect(Math.hypot(...pos(f,'observer'))).toBeLessThan(.1);
+ }finally{close(f);}
+},30000);

@@ -26,6 +26,14 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   await expect(panel.getByRole('button',{name:'载入现有策略'})).toBeEnabled();
   await panel.getByRole('button',{name:'载入现有策略'}).click();
   await expect(panel.getByLabel('水平视角 (°)')).toHaveValue('100');
+  await panel.getByLabel('策略').selectOption('survey');
+  await panel.getByLabel('NPC 多目标实体').fill('cup_01\ncabinet_01');
+  await panel.getByLabel('记忆 (tick)').fill('216000');
+  await panel.getByRole('button',{name:'应用策略'}).click();
+  await expect(panel.getByLabel('多目标观察记忆')).toContainText(/已记忆 \d\/2/);
+  await panel.getByRole('button',{name:'载入现有策略'}).click();
+  await expect(panel.getByLabel('NPC 多目标实体')).toHaveValue('cup_01\ncabinet_01');
+  await expect(panel.getByLabel('记忆 (tick)')).toHaveValue('216000');
   await panel.getByRole('button',{name:'移除策略'}).click();
   await expect(panel.getByText('尚未配置策略')).toBeVisible();
   await expectSameCanvas(page,original);

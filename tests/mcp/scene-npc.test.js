@@ -31,6 +31,11 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    expect(advanced).toMatchObject({error:false,value:{advanced:60}});
    expect(await call(alice,'scene_npc',advance)).toEqual(advanced);
    expect((await call(bob,'scene_npc',advance)).code).toBe('SESSION_NOT_FOUND');
+   const survey=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'set',actorId:'agent_01',
+     config:{goal:{kind:'survey',targetIds:['cup_01','cabinet_01']},memoryTicks:216000,intervalTicks:6}}});
+   expect(survey).toMatchObject({error:false,mutation:'committed',value:{actors:[{config:{goal:{kind:'survey'},memoryTicks:216000},memories:[]}]}});
+   const surveyed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'step',steps:7}});
+   expect(surveyed).toMatchObject({error:false,value:{advanced:7,actors:[{cursor:0,memories:expect.any(Array)}]}});
    const removed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'remove',actorId:'agent_01'}});
    expect(removed).toMatchObject({error:false,value:{actors:[]}});
  }finally{await Promise.allSettled(clients.map(c=>c.close()));await app.close();await rm(root,{recursive:true,force:true});}

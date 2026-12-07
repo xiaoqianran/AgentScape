@@ -3,23 +3,36 @@ import {z} from 'zod';
 const id=z.string().min(1).max(128);
 const vec3=z.tuple([z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000)]);
 const ticks=z.number().int().min(0).max(3600);
+export const MAX_SURVEY_MEMORY_TICKS=216000;
+const memoryAge=z.number().int().min(0).max(MAX_SURVEY_MEMORY_TICKS);
+const uniqueIds=values=>new Set(values).size===values.length;
+const surveyTargets=z.array(id).min(1).max(32).refine(uniqueIds,'Duplicate survey target');
+const goalTargets=goal=>goal.kind==='survey'?goal.targetIds:goal.kind==='patrol'?[]:[goal.targetId];
 const goal=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('patrol'),waypoints:z.array(vec3).min(1).max(32),dwellTicks:ticks.default(60)}).strict(),
   z.object({kind:z.literal('watch'),targetId:id}).strict(),
+  z.object({kind:z.literal('survey'),targetIds:surveyTargets}).strict(),
   z.object({kind:z.literal('follow'),targetId:id,distance:z.number().min(1).max(10).default(2)}).strict()
 ]);
 export const npcConfigSchema=z.object({
   goal,enabled:z.boolean().default(true),intervalTicks:z.number().int().min(6).max(600).default(30),
-  memoryTicks:z.number().int().min(1).max(3600).default(300),speed:z.number().positive().max(4).default(1.6),
+  memoryTicks:z.number().int().min(1).max(MAX_SURVEY_MEMORY_TICKS).default(300),speed:z.number().positive().max(4).default(1.6),
   radius:z.number().min(.25).max(50).default(12),
   horizontalFov:z.number().min(1).max(360).optional(),verticalFov:z.number().min(1).max(180).optional()
-}).strict();
+}).strict().refine(c=>c.goal.kind==='survey'||c.memoryTicks<=3600,'Only survey supports extended memory');
 export const npcStateSchema=z.object({
   config:npcConfigSchema,cursor:z.number().int().min(0).max(31),delay:ticks,
   memory:z.object({position:vec3,ageTicks:ticks}).strict().nullable(),
+  memories:z.array(z.object({targetId:id,position:vec3,ageTicks:memoryAge}).strict()).max(32).optional(),
   outcome:z.enum(['idle','arrived','unreachable','blocked','cancelled','error','observed','not-visible','holding'])
-}).strict().refine(s=>s.cursor<(s.config.goal.kind==='patrol'?s.config.goal.waypoints.length:1)&&
-  (!s.memory||(s.config.goal.kind!=='patrol'&&s.memory.ageTicks<s.config.memoryTicks)),'Invalid NPC progress');
+}).strict().refine(s=>{
+  const {goal,memoryTicks}=s.config;
+  const count=goal.kind==='patrol'?goal.waypoints.length:goal.kind==='survey'?goal.targetIds.length:1;
+  if(s.cursor>=count)return false;
+  if(goal.kind==='survey')return s.memory===null&&Array.isArray(s.memories)&&
+    uniqueIds(s.memories.map(m=>m.targetId))&&s.memories.every(m=>goal.targetIds.includes(m.targetId)&&m.ageTicks<memoryTicks);
+  return s.memories===undefined&&(!s.memory||(goal.kind!=='patrol'&&s.memory.ageTicks<memoryTicks));
+},'Invalid NPC progress');
 export const npcCommandSchema=z.discriminatedUnion('operation',[
   z.object({operation:z.literal('status')}).strict(),
   z.object({operation:z.literal('set'),actorId:id,config:npcConfigSchema}).strict(),
@@ -54,9 +67,9 @@ export class WorldNpcSystem {
     const record=this.actor(args.actorId);
     if(args.operation==='set'){
       const {goal}=args.config;
-      if(goal.kind!=='patrol'&&(goal.targetId===args.actorId||!this.world.store.has(goal.targetId)))throw fail('NPC_TARGET_INVALID');
+      if(goalTargets(goal).some(targetId=>targetId===args.actorId||!this.world.store.has(targetId)))throw fail('NPC_TARGET_INVALID');
       this.stop(args.actorId,'NPC_RECONFIGURED');
-      record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle'};
+      record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle',...(goal.kind==='survey'?{memories:[]}:{})};
       this.configured.set(args.actorId,record);this.ordered=null;
     }else{
       this.stop(args.actorId,'NPC_REMOVED');
@@ -70,10 +83,25 @@ export class WorldNpcSystem {
   }
   restore(actorId,state){
     const record=this.actor(actorId);
-    record.npc=npcStateSchema.parse(state);
+    const parsed=npcStateSchema.parse(state);
+    if(goalTargets(parsed.config.goal).includes(actorId))throw fail('NPC_TARGET_INVALID');
+    record.npc=parsed;
     this.configured.set(actorId,record);this.ordered=null;
   }
-  forget(actorId){this.stop(actorId,'OBJECT_REMOVED');this.configured.delete(actorId);this.ordered=null;}
+  forget(actorId){
+    this.stop(actorId,'OBJECT_REMOVED');this.configured.delete(actorId);this.ordered=null;
+    // An explicit deletion invalidates the remembered identity, even when
+    // another entity will later reuse the same ID.
+    for(const [id,record] of this.configured){
+      const state=record.npc,{goal}=state.config;
+      if(!goalTargets(goal).includes(actorId))continue;
+      if(goal.kind==='survey')state.memories=state.memories.filter(m=>m.targetId!==actorId);
+      else{
+        state.memory=null;this.stop(id,'NPC_TARGET_REMOVED');
+        state.outcome='not-visible';state.delay=0;
+      }
+    }
+  }
   status(){
     return {tickRate:60,maxDecisionsPerTick:MAX_DECISIONS_PER_TICK,maxInFlight:MAX_IN_FLIGHT,
       actors:this.entries().map(([actorId,r])=>({actorId,active:r.active!==false,...structuredClone(r.npc),
@@ -100,9 +128,13 @@ export class WorldNpcSystem {
     const entries=this.entries();
     for(const [actorId,record] of entries){
       const state=record.npc;
+      // Knowledge ages with runnable world ticks, even if its owner is
+      // temporarily inactive. Deactivation must not make stale sight fresh.
+      if(state.memory&&++state.memory.ageTicks>=state.config.memoryTicks)state.memory=null;
+      for(let i=(state.memories?.length??0)-1;i>=0;i--)
+        if(++state.memories[i].ageTicks>=state.config.memoryTicks)state.memories.splice(i,1);
       if(record.active===false||!state.config.enabled){this.stop(actorId,'NPC_DISABLED');continue;}
       if(state.delay>0)state.delay--;
-      if(state.memory&&++state.memory.ageTicks>=state.config.memoryTicks)state.memory=null;
       const action=this.pending.get(actorId);
       if(!action)continue;
       if(action.state!==state||action.record!==record||action.locomotion!==world.locomotion){this.stop(actorId,'NPC_WORLD_CHANGED');continue;}
@@ -134,7 +166,7 @@ export class WorldNpcSystem {
       if(record.active===false||!state.config.enabled||state.delay||this.reserved(actorId))continue;
       if(action&&state.config.goal.kind!=='follow'&&!this.hasPatrolContinuation(action))continue;
       if(!action&&world.locomotion.isBusy(actorId))continue;
-      if(!action&&state.config.goal.kind!=='watch'&&this.pending.size>=MAX_IN_FLIGHT)continue;
+      if(!action&&['patrol','follow'].includes(state.config.goal.kind)&&this.pending.size>=MAX_IN_FLIGHT)continue;
       this.nextActor=entries[(index+1)%entries.length][0];decisions++;
       try{
         if(action&&state.config.goal.kind==='patrol')this.advancePatrol(actorId,action);
@@ -143,11 +175,18 @@ export class WorldNpcSystem {
       }catch{state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);}
     }
   }
-  observeTarget(actorId,state){
+  observeTarget(actorId,state,targetId=state.config.goal.targetId){
     const {config}=state;
-    const seen=this.world.agents.canSee(actorId,config.goal.targetId,{radius:config.radius,horizontalFov:config.horizontalFov??360,verticalFov:config.verticalFov??180});
+    const seen=this.world.agents.canSee(actorId,targetId,{radius:config.radius,horizontalFov:config.horizontalFov??360,verticalFov:config.verticalFov??180});
     const visible=seen.visible&&vec3.safeParse(seen.position).success;
-    if(visible)state.memory={position:[...seen.position],ageTicks:0};
+    if(visible){
+      const evidence={position:[...seen.position],ageTicks:0};
+      if(config.goal.kind==='survey'){
+        const index=state.memories.findIndex(m=>m.targetId===targetId);
+        const next={targetId,...evidence};
+        if(index<0)state.memories.push(next);else state.memories[index]=next;
+      }else state.memory=evidence;
+    }
     state.outcome=visible?'observed':'not-visible';
     state.delay=config.intervalTicks;
     return visible;
@@ -225,6 +264,11 @@ export class WorldNpcSystem {
   }
   decide(actorId,record,state){
     const {config}=state,{goal}=config;
+    if(goal.kind==='survey'){
+      this.observeTarget(actorId,state,goal.targetIds[state.cursor]);
+      state.cursor=(state.cursor+1)%goal.targetIds.length;
+      return;
+    }
     let target;
     if(goal.kind==='patrol')target=goal.waypoints[state.cursor];
     else{

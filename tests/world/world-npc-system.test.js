@@ -102,3 +102,100 @@ it('uses configured perception angles and retains legacy omnidirectional default
  npcs.update();expect(world.agents.canSee).toHaveBeenLastCalledWith('actor_00','leader',{radius:12,horizontalFov:360,verticalFov:180});
  expect(()=>npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'watch',targetId:'leader'},horizontalFov:361}})).toThrow();
 });
+
+describe('durable multi-target NPC survey',()=>{
+ it('rotates one bounded decision per target, retains only visible evidence and expires each memory independently',()=>{
+   const {world,npcs}=fixture(1);
+   for(const id of ['a','b','c'])world.store.add(id,{manifest:{type:'prop'},active:true});
+   const samples={a:{visible:true,position:[1,0,0]},b:{visible:false,position:[99,0,0]},c:{visible:true,position:[3,0,0]}};
+   world.agents.canSee.mockImplementation((_actor,target)=>samples[target]);
+   npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'survey',targetIds:['a','b','c']},intervalTicks:6,memoryTicks:20}});
+   npcs.update();
+   expect(npcs.status().actors[0]).toMatchObject({cursor:1,memory:null,memories:[{targetId:'a',position:[1,0,0],ageTicks:0}]});
+   for(let i=0;i<12;i++)npcs.update();
+   expect(world.agents.canSee.mock.calls.map(([,target])=>target)).toEqual(['a','b','c']);
+   expect(npcs.status().actors[0].memories).toEqual([{targetId:'a',position:[1,0,0],ageTicks:12},{targetId:'c',position:[3,0,0],ageTicks:0}]);
+   samples.a={visible:false,position:[77,0,0]};
+   for(let i=0;i<8;i++)npcs.update();
+   expect(npcs.status().actors[0].memories).toEqual([{targetId:'c',position:[3,0,0],ageTicks:8}]);
+   expect(world.commands.navigate).not.toHaveBeenCalled();
+ });
+ it('keeps survey evidence across save/restore and invalidates a deleted target identity',()=>{
+   const {world,npcs}=fixture(1);
+   world.store.add('a',{manifest:{type:'prop'},active:true});
+   world.store.add('b',{manifest:{type:'prop'},active:true});
+   world.agents.canSee.mockImplementation((_actor,target)=>({visible:target==='a',position:[1,0,0]}));
+   npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'survey',targetIds:['a','b']},intervalTicks:6,memoryTicks:216000}});
+   npcs.update();
+   const snapshot=structuredClone(world.store.get('actor_00').npc);
+   const reopened=new WorldNpcSystem(world);reopened.restore('actor_00',snapshot);
+   expect(reopened.status().actors[0].memories).toEqual(snapshot.memories);
+   for(let i=0;i<3601;i++){world.agents.canSee.mockReturnValue({visible:false,position:[999,0,0]});reopened.update();}
+   expect(reopened.status().actors[0].memories).toEqual([{targetId:'a',position:[1,0,0],ageTicks:3601}]);
+   reopened.forget('a');world.store.delete('a');world.store.add('a',{manifest:{type:'prop'},active:true});
+   expect(reopened.status().actors[0].memories).toEqual([]);
+   expect(()=>reopened.restore('actor_00',{...snapshot,memories:[{targetId:'unknown',position:[0,0,0],ageTicks:0}]})).toThrow();
+ });
+ it('rejects duplicate, self and missing targets before mutating any policy',()=>{
+   const {world,npcs}=fixture(1);world.store.add('a',{manifest:{type:'prop'},active:true});
+   const before=npcs.status();
+   for(const targetIds of [['a','a'],['actor_00'],['missing']])
+     expect(()=>npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'survey',targetIds}}})).toThrow();
+   expect(()=>npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'follow',targetId:'a'},memoryTicks:216000}})).toThrow();
+   expect(npcs.status()).toEqual(before);
+ });
+});
+
+it('keeps the shared decision budget and round-robin fairness with 1000 scheduler-only observers',()=>{
+ const {world,npcs}=fixture(0);
+ world.store.add('marker',{manifest:{type:'prop'},active:true});
+ for(let i=0;i<1000;i++){
+   const actorId='survey_'+String(i).padStart(4,'0');
+   world.store.add(actorId,{manifest:{type:'agent',actions:['navigate']},active:true});
+   // Exercise the scheduler itself, not quadratic status serialization during
+   // 1000 individual public mutations.
+   npcs.restore(actorId,{config:{goal:{kind:'survey',targetIds:['marker']},intervalTicks:6},cursor:0,delay:0,memory:null,memories:[],outcome:'idle'});
+ }
+ const counts=new Map();
+ world.agents.canSee.mockImplementation(actorId=>{
+   counts.set(actorId,(counts.get(actorId)||0)+1);return {visible:true,position:[1,0,0]};
+ });
+ for(let i=0;i<1000;i++){
+   const before=world.agents.canSee.mock.calls.length;
+   npcs.update();
+   expect(world.agents.canSee.mock.calls.length-before).toBeLessThanOrEqual(4);
+ }
+ expect(counts.size).toBe(1000);
+ expect(new Set(counts.values())).toEqual(new Set([4]));
+ expect(world.commands.navigate).not.toHaveBeenCalled();
+});
+
+it('ages survey memory while the managed observer is inactive and rejects expired persisted entries',()=>{
+ const {world,npcs}=fixture(1);
+ world.store.add('marker',{active:true});
+ world.agents.canSee.mockReturnValue({visible:true,position:[1,0,0]});
+ npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'survey',targetIds:['marker']},memoryTicks:216000}});
+ npcs.update();
+ const saved=structuredClone(world.store.get('actor_00').npc);
+ saved.memories[0].ageTicks=215999;
+ npcs.restore('actor_00',saved);
+ world.store.get('actor_00').active=false;
+ npcs.update();
+ expect(npcs.status().actors[0].memories).toEqual([]);
+ saved.memories[0].ageTicks=216000;
+ expect(()=>npcs.restore('actor_00',saved)).toThrow();
+});
+
+it('cancels a follow route when its observed target is explicitly removed and never pursues a recycled ID from old memory',()=>{
+ const {world,npcs,active,locomotion}=fixture(1);
+ world.store.add('leader',{active:true});
+ world.agents.canSee.mockReturnValue({visible:true,position:[0,0,8]});
+ npcs.command({operation:'set',actorId:'actor_00',config:{goal:{kind:'follow',targetId:'leader'},intervalTicks:6}});
+ npcs.update();const old=active.get('actor_00');
+ npcs.forget('leader');world.store.delete('leader');world.store.add('leader',{active:true});
+ world.agents.canSee.mockReturnValue({visible:false,position:[99,0,99]});
+ npcs.update();
+ expect(locomotion.cancelOwned).toHaveBeenCalledWith('actor_00',old.owner,'NPC_TARGET_REMOVED');
+ expect(npcs.status().actors[0]).toMatchObject({inFlight:false,memory:null,outcome:'not-visible'});
+ expect(world.commands.navigate).toHaveBeenCalledTimes(1);
+});
