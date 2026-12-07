@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { captureStill,captureWebGpuStill } from '../../../rendering/captureStill.js';
-import { createRenderer } from '../../../rendering/createRenderer.js';
+import { createRenderer, disposeOwnedRenderer } from '../../../rendering/createRenderer.js';
+import { notifyObserver } from '../../../../foundation/notifyObserver.js';
 import { RendererProbe } from '../../../rendering/RendererProbe.js';
 import { WebGpuPostFxPipeline } from '../../../rendering/WebGpuPostFxPipeline.js';
 import { loadGaussianSplatVisual } from '../../../rendering/loadGaussianSplatVisual.js';
@@ -67,6 +68,8 @@ export class RenderingSystem {
     this.onError = typeof onError === 'function' ? onError : null;
     this.camera = null;
     this.renderer = null;
+    this.disposed = false;
+    this.initializing = null;
     this.controls = null;
     this.info = null;
     this.probe = null;
@@ -152,7 +155,14 @@ export class RenderingSystem {
     return this.authoringScenes.delete(scene);
   }
 
-  async init() {
+  init() {
+    if (this.disposed) return Promise.reject(Object.assign(new Error('RENDERING_DISPOSED'), {code:'RENDERING_DISPOSED'}));
+    if (this.initializing) return this.initializing;
+    this.initializing = this.initialize().finally(() => { this.initializing = null; });
+    return this.initializing;
+  }
+
+  async initialize() {
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.05, 120);
     const result = await this.rendererFactory({
       mode: this.rendererMode,
@@ -161,6 +171,10 @@ export class RenderingSystem {
       trackTimestamp: this.rendererTiming
     });
 
+    if (this.disposed) {
+      await disposeOwnedRenderer(result.renderer);
+      throw Object.assign(new Error('RENDERING_DISPOSED'), {code:'RENDERING_DISPOSED'});
+    }
     this.renderer = result.renderer;
     // This host submits all passes in one explicit render call. Count the
     // whole world frame, not the last postprocess draw or a later RAF reset.
@@ -611,42 +625,54 @@ export class RenderingSystem {
   }
 
   dispose() {
-    this.gpuStaticInstances?.dispose();
-    this.gpuStaticInstances=null;
-    this.gpuMeshlets?.dispose();
-    this.gpuMeshlets=null;
-    this.visualChunks?.dispose();
-    this.visualChunks = null;
-    this.styleSystem?.dispose();
-    this.styleSystem = null;
-    this.resizeObserver?.disconnect?.();
-    this.resizeObserver = null;
+    if (this.disposed) return;
+    this.disposed = true;
+    const errors = [];
+    const release = operation => { try { operation(); } catch (error) { errors.push(error); } };
+    const pendingInit = this.initializing;
+    const renderer = this.renderer;
+    // Invalidate async publication before invoking potentially reentrant disposers.
     this.environmentVersion += 1;
-    this.visualEnvironment=null;
     this.lightingVersion += 1;
-    this.releaseEnvironmentTexture();
-    this.releaseGeneratedVisual();
-    this.postFx?.dispose?.();
+    this.visualEnvironment = null;
+    release(() => this.gpuStaticInstances?.dispose());
+    this.gpuStaticInstances = null;
+    release(() => this.gpuMeshlets?.dispose());
+    this.gpuMeshlets = null;
+    release(() => this.visualChunks?.dispose());
+    this.visualChunks = null;
+    release(() => this.styleSystem?.dispose());
+    this.styleSystem = null;
+    release(() => this.resizeObserver?.disconnect?.());
+    this.resizeObserver = null;
+    release(() => this.releaseEnvironmentTexture());
+    this.environmentTexture = null;
+    release(() => this.releaseGeneratedVisual());
+    this.generatedVisual = null;
+    release(() => this.postFx?.dispose?.());
     this.postFx = null;
-    this.controls?.dispose?.();
+    release(() => this.controls?.dispose?.());
     this.controls = null;
     if (this.authoringStage) {
-      for (const child of this.authoringStage.children) child.geometry?.dispose?.();
+      for (const child of this.authoringStage.children) release(() => child.geometry?.dispose?.());
       this.authoringStage = null;
     }
-    this.probe?.dispose?.();
+    release(() => this.probe?.dispose?.());
     this.probe = null;
-    // A removed canvas can retain its WebGL context and driver allocations.
-    // Release the owned context after Three's asynchronous backend cleanup.
-    const context = this.renderer?.backend?.isWebGLBackend ? this.renderer.backend.gl : null;
-    const disposal = this.renderer?.dispose?.();
-    this.disposal = Promise.resolve(disposal).then(() => {
-      context?.getExtension?.('WEBGL_lose_context')?.loseContext();
-    }).catch(error => this.onError?.(error));
-    this.renderer?.domElement?.remove?.();
+    const backendDisposal = disposeOwnedRenderer(renderer);
+    const pendingDisposal = pendingInit?.catch(error => {
+      if (error?.code !== 'RENDERING_DISPOSED') throw error;
+    });
+    this.disposal = Promise.all([backendDisposal, pendingDisposal]).then(() => undefined);
+    // Preserve a rejected completion receipt for explicit awaiters while
+    // keeping synchronous Runtime disposal safe from unhandled rejections.
+    this.disposal.catch(error => notifyObserver('Renderer disposal notification failed', () =>
+      this.onError ? this.onError(error) : console.error('Renderer disposal failed', error)));
+    release(() => renderer?.domElement?.remove?.());
     this.renderer = null;
     this.camera = null;
     this.info = null;
     this.authoringScenes.clear();
+    if (errors.length) throw Object.assign(new AggregateError(errors,'Rendering disposal failed'), {code:'RENDERING_DISPOSAL_FAILED'});
   }
 }

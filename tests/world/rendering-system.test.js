@@ -745,3 +745,48 @@ it('changes live viewport quality without replacing the renderer or altering the
     expect(h.rendererFactory).toHaveBeenCalledTimes(1);
   }finally{rendering.dispose();vi.unstubAllGlobals();}
 });
+
+it('keeps the original asynchronous disposal completion when called more than once',async()=>{
+  const h=createHarness();let release;
+  h.renderer.dispose.mockImplementation(()=>new Promise(resolve=>{release=resolve;}));
+  const rendering=new RenderingSystem({container:h.container,scene:new THREE.Scene(),rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});
+  await rendering.init();
+  try {
+    rendering.dispose();
+    const original=rendering.disposal;
+    rendering.dispose();
+    expect(rendering.disposal).toBe(original);
+    expect(h.renderer.dispose).toHaveBeenCalledOnce();
+  } finally {release();await rendering.disposal;}
+});
+
+it('releases the canvas, controls and renderer even if one resource disposer throws',async()=>{
+  const h=createHarness();
+  const observer={observe:vi.fn(),disconnect:vi.fn()};
+  const rendering=new RenderingSystem({container:h.container,scene:new THREE.Scene(),rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,ResizeObserverClass:class {constructor(){return observer;}}});
+  await rendering.init();
+  const broken=vi.fn(()=>{throw Error('CHUNK_DISPOSE_FAILED');});
+  rendering.visualChunks={dispose:broken};
+  expect(()=>rendering.dispose()).toThrow(/disposal failed/i);
+  await rendering.disposal;
+  expect(broken).toHaveBeenCalledOnce();
+  expect(observer.disconnect).toHaveBeenCalledOnce();
+  expect(h.controls.dispose).toHaveBeenCalledOnce();
+  expect(h.domElement.remove).toHaveBeenCalledOnce();
+  expect(h.renderer.dispose).toHaveBeenCalledOnce();
+  expect(rendering.renderer).toBeNull();
+});
+
+it('never republishes a renderer initialized after its RenderingSystem was disposed',async()=>{
+  const h=createHarness();let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const rendering=new RenderingSystem({container:h.container,scene:new THREE.Scene(),rendererFactory:()=>pending,controlsFactory:h.controlsFactory});
+  const outcome=rendering.init().then(value=>({value}),error=>({error}));
+  rendering.dispose();
+  release({renderer:h.renderer,info:{backend:'webgl2'}});
+  expect(await outcome).toMatchObject({error:{code:'RENDERING_DISPOSED'}});
+  await rendering.disposal;
+  expect(h.container.appendChild).not.toHaveBeenCalled();
+  expect(h.renderer.dispose).toHaveBeenCalledOnce();
+  expect(rendering.renderer).toBeNull();
+});

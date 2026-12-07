@@ -248,3 +248,15 @@ it('keeps the submitted draw workload when the renderer asynchronously resets it
  expect(probe.snapshot().workload).toMatchObject({drawCalls:42,triangles:1200,geometries:9});
  probe.afterRender(32,1);expect(probe.snapshot().workload.drawCalls).toBe(0);probe.dispose();
 });
+
+it('releases a partially initialized renderer before propagating the original init failure',async()=>{
+  const error=new Error('INIT_FAILED'),release=vi.fn(async()=>{throw Error('DISPOSE_FAILED');});
+  class BrokenRenderer extends FakeRenderer {
+    constructor(options){super(options);this.init=vi.fn(async()=>{throw error;});this.dispose=release;}
+  }
+  const report=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  try {
+    await expect(createRenderer({RendererClass:BrokenRenderer})).rejects.toBe(error);
+    expect(release).toHaveBeenCalledOnce();
+  } finally {report.mockRestore();}
+});
