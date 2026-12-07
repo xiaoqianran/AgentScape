@@ -101,3 +101,24 @@ it('shares exactly one spatial snapshot across a bounded batch with identical in
   f.store.get('visible').object.position.z=-30;
   expect(f.perception.observeMany(['agent_a'],options).observations[0].observations.map(x=>x.id)).not.toContain('visible');
 });
+
+it('does not turn invalid eye geometry into a clear line of sight',()=>{
+  const f=fixture();
+  f.physics.getRotation=()=>[0,0,0,0];
+  expect(f.perception.canSee('agent_a','visible')).toMatchObject({visible:false,visibility:'unknown'});
+  f.physics.getRotation=()=>[0,0,0,1];
+  f.store.get('agent_a').physicsScale=NaN;
+  expect(f.perception.observe('agent_a')).toMatchObject({status:'actor-pose-unavailable'});
+  expect(f.perception.observeMany(['agent_a']).observations[0]).toMatchObject({status:'actor-pose-unavailable'});
+  expect(f.perception.canSee('agent_a','visible')).toMatchObject({visible:false,visibility:'unknown'});
+  expect(f.physics.raycast).not.toHaveBeenCalled();
+});
+
+it('does not treat an aim sample at the observer eye as a clear ray',()=>{
+  const f=fixture();
+  const record=f.store.get('visible');
+  record.object.position.set(0,1.916,0);
+  f.physics.raycast.mockImplementation((origin,aim)=>Math.hypot(...aim.map((value,i)=>value-origin[i]))<1e-8?null:{id:'wall',distance:.1});
+  const result=f.perception.canSee('agent_a','visible',{verticalFov:180});
+  expect(result).toMatchObject({visible:false,visibility:'occluded',reason:'OCCLUDED'});
+});

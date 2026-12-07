@@ -29,8 +29,8 @@ function eyeHeight(record,bounds){
   return Math.max(.9*scale,Math.min(3*scale,(bounds?.size?.[1]||1.7*scale)*.82));
 }
 
-function normalizeForward(rotation){
-  const quaternion=new THREE.Quaternion(...rotation).normalize();
+function normalizeForward(rotation,norm){
+  const quaternion=new THREE.Quaternion(...rotation.map(value=>value/norm));
   const forward=new THREE.Vector3(0,0,-1).applyQuaternion(quaternion);
   forward.y=0;
   if(forward.lengthSq()<1e-8)return new THREE.Vector3(0,0,-1);
@@ -49,15 +49,19 @@ export class WorldPerception {
     const position=runtime.physics?.getPosition?.(actorId)||actor.object?.getWorldPosition?.(new THREE.Vector3())?.toArray?.();
     const rotation=runtime.physics?.getRotation?.(actorId)||actor.object?.getWorldQuaternion?.(new THREE.Quaternion())?.toArray?.();
     if(!finiteVec(position,3)||!finiteVec(rotation,4))return {status:'actor-pose-unavailable'};
+    const norm=Math.hypot(...rotation);
+    if(!finite(norm)||norm<1e-8)return {status:'actor-pose-unavailable'};
     const actorBounds=query?.getBounds(actorId)||runtime.spatial?.getBounds?.(actorId);
-    const eye=[position[0],position[1]+eyeHeight(actor,actorBounds),position[2]];
+    const height=eyeHeight(actor,actorBounds);
+    const eye=[position[0],position[1]+height,position[2]];
+    if(!finite(height)||height<=0||!finiteVec(eye,3))return {status:'actor-pose-unavailable'};
     const physics=runtime.physics;
     // PhysicsSystem returns null both for an empty ray and for an unavailable
     // scene-query backend. Only the former is evidence of clear line of sight.
     if(typeof physics?.raycast!=='function'||physics.world===null||
       (typeof physics.backend?.hasCapability==='function'&&!physics.backend.hasCapability('scene-query')))
       return {status:'physics-query-unavailable'};
-    return {status:'observed',position,eye,forward:normalizeForward(rotation),
+    return {status:'observed',position,eye,forward:normalizeForward(rotation,norm),
       halfHorizontal:THREE.MathUtils.degToRad(options.horizontalFov*.5),
       halfVertical:THREE.MathUtils.degToRad(options.verticalFov*.5)};
   }
@@ -73,6 +77,7 @@ export class WorldPerception {
     const {eye,forward,halfHorizontal,halfVertical}=pose;
     const dx=target[0]-eye[0],dy=target[1]-eye[1],dz=target[2]-eye[2];
     const distance=Math.hypot(dx,dy,dz);
+    if(!finite(distance))return {reason:'TARGET_POSE_UNAVAILABLE'};
     if(distance>options.radius)return {reason:'OUT_OF_RANGE'};
     if(distance<1e-5)return {reason:'TARGET_POSE_UNAVAILABLE'};
     const bearing=Math.atan2(forward.x*dz-forward.z*dx,forward.x*dx+forward.z*dz);
@@ -87,6 +92,10 @@ export class WorldPerception {
     const aims=[center,[center[0],center[1]+height,center[2]],[center[0],center[1]-height,center[2]]];
     let visible=false,occluder=null,raycastCount=0;
     for(const aim of aims){
+      // Physics raycast returns null for both a clear segment and an invalid
+      // segment. Never submit a degenerate or non-finite geometric sample.
+      const length=Math.hypot(aim[0]-pose.eye[0],aim[1]-pose.eye[1],aim[2]-pose.eye[2]);
+      if(!finite(length)||length<1e-8)continue;
       const hit=this.runtime.physics.raycast(pose.eye,aim,{excludeId:actorId});
       raycastCount++;
       if(!hit||hit.id===id){visible=true;occluder=null;break;}
