@@ -327,15 +327,23 @@ export class InteractionSystem {
     if (locomotion && locomotion.status !== 'arrived') return { status:'interaction-blocked', reason:'APPROACH_FAILED', actorId,targetId,action,pose,locomotion };
 
     let reach = this.interactionStatus(actorId, targetId, { maxDistance });
+    let arrivalCorrection = null;
+    // Recast plans a precise stance, but ordinary navigation can arrive
+    // within a wider tolerance. A marginal pose can lose reach or sight.
+    // Try the existing collision-checked precision approach once.
+    if(!reach.interactable&&pose.status!=='current-pose'){
+      arrivalCorrection=await move('correctToPose',pose,{speed,force:true});
+      if(!valid())return cancelled();
+      if(arrivalCorrection?.status==='arrived')reach=this.interactionStatus(actorId,targetId,{maxDistance});
+    }
     if (!reach.interactable) {
       const reason = reach.inRange ? 'LINE_OF_SIGHT_BLOCKED' : 'OUT_OF_RANGE';
-      return { status:'interaction-blocked', reason, actorId,targetId,action,pose,locomotion,reach };
+      return { status:'interaction-blocked', reason, actorId,targetId,action,pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach };
     }
     const finalSweep = this.actionSweepBounds(targetId, action, partName);
     if (!finalSweep.checked) return { status:'interaction-blocked', reason:'ACTION_SWEEP_UNAVAILABLE', actorId,targetId,action,pose,locomotion,sweep:{checked:false,reason:finalSweep.reason,partName:finalSweep.partName} };
     let actualPosition = this.physics.getPosition(actorId);
-    let arrivalCorrection = null;
-    if (actualPosition && pose.status !== 'current-pose' && finalSweep.box.intersectsBox(this.actorBoxAt(actorId, actualPosition))) {
+    if (!arrivalCorrection && actualPosition && pose.status !== 'current-pose' && finalSweep.box.intersectsBox(this.actorBoxAt(actorId, actualPosition))) {
       arrivalCorrection = await move('correctToPose',pose,{speed,force:true});
       if(!valid())return cancelled();
       actualPosition=this.physics.getPosition(actorId);
