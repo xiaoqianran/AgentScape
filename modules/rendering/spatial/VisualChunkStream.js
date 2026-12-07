@@ -12,6 +12,7 @@ export class VisualChunkStream {
     this.pending=new Map();this.resident=new Map();this.failed=new Set();this.costs=new Map();
     this.desired=new Set();this.retained=new Set();
     this.closed=false;this.faulted=false;this.unreleasedBytes=0;this.allocatedBytes=0;
+    this.mutationDepth=0;this.selectionPending=false;
     this.totals={loaded:0,evicted:0,canceled:0,discarded:0,errors:0,disposeErrors:0};
   }
 
@@ -33,8 +34,10 @@ export class VisualChunkStream {
 
   evict(key){
     const resource=this.resident.get(key),bytes=this.costs.get(key);
-    this.resident.delete(key);this.costs.delete(key);this.allocatedBytes-=bytes;
-    this.releaseResource(resource,bytes);this.totals.evicted++;
+    this.resident.delete(key);this.costs.delete(key);
+    // Keep the allocation charged until user/Three disposal callbacks settle.
+    try{this.releaseResource(resource,bytes);}finally{this.allocatedBytes-=bytes;}
+    this.totals.evicted++;
   }
 
   cancel(controller){
@@ -42,48 +45,99 @@ export class VisualChunkStream {
   }
 
   finish(key,controller,reservation,resource,error){
-    this.pending.delete(key);this.costs.delete(key);this.allocatedBytes-=reservation;
-    if(this.closed||this.faulted||controller.signal.aborted||!this.retained.has(key)){
-      if(resource!=null){this.releaseResource(resource,reservation);this.totals.discarded++;}
-      return;
-    }
-    let measured;
-    try{
-      if(error)throw error;
-      const object=this.objectOf(resource);
-      measured=this.measureBytes(resource,key);
-      if(!object?.isObject3D||object.parent||!integer(measured)||measured>reservation)
-        throw new Error('VISUAL_CHUNK_RESOURCE_INVALID');
-      this.parent.add(object);
-      this.resident.set(key,resource);this.costs.set(key,measured);this.allocatedBytes+=measured;this.totals.loaded++;
-    }catch(error){
-      this.releaseResource(resource,integer(measured)?Math.max(reservation,measured):reservation);
-      this.report(key,error);
-    }
+    // A synchronous scene event may select another cut or close the world
+    // while a page is being attached. Keep ownership and budget until done.
+    return this.mutate(()=>{
+      const stale=()=>this.closed||this.faulted||controller.signal.aborted||!this.retained.has(key);
+      let measured,charged=reservation,published=false,failure=null;
+      try{
+        if(resource!=null){
+          try{measured=this.measureBytes(resource,key);}
+          catch(cause){if(!stale())throw cause;}
+          if(integer(measured)&&measured>charged){this.allocatedBytes+=measured-charged;charged=measured;}
+        }
+        if(stale())return;
+        if(error)throw error;
+        const object=this.objectOf(resource);
+        if(!object?.isObject3D||object.parent||!integer(measured)||measured>reservation)
+          throw new Error('VISUAL_CHUNK_RESOURCE_INVALID');
+        if(stale())return;
+        this.parent.add(object);
+        if(stale())return;
+        if(object.parent!==this.parent)throw new Error('VISUAL_CHUNK_ATTACHMENT_LOST');
+        this.resident.set(key,resource);this.costs.set(key,measured);
+        published=true;this.totals.loaded++;
+      }catch(cause){failure=cause??new Error('VISUAL_CHUNK_RESOURCE_INVALID');}
+      finally{
+        if(!published&&resource!=null){
+          this.releaseResource(resource,charged);
+          if(!failure)this.totals.discarded++;
+        }
+        this.pending.delete(key);
+        this.allocatedBytes-=charged;
+        if(published)this.allocatedBytes+=measured;else this.costs.delete(key);
+        if(failure&&!this.closed)this.report(key,failure);
+      }
+    });
   }
 
   start(key,reservation){
     const controller=new AbortController();
     this.pending.set(key,controller);this.costs.set(key,reservation);this.allocatedBytes+=reservation;
     let result;
-    try{result=this.load(key,controller.signal);}
-    catch(error){this.finish(key,controller,reservation,null,error);return;}
-    if(result&&typeof result.then==='function'){
-      Promise.resolve(result).then(resource=>this.finish(key,controller,reservation,resource,null),
-        error=>this.finish(key,controller,reservation,null,error));
-    }else this.finish(key,controller,reservation,result,null);
+    try{
+      result=this.load(key,controller.signal);
+      if(result&&typeof result.then==='function'){
+        Promise.resolve(result).then(resource=>this.finish(key,controller,reservation,resource,null),
+          error=>this.finish(key,controller,reservation,null,error??new Error('VISUAL_CHUNK_LOAD_FAILED')));
+        return;
+      }
+    }catch(error){this.finish(key,controller,reservation,null,error??new Error('VISUAL_CHUNK_LOAD_FAILED'));return;}
+    this.finish(key,controller,reservation,result,null);
+  }
+
+  mutate(operation){
+    this.mutationDepth++;
+    try{return operation();}
+    finally{if(--this.mutationDepth===0)this.flushSelection();}
+  }
+
+  flushSelection(){
+    if(this.mutationDepth)return;
+    // Nested callbacks replace the requested selection, but cannot acquire
+    // new pages while attach/release is still in progress.
+    this.mutationDepth++;
+    try{
+      while(this.selectionPending&&!this.closed){
+        this.selectionPending=false;
+        this.applySelection();
+      }
+    }finally{this.mutationDepth--;}
   }
 
   update(keys,retainKeys=[]){
     if(this.closed)return this.status();
     this.desired=new Set(keys);
     this.retained=new Set([...this.desired,...retainKeys]);
-    for(const [key,controller] of this.pending)if(!this.retained.has(key))this.cancel(controller);
-    for(const key of this.resident.keys())if(!this.retained.has(key))this.evict(key);
+    this.selectionPending=true;
+    this.flushSelection();
+    return this.status();
+  }
+
+  applySelection(){
+    const superseded=()=>this.closed||this.selectionPending;
+    for(const [key,controller] of this.pending){
+      if(superseded())return;
+      if(!this.retained.has(key))this.cancel(controller);
+    }
+    for(const key of this.resident.keys()){
+      if(superseded())return;
+      if(!this.retained.has(key))this.evict(key);
+    }
     for(const key of this.failed)if(!this.retained.has(key))this.failed.delete(key);
     let starts=0;
     for(const key of this.desired){
-      if(this.faulted||this.pending.size>=this.concurrency||starts>=this.maxStarts||
+      if(superseded()||this.faulted||this.pending.size>=this.concurrency||starts>=this.maxStarts||
          this.pending.size+this.resident.size>=this.maxChunks)break;
       if(this.resident.has(key)||this.pending.has(key)||this.failed.has(key))continue;
       let reservation;
@@ -91,10 +145,10 @@ export class VisualChunkStream {
         reservation=this.estimateBytes(key);
         if(!integer(reservation)||reservation>this.maxBytes)throw new RangeError('VISUAL_CHUNK_BUDGET_INVALID');
       }catch(error){this.report(key,error);continue;}
+      if(superseded())return;
       if(this.allocatedBytes+this.unreleasedBytes+reservation>this.maxBytes)continue;
       starts++;this.start(key,reservation);
     }
-    return this.status();
   }
 
   retry(key){return this.failed.delete(key);}
@@ -110,9 +164,11 @@ export class VisualChunkStream {
 
   dispose(){
     if(this.closed)return;
-    this.closed=true;this.desired.clear();this.retained.clear();
-    for(const controller of this.pending.values())this.cancel(controller);
-    for(const key of this.resident.keys())this.evict(key);
-    this.failed.clear();
+    this.closed=true;this.selectionPending=false;this.desired.clear();this.retained.clear();
+    this.mutate(()=>{
+      for(const controller of this.pending.values())this.cancel(controller);
+      for(const key of this.resident.keys())this.evict(key);
+      this.failed.clear();
+    });
   }
 }
