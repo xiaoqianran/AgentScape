@@ -8,7 +8,8 @@ const dependencies=z.array(id).max(15).refine(unique).default([]);
 const goalSchema=z.discriminatedUnion('kind',[
   z.object({id,kind:z.literal('visit'),dependsOn:dependencies,destinations:z.array(position).min(1).max(8).refine(values=>unique(values.map(v=>JSON.stringify(v)))),
     tolerance:z.number().finite().min(.2).max(1).default(.3)}).strict(),
-  z.object({id,kind:z.literal('observe'),dependsOn:dependencies,targetId:id,maxAttempts:z.number().int().min(1).max(8).default(3)}).strict()
+  z.object({id,kind:z.literal('observe'),dependsOn:dependencies,targetId:id,maxAttempts:z.number().int().min(1).max(8).default(3)}).strict(),
+  z.object({id,kind:z.literal('actuate'),dependsOn:dependencies,targetId:id,action:id,partName:id.optional(),maxAttempts:z.number().int().min(1).max(8).default(3)}).strict()
 ]);
 function acyclic(goals){
   const byId=new Map(goals.map(goal=>[goal.id,goal])),visiting=new Set(),done=new Set();
@@ -23,10 +24,12 @@ function acyclic(goals){
   return goals.every(goal=>visit(goal.id));
 }
 export const missionGoalSchema=z.object({kind:z.literal('mission'),goals:z.array(goalSchema).min(1).max(16).refine(acyclic,'Mission dependencies must form a DAG')}).strict();
-const failure=z.enum(['unreachable','blocked','error','not-visible','position-unverified','timeout','target-removed']);
+const failure=z.enum(['unreachable','blocked','error','not-visible','position-unverified','timeout','target-removed','action-unverified','action-unsupported']);
 const evidence=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('visit'),destinationIndex:z.number().int().min(0).max(7),position}).strict(),
-  z.object({kind:z.literal('observe'),targetId:id,position}).strict()
+  z.object({kind:z.literal('observe'),targetId:id,position}).strict(),
+  z.object({kind:z.literal('actuate'),targetId:id,partName:id,action:id,jointType:z.enum(['prismatic','revolute']),
+    coordinate:z.number().finite(),target:z.number().finite(),settled:z.literal(true)}).strict()
 ]);
 export const missionProgressSchema=z.array(z.object({
   id,failedAttempts:z.number().int().min(0).max(8),triedDestinations:z.array(z.number().int().min(0).max(7)).max(8).refine(unique),
@@ -34,7 +37,7 @@ export const missionProgressSchema=z.array(z.object({
 }).strict()).min(1).max(16);
 
 export const initMission=goal=>goal.goals.map(({id})=>({id,failedAttempts:0,triedDestinations:[],evidence:null,lastFailure:null}));
-export const missionTargets=goal=>goal.goals.filter(g=>g.kind==='observe').map(g=>g.targetId);
+export const missionTargets=goal=>goal.goals.filter(g=>g.kind!=='visit').map(g=>g.targetId);
 export const atDestination=(own,destination,tolerance)=>position.safeParse(own).success&&
   Math.hypot(own[0]-destination[0],own[2]-destination[2])<=tolerance&&Math.abs(own[1]-destination[1])<=.42;
 const exhausted=(goal,entry)=>entry.lastFailure==='target-removed'||entry.failedAttempts>=(goal.kind==='visit'?goal.destinations.length:goal.maxAttempts);
@@ -66,12 +69,17 @@ export function validMissionProgress(goal,progress){
     const p=progress[i];
     if(p.id!==g.id||p.failedAttempts>(g.kind==='visit'?g.destinations.length:g.maxAttempts))return false;
     if((p.failedAttempts===0)!==(p.lastFailure===null)&&p.lastFailure!=='target-removed')return false;
-    if(p.lastFailure==='target-removed'&&(g.kind!=='observe'||p.evidence))return false;
+    if(p.lastFailure==='target-removed'&&(g.kind==='visit'||p.evidence))return false;
     if(g.kind==='visit'){
       if(p.failedAttempts!==p.triedDestinations.length||p.triedDestinations.some(i=>i>=g.destinations.length))return false;
       if(p.evidence&&(p.evidence.kind!=='visit'||!g.destinations[p.evidence.destinationIndex]||
         !atDestination(p.evidence.position,g.destinations[p.evidence.destinationIndex],g.tolerance)))return false;
-    }else if(p.triedDestinations.length||(p.evidence&&(p.evidence.kind!=='observe'||p.evidence.targetId!==g.targetId)))return false;
+    }else{
+      if(p.triedDestinations.length)return false;
+      const e=p.evidence;
+      if(e&&(e.kind!==g.kind||e.targetId!==g.targetId))return false;
+      if(e?.kind==='actuate'&&(e.action!==g.action||(g.partName!=null&&e.partName!==g.partName)||!jointAtTarget(e)))return false;
+    }
     if(p.evidence&&exhausted(g,p))return false;
     return (!p.evidence&&!p.failedAttempts)||g.dependsOn.every(id=>Boolean(byId.get(id)?.evidence));
   });
@@ -82,7 +90,7 @@ export function nextMissionGoal(goal,progress,{allowVisit=true}={}){
   let selected=null;
   for(let i=0;i<goal.goals.length;i++){
     const g=goal.goals[i],p=progress[i];
-    if(view.goals[i].status!=='ready'||(!allowVisit&&g.kind==='visit'))continue;
+    if(view.goals[i].status!=='ready'||(!allowVisit&&g.kind!=='observe'))continue;
     if(!selected||p.failedAttempts<selected.entry.failedAttempts)selected={goal:g,entry:p};
   }
   return selected;
@@ -98,6 +106,12 @@ export function chooseDestination(goal,entry,own){
     if(d<distance){distance=d;selected={index:i,target,arrived:false};}
   }
   return selected;
+}
+export function jointAtTarget({coordinate,target,jointType}){
+  if(!Number.isFinite(coordinate)||!Number.isFinite(target))return false;
+  const difference=coordinate-target;
+  return jointType==='prismatic'?Math.abs(difference)<=.03:
+    jointType==='revolute'?Math.abs(Math.atan2(Math.sin(difference),Math.cos(difference)))<=.08:false;
 }
 export function completeVisit(goal,entry,index,own){
   if(!goal.destinations[index]||!atDestination(own,goal.destinations[index],goal.tolerance))return false;

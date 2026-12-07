@@ -77,9 +77,9 @@ export type PhysicalInteraction = { action: 'push' | 'drag'; actor: string; targ
   | { action: 'rotateJoint'; actor: string; target: string; args: { part: string } & ({ target: number; angle?: never } | { angle: number; target?: never }) };
 export interface KeyframeEnvironment {weather:'clear'|'rain'|'snow'|'fog'|'storm'|'dust';daylight:number;wind?:Vec3;precipitation?:number;humidity?:number;temperatureC?:number;sunAzimuth?:number;sunElevation?:number}
 export type KeyframeTrack = {id:string;interpolation?:'linear'|'smooth'|'step'} & ({kind:'environment';keyframes:Array<{tick:number;value:KeyframeEnvironment}>}|{kind:'visualTransform';targetId:string;keyframes:Array<{tick:number;value:Required<Transform>}>});
-export type NpcMissionGoal={id:string;dependsOn?:string[]}&({kind:'visit';destinations:Vec3[];tolerance?:number}|{kind:'observe';targetId:string;maxAttempts?:number});
-export type NpcMissionEvidence={kind:'visit';destinationIndex:number;position:Vec3}|{kind:'observe';targetId:string;position:Vec3};
-export interface NpcMissionProgress {id:string;failedAttempts:number;triedDestinations:number[];evidence:NpcMissionEvidence|null;lastFailure:'unreachable'|'blocked'|'error'|'not-visible'|'position-unverified'|'timeout'|'target-removed'|null}
+export type NpcMissionGoal={id:string;dependsOn?:string[]}&({kind:'visit';destinations:Vec3[];tolerance?:number}|{kind:'observe';targetId:string;maxAttempts?:number}|{kind:'actuate';targetId:string;action:string;partName?:string;maxAttempts?:number});
+export type NpcMissionEvidence={kind:'visit';destinationIndex:number;position:Vec3}|{kind:'observe';targetId:string;position:Vec3}|{kind:'actuate';targetId:string;partName:string;action:string;jointType:'prismatic'|'revolute';coordinate:number;target:number;settled:true};
+export interface NpcMissionProgress {id:string;failedAttempts:number;triedDestinations:number[];evidence:NpcMissionEvidence|null;lastFailure:'unreachable'|'blocked'|'error'|'not-visible'|'position-unverified'|'timeout'|'target-removed'|'action-unverified'|'action-unsupported'|null}
 export interface NpcMissionStatus {status:'running'|'completed'|'failed';goals:Array<NpcMissionProgress&{status:'completed'|'failed'|'blocked'|'ready'|'waiting'}>}
 export type NpcGoal={kind:'patrol';waypoints:Vec3[];dwellTicks?:number}|{kind:'watch';targetId:string}|{kind:'follow';targetId:string;distance?:number}|{kind:'survey';targetIds:string[]}|{kind:'mission';goals:NpcMissionGoal[]};
 export type NpcTier='foreground'|'normal'|'background';

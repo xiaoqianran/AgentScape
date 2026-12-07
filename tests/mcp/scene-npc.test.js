@@ -38,8 +38,8 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    expect(surveyed).toMatchObject({error:false,value:{advanced:7,actors:[{cursor:0,memories:expect.any(Array)}]}});
    const mission=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'set',actorId:'agent_01',
      config:{goal:{kind:'mission',goals:[{id:'arrival',kind:'visit',destinations:[[1,0,0],[2,0,0]]},
-       {id:'observe',kind:'observe',targetId:'cabinet_01',dependsOn:['arrival']}]}}}});
-   expect(mission).toMatchObject({error:false,mutation:'committed',value:{actors:[{mission:{status:'running',goals:[{id:'arrival',status:'ready'},{id:'observe',status:'waiting'}]}}]}});
+       {id:'observe',kind:'observe',targetId:'cabinet_01',dependsOn:['arrival']},{id:'articulate',kind:'actuate',targetId:'cabinet_01',action:'open',partName:'door',dependsOn:['observe']}]}}}});
+   expect(mission).toMatchObject({error:false,mutation:'committed',value:{actors:[{mission:{status:'running',goals:[{id:'arrival',status:'ready'},{id:'observe',status:'waiting'},{id:'articulate',status:'waiting'}]}}]}});
    const removed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'remove',actorId:'agent_01'}});
    expect(removed).toMatchObject({error:false,value:{actors:[]}});
  }finally{await Promise.allSettled(clients.map(c=>c.close()));await app.close();await rm(root,{recursive:true,force:true});}

@@ -351,6 +351,15 @@ watch/follow 的 targetId 必须引用当前受管实体，follow 可指定 dist
 - 调度器从已满足依赖的目标中优先处理失败次数较少者，失败目标的依赖后续被阻塞，独立目标仍可推进。沿用共享 4 决策/tick、8 在途导航、手动接管和所有权保护。挂起的自有路线达到 3600 tick 时计为失败；人工取消不消耗尝试。不可读取角色姿态、手动路线或预约占用时等待，不能据此宣称任务完成。
 - status 返回 mission.status（running/completed/failed）、mission.goals（ready/waiting/completed/failed/blocked）及证据、失败次数和原因。历史到访和观察事件可持久化，不表示当前仍在原位置或仍可见；存档验证检查图与证据结构及位置一致性，不提供密码学真实性证明。保存中的在途 Promise 不序列化，恢复时依据剩余目标和当前物理状态重新决策。
 - Studio 支持目标图 JSON 编辑、配置载入和进度查看；重新 set 策略会重置进度。本功能不是任意物体操作规划、开放式 LLM 自动目标分解或完整世界事件回放。
+**对象语义关节任务（actuate）**：在同一 mission.goals 数组内加入：
+
+```json
+{"id":"extend","kind":"actuate","targetId":"platform","action":"deploy","partName":"slide","dependsOn":["arrival"],"maxAttempts":3}
+```
+
+action 必须是目标资产 Manifest 已声明且能编译成关节目标的动作；platform、deploy、slide 仅为示例，须使用场景中真实注册的实体与动作。若动作对应多个部件，必须指定 partName。当前支持受管资产的旋转或滑动关节，不包含任意脚本/项目动作、拾取搬运及自由关节数值输入。设置策略时校验能力，执行时重新解析；自动寻找可交互位置并导航，使用已有物理扫掠、可达性和稳定性检查。目标由任务作者明确指定，接近过程可访问该目标的已注册几何；这不是从未知世界自主发现目标。
+
+NPC 持有角色及目标的双端预约，预约竞争时等待，不消耗失败次数；采用独立 owner 与取消信号，移除策略会停止其自有路线及关节任务，不取消其他所有者的操作。手动替代导航会令旧交互失效。操作失败或物理终态不符时按 maxAttempts 有限重试，动作完成必须同时满足已稳定的物理回执和实时关节坐标核验。证据记录 targetId、partName、action、jointType、coordinate、target、settled。滑动容差 0.03 m、旋转容差 0.08 rad，沿用物理系统。证据描述已发生的事件，而非关节将永远保持该状态；恢复时校验结构和数值一致性，不认证外部篡改的历史。
 分级调度通过 config.scheduling 选择，不配置时仍使用公平轮询：
 
 - 固定优先级：`{"kind":"priority","tier":"foreground"}`，tier 可为 foreground、normal、background。

@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
+import {resolveMissionActuation,verifyMissionActuation} from './NpcMissionActuation.js';
 
 import {npcIdSchema as id,npcPositionSchema as vec3,missionGoalSchema,missionProgressSchema,initMission,missionTargets,
   missionView,validMissionProgress,nextMissionGoal,chooseDestination,completeVisit,failMissionAttempt} from './NpcMission.js';
@@ -79,6 +80,9 @@ export class WorldNpcSystem {
       const {goal}=args.config;
       if(goalTargets(goal).some(targetId=>targetId===args.actorId||!this.world.store.has(targetId)))throw fail('NPC_TARGET_INVALID');
       this.validateFocus(args.actorId,args.config,{requirePresent:true});
+      if(goal.kind==='mission'){
+        for(const item of goal.goals)if(item.kind==='actuate'&&!resolveMissionActuation(this.world,item))throw fail('NPC_ACTION_UNSUPPORTED');
+      }
       this.stop(args.actorId,'NPC_RECONFIGURED');
       record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle',...(goal.kind==='survey'?{memories:[]}:{}),...(goal.kind==='mission'?{missionProgress:initMission(goal)}:{})};
       this.configured.set(args.actorId,record);this.ordered=null;
@@ -110,8 +114,9 @@ export class WorldNpcSystem {
       if(goal.kind==='mission'){
         for(let i=0;i<goal.goals.length;i++){
           const g=goal.goals[i],p=state.missionProgress[i];
-          if(g.kind==='observe'&&g.targetId===actorId&&!p.evidence)p.lastFailure='target-removed';
+          if(g.kind!=='visit'&&g.targetId===actorId&&!p.evidence)p.lastFailure='target-removed';
         }
+        if(this.pending.get(id)?.effect?.targetId===actorId)this.stop(id,'NPC_TARGET_REMOVED');
       }else if(goal.kind==='survey')state.memories=state.memories.filter(m=>m.targetId!==actorId);
       else{
         state.memory=null;this.stop(id,'NPC_TARGET_REMOVED');
@@ -156,15 +161,18 @@ export class WorldNpcSystem {
     if(!action)return;
     this.pending.delete(actorId);
     action.controller.abort();
-    action.locomotion.cancelOwned(actorId,action,reason);
+    try{
+      action.locomotion.cancelOwned(actorId,action,reason);
+      if(action.effect)this.world.interactions?.cancelOwnedArticulation?.(action.effect.targetId,action.effect.partName,action,reason);
+    }finally{action.reservation?.release();}
   }
   clear(){
     for(const actorId of [...this.pending.keys()])this.stop(actorId,'NPC_WORLD_CHANGED');
     this.scheduler.reset();
   }
   reset(){this.configured.clear();this.ordered=null;this.scheduler.reset();}
-  reserved(actorId){
-    try{this.world.agents.assertAvailable(actorId);return false;}catch{return true;}
+  reserved(actorId,reservation=null){
+    try{this.world.agents.assertAvailable(actorId,reservation);return false;}catch{return true;}
   }
   update(){
     const world=this.world;
@@ -182,12 +190,13 @@ export class WorldNpcSystem {
       const action=this.pending.get(actorId);
       if(!action)continue;
       if(action.state!==state||action.record!==record||action.locomotion!==world.locomotion){this.stop(actorId,'NPC_WORLD_CHANGED');continue;}
-      if(!this.ownsRequest(actorId,action)||this.reserved(actorId)){
+      if(!this.ownsRequest(actorId,action)||this.reserved(actorId,action.reservation)){
         this.stop(actorId,'NPC_INTERRUPTED');state.outcome='cancelled';state.delay=state.config.intervalTicks;continue;
       }
       if(--action.remaining<=0){
         this.stop(actorId,'NPC_DEADLINE');state.outcome='cancelled';state.delay=state.config.intervalTicks;
-        if(action.mission)this.finishMissionRoute(actorId,action,'timeout');
+        if(action.effect)this.finishMissionActuation(action,'timeout');
+        else if(action.mission)this.finishMissionRoute(actorId,action,'timeout');
         continue;
       }
       if(state.config.goal.kind==='follow'&&!state.memory&&!action.settled){
@@ -199,6 +208,7 @@ export class WorldNpcSystem {
       const status=action.phase==='plan'?'unreachable':action.phase==='portal'?
         (action.result?.status==='portal-traversed'&&action.result.physicsVerified?'arrived':action.result?.reason==='ACTION_CANCELLED'?'cancelled':'blocked'):action.result?.status;
       state.outcome=outcomes.has(status)?status:'error';
+      if(action.effect){this.finishMissionActuation(action);continue;}
       if(action.mission){this.finishMissionRoute(actorId,action,status);continue;}
       if(state.outcome==='arrived'&&state.config.goal.kind==='patrol'){
         state.cursor=(state.cursor+1)%state.config.goal.waypoints.length;
@@ -255,6 +265,7 @@ export class WorldNpcSystem {
     }
   }
   ownsRequest(actorId,action){
+    if(action.effect)return action.reservation.isCurrent();
     const version=action.locomotion.requestVersion?.(actorId);
     return version===undefined||version===action.requestVersion;
   }
@@ -326,8 +337,43 @@ export class WorldNpcSystem {
     state.outcome=reason==='unreachable'?'unreachable':reason==='blocked'?'blocked':'error';
     state.delay=Math.max(state.config.intervalTicks,60);
   }
+  startMissionActuation(actorId,record,state,{goal,entry}){
+    const config=state.config,world=this.world;
+    let effect;
+    try{effect=resolveMissionActuation(world,goal);}catch{/* Invalid asset contract. */}
+    if(!effect){
+      failMissionAttempt(goal,entry,'action-unsupported');state.outcome='error';state.delay=Math.max(config.intervalTicks,60);return;
+    }
+    // Never attach to an unrelated joint operation or pre-empt its owner.
+    if(world.interactions?.articulationTasks?.has(effect.targetId+':'+effect.partName)){state.delay=config.intervalTicks;return;}
+    const reservation=world.agents.reserveTarget(actorId,effect.targetId,'npc-mission');
+    if(!reservation.acquired){state.delay=config.intervalTicks;return;}
+    const action={record,state,locomotion:world.locomotion,mission:{goal,entry},effect,reservation,
+      controller:new AbortController(),remaining:ROUTE_DEADLINE_TICKS,settled:false,result:null};
+    this.pending.set(actorId,action);
+    this.launch(actorId,action,'actuate',()=>world.commands.approachAndInteract(actorId,effect.targetId,effect.action,
+      {partName:effect.partName,speed:config.speed,owner:action,reservation,signal:action.controller.signal}));
+  }
+  finishMissionActuation(action,failure=null){
+    const {goal,entry}=action.mission,state=action.state,result=action.result;
+    try{
+      if(!failure&&(result?.reason==='ACTION_CANCELLED_OR_TARGET_REMOVED'||result?.locomotion?.status==='cancelled')){
+        state.outcome='cancelled';state.delay=state.config.intervalTicks;return;
+      }
+      let evidence=null;
+      if(!failure&&action.reservation.isCurrent()){
+        try{evidence=verifyMissionActuation(this.world,action.effect,result);}catch{/* Missing live physical evidence. */}
+      }
+      if(evidence){
+        entry.evidence=evidence;state.outcome='arrived';state.delay=state.config.intervalTicks;return;
+      }
+      failMissionAttempt(goal,entry,failure||'action-unverified');
+      state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);
+    }finally{action.reservation.release();}
+  }
   decideMission(actorId,record,state,{goal,entry}){
     const config=state.config;
+    if(goal.kind==='actuate'){this.startMissionActuation(actorId,record,state,{goal,entry});return;}
     if(goal.kind==='observe'){
       let seen;
       try{seen=this.world.agents.canSee(actorId,goal.targetId,{radius:config.radius,horizontalFov:config.horizontalFov??360,verticalFov:config.verticalFov??180});}

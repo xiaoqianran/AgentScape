@@ -49,10 +49,11 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   await expect(panel.getByLabel('NPC 调度焦点')).toHaveValue('cabinet_01');
   await expect(panel.getByLabel('NPC 近距离')).toHaveValue('20');
   await panel.getByLabel('策略').selectOption('mission');
-  await panel.getByLabel('NPC 任务目标图').fill(JSON.stringify([{id:'waypoint',kind:'visit',destinations:[[0,0,0]]},{id:'inspection',kind:'observe',targetId:'cabinet_01',dependsOn:['waypoint']}]));
+  await panel.getByLabel('NPC 任务目标图').fill(JSON.stringify([{id:'waypoint',kind:'visit',destinations:[[0,0,0]]},{id:'inspection',kind:'observe',targetId:'cabinet_01',dependsOn:['waypoint']},{id:'articulate',kind:'actuate',targetId:'cabinet_01',action:'open',partName:'door',dependsOn:['inspection']}]));
   await panel.getByRole('button',{name:'应用策略'}).click();
   await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('waypoint');
   await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('inspection');
+  await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('articulate');
   await panel.getByRole('button',{name:'载入现有策略'}).click();
   await expect(panel.getByLabel('NPC 任务目标图')).toHaveValue(/"inspection"/);
   await panel.getByRole('button',{name:'移除策略'}).click();

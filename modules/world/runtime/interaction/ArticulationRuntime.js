@@ -71,11 +71,17 @@ export class ArticulationRuntime {
     this.tasks.delete(key);
     const report = { ...result, id:task.id, partName:task.partName, action:task.action, target:task.target };
     this.results.set(key, report);
+    // Owned work publishes or clears its requested state before releasing the
+    // task. A cancellation in the await continuation must not strand a target.
+    if(task.owner){
+      report.statePromoted=this.promoteCompletion(report);
+      report.stateFinalized=!report.statePromoted&&this.finalizeAttempt(report);
+    }
     this.events.emit('interaction', { ...report, action:'articulation-completion', articulationAction:report.action });
     task.resolve(report);
   }
 
-  wait(id, partName, action, target, { timeout = 4, stableDuration = .18, stallWindow = .5, stallTolerance = .004 } = {}) {
+  wait(id, partName, action, target, { timeout = 4, stableDuration = .18, stallWindow = .5, stallTolerance = .004, owner = null, guard = null } = {}) {
     const key = this.key(id, partName);
     const existing = this.tasks.get(key);
     if (existing && existing.action === action && Math.abs(existing.target-target) <= 1e-9) return existing.promise;
@@ -83,7 +89,7 @@ export class ArticulationRuntime {
     const state = this.physics.getArticulationState(id, partName, { target });
     if (!state) return Promise.resolve({ status:'action-unverified', reason:'JOINT_STATE_UNAVAILABLE', id, partName, action, target, targetReached:false, settled:false, elapsed:0 });
     let resolveTask;
-    const task = { id, partName, action, target, timeout, stableDuration, stallWindow, stallTolerance, elapsed:0, stable:0, initialCoordinate:state.coordinate, samples:[{ time:0, coordinate:state.coordinate }], resolve:null, promise:null };
+    const task = { id, partName, action, target, owner, guard, timeout, stableDuration, stallWindow, stallTolerance, elapsed:0, stable:0, initialCoordinate:state.coordinate, samples:[{ time:0, coordinate:state.coordinate }], resolve:null, promise:null };
     task.promise = new Promise((resolve) => { resolveTask = resolve; });
     task.resolve = resolveTask;
     this.tasks.set(key, task);
@@ -150,18 +156,27 @@ export class ArticulationRuntime {
     return { status:contacts.length ? 'contact-evidence' : 'unattributed', evidence:'current-contact-at-failure', contactEvidence:contacts, blockerCandidates:[...blockerMap.values()] };
   }
 
-  execute(id, action, { partName = null } = {}) {
+  execute(id, action, { partName = null, owner = null, guard = null } = {}) {
     const record = this.assertSupports(id, action);
     const [name, part] = this.findPartForAction(record, action, partName);
     const contract = getInteractionContract(record.manifest, name, action);
     if (contract.effects[0]?.kind !== 'set-articulation-target' || contract.verifierTarget.target !== part.targets[action]) throw Errors.actionUnsupported(id, action);
+    if(owner&&(this.tasks.has(this.key(id,name))||guard?.()))throw Errors.actionUnsupported(id,action);
     if (!this.physics.setArticulationTarget(id, name, part.targets[action])) throw Errors.actionUnsupported(id, action);
     record.state.partTargets ||= {};
     record.state.partTargets[name] = action;
     this.results.delete(this.key(id,name));
-    this.wait(id,name,action,part.targets[action]);
+    this.wait(id,name,action,part.targets[action],{owner,guard});
     this.events.emit('interaction', { action, id, part:name, target:part.targets[action] });
     return { id, part:name, action, capability:contract.capability, target:part.targets[action], requested:true, interactionContractId:contract.id, verifierTarget:structuredClone(contract.verifierTarget) };
+  }
+
+  cancelOwned(id,partName,owner,reason='ACTION_CANCELLED'){
+    const task=this.tasks.get(this.key(id,partName));
+    if(!owner||task?.owner!==owner)return false;
+    const report={status:'action-unverified',reason,id,partName,action:task.action,target:task.target,targetReached:false,settled:false};
+    this.finish(task,report);
+    return true;
   }
 
   update(dt) {
@@ -170,6 +185,7 @@ export class ArticulationRuntime {
       task.elapsed += dt;
       const guarded = task.guard?.();
       if (guarded) {
+        if(task.owner){this.cancelOwned(task.id,task.partName,task.owner,guarded);continue;}
         this.physics.holdArticulationCurrent(task.id, task.partName);
         this.finish(task, { status:'action-unverified', reason:guarded, targetReached:false, settled:false });
         continue;

@@ -274,17 +274,33 @@ export class InteractionSystem {
   async correctToPose(...args) { this.approach.locomotion = this.locomotion; return this.approach.correctToPose(...args); }
 
   async approachAndInteract(actorId,targetId,action,options={}) {
-    const reservation=this.agentCoordinator?.reserveTarget(actorId,targetId,'interaction');
+    const external=options.reservation;
+    if(external){
+      if(!options.owner||!this.agentCoordinator||external.actorId!==actorId||external.targetId!==targetId)
+        throw Errors.interactionUnavailable(actorId,targetId,'TARGET_RESERVATION_INVALID');
+      this.agentCoordinator.assertAvailable(actorId,external);
+      this.agentCoordinator.assertAvailable(targetId,external);
+    }
+    const reservation=external||this.agentCoordinator?.reserveTarget(actorId,targetId,'interaction');
     if(reservation&&!reservation.acquired)return {status:'interaction-blocked',reason:reservation.reason,actorId,targetId,action,reservedBy:reservation.owner||null};
     try{return await this.performApproachAndInteract(actorId,targetId,action,options,reservation);}
-    finally{reservation?.release?.();}
+    finally{if(!external)reservation?.release?.();}
   }
 
-  async performApproachAndInteract(actorId, targetId, action, { partName = null, maxDistance = DEFAULT_INTERACTION_DISTANCE, speed } = {},reservation=null) {
+  async performApproachAndInteract(actorId, targetId, action, { partName = null, maxDistance = DEFAULT_INTERACTION_DISTANCE, speed, owner = null, signal } = {},reservation=null) {
     const epoch=this.manipulationEpoch;
-    const valid=()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent());
+    const locomotionSystem=this.locomotion;
+    let version=locomotionSystem?.requestVersion?.(actorId);
+    const valid=()=>epoch===this.manipulationEpoch&&(!reservation||reservation.isCurrent())&&!signal?.aborted&&
+      (!owner||(this.locomotion===locomotionSystem&&locomotionSystem?.requestVersion?.(actorId)===version));
+    const move=(method,pose,options)=>{
+      const pending=this[method](actorId,pose,{...options,owner});
+      version=locomotionSystem?.requestVersion?.(actorId);
+      return pending;
+    };
     const cancelled=()=>({status:'interaction-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED',actorId,targetId,action});
     // Any declared physical part target may use the existing approach and joint verifier.
+    if(!valid())return cancelled();
     this.assertSupports(targetId, action);
     const heldId = this.heldByAgent(actorId);
     if (heldId && !this.recoveryHeld.has(actorId)) return {
@@ -296,7 +312,7 @@ export class InteractionSystem {
     if(!valid())return cancelled();
     if (!pose) throw Errors.interactionUnavailable(actorId, targetId, 'NO_INTERACTION_POSE', { maxDistance });
 
-    const locomotion = await this.navigateToPose(actorId, pose, { speed });
+    const locomotion = await move('navigateToPose',pose,{speed});
     if(!valid())return cancelled();
     if (locomotion && locomotion.status !== 'arrived') return { status:'interaction-blocked', reason:'APPROACH_FAILED', actorId,targetId,action,pose,locomotion };
 
@@ -310,7 +326,7 @@ export class InteractionSystem {
     let actualPosition = this.physics.getPosition(actorId);
     let arrivalCorrection = null;
     if (actualPosition && pose.status !== 'current-pose' && finalSweep.box.intersectsBox(this.actorBoxAt(actorId, actualPosition))) {
-      arrivalCorrection = await this.correctToPose(actorId, pose, { speed, force:true });
+      arrivalCorrection = await move('correctToPose',pose,{speed,force:true});
       if(!valid())return cancelled();
       actualPosition=this.physics.getPosition(actorId);
       if (arrivalCorrection?.status==='arrived') {
@@ -327,11 +343,16 @@ export class InteractionSystem {
     const center = this.spatial.getBounds(targetId).center;
     const actor = this.physics.getPosition(actorId);
     if (actor) this.physics.faceCharacter(actorId, [center[0] - actor[0], 0, center[2] - actor[2]]);
-    const interaction = reservation?this.setArticulationAction(targetId,action,{partName},reservation):this.setArticulationAction(targetId,action,{partName});
-    const completion = await this.waitForArticulationCompletion(targetId,interaction.part,action,interaction.target);
     if(!valid())return cancelled();
-    const statePromoted = this.promoteArticulationCompletion(completion);
-    const stateFinalized = !statePromoted && this.finalizeArticulationAttempt(completion);
+    const actionOptions=owner?{partName,owner,guard:()=>valid()?null:'ACTION_CANCELLED_OR_TARGET_REMOVED'}:{partName};
+    const interaction = reservation?this.setArticulationAction(targetId,action,actionOptions,reservation):this.setArticulationAction(targetId,action,actionOptions);
+    const completion = await this.waitForArticulationCompletion(targetId,interaction.part,action,interaction.target);
+    if(!valid()){
+      if(owner)this.cancelOwnedArticulation(targetId,interaction.part,owner,'ACTION_CANCELLED_OR_TARGET_REMOVED');
+      return cancelled();
+    }
+    const statePromoted = completion.statePromoted===true||this.promoteArticulationCompletion(completion);
+    const stateFinalized = completion.stateFinalized===true||(!statePromoted && this.finalizeArticulationAttempt(completion));
     return { ...completion, statePromoted,stateFinalized,actorId,targetId,action,pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,actionSweep:{checked:true,clear:true,partName:finalSweep.partName},interaction };
   }
 
@@ -840,6 +861,10 @@ export class InteractionSystem {
   }
 
   findPartForAction(...args) { return this.articulationRuntime.findPartForAction(...args); }
+
+  cancelOwnedArticulation(id,partName,owner,reason) {
+    return this.articulationRuntime.cancelOwned(id,partName,owner,reason);
+  }
 
   setArticulationAction(id,action,options,reservation=null) {
     this.agentCoordinator?.assertAvailable(id,reservation);

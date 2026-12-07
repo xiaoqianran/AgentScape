@@ -80,7 +80,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
       {row?<p aria-label="NPC 当前调度层">当前调度层：{tierNames[row.effectiveTier]??row.effectiveTier}</p>:null}
       {row?.mission?<div aria-label="NPC 任务规划进度">
         <strong>{missionStates[row.mission.status]} · {row.mission.goals.filter(g=>g.status==='completed').length}/{row.mission.goals.length}</strong>
-        <ul>{row.mission.goals.map(g=><li key={g.id}>{g.id} · {missionStates[g.status]??g.status}{g.failedAttempts?' · 失败 '+g.failedAttempts+' 次':''}{g.evidence?' · 已验证 '+g.evidence.position.map(v=>v.toFixed(2)).join(', '):''}{g.lastFailure&&!g.evidence?' · '+g.lastFailure:''}</li>)}</ul>
+        <ul>{row.mission.goals.map(g=><li key={g.id}>{g.id} · {missionStates[g.status]??g.status}{g.failedAttempts?' · 失败 '+g.failedAttempts+' 次':''}{g.evidence?' · 已验证 '+(g.evidence.kind==='actuate'?g.evidence.partName+' / '+g.evidence.action+' · '+g.evidence.coordinate.toFixed(3)+' → '+g.evidence.target.toFixed(3):g.evidence.position.map(v=>v.toFixed(2)).join(', ')):''}{g.lastFailure&&!g.evidence?' · '+g.lastFailure:''}</li>)}</ul>
       </div>:null}
       {row?.config.goal.kind==='survey'?<div aria-label="多目标观察记忆">
         <small>下一个目标：{row.config.goal.targetIds[row.cursor]} · 已记忆 {row.memories?.length??0}/{row.config.goal.targetIds.length}</small>
@@ -93,7 +93,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
         <button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setSurveyTargets(value=>[...new Set([...value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean),selectedId!])].join('\n'))}>添加当前选中实体</button>
       </>:kind==='mission'?<>
         <label>任务目标图（JSON）<textarea aria-label="NPC 任务目标图" rows={9} spellCheck={false} value={missionGoals} onChange={e=>setMissionGoals(e.target.value)}/></label>
-        <small>最多 16 个目标。visit: destinations（等价位置）与 tolerance；observe: targetId 与 maxAttempts。dependsOn 引用先决目标 ID。每次完成由实际位置或物理视线验证，重新应用会重置任务进度。</small>
+        <small>最多 16 个目标。visit: destinations（等价位置）与 tolerance；observe: targetId 与 maxAttempts；actuate: targetId、action、可选 partName 与 maxAttempts。dependsOn 引用先决目标 ID。每次完成由实际位置或物理视线验证，重新应用会重置任务进度。</small>
       </>:<><label>目标实体<input value={target} onChange={e=>setTarget(e.target.value)}/></label><button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setTarget(selectedId??'')}>使用当前选中实体</button></>}
       {kind==='patrol'?<label>停留时间 (tick)<input type="number" min={0} max={3600} value={dwell} onChange={e=>setDwell(Number(e.target.value))}/></label>:null}
       <label>调度模式<select aria-label="NPC 调度模式" value={scheduleMode} disabled={busy} onChange={e=>setScheduleMode(e.target.value as typeof scheduleMode)}>

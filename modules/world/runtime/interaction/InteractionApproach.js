@@ -132,16 +132,16 @@ export class InteractionApproach {
     return valid[0] || null;
   }
 
-  async navigateToPose(actorId, pose, { speed } = {}) {
+  async navigateToPose(actorId, pose, { speed, owner } = {}) {
     if (pose.status === 'current-pose') return null;
-    return this.locomotion.navigate(actorId, pose.position, { speed });
+    return this.locomotion.navigate(actorId, pose.position, { speed, owner });
   }
 
-  async correctToPose(actorId, pose, { speed, force = false } = {}) {
+  async correctToPose(actorId, pose, { speed, force = false, owner } = {}) {
     if (pose.status === 'current-pose') return null;
     const actual = this.physics.getPosition(actorId);
     const remaining = actual ? Math.hypot(actual[0]-pose.position[0], actual[2]-pose.position[2]) : Infinity;
     if (!force && remaining <= ACTION_INTERACTION_CORRECTION_TOLERANCE) return null;
-    return this.locomotion.navigate(actorId, pose.position, { speed, waypointTolerance:ACTION_INTERACTION_CORRECTION_TOLERANCE });
+    return this.locomotion.navigate(actorId, pose.position, { speed, owner, waypointTolerance:ACTION_INTERACTION_CORRECTION_TOLERANCE });
   }
 }

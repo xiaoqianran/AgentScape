@@ -289,3 +289,57 @@ it('executes a mission over two verified portal legs and refuses a geometrically
    expect((await status(f))[0]).toEqual(state);
  }finally{close(f);}
 },30000);
+
+it('executes a mission through real prismatic and revolute joint targets with dependency evidence',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'explorer',[-2,0,1.5]);
+   await f.world.spawn('industrial_cabinet',{id:'station',position:[0,0,-2.5]});
+   await f.world.navigation.ensureCurrent();
+   await set(f,'explorer',{goal:{kind:'mission',goals:[
+     {id:'open_slide',kind:'actuate',targetId:'station',partName:'upper_drawer',action:'open'},
+     {id:'close_slide',kind:'actuate',targetId:'station',partName:'upper_drawer',action:'close',dependsOn:['open_slide']},
+     {id:'open_hinge',kind:'actuate',targetId:'station',partName:'left_door',action:'open',dependsOn:['close_slide']}
+   ]},intervalTicks:30,speed:2});
+   for(let i=0;i<300;i++){await step(f,12);if((await status(f))[0].mission.status!=='running')break;}
+   const state=(await status(f))[0];
+   expect(state.mission,JSON.stringify(state.mission)).toMatchObject({status:'completed',goals:[
+     {status:'completed',evidence:{kind:'actuate',jointType:'prismatic',target:.45,settled:true}},
+     {status:'completed',evidence:{kind:'actuate',jointType:'prismatic',target:0,settled:true}},
+     {status:'completed',evidence:{kind:'actuate',jointType:'revolute',target:-1.3,settled:true}}
+   ]});
+   expect(f.world.physics.getArticulationState('station','upper_drawer').coordinate).toBeCloseTo(0,1);
+   expect(f.world.physics.getArticulationState('station','left_door').coordinate).toBeCloseTo(-1.3,1);
+   expect(f.world.agents.status().reservations).toEqual([]);
+   expect(f.world.physics.articulationPenetrations('station','left_door',{refresh:true})).toEqual([]);
+   const saved=f.world.snapshot();await f.world.restore(saved);
+   expect((await status(f))[0].mission).toEqual(state.mission);
+ }finally{close(f);}
+},30000);
+
+it('stops an owned real joint motor when its NPC policy is removed without cancelling a different joint task',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'explorer',[-2,0,1.5]);
+   await f.world.spawn('industrial_cabinet',{id:'station',position:[0,0,-2.5]});
+   await f.world.spawn('industrial_cabinet',{id:'other',position:[6,0,3]});
+   await f.world.navigation.ensureCurrent();
+   await set(f,'explorer',{goal:{kind:'mission',goals:[{id:'open',kind:'actuate',targetId:'station',partName:'upper_drawer',action:'open'}]},intervalTicks:6,speed:2});
+   let owned;
+   for(let i=0;i<700;i++){await step(f,1);owned=f.world.interactions.articulationTasks.get('station:upper_drawer');if(owned?.owner)break;}
+   expect(owned?.owner).toBeTruthy();
+   expect(f.world.agents.status().reservations).toMatchObject([{actorId:'explorer',targetId:'station'}]);
+   f.world.interactions.setArticulationAction('other','open',{partName:'upper_drawer'});
+   const unrelated=f.world.interactions.articulationTasks.get('other:upper_drawer');
+   const before=f.world.physics.getArticulationState('station','upper_drawer').coordinate;
+   await f.scene.npc({operation:'remove',actorId:'explorer'});
+   expect(await status(f)).toEqual([]);
+   expect(f.world.interactions.articulationTasks.has('station:upper_drawer')).toBe(false);
+   expect(f.world.interactions.articulationTasks.get('other:upper_drawer')).toBe(unrelated);
+   expect(f.world.agents.status().reservations).toEqual([]);
+   await step(f,240);
+   expect(f.world.physics.getArticulationState('station','upper_drawer').coordinate).toBeCloseTo(before,1);
+   expect(f.world.physics.getArticulationState('other','upper_drawer').coordinate).toBeCloseTo(.45,1);
+   expect(f.world.store.get('station').state.partTargets?.upper_drawer).toBeUndefined();
+ }finally{close(f);}
+},30000);

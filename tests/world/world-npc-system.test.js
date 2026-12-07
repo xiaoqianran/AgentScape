@@ -380,3 +380,52 @@ it('bounds a hanging route and observation backend failures without accepting a 
  ]});
  expect(world.agents.canSee).toHaveBeenCalledTimes(2);
 });
+
+describe('mission semantic articulation admission and physical verification',()=>{
+ const actorId='actor_00';
+ const setup=()=>{
+   const f=fixture(1),{world,npcs}=f;
+   const manifest={id:'adjustable-panel',type:'prop',actions:['deploy','retract'],parts:{panel:{joint:{type:'prismatic'},actions:['deploy','retract'],targets:{deploy:.6,retract:0}}}};
+   world.store.add('panel',{manifest,active:true,state:{}});
+   let coordinate=0,resolve=null,lease=null;
+   world.agents.reserveTarget=vi.fn((actorId,targetId)=>lease?{acquired:false,reason:'TARGET_RESERVED'}:(lease={acquired:true,actorId,targetId,isCurrent:()=>lease!==null,release:()=>{lease=null;}}));
+   world.agents.assertAvailable=(id,reservation)=>{if(lease&&reservation!==lease)throw Error('TARGET_RESERVED');};
+   world.physics.getArticulationState=(_id,_part,{target}={})=>({jointType:'prismatic',coordinate,target,error:Math.abs(coordinate-target),tolerance:.03});
+   world.interactions={articulationTasks:new Map(),cancelOwnedArticulation:vi.fn()};
+   world.commands.approachAndInteract=vi.fn(()=>new Promise(r=>resolve=r));
+   return {...f,setCoordinate:v=>{coordinate=v;},settle:async r=>{resolve(r);await Promise.resolve();npcs.update();},lease:()=>lease,
+     start:(action='deploy',partName)=>npcs.command({operation:'set',actorId,config:{goal:{kind:'mission',goals:[{id:'deploy',kind:'actuate',targetId:'panel',action,...(partName?{partName}:{}),maxAttempts:2}]},intervalTicks:6}}),
+     progress:()=>npcs.status().actors[0].mission};
+ };
+ it('discovers a declared nonstandard action and rejects unsupported or ambiguous actions before mutation',()=>{
+   const f=setup();const before=f.npcs.status();
+   expect(()=>f.start('inspect')).toThrow();expect(f.npcs.status()).toEqual(before);
+   const manifest=f.world.store.get('panel').manifest;manifest.parts.other=structuredClone(manifest.parts.panel);
+   expect(()=>f.start()).toThrow();expect(f.npcs.status()).toEqual(before);
+   f.start('deploy','panel');f.npcs.update();expect(f.world.commands.approachAndInteract).toHaveBeenCalledWith(actorId,'panel','deploy',expect.objectContaining({partName:'panel',reservation:f.lease(),owner:expect.any(Object)}));
+ });
+ it('does not cancel its own reservation and rejects a successful receipt if the current joint is wrong',async()=>{
+   const f=setup();f.start();f.npcs.update();
+   for(let i=0;i<12;i++)f.npcs.update();
+   expect(f.npcs.status().actors[0].inFlight).toBe(true);
+   expect(f.world.commands.approachAndInteract).toHaveBeenCalledTimes(1);
+   const result={status:'action-completed',targetReached:true,settled:true,id:'panel',partName:'panel',action:'deploy',target:.6};
+   await f.settle(result);
+   expect(f.progress().goals[0]).toMatchObject({status:'ready',failedAttempts:1,lastFailure:'action-unverified',evidence:null});
+   expect(f.lease()).toBeNull();
+   for(let i=0;i<60;i++)f.npcs.update();
+   f.setCoordinate(.6);await f.settle(result);
+   expect(f.progress()).toMatchObject({status:'completed',goals:[{evidence:{kind:'actuate',targetId:'panel',partName:'panel',action:'deploy',coordinate:.6,target:.6,settled:true}}]});
+   expect(f.lease()).toBeNull();
+ });
+ it('cancels only its own operation and ignores late completion after policy removal',async()=>{
+   const f=setup();f.start();f.npcs.update();
+   const options=f.world.commands.approachAndInteract.mock.calls[0][3];
+   f.npcs.command({operation:'remove',actorId});
+   expect(options.signal.aborted).toBe(true);
+   expect(f.world.interactions.cancelOwnedArticulation).toHaveBeenCalledWith('panel','panel',options.owner,'NPC_REMOVED');
+   expect(f.lease()).toBeNull();
+   f.setCoordinate(.6);await f.settle({status:'action-completed',targetReached:true,settled:true});
+   expect(f.npcs.status().actors).toEqual([]);
+ });
+});
