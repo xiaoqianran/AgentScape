@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
 
 const id=z.string().min(1).max(128);
 const vec3=z.tuple([z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000),z.number().finite().min(-10000).max(10000)]);
@@ -14,8 +15,13 @@ const goal=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('survey'),targetIds:surveyTargets}).strict(),
   z.object({kind:z.literal('follow'),targetId:id,distance:z.number().min(1).max(10).default(2)}).strict()
 ]);
+const scheduling=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('priority'),tier:z.enum(['foreground','normal','background'])}).strict(),
+  z.object({kind:z.literal('distance'),focusId:id,nearDistance:z.number().finite().min(0).max(10000),
+    farDistance:z.number().finite().positive().max(10000)}).strict()
+]).refine(value=>value.kind!=='distance'||value.nearDistance<value.farDistance,'Invalid NPC distance thresholds');
 export const npcConfigSchema=z.object({
-  goal,enabled:z.boolean().default(true),intervalTicks:z.number().int().min(6).max(600).default(30),
+  goal,scheduling:scheduling.optional(),enabled:z.boolean().default(true),intervalTicks:z.number().int().min(6).max(600).default(30),
   memoryTicks:z.number().int().min(1).max(MAX_SURVEY_MEMORY_TICKS).default(300),speed:z.number().positive().max(4).default(1.6),
   radius:z.number().min(.25).max(50).default(12),
   horizontalFov:z.number().min(1).max(360).optional(),verticalFov:z.number().min(1).max(180).optional()
@@ -53,7 +59,7 @@ const isAgent=record=>record?.manifest?.type==='agent'&&record.manifest.actions?
  * Only SimulationSession ticks run decisions; only LocomotionSystem moves bodies.
  */
 export class WorldNpcSystem {
-  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.nextActor=null;}
+  constructor(world){this.world=world;this.pending=new Map();this.configured=new Map();this.ordered=null;this.scheduler=new NpcDecisionScheduler();}
   actor(actorId){
     const record=this.world.store.has(actorId)?this.world.store.get(actorId):null;
     if(!isAgent(record))throw fail('NPC_ACTOR_NOT_NAVIGABLE');
@@ -68,6 +74,7 @@ export class WorldNpcSystem {
     if(args.operation==='set'){
       const {goal}=args.config;
       if(goalTargets(goal).some(targetId=>targetId===args.actorId||!this.world.store.has(targetId)))throw fail('NPC_TARGET_INVALID');
+      this.validateFocus(args.actorId,args.config,{requirePresent:true});
       this.stop(args.actorId,'NPC_RECONFIGURED');
       record.npc={config:args.config,cursor:0,delay:0,memory:null,outcome:'idle',...(goal.kind==='survey'?{memories:[]}:{})};
       this.configured.set(args.actorId,record);this.ordered=null;
@@ -85,6 +92,7 @@ export class WorldNpcSystem {
     const record=this.actor(actorId);
     const parsed=npcStateSchema.parse(state);
     if(goalTargets(parsed.config.goal).includes(actorId))throw fail('NPC_TARGET_INVALID');
+    this.validateFocus(actorId,parsed.config);
     record.npc=parsed;
     this.configured.set(actorId,record);this.ordered=null;
   }
@@ -102,10 +110,36 @@ export class WorldNpcSystem {
       }
     }
   }
+  validateFocus(actorId,config,{requirePresent=false}={}){
+    const schedule=config.scheduling;
+    if(schedule?.kind==='distance'&&(schedule.focusId===actorId||(requirePresent&&!this.world.store.has(schedule.focusId))))
+      throw fail('NPC_FOCUS_INVALID');
+  }
+  effectiveTier(actorId,record,positions){
+    const schedule=record.npc.config.scheduling;
+    if(!schedule)return 'normal';
+    if(schedule.kind==='priority')return schedule.tier;
+    const position=id=>{
+      if(!positions.has(id)){
+        const store=this.world.store;
+        const value=store.has(id)&&store.get(id).active!==false?this.world.physics?.getPosition?.(id):null;
+        positions.set(id,Array.isArray(value)&&value.length===3&&value.every(Number.isFinite)?value:null);
+      }
+      return positions.get(id);
+    };
+    // Only explicit world scheduling anchors are read here; the NPC's
+    // target evidence still comes exclusively from observeTarget/canSee.
+    const a=position(actorId),b=position(schedule.focusId);
+    if(!a||!b)return 'normal';
+    const distance=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+    if(!Number.isFinite(distance))return 'normal';
+    return distance<=schedule.nearDistance?'foreground':distance<=schedule.farDistance?'normal':'background';
+  }
   status(){
+    const positions=new Map();
     return {tickRate:60,maxDecisionsPerTick:MAX_DECISIONS_PER_TICK,maxInFlight:MAX_IN_FLIGHT,
       actors:this.entries().map(([actorId,r])=>({actorId,active:r.active!==false,...structuredClone(r.npc),
-        inFlight:this.pending.has(actorId)}))};
+        effectiveTier:this.effectiveTier(actorId,r,positions),inFlight:this.pending.has(actorId)}))};
   }
   stop(actorId,reason){
     const action=this.pending.get(actorId);
@@ -116,9 +150,9 @@ export class WorldNpcSystem {
   }
   clear(){
     for(const actorId of [...this.pending.keys()])this.stop(actorId,'NPC_WORLD_CHANGED');
-    this.nextActor=null;
+    this.scheduler.reset();
   }
-  reset(){this.configured.clear();this.ordered=null;this.nextActor=null;}
+  reset(){this.configured.clear();this.ordered=null;this.scheduler.reset();}
   reserved(actorId){
     try{this.world.agents.assertAvailable(actorId);return false;}catch{return true;}
   }
@@ -155,25 +189,20 @@ export class WorldNpcSystem {
         state.delay=Math.max(state.config.intervalTicks,state.config.goal.dwellTicks);
       }else state.delay=Math.max(state.config.intervalTicks,['blocked','unreachable','error'].includes(state.outcome)?60:0);
     }
-    // Stable round-robin fairness even when actors are added/removed.
-    if(!entries.length){this.nextActor=null;return;}
-    let start=entries.findIndex(([id])=>this.nextActor===null||id.localeCompare(this.nextActor)>=0);
-    if(start<0)start=0;
-    let decisions=0;
-    for(let i=0;i<entries.length&&decisions<MAX_DECISIONS_PER_TICK;i++){
-      const index=(start+i)%entries.length,[actorId,record]=entries[index],state=record.npc;
-      const action=this.pending.get(actorId);
-      if(record.active===false||!state.config.enabled||state.delay||this.reserved(actorId))continue;
-      if(action&&state.config.goal.kind!=='follow'&&!this.hasPatrolContinuation(action))continue;
-      if(!action&&world.locomotion.isBusy(actorId))continue;
-      if(!action&&['patrol','follow'].includes(state.config.goal.kind)&&this.pending.size>=MAX_IN_FLIGHT)continue;
-      this.nextActor=entries[(index+1)%entries.length][0];decisions++;
+    const positions=new Map();
+    this.scheduler.run(entries,(actorId,record)=>this.effectiveTier(actorId,record,positions),(actorId,record)=>{
+      const state=record.npc,action=this.pending.get(actorId);
+      if(record.active===false||!state.config.enabled||state.delay||this.reserved(actorId))return false;
+      if(action&&state.config.goal.kind!=='follow'&&!this.hasPatrolContinuation(action))return false;
+      if(!action&&world.locomotion.isBusy(actorId))return false;
+      if(!action&&['patrol','follow'].includes(state.config.goal.kind)&&this.pending.size>=MAX_IN_FLIGHT)return false;
       try{
         if(action&&state.config.goal.kind==='patrol')this.advancePatrol(actorId,action);
         else if(action)this.refreshFollow(actorId,state,action);
         else this.decide(actorId,record,state);
       }catch{state.outcome='error';state.delay=Math.max(state.config.intervalTicks,60);}
-    }
+      return true;
+    },MAX_DECISIONS_PER_TICK);
   }
   observeTarget(actorId,state,targetId=state.config.goal.targetId){
     const {config}=state;

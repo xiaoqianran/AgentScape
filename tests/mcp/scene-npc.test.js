@@ -32,8 +32,8 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    expect(await call(alice,'scene_npc',advance)).toEqual(advanced);
    expect((await call(bob,'scene_npc',advance)).code).toBe('SESSION_NOT_FOUND');
    const survey=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'set',actorId:'agent_01',
-     config:{goal:{kind:'survey',targetIds:['cup_01','cabinet_01']},memoryTicks:216000,intervalTicks:6}}});
-   expect(survey).toMatchObject({error:false,mutation:'committed',value:{actors:[{config:{goal:{kind:'survey'},memoryTicks:216000},memories:[]}]}});
+     config:{goal:{kind:'survey',targetIds:['cup_01','cabinet_01']},scheduling:{kind:'priority',tier:'foreground'},memoryTicks:216000,intervalTicks:6}}});
+   expect(survey).toMatchObject({error:false,mutation:'committed',value:{actors:[{config:{goal:{kind:'survey'},memoryTicks:216000},memories:[],effectiveTier:'foreground'}]}});
    const surveyed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'step',steps:7}});
    expect(surveyed).toMatchObject({error:false,value:{advanced:7,actors:[{cursor:0,memories:expect.any(Array)}]}});
    const removed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'remove',actorId:'agent_01'}});

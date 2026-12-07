@@ -199,3 +199,71 @@ it('cancels a follow route when its observed target is explicitly removed and ne
  expect(npcs.status().actors[0]).toMatchObject({inFlight:false,memory:null,outcome:'not-visible'});
  expect(world.commands.navigate).toHaveBeenCalledTimes(1);
 });
+
+describe('tiered NPC decision scheduling',()=>{
+ function observers(count,scheduling){
+   const {world,npcs}=fixture(0);
+   world.store.add('marker',{active:true});
+   for(let i=0;i<count;i++){
+     const actorId='observer_'+String(i).padStart(4,'0');
+     world.store.add(actorId,{manifest:{type:'agent',actions:['navigate']},active:true});
+     npcs.restore(actorId,{config:{goal:{kind:'watch',targetId:'marker'},intervalTicks:6,scheduling:scheduling(i)},cursor:0,delay:0,memory:null,outcome:'idle'});
+   }
+   return {world,npcs};
+ }
+ it('gives foreground a larger service share, preserves global fairness and never exceeds the hard budget',()=>{
+   const {world,npcs}=observers(96,i=>({kind:'priority',tier:i<8?'foreground':i<32?'normal':'background'}));
+   const counts=new Map();
+   world.agents.canSee.mockImplementation(id=>{counts.set(id,(counts.get(id)||0)+1);return {visible:false};});
+   for(let t=0;t<1200;t++){
+     const before=world.agents.canSee.mock.calls.length;
+     npcs.update();
+     expect(world.agents.canSee.mock.calls.length-before).toBe(4);
+     const ids=world.agents.canSee.mock.calls.slice(before).map(([id])=>id);
+     expect(new Set(ids).size).toBe(4);
+   }
+   const group=(start,end)=>Array.from({length:end-start},(_,i)=>counts.get('observer_'+String(start+i).padStart(4,'0'))||0);
+   const mean=xs=>xs.reduce((a,b)=>a+b,0)/xs.length;
+   const high=group(0,8),normal=group(8,32),low=group(32,96);
+   expect(counts.size).toBe(96);
+   expect(Math.min(...low)).toBeGreaterThan(0);
+   expect(mean(high)).toBeGreaterThan(mean(normal)*1.5);
+   expect(mean(normal)).toBeGreaterThan(mean(low)*1.5);
+ });
+ it('borrows unused high-priority capacity without duplicate admissions',()=>{
+   const {world,npcs}=observers(24,i=>({kind:'priority',tier:i<12?'foreground':'background'}));
+   for(let i=0;i<12;i++)world.store.get('observer_'+String(i).padStart(4,'0')).active=false;
+   for(let t=0;t<60;t++){
+     const before=world.agents.canSee.mock.calls.length;npcs.update();
+     const ids=world.agents.canSee.mock.calls.slice(before).map(([id])=>id);
+     // 12 actors at a 6-tick cadence cannot use all 240 slots.
+     expect(ids.length).toBeLessThanOrEqual(4);
+     expect(new Set(ids).size).toBe(ids.length);
+   }
+   expect(world.agents.canSee.mock.calls).toHaveLength(120);
+   for(let i=12;i<24;i++)expect(world.agents.canSee.mock.calls.filter(([id])=>id==='observer_'+String(i).padStart(4,'0'))).toHaveLength(10);
+ });
+ it('updates distance tiers from the physical focus, falls back safely on missing poses, and does not change observation evidence',()=>{
+   const {world,npcs}=observers(3,()=>({kind:'distance',focusId:'marker',nearDistance:4,farDistance:8}));
+   const positions=new Map([['marker',[0,0,0]],['observer_0000',[2,0,0]],['observer_0001',[6,0,0]],['observer_0002',[10,0,0]]]);
+   world.physics.getPosition=id=>positions.get(id);
+   const tiers=()=>npcs.status().actors.map(a=>a.effectiveTier);
+   expect(tiers()).toEqual(['foreground','normal','background']);
+   positions.set('marker',[10,0,0]);
+   expect(tiers()).toEqual(['normal','foreground','foreground']);
+   world.store.delete('marker');
+   expect(tiers()).toEqual(['normal','normal','normal']);
+   expect(world.agents.canSee).not.toHaveBeenCalled();
+   expect(()=>npcs.restore('observer_0000',{...world.store.get('observer_0000').npc,
+     config:{...world.store.get('observer_0000').npc.config,scheduling:{kind:'distance',focusId:'observer_0000',nearDistance:4,farDistance:8}}})).toThrow();
+ });
+ it('retains the cross-tier fairness lane even when importance changes each tick',()=>{
+   const {world,npcs}=observers(120,()=>({kind:'distance',focusId:'marker',nearDistance:2,farDistance:8}));
+   let tick=0;
+   world.physics.getPosition=id=>id==='marker'?[0,0,0]:[(Number(id.slice(-4))+tick)%12,0,0];
+   const counts=new Map();
+   world.agents.canSee.mockImplementation(id=>{counts.set(id,(counts.get(id)||0)+1);return {visible:false};});
+   for(tick=0;tick<1500;tick++)npcs.update();
+   expect(counts.size).toBe(120);
+ });
+});

@@ -2,17 +2,21 @@ import {useEffect,useRef,useState} from 'react';
 import type {z} from 'zod';
 import {MAX_SURVEY_MEMORY_TICKS,type npcConfigSchema,type npcStateSchema} from '../../../../modules/world/runtime/WorldNpcSystem.js';
 type NpcConfig=z.input<typeof npcConfigSchema>;
-type NpcStatus={actors:Array<z.output<typeof npcStateSchema>&{actorId:string;inFlight:boolean}>};
+type Tier='foreground'|'normal'|'background';
+type NpcStatus={actors:Array<z.output<typeof npcStateSchema>&{actorId:string;inFlight:boolean;effectiveTier:Tier}>};
 type Vec3=[number,number,number];
 
 const defaults={intervalTicks:30,memoryTicks:300,speed:1.6,radius:12,horizontalFov:120,verticalFov:90};
 const outcomes:Record<string,string>={idle:'待命',arrived:'已到达',unreachable:'不可达',blocked:'受阻',cancelled:'已取消',error:'错误',observed:'已观察','not-visible':'目标不可见',holding:'保持距离'};
+const tierNames:Record<Tier,string>={foreground:'重点',normal:'常规',background:'后台'};
 const message=(cause:unknown)=>cause instanceof Error?cause.message:String(cause);
 export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|null}){
   const [open,setOpen]=useState(false),[status,setStatus]=useState<NpcStatus|null>(null);
   const [actor,setActor]=useState(''),[kind,setKind]=useState<NpcConfig['goal']['kind']>('watch');
   const [target,setTarget]=useState(''),[points,setPoints]=useState('0, 0, 0'),[surveyTargets,setSurveyTargets]=useState('');
   const [config,setConfig]=useState(defaults),[distance,setDistance]=useState(2),[dwell,setDwell]=useState(60),[enabled,setEnabled]=useState(true);
+  const [scheduleMode,setScheduleMode]=useState<'default'|'priority'|'distance'>('default'),[tier,setTier]=useState<Tier>('normal');
+  const [focusId,setFocusId]=useState(''),[nearDistance,setNearDistance]=useState(8),[farDistance,setFarDistance]=useState(24);
   const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const generation=useRef(0),lock=useRef(false);
   const actors:{id:string}[]=commands?.listActors?.().agents??[];
@@ -27,6 +31,11 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
   const load=()=>{
     if(!row)return;
     const c=row.config;setKind(c.goal.kind);setEnabled(c.enabled!==false);
+    setScheduleMode(c.scheduling?.kind??'default');
+    if(c.scheduling?.kind==='priority')setTier(c.scheduling.tier);
+    if(c.scheduling?.kind==='distance'){
+      setFocusId(c.scheduling.focusId);setNearDistance(c.scheduling.nearDistance);setFarDistance(c.scheduling.farDistance);
+    }
     setConfig({intervalTicks:c.intervalTicks,memoryTicks:c.memoryTicks,speed:c.speed,radius:c.radius,horizontalFov:c.horizontalFov??360,verticalFov:c.verticalFov??180});
     if(c.goal.kind==='patrol'){setPoints(c.goal.waypoints.map(p=>p.join(', ')).join('\n'));setDwell(c.goal.dwellTicks);}
     else if(c.goal.kind==='survey')setSurveyTargets(c.goal.targetIds.join('\n'));
@@ -45,7 +54,11 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
           throw new Error('请输入 1–32 个不同的目标实体，每行一个 ID，不可包含当前角色');
         if(kind!=='patrol'&&kind!=='survey'&&(!target.trim()||target.trim()===current))throw new Error('请选择其他实体作为目标');
         const goal:NpcConfig['goal']=kind==='patrol'?{kind,waypoints:waypoints as Vec3[],dwellTicks:dwell}:kind==='survey'?{kind,targetIds}:kind==='follow'?{kind,targetId:target.trim(),distance}:{kind,targetId:target.trim()};
-        request={operation:'set',actorId:current,config:{...config,goal,enabled}};
+        if(scheduleMode==='distance'&&(!focusId.trim()||focusId.trim()===current||!Number.isFinite(nearDistance)||!Number.isFinite(farDistance)||nearDistance<0||nearDistance>=farDistance||farDistance>10000))
+          throw new Error('请选择其他焦点实体，且近距离小于远距离（0–10000 m）');
+        const scheduling:NpcConfig['scheduling']=scheduleMode==='priority'?{kind:'priority',tier}:
+          scheduleMode==='distance'?{kind:'distance',focusId:focusId.trim(),nearDistance,farDistance}:undefined;
+        request={operation:'set',actorId:current,config:{...config,goal,enabled,...(scheduling?{scheduling}:{})}};
       }
       const result=await commands.npc(request,{expectedRevision:revision});
       if(token===generation.current){setStatus(result.value);setRevision(result.revision);}
@@ -59,6 +72,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     <label>角色<select aria-label="NPC 角色" value={current} disabled={busy} onChange={e=>setActor(e.target.value)}>{actors.map(a=><option key={a.id} value={a.id}>{a.id}</option>)}</select></label>
     {!current?<small>当前世界没有可导航角色。</small>:<>
       <p role="status">{row?(outcomes[row.outcome]??row.outcome)+(row.inFlight?' · 执行中':''):'尚未配置策略'}{row?.memory?' · 记忆 '+row.memory.ageTicks+' tick':''}</p>
+      {row?<p aria-label="NPC 当前调度层">当前调度层：{tierNames[row.effectiveTier]??row.effectiveTier}</p>:null}
       {row?.config.goal.kind==='survey'?<div aria-label="多目标观察记忆">
         <small>下一个目标：{row.config.goal.targetIds[row.cursor]} · 已记忆 {row.memories?.length??0}/{row.config.goal.targetIds.length}</small>
         <ul>{(row.memories??[]).map(item=><li key={item.targetId}>{item.targetId} · 最后可见位置 {item.position.map(v=>v.toFixed(2)).join(', ')} · {Math.floor(item.ageTicks/60)} 秒前（模拟时间）</li>)}</ul>
@@ -70,6 +84,19 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
         <button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setSurveyTargets(value=>[...new Set([...value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean),selectedId!])].join('\n'))}>添加当前选中实体</button>
       </>:<><label>目标实体<input value={target} onChange={e=>setTarget(e.target.value)}/></label><button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setTarget(selectedId??'')}>使用当前选中实体</button></>}
       {kind==='patrol'?<label>停留时间 (tick)<input type="number" min={0} max={3600} value={dwell} onChange={e=>setDwell(Number(e.target.value))}/></label>:null}
+      <label>调度模式<select aria-label="NPC 调度模式" value={scheduleMode} disabled={busy} onChange={e=>setScheduleMode(e.target.value as typeof scheduleMode)}>
+        <option value="default">默认公平</option><option value="priority">固定优先级</option><option value="distance">距离分级</option>
+      </select></label>
+      {scheduleMode==='priority'?<label>角色优先级<select aria-label="NPC 角色优先级" value={tier} disabled={busy} onChange={e=>setTier(e.target.value as Tier)}>
+        <option value="foreground">重点</option><option value="normal">常规</option><option value="background">后台</option>
+      </select></label>:null}
+      {scheduleMode==='distance'?<>
+        <label>焦点实体<input aria-label="NPC 调度焦点" value={focusId} disabled={busy} onChange={e=>setFocusId(e.target.value)}/></label>
+        <button type="button" disabled={!selectedId||selectedId===current||busy} onClick={()=>setFocusId(selectedId??'')}>使用选中实体作为焦点</button>
+        <label>近距离 (m)<input aria-label="NPC 近距离" type="number" min={0} max={10000} step={.5} value={nearDistance} onChange={e=>setNearDistance(Number(e.target.value))}/></label>
+        <label>远距离 (m)<input aria-label="NPC 远距离" type="number" min={.5} max={10000} step={.5} value={farDistance} onChange={e=>setFarDistance(Number(e.target.value))}/></label>
+      </>:null}
+      <small>分级只分配决策机会，不改变物理步进和感知证据。空闲配额自动借用。</small>
       <label>决策间隔 (tick)<input type="number" min={6} max={600} value={config.intervalTicks} onChange={e=>setConfig(c=>({...c,intervalTicks:Number(e.target.value)}))}/></label>
       <label>移动速度 (m/s)<input type="number" min={.1} max={4} step={.1} value={config.speed} onChange={e=>setConfig(c=>({...c,speed:Number(e.target.value)}))}/></label>
       {kind==='follow'?<label>跟随距离 (m)<input type="number" min={1} max={10} step={.5} value={distance} onChange={e=>setDistance(Number(e.target.value))}/></label>:null}

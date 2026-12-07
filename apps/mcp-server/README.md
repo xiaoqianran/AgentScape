@@ -324,3 +324,10 @@ watch/follow 的 targetId 必须引用当前受管实体，follow 可指定 dist
 只保存最后一次真实可见的位置；被遮挡后不会读取隐藏目标的当前位置。跟随记忆到期时取消尚未完成的自有导航，不取消人工接管的路线。所有移动由原 Recast/Rapier 路径执行。
 
 多目标观察示例 request：`{"operation":"set","actorId":"agent_01","config":{"goal":{"kind":"survey","targetIds":["cup_01","cabinet_01"]},"intervalTicks":30,"memoryTicks":216000}}`。目标列表为 1–32 个不同的受管实体，不得包含观察者。每次决策观察一个目标；所有策略仍共享每 tick 四次决策上限。survey 支持最长 216000 tick（60 Hz 下对应 1 小时）；其他策略仍为最多 3600 tick。status 中的 memories 包含 targetId、最后可见位置、ageTicks，各自过期。记忆及游标随世界存档保存，世界可运行时按固定 tick 老化，暂停墙钟时间不计入；被删除的目标身份不会继承原记忆。该策略不移动角色、不代表完整 LLM 长期记忆或多目标行动规划。
+分级调度通过 config.scheduling 选择，不配置时仍使用公平轮询：
+
+- 固定优先级：`{"kind":"priority","tier":"foreground"}`，tier 可为 foreground、normal、background。
+- 距离分级：`{"kind":"distance","focusId":"agent_02","nearDistance":8,"farDistance":24}`。使用显式指定的受管焦点实体与角色的当前物理位置计算三维距离；近阈值以内为重点层，远阈值以内为常规层，其余为后台层。要求 0 <= nearDistance < farDistance <= 10000。配置时焦点须存在且不能是自己；焦点不存在、停用或姿态不可用时回退常规层。
+- status 的 effectiveTier 返回当前等级。配置随世界保存；运行时的调度游标在恢复时重新初始化，不承诺跨 checkpoint 的逐决策回放。
+- 全部策略共用每 tick 4 次决策上限，保持最多 8 个在途导航。三层竞争时每八个饱和配额包含重点 4、常规 2、后台 1、全局公平 1；没有可用角色的配额自动借用。公平配额针对持续可执行的角色，不能保证被预约、禁用或等待中的角色一定获服务。
+- 这是决策频率分级，不是物理体休眠或降低物理步长。焦点位置只用于调度，不写入角色感知记忆；每次真实观察仍通过物理视线。intervalTicks 是最短决策间隔而非更新频率保证；后台密集时应按实际间隔配置记忆有效期。

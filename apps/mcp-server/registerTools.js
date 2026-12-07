@@ -172,7 +172,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   const args=Object.fromEntries(Object.entries(a).filter(([key,value])=>!['worldSessionId','requestId'].includes(key)&&value!==undefined));
   return sceneRun(a,'thermal',args,s=>s.host.scene.thermalExperiment(args),e);
  });
- add('scene_npc','Configure bounded autonomous patrol, watch, follow or multi-target survey policies for managed actors, inspect progress, or advance the shared simulation in headless sessions. Changes and step require requestId. NPCs use physical locomotion, not teleportation.',{...sceneSession,requestId:z.uuid().optional(),expectedRevision:z.number().int().nonnegative().optional(),request:npcCommandSchema},(a,e)=>{
+ add('scene_npc','Configure bounded autonomous patrol, watch, follow or multi-target survey policies for managed actors, with optional priority or world-focus distance scheduling; inspect progress, or advance the shared simulation in headless sessions. Changes and step require requestId. NPCs use physical locomotion, not teleportation.',{...sceneSession,requestId:z.uuid().optional(),expectedRevision:z.number().int().nonnegative().optional(),request:npcCommandSchema},(a,e)=>{
   if(a.request.operation!=='status'&&!a.requestId)throw new Error('REQUEST_ID_REQUIRED');
   const options={requestId:a.requestId,expectedRevision:a.expectedRevision};
   return sceneRun(a,'npc',{request:a.request,...options},s=>s.host.scene.npc(a.request,options),e);

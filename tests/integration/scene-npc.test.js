@@ -214,3 +214,28 @@ it('restores independently observed survey targets from a real Runtime checkpoin
    expect(Math.hypot(...pos(f,'observer'))).toBeLessThan(.1);
  }finally{close(f);}
 },30000);
+
+it('classifies a moving physical focus and restores the distance policy without using it as perception evidence',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'observer',[0,0,0]);await add(f,'focus',[2,0,0]);await add(f,'target',[0,0,-4]);
+   const config={goal:{kind:'survey',targetIds:['target']},intervalTicks:60,memoryTicks:600,
+     scheduling:{kind:'distance',focusId:'focus',nearDistance:3,farDistance:7}};
+   await set(f,'observer',config);
+   await step(f,1);
+   const before=(await status(f))[0];
+   expect(before).toMatchObject({effectiveTier:'foreground',memories:[{targetId:'target'}]});
+   await f.scene.setTransform({id:'focus',transform:{position:[10,0,0]}});
+   await step(f,1);
+   const after=(await status(f))[0];
+   expect(after.effectiveTier).toBe('background');
+   expect(after.memories[0].position).toEqual(before.memories[0].position);
+   expect(after.memories[0].ageTicks).toBe(before.memories[0].ageTicks+1);
+   await expect(set(f,'observer',{...config,scheduling:{...config.scheduling,focusId:'observer'}})).rejects.toMatchObject({code:'NPC_FOCUS_INVALID'});
+   await expect(set(f,'observer',{...config,scheduling:{...config.scheduling,nearDistance:8}})).rejects.toThrow();
+   expect((await status(f))[0]).toEqual(after);
+   const checkpoint=f.world.snapshot();await f.world.restore(checkpoint);
+   expect((await status(f))[0]).toEqual(after);
+   expect(pos(f,'observer')[0]).toBeCloseTo(0,1);
+ }finally{close(f);}
+},30000);
