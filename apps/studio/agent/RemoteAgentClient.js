@@ -27,6 +27,21 @@ export class RemoteAgentClient {
     return pending;
   }
   dispose(){this.availabilityController?.abort();}
+  async planNpc(prompt,catalog,{signal}={}) {
+    if(!isLocal())throw fail('AGENT_HOST_LOCAL_ONLY');
+    const runId=globalThis.crypto.randomUUID().replaceAll('-','');
+    const cancel=()=>{void this.fetch(HOST_URL+'/cancel',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({runId})}).catch(()=>{});};
+    signal?.addEventListener('abort',cancel,{once:true});
+    try{
+      const response=await this.fetch(HOST_URL+'/plan-npc',{
+        method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({runId,prompt,catalog}),signal
+      });
+      const data=await response.json();
+      if(!response.ok)throw fail(data.code||'NPC_PLAN_INVALID_OR_UNAVAILABLE');
+      return data;
+    }finally{signal?.removeEventListener('abort',cancel);}
+  }
   async run(prompt,{backend='pi',signal}={}) {
     if(!isLocal())throw fail('AGENT_HOST_LOCAL_ONLY');
     if(!['pi','dsh'].includes(backend))throw fail('AGENT_BACKEND_UNKNOWN');

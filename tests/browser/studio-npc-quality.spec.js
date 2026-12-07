@@ -18,7 +18,7 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   const inspect=page.locator('[data-dock-view="inspect"]');
   if(await inspect.getAttribute('aria-pressed')!=='true')await inspect.click();
   const panel=page.locator('details').filter({has:page.getByText('NPC 自主行为',{exact:true})});
-  await panel.locator('summary').click();
+  await panel.locator(':scope > summary').click();
   await panel.getByLabel('NPC 角色').selectOption('agent_01');
   await panel.getByLabel('目标实体').fill('cup_01');
   await panel.getByLabel('水平视角 (°)').fill('100');
@@ -68,7 +68,7 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   await page.locator('[data-asset-id="agent"] button[title="放到视口中心"]').click();
   await page.getByRole('button',{name:'场景对象',exact:true}).click();
   if(await inspect.getAttribute('aria-pressed')!=='true')await inspect.click();
-  if(!await panel.getByLabel('NPC 角色').isVisible())await panel.locator('summary').click();
+  if(!await panel.getByLabel('NPC 角色').isVisible())await panel.locator(':scope > summary').click();
   await expect.poll(async()=>panel.getByLabel('NPC 角色').locator('option').count()).toBeGreaterThan(1);
   const worker=await panel.getByLabel('NPC 角色').locator('option').evaluateAll(options=>options.map(option=>option.value).find(value=>value&&value!=='agent_01'));
   expect(worker).toBeTruthy();
@@ -81,6 +81,33 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   await expect(panel.getByLabel('NPC 团队任务进度')).toContainText('check');
   await panel.getByRole('button',{name:'载入现有策略'}).click();
   await expect(panel.getByLabel('NPC 团队任务图')).toHaveValue(/"candidates"/);
+  await panel.getByRole('button',{name:'移除策略'}).click();
+  await expect(panel.getByText('尚未配置策略')).toBeVisible();
+  let mode='unresolved',calls=0;
+  await page.route('http://127.0.0.1:8789/plan-npc',async route=>{
+    const headers={'access-control-allow-origin':new URL(page.url()).origin,'access-control-allow-headers':'content-type','access-control-allow-methods':'POST, OPTIONS'};
+    if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    const input=route.request().postDataJSON();calls++;
+    expect(input.catalog.actorId).toBe('agent_01');
+    expect(input.catalog.entities.some(e=>e.id===worker&&e.navigate)).toBe(true);
+    const draft={goal:{kind:'team',tasks:[{id:'scout',candidates:[worker],mission:{kind:'mission',goals:[{id:'inspect',kind:'observe',targetId:'cup_01'}]}}]},complete:mode==='ready',
+      requirements:[{quote:'观察 cup_01',taskId:'scout',goalId:'inspect'}],
+      unresolved:mode==='ready'?[]:[{quote:'观察 cup_01',reason:'需要复核'}]};
+    await route.fulfill({json:draft,headers});
+  });
+  await panel.getByText('AI 自主任务规划',{exact:true}).click();
+  await panel.getByLabel('NPC 自然语言目标').fill('观察 cup_01');
+  await panel.getByRole('button',{name:'生成 AI 草案'}).click();
+  await expect(panel.getByLabel('NPC AI 计划草案')).toContainText('需人工复核');
+  await expect(panel.getByRole('button',{name:'应用 AI 草案'})).toBeDisabled();
+  await expect(panel.getByText('尚未配置策略')).toBeVisible();
+  mode='ready';
+  await panel.getByRole('button',{name:'生成 AI 草案'}).click();
+  await expect(panel.getByLabel('NPC AI 计划草案')).toContainText('待确认');
+  await expect(panel.getByText('尚未配置策略')).toBeVisible();
+  await panel.getByRole('button',{name:'应用 AI 草案'}).click();
+  await expect(panel.getByLabel('NPC 团队任务进度')).toContainText('scout');
+  expect(calls).toBe(2);
   await panel.getByRole('button',{name:'移除策略'}).click();
   await expect(panel.getByText('尚未配置策略')).toBeVisible();
   await expectSameCanvas(page,original);

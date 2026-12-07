@@ -91,7 +91,9 @@ export type NpcGoal={kind:'patrol';waypoints:Vec3[];dwellTicks?:number}|{kind:'w
 export type NpcTier='foreground'|'normal'|'background';
 export type NpcScheduling={kind:'priority';tier:NpcTier}|{kind:'distance';focusId:string;nearDistance:number;farDistance:number};
 export interface NpcConfig {goal:NpcGoal;scheduling?:NpcScheduling;enabled?:boolean;intervalTicks?:number;memoryTicks?:number;speed?:number;radius?:number;horizontalFov?:number;verticalFov?:number}
-export type NpcCommand={operation:'status'}|{operation:'set';actorId:string;config:NpcConfig}|{operation:'remove';actorId:string}|{operation:'step';steps:number};
+export type NpcCommand={operation:'status'}|{operation:'set';actorId:string;config:NpcConfig}|{operation:'apply-plan';actorId:string;config:NpcConfig;allowReplace?:boolean}|{operation:'remove';actorId:string}|{operation:'step';steps:number};
+export interface NpcPlanCatalog {actorId:string;truncated:boolean;entities:Array<{id:string;assetId:string;position:Vec3|null;navigate:boolean;holdAnchor:boolean;configured:boolean;busy:boolean;heldObject:string|null;carryable:boolean;surfaces:string[];actions:Array<{action:string;partName:string}>}>}
+export interface NpcPlanPreview {actorId:string;config:NpcConfig;valid:true;scope:'admission-only';replacesPolicy:boolean;catalogTruncated:boolean}
 export interface NpcStatus {tickRate:number;maxDecisionsPerTick:number;maxInFlight:number;advanced?:number;actors:Array<{actorId:string;active:boolean;config:NpcConfig;cursor:number;delay:number;memory:{position:Vec3;ageTicks:number}|null;memories?:Array<{targetId:string;position:Vec3;ageTicks:number}>;missionProgress?:NpcMissionProgress[];mission?:NpcMissionStatus;teamProgress?:NpcTeamProgress;team?:NpcTeamStatus;teamAssignment?:{leaderId:string;taskId:string};outcome:'idle'|'arrived'|'unreachable'|'blocked'|'cancelled'|'error'|'observed'|'not-visible'|'holding';effectiveTier:NpcTier;inFlight:boolean}>}
 export type KeyframeCommand={operation:'status'|'play'|'pause'}|{operation:'replace';tracks:KeyframeTrack[]}|{operation:'seek';tick:number}|{operation:'step';steps:number};
 export interface KeyframeStatus {tracks:KeyframeTrack[];playhead:number;playing:boolean;duration:number;tickRate:number;environment:KeyframeEnvironment;environmentRendered:boolean;lastError:string|null;advanced?:number}
@@ -171,6 +173,8 @@ export interface SceneHandle {
   setTransform(input: { id: string; transform: Transform }): Promise<SceneResult>;
   remove(input: { id: string }): Promise<SceneResult>;
   replaceAsset(input: { id: string; asset: string; level?: CapabilityLevel }): Promise<SceneResult>;
+  npc(input:{operation:'catalog';actorId:string},options?:{expectedRevision?:number}):Promise<SceneResult<NpcPlanCatalog>>;
+  npc(input:{operation:'preview';actorId:string;config:NpcConfig},options?:{expectedRevision?:number}):Promise<SceneResult<NpcPlanPreview>>;
   npc(input:NpcCommand,options?:{requestId?:string;expectedRevision?:number}):Promise<SceneResult<NpcStatus>>;
   keyframes(input:KeyframeCommand,options?:{requestId?:string;expectedRevision?:number}):Promise<SceneResult<KeyframeStatus>>;
   subscribeKeyframes(listener:(event:unknown)=>void):()=>void;

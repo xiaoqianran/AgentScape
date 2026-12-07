@@ -409,6 +409,17 @@ NPC 持有角色及目标的双端预约，预约竞争时等待，不消耗失�
 - 纯观察及不带载荷的到访任务失败或成员退出后，可从未尝试的候选重新执行该子任务；没有候选即失败。包含关节操作、拾取、携带或放置的子任务不跨角色重试，以免重复副作用或错误移交载荷。应将同一载荷的拾取至放置写在同一子任务中；不存在自动物体交接、协商、全局路径优化或 LLM 任务分解。成员删除/显式个人策略接管后永久退出当前团队配置，重建同 ID 不恢复原资格；未完成的子任务引用被删除目标时失败。
 - status 中协调者返回 team（status、tasks、assignment、attempts、failure、子 mission 证据），临时工作角色返回 teamAssignment（leaderId、taskId）及原 mission 状态。持久化只记录协调者的 teamProgress；实际工作上下文不写入角色个人 npc 字段，恢复后重建，继续原角色的子任务进度。尚未完成的物理操作不会序列化 Promise；取消不会回滚已实际发生的物理副作用。完成证据是历史事件，恢复校验结构与依赖关系，不认证外部存档真实性。
 - Studio 支持团队任务图 JSON 编辑、载入和状态查看。直接应用或移除工作角色的个人策略会退出协作；重新配置协调者会重置整个团队任务。多个团队之间按稳定 ID 次序检查，不提供跨团队最优调度承诺。
+**自然语言任务规划（AI 草案）**
+
+Studio 的 NPC 自主行为 → AI 自主任务规划支持输入自然语言，经本机 Agent Host 的 POST /plan-npc 生成 mission 或 team 草案（使用已配置 OpenAI 兼容模型，沿用 TaskCompiler 的模型配置）。用户明确点击生成时，向模型发送有限的世界作者目录和需求文本；不会发送完整世界源码、历史记录或模型密钥。该目录不是角色物理感知，预检也不是执行验收。
+
+- scene_npc request={operation:"catalog",actorId:"coordinator"}：只读、无需 requestId，返回 actorId、entities（最多 128 项，角色优先）、truncated。含已注册实体 ID、资产 ID、实际位置（不可用为 null）、导航及持有能力、当前策略/忙碌状态、持有物、携带资格、支撑面、声明关节动作。目录截断会明确标记。
+- Agent Host 规划请求体为 {runId,prompt,catalog}（prompt 最长 6000 字符）。返回 agentscape.npc-plan-draft v1，包含 goal、complete、requirements（原文片段与 goalId/taskId）、unresolved、status（draft/review-required）。严格校验结构、依赖及目录引用；每个目标必须关联实际用户原文，缺失、未解决、模型不确认完整则不可直接应用。模型可以出错，原文关联不证明语义涵盖全部需求；用户须审查。无工具调用、无自动写世界，模型错误不伪造成功草案。
+- scene_npc request={operation:"preview",actorId,config}，带 expectedRevision：对 mission/team 草案进行只读能力预检；返回 valid、scope:"admission-only"、规范化 config、replacesPolicy。不会修改世界或增加编辑提交计数。
+- scene_npc request={operation:"apply-plan",actorId,config,allowReplace:false}：显式确认应用，必须提供 expectedRevision；HTTP MCP 变更仍须 requestId。重新校验当前目录和 Runtime 准入，替换已有个人/协作策略须 allowReplace:true。过期版本拒绝；若只是模拟物理状态发生变化，则执行时继续通过真实感知/物理验证。apply-plan 并非模型认证签名，调用者对提交的计划负责。
+- UI 草案不自动执行，生成中可取消，切换世界或面板关闭使旧草案失效。已预检草案的应用以捕获版本为准，模型生成中/审查中世界编辑后须重新生成。只有真正执行后的 mission/team 证据可以报告目标达成。
+
+真实模型复现实验：在已配置测试模型的环境手动运行 node dev/experiments/world/npc-plan-live.mjs。它创建隔离合成世界，调用一次配置模型（会使用模型服务额度），用独立预设用户目标检查生成图，再通过真实物理执行验收。不是常规离线测试。
 分级调度通过 config.scheduling 选择，不配置时仍使用公平轮询：
 
 - 固定优先级：`{"kind":"priority","tier":"foreground"}`，tier 可为 foreground、normal、background。

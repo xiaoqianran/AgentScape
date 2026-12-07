@@ -31,7 +31,10 @@ function parseModelText(text) {
   return JSON.parse(json);
 }
 
-export async function requestTaskProposal(prompt,{configuration,signal,request,timeoutMs}) {
+export function requestTaskProposal(prompt,options){
+  return requestJsonProposal({request:prompt},{...options,systemPrompt:PROMPT});
+}
+export async function requestJsonProposal(input,{configuration,signal,request=fetch,timeoutMs,systemPrompt,maxTokens=2048}) {
   const controller=new AbortController();
   const abort=()=>controller.abort();
   const deadline=Math.min(60000,Math.max(1000,Number(timeoutMs)||15000));
@@ -47,14 +50,15 @@ export async function requestTaskProposal(prompt,{configuration,signal,request,t
     const response=await request(url.toString(),{
       method:'POST',signal:controller.signal,
       headers:{authorization:'Bearer '+configuration.apiKey,'content-type':'application/json'},
-      body:JSON.stringify({model,max_tokens:2048,...(direct?{chat_template_kwargs:{enable_thinking:false}}:{}),
-        messages:[{role:'system',content:PROMPT},{role:'user',content:JSON.stringify({request:prompt})}]})
+      body:JSON.stringify({model,max_tokens:maxTokens,...(direct?{chat_template_kwargs:{enable_thinking:false}}:{}),
+        messages:[{role:'system',content:systemPrompt},{role:'user',content:JSON.stringify(input)}]})
     });
     if(!response.ok)throw new Error('TASK_COMPILER_UPSTREAM_FAILED');
     const raw=await response.text();
     if(raw.length>65536)throw new Error('TASK_COMPILER_RESPONSE_TOO_LARGE');
     const completion=JSON.parse(raw)?.choices?.[0];
     if(completion?.finish_reason==='length')throw new Error('TASK_COMPILER_OUTPUT_TRUNCATED');
+    if(completion?.message?.tool_calls?.length||completion?.finish_reason==='tool_calls')throw new Error('TASK_COMPILER_UNEXPECTED_TOOL_CALL');
     const content=completion?.message?.content;
     return parseModelText(content);
   }finally{

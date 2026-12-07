@@ -563,3 +563,38 @@ it('serializes contending real worker operations on the same physical asset',asy
    expect(f.world.agents.status().reservations).toEqual([]);
  }finally{close(f);}
 },30000);
+
+it('captures a bounded authoring catalog, previews without mutation, and rejects stale or unconfirmed plan application',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'planner',[0,0,0]);await add(f,'runner',[2,0,1]);
+   await f.world.spawn('cup',{id:'signal',position:[0,.05,-2]});
+   const revision=f.scene.getRevision(),before=f.world.snapshot();
+   const catalog=await f.scene.npc({operation:'catalog',actorId:'planner'});
+   expect(catalog.value).toMatchObject({actorId:'planner',entities:expect.arrayContaining([
+     expect.objectContaining({id:'planner',navigate:true,holdAnchor:true,configured:false}),
+     expect.objectContaining({id:'signal',carryable:true})
+   ])});
+   const config={goal:{kind:'team',tasks:[{id:'survey',candidates:['runner'],mission:{kind:'mission',goals:[{id:'see',kind:'observe',targetId:'signal'}]}}]}};
+   const request={operation:'preview',actorId:'planner',config};
+   const preview=await f.scene.npc(request,{expectedRevision:revision});
+   expect(preview.value).toMatchObject({valid:true,scope:'admission-only',replacesPolicy:false});
+   expect(f.scene.getRevision()).toBe(revision);
+   expect(f.world.snapshot()).toEqual(before);expect(await status(f)).toEqual([]);
+   await expect(f.scene.npc({...request,config:{goal:{kind:'mission',goals:[{id:'see',kind:'observe',targetId:'ghost'}]}}})).rejects.toThrow();
+   await expect(f.scene.npc({operation:'apply-plan',actorId:'planner',config})).rejects.toThrow('REVISION_REQUIRED');
+   await add(f,'another',[5,0,5]);
+   await expect(f.scene.npc(request,{expectedRevision:revision})).rejects.toThrow('REVISION_CONFLICT');
+   await expect(f.scene.npc({operation:'apply-plan',actorId:'planner',config},{expectedRevision:revision})).rejects.toThrow('REVISION_CONFLICT');
+   expect(await status(f)).toEqual([]);
+   const rev=f.scene.getRevision(),pre=await f.scene.npc(request,{expectedRevision:rev});
+   const applied=await f.scene.npc({operation:'apply-plan',actorId:'planner',config:pre.value.config},{expectedRevision:rev});
+   expect(applied.mutation).toBe('committed');
+   const rev2=f.scene.getRevision(),replacement=await f.scene.npc(request,{expectedRevision:rev2});
+   expect(replacement.value.replacesPolicy).toBe(true);
+   await expect(f.scene.npc({operation:'apply-plan',actorId:'planner',config},{expectedRevision:rev2})).rejects.toThrow('NPC_PLAN_REPLACEMENT_CONFIRMATION_REQUIRED');
+   expect(f.scene.getRevision()).toBe(rev2);
+   for(let i=0;i<30;i++){await step(f,12);if((await status(f)).find(a=>a.actorId==='planner').team.status!=='running')break;}
+   expect((await status(f)).find(a=>a.actorId==='planner').team).toMatchObject({status:'completed',tasks:[{assignment:{actorId:'runner',progress:[{evidence:{kind:'observe',targetId:'signal'}}]}}]});
+ }finally{close(f);}
+},30000);

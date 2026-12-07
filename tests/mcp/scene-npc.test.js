@@ -49,8 +49,15 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    expect(logistics).toMatchObject({error:false,mutation:'committed',value:{actors:[{mission:{status:'running',goals:[{id:'collect',status:'ready'},{id:'transport',status:'waiting'},{id:'deliver',status:'waiting'}]}}]}});
    const worker=await call(alice,'scene_add_model',{...base,requestId:randomUUID(),model:{id:'team_worker',asset:'builtin://agent',position:[0,0,4]}});
    expect(worker.error,JSON.stringify(worker)).toBe(false);
-   const team=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'set',actorId:'agent_01',
-     config:{goal:{kind:'team',tasks:[{id:'arrival',candidates:['team_worker'],mission:{kind:'mission',goals:[{id:'visit',kind:'visit',destinations:[[0,0,4]]}]}}]},intervalTicks:6}}});
+   const catalog=await call(alice,'scene_npc',{...base,request:{operation:'catalog',actorId:'agent_01'}});
+   expect(catalog).toMatchObject({error:false,value:{actorId:'agent_01',entities:expect.arrayContaining([expect.objectContaining({id:'team_worker',navigate:true})])}});
+   expect((await call(bob,'scene_npc',{...base,request:{operation:'catalog',actorId:'agent_01'}})).code).toBe('SESSION_NOT_FOUND');
+   const config={goal:{kind:'team',tasks:[{id:'arrival',candidates:['team_worker'],mission:{kind:'mission',goals:[{id:'visit',kind:'visit',destinations:[[0,0,4]]}]}}]},intervalTicks:6};
+   const preview=await call(alice,'scene_npc',{...base,expectedRevision:catalog.revision,request:{operation:'preview',actorId:'agent_01',config}});
+   expect(preview).toMatchObject({error:false,revision:catalog.revision,value:{valid:true,replacesPolicy:true}});
+   const missingRevision=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'apply-plan',actorId:'agent_01',config,allowReplace:true}});
+   expect(missingRevision.error).toBe(true);
+   const team=await call(alice,'scene_npc',{...base,requestId:randomUUID(),expectedRevision:catalog.revision,request:{operation:'apply-plan',actorId:'agent_01',config:preview.value.config,allowReplace:true}});
    expect(team).toMatchObject({error:false,mutation:'committed',value:{actors:[{actorId:'agent_01',team:{status:'running',tasks:[{status:'ready'}]}}]}});
    const worked=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'step',steps:60}});
    expect(worked).toMatchObject({error:false,value:{actors:[{actorId:'agent_01',team:{status:'completed',tasks:[{assignment:{actorId:'team_worker',progress:[{evidence:{kind:'visit'}}]}}]}}]}});

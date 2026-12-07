@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
+import {captureNpcPlanCatalog,npcPlanGoalSchema,validateNpcPlanReferences} from './NpcPlanCatalog.js';
 import {NpcTeamCoordinator,teamGoalSchema,teamProgressSchema,validTeamProgress,teamMembers,teamTargets,initTeam,teamView} from './NpcTeamCoordinator.js';
 import {resolveMissionActuation,verifyMissionActuation} from './NpcMissionActuation.js';
 import {validCarryGoal,heldIdentity,carryEvidence,verifyCarryOperation} from './NpcMissionCarry.js';
@@ -53,6 +54,9 @@ export const npcStateSchema=z.object({
 },'Invalid NPC progress');
 export const npcCommandSchema=z.discriminatedUnion('operation',[
   z.object({operation:z.literal('status')}).strict(),
+  z.object({operation:z.literal('catalog'),actorId:id}).strict(),
+  z.object({operation:z.literal('preview'),actorId:id,config:npcConfigSchema.refine(c=>npcPlanGoalSchema.safeParse(c.goal).success,'Expected mission or team plan')}).strict(),
+  z.object({operation:z.literal('apply-plan'),actorId:id,config:npcConfigSchema.refine(c=>npcPlanGoalSchema.safeParse(c.goal).success,'Expected mission or team plan'),allowReplace:z.boolean().default(false)}).strict(),
   z.object({operation:z.literal('set'),actorId:id,config:npcConfigSchema}).strict(),
   z.object({operation:z.literal('remove'),actorId:id}).strict(),
   z.object({operation:z.literal('step'),steps:z.number().int().min(1).max(600)}).strict()
@@ -80,26 +84,24 @@ export class WorldNpcSystem {
   command(input){
     const args=npcCommandSchema.parse(input);
     if(args.operation==='status')return this.status();
+    if(args.operation==='catalog')return captureNpcPlanCatalog(this,args.actorId);
+    if(args.operation==='preview'){
+      const catalog=captureNpcPlanCatalog(this,args.actorId);
+      validateNpcPlanReferences(args.config.goal,catalog);
+      this.validateConfig(args.actorId,args.config);
+      return {actorId:args.actorId,config:args.config,valid:true,scope:'admission-only',
+        replacesPolicy:Boolean(this.stateFor(args.actorId,this.actor(args.actorId))),catalogTruncated:catalog.truncated};
+    }
     if(args.operation==='step')throw fail('NPC_STEP_REQUIRES_SCENE');
     this.world.assertWritable();
     const record=this.actor(args.actorId);
-    if(args.operation==='set'){
-      const {goal}=args.config;
-      if(goalTargets(goal).some(targetId=>targetId===args.actorId||!this.world.store.has(targetId)))throw fail('NPC_TARGET_INVALID');
-      this.validateFocus(args.actorId,args.config,{requirePresent:true});
-      if(goal.kind==='mission')this.validateMission(goal);
-      if(goal.kind==='team'){
-        if(teamMembers(goal).includes(args.actorId))throw fail('NPC_TEAM_COORDINATOR_IS_MEMBER');
-        for(const task of goal.tasks){
-          this.validateMission(task.mission);
-          for(const id of task.candidates){
-            const candidate=this.actor(id);
-            if(candidate.npc||missionTargets(task.mission).includes(id))throw fail('NPC_TEAM_MEMBER_INVALID');
-            if(task.mission.goals.some(g=>g.kind==='pickup'||g.kind==='place'||g.carrying)&&!candidate.manifest.embodiment?.holdAnchor)
-              throw fail('NPC_TEAM_MEMBER_CAPABILITY');
-          }
-        }
+    if(args.operation==='set'||args.operation==='apply-plan'){
+      if(args.operation==='apply-plan'){
+        if(this.stateFor(args.actorId,record)&&!args.allowReplace)throw fail('NPC_PLAN_REPLACEMENT_CONFIRMATION_REQUIRED');
+        validateNpcPlanReferences(args.config.goal,captureNpcPlanCatalog(this,args.actorId));
       }
+      const {goal}=args.config;
+      this.validateConfig(args.actorId,args.config);
       this.teams.detachLeader(args.actorId);
       this.teams.retire(args.actorId);
       this.stop(args.actorId,'NPC_RECONFIGURED');
@@ -112,6 +114,24 @@ export class WorldNpcSystem {
       this.configured.delete(args.actorId);this.ordered=null;
     }
     return this.status();
+  }
+  validateConfig(actorId,config){
+      const {goal}=config;
+      if(goalTargets(goal).some(targetId=>targetId===actorId||!this.world.store.has(targetId)))throw fail('NPC_TARGET_INVALID');
+      this.validateFocus(actorId,config,{requirePresent:true});
+      if(goal.kind==='mission')this.validateMission(goal);
+      if(goal.kind==='team'){
+        if(teamMembers(goal).includes(actorId))throw fail('NPC_TEAM_COORDINATOR_IS_MEMBER');
+        for(const task of goal.tasks){
+          this.validateMission(task.mission);
+          for(const id of task.candidates){
+            const candidate=this.actor(id);
+            if(candidate.npc||missionTargets(task.mission).includes(id))throw fail('NPC_TEAM_MEMBER_INVALID');
+            if(task.mission.goals.some(g=>g.kind==='pickup'||g.kind==='place'||g.carrying)&&!candidate.manifest.embodiment?.holdAnchor)
+              throw fail('NPC_TEAM_MEMBER_CAPABILITY');
+          }
+        }
+      }
   }
   validateMission(goal){
     for(const item of goal.goals){

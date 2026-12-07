@@ -109,6 +109,7 @@ export class EditorCommandQueue {
   instantiatePrefab(input){
     const request={...input,operation:'instantiate',requestId:crypto.randomUUID(),expectedRevision:this.scene.getRevision()};
     return this.enqueue({type:'prefab-instantiate',id:request.instanceId},()=>this.scene.prefab(request));
+    if(['catalog','preview'].includes(request.operation))return this.scene.npc(request,{expectedRevision});
   }
   listPortals(){return this.scene?.listPortals?.()||[];}
   executePortal({actor,portalId}){

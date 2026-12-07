@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {z} from 'zod';
+import {npcPlanCatalogSchema,npcPlanDraftSchema,reviewNpcPlan} from '../../../../modules/world/runtime/NpcPlanCatalog.js';
+import {RemoteAgentClient} from '../../agent/RemoteAgentClient.js';
 import {teamGoalSchema,type teamProgressSchema} from '../../../../modules/world/runtime/NpcTeamCoordinator.js';
 import {missionGoalSchema,type missionProgressSchema} from '../../../../modules/world/runtime/NpcMission.js';
 import {MAX_SURVEY_MEMORY_TICKS,type npcConfigSchema,type npcStateSchema} from '../../../../modules/world/runtime/WorldNpcSystem.js';
@@ -9,6 +11,8 @@ type MissionStatus={status:string;goals:Array<z.output<typeof missionProgressSch
 type TeamStatus={status:string;tasks:Array<z.output<typeof teamProgressSchema>['tasks'][number]&{status:string;mission?:MissionStatus}>};
 type NpcStatus={actors:Array<z.output<typeof npcStateSchema>&{actorId:string;inFlight:boolean;effectiveTier:Tier;mission?:MissionStatus;team?:TeamStatus;teamAssignment?:{leaderId:string;taskId:string}}>};
 type Vec3=[number,number,number];
+type PlanDraft=z.output<typeof npcPlanDraftSchema>&{status:string;catalogTruncated:boolean};
+type ReviewedPlan={actorId:string;revision:number;draft:PlanDraft;config:NpcConfig|null;replacesPolicy:boolean};
 
 const defaults={intervalTicks:30,memoryTicks:300,speed:1.6,radius:12,horizontalFov:120,verticalFov:90};
 const outcomes:Record<string,string>={idle:'待命',arrived:'已到达',unreachable:'不可达',blocked:'受阻',cancelled:'已取消',error:'错误',observed:'已观察','not-visible':'目标不可见',holding:'保持距离'};
@@ -25,6 +29,8 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
   const [scheduleMode,setScheduleMode]=useState<'default'|'priority'|'distance'>('default'),[tier,setTier]=useState<Tier>('normal');
   const [focusId,setFocusId]=useState(''),[nearDistance,setNearDistance]=useState(8),[farDistance,setFarDistance]=useState(24);
   const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [prompt,setPrompt]=useState(''),[reviewed,setReviewed]=useState<ReviewedPlan|null>(null),[planning,setPlanning]=useState(false);
+  const planningController=useRef<AbortController|null>(null);
   const generation=useRef(0),lock=useRef(false);
   const actors:{id:string}[]=commands?.listActors?.().agents??[];
   const current=actors.some(a=>a.id===actor)?actor:actors[0]?.id??'';
@@ -34,7 +40,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     try{const result=await commands.npc({operation:'status'});if(token===generation.current){setStatus(result.value);setRevision(result.revision);setError('');}}
     catch(cause){if(token===generation.current)setError(message(cause));}
   };
-  useEffect(()=>{generation.current++;lock.current=false;setBusy(false);setStatus(null);setRevision(null);setError('');setActor('');if(open&&commands?.npc)void read();return()=>{generation.current++;};},[commands,open]);
+  useEffect(()=>{generation.current++;planningController.current?.abort();planningController.current=null;lock.current=false;setBusy(false);setPlanning(false);setReviewed(null);setPrompt('');setStatus(null);setRevision(null);setError('');setActor('');if(open&&commands?.npc)void read();return()=>{generation.current++;planningController.current?.abort();};},[commands,open]);
   const load=()=>{
     if(!row)return;
     const c=row.config;setKind(c.goal.kind);setEnabled(c.enabled!==false);
@@ -52,7 +58,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
   };
   const run=async(operation:'set'|'remove')=>{
     if(lock.current||!current||revision===null)return;
-    const token=generation.current;lock.current=true;setBusy(true);setError('');
+    const token=generation.current;lock.current=true;setBusy(true);setReviewed(null);setError('');
     try{
       let request:unknown={operation:'remove',actorId:current};
       if(operation==='set'){
@@ -74,11 +80,44 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     }catch(cause){if(token===generation.current)setError(message(cause));}
     finally{if(token===generation.current){lock.current=false;setBusy(false);}}
   };
+  const plan=async()=>{
+    if(lock.current||!current||!prompt.trim()||prompt.trim().length>6000)return;
+    const token=generation.current,requestPrompt=prompt.trim(),controller=new AbortController();
+    planningController.current=controller;lock.current=true;setBusy(true);setPlanning(true);setReviewed(null);setError('');
+    try{
+      const observation=await commands.npc({operation:'catalog',actorId:current});
+      if(controller.signal.aborted||token!==generation.current)return;
+      const catalog=npcPlanCatalogSchema.parse(observation.value);
+      const raw=await new RemoteAgentClient().planNpc(requestPrompt,catalog,{signal:controller.signal});
+      if(controller.signal.aborted||token!==generation.current)return;
+      const draft=reviewNpcPlan(requestPrompt,{goal:raw.goal,complete:raw.complete,requirements:raw.requirements,unresolved:raw.unresolved},catalog);
+      let proposed:NpcConfig|null=null,replacesPolicy=false;
+      if(draft.status==='draft'&&draft.goal){
+        const preview=await commands.npc({operation:'preview',actorId:current,config:{goal:draft.goal}},{expectedRevision:observation.revision});
+        if(preview.value?.valid!==true)throw new Error('NPC_PLAN_PREVIEW_FAILED');
+        proposed=preview.value.config;replacesPolicy=preview.value.replacesPolicy===true;
+      }
+      if(!controller.signal.aborted&&token===generation.current)setReviewed({actorId:current,revision:observation.revision,draft,config:proposed,replacesPolicy});
+    }catch(cause){
+      if(token===generation.current&&!controller.signal.aborted)setError('AI 规划失败：'+message(cause)+'。需启用本机 Agent Host 并配置模型；世界变更后请重新生成。');
+    }finally{
+      if(token===generation.current){planningController.current=null;lock.current=false;setBusy(false);setPlanning(false);}
+    }
+  };
+  const applyPlan=async()=>{
+    if(lock.current||!reviewed?.config||reviewed.actorId!==current)return;
+    const token=generation.current;lock.current=true;setBusy(true);setError('');
+    try{
+      const result=await commands.npc({operation:'apply-plan',actorId:current,config:reviewed.config,allowReplace:reviewed.replacesPolicy},{expectedRevision:reviewed.revision});
+      if(token===generation.current){setStatus(result.value);setRevision(result.revision);setReviewed(null);}
+    }catch(cause){if(token===generation.current){setReviewed(null);setError('应用失败：'+message(cause)+'。请重新生成草案。');}}
+    finally{if(token===generation.current){lock.current=false;setBusy(false);}}
+  };
   if(!commands?.npc)return null;
   return <details className="code-world-navigation" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>NPC 自主行为</summary>
     <p className="affordance-note">真实导航、视线和有限记忆；手动动作优先。多目标观察只记录实际看到的目标。</p>
-    <label>角色<select aria-label="NPC 角色" value={current} disabled={busy} onChange={e=>setActor(e.target.value)}>{actors.map(a=><option key={a.id} value={a.id}>{a.id}</option>)}</select></label>
+    <label>角色<select aria-label="NPC 角色" value={current} disabled={busy} onChange={e=>{setActor(e.target.value);setReviewed(null);}}>{actors.map(a=><option key={a.id} value={a.id}>{a.id}</option>)}</select></label>
     {!current?<small>当前世界没有可导航角色。</small>:<>
       <p role="status">{row?(outcomes[row.outcome]??row.outcome)+(row.inFlight?' · 执行中':''):'尚未配置策略'}{row?.memory?' · 记忆 '+row.memory.ageTicks+' tick':''}</p>
       {row?<p aria-label="NPC 当前调度层">当前调度层：{tierNames[row.effectiveTier]??row.effectiveTier}</p>:null}
@@ -95,6 +134,25 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
         <small>下一个目标：{row.config.goal.targetIds[row.cursor]} · 已记忆 {row.memories?.length??0}/{row.config.goal.targetIds.length}</small>
         <ul>{(row.memories??[]).map(item=><li key={item.targetId}>{item.targetId} · 最后可见位置 {item.position.map(v=>v.toFixed(2)).join(', ')} · {Math.floor(item.ageTicks/60)} 秒前（模拟时间）</li>)}</ul>
       </div>:null}
+      <details className="code-world-navigation">
+        <summary>AI 自主任务规划</summary>
+        <label>自然语言目标<textarea aria-label="NPC 自然语言目标" rows={4} maxLength={6000} disabled={busy} value={prompt} onChange={e=>{setPrompt(e.target.value);setReviewed(null);}} placeholder="描述希望这些角色在当前世界中完成的目标"/></label>
+        <small>本机 Agent Host 将当前有限实体、位置和能力目录发送至已配置模型。只生成草案，不自动操作世界。</small>
+        <div className="code-project-action-buttons">
+          <button type="button" disabled={busy||!prompt.trim()} onClick={()=>void plan()}>生成 AI 草案</button>
+          {planning?<button type="button" onClick={()=>planningController.current?.abort()}>取消生成</button>:null}
+        </div>
+        {reviewed?<div aria-label="NPC AI 计划草案">
+          <strong>{reviewed.config?'已通过能力预检 · 待确认':'需人工复核 · 不可直接应用'}</strong>
+          {reviewed.replacesPolicy?<p>应用将替换当前角色策略或退出当前协作。</p>:null}
+          {reviewed.draft.catalogTruncated?<p>实体能力目录已截断，模型未看到全部世界。</p>:null}
+          <small>原文关联不是语义完整性证明；预检不保证实际路线可达或最终任务成功。</small>
+          <ul>{reviewed.draft.requirements.map((r,i)=><li key={i}>{r.taskId?r.taskId+' / ':''}{r.goalId} · {r.quote}</li>)}</ul>
+          {reviewed.draft.unresolved.length?<ul>{reviewed.draft.unresolved.map((r,i)=><li key={i}>未解决：{r.quote} · {r.reason}</li>)}</ul>:null}
+          <label>结构化计划<textarea aria-label="NPC AI 计划 JSON" rows={10} readOnly value={JSON.stringify(reviewed.draft.goal,null,2)}/></label>
+          <button type="button" disabled={busy||!reviewed.config||reviewed.actorId!==current} onClick={()=>void applyPlan()}>应用 AI 草案</button>
+        </div>:null}
+      </details>
       <div className="code-project-action-buttons"><button type="button" disabled={busy} onClick={()=>void read()}>刷新状态</button><button type="button" disabled={!row||busy} onClick={load}>载入现有策略</button></div>
       <label>策略<select value={kind} disabled={busy} onChange={e=>{const next=e.target.value as typeof kind;setKind(next);if(next==='team'&&scheduleMode==='distance')setScheduleMode('default');if(next!=='survey')setConfig(c=>({...c,memoryTicks:Math.min(c.memoryTicks,3600)}));}}><option value="watch">观察</option><option value="follow">跟随</option><option value="patrol">巡逻</option><option value="survey">多目标观察</option><option value="mission">自主任务规划</option><option value="team">多角色协作</option></select></label>
       {kind==='patrol'?<label>巡逻坐标（每行 X, Y, Z）<textarea rows={3} value={points} onChange={e=>setPoints(e.target.value)}/></label>:kind==='survey'?<>
