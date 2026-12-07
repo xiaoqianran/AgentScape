@@ -159,3 +159,35 @@ describe('asset validator (CI-011)', () => {
     expect(logged[0]).toContain('cup.glb');
   });
 });
+
+describe('syntax-aware dependency boundary regression', () => {
+  it.each([
+    ['probe.js', "export { value } from '../modules/value.js';"],
+    ['probe.js', "export * from '../modules/value.js';"],
+    ['probe.js', "export * as dependency from '../modules/value.js';"],
+    ['probe.js', "const dependency = import(/* lazy */ '../modules/value.js');"],
+    ['probe.ts', "export type { Value } from '../modules/value.js';"],
+    ['probe.ts', "type Value = import('../modules/value.js').Value;"],
+    ['probe.tsx', "export { value } from '../modules/value.js'; const view = <div/>;"],
+    ['probe.jsx', "const view = <div/>; export * from '../modules/value.js';"]
+  ])('rejects forbidden dependencies in %s: %s', (file, source) => {
+    const root = makeRoot();
+    try {
+      write(root, 'docs/architecture/target-architecture.md', '# Target architecture');
+      write(root, 'application/generation/GenerationOrchestrator.js', 'export {};');
+      write(root, 'modules/value.js', 'export const value = 1;');
+      write(root, 'foundation/' + file, source);
+      expect(validateDomainBoundaries(root).failures).toContain('Core boundary violation: foundation/' + file + ' -> modules/value.js');
+    } finally { fs.rmSync(root,{recursive:true,force:true}); }
+  });
+
+  it('does not interpret comments or strings as dependencies', () => {
+    const root = makeRoot();
+    try {
+      write(root, 'docs/architecture/target-architecture.md', '# Target architecture');
+      write(root, 'application/generation/GenerationOrchestrator.js', 'export {};');
+      write(root, 'foundation/probe.js', "// import '../modules/value.js';\nconst text = \"export * from '../modules/value.js';\";");
+      expect(validateDomainBoundaries(root).failures).toEqual([]);
+    } finally { fs.rmSync(root,{recursive:true,force:true}); }
+  });
+});

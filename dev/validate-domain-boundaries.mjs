@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { parse } from "@babel/parser";
 
 // Validation entry point. Pass a repository root so CI and tests can validate
 // any tree; the CLI guard at the bottom keeps the original script behavior.
@@ -18,10 +19,46 @@ const walk = (dir) => {
 };
 
 const relative = (file) => path.relative(root, file).replaceAll(path.sep, "/");
+const importCache = new Map();
 const imports = (file) => {
-  const source = fs.readFileSync(file, "utf8");
-  return [...source.matchAll(/(?:import\s+(?:[^'";]+?\s+from\s+)?|import\()\s*['"]([^'"]+)['"]/g)]
-    .map((match) => match[1]);
+  if (importCache.has(file)) return importCache.get(file);
+  const plugins = [];
+  if (/\.[cm]?tsx?$/.test(file)) plugins.push('typescript');
+  if (/\.[jt]sx$/.test(file)) plugins.push('jsx');
+  const ast = parse(fs.readFileSync(file, "utf8"), {
+    sourceType: "unambiguous", createImportExpressions: true, plugins
+  });
+  const dependencies = new Set();
+  function add(source) {
+    if (source?.type === 'StringLiteral') dependencies.add(source.value);
+    else if (source?.type === 'TemplateLiteral' && source.expressions.length === 0 &&
+      source.quasis[0].value.cooked !== null) dependencies.add(source.quasis[0].value.cooked);
+  }
+  function visit(node) {
+    if (!node || typeof node.type !== 'string') return;
+    switch (node.type) {
+      case 'ImportDeclaration':
+      case 'ExportNamedDeclaration':
+      case 'ExportAllDeclaration':
+      case 'ImportExpression':
+        add(node.source); break;
+      case 'TSImportType':
+        add(node.argument); break;
+      case 'TSExternalModuleReference':
+        add(node.expression); break;
+      case 'CallExpression':
+        if (node.callee.type === 'Identifier' && node.callee.name === 'require') add(node.arguments[0]);
+        break;
+    }
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach(visit);
+      else visit(value);
+    }
+  }
+  visit(ast.program);
+  const result = [...dependencies];
+  importCache.set(file, result);
+  return result;
 };
 const resolveImport = (file, specifier) => {
   if (!specifier.startsWith(".")) return null;
