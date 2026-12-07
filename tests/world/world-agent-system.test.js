@@ -73,3 +73,70 @@ it('rejects reservations by inactive agents and for inactive targets',()=>{
   expect(f.agents.reserveTarget('agent_b','cup_01')).toMatchObject({acquired:false,reason:'TARGET_INACTIVE'});
   expect(f.agents.status().reservations).toEqual([]);
 });
+
+it('excludes conflicting actor and target roles in the same reservation graph',()=>{
+  const {runtime,agents}=fixture();
+  runtime.store.add('agent_c',{manifest:{type:'agent'},active:true});
+  const first=agents.reserveTarget('agent_a','agent_b');
+  expect(first.acquired).toBe(true);
+  expect(agents.reserveTarget('agent_b','cup_01')).toMatchObject({acquired:false,reason:'ACTOR_BUSY',owner:'agent_a'});
+  expect(agents.reserveTarget('agent_c','agent_a')).toMatchObject({acquired:false,reason:'TARGET_RESERVED',owner:'agent_a'});
+  expect(first.release()).toBe(true);
+  expect(agents.reserveTarget('agent_b','cup_01').acquired).toBe(true);
+});
+
+it('reaps revoked native target identities and never authorizes a cancelled handle',()=>{
+  const {runtime,agents}=fixture();
+  runtime.entities.register({id:'native_target',object:{},source:'native',phase:'active'});
+  const first=agents.reserveTarget('agent_a','native_target');
+  expect(first.acquired).toBe(true);
+  runtime.entities.unregister('native_target');
+  runtime.entities.register({id:'native_target',object:{},source:'native',phase:'active'});
+  expect(first.isCurrent()).toBe(false);
+  expect(()=>agents.assertAvailable('native_target',first)).toThrow();
+  const second=agents.reserveTarget('agent_b','native_target');
+  expect(second.acquired).toBe(true);
+  expect(first.release()).toBe(false);
+  expect(second.isCurrent()).toBe(true);
+  expect(second.release()).toBe(true);
+  expect(agents.status().reservations).toEqual([]);
+});
+
+it('does not accept a live lease from a different runtime with the same numeric token',()=>{
+  const first=fixture(),second=fixture();
+  const foreign=first.agents.reserveTarget('agent_a','cup_01');
+  const owned=second.agents.reserveTarget('agent_a','cup_01');
+  expect(foreign.token).toBe(owned.token);
+  expect(()=>second.agents.assertAvailable('cup_01',foreign)).toThrow();
+  expect(()=>second.agents.assertAvailable('cup_01',owned)).not.toThrow();
+  expect(foreign.release()).toBe(true);
+  expect(owned.isCurrent()).toBe(true);
+});
+
+it('maintains exclusive endpoints across a deterministic reservation state machine',()=>{
+  const {runtime,agents}=fixture();
+  const ids=Array.from({length:64},(_,i)=>'actor_'+i);
+  for(const id of ids)runtime.store.add(id,{manifest:{type:'agent'},active:true});
+  const active=new Map(),handles=[];
+  let seed=1221;
+  const pick=n=>((seed=Math.imul(seed,1664525)+1013904223>>>0)%n);
+  for(let i=0;i<2000;i++){
+    if(pick(5)===0&&handles.length){
+      const h=handles[pick(handles.length)];
+      const owns=active.get(h.actorId)===h;
+      expect(h.release()).toBe(owns);
+      if(owns){active.delete(h.actorId);active.delete(h.targetId);}
+    }else{
+      const actorId=ids[pick(ids.length)],targetId=ids[pick(ids.length)];
+      const allowed=actorId!==targetId&&!active.has(actorId)&&!active.has(targetId);
+      const h=agents.reserveTarget(actorId,targetId);
+      expect(h.acquired).toBe(allowed);
+      if(allowed){active.set(actorId,h);active.set(targetId,h);handles.push(h);}
+    }
+    expect(agents.status().reservations).toHaveLength(active.size/2);
+    for(const [id,h] of active){expect(h.isCurrent()).toBe(true);expect(()=>agents.assertAvailable(id,h)).not.toThrow();}
+  }
+  agents.clear();
+  for(const h of handles)expect(h.isCurrent()).toBe(false);
+  expect(agents.status().reservations).toEqual([]);
+});
