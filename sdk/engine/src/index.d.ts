@@ -84,17 +84,21 @@ export interface NpcMissionProgress {id:string;failedAttempts:number;triedDestin
 export interface NpcMissionStatus {status:'running'|'completed'|'failed';goals:Array<NpcMissionProgress&{status:'completed'|'failed'|'blocked'|'ready'|'waiting'}>}
 export interface NpcTeamTask {id:string;candidates:string[];dependsOn?:string[];mission:{kind:'mission';goals:NpcMissionGoal[]}}
 export type NpcTeamFailure='mission-failed'|'member-unavailable'|'target-removed'|'no-candidates';
-export interface NpcTeamTaskProgress {id:string;attempts:Array<{actorId:string;reason:NpcTeamFailure}>;assignment:{actorId:string;progress:NpcMissionProgress[]}|null;failure:NpcTeamFailure|null}
+export interface NpcTeamTaskProgress {id:string;attempts:Array<{actorId:string;reason:NpcTeamFailure}>;assignment:{actorId:string;progress:NpcMissionProgress[]}|null;lastFailedAssignment?:{actorId:string;progress:NpcMissionProgress[]};failure:NpcTeamFailure|null}
 export interface NpcTeamProgress {retiredActors:string[];tasks:NpcTeamTaskProgress[]}
 export interface NpcTeamStatus {status:'running'|'completed'|'failed';tasks:Array<NpcTeamTaskProgress&{status:'ready'|'waiting'|'running'|'completed'|'failed'|'blocked';mission?:NpcMissionStatus}>}
 export type NpcGoal={kind:'patrol';waypoints:Vec3[];dwellTicks?:number}|{kind:'watch';targetId:string}|{kind:'follow';targetId:string;distance?:number}|{kind:'survey';targetIds:string[]}|{kind:'mission';goals:NpcMissionGoal[]}|{kind:'team';tasks:NpcTeamTask[]};
 export type NpcTier='foreground'|'normal'|'background';
 export type NpcScheduling={kind:'priority';tier:NpcTier}|{kind:'distance';focusId:string;nearDistance:number;farDistance:number};
 export interface NpcConfig {goal:NpcGoal;scheduling?:NpcScheduling;enabled?:boolean;intervalTicks?:number;memoryTicks?:number;speed?:number;radius?:number;horizontalFov?:number;verticalFov?:number}
-export type NpcCommand={operation:'status'}|{operation:'set';actorId:string;config:NpcConfig}|{operation:'apply-plan';actorId:string;config:NpcConfig;allowReplace?:boolean}|{operation:'remove';actorId:string}|{operation:'step';steps:number};
+export interface NpcRepairProposal {workerId:string;taskId?:string;goalId:string;repairCount:number;candidateId:string;position:Vec3;reason:string}
+export interface NpcRepairContext {actorId:string;workerId:string;taskId?:string;goalId:string;repairCount:number;mission:{kind:'mission';goals:NpcMissionGoal[]};progress:NpcMissionProgress[];workerPosition:Vec3;focusPosition:Vec3;candidates:Array<{id:string;position:Vec3;cost:number}>}
+export interface NpcRepairHistory {workerId:string;taskId?:string;goalId:string;previous:NpcMissionProgress;waypointId:string;position:Vec3;reason:string;priorTeamAttempt?:{actorId:string;reason:'mission-failed'}}
+export interface NpcRepairPreview {actorId:string;valid:true;scope:'repair-admission-only';goal:Extract<NpcGoal,{kind:'mission'|'team'}>;history:NpcRepairHistory}
+export type NpcCommand={operation:'status'}|{operation:'set';actorId:string;config:NpcConfig}|{operation:'apply-plan';actorId:string;config:NpcConfig;allowReplace?:boolean}|{operation:'apply-repair';actorId:string;proposal:NpcRepairProposal}|{operation:'remove';actorId:string}|{operation:'step';steps:number};
 export interface NpcPlanCatalog {actorId:string;truncated:boolean;entities:Array<{id:string;assetId:string;position:Vec3|null;navigate:boolean;holdAnchor:boolean;configured:boolean;busy:boolean;heldObject:string|null;carryable:boolean;surfaces:string[];actions:Array<{action:string;partName:string}>}>}
 export interface NpcPlanPreview {actorId:string;config:NpcConfig;valid:true;scope:'admission-only';replacesPolicy:boolean;catalogTruncated:boolean}
-export interface NpcStatus {tickRate:number;maxDecisionsPerTick:number;maxInFlight:number;advanced?:number;actors:Array<{actorId:string;active:boolean;config:NpcConfig;cursor:number;delay:number;memory:{position:Vec3;ageTicks:number}|null;memories?:Array<{targetId:string;position:Vec3;ageTicks:number}>;missionProgress?:NpcMissionProgress[];mission?:NpcMissionStatus;teamProgress?:NpcTeamProgress;team?:NpcTeamStatus;teamAssignment?:{leaderId:string;taskId:string};outcome:'idle'|'arrived'|'unreachable'|'blocked'|'cancelled'|'error'|'observed'|'not-visible'|'holding';effectiveTier:NpcTier;inFlight:boolean}>}
+export interface NpcStatus {tickRate:number;maxDecisionsPerTick:number;maxInFlight:number;advanced?:number;actors:Array<{actorId:string;active:boolean;config:NpcConfig;cursor:number;delay:number;memory:{position:Vec3;ageTicks:number}|null;memories?:Array<{targetId:string;position:Vec3;ageTicks:number}>;missionProgress?:NpcMissionProgress[];mission?:NpcMissionStatus;teamProgress?:NpcTeamProgress;team?:NpcTeamStatus;repairHistory?:NpcRepairHistory[];teamAssignment?:{leaderId:string;taskId:string};outcome:'idle'|'arrived'|'unreachable'|'blocked'|'cancelled'|'error'|'observed'|'not-visible'|'holding';effectiveTier:NpcTier;inFlight:boolean}>}
 export type KeyframeCommand={operation:'status'|'play'|'pause'}|{operation:'replace';tracks:KeyframeTrack[]}|{operation:'seek';tick:number}|{operation:'step';steps:number};
 export interface KeyframeStatus {tracks:KeyframeTrack[];playhead:number;playing:boolean;duration:number;tickRate:number;environment:KeyframeEnvironment;environmentRendered:boolean;lastError:string|null;advanced?:number}
 export interface PrefabMember {id:string;asset:string;level:CapabilityLevel;transform:Transform}
@@ -175,6 +179,8 @@ export interface SceneHandle {
   replaceAsset(input: { id: string; asset: string; level?: CapabilityLevel }): Promise<SceneResult>;
   npc(input:{operation:'catalog';actorId:string},options?:{expectedRevision?:number}):Promise<SceneResult<NpcPlanCatalog>>;
   npc(input:{operation:'preview';actorId:string;config:NpcConfig},options?:{expectedRevision?:number}):Promise<SceneResult<NpcPlanPreview>>;
+  npc(input:{operation:'repair-context';actorId:string},options?:{expectedRevision?:number}):Promise<SceneResult<NpcRepairContext>>;
+  npc(input:{operation:'preview-repair';actorId:string;proposal:NpcRepairProposal},options?:{expectedRevision?:number}):Promise<SceneResult<NpcRepairPreview>>;
   npc(input:NpcCommand,options?:{requestId?:string;expectedRevision?:number}):Promise<SceneResult<NpcStatus>>;
   keyframes(input:KeyframeCommand,options?:{requestId?:string;expectedRevision?:number}):Promise<SceneResult<KeyframeStatus>>;
   subscribeKeyframes(listener:(event:unknown)=>void):()=>void;

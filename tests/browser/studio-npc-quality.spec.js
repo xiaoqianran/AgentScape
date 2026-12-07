@@ -110,5 +110,38 @@ test('changes live viewport scale and edits an NPC policy through Studio',async(
   expect(calls).toBe(2);
   await panel.getByRole('button',{name:'移除策略'}).click();
   await expect(panel.getByText('尚未配置策略')).toBeVisible();
+  await panel.getByLabel('策略').selectOption('mission');
+  await panel.getByLabel('NPC 任务目标图').fill(JSON.stringify([{id:'failed_inspection',kind:'observe',targetId:'cup_01',maxAttempts:1}]));
+  await panel.getByLabel('感知距离 (m)').fill('12');
+  await panel.getByLabel('水平视角 (°)').fill('1');
+  await panel.getByLabel('垂直视角 (°)').fill('1');
+  await panel.getByLabel('决策间隔 (tick)').fill('6');
+  await panel.getByRole('button',{name:'应用策略'}).click();
+  await expect.poll(async()=>{
+    await panel.getByRole('button',{name:'刷新状态'}).click();
+    return panel.getByLabel('NPC 任务规划进度').innerText();
+  },{timeout:15000}).toContain('not-visible');
+  let repairCalls=0;
+  await page.route('http://127.0.0.1:8789/repair-npc',async route=>{
+    const headers={'access-control-allow-origin':new URL(page.url()).origin,'access-control-allow-headers':'content-type','access-control-allow-methods':'POST, OPTIONS'};
+    if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    repairCalls++;
+    const {context}=route.request().postDataJSON();
+    expect(context.goalId).toBe('failed_inspection');
+    expect(context.progress[0].lastFailure).toBe('not-visible');
+    expect(context.candidates.length).toBeGreaterThan(0);
+    const choice=context.candidates.reduce((a,b)=>a.cost<=b.cost?a:b);
+    await route.fulfill({json:{candidateId:choice.id,reason:'Approach the original target'},headers});
+  });
+  await panel.getByRole('button',{name:'生成 AI 恢复建议'}).click();
+  await expect(panel.getByLabel('NPC AI 恢复草案')).toContainText('待确认');
+  await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('not-visible');
+  await expect(panel.getByLabel('NPC 恢复历史')).toHaveCount(0);
+  await panel.getByRole('button',{name:'应用 AI 恢复建议'}).click();
+  await expect(panel.getByLabel('NPC 恢复历史')).toContainText('1/3');
+  await expect(panel.getByLabel('NPC 任务规划进度')).toContainText('recovery_1');
+  expect(repairCalls).toBe(1);
+  await panel.getByRole('button',{name:'移除策略'}).click();
+  await expect(panel.getByText('尚未配置策略')).toBeVisible();
   await expectSameCanvas(page,original);
 });

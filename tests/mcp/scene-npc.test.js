@@ -61,6 +61,23 @@ it('configures, advances and isolates NPC policies through real HTTP MCP',async(
    expect(team).toMatchObject({error:false,mutation:'committed',value:{actors:[{actorId:'agent_01',team:{status:'running',tasks:[{status:'ready'}]}}]}});
    const worked=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'step',steps:60}});
    expect(worked).toMatchObject({error:false,value:{actors:[{actorId:'agent_01',team:{status:'completed',tasks:[{assignment:{actorId:'team_worker',progress:[{evidence:{kind:'visit'}}]}}]}}]}});
+   const failedConfig={goal:{kind:'mission',goals:[{id:'inspect',kind:'observe',targetId:'cup_01',maxAttempts:1}]},radius:12,horizontalFov:1,verticalFov:1,intervalTicks:6};
+   const failing=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'set',actorId:'agent_01',config:failedConfig}});
+   expect(failing.error).toBe(false);
+   const failed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'step',steps:60}});
+   expect(failed).toMatchObject({error:false,value:{actors:[{mission:{status:'failed',goals:[{lastFailure:'not-visible'}]}}]}});
+   const repairContext=await call(alice,'scene_npc',{...base,request:{operation:'repair-context',actorId:'agent_01'}});
+   expect(repairContext).toMatchObject({error:false,value:{goalId:'inspect',repairCount:0}});
+   expect((await call(bob,'scene_npc',{...base,request:{operation:'repair-context',actorId:'agent_01'}})).code).toBe('SESSION_NOT_FOUND');
+   expect(repairContext.value.candidates.length).toBeGreaterThan(0);
+   const chosen=repairContext.value.candidates[0];
+   const proposal={workerId:'agent_01',goalId:'inspect',repairCount:0,candidateId:chosen.id,position:chosen.position,reason:'Approach the original target'};
+   const repairPreview=await call(alice,'scene_npc',{...base,expectedRevision:repairContext.revision,request:{operation:'preview-repair',actorId:'agent_01',proposal}});
+   expect(repairPreview).toMatchObject({error:false,revision:repairContext.revision,value:{valid:true,scope:'repair-admission-only'}});
+   const repairRequest={operation:'apply-repair',actorId:'agent_01',proposal};
+   expect((await call(alice,'scene_npc',{...base,request:repairRequest})).code).toBe('REQUEST_ID_REQUIRED');
+   const repaired=await call(alice,'scene_npc',{...base,requestId:randomUUID(),expectedRevision:repairContext.revision,request:repairRequest});
+   expect(repaired).toMatchObject({error:false,mutation:'committed',value:{actors:[{repairHistory:[{goalId:'inspect',previous:{lastFailure:'not-visible'}}]}]}});
    const removed=await call(alice,'scene_npc',{...base,requestId:randomUUID(),request:{operation:'remove',actorId:'agent_01'}});
    expect(removed).toMatchObject({error:false,value:{actors:[]}});
  }finally{await Promise.allSettled(clients.map(c=>c.close()));await app.close();await rm(root,{recursive:true,force:true});}

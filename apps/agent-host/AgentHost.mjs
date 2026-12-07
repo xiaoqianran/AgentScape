@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { runPiAgent } from './PiAgentBackend.js';
 import { runDshAgent } from './DshAgentBackend.js';
 import { finalizeRun } from './AgentRunFinalizer.js';
-import {compileNpcPlan,npcPlanRequestSchema} from './NpcPlanCompiler.js';
+import {compileNpcPlan,npcPlanRequestSchema,compileNpcRepair,npcRepairRequestSchema} from './NpcPlanCompiler.js';
 import { reviewStudioVisual, iterateVisualProject } from './VisualReview.js';
 // The TaskSpec compiler is loaded only for explicitly requested strict acceptance.
 const compileTaskSpecWithModel = async (prompt,options) =>
@@ -99,7 +99,7 @@ async function attachWorldSession(config,signal) {
 export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',port=8789,
   origins=DEFAULT_ORIGINS,prepareProject=prepareWorld,backends={pi:runPiAgent,dsh:runDshAgent},
   finalize=finalizeRun,reviewVisual=reviewStudioVisual,
-  attachSession=attachWorldSession,compileTask=compileTaskSpecWithModel,planNpc=compileNpcPlan}={}) {
+  attachSession=attachWorldSession,compileTask=compileTaskSpecWithModel,planNpc=compileNpcPlan,repairNpc=compileNpcRepair}={}) {
   if(host!=='127.0.0.1')throw new Error('AGENT_HOST_LOOPBACK_REQUIRED');
   const acceptanceMode=config.taskAcceptanceMode || 'world';
   if(!['world','strict'].includes(acceptanceMode))throw new Error('TASK_ACCEPTANCE_MODE_INVALID');
@@ -125,7 +125,7 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
     }
     const url=new URL(req.url||'/', 'http://127.0.0.1');
     if(url.pathname==='/health'&&req.method==='GET')return respond(res,200,{status:'ready',backends:enabled},origin);
-    if(req.method!=='POST'||!['/run','/cancel','/plan-npc'].includes(url.pathname))
+    if(req.method!=='POST'||!['/run','/cancel','/plan-npc','/repair-npc'].includes(url.pathname))
       return respond(res,404,{code:'UNKNOWN_AGENT_ENDPOINT'},origin);
     let input;
     try{input=await readJson(req);}catch(error){return respond(res,400,{code:errorCode(error)},origin);}
@@ -137,8 +137,9 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
       entry.controller.abort();
       return respond(res,200,{status:'cancellation-requested'},origin);
     }
-    if(url.pathname==='/plan-npc'){
-      const parsed=npcPlanRequestSchema.safeParse(input);
+    if(['/plan-npc','/repair-npc'].includes(url.pathname)){
+      const repair=url.pathname==='/repair-npc';
+      const parsed=(repair?npcRepairRequestSchema:npcPlanRequestSchema).safeParse(input);
       if(!parsed.success)return respond(res,400,{code:'INVALID_NPC_PLAN_REQUEST'},origin);
       if(!config.baseUrl||!config.apiKey||!(config.taskCompilerModelId||config.modelId))
         return respond(res,503,{code:'NPC_PLANNER_UNCONFIGURED'},origin);
@@ -148,13 +149,13 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
       res.once('close',disconnect);
       runs.set(input.runId,{controller});
       try{
-        const proposal=await planNpc(parsed.data,{configuration:config,signal:controller.signal});
+        const proposal=await (repair?repairNpc:planNpc)(parsed.data,{configuration:config,signal:controller.signal});
         if(controller.signal.aborted){if(!res.destroyed)return respond(res,409,{code:'NPC_PLAN_CANCELLED'},origin);return;}
         return respond(res,200,proposal,origin);
       }catch(error){
         if(res.destroyed)return;
         return respond(res,controller.signal.aborted?409:502,{code:controller.signal.aborted?'NPC_PLAN_CANCELLED':
-          (/^NPC_PLAN_[A-Z_]+$/.test(error?.code||'')?error.code:'NPC_PLAN_INVALID_OR_UNAVAILABLE')},origin);
+          (/^NPC_(?:PLAN|REPAIR)_[A-Z_]+$/.test(error?.code||'')?error.code:'NPC_PLAN_INVALID_OR_UNAVAILABLE')},origin);
       }finally{res.removeListener('close',disconnect);runs.delete(input.runId);}
     }
     if(!['pi','dsh'].includes(input.backend)||typeof input.prompt!=='string'||!input.prompt.trim()||input.prompt.length>12000)

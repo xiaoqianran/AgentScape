@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {npcPlanCatalogSchema,reviewNpcPlan} from '../../modules/world/runtime/NpcPlanCatalog.js';
 import {requestJsonProposal} from './TaskModelClient.js';
+import {npcRepairContextSchema,reviewNpcRepairChoice} from '../../modules/world/runtime/NpcRepair.js';
 
 export const npcPlanRequestSchema=z.object({
   runId:z.string().regex(/^[a-zA-Z0-9_-]{10,80}$/),
@@ -24,4 +25,23 @@ export async function compileNpcPlan(input,{configuration={},signal,request=fetc
     throw Object.assign(new Error('NPC_PLANNER_UNCONFIGURED'),{code:'NPC_PLANNER_UNCONFIGURED'});
   const raw=await requestJsonProposal({request:prompt,catalog},{configuration,signal,request,timeoutMs,systemPrompt:SYSTEM,maxTokens:4096});
   return reviewNpcPlan(prompt,raw,catalog);
+}
+
+export const npcRepairRequestSchema=z.object({
+  runId:z.string().regex(/^[a-zA-Z0-9_-]{10,80}$/),context:npcRepairContextSchema
+}).strict();
+const REPAIR_SYSTEM=[
+  'You are a read-only recovery planner for a failed physical NPC mission. Return ONLY JSON with exactly {candidateId,reason}.',
+  'Choose one candidateId from context.candidates or null if no safe grounded recovery is apparent. Do not invent a position, target, actor, action, task or progress.',
+  'The original mission and its recorded progress are immutable. Completed physical evidence is historical. The selected worker will navigate to the chosen waypoint, then retry the exact failed goal, with original dependencies and parameters unchanged.',
+  'Candidates passed a current direct navmesh path query, not a future visibility or arrival guarantee. focusPosition is authoring data, not a physical observation. Use the failed goal, failure reason, current worker pose, candidate coordinates and route cost. Prefer a short safe approach consistent with the original goal. When no suitable candidate exists, return candidateId:null and explain why.',
+  'Never claim execution, fabricate success, request tools, or modify the graph. The reason MUST be one concise sentence of at most 240 characters; no analysis, chain-of-thought, numbered list, or executable code. Example: {"candidateId":"approach-0","reason":"Shortest checked path brings the worker within the sensor radius."}'
+].join('\n');
+export async function compileNpcRepair(input,{configuration={},signal,request=fetch,timeoutMs=30000}={}){
+  const {context}=npcRepairRequestSchema.parse(input);
+  if(!context.candidates.length)return reviewNpcRepairChoice(context,{candidateId:null,reason:'No reachable recovery candidate'});
+  if(!configuration.baseUrl||!configuration.apiKey||!(configuration.taskCompilerModelId||configuration.modelId))
+    throw Object.assign(new Error('NPC_PLANNER_UNCONFIGURED'),{code:'NPC_PLANNER_UNCONFIGURED'});
+  const choice=await requestJsonProposal({context},{configuration,signal,request,timeoutMs,systemPrompt:REPAIR_SYSTEM,maxTokens:1024});
+  return reviewNpcRepairChoice(context,choice);
 }

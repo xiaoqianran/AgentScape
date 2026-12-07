@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {z} from 'zod';
 import {npcPlanCatalogSchema,npcPlanDraftSchema,reviewNpcPlan} from '../../../../modules/world/runtime/NpcPlanCatalog.js';
+import {npcRepairContextSchema,reviewNpcRepairChoice,type npcRepairProposalSchema} from '../../../../modules/world/runtime/NpcRepair.js';
 import {RemoteAgentClient} from '../../agent/RemoteAgentClient.js';
 import {teamGoalSchema,type teamProgressSchema} from '../../../../modules/world/runtime/NpcTeamCoordinator.js';
 import {missionGoalSchema,type missionProgressSchema} from '../../../../modules/world/runtime/NpcMission.js';
@@ -13,6 +14,7 @@ type NpcStatus={actors:Array<z.output<typeof npcStateSchema>&{actorId:string;inF
 type Vec3=[number,number,number];
 type PlanDraft=z.output<typeof npcPlanDraftSchema>&{status:string;catalogTruncated:boolean};
 type ReviewedPlan={actorId:string;revision:number;draft:PlanDraft;config:NpcConfig|null;replacesPolicy:boolean};
+type ReviewedRepair={actorId:string;revision:number;reason:string;proposal:z.output<typeof npcRepairProposalSchema>|null;waypointId?:string};
 
 const defaults={intervalTicks:30,memoryTicks:300,speed:1.6,radius:12,horizontalFov:120,verticalFov:90};
 const outcomes:Record<string,string>={idle:'待命',arrived:'已到达',unreachable:'不可达',blocked:'受阻',cancelled:'已取消',error:'错误',observed:'已观察','not-visible':'目标不可见',holding:'保持距离'};
@@ -30,6 +32,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
   const [focusId,setFocusId]=useState(''),[nearDistance,setNearDistance]=useState(8),[farDistance,setFarDistance]=useState(24);
   const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [prompt,setPrompt]=useState(''),[reviewed,setReviewed]=useState<ReviewedPlan|null>(null),[planning,setPlanning]=useState(false);
+  const [reviewedRepair,setReviewedRepair]=useState<ReviewedRepair|null>(null);
   const planningController=useRef<AbortController|null>(null);
   const generation=useRef(0),lock=useRef(false);
   const actors:{id:string}[]=commands?.listActors?.().agents??[];
@@ -40,7 +43,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     try{const result=await commands.npc({operation:'status'});if(token===generation.current){setStatus(result.value);setRevision(result.revision);setError('');}}
     catch(cause){if(token===generation.current)setError(message(cause));}
   };
-  useEffect(()=>{generation.current++;planningController.current?.abort();planningController.current=null;lock.current=false;setBusy(false);setPlanning(false);setReviewed(null);setPrompt('');setStatus(null);setRevision(null);setError('');setActor('');if(open&&commands?.npc)void read();return()=>{generation.current++;planningController.current?.abort();};},[commands,open]);
+  useEffect(()=>{generation.current++;planningController.current?.abort();planningController.current=null;lock.current=false;setBusy(false);setPlanning(false);setReviewed(null);setReviewedRepair(null);setPrompt('');setStatus(null);setRevision(null);setError('');setActor('');if(open&&commands?.npc)void read();return()=>{generation.current++;planningController.current?.abort();};},[commands,open]);
   const load=()=>{
     if(!row)return;
     const c=row.config;setKind(c.goal.kind);setEnabled(c.enabled!==false);
@@ -58,7 +61,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
   };
   const run=async(operation:'set'|'remove')=>{
     if(lock.current||!current||revision===null)return;
-    const token=generation.current;lock.current=true;setBusy(true);setReviewed(null);setError('');
+    const token=generation.current;lock.current=true;setBusy(true);setReviewed(null);setReviewedRepair(null);setError('');
     try{
       let request:unknown={operation:'remove',actorId:current};
       if(operation==='set'){
@@ -83,7 +86,7 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
   const plan=async()=>{
     if(lock.current||!current||!prompt.trim()||prompt.trim().length>6000)return;
     const token=generation.current,requestPrompt=prompt.trim(),controller=new AbortController();
-    planningController.current=controller;lock.current=true;setBusy(true);setPlanning(true);setReviewed(null);setError('');
+    planningController.current=controller;lock.current=true;setBusy(true);setPlanning(true);setReviewed(null);setReviewedRepair(null);setError('');
     try{
       const observation=await commands.npc({operation:'catalog',actorId:current});
       if(controller.signal.aborted||token!==generation.current)return;
@@ -109,15 +112,46 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
     const token=generation.current;lock.current=true;setBusy(true);setError('');
     try{
       const result=await commands.npc({operation:'apply-plan',actorId:current,config:reviewed.config,allowReplace:reviewed.replacesPolicy},{expectedRevision:reviewed.revision});
-      if(token===generation.current){setStatus(result.value);setRevision(result.revision);setReviewed(null);}
+      if(token===generation.current){setStatus(result.value);setRevision(result.revision);setReviewed(null);setReviewedRepair(null);}
     }catch(cause){if(token===generation.current){setReviewed(null);setError('应用失败：'+message(cause)+'。请重新生成草案。');}}
+    finally{if(token===generation.current){lock.current=false;setBusy(false);}}
+  };
+  const planRepair=async()=>{
+    if(lock.current||!current)return;
+    const token=generation.current,controller=new AbortController();
+    planningController.current=controller;lock.current=true;setBusy(true);setPlanning(true);setReviewed(null);setReviewedRepair(null);setError('');
+    try{
+      const observed=await commands.npc({operation:'repair-context',actorId:current});
+      if(controller.signal.aborted||token!==generation.current)return;
+      const context=npcRepairContextSchema.parse(observed.value);
+      const raw=context.candidates.length?await new RemoteAgentClient().repairNpc(context,{signal:controller.signal}):
+        {candidateId:null,reason:'当前没有通过直接导航检查的恢复位置。'};
+      if(controller.signal.aborted||token!==generation.current)return;
+      const draft=reviewNpcRepairChoice(context,{candidateId:raw.candidateId,reason:raw.reason});
+      let waypointId;
+      if(draft.proposal){
+        const preview=await commands.npc({operation:'preview-repair',actorId:current,proposal:draft.proposal},{expectedRevision:observed.revision});
+        if(preview.value?.valid!==true)throw new Error('NPC_REPAIR_PREVIEW_FAILED');
+        waypointId=preview.value.history.waypointId;
+      }
+      if(!controller.signal.aborted&&token===generation.current)setReviewedRepair({actorId:current,revision:observed.revision,reason:draft.reason,proposal:draft.proposal,waypointId});
+    }catch(cause){if(token===generation.current&&!controller.signal.aborted)setError('恢复规划不可用：'+message(cause)+'。仅支持终止失败、空闲且无载荷的安全导航/观察目标。');}
+    finally{if(token===generation.current){planningController.current=null;lock.current=false;setBusy(false);setPlanning(false);}}
+  };
+  const applyRepair=async()=>{
+    if(lock.current||!reviewedRepair?.proposal||reviewedRepair.actorId!==current)return;
+    const token=generation.current;lock.current=true;setBusy(true);setError('');
+    try{
+      const result=await commands.npc({operation:'apply-repair',actorId:current,proposal:reviewedRepair.proposal},{expectedRevision:reviewedRepair.revision});
+      if(token===generation.current){setStatus(result.value);setRevision(result.revision);setReviewedRepair(null);}
+    }catch(cause){if(token===generation.current){setReviewedRepair(null);setError('恢复应用失败：'+message(cause)+'。请重新检查当前失败状态。');}}
     finally{if(token===generation.current){lock.current=false;setBusy(false);}}
   };
   if(!commands?.npc)return null;
   return <details className="code-world-navigation" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>NPC 自主行为</summary>
     <p className="affordance-note">真实导航、视线和有限记忆；手动动作优先。多目标观察只记录实际看到的目标。</p>
-    <label>角色<select aria-label="NPC 角色" value={current} disabled={busy} onChange={e=>{setActor(e.target.value);setReviewed(null);}}>{actors.map(a=><option key={a.id} value={a.id}>{a.id}</option>)}</select></label>
+    <label>角色<select aria-label="NPC 角色" value={current} disabled={busy} onChange={e=>{setActor(e.target.value);setReviewed(null);setReviewedRepair(null);}}>{actors.map(a=><option key={a.id} value={a.id}>{a.id}</option>)}</select></label>
     {!current?<small>当前世界没有可导航角色。</small>:<>
       <p role="status">{row?(outcomes[row.outcome]??row.outcome)+(row.inFlight?' · 执行中':''):'尚未配置策略'}{row?.memory?' · 记忆 '+row.memory.ageTicks+' tick':''}</p>
       {row?<p aria-label="NPC 当前调度层">当前调度层：{tierNames[row.effectiveTier]??row.effectiveTier}</p>:null}
@@ -133,6 +167,21 @@ export function NpcPanel({commands,selectedId}:{commands:any;selectedId?:string|
       {row?.config.goal.kind==='survey'?<div aria-label="多目标观察记忆">
         <small>下一个目标：{row.config.goal.targetIds[row.cursor]} · 已记忆 {row.memories?.length??0}/{row.config.goal.targetIds.length}</small>
         <ul>{(row.memories??[]).map(item=><li key={item.targetId}>{item.targetId} · 最后可见位置 {item.position.map(v=>v.toFixed(2)).join(', ')} · {Math.floor(item.ageTicks/60)} 秒前（模拟时间）</li>)}</ul>
+      </div>:null}
+      {row?.repairHistory?.length?<div aria-label="NPC 恢复历史">
+        <strong>已使用 {row.repairHistory.length}/3 次增量恢复</strong>
+        <ul>{row.repairHistory.map(h=><li key={(h.taskId??'')+'/'+h.waypointId}>{h.taskId?h.taskId+' / ':''}{h.goalId} · {h.previous.lastFailure} · {h.waypointId} · {h.reason}</li>)}</ul>
+      </div>:null}
+      {!row?.teamAssignment&&(row?.mission?.status==='failed'||row?.team?.status==='failed')?<div aria-label="NPC 失败恢复">
+        <p>只对终止失败的安全导航/观察目标增加辅助到访点并重试。原目标、已完成证据和其他角色策略保持不变；最多三次。生成时将失败进度及候选路线目录发送给已配置模型。</p>
+        <button type="button" disabled={busy||(row?.repairHistory?.length??0)>=3} onClick={()=>void planRepair()}>生成 AI 恢复建议</button>
+        {planning?<button type="button" onClick={()=>planningController.current?.abort()}>取消恢复规划</button>:null}
+        {reviewedRepair?<div aria-label="NPC AI 恢复草案">
+          <strong>{reviewedRepair.proposal?'恢复预检通过 · 待确认':'需人工处理'}</strong>
+          <p>{reviewedRepair.reason}</p>
+          {reviewedRepair.proposal?<p>{reviewedRepair.proposal.workerId} · {reviewedRepair.proposal.taskId?reviewedRepair.proposal.taskId+' / ':''}{reviewedRepair.proposal.goalId} · {reviewedRepair.waypointId} [{reviewedRepair.proposal.position.join(', ')}]</p>:null}
+          <button type="button" disabled={busy||!reviewedRepair.proposal||reviewedRepair.actorId!==current} onClick={()=>void applyRepair()}>应用 AI 恢复建议</button>
+        </div>:null}
       </div>:null}
       <details className="code-world-navigation">
         <summary>AI 自主任务规划</summary>

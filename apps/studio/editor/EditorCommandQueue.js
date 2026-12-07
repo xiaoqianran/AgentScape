@@ -102,6 +102,7 @@ export class EditorCommandQueue {
   }
   npc(request,{expectedRevision}={}){
     if(request.operation==='status')return this.scene.npc(request);
+    if(['catalog','preview','repair-context','preview-repair'].includes(request.operation))return this.scene.npc(request,{expectedRevision});
     const options={requestId:crypto.randomUUID(),expectedRevision:expectedRevision??this.scene.getRevision()};
     return this.enqueue({type:'npc',id:request.actorId??request.operation},()=>this.scene.npc(request,options));
   }
@@ -109,7 +110,6 @@ export class EditorCommandQueue {
   instantiatePrefab(input){
     const request={...input,operation:'instantiate',requestId:crypto.randomUUID(),expectedRevision:this.scene.getRevision()};
     return this.enqueue({type:'prefab-instantiate',id:request.instanceId},()=>this.scene.prefab(request));
-    if(['catalog','preview'].includes(request.operation))return this.scene.npc(request,{expectedRevision});
   }
   listPortals(){return this.scene?.listPortals?.()||[];}
   executePortal({actor,portalId}){

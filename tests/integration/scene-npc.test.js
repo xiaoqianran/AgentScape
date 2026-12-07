@@ -598,3 +598,80 @@ it('captures a bounded authoring catalog, previews without mutation, and rejects
    expect((await status(f)).find(a=>a.actorId==='planner').team).toMatchObject({status:'completed',tasks:[{assignment:{actorId:'runner',progress:[{evidence:{kind:'observe',targetId:'signal'}}]}}]});
  }finally{close(f);}
 },30000);
+
+it('repairs a failed real observation without resetting completed evidence, and restores the repair before execution',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'explorer',[-6,0,0]);
+   await f.world.spawn('cup',{id:'signal',position:[3,.05,0]});await f.world.navigation.ensureCurrent();
+   await set(f,'explorer',{goal:{kind:'mission',goals:[
+     {id:'start',kind:'visit',destinations:[[-6,0,0]]},
+     {id:'inspect',kind:'observe',targetId:'signal',maxAttempts:1,dependsOn:['start']},
+     {id:'return',kind:'visit',destinations:[[-6,0,2]],dependsOn:['inspect']}
+   ]},radius:3,intervalTicks:6,speed:2});
+   for(let i=0;i<12;i++){await step(f,6);if((await status(f))[0].mission.status==='failed')break;}
+   const failed=(await status(f))[0];
+   expect(failed.mission).toMatchObject({status:'failed',goals:[{status:'completed'},{status:'failed',lastFailure:'not-visible'},{status:'blocked'}]});
+   const original=structuredClone(failed.config.goal),completed=structuredClone(failed.missionProgress[0]),rev=f.scene.getRevision();
+   const context=await f.scene.npc({operation:'repair-context',actorId:'explorer'});
+   expect(context.revision).toBe(rev);expect(context.value).toMatchObject({goalId:'inspect',repairCount:0});
+   expect(context.value.candidates.length).toBeGreaterThan(0);
+   const chosen=context.value.candidates.reduce((a,b)=>a.cost<=b.cost?a:b);
+   const proposal={workerId:'explorer',goalId:'inspect',repairCount:0,candidateId:chosen.id,position:chosen.position,reason:'Approach the original signal within the sensor radius'};
+   const before=f.world.snapshot();
+   const preview=await f.scene.npc({operation:'preview-repair',actorId:'explorer',proposal},{expectedRevision:rev});
+   expect(preview.value).toMatchObject({valid:true,scope:'repair-admission-only',history:{previous:{lastFailure:'not-visible',failedAttempts:1}}});
+   expect(f.world.snapshot()).toEqual(before);expect(f.scene.getRevision()).toBe(rev);
+   await expect(f.scene.npc({operation:'apply-repair',actorId:'explorer',proposal:{...proposal,position:[100,0,100]}},{expectedRevision:rev})).rejects.toThrow('NPC_REPAIR_WAYPOINT_UNAVAILABLE');
+   await expect(f.scene.npc({operation:'apply-repair',actorId:'explorer',proposal})).rejects.toThrow('REVISION_REQUIRED');
+   expect((await status(f))[0].mission).toEqual(failed.mission);
+   const result=await f.scene.npc({operation:'apply-repair',actorId:'explorer',proposal},{expectedRevision:rev});
+   expect(result.mutation).toBe('committed');
+   const repaired=(await status(f))[0];
+   expect(repaired.missionProgress[0]).toEqual(completed);
+   expect(repaired.config.goal.goals[0]).toEqual(original.goals[0]);
+   expect(repaired.config.goal.goals[2]).toEqual(original.goals[2]);
+   expect(repaired.config.goal.goals[1]).toEqual({...original.goals[1],dependsOn:['start',repaired.repairHistory[0].waypointId]});
+   expect(repaired.repairHistory[0].previous).toEqual(failed.missionProgress[1]);
+   const saved=f.world.snapshot();await f.world.restore(saved);
+   expect((await status(f))[0].repairHistory).toEqual(repaired.repairHistory);
+   for(let i=0;i<240;i++){await step(f,12);if((await status(f))[0].mission.status!=='running')break;}
+   const final=(await status(f))[0];
+   expect(final.mission,JSON.stringify(final.mission)).toMatchObject({status:'completed',goals:[
+     {id:'start',status:'completed',evidence:completed.evidence},
+     {id:'inspect',status:'completed',evidence:{kind:'observe',targetId:'signal'}},
+     {id:'return',status:'completed',evidence:{kind:'visit'}},
+     {id:repaired.repairHistory[0].waypointId,status:'completed',evidence:{kind:'visit'}}
+   ]});
+   expect(final.repairHistory).toEqual(repaired.repairHistory);
+ }finally{close(f);}
+},30000);
+
+it('recovers the last failed team worker, retaining the prior completed team task and its partial subtask evidence',async()=>{
+ const f=await fixture();
+ try{
+   await add(f,'coordinator',[-8,0,-8]);await add(f,'scout',[-6,0,0]);await add(f,'watcher',[3,0,2]);
+   await f.world.spawn('cup',{id:'signal',position:[3,.05,0]});await f.world.navigation.ensureCurrent();
+   const task=(id,worker,goals,dependsOn=[])=>({id,candidates:[worker],dependsOn,mission:{kind:'mission',goals}});
+   await set(f,'coordinator',{goal:{kind:'team',tasks:[
+     task('prior','watcher',[{id:'see',kind:'observe',targetId:'signal',maxAttempts:1}]),
+     task('failed','scout',[{id:'start',kind:'visit',destinations:[[-6,0,0]]},{id:'see',kind:'observe',targetId:'signal',maxAttempts:1,dependsOn:['start']}],['prior'])
+   ]},radius:3,intervalTicks:6,speed:2});
+   const team=async()=>(await status(f)).find(a=>a.actorId==='coordinator');
+   for(let i=0;i<60;i++){await step(f,6);if((await team()).team.status==='failed')break;}
+   const old=await team();
+   expect(old.team).toMatchObject({status:'failed',tasks:[{status:'completed'},{status:'failed',failure:'no-candidates',lastFailedAssignment:{actorId:'scout',progress:[{evidence:{kind:'visit'}},{lastFailure:'not-visible'}]}}]});
+   const saved=f.world.snapshot();await f.world.restore(saved);
+   const context=await f.scene.npc({operation:'repair-context',actorId:'coordinator'});
+   expect(context.value).toMatchObject({taskId:'failed',workerId:'scout',goalId:'see'});
+   const chosen=context.value.candidates.reduce((a,b)=>a.cost<=b.cost?a:b);
+   const proposal={taskId:'failed',workerId:'scout',goalId:'see',repairCount:0,candidateId:chosen.id,position:chosen.position,reason:'Approach the signal'};
+   await f.scene.npc({operation:'apply-repair',actorId:'coordinator',proposal},{expectedRevision:context.revision});
+   const repaired=await team();
+   expect(repaired.teamProgress.tasks[0]).toEqual(old.teamProgress.tasks[0]);
+   expect(repaired.teamProgress.tasks[1].assignment.progress[0]).toEqual(old.teamProgress.tasks[1].lastFailedAssignment.progress[0]);
+   expect(repaired.repairHistory[0].priorTeamAttempt).toEqual({actorId:'scout',reason:'mission-failed'});
+   for(let i=0;i<180;i++){await step(f,12);if((await team()).team.status!=='running')break;}
+   expect((await team()).team,JSON.stringify((await team()).team)).toMatchObject({status:'completed',tasks:[{status:'completed'},{status:'completed',assignment:{actorId:'scout'}}]});
+ }finally{close(f);}
+},30000);

@@ -420,6 +420,18 @@ Studio 的 NPC 自主行为 → AI 自主任务规划支持输入自然语言，
 - UI 草案不自动执行，生成中可取消，切换世界或面板关闭使旧草案失效。已预检草案的应用以捕获版本为准，模型生成中/审查中世界编辑后须重新生成。只有真正执行后的 mission/team 证据可以报告目标达成。
 
 真实模型复现实验：在已配置测试模型的环境手动运行 node dev/experiments/world/npc-plan-live.mjs。它创建隔离合成世界，调用一次配置模型（会使用模型服务额度），用独立预设用户目标检查生成图，再通过真实物理执行验收。不是常规离线测试。
+**失败后的增量恢复（repair）**
+
+Studio 的 NPC 自主行为在任务/团队终止失败后显示 AI 恢复建议。刷新状态后，点击生成、审查、确认应用；当前为确认式重规划，不是持续自动调用 LLM。
+
+- scene_npc request={operation:"repair-context",actorId}：只读、无需 requestId。选择第一个安全可恢复的终止失败目标，返回实际失败进度、原 mission、执行者位置、目标参考位置和最多 8 个经过当前直接 NavMesh 路径查询的辅助位置（含路线代价）。visit 恢复还要求从候选点到至少一个原始目的地的当前直接路径查询通过。目录位置是作者数据，不是 NPC 感知证据；不承诺未来物理路径、视线或最终成功。无候选时返回空数组。
+- Agent Host POST /repair-npc，{runId,context}，沿用本机、Origin、取消和并发互斥规则；模型只能返回 {candidateId,reason}，candidateId 为目录中的 ID 或 null。不存在任意图编辑/代码执行/工具调用。不允许模型创造坐标、放宽目标或伪造进度；空目录不调用模型。返回 agentscape.npc-repair-draft v1（draft/review-required，proposal 或 null）。
+- scene_npc request={operation:"preview-repair",actorId,proposal}：只读，在 expectedRevision 下重新检查失败目标、执行者、恢复次数、候选位置和路径。proposal 为 {workerId,taskId?,goalId,repairCount,candidateId,position,reason}；返回 valid、scope:"repair-admission-only"、构造后的 goal 和 history，不修改世界。
+- scene_npc request={operation:"apply-repair",actorId,proposal}：必须提供 expectedRevision，HTTP MCP 还需 requestId。应用时重新校验。只由 Runtime 在原失败目标前增加一个 visit 依赖，沿用原依赖和原目的地/感知参数，归档该目标的原失败计数后重试。其他已验证目标及证据、配置和其他角色不变。恢复最多 3 次，仍受每个 mission 16 目标的上限约束；恢复历史随 NPC 状态保存。不能用辅助点代替原目的地。
+- 安全边界：仅终止失败、启用、空闲、无载荷、无其他预约/手动动作的工作者；支持 not-visible 观察和非携带到访的有限路线失败。不恢复已删除目标/退休成员，不重试关节动作、拾取、放置或携带失败，不自动交接，不放宽物理验证。团队在全部终止后可对失败子任务的最后执行者恢复；read-only 转派耗尽时保存最后失败 assignment 的进度，其他较早转派仍采用原有尝试记录。恢复前的同一任务与其他完成任务证据不变。旧版没有 lastFailedAssignment 的失败团队存档不可自动重建该证据。
+- 存档检查恢复历史与真实目标图结构的一致性，不认证外部伪造历史。取消后不自动回滚已发生的物理效果。用户仍可通过普通 set 明确替换策略（会重置任务及历史）。
+
+实际模型复现实验：node dev/experiments/world/npc-repair-live.mjs（仅在配置模型后显式运行；发送隔离合成任务，不发送个人世界或凭据，使用模型额度）。先制造真实观察失败，再检查模型选择、原图不变及真实恢复后的全部用户目标。
 分级调度通过 config.scheduling 选择，不配置时仍使用公平轮询：
 
 - 固定优先级：`{"kind":"priority","tier":"foreground"}`，tier 可为 foreground、normal、background。

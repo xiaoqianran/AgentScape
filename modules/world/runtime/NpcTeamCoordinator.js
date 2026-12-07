@@ -13,6 +13,7 @@ export const teamProgressSchema=z.object({
   tasks:z.array(z.object({
     id,attempts:z.array(z.object({actorId:id,reason:reasons}).strict()).max(8),
     assignment:z.object({actorId:id,progress:missionProgressSchema}).strict().nullable(),
+    lastFailedAssignment:z.object({actorId:id,progress:missionProgressSchema}).strict().optional(),
     failure:reasons.nullable()
   }).strict()).min(1).max(16)
 }).strict();
@@ -52,6 +53,11 @@ export function validTeamProgress(goal,progress){
     const t=goal.tasks[i],e=progress.tasks[i],a=e.assignment;
     if(e.id!==t.id||!unique(e.attempts.map(a=>a.actorId))||e.attempts.some(a=>!t.candidates.includes(a.actorId))||
       (!readOnlyTask(t)&&e.attempts.length))return false;
+    if(e.lastFailedAssignment){
+      const last=e.lastFailedAssignment;
+      if(a||!readOnlyTask(t)||!e.attempts.some(x=>x.actorId===last.actorId&&x.reason==='mission-failed')||
+        !validMissionProgress(t.mission,last.progress)||missionView(t.mission,last.progress).status!=='failed')return false;
+    }
     if(a){
       if(!t.candidates.includes(a.actorId)||e.attempts.some(x=>x.actorId===a.actorId)||!validMissionProgress(t.mission,a.progress))return false;
       if(missionView(t.mission,a.progress).status==='completed'){
@@ -90,6 +96,9 @@ export class NpcTeamCoordinator {
   failTask(task,entry,reason){
     const assignment=entry.assignment;
     if(assignment&&readOnlyTask(task)&&reason!=='target-removed'){
+      if(reason==='mission-failed'&&missionView(task.mission,assignment.progress).status==='failed')
+        entry.lastFailedAssignment=structuredClone(assignment);
+      else delete entry.lastFailedAssignment;
       entry.attempts.push({actorId:assignment.actorId,reason});entry.assignment=null;
     }else entry.failure=reason;
   }
@@ -115,7 +124,7 @@ export class NpcTeamCoordinator {
       const {goal}=leader.npc.config,p=leader.npc.teamProgress;
       for(let i=0;i<goal.tasks.length;i++){
         const t=goal.tasks[i],e=p.tasks[i];
-        if(e.failure||!missionTargets(t.mission).includes(id)||
+        if(!missionTargets(t.mission).includes(id)||
           (e.assignment&&missionView(t.mission,e.assignment.progress).status==='completed'))continue;
         if(e.assignment&&this.worker(e.assignment.actorId)?.leaderId===leaderId&&this.worker(e.assignment.actorId)?.taskId===t.id)
           this.release(e.assignment.actorId,'NPC_TEAM_TARGET_REMOVED');
@@ -178,6 +187,7 @@ export class NpcTeamCoordinator {
           if(available.every(([,state])=>state==='unavailable'))entry.failure='no-candidates';
           continue;
         }
+        delete entry.lastFailedAssignment;
         entry.assignment={actorId:selected[0],progress:initMission(task.mission)};
         this.attach(leaderId,leader,task,entry);
       }

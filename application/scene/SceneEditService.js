@@ -83,11 +83,11 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
     async npc(input,{requestId,expectedRevision}={}){
       const args=npcCommandSchema.parse(input);assertOpen();
       if(args.operation==='status')return result('npc.status',world.npcs.status());
-      if(['catalog','preview'].includes(args.operation))return exclusive(async()=>{
+      if(['catalog','preview','repair-context','preview-repair'].includes(args.operation))return exclusive(async()=>{
         if(expectedRevision!=null&&expectedRevision!==getRevision())throw sceneError('REVISION_CONFLICT');
-        return result('npc.'+args.operation,world.npcs.command(args),{mutation:'none'});
+        return result('npc.'+args.operation,await world.npcs.command(args),{mutation:'none'});
       });
-      if(args.operation==='apply-plan'&&expectedRevision==null)throw sceneError('REVISION_REQUIRED');
+      if(['apply-plan','apply-repair'].includes(args.operation)&&expectedRevision==null)throw sceneError('REVISION_REQUIRED');
       const signature=JSON.stringify({npc:args,expectedRevision}),replay=requestWindow.replay(requestId,signature);
       if(replay)return structuredClone(await replay);
       if(requestId)requestWindow.ensureCapacity();

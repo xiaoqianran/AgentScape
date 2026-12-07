@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {NpcDecisionScheduler} from './NpcDecisionScheduler.js';
+import {npcRepairProposalSchema,npcRepairHistorySchema,validRepairHistory,captureNpcRepairContext,prepareNpcRepair} from './NpcRepair.js';
 import {captureNpcPlanCatalog,npcPlanGoalSchema,validateNpcPlanReferences} from './NpcPlanCatalog.js';
 import {NpcTeamCoordinator,teamGoalSchema,teamProgressSchema,validTeamProgress,teamMembers,teamTargets,initTeam,teamView} from './NpcTeamCoordinator.js';
 import {resolveMissionActuation,verifyMissionActuation} from './NpcMissionActuation.js';
@@ -38,12 +39,13 @@ export const npcStateSchema=z.object({
   memory:z.object({position:vec3,ageTicks:ticks}).strict().nullable(),
   missionProgress:missionProgressSchema.optional(),
   teamProgress:teamProgressSchema.optional(),
+  repairHistory:npcRepairHistorySchema.optional(),
   memories:z.array(z.object({targetId:id,position:vec3,ageTicks:memoryAge}).strict()).max(32).optional(),
   outcome:z.enum(['idle','arrived','unreachable','blocked','cancelled','error','observed','not-visible','holding'])
 }).strict().refine(s=>{
   const {goal,memoryTicks}=s.config;
   const count=goal.kind==='patrol'?goal.waypoints.length:goal.kind==='survey'?goal.targetIds.length:1;
-  if(s.cursor>=count)return false;
+  if(s.cursor>=count||!validRepairHistory(s))return false;
   if(goal.kind==='team')return s.memory===null&&s.memories===undefined&&s.missionProgress===undefined&&validTeamProgress(goal,s.teamProgress);
   if(s.teamProgress!==undefined)return false;
   if(goal.kind==='mission')return s.memory===null&&s.memories===undefined&&validMissionProgress(goal,s.missionProgress);
@@ -55,6 +57,9 @@ export const npcStateSchema=z.object({
 export const npcCommandSchema=z.discriminatedUnion('operation',[
   z.object({operation:z.literal('status')}).strict(),
   z.object({operation:z.literal('catalog'),actorId:id}).strict(),
+  z.object({operation:z.literal('repair-context'),actorId:id}).strict(),
+  z.object({operation:z.literal('preview-repair'),actorId:id,proposal:npcRepairProposalSchema}).strict(),
+  z.object({operation:z.literal('apply-repair'),actorId:id,proposal:npcRepairProposalSchema}).strict(),
   z.object({operation:z.literal('preview'),actorId:id,config:npcConfigSchema.refine(c=>npcPlanGoalSchema.safeParse(c.goal).success,'Expected mission or team plan')}).strict(),
   z.object({operation:z.literal('apply-plan'),actorId:id,config:npcConfigSchema.refine(c=>npcPlanGoalSchema.safeParse(c.goal).success,'Expected mission or team plan'),allowReplace:z.boolean().default(false)}).strict(),
   z.object({operation:z.literal('set'),actorId:id,config:npcConfigSchema}).strict(),
@@ -85,6 +90,8 @@ export class WorldNpcSystem {
     const args=npcCommandSchema.parse(input);
     if(args.operation==='status')return this.status();
     if(args.operation==='catalog')return captureNpcPlanCatalog(this,args.actorId);
+    if(args.operation==='repair-context')return captureNpcRepairContext(this,args.actorId);
+    if(args.operation==='preview-repair'||args.operation==='apply-repair')return this.repair(args);
     if(args.operation==='preview'){
       const catalog=captureNpcPlanCatalog(this,args.actorId);
       validateNpcPlanReferences(args.config.goal,catalog);
@@ -113,6 +120,19 @@ export class WorldNpcSystem {
       delete record.npc;
       this.configured.delete(args.actorId);this.ordered=null;
     }
+    return this.status();
+  }
+  async repair(args){
+    const apply=args.operation==='apply-repair';
+    if(apply)this.world.assertWritable();
+    const prepared=await prepareNpcRepair(this,args.actorId,args.proposal);
+    const state=npcStateSchema.parse(prepared.state);
+    if(!apply)return {actorId:args.actorId,valid:true,scope:'repair-admission-only',
+      goal:state.config.goal,history:prepared.history};
+    this.world.assertWritable();
+    if(!this.world.store.has(args.actorId)||this.world.store.get(args.actorId)!==prepared.record||
+      prepared.record.npc!==prepared.previousState)throw fail('NPC_REPAIR_STALE');
+    prepared.record.npc=state;
     return this.status();
   }
   validateConfig(actorId,config){
@@ -146,6 +166,7 @@ export class WorldNpcSystem {
   restore(actorId,state){
     const record=this.actor(actorId);
     const parsed=npcStateSchema.parse(state);
+    if(parsed.config.goal.kind==='mission'&&parsed.repairHistory?.some(h=>h.workerId!==actorId))throw fail('NPC_REPAIR_INVALID_HISTORY');
     if(goalTargets(parsed.config.goal).includes(actorId))throw fail('NPC_TARGET_INVALID');
     if(parsed.config.goal.kind==='team'&&teamMembers(parsed.config.goal).includes(actorId))throw fail('NPC_TEAM_COORDINATOR_IS_MEMBER');
     this.validateFocus(actorId,parsed.config);
