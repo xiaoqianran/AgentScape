@@ -11,14 +11,14 @@ import { startServer } from '../../apps/mcp-server/main.mjs';
 
 const cabinetTask = JSON.parse(await readFile(new URL('./task.json', import.meta.url), 'utf8'));
 const openTask = {
-  ...cabinetTask,id:'AS-EMB-002',
+  ...cabinetTask,id:'AS-EMB-002',version:2,
   prompt:'Use the embodied agent to open the cabinet. Leave the cup inside and finish with empty hands.',
   criteria:[...cabinetTask.criteria.filter(check=>['open','no-unresolved'].includes(check.id)),{id:'inside',kind:'relation-exists',subject:'cup_01',predicate:'INSIDE',object:'cabinet_01'}],
-  scoreCriteria:['open']
+  scoreCriteria:['open','open-at-finish']
 };
 const hearingTask = {...openTask,id:'AS-EMB-003',
   prompt:'Listen as agent_01 and open the object emitting the alarm. Finish with empty hands.',
-  scoreCriteria:['heard','open']};
+  scoreCriteria:['heard','open','open-at-finish']};
 const tasks = new Map([cabinetTask,openTask,hearingTask].map(task=>[task.id,task]));
 const actions = {
   approachAndInteract: 'Navigate to an object and execute a verified open or close action.',
@@ -158,6 +158,16 @@ export async function createBenchmark(taskId=cabinetTask.id) {
         }
         if (hearing) checks.push({id:'heard',verified:trace.some(row=>row.name==='agent_hear' &&
           row.result?.value.sounds?.some(sound=>sound.source==='cabinet_01' && sound.category==='alarm'))});
+        // An OPEN receipt proves a past action, not the current joint pose.
+        // Only tasks requiring a final open cabinet get this independent check.
+        if (task.scoreCriteria.includes('open-at-finish')) {
+          const world=app.manager.get('benchmark',worldSessionId).host.world;
+          const target=world.store.get('cabinet_01').manifest.parts?.door?.targets?.open;
+          const joint=Number.isFinite(target)?world.physics.getArticulationState('cabinet_01','door',{target}):null;
+          const verified=Number.isFinite(joint?.error)&&Number.isFinite(joint?.tolerance)&&joint.error<=joint.tolerance;
+          checks.push({id:'open-at-finish',verified,evidence:joint??null,
+            ...(!verified?{reason:joint?'JOINT_TARGET_MISMATCH':'JOINT_STATE_UNAVAILABLE'}:{})});
+        }
         checks.push({id:'empty-hands',verified:verification.carry.status === 'empty',evidence:verification.carry});
         const goals = checks.filter(check => task.scoreCriteria.includes(check.id));
         if (!goals.length || goals.length !== task.scoreCriteria.length) throw new Error('BENCHMARK_SCORE_CRITERIA_MISMATCH');
@@ -200,6 +210,12 @@ async function selfTest() {
   assert.equal(guessed.trace[0].result.value.code,'BENCHMARK_UNOBSERVED_TARGET');
   const opened = await episode(reference.slice(0,1),openTask.id);
   assert.equal(opened.passed,true);
+  const reclosed=await episode([reference[0],['approachAndInteract',{actorId:'agent_01',targetId:'cabinet_01',action:'close'}]],openTask.id);
+  assert.equal(reclosed.trace[1].result.value.state,'verified');
+  assert.equal(reclosed.checks.find(check=>check.id==='open').verified,true);
+  assert.equal(reclosed.checks.find(check=>check.id==='open-at-finish').verified,false);
+  assert.equal(reclosed.passed,false);
+  assert.equal(reclosed.score,.5);
   assert.equal((await episode([],openTask.id)).passed,false);
   const positive = await episode(reference);
   assert.equal(positive.passed,true,JSON.stringify(positive.checks));
@@ -231,6 +247,7 @@ async function selfTest() {
       {name:'reference',passed:positive.passed,score:positive.score,calls:positive.toolCalls},
       {name:'empty',passed:empty.passed,score:empty.score,calls:empty.toolCalls},
       {name:'shortcut',passed:shortcut.passed,score:shortcut.score,calls:shortcut.toolCalls},
+      {name:'reclosed-cabinet',passed:reclosed.passed,score:reclosed.score,calls:reclosed.toolCalls},
       {name:'scope-and-freeze',passed:true},
       {name:'hearing',passed:heard.passed,score:heard.score},{name:'guess-without-listening',passed:guessed.passed,score:guessed.score}
     ]};
