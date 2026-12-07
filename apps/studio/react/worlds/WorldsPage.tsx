@@ -7,6 +7,7 @@ import { SharedWorldRepository } from '../../code-project/SharedWorldRepository.
 import { readCapabilityStatus } from '../../config/capabilityEntry.js';
 import { useWorldPreview } from '../shared/useWorldPreview.js';
 import { SharedWorldHistory } from './SharedWorldHistory';
+import { SharedWorldMerge } from './SharedWorldMerge';
 import { AuthoringWorldStore } from '../../persistence/AuthoringWorldStore.js';
 import './WorldsPage.css';
 
@@ -464,6 +465,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
           </article>
           {historyId===world.id?<SharedWorldHistory navigateToWorld={navigateToWorld} world={world} repository={sharedRepo}
             publishToken={publishToken} onUpdated={refreshShared}/>:null}
+          {historyId===world.id&&world.kind==="code-project"?<SharedWorldMerge id={world.id} repository={sharedRepo} navigateToWorld={navigateToWorld}/>:null}
         </div>)}
       </div> : null}
 
