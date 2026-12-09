@@ -20,22 +20,22 @@ test('local Studio automatically connects and follows the active world without p
   };
   try{
     await client.connect(transport);
-    await page.goto('/studio/?page=world&world=monument-hall&mcpPort='+app.port);
+    await page.goto('/studio/?page=world&world=woodland-workshop&mcpPort='+app.port);
     await waitForRuntimeReady(page);
     await expect(page.locator('.studio-mcp-connection')).toHaveAttribute('data-auto-enabled','true');
     await expect(page.locator('.studio-mcp-connection')).toHaveAttribute('data-bridge-state','connected',{timeout:15000});
 
     const first=await call('session_attach');
     expect(first.mode).toBe('automatic');
-    expect(first.worldId).toBe('monument-hall');
+    expect(first.worldId).toBe('woodland-workshop');
     const added=await call('scene_add_model',{
       requestId:randomUUID(),model:{id:'auto_live_chair',asset:'builtin://chair',position:[0,0,-2]}
     });
     expect(added.isError,JSON.stringify(added)).toBe(false);
     await expect(page.locator('[data-object-id="auto_live_chair"]')).toBeVisible();
 
-    await page.getByRole('combobox',{name:'当前世界'}).selectOption('industrial-cabinet-lab');
-    await expect.poll(async()=>(await call('session_attach')).worldId,{timeout:18000}).toBe('industrial-cabinet-lab');
+    await page.getByRole('combobox',{name:'当前世界'}).selectOption('grand-urban-block');
+    await expect.poll(async()=>(await call('session_attach')).worldId,{timeout:18000}).toBe('grand-urban-block');
     const after=await call('session_attach');
     expect(after.worldSessionId).not.toBe(first.worldSessionId);
     expect((await call('scene_observe',{worldSessionId:first.worldSessionId})).code).toBe('SESSION_NOT_FOUND');
@@ -63,7 +63,7 @@ test('local Studio automatically connects and follows the active world without p
 
 test('offline MCP shows a recoverable, explicit state and distinguishes native Three.js SDK setup',async({page})=>{
   // No MCP server is listening on this port; do not start one for this test.
-  await page.goto('/studio/?page=world&world=monument-hall&mcpPort=49199');
+  await page.goto('/studio/?page=world&world=woodland-workshop&mcpPort=49199');
   await waitForRuntimeReady(page);
   await expect(page.locator('.studio-mcp-connection')).toHaveAttribute('data-auto-enabled','true');
   await expect(page.locator('.studio-mcp-connection')).toHaveAttribute('data-bridge-state','disconnected',{timeout:18000});

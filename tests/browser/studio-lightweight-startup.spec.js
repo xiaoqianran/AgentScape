@@ -20,7 +20,7 @@ test('opening a built-in world from the lightweight index starts the full Runtim
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(worlds);
   await expect(page.locator('[data-product-page="worlds"]')).toBeVisible();
-  await page.locator('[data-world-card="monument-hall"] .world-card-open').click();
+  await page.locator('[data-world-card="woodland-workshop"] .world-card-open').click();
   await page.waitForURL(/page=world/);
   await expect(page.locator('#runtime-status')).toHaveAttribute('data-state','ready',{timeout:60000});
   expect(await page.evaluate(()=>window.__agentScapeStartup.map(entry=>entry.stage))).toContain('runtime-ready');

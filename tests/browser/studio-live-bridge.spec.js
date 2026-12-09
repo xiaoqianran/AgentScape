@@ -29,7 +29,7 @@ async function withPairedStudio(page, run) {
       await client.connect(transport);
       pair=await call('studio_pair_create');
       expect(pair.pairCode).toHaveLength(64);
-      await page.goto(`/studio/?page=world&world=monument-hall&mcpPort=${app.port}`);
+      await page.goto(`/studio/?page=world&world=woodland-workshop&mcpPort=${app.port}`);
       await waitForRuntimeReady(page);
       await page.locator('#studio-mcp-toggle').click();
       await page.locator('#studio-mcp-auto-enabled').uncheck();
@@ -68,7 +68,7 @@ test('paired MCP edits the visible Studio world and disconnects on world switch'
       expect(completed.result?.verification?.status).toBe('verified');
     });
     await test.step('changing worlds revokes the paired session and its objects',async()=>{
-      await page.getByRole('combobox',{name:'当前世界'}).selectOption('industrial-cabinet-lab');
+      await page.getByRole('combobox',{name:'当前世界'}).selectOption('grand-urban-block');
       await expect(page.locator('.studio-mcp-connection')).toHaveAttribute('data-bridge-state','disconnected');
       expect((await call('scene_observe',{worldSessionId:pair.worldSessionId})).isError).toBe(true);
       await expect(page.locator('[data-object-id="mcp_live_chair"]')).toHaveCount(0);
