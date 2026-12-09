@@ -25,11 +25,18 @@ export class GltfAssetLoader {
   configureRenderer(renderer) {
     if (!renderer) throw new TypeError('GltfAssetLoader.configureRenderer requires a renderer');
     if (typeof this.loader.setKTX2Loader !== 'function' || !this.ktx2TranscoderPath) return false;
-    this.ktx2Loader?.dispose?.();
-    this.ktx2Loader = this.ktx2LoaderFactory()
-      .setTranscoderPath(this.ktx2TranscoderPath)
-      .detectSupport(renderer);
-    this.loader.setKTX2Loader(this.ktx2Loader);
+    const previous = this.ktx2Loader;
+    const next = this.ktx2LoaderFactory();
+    try {
+      next.setTranscoderPath(this.ktx2TranscoderPath);
+      next.detectSupport(renderer);
+      this.loader.setKTX2Loader(next);
+    } catch (error) {
+      if (next !== previous) next.dispose?.();
+      throw error;
+    }
+    this.ktx2Loader = next;
+    if (previous !== next) previous?.dispose?.();
     return true;
   }
 
@@ -55,7 +62,9 @@ export class GltfAssetLoader {
   }
 
   dispose() {
-    this.ktx2Loader?.dispose?.();
+    if (!this.ktx2Loader) return;
+    this.loader.setKTX2Loader(null);
+    this.ktx2Loader.dispose?.();
     this.ktx2Loader = null;
   }
 }

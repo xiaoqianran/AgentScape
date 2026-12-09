@@ -46,6 +46,32 @@ describe('GltfAssetLoader', () => {
     expect(ktx2.dispose).toHaveBeenCalledOnce();
   });
 
+  it('keeps the working decoder after failed renderer setup and releases replacements once', () => {
+    const loader = { loadAsync: vi.fn(), setKTX2Loader: vi.fn() };
+    const makeDecoder = () => ({
+      setTranscoderPath: vi.fn(), detectSupport: vi.fn(), dispose: vi.fn()
+    });
+    const first = makeDecoder(), failed = makeDecoder(), replacement = makeDecoder();
+    failed.detectSupport.mockImplementation(() => { throw new Error('unsupported renderer'); });
+    const factory = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(failed)
+      .mockReturnValueOnce(replacement);
+    const gltf = new GltfAssetLoader({ loader, ktx2LoaderFactory: factory });
+
+    gltf.configureRenderer({});
+    expect(() => gltf.configureRenderer({})).toThrow('unsupported renderer');
+    expect(failed.dispose).toHaveBeenCalledOnce();
+    expect(first.dispose).not.toHaveBeenCalled();
+    expect(loader.setKTX2Loader).toHaveBeenLastCalledWith(first);
+
+    gltf.configureRenderer({});
+    expect(first.dispose).toHaveBeenCalledOnce();
+    expect(loader.setKTX2Loader).toHaveBeenLastCalledWith(replacement);
+    gltf.dispose();
+    gltf.dispose();
+    expect(loader.setKTX2Loader).toHaveBeenLastCalledWith(null);
+    expect(replacement.dispose).toHaveBeenCalledOnce();
+  });
+
   it('rejects glTF files without a default scene', async () => {
     const loader = { loadAsync:vi.fn(async () => ({ scenes:[] })) };
     const gltf = new GltfAssetLoader({ loader });
