@@ -9,6 +9,17 @@ import { geometryPayloadBytes, validateVisualSource, VISUAL_INPUT_LIMIT } from '
 const MiB=1024*1024;
 const positive=v=>Number.isSafeInteger(v)&&v>0;
 
+function buildTileIndex(tiles){
+  const box=new THREE.Box3();
+  for(const tile of tiles)box.union(tile.box);
+  if(tiles.length<=16)return {box,tiles};
+  const size=box.getSize(new THREE.Vector3());
+  const axis=size.x>=size.y&&size.x>=size.z?'x':size.y>=size.z?'y':'z';
+  tiles.sort((a,b)=>a.box.min[axis]-b.box.min[axis]);
+  const mid=Math.floor(tiles.length/2);
+  return {box,left:buildTileIndex(tiles.slice(0,mid)),right:buildTileIndex(tiles.slice(mid))};
+}
+
 // Activation distances use runtime meters. Reserve two levels per selected
 // tile; encoded network input has its own budget and decode permits.
 export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loader) {
@@ -72,6 +83,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     tree=link(hierarchy);
     if(visited.size!==entries.length)throw new Error('TILESET_HIERARCHY_INVALID');
   }
+  const tileIndex=!tree&&entries.length>16?buildTileIndex([...entries]):null;
   return (scene,onError,{renderer=null,meshletBudget=MAX_MESHLET_EXTRA_BYTES}={})=>{
     const group=new THREE.Group();group.name='GeneratedVisualChunks';
     group.userData.visualDecorationRoot=true;group.userData.navigationIgnore=true;
@@ -160,6 +172,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     // previously undrawn meshes only at a frame boundary, even if a camera
     // turns toward many decoded meshes. This is a draw-admission budget,
     // not a claim about GPU fences, driver memory or upload completion.
+    let testedTiles=0;
     function update(position,{camera=null}={}){
       frameStats={admitted:0,estimatedUploadBytes:0,oversize:false};
       if(camera){
@@ -169,13 +182,22 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       }
       if(tree)return updateTree(position,camera);
       const nearby=[];
-      for(const tile of entries){
+      testedTiles=0;
+      function consider(tile){
+        testedTiles++;
         const distance=tile.box.distanceToPoint(position);
-        if(distance>retainRadius)continue;
+        if(distance>retainRadius)return;
         const active=tile.levels.some(level=>stream.resident.has(level)||stream.pending.has(level));
-        if(distance>loadRadius&&!active)continue;
+        if(distance>loadRadius&&!active)return;
         nearby.push({tile,distance});
       }
+      function visit(node){
+        if(node.box.distanceToPoint(position)>retainRadius)return;
+        if(node.tiles){for(const tile of node.tiles)consider(tile);}
+        else{visit(node.left);visit(node.right);}
+      }
+      if(tileIndex)visit(tileIndex);
+      else for(const tile of entries)consider(tile);
       nearby.sort((a,b)=>a.distance-b.distance|| (a.tile.levels[0].id<b.tile.levels[0].id?-1:a.tile.levels[0].id>b.tile.levels[0].id?1:0));
       const desired=[],retained=[];
       for(const {tile,distance} of nearby.slice(0,maxTiles)){
@@ -289,7 +311,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       const current=stream.status();
       let awaitingFirstDraw=0;
       if(renderer)for(const mesh of stream.resident.values())if(!drawn.has(mesh))awaitingFirstDraw++;
-      return {...current,totalTiles:entries.length,maxTiles,...(tree?{hierarchy:{targetScreenSpaceError,active:activeCut.map(n=>n.id),candidate:candidateCut.map(n=>n.id),target:targetCut.map(n=>n.id),published:activeCut.length>0,publishedTransitions,visibleError,targetVisibleError,qualityPending,qualityLimited:targetVisibleError!==null&&targetVisibleError>targetScreenSpaceError*1.15}}:{}),
+      return {...current,totalTiles:entries.length,...(!tree?{testedTiles}:{}),maxTiles,...(tree?{hierarchy:{targetScreenSpaceError,active:activeCut.map(n=>n.id),candidate:candidateCut.map(n=>n.id),target:targetCut.map(n=>n.id),published:activeCut.length>0,publishedTransitions,visibleError,targetVisibleError,qualityPending,qualityLimited:targetVisibleError!==null&&targetVisibleError>targetScreenSpaceError*1.15}}:{}),
         residentIds:current.residentIds.map(keyLabel),pendingIds:current.pendingIds.map(keyLabel),failed:current.failed.map(keyLabel),
         ...(meshlets?{meshlets:{...meshlets.diagnostics(),admissions:meshletAdmissions,peakBytes:meshletPeakBytes,
           totalReservedBytes:current.reservedBytes+meshlets.reservedBytes}}:{}),

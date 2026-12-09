@@ -114,3 +114,23 @@ it('admits only published meshlets on idle upload frames and releases them on LO
     stream.dispose();expect(stream.status()).toMatchObject({reservedBytes:0,meshlets:{batches:0,extraBytes:0,totalReservedBytes:0}});
   }finally{stream.dispose();}
 });
+
+it('prunes distant flat-manifest pages and releases geometry after a camera jump',async()=>{
+  const tiles=Array.from({length:1024},(_,i)=>({id:'tile'+i,source:'mesh'+i,
+    bounds:{min:[10*i,0,0],max:[10*i+1,1,1]}}));
+  const released=vi.fn();
+  const create=prepareVisualChunks({tiles,loadRadius:2},'y-up',1,{
+    download:async source=>({source,data:new Uint8Array(1)}),
+    decode:async()=>{const geometry=new PlaneGeometry();geometry.addEventListener('dispose',released);return geometry;}
+  });
+  const scene=new Scene(),stream=create(scene,vi.fn());
+  try{
+    for(const i of [0,1023]){
+      const status=stream.update(new Vector3(10*i,0,0));
+      expect(status.testedTiles).toBeLessThanOrEqual(16);
+      await vi.waitFor(()=>expect(scene.children[0].children.map(m=>m.name)).toEqual(['tile'+i]));
+    }
+    expect(released).toHaveBeenCalledTimes(1);
+  }finally{stream.dispose();}
+  expect(released).toHaveBeenCalledTimes(2);
+});
