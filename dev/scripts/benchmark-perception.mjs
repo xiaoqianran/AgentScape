@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {performance} from 'node:perf_hooks';
 import {ObjectStore} from '../../modules/world/runtime/ObjectStore.js';
 import {SpatialSystem} from '../../modules/world/runtime/systems/SpatialSystem.js';
-import {WorldPerception} from '../../modules/world/runtime/WorldPerception.js';
+import {WorldPerception,MAX_PERCEPTION_BATCH_ACTORS} from '../../modules/world/runtime/WorldPerception.js';
 import os from 'node:os';
 const store=new ObjectStore(),geometry=new THREE.BoxGeometry(.4,.4,.4),material=new THREE.MeshBasicMaterial(),positions=new Map();
 function add(id,type,p){
@@ -10,13 +10,18 @@ function add(id,type,p){
   store.add(id,{id,assetId:type,manifest:{type,actions:[]},object,state:{},active:true});
   positions.set(id,p);
 }
-const ids=Array.from({length:16},(_,i)=>'agent_'+i);
-ids.forEach((id,i)=>add(id,'agent',[(i%4)*20,0,Math.floor(i/4)*20]));
+const actors=Number(process.argv[2] ?? 16);
+if(!Number.isSafeInteger(actors)||actors<1||actors>1000)throw new RangeError('Expected 1 to 1000 perception observers');
+const ids=Array.from({length:actors},(_,i)=>'agent_'+i);
+const columns=Math.ceil(Math.sqrt(actors));
+ids.forEach((id,i)=>add(id,'agent',[(i%columns)*20,0,Math.floor(i/columns)*20]));
 for(let i=0;i<2000;i++)add('prop_'+i,'prop',[(i%50)*2-10,1.2,Math.floor(i/50)*2-10]);
 const spatial=new SpatialSystem({store}),physics={getPosition:id=>positions.get(id),getRotation:()=>[0,0,0,1],raycast:()=>null};
 const perception=new WorldPerception({store,spatial,physics}),options={radius:8,horizontalFov:360,maxResults:16};
 const separate=()=>ids.map(id=>perception.observe(id,options));
-const batch=()=>perception.observeMany(ids,options).observations;
+const groups=[];
+for(let i=0;i<ids.length;i+=MAX_PERCEPTION_BATCH_ACTORS)groups.push(ids.slice(i,i+MAX_PERCEPTION_BATCH_ACTORS));
+const batch=()=>groups.flatMap(group=>perception.observeMany(group,options).observations);
 if(JSON.stringify(separate())!==JSON.stringify(batch()))throw new Error('Perception results diverged');
 for(let i=0;i<5;i++){separate();batch();}
 const samples={separate:[],batch:[]};
