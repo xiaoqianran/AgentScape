@@ -12,6 +12,13 @@ const project={schema:'agentscape.code-project',schemaVersion:1,id,name:'Shared 
 const record=(version,content=project)=>({kind:'code-project',id,version,content});
 
 describe('shared code history inspection and safe reopening',()=>{
+  it('reports an entry switch even when both files keep identical contents',async()=>{
+    const first={...project,entry:'main.js',files:{'alternate.js':project.source}};
+    const second={...project,entry:'alternate.js',files:{'main.js':project.source}};
+    const diff=await compareCodeVersions(record(1,first),record(2,second));
+    expect(diff).toMatchObject({entryBefore:'main.js',entryAfter:'alternate.js',
+      files:{added:{total:0},removed:{total:0},modified:{total:0}}});
+  });
   it('compares content independent of object key order and creates a separate draft without changing the original',async()=>{
     const changed=structuredClone(project);
     changed.source+='\n// Changed';

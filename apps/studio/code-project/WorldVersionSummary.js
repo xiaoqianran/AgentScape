@@ -20,6 +20,7 @@ export async function compareCodeVersions(before,after){
   const a=await parseCodeProject(before.content),b=await parseCodeProject(after.content);
   if(a.id!==before.id||b.id!==before.id)throw new Error('WORLD_REPOSITORY_ID_MISMATCH');
   return {fromVersion:before.version,toVersion:after.version,
+    entryBefore:a.entry||'main.js',entryAfter:b.entry||'main.js',
     files:diffMap(projectFileEntries(a),projectFileEntries(b)),resources:diffMap(a.resources,b.resources),
     managedObjects:diffMap(objects(a),objects(b)),nativeEdits:diffMap(a.edits?.overrides,b.edits?.overrides),
     nameChanged:a.name!==b.name,stateChanged:!equal(a.state,b.state),

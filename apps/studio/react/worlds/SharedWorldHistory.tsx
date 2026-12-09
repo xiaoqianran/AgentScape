@@ -217,6 +217,8 @@ export function SharedWorldHistory({
             <strong>{label}</strong><small> 新增 {diff.added.total} · 删除 {diff.removed.total} · 修改 {diff.modified.total}</small>
             {(['added','removed','modified'] as const).map((key,index)=>diff[key].total?<p key={key}>{['新增','删除','修改'][index]}：{diff[key].items.join('、')}{diff[key].items.length<diff[key].total?' 等':''}</p>:null)}
           </div>)}
+          {comparison.nameChanged?<small>世界名称已变化</small>:null}
+          {comparison.entryBefore!==comparison.entryAfter?<small>入口文件从 {comparison.entryBefore} 改为 {comparison.entryAfter}</small>:null}
           <small>项目状态{comparison.stateChanged?'已变化':'未变化'} · 状态机{comparison.machinesChanged?'已变化':'未变化'} · 运行快照{comparison.runtimeChanged?'已变化':'未变化'}</small>
         </div>:null}
       </>:null}
