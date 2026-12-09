@@ -27,8 +27,7 @@ try {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(new URL('/__endurance__', server.resolvedUrls.local[0]).href,{waitUntil:'commit',timeout:120000});
-  await page.waitForSelector('main',{state:'attached'});
+  await page.goto(new URL('/__endurance__', server.resolvedUrls.local[0]).href,{waitUntil:'domcontentloaded',timeout:120000});
   await page.exposeFunction('reportSample', report);
   await page.evaluate(async ({ mode, count }) => {
     if(mode==='postfx'){

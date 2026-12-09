@@ -54,3 +54,8 @@
 代码项目已支持以共同基线对本机与共享版本做三方合并，遇冲突时阻止保存并保留原件。NPC 已支持有界任务事件回放、角色状态差异和 JSON 导出。完整世界状态分支、跨会话持久化回放及实时协同仍待验收。参见[三方合并实证](evidence-2026-12-07-merge-actors.md)和[NPC 任务回放实证](evidence-2026-12-08-npc-event-replay.md)。
 
 在仓库根目录运行 `node dev/experiments/world/runtime-endurance.mjs cycles 100`、`minutes 480` 或 `frames 120` 可分别采集开关、长跑和帧时间。后两种模式使用相同的脚本前缀。末尾可追加一个新的 JSONL 文件路径保存样本。
+### 12 月 9 日发布与运行时复验
+
+PC2 在 NVIDIA Lovelace 硬件 WebGPU 上完成 100 次 Mistwood 会话开关，每轮加载 cabinet GLB 并提交渲染。100 次关闭后的资产资源数、引用数及估算驻留字节均为 0，Canvas、世界对象和世界事件监听集合的关闭断言全部通过。8 小时连续运行和驱动内存趋势仍待验收。
+
+候选提交 `b2511bd3` 的托管 Runtime 作业通过依赖审计、构建及 SDK 打包。官方 npm Registry 上 Core、Engine、Studio 的 beta 标签均为 `1.0.0-beta.3`，与仓库清单一致。逐包比较托管产物与 Registry 的 dist.shasum，三份归档的字节均有差异。本候选需要新的版本号才能发布这批产物。Core 的 latest 指向 beta.1，Engine 与 Studio 的 latest 指向 beta.2。[托管运行及 SDK 产物](https://github.com/xiaoqianran/AgentScape/actions/runs/48234414891)
