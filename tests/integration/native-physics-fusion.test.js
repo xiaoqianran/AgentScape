@@ -111,3 +111,44 @@ describe('native mesh physics fusion',()=>{
     }finally{host.close();}
   });
 });
+
+it('suggests a conservative cylinder without changing default box admission; explicit cylinder binds to real solver',async()=>{
+  const scene=new THREE.Scene(),ground=box(8,.2,8),object=new THREE.Mesh(new THREE.CylinderGeometry(.4,.4,1,24),new THREE.MeshBasicMaterial());
+  ground.position.y=-.1;object.position.y=2;scene.add(ground,object);
+  const host=await attach(scene,{walkableMesh:ground});
+  try{
+    const candidate=host.scene.native.analyzePhysics(object);
+    expect(candidate.colliders[0].shape).toBe('box');
+    expect(candidate.suggestedColliders[0]).toMatchObject({shape:'cylinder',halfHeight:.5});
+    expect(candidate.suggestedColliders[0].radius).toBeCloseTo(.4);
+    expect(candidate.suggestions[0].physicsVerified).toBe(false);
+    expect(host.world.physics.entries.size).toBe(0);
+    host.scene.native.bindComponent({id:'cylinder',object,physics:{body:'dynamic',mass:1,colliders:candidate.suggestedColliders}});
+    step(host,180);
+    expect(object.position.y).toBeCloseTo(.5,1);
+  }finally{host.close();}
+});
+
+it('admits an exact bounded convex envelope explicitly, with a real dynamic solver and degenerate-input rejection',async()=>{
+  const scene=new THREE.Scene(),ground=box(8,.2,8),
+    object=new THREE.Mesh(new THREE.TetrahedronGeometry(.7),new THREE.MeshBasicMaterial());
+  ground.position.y=-.1;object.position.y=2;scene.add(ground,object);
+  const host=await attach(scene,{walkableMesh:ground});
+  try{
+    const candidate=host.scene.native.analyzePhysics(object);
+    expect(candidate.colliders[0].shape).toBe('box');
+    expect(candidate.suggestedColliders[0]).toMatchObject({shape:'convexHull'});
+    expect(candidate.suggestedColliders[0].vertices.length).toBe(12);
+    expect(candidate.suggestions[0]).toMatchObject({evidence:'exact-vertex-convex-envelope',physicsVerified:false});
+    expect(()=>host.scene.native.bindComponent({id:'invalid',object,physics:{body:'dynamic',mass:1,
+      colliders:[{shape:'convexHull',vertices:[0,0,0,1,0,0,0,0,1,1,0,1]}]}})).toThrow('NATIVE_PHYSICS_INVALID');
+    expect(host.world.physics.entries.size).toBe(0);
+    const binding=host.scene.native.bindComponent({id:'tetrahedron',object,physics:{body:'dynamic',mass:1,colliders:candidate.suggestedColliders}});
+    expect(host.world.physics.entries.get('tetrahedron').rootSpec.colliders[0].shape).toBe('convexHull');
+    step(host,240);
+    expect(object.position.y).toBeGreaterThan(.05);
+    expect(object.position.y).toBeLessThan(1);
+    expect(host.scene.inspect('tetrahedron').physics.state.registered).toBe(true);
+    binding.remove();
+  }finally{host.close();}
+});

@@ -113,8 +113,10 @@ export class RapierPhysicsBackend extends PhysicsBackend {
     };
   }
 
-  createBody(world,{type='fixed',position=null,rotation=null,canSleep=true,lockTranslation=null,lockRotation=null}={}) {
-    const body=world.createRigidBody(createBodyDesc(type,position,{canSleep,lockTranslation,lockRotation}));
+  createBody(world,{type='fixed',position=null,rotation=null,canSleep=true,lockTranslation=null,lockRotation=null,additionalSolverIterations=0}={}) {
+    const desc=createBodyDesc(type,position,{canSleep,lockTranslation,lockRotation});
+    if(type==='dynamic'&&Number.isInteger(additionalSolverIterations)&&additionalSolverIterations>0)desc.setAdditionalSolverIterations(Math.min(32,additionalSolverIterations));
+    const body=world.createRigidBody(desc);
     if(rotation) body.setRotation(q4(rotation),true);
     return body;
   }

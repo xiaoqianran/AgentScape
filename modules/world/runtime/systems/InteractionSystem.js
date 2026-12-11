@@ -776,7 +776,7 @@ export class InteractionSystem {
       if (this.isHeld(targetId)) return 'OBJECT_ALREADY_HELD';
       if (this.heldByAgent(actorId)) return 'HANDS_FULL';
       if (!this.physics.getPosition(actorId)) return 'ACTOR_PHYSICS_UNAVAILABLE';
-      const contacts = this.physics.articulationContacts(targetId, args.part || '$root');
+      const contacts = this.physics.articulationContacts(targetId, args.part || '$root',{includeDescendants:nativeJoint});
       if (contacts.some(contact => contact.minDistance < -.03)) return 'COLLISION_PENETRATION';
       const reach = this.interactionStatus(actorId, targetId, aimOptions());
       return !reach.interactable ? reach.inRange ? 'OCCLUDED' : 'OUT_OF_REACH' : null;
@@ -802,7 +802,7 @@ export class InteractionSystem {
       if (completion.status !== 'action-completed') this.physics.holdArticulationCurrent(targetId, args.part);
       const verified = completion.status === 'action-completed' && completion.targetReached && completion.settled;
       return { ...completion, actorId, targetId, action, verified, physicsVerified:verified, evidenceKind:'joint-motor', initialCoordinate:state.coordinate,
-        contactEvidence:this.physics.articulationContacts(targetId,args.part) };
+        contactEvidence:this.physics.articulationContacts(targetId,args.part,{includeDescendants:nativeJoint}) };
     }
     if (linear && !validSide(this.physics.getPosition(actorId))) return blocked('CONTACT_DIRECTION_UNREACHABLE');
     return new Promise(resolve => {

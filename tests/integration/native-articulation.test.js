@@ -116,7 +116,7 @@ describe('native articulation shares the real joint solver and history',()=>{
         joint:{type:'revolute',axis:[0,1,0],limits:[0,1]}};
       const bind=parts=>scene.native.bindComponent({id:'invalid',object:obj,physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[.1,.1,.1]}]},parts});
       expect(()=>bind({a:{...definition,joint:{...definition.joint,parentAnchor:[1,0,0]}}})).toThrow('NATIVE_ARTICULATION_ANCHOR_MISMATCH');
-      expect(()=>bind({a:{...definition,parent:'missing'}})).toThrow('NATIVE_ARTICULATION_SERIAL_CHAIN_UNSUPPORTED');
+      expect(()=>bind({a:{...definition,parent:'missing'}})).toThrow('NATIVE_ARTICULATION_LINK_HIERARCHY_INVALID');
       const duplicate=new THREE.Group();duplicate.name='Link';obj.add(duplicate);
       expect(()=>bind({a:definition})).toThrow('NATIVE_ARTICULATION_LINK_HIERARCHY_INVALID');
       expect(world.physics.entries.has('invalid')).toBe(false);expect(world.entities.has('invalid')).toBe(false);
@@ -124,7 +124,7 @@ describe('native articulation shares the real joint solver and history',()=>{
   });
 });
 
-it('rejects an unvalidated serial chain instead of advertising coupled joint control',async()=>{
+it('drives a serial revolute-prismatic chain and restores its parent-relative solver pose',async()=>{
   const host=await open();const {scene,world}=host;
   try{
     const machine=new THREE.Group();machine.position.set(-1.25,.9,0);scene.native.scene.add(machine);
@@ -132,11 +132,31 @@ it('rejects an unvalidated serial chain instead of advertising coupled joint con
     const rail=new THREE.Mesh(new THREE.BoxGeometry(.16,.14,.16),new THREE.MeshBasicMaterial());
     rail.name='Rail';rail.position.set(.3,0,.35);arm.add(rail);
     const physics=(halfExtents,translation=[0,0,0])=>({body:'dynamic',mass:.3,colliders:[{shape:'box',halfExtents,translation}]});
-    expect(()=>scene.native.bindComponent({id:'arm',object:machine,physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[.1,.1,.1],translation:[0,-.5,0]}]},parts:{
-      arm:{node:'Arm',physics:physics([.09,.08,.09],[0,0,.35]),joint:{type:'revolute',axis:[0,1,0],limits:[0,.8]}},
-      rail:{node:'Rail',parent:'arm',physics:physics([.08,.07,.08]),joint:{type:'prismatic',axis:[1,0,0],limits:[0,.4]}}
-    }})).toThrow('NATIVE_ARTICULATION_SERIAL_CHAIN_UNSUPPORTED');
-    expect(world.entities.has('arm')).toBe(false);expect(world.physics.entries.has('arm')).toBe(false);
+    scene.native.bindComponent({id:'arm',object:machine,physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[.1,.1,.1],translation:[0,-.5,0]}]},parts:{
+      arm:{node:'Arm',physics:physics([.09,.08,.09],[0,0,.35]),joint:{type:'revolute',axis:[0,1,0],limits:[0,.8],motor:{stiffness:400,damping:32}}},
+      rail:{node:'Rail',parent:'arm',physics:physics([.08,.07,.08]),joint:{type:'prismatic',axis:[1,0,0],limits:[0,.4],motor:{stiffness:300,damping:25}}}
+    }});
+    const coordinateOf=part=>world.physics.getArticulationState('arm',part).coordinate;
+    settle(scene);
+    expect(world.physics.entries.get('arm').parts.get('rail').parentName).toBe('arm');
+    expect(world.physics.setArticulationTarget('arm','rail',0)).toBe(true);
+    expect(world.physics.setArticulationTarget('arm','arm',.5)).toBe(true);
+    settle(scene,480);expect(coordinateOf('arm')).toBeCloseTo(.5,1);
+    expect(world.physics.setArticulationTarget('arm','rail',.3)).toBe(true);
+    settle(scene,240);expect(coordinateOf('rail')).toBeCloseTo(.3,1);
+    expect(coordinateOf('arm')).toBeCloseTo(.5,1);
+    expect(rail.parent).toBe(arm);
+    const pose=world.physics.articulationColliderPoses('arm','arm',.6);
+    expect(pose.checked).toBe(true);expect(pose.colliders).toHaveLength(2);
+    expect(pose.colliders[1].partName).toBe('rail');
+    expect(world.physics.articulationCounterfactualSampleCount('arm','arm',.5,.6).colliders).toBe(2);
+    expect(world.physics.nativeNavigationJointPose('arm','arm',.6)).toMatchObject({checked:false,reason:'NATIVE_NAVIGATION_ASSEMBLY_REPLACEMENT_UNSUPPORTED'});
+    const snapshot=world.snapshot();
+    expect(world.physics.setArticulationTarget('arm','arm',.1)).toBe(true);
+    settle(scene,180);
+    await world.restore(snapshot);
+    expect(coordinateOf('arm')).toBeCloseTo(.5,1);expect(coordinateOf('rail')).toBeCloseTo(.3,1);
+    expect(rail.parent).toBe(arm);
   }finally{host.close();}
 });
 

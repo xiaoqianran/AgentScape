@@ -21,7 +21,7 @@ function jointCoordinate(node, reference, part) {
 }
 
 function penetrationMap(physics, instanceId, partName, refresh = false) {
-  return new Map(physics.articulationPenetrations(instanceId, partName, { refresh }).map((item) => [item.key, item]));
+  return new Map(physics.articulationPenetrations(instanceId, partName, { refresh, includeDescendants:true }).map((item) => [item.key, item]));
 }
 
 export class ArticulationVerifier {
@@ -178,7 +178,7 @@ export class ArticulationVerifier {
           break;
         }
         coordinates.push(jointCoordinate(node, reference, part));
-        for (const hit of physics.articulationPenetrations(instanceId, partName)) {
+        for (const hit of physics.articulationPenetrations(instanceId, partName,{includeDescendants:true})) {
           const baseDepth = baseline.get(hit.key)?.depth || 0;
           const regression = hit.depth - baseDepth;
           if (regression > this.collisionTolerance) {

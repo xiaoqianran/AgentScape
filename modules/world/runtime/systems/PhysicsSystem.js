@@ -405,6 +405,13 @@ export class PhysicsSystem {
       if(manifest.physics?.ccd != null) this.backend.setBodyCcd(body,manifest.physics.ccd);
 
       const entry = { body, root: object, rootSpec:manifest.physics || {}, nativeNavigation:manifest.nativeNavigation===true, nativeArticulation:manifest.nativeArticulation===true, parts: new Map(), lastPosition: worldPos.clone(), lastRotation: worldRot.clone() };
+      // Only links in a serial native assembly need stronger constraint
+      // convergence; independent root joints keep their existing sleep policy.
+      const coupledNative=new Set();
+      if(entry.nativeArticulation)for(const [name,part] of Object.entries(manifest.parts||{})){
+        if(part.parent&&part.parent!==ROOT_PART){coupledNative.add(name);let parent=part.parent;
+          while(parent&&parent!==ROOT_PART&&!coupledNative.has(parent)){coupledNative.add(parent);parent=manifest.parts[parent]?.parent;}}
+      }
       const bodies = new Map([[ROOT_PART, body]]);
       for (const [partName, part] of orderParts(manifest.parts || {})) {
         if (!part.physics || !part.joint) continue;
@@ -420,7 +427,7 @@ export class PhysicsSystem {
         node.getWorldQuaternion(partRotation);
         const child=this.backend.createBody(this.world,{
           type:part.physics.body || 'dynamic', position:partWorld, rotation:partRotation,
-          canSleep:part.physics?.canSleep ?? true, lockTranslation:part.physics?.lockTranslation, lockRotation:part.physics?.lockRotation
+          canSleep:coupledNative.has(partName)?false:(part.physics?.canSleep ?? true), additionalSolverIterations:coupledNative.has(partName)?12:0, lockTranslation:part.physics?.lockTranslation, lockRotation:part.physics?.lockRotation
         });
         createdBodies.push(child);
         this.addColliders(child,part.physics.colliders,{...part.physics,provenance:{kind:'object',objectId:id,partName}});
@@ -1089,6 +1096,19 @@ export class PhysicsSystem {
       localAxis:axis.toArray(),coordinateReference:'rest-zero-pose'};
   }
 
+  // Native serial assemblies move descendant shapes with an ancestor joint.
+  // This is a rigid-subtree hypothesis, not a multi-motor trajectory solver.
+  #articulationMovingParts(id,partName){
+    const entry=this.entries.get(id);
+    if(!entry?.parts.has(partName))return [];
+    const moving=new Set([partName]);
+    if(entry.nativeArticulation){
+      for(let pass=0;pass<entry.parts.size;pass++)for(const [name,part] of entry.parts)
+        if(moving.has(part.parentName))moving.add(name);
+    }
+    return [...moving];
+  }
+
   articulationColliderPoses(id, partName, coordinate) {
     if (!this.backend.hasCapability('collision')) return {checked:false,reason:'PHYSICS_CAPABILITY_UNAVAILABLE',capability:'collision',id,partName,coordinate};
     const entry=this.entries.get(id);
@@ -1124,7 +1144,7 @@ export class PhysicsSystem {
 
     const inverseCurrent=currentBodyRotation.clone().invert();
     const colliders=[];
-    for(const [i,collider] of this.backend.colliders(part.body).entries()) {
+    for(const name of this.#articulationMovingParts(id,partName)) for(const [i,collider] of this.backend.colliders(entry.parts.get(name).body).entries()) {
       const snapshot=this.backend.colliderSnapshot(collider);
       const currentColliderPosition=new THREE.Vector3(snapshot.position.x,snapshot.position.y,snapshot.position.z);
       const currentColliderRotation=new THREE.Quaternion(snapshot.rotation.x,snapshot.rotation.y,snapshot.rotation.z,snapshot.rotation.w).normalize();
@@ -1132,7 +1152,7 @@ export class PhysicsSystem {
       const localRotation=inverseCurrent.clone().multiply(currentColliderRotation).normalize();
       const position=localPosition.clone().applyQuaternion(bodyRotation).add(bodyPosition);
       const rotation=bodyRotation.clone().multiply(localRotation).normalize();
-      colliders.push({index:i,shape:snapshot.shape,shapeRef:snapshot.shapeRef,position,rotation});
+      colliders.push({index:i,...(name!==partName?{partName:name}:{}),shape:snapshot.shape,shapeRef:snapshot.shapeRef,position,rotation});
     }
     return {checked:true,id,partName,jointType:state.jointType,currentCoordinate:state.coordinate,coordinate,parentName:part.parentName,frameAssumption:'parent-pose-at-query',colliders};
   }
@@ -1170,7 +1190,7 @@ export class PhysicsSystem {
     const inverseBody=bodyRotation.clone().invert();
     const childAnchor=new THREE.Vector3(...(part.spec.joint.childAnchor || [0,0,0]));
     let minRadius=Infinity,maxLever=0,covered=0;
-    for(const collider of this.backend.colliders(part.body)) {
+    for(const name of this.#articulationMovingParts(id,partName)) for(const collider of this.backend.colliders(entry.parts.get(name).body)) {
       const snapshot=this.backend.colliderSnapshot(collider);
       const radius=this.shapeBoundingRadius(snapshot.shape);
       if (!Number.isFinite(radius) || radius<=0) continue;
@@ -1506,6 +1526,9 @@ export class PhysicsSystem {
     const limits=part?.spec.joint?.limits;
     if(!entry?.nativeArticulation||!limits||!Number.isFinite(target)||target<limits[0]||target>limits[1])
       return {checked:false,reason:'NATIVE_NAVIGATION_JOINT_UNAVAILABLE'};
+    // Navigation replacement currently owns one obstacle group, not an
+    // entire subtree. Never advertise a partial parent-joint route proof.
+    if(this.#articulationMovingParts(id,partName).length>1)return {checked:false,reason:'NATIVE_NAVIGATION_ASSEMBLY_REPLACEMENT_UNSUPPORTED'};
     const pose=this.articulationColliderPoses(id,partName,target);
     if(!pose.checked)return pose;
     const descriptors=pose.colliders.map(c=>navigationObstacleDescriptor(id,partName,c.index,c));
@@ -1536,7 +1559,8 @@ export class PhysicsSystem {
     return { items, skipped };
   }
 
-  articulationContacts(id, partName) {
+  articulationContacts(id, partName, {includeDescendants=false}={}) {
+    if(includeDescendants){const parts=this.#articulationMovingParts(id,partName);if(parts.length>1)return parts.flatMap(name=>this.articulationContacts(id,name));}
     if (!this.backend.hasCapability('collision')) return [];
     const entry=this.entries.get(id);
     const part=entry?.parts.get(partName);
@@ -1571,7 +1595,8 @@ export class PhysicsSystem {
     return contacts;
   }
 
-  articulationPenetrations(id, partName, { refresh = false } = {}) {
+  articulationPenetrations(id, partName, { refresh = false, includeDescendants = false } = {}) {
+    if(includeDescendants){const parts=this.#articulationMovingParts(id,partName);if(parts.length>1){if(refresh)this.backend.syncSceneQueries(this.world);return parts.flatMap(name=>this.articulationPenetrations(id,name));}}
     if (!this.backend.hasCapability('collision')) return [];
     if(refresh) this.backend.syncSceneQueries(this.world);
     const entry=this.entries.get(id);

@@ -18,7 +18,7 @@ import { registerAgentSkills } from '../skills/packs/agentSkills.js';
 import { NativeEditableRegistry } from './NativeEditableRegistry.js';
 import { parseNativeArticulation } from './NativeArticulation.js';
 import { extractNativeStaticColliders } from './NativeEnvironmentGeometry.js';
-import { analyzeNativePhysicsGeometry, containsNativeObject, overlapsNativeObject } from './NativePhysicsGeometry.js';
+import { analyzeNativePhysicsGeometry, nativeHullHasVolume, containsNativeObject, overlapsNativeObject } from './NativePhysicsGeometry.js';
 import { writeNativeSceneOverlay, prepareNativeSceneOverlay, restoreNativeSceneOverlay, exportNativeSceneOverlay, importNativeSceneOverlay } from './NativeSceneOverlay.js';
 
 function nativePhysicsSignature(physics,surfaces,colliderSource,articulation=null){
@@ -37,13 +37,17 @@ const nativeRoundCollider = z.object({
   shape: z.enum(['capsule', 'cylinder']), radius: nativeColliderSize, halfHeight: nativeColliderSize,
   translation: nativeColliderOffset, rotation: nativeColliderRotation.optional(),
 }).strict();
+const nativeConvexCollider=z.object({
+  shape:z.literal('convexHull'),vertices:z.array(z.number().finite().min(-100).max(100)).min(12).max(768).refine(nativeHullHasVolume),
+  translation:nativeColliderOffset,rotation:nativeColliderRotation.optional()
+}).strict();
 const nativeSurfaceSchema=z.object({id:z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
   localPosition:nativeColliderOffset, size:z.tuple([nativeColliderSize,nativeColliderSize])}).strict();
 const nativePhysicsSchema = assetPhysicsSchema.extend({
   body: z.enum(['fixed', 'dynamic', 'kinematic']),
   manipulable:z.boolean().optional(), lockTranslation:z.tuple([z.boolean(),z.boolean(),z.boolean()]).optional(),
   lockRotation:z.tuple([z.boolean(),z.boolean(),z.boolean()]).optional(),
-  colliders: z.array(z.union([nativeBoxCollider, nativeRoundCollider])).min(1).max(64),
+  colliders: z.array(z.union([nativeBoxCollider, nativeRoundCollider,nativeConvexCollider])).min(1).max(64),
 });
 
 /** Attach to a trusted, already running native Scene. Never own its renderer or loop.

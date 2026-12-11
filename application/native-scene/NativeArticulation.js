@@ -26,8 +26,8 @@ export function parseNativeArticulation(root,raw,physicsSchema){
   });
   const used=new Set();
   for(const [id,part] of Object.entries(parts)){
-    if(part.parent!=='$root')throw fail('NATIVE_ARTICULATION_SERIAL_CHAIN_UNSUPPORTED');
-    const node=nodes.get(part.node),parent=root;
+    const parentDefinition=Object.hasOwn(parts,part.parent)?parts[part.parent]:null;
+    const node=nodes.get(part.node),parent=part.parent==='$root'?root:nodes.get(parentDefinition?.node);
     if(!node||part.node===root.name||nameCounts.get(part.node)!==1||used.has(node)||!parent||node.parent!==parent)
       throw fail('NATIVE_ARTICULATION_LINK_HIERARCHY_INVALID');
     used.add(node);
