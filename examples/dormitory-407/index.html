@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>宿舍407 · AgentScape</title><style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui;background:#eee9e0;color:#293c3d}#world{height:100vh;width:100vw}canvas{display:block}.brand{position:absolute;top:20px;left:24px;pointer-events:none}h1{margin:3px 0;font-size:32px;font-weight:650;letter-spacing:-1px}small{letter-spacing:2px;color:#6b7875}.panel{position:fixed;bottom:18px;left:18px;right:18px;display:flex;align-items:center;flex-wrap:wrap;gap:7px;background:#fffdf2ec;border:1px solid #c3bbad;padding:12px;border-radius:14px;box-shadow:0 4px 24px #342e2520}button,a{font:inherit;color:inherit;padding:7px 11px;border:1px solid #cfcbc0;background:#f1ede3;border-radius:8px;text-decoration:none;cursor:pointer}button[aria-pressed=true]{background:#44675f;color:#fff;border-color:#44675f}button[disabled]{opacity:.45}#status{margin-left:auto;color:#59665d;font-size:12px}.studio{position:fixed;right:20px;top:20px;background:#334d48;color:#fff;border-color:#334d48}.hint{font-size:13px;color:#66716b}
+</style></head><body><div id="world"></div><header class="brand"><small>AGENTSCAPE / CAMPUS SERIES</small><h1>宿舍 407</h1><div class="hint">四人学习生活空间 · 拖动旋转 / 滚轮缩放</div></header><a class="studio" href="/studio/?page=world&codeWorld=dormitory-407">在 Studio 中打开 ↗</a><section class="panel" id="actions"><span>场景交互</span><span id="status" role="status">正在加载…</span></section><script type="module">
+import {openCodeProject} from '../../application/native-scene/CodeProject.js';
+const status=document.querySelector('#status'),panel=document.querySelector('#actions');
+try{
+ const response=await fetch('/code-projects/catalog/dormitory-407.json');
+ if(!response.ok)throw Error('项目加载失败 '+response.status);
+ const session=await openCodeProject({project:await response.json(),container:document.querySelector('#world'),authorized:true});
+ window.dormitory=session;
+ const add=(label,target,name,enabled)=>{const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',String(enabled));panel.insertBefore(b,status);b.onclick=async()=>{b.disabled=true;try{const next=b.getAttribute('aria-pressed')!=='true';const job=await session.scene.waitJob(session.scene.interact({action:'custom',target,name,args:{enabled:next}}).id);if(job.status!=='succeeded')throw Error('操作失败');b.setAttribute('aria-pressed',String(next));status.textContent=label+' · '+(job.result.verification.status==='verified'?'已验证':'完成');}catch(e){status.textContent=e.message;}finally{b.disabled=false;}}};
+ add('夜间','lighting','set_night',false);add('窗帘','window','set_closed',false);add('宿舍门','door','set_open',false);
+ for(let i=1;i<=4;i++)add('抽屉 '+i,'drawer_'+i,'set_open',false);
+ for(let i=1;i<=4;i++)add('台灯 '+i,'lamp_'+i,'set_on',true);
+ const save=document.createElement('button');save.textContent='导出项目';save.onclick=async()=>{const result=await session.scene.save();const url=URL.createObjectURL(new Blob([JSON.stringify(result.value,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='dormitory-407.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};panel.insertBefore(save,status);
+ status.textContent='运行中 · '+session.scene.observe().project.total+' 个实体';
+}catch(e){status.textContent=e.message;console.error(e);}
+</script></body></html>
