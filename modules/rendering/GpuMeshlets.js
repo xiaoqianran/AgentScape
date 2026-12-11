@@ -43,6 +43,18 @@ export function buildMeshlets(geometry,{maxVertices=64,maxTriangles=124}={}){
 }
 
 function geometryBytes(g){return g.index.array.byteLength+Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,0);}
+// Only the retained independent arrays are charged. A compacted proxy never
+// needs a cloned copy of the original index: the compactor owns input/output.
+function cloneMeshletGeometry(source,index){
+  const proxy=new THREE.BufferGeometry();
+  proxy.name=source.name;proxy.userData=source.userData;
+  for(const [name,attribute] of Object.entries(source.attributes))proxy.setAttribute(name,attribute.clone());
+  proxy.setIndex(index);
+  for(const group of source.groups)proxy.addGroup(group.start,group.count,group.materialIndex);
+  proxy.boundingBox=source.boundingBox?.clone()??null;proxy.boundingSphere=source.boundingSphere?.clone()??null;
+  proxy.setDrawRange(source.drawRange.start,source.drawRange.count);
+  return proxy;
+}
 
 function eligible(source,renderer){
   const g=source?.geometry,limits=renderer?.backend?.device?.limits;
@@ -64,15 +76,14 @@ export class GpuMeshletBatch {
     const {clusters,bounds}=buildMeshlets(source.geometry),n=clusters.length,limits=renderer.backend.device.limits;
     if(!n||n>MAX_CLUSTERS||n*32>Math.min(limits.maxBufferSize,limits.maxStorageBufferBindingSize)||
       Math.ceil(n/GROUP_SIZE)>limits.maxComputeWorkgroupsPerDimension)throw new Error('MESHLET_DEVICE_LIMIT');
-    this.extraBytes=2*(geometryBytes(source.geometry)+bounds.byteLength+n*20);
+    const originalIndexBytes=source.geometry.index.array.byteLength;
+    this.extraBytes=2*(geometryBytes(source.geometry)-originalIndexBytes+bounds.byteLength+n*20);
     this.clusters=clusters;this.bounds=bounds;this.disposed=false;this.active=false;this.dispatches=0;
     this.clip=new THREE.Matrix4();this.previousClip=new THREE.Matrix4();this.computed=false;this.previousHizRevision=null;this.dirty=false;this.clipNode=uniform(this.clip);
     this.frustum=new THREE.Frustum();this.planes=Array.from({length:6},()=>new THREE.Vector4());
     try{
-      this.geometry=source.geometry.clone();
       this.boxes=new THREE.StorageBufferAttribute(bounds,4);
       this.indirect=new THREE.IndirectStorageBufferAttribute(new Uint32Array(clusters.flatMap(c=>[c.indexCount,1,c.firstIndex,0,0])),5);
-      this.geometry.setIndirect(this.indirect,clusters.map((_,i)=>i*20));
       this.frustumPass=this.makePass(null);
       this.compactionFallback=null;
       const compactBytes=GpuMeshletIndexCompaction.extraBytes(source.geometry.index.count,n);
@@ -80,12 +91,13 @@ export class GpuMeshletBatch {
         if(this.extraBytes+compactBytes<=availableBytes){
           try{
             this.compaction=new GpuMeshletIndexCompaction(renderer,source.geometry.index,clusters,this.indirect);
-            this.geometry.setIndex(this.compaction.output);
-            this.geometry.setIndirect(this.compaction.indirect,0);
             this.extraBytes+=this.compaction.extraBytes;
           }catch(error){this.compaction?.dispose();this.compaction=null;this.compactionFallback=String(error?.message??error);}
         }else this.compactionFallback='budget';
       }
+      if(!this.compaction)this.extraBytes+=2*originalIndexBytes;
+      this.geometry=cloneMeshletGeometry(source.geometry,this.compaction?.output??source.geometry.index.clone());
+      this.geometry.setIndirect(this.compaction?.indirect??this.indirect,this.compaction?0:clusters.map((_,i)=>i*20));
     }catch(error){this.dispose();throw error;}
   }
   makePass(hiz){
@@ -161,6 +173,45 @@ export class GpuMeshlets {
     if(index<0)return false;
     this.batches[index].dispose();this.batches.splice(index,1);return true;
   }
+  // Optional camera-driven admission. Nonresident meshes are untouched and
+  // remain visible through Three's ordinary rendering path.
+  updateResidency(camera,candidates,{maxBatches=8,maxAdmissions=2}={}){
+    if(!Number.isSafeInteger(maxBatches)||maxBatches<1||maxBatches>128||
+      !Number.isSafeInteger(maxAdmissions)||maxAdmissions<1||maxAdmissions>16||
+      !Array.isArray(candidates)||candidates.length>4096)throw new RangeError('MESHLET_RESIDENCY_OPTIONS');
+    this.residencyAttempts??=new WeakMap();
+    if(!camera?.isCamera||camera.isArrayCamera||camera.reversedDepth)return this.diagnostics();
+    if(camera.coordinateSystem!==this.renderer.coordinateSystem){camera.coordinateSystem=this.renderer.coordinateSystem;camera.updateProjectionMatrix();}
+    camera.updateWorldMatrix(true,false);
+    const position=camera.getWorldPosition(new THREE.Vector3()),center=new THREE.Vector3();
+    const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
+    const ranked=[];
+    for(const source of new Set(candidates)){
+      if(!eligible(source,this.renderer)||!visibleInScene(source,camera))continue;
+      source.updateWorldMatrix(true,false);
+      if(!frustum.intersectsObject(source))continue;
+      center.copy(source.geometry.boundingSphere.center).applyMatrix4(source.matrixWorld);
+      ranked.push({source,distance:center.distanceToSquared(position)});
+    }
+    ranked.sort((a,b)=>a.distance-b.distance);
+    const wanted=new Set(ranked.slice(0,maxBatches).map(r=>r.source));
+    let evicted=0,admitted=0,attempts=0;
+    for(const batch of [...this.batches]){
+      if(!wanted.has(batch.source)||batch.disposed||!sameGeometry(batch.source.geometry,batch.state)){this.remove(batch.source);evicted++;}
+    }
+    for(const source of wanted){
+      if(this.batches.some(b=>b.source===source)||attempts>=maxAdmissions)continue;
+      const available=this.maxExtraBytes-this.reservedBytes,prior=this.residencyAttempts.get(source);
+      if(prior&&prior.available===available&&sameGeometry(source.geometry,prior.state))continue;
+      attempts++;
+      if(this.add(source)){admitted++;this.residencyAttempts.delete(source);}
+      else this.residencyAttempts.set(source,{available,state:geometryState(source.geometry)});
+    }
+    const totals=this.residencyStats??{admissions:0,evictions:0,attempts:0};
+    this.residencyStats={admissions:totals.admissions+admitted,evictions:totals.evictions+evicted,attempts:totals.attempts+attempts,
+      candidates:candidates.length,visible:ranked.length,target:wanted.size,lastAdmissions:admitted,lastEvictions:evicted};
+    return this.diagnostics();
+  }
   render(camera,draw,{occlusion=false,externalCandidates=false,hizOverride=null}={}){
     const r=this.renderer;this.activeBatches=0;
     if((!this.batches.some(b=>!b.disposed)&&!externalCandidates)||camera.isArrayCamera||r.xr?.isPresenting||camera.reversedDepth||r.reversedDepthBuffer||r.logarithmicDepthBuffer)return draw(null);
@@ -188,6 +239,6 @@ export class GpuMeshlets {
     indirectCommands:live.reduce((n,b)=>n+(b.compaction?1:b.clusters.length),0),
     compactionFallbacks:live.filter(b=>b.compactionFallback).map(b=>b.compactionFallback),
     dispatches:live.reduce((n,b)=>n+b.dispatches,0),
-    activeBatches:this.activeBatches,computePasses:this.computePasses,failures:this.failures,skippedBudget:this.skippedBudget,maxExtraBytes:this.maxExtraBytes,extraBytes:this.reservedBytes,hiz:this.hiz.diagnostics()};}
+    activeBatches:this.activeBatches,computePasses:this.computePasses,failures:this.failures,skippedBudget:this.skippedBudget,maxExtraBytes:this.maxExtraBytes,extraBytes:this.reservedBytes,...(this.residencyStats?{residency:{...this.residencyStats}}:{}),hiz:this.hiz.diagnostics()};}
   dispose(){for(const b of this.batches)b.dispose();this.batches=[];this.hiz.dispose();}
 }

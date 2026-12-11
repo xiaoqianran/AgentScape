@@ -218,6 +218,7 @@ export class RenderingSystem {
   }
 
   applyEnvironment(environment = {}) {
+    this.postFx?.resetTemporalHistory?.();
     this.visualEnvironment=environment.updateVisualResidency?environment:null;
     this.gpuStaticInstances?.dispose();
     this.gpuStaticInstances=environment.gpuDrivenBatches?.length
@@ -272,7 +273,7 @@ export class RenderingSystem {
     const visual = environment.generated?.visual;
     if (!visual) return false;
     const format = String(visual.format || visual.source?.format || '').toLowerCase();
-    if (format !== 'spz') return false;
+    if (format !== 'spz' && format !== 'gaussian-pages') return false;
     if (this.renderer?.backend?.isWebGPUBackend !== true) {
       visual.status = 'unsupported-backend';
       this.generatedVisualState = { status:'unsupported-backend', format, splatCount:0 };
@@ -306,6 +307,7 @@ export class RenderingSystem {
         splatCount:loaded.splatCount || 0,
         sourceSplatCount:loaded.sourceSplatCount || loaded.splatCount || 0,
         sampled:Boolean(loaded.sampled),
+          ...(loaded.lod?{lod:loaded.lod}:{}),
         ...(Number.isFinite(loaded.payloadBytes)?{payloadBytes:loaded.payloadBytes}:{})
       };
       this.events?.emit?.('renderer.generated-visual-ready', {
@@ -485,6 +487,18 @@ export class RenderingSystem {
   renderPostprocessedWorld(camera){
     try{
       const active=this.postFx.prepareCamera?.(camera)??camera;
+      // Meshlet frustum culling uses a conservative envelope of the
+      // complete TAA subpixel sequence. Experimental opt-in only until
+      // temporal pixel equivalence is established; Hi-Z/instances stay native.
+      if(this.postFx.options?.antialias==='taa'){
+        const guard=this.postFx.options.temporalMeshlets===true?this.postFx.getTemporalCullCamera?.(camera):null;
+        const draw=()=>this.postFx.render(camera);
+        if(guard){
+          const renderChunks=()=>this.visualChunks?.render?this.visualChunks.render(guard,draw):draw();
+          if(this.gpuMeshlets)this.gpuMeshlets.render(guard,renderChunks);else renderChunks();
+        }else draw();
+        this.lastRenderPath='postfx';return;
+      }
       this.renderWorld(active,()=>this.postFx.render(active),{
         occlusion:this.postFx instanceof WebGpuPostFxPipeline&&this.postFx.scenePass?.options?.samples===0
           &&this.postFx.scenePass.getResolutionScale()===1
@@ -497,6 +511,13 @@ export class RenderingSystem {
     }
   }
 
+  updateGaussianLod(camera){
+    const visual=this.generatedVisual;
+    if(!visual?.update)return;
+    const lod=visual.update(camera);
+    this.generatedVisualState={...this.generatedVisualState,lod,splatCount:lod.activeSplats,sampled:lod.activeSplats!==lod.sourceSplats};
+  }
+
   render(timestamp = performance.now()) {
     const started=performance.now();
     this.renderer.info?.reset?.();
@@ -506,6 +527,7 @@ export class RenderingSystem {
       // Never write the saved camera aspect or the navigation camera pose.
       const camera=this.previewCamera;
       if(camera.aspect!==this.camera.aspect){camera.aspect=this.camera.aspect;camera.updateProjectionMatrix();}
+      this.updateGaussianLod(camera);
       this.visualEnvironment?.updateVisualResidency(camera);
       this.visualChunks?.update(camera.getWorldPosition(new THREE.Vector3()),{camera});
       const visible=this.decorationRoot.visible;this.decorationRoot.visible=false;
@@ -522,6 +544,7 @@ export class RenderingSystem {
     const replacement = entries.findLast?.(([, mode]) => mode === 'replace')
       || [...entries].reverse().find(([, mode]) => mode === 'replace');
     if(!replacement){
+      this.updateGaussianLod(this.camera);
       this.visualEnvironment?.updateVisualResidency(this.camera);
       this.visualChunks?.update(this.camera.getWorldPosition(new THREE.Vector3()),{camera:this.camera});
     }

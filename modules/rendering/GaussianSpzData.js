@@ -44,7 +44,7 @@ function selectRows(sourceCount,targetCount,write,signal) {
   };
 }
 
-export async function decodeGaussianSpz(bytes,{maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET,limits={},signal}={}) {
+export async function decodeGaussianSpz(bytes,{maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET,limits={},signal,maxDecodedBytes=Infinity}={}) {
   signal?.throwIfAborted();
   const {SpzReader,utils}=await import('@sparkjsdev/spark');
   signal?.throwIfAborted();
@@ -55,6 +55,7 @@ export async function decodeGaussianSpz(bytes,{maxSplats=DEFAULT_RUNTIME_SPLAT_B
     if (reader.shDegree > 3) throw new Error('SPZ spherical harmonics degree is unsupported: '+reader.shDegree);
     const admission=gaussianAdmission(reader.numSplats,maxSplats,limits);
     const {sourceSplatCount:n,splatCount:m}=admission;
+    if(m*(64+[0,8,24,40][reader.shDegree])>maxDecodedBytes)throw new RangeError('GAUSSIAN_DECODE_BUDGET_EXCEEDED');
     const position=new Float32Array(m*4),color=new Float32Array(m*4),covariance=new Float32Array(m*8),extra={};
     if(reader.shDegree>=1)extra.sh1=new Uint32Array(m*2);
     if(reader.shDegree>=2)extra.sh2=new Uint32Array(m*4);

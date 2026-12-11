@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GpuMeshlets, MAX_MESHLET_EXTRA_BYTES } from '../../rendering/GpuMeshlets.js';
 import { VisualChunkStream } from '../../rendering/spatial/VisualChunkStream.js';
 import { VisualChunkPipeline } from '../../rendering/spatial/VisualChunkPipeline.js';
-import { selectTileCut, planTileTransitions, applyReadyTileTransitions, prioritizeTileNodes, tileScreenSpaceError } from './VisualTileCut.js';
+import { createTileCutSelector, planTileTransitions, applyReadyTileTransitions, prioritizeTileNodes, tileScreenSpaceError } from './VisualTileCut.js';
 import { transformGeneratedWorldBounds } from './GeneratedWorldCoordinates.js';
 import { geometryPayloadBytes, validateVisualSource, VISUAL_INPUT_LIMIT } from './VisualChunkSource.js';
 
@@ -116,6 +116,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       }
     }
     const frustum=new THREE.Frustum(),projection=new THREE.Matrix4(),viewport=new THREE.Vector2();
+    const cutSelector=tree?createTileCutSelector(tree):null;
     let activeCut=[],candidateCut=[],targetCut=[],publishedTransitions=0,visibleError=null,targetVisibleError=null,qualityPending=false;
     let frameStats={admitted:0,estimatedUploadBytes:0,oversize:false},firstDraws=0,oversizeFrames=0,peakFirstDraws=0,peakFirstDrawBytes=0;
     const stream=new VisualChunkStream({parent:group,onError,concurrency:maxPending,maxStarts:maxPending,
@@ -257,7 +258,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
         activeCut=[];candidateCut=[];targetCut=[];visibleError=null;targetVisibleError=null;qualityPending=false;stream.update([]);return status();
       }
       const view={position,camera,frustum,viewportHeight:renderer?.getDrawingBufferSize?.(viewport)?.y||renderer?.getSize?.(viewport)?.y||540};
-      targetCut=selectTileCut(tree,{...view,targetError:targetScreenSpaceError,maxTiles,previous:new Set(activeCut)});
+      targetCut=cutSelector.select({...view,targetError:targetScreenSpaceError,maxTiles,previous:new Set(activeCut)});
       const groups=planTileTransitions(tree,activeCut,targetCut,{...view,maxTiles});
       // The next cut can be an intermediate sibling level. Retain the old
       // cover until each local transaction has completed all first draws.
@@ -311,7 +312,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       const current=stream.status();
       let awaitingFirstDraw=0;
       if(renderer)for(const mesh of stream.resident.values())if(!drawn.has(mesh))awaitingFirstDraw++;
-      return {...current,totalTiles:entries.length,...(!tree?{testedTiles}:{}),maxTiles,...(tree?{hierarchy:{targetScreenSpaceError,active:activeCut.map(n=>n.id),candidate:candidateCut.map(n=>n.id),target:targetCut.map(n=>n.id),published:activeCut.length>0,publishedTransitions,visibleError,targetVisibleError,qualityPending,qualityLimited:targetVisibleError!==null&&targetVisibleError>targetScreenSpaceError*1.15}}:{}),
+      return {...current,totalTiles:entries.length,...(!tree?{testedTiles}:{}),maxTiles,...(tree?{hierarchy:{targetScreenSpaceError,selection:cutSelector.diagnostics(),active:activeCut.map(n=>n.id),candidate:candidateCut.map(n=>n.id),target:targetCut.map(n=>n.id),published:activeCut.length>0,publishedTransitions,visibleError,targetVisibleError,qualityPending,qualityLimited:targetVisibleError!==null&&targetVisibleError>targetScreenSpaceError*1.15}}:{}),
         residentIds:current.residentIds.map(keyLabel),pendingIds:current.pendingIds.map(keyLabel),failed:current.failed.map(keyLabel),
         ...(meshlets?{meshlets:{...meshlets.diagnostics(),admissions:meshletAdmissions,peakBytes:meshletPeakBytes,
           totalReservedBytes:current.reservedBytes+meshlets.reservedBytes}}:{}),

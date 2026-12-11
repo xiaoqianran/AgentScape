@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe,it,expect,vi } from 'vitest';
-import { selectTileCut,tileScreenSpaceError,prioritizeTileNodes,planTileTransitions,applyReadyTileTransitions } from '../../modules/world/generated/VisualTileCut.js';
+import { createTileCutSelector,selectTileCut,tileScreenSpaceError,prioritizeTileNodes,planTileTransitions,applyReadyTileTransitions } from '../../modules/world/generated/VisualTileCut.js';
 import { prepareVisualChunks } from '../../modules/world/generated/GeneratedVisualChunks.js';
 
 const node=(id,x,half,error,children=[])=>({id,error,box:new THREE.Box3(new THREE.Vector3(x-half,-1,-1),new THREE.Vector3(x+half,1,1)),children});
@@ -165,4 +165,19 @@ it('rejects stale transition groups without publishing overlapping coverage',()=
   const result=applyReadyTileTransitions(active,stale,{maxTiles:4,isReady:()=>true});
   expect(result).toEqual({cut:active,committed:0});
   assertCover(root,result.cut);
+});
+
+it('reuses identical hierarchical selections without skipping changed camera or committed cut',()=>{
+  const {root}=tree(),selector=createTileCutSelector(root);
+  const camera=new THREE.PerspectiveCamera(60,1,.1,1000);
+  camera.position.set(0,0,10);camera.updateMatrixWorld(true);
+  const options={position:camera.position,camera,viewportHeight:1080,targetError:4,maxTiles:4,previous:new Set()};
+  const expected=selector.select(options);
+  for(let i=0;i<100;i++)expect(selector.select(options)).toEqual(expected);
+  expect(selector.diagnostics()).toEqual({selections:1,reused:100});
+  camera.position.z=20;camera.updateMatrixWorld(true);
+  expect(selector.select(options)).toEqual(selectTileCut(root,options));
+  options.previous=new Set(expected);
+  expect(selector.select(options)).toEqual(selectTileCut(root,options));
+  expect(selector.diagnostics()).toEqual({selections:3,reused:100});
 });

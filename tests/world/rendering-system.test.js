@@ -32,6 +32,21 @@ const createHarness = () => {
 describe('RenderingSystem', () => {
   beforeEach(()=>vi.stubGlobal('Image',class {}));
   afterEach(()=>vi.unstubAllGlobals());
+
+  it('keeps temporal meshlet culling opt-in and does not compact instances during TAA',async()=>{
+    const h=createHarness(),scene=new THREE.Scene();
+    const guard=new THREE.PerspectiveCamera(),fx={enabled:true,options:{antialias:'taa'},prepareCamera:vi.fn(c=>c),getTemporalCullCamera:vi.fn(()=>guard),render:vi.fn(()=>true),dispose:vi.fn()};
+    const rendering=new RenderingSystem({container:h.container,scene,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,postFxFactory:()=>fx});
+    await rendering.init();
+    const meshlets={render:vi.fn((camera,draw)=>draw()),dispose:vi.fn(),batches:[]},instances={render:vi.fn((camera,draw)=>draw()),dispose:vi.fn(),batches:[]};
+    rendering.gpuMeshlets=meshlets;rendering.gpuStaticInstances=instances;
+    try{
+      rendering.renderPostprocessedWorld(rendering.camera);expect(fx.render).toHaveBeenCalledOnce();expect(meshlets.render).not.toHaveBeenCalled();
+      fx.options.temporalMeshlets=true;
+      rendering.renderPostprocessedWorld(rendering.camera);expect(meshlets.render).toHaveBeenCalledWith(guard,expect.any(Function));
+      expect(fx.render).toHaveBeenLastCalledWith(rendering.camera);expect(instances.render).not.toHaveBeenCalled();
+    }finally{rendering.dispose();}
+  });
   it('passes the real renderer and active camera to generated chunk admission',async()=>{
     const h=createHarness(),scene=new THREE.Scene();
     const rendering=new RenderingSystem({container:h.container,scene,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});
@@ -330,6 +345,31 @@ describe('RenderingSystem', () => {
     rendering.dispose();
     expect(dispose).toHaveBeenCalledOnce();
     expect(floor.material.visible).toBe(true);
+  });
+
+  it('updates HTTP Gaussian pages from the active camera and retains managed-world disposal',async()=>{
+    const h=createHarness();
+    h.renderer.backend={isWebGPUBackend:true,trackTimestamp:false};
+    h.rendererFactory.mockResolvedValue({renderer:h.renderer,info:{backend:'webgpu'}});
+    const scene=new THREE.Scene(),root=new THREE.Group(),floor=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial());
+    root.add(floor);scene.add(root);
+    const object=new THREE.Group(),dispose=vi.fn(),update=vi.fn(()=>({mode:'http-streamed-lod',status:'ready',activeSplats:5120,sourceSplats:8192}));
+    const loader=vi.fn(async()=>({object,format:'gaussian-pages',splatCount:2048,sourceSplatCount:8192,sampled:true,update,dispose}));
+    const rendering=new RenderingSystem({container:h.container,scene,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,generatedVisualLoader:loader});
+    await rendering.init();
+    try{
+      const source={format:'gaussian-pages',url:'https://example.org/manifest.json',maxResidentSplats:6144};
+      rendering.applyEnvironment({root,floor,generated:{coordinateSystem:'y-up',metersPerUnit:1,visual:{format:'gaussian-pages',source}}});
+      expect(await rendering.visualTask).toBe(true);
+      expect(loader).toHaveBeenCalledWith({source,renderer:h.renderer,signal:expect.any(AbortSignal)});
+      expect(floor.material.visible).toBe(false);
+      rendering.render();
+      expect(update).toHaveBeenCalledWith(rendering.camera);
+      expect(rendering.diagnostics().generatedVisual).toMatchObject({format:'gaussian-pages',splatCount:5120,sourceSplatCount:8192,sampled:true,lod:{status:'ready'}});
+      rendering.applyEnvironment({});
+      expect(dispose).toHaveBeenCalledOnce();
+      expect(floor.material.visible).toBe(true);
+    }finally{rendering.dispose();}
   });
 
   it('cancels superseded Gaussian loads before their decoded resources can be installed', async () => {

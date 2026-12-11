@@ -137,3 +137,20 @@ describe('GPU index compaction admission and ownership',()=>{
     expect(depthStateMatches(null,state)).toBe(false);
   });
 });
+
+it('admits visible static meshlets incrementally and evicts distant batches without changing source geometry',()=>{
+  const f=fixture(),r=renderer(),b=new THREE.Mesh(f.geometry.clone(),f.material),c=new THREE.Mesh(f.geometry.clone(),f.material);
+  b.position.set(1,0,-5);c.position.set(100,0,-5);f.scene.add(b,c);
+  const sources=[f.source,b,c],originals=sources.map(m=>m.geometry),adapter=new GpuMeshlets(r);
+  try{
+    let d=adapter.updateResidency(f.camera,sources,{maxAdmissions:1,maxBatches:2});
+    expect(d.batches).toBe(1);expect(d.residency.lastAdmissions).toBe(1);
+    d=adapter.updateResidency(f.camera,sources,{maxAdmissions:1,maxBatches:2});
+    expect(d.batches).toBe(2);expect(d.residency.visible).toBe(2);
+    f.camera.position.x=100;f.camera.lookAt(100,0,-5);f.camera.updateMatrixWorld(true);
+    d=adapter.updateResidency(f.camera,sources,{maxAdmissions:1,maxBatches:2});
+    expect(d.batches).toBe(1);expect(d.residency.evictions).toBe(2);
+    expect(adapter.batches[0].source).toBe(c);
+    expect(sources.map(m=>m.geometry)).toEqual(originals);
+  }finally{adapter.dispose();b.geometry.dispose();c.geometry.dispose();f.dispose();}
+});

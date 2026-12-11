@@ -41,6 +41,35 @@ describe('WebGpuPostFxPipeline', () => {
     pipeline.dispose();
   });
 
+
+  it('supports optional temporal AA with velocity MRT and explicit history reset',()=>{
+    const renderer={backend:{isWebGPUBackend:true},toneMapping:THREE.ACESFilmicToneMapping,outputColorSpace:THREE.SRGBColorSpace};
+    const camera=new THREE.PerspectiveCamera(),pipeline=new WebGpuPostFxPipeline({renderer,scene:new THREE.Scene(),camera,options:{antialias:'taa',ao:false,bloom:false}});
+    try{
+      expect(normalizeWebGpuPostFxOptions({}).antialias).toBe('smaa');
+      expect(pipeline.antialiasNode.isTRAANode).toBe(true);
+      expect(pipeline.diagnostics()).toMatchObject({effects:['taa'],temporal:{frames:0,resets:0}});
+      pipeline.updateTemporalView(camera);pipeline.temporalFrames=4;
+      camera.position.x=20;pipeline.prepareCamera(camera);pipeline.updateTemporalView(camera);
+      expect(pipeline.diagnostics().temporal).toMatchObject({frames:0,resets:1});
+      expect(pipeline.resetTemporalHistory()).toBe(true);
+    }finally{pipeline.dispose();}
+  });
+
+  it('enables native SSGI only when temporal and GPU feature requirements are met',()=>{
+    const renderer={backend:{isWebGPUBackend:true},hasFeature:()=>true};
+    const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+    const fx=new WebGpuPostFxPipeline({renderer,scene,camera,options:{gi:{intensity:3,stepCount:999},bloom:false}});
+    try{
+      expect(fx.diagnostics()).toMatchObject({effects:['ssgi','taa'],ssgi:{status:'active',steps:32}});
+      expect(fx.aoNode).toBeNull();expect(fx.giNode.giIntensity.value).toBe(3);
+      expect(fx.scenePass.getMRT()).toBeTruthy();
+    }finally{fx.dispose();}
+    const fallback=new WebGpuPostFxPipeline({renderer:{...renderer,hasFeature:()=>false},scene,camera,options:{gi:true}});
+    try{expect(fallback.diagnostics()).toMatchObject({effects:['gtao','bloom','taa'],ssgi:{status:'feature-unavailable'}});}finally{fallback.dispose();}
+    const spatial=new WebGpuPostFxPipeline({renderer,scene,camera,options:{gi:true,antialias:'smaa'}});
+    try{expect(spatial.diagnostics().ssgi.status).toBe('requires-taa');}finally{spatial.dispose();}
+  });
   it('supports explicit effect opt-outs without creating a second renderer path', () => {
     const options = normalizeWebGpuPostFxOptions({
       ao:false,

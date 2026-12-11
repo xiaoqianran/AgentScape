@@ -1,13 +1,17 @@
 import { RenderPipeline } from 'three/webgpu';
 import { Color, Vector2 } from 'three';
-import { convertToTexture, mrt, normalView, output, pass, renderOutput, uniform, vec3, vec4 } from 'three/tsl';
+import { convertToTexture, diffuseColor, mrt, normalView, output, pass, renderOutput, uniform, vec3, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
+import { traa } from 'three/examples/jsm/tsl/display/TRAANode.js';
+import { ssgi } from 'three/examples/jsm/tsl/display/SSGINode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import {createVolumetricClouds,CLOUD_STEPS} from './VolumetricClouds.js';
 import {godrays} from 'three/examples/jsm/tsl/display/GodraysNode.js';
 import {createGtaoReconstruction} from './GtaoReconstruction.js';
+import {releaseOwnedMrtContext} from './OwnedMrtContext.js';
+import {prepareTemporalCullCamera} from './TemporalCullCamera.js';
 
 const bounded=(value,fallback,min,max)=>Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback;
 const RAY_STEPS=32;
@@ -55,14 +59,19 @@ const effectOptions = (defaults, value) => {
 
 export function normalizeWebGpuPostFxOptions(options = {}) {
   // Legacy explicit FXAA options continue to select FXAA or no AA.
-  const antialias = ['smaa','fxaa','none'].includes(options.antialias) ? options.antialias
-    : options.fxaa == null ? 'smaa' : effectOptions(DEFAULT_OPTIONS.fxaa, options.fxaa).enabled ? 'fxaa' : 'none';
+  const gi=effectOptions({enabled:false,resolutionScale:1,sliceCount:2,stepCount:8,intensity:2,radius:4,thickness:.5}, options.gi??false);
+  if(options.gi===true)gi.enabled=true;
+  gi.resolutionScale=bounded(gi.resolutionScale,1,.5,1);
+  gi.sliceCount=Math.round(bounded(gi.sliceCount,2,1,4));gi.stepCount=Math.round(bounded(gi.stepCount,8,1,32));
+  gi.intensity=bounded(gi.intensity,2,0,100);gi.radius=bounded(gi.radius,4,1,25);gi.thickness=bounded(gi.thickness,.5,.01,10);
+  const antialias = ['smaa','fxaa','none','taa'].includes(options.antialias) ? options.antialias
+    : options.fxaa == null ? (gi.enabled?'taa':'smaa') : effectOptions(DEFAULT_OPTIONS.fxaa, options.fxaa).enabled ? 'fxaa' : 'none';
   const ao=effectOptions(DEFAULT_OPTIONS.ao, options.ao);
   ao.resolutionScale=Number.isFinite(ao.resolutionScale)?resolveGtaoResolution(ao.resolutionScale):'auto';
   ao.reconstruction=ao.reconstruction==='linear'?'linear':'bilateral';
   return {
     antialias,
-    ao,
+    ao,gi,temporalMeshlets:options.temporalMeshlets===true,
     bloom: effectOptions(DEFAULT_OPTIONS.bloom, options.bloom),
     fxaa: {enabled:antialias === 'fxaa'}
   };
@@ -86,17 +95,21 @@ export class WebGpuPostFxPipeline {
     this.sourceCamera = camera;
     this.camera = camera.clone(false);
     this.options = normalizeWebGpuPostFxOptions(options);
+    if(this.options.gi.enabled&&!camera.isPerspectiveCamera&&options.antialias==null&&options.fxaa==null)this.options.antialias='smaa';
     this.enabled = supportsWebGpuPostFx(renderer);
     this.pipeline = null;
     this.scenePass = null;
     this.aoNode = null;
+    this.giNode=null;this.giStatus=null;
     this.aoVisibility = null;
     this.aoSize = new Vector2();
     this.bloomNode = null;
+    this.bloomInput=null;
     this.antialiasNode = null;
     this.antialiasInput = null;
     this.cloudSource=null;this.clouds=null;
     this.raySource=null;this.rayLight=null;this.rayDepth=null;this.rayNode=null;this.rayTint=null;
+    this.temporalResetCount=0;this.temporalFrames=0;this.temporalView=null;this.temporalCullCamera=null;
     this.prepareCamera(camera);
 
     if (this.enabled) this.build();
@@ -127,12 +140,25 @@ export class WebGpuPostFxPipeline {
   build() {
     const scenePass = pass(this.scene, this.camera, { samples:0 });
     // Normal/depth attachments are needed only by GTAO. Keep its depth pass single-sampled.
-    if (this.options.ao.enabled) scenePass.setMRT(mrt({ output, normal: normalView }));
+    const temporal=this.options.antialias==='taa';
+    const gi=this.options.gi;
+    this.giStatus=!gi.enabled?null:!this.camera.isPerspectiveCamera?'perspective-required':!temporal?'requires-taa':this.renderer.hasFeature?.('rg11b10ufloat-renderable')!==true?'feature-unavailable':'active';
+    const indirect=this.giStatus==='active';
+    if (this.options.ao.enabled||temporal||indirect) scenePass.setMRT(mrt({ output, ...(this.options.ao.enabled||indirect?{normal:normalView}:{}), ...(indirect?{albedo:diffuseColor}:{}), ...(temporal?{velocity}: {}) }));
 
     const sceneColor = scenePass.getTextureNode('output');
     let composite = sceneColor;
 
-    if (this.options.ao.enabled) {
+    if(indirect){
+      const node=ssgi(sceneColor,scenePass.getTextureNode('depth'),scenePass.getTextureNode('normal'),this.camera);
+      node.resolutionScale=gi.resolutionScale;node.sliceCount.value=gi.sliceCount;node.stepCount.value=gi.stepCount;
+      node.giIntensity.value=gi.intensity;node.radius.value=gi.radius;node.thickness.value=gi.thickness;
+      node.aoIntensity.value=1;node.useTemporalFiltering=true;
+      this.giNode=node;
+      // The shared SSGI pass already supplies occlusion: do not multiply GTAO again.
+      const shaded=this.options.ao.enabled?sceneColor.rgb.mul(node.getAONode().r):sceneColor.rgb;
+      composite=vec4(shaded.add(node.getGINode().rgb.mul(scenePass.getTextureNode('albedo').rgb)),sceneColor.a);
+    }else if (this.options.ao.enabled) {
       const settings = this.options.ao;
       const aoNode = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), this.camera);
       aoNode.resolutionScale = resolveGtaoResolution(settings.resolutionScale);
@@ -154,7 +180,8 @@ export class WebGpuPostFxPipeline {
 
     if (this.options.bloom.enabled) {
       const settings = this.options.bloom;
-      this.bloomNode = bloom(sceneColor, settings.strength, settings.radius, settings.threshold);
+      this.bloomInput=indirect?convertToTexture(composite,null,null,{depthBuffer:false}):null;
+      this.bloomNode = bloom(this.bloomInput??sceneColor, settings.strength, settings.radius, settings.threshold);
       composite = composite.add(this.bloomNode);
     }
 
@@ -172,7 +199,11 @@ export class WebGpuPostFxPipeline {
     }
 
     const pipeline = new RenderPipeline(this.renderer);
-    if (this.options.antialias === 'smaa') {
+    if (this.options.antialias === 'taa') {
+      this.antialiasInput=convertToTexture(composite,null,null,{depthBuffer:false});
+      this.antialiasNode=traa(this.antialiasInput,scenePass.getTextureNode('depth'),scenePass.getTextureNode('velocity'),this.camera);
+      composite=this.antialiasNode;
+    } else if (this.options.antialias === 'smaa') {
       // SMAA operates before the final color-space transform.
       this.antialiasInput = convertToTexture(composite,null,null,{depthBuffer:false});
       this.antialiasNode = smaa(this.antialiasInput);
@@ -218,10 +249,40 @@ export class WebGpuPostFxPipeline {
     }
   }
 
+  // Three's TRAA restarts its history on a size change. Shrink the history
+  // before the next draw, so the next frame seeds it from the current view.
+  resetTemporalHistory(){
+    if(this.options.antialias!=='taa')return false;
+    this.antialiasNode?.setSize(1,1);
+    this.temporalView=null;this.temporalFrames=0;this.temporalResetCount++;
+    return true;
+  }
+
+  updateTemporalView(source){
+    if(this.options.antialias!=='taa')return;
+    const camera=this.camera,previous=this.temporalView;
+    const size=this.renderer.getDrawingBufferSize?.(new Vector2());
+    if(previous&&(previous.source!==source||previous.width!==size?.x||previous.height!==size?.y||!previous.projection.equals(camera.projectionMatrix)||
+      previous.position.distanceTo(camera.position)>Math.max(2,Math.min(10,camera.far*.02))||
+      previous.rotation.angleTo(camera.quaternion)>Math.PI/3))this.resetTemporalHistory();
+    this.temporalView={source,width:size?.x,height:size?.y,projection:camera.projectionMatrix.clone(),position:camera.position.clone(),rotation:camera.quaternion.clone()};
+  }
+
+  getTemporalCullCamera(source=this.sourceCamera){
+    if(this.options.antialias!=='taa')return null;
+    const prepared=prepareTemporalCullCamera(this.renderer,source,this.temporalCullCamera);
+    if(prepared)this.temporalCullCamera=prepared;
+    return prepared;
+  }
+
   render(camera=this.sourceCamera) {
     if (!this.enabled || !this.pipeline) return false;
     this.prepareCamera(camera);
     this.syncAtmosphere();
+    if(this.options.antialias==='taa'&&(!this.camera.isPerspectiveCamera||this.camera.view?.enabled||this.camera.reversedDepth||this.renderer.reversedDepthBuffer||this.renderer.xr?.isPresenting)){
+      throw new Error('TEMPORAL_VIEW_UNSUPPORTED');
+    }
+    this.updateTemporalView(camera);
     if(this.aoNode&&this.options.ao.resolutionScale==='auto'){
       const size=this.renderer.getDrawingBufferSize?.(this.aoSize);
       this.aoNode.resolutionScale=resolveGtaoResolution('auto',size?.x,size?.y);
@@ -235,6 +296,7 @@ export class WebGpuPostFxPipeline {
       this.rayTint.value.setHex(bounded(settings.tint,0xffe1ae,0,0xffffff));
     }
     this.pipeline.render();
+    if(this.options.antialias==='taa')this.temporalFrames++;
     return true;
   }
 
@@ -243,12 +305,15 @@ export class WebGpuPostFxPipeline {
       enabled: this.enabled,
       backend: this.enabled ? 'webgpu' : 'unsupported',
       effects: [
-        this.options.ao.enabled ? 'gtao' : null,
+        this.options.ao.enabled&&this.giStatus!=='active' ? 'gtao' : null,
+        this.giNode ? 'ssgi' : null,
         this.options.bloom.enabled ? 'bloom' : null,
         this.clouds ? 'volumetric-clouds' : null,
         this.rayNode ? 'shadowed-light-shafts' : null,
         this.options.antialias !== 'none' ? this.options.antialias : null
       ].filter(Boolean),
+      ...(this.giStatus?{ssgi:{status:this.giStatus,...(this.giNode?{resolutionScale:this.giNode.resolutionScale,slices:this.giNode.sliceCount.value,steps:this.giNode.stepCount.value,method:'screen-space-indirect-diffuse'}:{})}}:{}),
+      ...(this.options.antialias==='taa'?{temporal:{frames:this.temporalFrames,resets:this.temporalResetCount,method:'velocity-depth-reprojection'}}:{}),
       ...(this.aoNode?{gtao:{resolutionScale:this.aoNode.resolutionScale,policy:this.options.ao.resolutionScale==='auto'?'auto':'fixed',
         samples:this.aoNode.samples.value,reconstruction:this.aoNode.resolutionScale<1?this.options.ao.reconstruction:'native'}}:{}),
       ...(this.raySource?{lightShafts:{status:this.rayNode?'active':'waiting-for-shadow',steps:RAY_STEPS,resolutionScale:.5,method:'shadow-map-raymarch'}}:{}),
@@ -258,18 +323,22 @@ export class WebGpuPostFxPipeline {
 
   disposeGraph() {
     this.clouds=null;
+    this.temporalView=null;this.temporalFrames=0;
     this.rayNode?.dispose();this.rayNode=null;this.rayTint=null;
     this.antialiasNode?.dispose?.();
     this.antialiasNode = null;
     if (this.antialiasInput?.isRTTNode) this.antialiasInput.dispose();
     this.antialiasInput = null;
+    releaseOwnedMrtContext(this.renderer,this.scenePass?.getMRT?.());
     this.scenePass?.dispose?.();
     this.scenePass = null;
     this.aoNode?.dispose?.();
     this.aoNode = null;
+    this.giNode?.dispose();this.giNode=null;
     this.aoVisibility = null;
     this.bloomNode?.dispose?.();
     this.bloomNode = null;
+    this.bloomInput?.dispose();this.bloomInput=null;
     this.pipeline?.dispose?.();
     this.pipeline = null;
   }

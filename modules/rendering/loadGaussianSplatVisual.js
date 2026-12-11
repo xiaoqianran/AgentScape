@@ -1,4 +1,8 @@
 import { disposeObject3D } from './disposeObject3D.js';
+import {selectGaussianSpatialLod} from './GaussianSpatialLod.js';
+import {createDynamicGaussianLod} from './DynamicGaussianLod.js';
+import {loadStreamedGaussianLod} from './StreamedGaussianLod.js';
+import {releaseGaussianMesh,supportsGaussianStorage} from './GaussianMeshStorage.js';
 import { decodeGaussianSpz, gaussianAdmission, DEFAULT_RUNTIME_SPLAT_BUDGET } from './GaussianSpzData.js';
 
 export { DEFAULT_RUNTIME_SPLAT_BUDGET } from './GaussianSpzData.js';
@@ -38,10 +42,15 @@ export function budgetGaussianData(data,maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET){
   };
 }
 
-export async function loadGaussianSplatVisual({source,maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET,renderer,signal}={}) {
+export async function loadGaussianSplatVisual({source,maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET,renderer,signal,spatialLod=source?.spatialLod}={}) {
   if(!source) throw new TypeError('Gaussian splat visual source is required');
   if(renderer && renderer.backend?.isWebGPUBackend!==true) throw Object.assign(new Error('GAUSSIAN_WEBGPU_REQUIRED'),{code:'GAUSSIAN_WEBGPU_REQUIRED'});
   const format=String(source.format||source.url?.split(/[?#]/,1)[0]?.split('.').at(-1)||'').toLowerCase();
+  if(format==='gaussian-pages'){
+    const {GSMesh}=await import('three-gsmesh');
+    if(spatialLod||Number.isFinite(maxSplats))throw new Error('GAUSSIAN_LOD_BUDGET_CONFLICT');
+    return loadStreamedGaussianLod({source,renderer,GSMesh,signal});
+  }
   if(format!=='spz') throw new TypeError(`Unsupported generated visual format: ${format||'unknown'}`);
   signal?.throwIfAborted();
   let bytes=source.data instanceof Uint8Array
@@ -57,7 +66,13 @@ export async function loadGaussianSplatVisual({source,maxSplats=DEFAULT_RUNTIME_
   }
 
   const {GSMesh}=await import('three-gsmesh');
-  const decoded=await decodeGaussianSpz(bytes,{maxSplats,limits:renderer?.backend?.device?.limits,signal});
+  const limits=renderer?.backend?.device?.limits;
+  if(spatialLod&&Number.isFinite(maxSplats))throw new Error('GAUSSIAN_LOD_BUDGET_CONFLICT');
+  if(spatialLod?.dynamic===true&&!supportsGaussianStorage(renderer))throw new Error('GAUSSIAN_DYNAMIC_BACKEND_UNSUPPORTED');
+  const full=await decodeGaussianSpz(bytes,{maxSplats,limits:spatialLod?{}:limits,signal,maxDecodedBytes:spatialLod?256*1024*1024:Infinity});
+  if(spatialLod?.dynamic===true)return createDynamicGaussianLod({full,renderer,GSMesh,options:spatialLod,signal});
+  const decoded=spatialLod?selectGaussianSpatialLod(full.data,spatialLod):full;
+  if(spatialLod)gaussianAdmission(decoded.splatCount,Infinity,limits);
   signal?.throwIfAborted();
   // Update depth order whenever the camera changes; the dependency already
   // skips an unchanged view and coalesces pending compute submissions.
@@ -73,7 +88,8 @@ export async function loadGaussianSplatVisual({source,maxSplats=DEFAULT_RUNTIME_
     splatCount:decoded.splatCount,
     sourceSplatCount:decoded.sourceSplatCount,
     sampled:decoded.sampled,
-    payloadBytes:decoded.payloadBytes,
-    dispose(){if(disposed)return;disposed=true;disposeObject3D(object);}
+    payloadBytes:decoded.payloadBytes??(decoded.data.position.byteLength+decoded.data.color.byteLength+decoded.data.covariance.byteLength+Object.values(decoded.data.extra).reduce((n,a)=>n+a.byteLength,0)),
+    ...(decoded.lod?{lod:decoded.lod}:{}),
+    dispose(){if(disposed)return;disposed=true;try{releaseGaussianMesh(object,decoded.data,renderer);}finally{disposeObject3D(object);}}
   };
 }

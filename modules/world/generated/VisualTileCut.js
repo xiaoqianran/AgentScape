@@ -72,6 +72,30 @@ export function selectTileCut(root,{position,camera,frustum,viewportHeight=540,t
   return prioritizeTileNodes([...cut],{position,camera,frustum});
 }
 
+// Cache only an exactly unchanged view and committed cut. Loading and first
+// draw transactions still execute on every frame; a new cut invalidates this.
+export function createTileCutSelector(root){
+  let prior=null,result=null,selections=0,reused=0;
+  const same=(a,b)=>a.length===b.length&&a.every((value,i)=>Object.is(value,b[i]));
+  return {
+    select(options){
+      const {position,camera,frustum,viewportHeight,targetError,maxTiles,previous=new Set()}=options;
+      const view=[...position.toArray(),camera?.type,viewportHeight,targetError,maxTiles,
+        ...(camera?.projectionMatrix.elements||[]),...(camera?.matrixWorldInverse.elements||[]),
+        ...(frustum?.planes.flatMap(p=>[p.normal.x,p.normal.y,p.normal.z,p.constant])||[])];
+      const committed=[...previous];
+      if(prior&&same(prior.view,view)&&same(prior.committed,committed)){
+        reused++;return result.slice();
+      }
+      selections++;
+      result=selectTileCut(root,options);
+      prior={view,committed};return result.slice();
+    },
+    diagnostics(){return {selections,reused};},
+    reset(){prior=null;result=null;}
+  };
+}
+
 // Plan disjoint local transactions between two complete cuts. Refinement
 // proceeds one sibling level at a time, while coarsening can jump directly
 // to the desired ancestor. Unrelated branches never wait for each other.

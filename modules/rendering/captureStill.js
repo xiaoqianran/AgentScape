@@ -54,8 +54,10 @@ export async function captureWebGpuStill({renderer,postFx,scene,camera,decoratio
       if(excludedRoot)excludedRoot.visible=false;
       // Automatic viewport optimization does not lower an authored still.
       // Explicit fixed AO settings remain an intentional caller choice.
-      const options=postFx.options?.ao?.resolutionScale==='auto'
+      let options=postFx.options?.ao?.resolutionScale==='auto'
         ?{...postFx.options,ao:{...postFx.options.ao,resolutionScale:1}}:postFx.options;
+      // A standalone still has no valid motion history; spatial AA is deterministic.
+      if(options?.antialias==='taa')options={...options,antialias:'smaa'};
       fx=new WebGpuPostFxPipeline({renderer,scene,camera:shot,options});
       fx.configureAtmosphere(excludedRoot?{}:{clouds:postFx.cloudSource,lightShafts:postFx.raySource});
       fx.render();

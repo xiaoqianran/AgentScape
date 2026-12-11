@@ -67,3 +67,22 @@ describe('lossless SPZ runtime admission and decoding',()=>{
     expect(dispose).toHaveBeenCalledOnce();
   });
 });
+
+it('selects spatial LOD, retaining every near splat and preserving SH rows in global order',async()=>{
+  const {selectGaussianSpatialLod}=await import('../../modules/rendering/GaussianSpatialLod.js');
+  const bytes=await fixture(40,3),full=await decodeGaussianSpz(bytes);
+  const options={focus:[0,0,0],cellSize:1,nearDistance:1,farStride:3};
+  const lod=selectGaussianSpatialLod(full.data,options);
+  expect(lod.splatCount).toBeLessThan(40);
+  expect(lod.lod.nearCells).toBeGreaterThan(0);
+  expect(lod).toEqual(selectGaussianSpatialLod(full.data,options));
+  for(let i=0;i<lod.splatCount;i++){
+    const x=lod.data.position[i*4];
+    const row=x/.125;
+    expect(lod.data.extra.sh3.slice(i*4,i*4+4)).toEqual(full.data.extra.sh3.slice(row*4,row*4+4));
+  }
+  for(let i=0;i<8;i++)expect(Array.from(lod.data.position).filter((_,j)=>j%4===0)).toContain(i*.125);
+  const visual=await loadGaussianSplatVisual({source:{data:bytes,format:'spz'},spatialLod:options});
+  expect(visual.splatCount).toBe(lod.splatCount);expect(visual.lod).toEqual(lod.lod);visual.dispose();
+  await expect(decodeGaussianSpz(bytes,{maxDecodedBytes:64})).rejects.toThrow('GAUSSIAN_DECODE_BUDGET_EXCEEDED');
+});
