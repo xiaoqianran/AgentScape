@@ -1,9 +1,10 @@
+import {createGardenRoute,createRain,koiPositions} from './atmosphere.js';
 import {batchStaticMeshes,surfaceTexture,leafCluster,createPondReflection} from './visual.js';
 export function createProject({THREE:T,container,state}) {
   const scene=new T.Scene();
-  const camera=new T.PerspectiveCamera(42,1,.1,180);
+  const camera=new T.PerspectiveCamera(42,1,.1,180);camera.layers.enable(1);
   const renderer=container?new T.WebGLRenderer({antialias:true}):{render(){},dispose(){},extensions:{has:()=>false}};
-  const settings={night:false,lanterns:true,ripples:true,...state};
+  const settings={night:false,lanterns:true,ripples:true,rain:false,koi:true,walk:false,touring:false,distance:0,direction:1,...state};
   if(container){
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
     renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
@@ -37,22 +38,38 @@ export function createProject({THREE:T,container,state}) {
   for(let i=0;i<80;i++){const a=i/80*Math.PI*2;const r=1+.075*Math.sin(3*a)+.045*Math.cos(5*a);const x=8.4*r*Math.cos(a),z=5.6*r*Math.sin(a);boundary.push([x,z]);i?pondShape.lineTo(x,-z):pondShape.moveTo(x,-z)}
   pondShape.closePath();
   const waterMaterial=new T.ShaderMaterial({
-    uniforms:{time:{value:0},night:{value:0},ripple:{value:1},reflectionMap:{value:null},reflectionMatrix:{value:new T.Matrix4()},reflectionReady:{value:0}},
+    uniforms:{time:{value:0},night:{value:0},ripple:{value:1},reflectionMap:{value:null},reflectionMatrix:{value:new T.Matrix4()},reflectionReady:{value:0},rain:{value:0},koiEnabled:{value:1},koi:{value:koiPositions(T,0)}},
     vertexShader:`varying vec2 vP; varying vec3 vWorld; varying vec4 vReflect;
       uniform mat4 reflectionMatrix;
       void main(){vP=position.xy;vec4 world=modelMatrix*vec4(position,1.);vWorld=world.xyz;vReflect=reflectionMatrix*world;gl_Position=projectionMatrix*viewMatrix*world;}`,
     fragmentShader:`varying vec2 vP; varying vec3 vWorld; varying vec4 vReflect;
-      uniform float time,night,ripple,reflectionReady;uniform sampler2D reflectionMap;
+      uniform float time,night,ripple,reflectionReady,rain,koiEnabled;uniform sampler2D reflectionMap;uniform vec4 koi[6];
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       void main(){vec2 p=vP;float t=time*ripple;
       float a=p.x*2.8+p.y*1.3+t*.85,b=p.y*4.1-p.x*1.4-t*.61,c=p.x*7.2+p.y*4.8+t*.41;
       vec2 distortion=vec2(cos(a)+.45*cos(c),sin(b)+.35*sin(c))*.004*ripple;
+      vec2 cell=floor(p*2.1),local=fract(p*2.1)-.5;
+      vec2 center=vec2(hash(cell),hash(cell+19.1))*.5-.25;
+      float age=fract(time*.85+hash(cell+3.2)),radius=length(local-center);
+      float rings=exp(-90.*abs(radius-age*.62))*(1.-age)*rain*ripple;
+      distortion+=normalize(local-center+vec2(.0001))*rings*.006;
       vec2 uv=clamp(vReflect.xy/max(vReflect.w,.0001)+distortion,vec2(.002),vec2(.998));
       vec3 reflection=texture2D(reflectionMap,uv).rgb;
       vec3 N=normalize(vec3(distortion.x*15.,1.,distortion.y*15.));
       float fresnel=.18+.72*pow(1.-clamp(dot(normalize(cameraPosition-vWorld),N),0.,1.),3.);
       vec3 deep=mix(vec3(.055,.14,.12),vec3(.018,.033,.058),night);
       vec3 sky=mix(vec3(.48,.42,.31),vec3(.08,.09,.16),night);
+      for(int i=0;i<6;i++){
+        vec2 d=p-koi[i].xy;float a=koi[i].z;vec2 f=vec2(cos(a),sin(a));vec2 q=vec2(dot(d,f),dot(d,vec2(-f.y,f.x)));
+        q.y+=sin(q.x*9.+time*4.+float(i))*.035;
+        float body=1.-smoothstep(.78,1.,length(q/vec2(.36,.13)));
+        float tail=(1.-smoothstep(.8,1.,length((q+vec2(.39,0.))/vec2(.16,.12))))*smoothstep(.025,.10,abs(q.y));
+        vec3 color=mix(vec3(.8,.29,.09),vec3(.86,.79,.63),step(.42,hash(floor(q*13.)+float(i))));
+        if(koi[i].w>1.5)color=mix(color,vec3(.18,.21,.19),.5);
+        deep=mix(deep,color,(body+tail*.65)*koiEnabled*mix(.72,.24,night));
+      }
       vec3 color=mix(deep,mix(sky,reflection,reflectionReady),fresnel*reflectionReady+.10);
+      color+=rings*mix(vec3(.085,.095,.085),vec3(.035,.045,.06),night);
       float highlight=pow(.5+.5*sin(c+sin(a)*.8),24.)*.025*ripple;
       color+=highlight*mix(vec3(.95,.78,.51),vec3(.42,.52,.78),night);
       gl_FragColor=vec4(color,1.);
@@ -62,6 +79,7 @@ export function createProject({THREE:T,container,state}) {
   });
   const water=mesh(pond,new T.ShapeGeometry(pondShape,24),waterMaterial);water.name='Reflective lotus pond';water.rotation.x=-Math.PI/2;water.position.y=.18;water.castShadow=false;water.receiveShadow=false;
   const reflection=container?createPondReflection(T,renderer,water,waterMaterial.uniforms):null;
+  const rain=createRain(T);scene.add(rain.mesh);
   let runtimeWorld,lastRevision=-1;
   for(let i=0;i<boundary.length;i++){const [x,z]=boundary[i];const s=sphere(pond,.39+rand()*.25,x,.24,z,stones[i%4],1.3,.65,.9);s.rotation.y=rand()*6.28;}
   // Roof geometry: curved eaves and raised corner tips, with individual tile ribs.
@@ -156,6 +174,7 @@ export function createProject({THREE:T,container,state}) {
   for(let i=52;i>=0;i--){const x=-8.8+i*17.6/52;archShape.lineTo(x,Math.max(.02,rise(x)-.42));}
   archShape.closePath();
   for(const z of [-.83,.69])mesh(bridge,new T.ExtrudeGeometry(archShape,{depth:.14,bevelEnabled:false}),stone,0,0,z);
+  const route=createGardenRoute(T,bridge,rise);settings.distance=T.MathUtils.clamp(Number(settings.distance)||0,0,route.length);
   // Winding paths with individually placed irregular flagstones.
   const paths=group('Winding paths');
   function path(points,width){
@@ -217,31 +236,63 @@ export function createProject({THREE:T,container,state}) {
   const fill=new T.DirectionalLight(0xffe5cc,.48);fill.position.set(14,10,-9);scene.add(fill);
   const excluded=new Set([...staticMeshes,water]);
   for(const root of [base,pavilionA,pavilionB,walls,gate,bridge,paths,rockery,trees,bamboo,lotus,lanternGroup])batchStaticMeshes(T,root,excluded);
-  const apply=()=>{scene.background=new T.Color(settings.night?0x34354b:0xe7ddca);scene.fog=new T.FogExp2(scene.background,settings.night?.014:.009);sun.intensity=settings.night?.32:2.65;sun.color.set(settings.night?0xb7c9ec:0xffedce);hemi.intensity=settings.night?.72:1.38;fill.intensity=settings.night?.15:.48;glow.emissiveIntensity=settings.lanterns?(settings.night?2.6:.5):0;lamps.forEach(l=>l.intensity=settings.lanterns?(settings.night?10:0):0);waterMaterial.uniforms.night.value=Number(settings.night);waterMaterial.uniforms.ripple.value=Number(settings.ripples);reflection?.invalidate();if(container)renderer.shadowMap.needsUpdate=true;};apply();
-  let yaw=.42,pitch=.57,dist=39;const look=new T.Vector3(0,1,0);
-  const view=()=>{camera.position.set(look.x+dist*Math.sin(yaw)*Math.cos(pitch),look.y+dist*Math.sin(pitch),look.z+dist*Math.cos(yaw)*Math.cos(pitch));camera.lookAt(look);};view();
+  const bambooMotion=group('Wind animated bamboo',0,0,0,bamboo);for(const child of [...bamboo.children])if(child!==bambooMotion)bambooMotion.add(child);
+  const apply=()=>{scene.background=new T.Color(settings.night?(settings.rain?0x262b36:0x34354b):(settings.rain?0xc4c4b7:0xe7ddca));scene.fog=new T.FogExp2(scene.background,settings.rain?(settings.walk?.027:.015):(settings.night?.014:.009));sun.intensity=settings.night?.32:(settings.rain?.85:2.65);sun.color.set(settings.night?0xb7c9ec:0xffedce);hemi.intensity=settings.night?.72:(settings.rain?1.65:1.38);fill.intensity=settings.night?.15:(settings.rain?.22:.48);for(const m of [stone,paleStone,...stones,tile,tileEdge])m.roughness=settings.rain?.44:.85;glow.emissiveIntensity=settings.lanterns?(settings.night?2.6:.5):0;lamps.forEach(l=>l.intensity=settings.lanterns?(settings.night?10:0):0);waterMaterial.uniforms.night.value=Number(settings.night);waterMaterial.uniforms.ripple.value=Number(settings.ripples);waterMaterial.uniforms.rain.value=Number(settings.rain);waterMaterial.uniforms.koiEnabled.value=Number(settings.koi);rain.update(waterMaterial.uniforms.time.value,settings.rain,settings.night);reflection?.invalidate();if(container)renderer.shadowMap.needsUpdate=true;};apply();
+  let yaw=.42,pitch=.57,dist=39,lookYaw=0,lookPitch=0;settings.direction=settings.direction===-1?-1:1;const look=new T.Vector3(0,1,0),keys=new Set();
+  const view=()=>{
+    if(settings.walk){
+      camera.fov=65;const p=route.sample(settings.distance),h=route.heading(settings.distance).multiplyScalar(settings.direction);
+      const a=Math.atan2(h.x,h.z)+lookYaw;camera.position.copy(p).add(new T.Vector3(0,1.67,0));
+      camera.lookAt(camera.position.clone().add(new T.Vector3(Math.sin(a)*Math.cos(lookPitch),Math.sin(lookPitch),Math.cos(a)*Math.cos(lookPitch))));
+    }else{camera.fov=42;camera.position.set(look.x+dist*Math.sin(yaw)*Math.cos(pitch),look.y+dist*Math.sin(pitch),look.z+dist*Math.cos(yaw)*Math.cos(pitch));camera.lookAt(look);}
+    camera.updateProjectionMatrix();
+  };view();
+  const setWalk=enabled=>{keys.clear();settings.walk=enabled;if(!enabled)settings.touring=false;lookYaw=0;lookPitch=0;apply();view()};
   const resize=()=>{if(container){const w=container.clientWidth||1000,h=container.clientHeight||700;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}};
   const ro=container?new ResizeObserver(resize):null;ro?.observe(container);resize();
   const el=renderer.domElement;let drag=null;
-  const down=e=>{drag=[e.clientX,e.clientY];el.setPointerCapture?.(e.pointerId)};
-  const move=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.006;pitch=Math.max(.15,Math.min(1.4,pitch+(e.clientY-drag[1])*.005));drag=[e.clientX,e.clientY];view()};
-  const up=()=>{drag=null};const wheel=e=>{e.preventDefault();dist=Math.max(12,Math.min(68,dist+e.deltaY*.025));view()};
-  const listeners={pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,wheel};
-  if(el){el.style.touchAction='none';for(const [name,fn] of Object.entries(listeners))el.addEventListener(name,fn,{passive:false});}
+  const down=e=>{el.focus?.();drag=[e.clientX,e.clientY];el.setPointerCapture?.(e.pointerId)};
+  const move=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(settings.walk){lookYaw-=dx*.004;lookPitch=T.MathUtils.clamp(lookPitch+dy*.004,-1.1,1.1);}else{yaw-=dx*.006;pitch=T.MathUtils.clamp(pitch+dy*.005,.15,1.4);}drag=[e.clientX,e.clientY];view()};
+  const up=()=>{drag=null};const wheel=e=>{e.preventDefault();if(settings.walk){settings.distance=T.MathUtils.clamp(settings.distance+e.deltaY*.012,0,route.length);}else dist=T.MathUtils.clamp(dist+e.deltaY*.025,12,68);view()};
+  const keydown=e=>{if(!settings.walk||!['w','s','arrowup','arrowdown'].includes(e.key.toLowerCase()))return;e.preventDefault();keys.add(e.key.toLowerCase())};
+  const keyup=e=>keys.delete(e.key.toLowerCase());const blur=()=>{keys.clear();drag=null};
+  const listeners={pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,wheel,keydown,keyup,blur};
+  if(el){el.tabIndex=0;el.setAttribute('aria-label','园林视角：W/S 或上下方向键沿园路漫游，拖动观察');el.style.touchAction='none';for(const [name,fn] of Object.entries(listeners))el.addEventListener(name,fn,{passive:false});}
+  const routeEntity=group('Garden walking route');
   return {scene,camera,renderer,staticMeshes,
     setup({scene:api,world}){
       runtimeWorld=world;
       const entities=[['pavilion','水榭',pavilionA],['listening_pavilion','听雨亭',pavilionB],['bridge','石拱桥',bridge],['moon_gate','月洞门',gate],['rockery','太湖石假山',rockery],['bamboo','竹林',bamboo],['lotus','荷花',lotus]];
       for(const [id,label,object] of entities){api.registerEntity({id,label,object,read:()=>({label,exists:true})});api.registerEditable({id,label,object,properties:['position','quaternion','scale','visible']});}
-      for(const [id,label,object,key,name] of [['lighting','日夜照明',base,'night','set_night'],['lanterns','园林灯笼',lanternGroup,'lanterns','set_enabled'],['pond','荷塘水面',pond,'ripples','set_ripples']]){
-        api.registerEntity({id,label,object,read:()=>({enabled:settings[key]})});
+      for(const [id,label,object,key,name] of [['lighting','日夜照明',base,'night','set_night'],['lanterns','园林灯笼',lanternGroup,'lanterns','set_enabled'],['pond','荷塘水面',pond,'ripples','set_ripples'],['weather','江南雨景',rain.mesh,'rain','set_rain']]){
+        api.registerEntity({id,label,object,read:()=>({enabled:settings[key],...(id==='pond'?{koi:settings.koi}:{})})});
         api.registerAction({target:id,name,description:'设置'+label,parameters:{type:'object',properties:{enabled:{type:'boolean'}},required:['enabled'],additionalProperties:false},execute({enabled}){settings[key]=enabled;apply();return {enabled}},verify({after,args}){return {verified:after.enabled===args.enabled}}});
       }
+      api.registerEntity({id:'walkway',label:'园路漫游',object:routeEntity,read:()=>({enabled:settings.walk,touring:settings.touring,progress:settings.distance/route.length,direction:settings.direction})});
+      const boolArgs={type:'object',properties:{enabled:{type:'boolean'}},required:['enabled'],additionalProperties:false};
+      api.registerAction({target:'walkway',name:'set_walk',description:'切换地面漫游或全景俯瞰',parameters:boolArgs,execute({enabled}){setWalk(enabled);return {enabled}},verify({after,args}){return {verified:after.enabled===args.enabled}}});
+      api.registerAction({target:'walkway',name:'set_tour',description:'沿固定园路自动漫游',parameters:boolArgs,execute({enabled}){if(enabled)setWalk(true);settings.touring=enabled;return {enabled}},verify({after,args}){return {verified:after.touring===args.enabled}}});
+      api.registerAction({target:'walkway',name:'seek',description:'移动至园路指定进度',parameters:{type:'object',properties:{progress:{type:'number',minimum:0,maximum:1}},required:['progress'],additionalProperties:false},execute({progress}){setWalk(true);settings.distance=progress*route.length;view();return {progress}},verify({after,args}){return {verified:Math.abs(after.progress-args.progress)<1e-6}}});
+      api.registerAction({target:'pond',name:'set_koi',description:'显示或隐藏锦鲤',parameters:boolArgs,execute({enabled}){settings.koi=enabled;waterMaterial.uniforms.koiEnabled.value=Number(enabled);return {enabled}},verify({after,args}){return {verified:after.koi===args.enabled}}});
     },
-    update({timestamp}){waterMaterial.uniforms.time.value=timestamp*.001;},
+    update({timestamp,dt}){
+      const t=timestamp*.001;waterMaterial.uniforms.time.value=t;waterMaterial.uniforms.koi.value=koiPositions(T,t);
+      rain.update(t,settings.rain,settings.night);
+      const forward=keys.has('w')||keys.has('arrowup'),back=keys.has('s')||keys.has('arrowdown');
+      if(settings.walk&&dt>0&&(settings.touring||forward||back)){
+        const step=Math.min(.1,Math.max(0,dt||0))*1.65;
+        if(forward&&back)return;
+        if(forward||back){settings.direction=back?-1:1;settings.distance=T.MathUtils.clamp(settings.distance+settings.direction*step,0,route.length);}
+        else{settings.distance+=settings.direction*step;if(settings.distance>=route.length||settings.distance<=0){settings.distance=T.MathUtils.clamp(settings.distance,0,route.length);settings.direction=settings.distance===0?1:-1;}}
+        view();
+      }
+      // Gentle whole-grove sway, sampled at 8 Hz for a bounded reflection refresh.
+      if(settings.rain){const phase=Math.floor(t*8)/8;const angle=Math.sin(phase*1.7)*.012;if(Math.abs(bambooMotion.rotation.z-angle)>1e-5){bambooMotion.rotation.z=angle;reflection?.invalidate();}}
+      else if(bambooMotion.rotation.z!==0){bambooMotion.rotation.z=0;reflection?.invalidate();}
+    },
     // User-added simulated objects may move without a revision change. Recompute while present.
     render(){if(runtimeWorld&&(lastRevision!==runtimeWorld.revision||runtimeWorld.store.size>0)){lastRevision=runtimeWorld.revision;reflection?.invalidate();if(container)renderer.shadowMap.needsUpdate=true;}reflection?.render(scene,camera);renderer.render(scene,camera);},
-    serialize(){return {...settings}},restore(saved){Object.assign(settings,saved||{});apply()},
+    serialize(){return {...settings}},restore(saved){Object.assign(settings,saved||{});settings.distance=T.MathUtils.clamp(Number(settings.distance)||0,0,route.length);settings.direction=settings.direction===-1?-1:1;if(!settings.walk)settings.touring=false;keys.clear();apply();view()},
     dispose(){ro?.disconnect();if(el)for(const [name,fn] of Object.entries(listeners))el.removeEventListener(name,fn);const geos=new Set(),mats=new Set();scene.traverse(o=>{if(o.geometry)geos.add(o.geometry);if(o.material)mats.add(o.material);if(o.isInstancedMesh)o.dispose();});geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());sun.shadow.dispose();reflection?.dispose();textures.forEach(t=>t.dispose());renderer.dispose();}
   };
 }
