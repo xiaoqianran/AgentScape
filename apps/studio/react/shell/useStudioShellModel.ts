@@ -3,9 +3,11 @@ import { useStudioStore } from '../state/studioStore';
 
 export function useStudioShellModel({
   environmentDefinition,
+  codeEditorVisible,
   commitLayoutChange
 }: {
   environmentDefinition:any;
+  codeEditorVisible:boolean;
   commitLayoutChange:(change:()=>void)=>void;
 }) {
   const activePage = useStudioStore((state)=>state.product.activePage);
@@ -45,11 +47,11 @@ export function useStudioShellModel({
   useEffect(()=>{
     const media=globalThis.matchMedia?.('(max-width: 820px)');
     if (!media) return;
-    const collapseOnNarrowScreen=()=>{ if(media.matches) commitLayoutChange(()=>setSceneCollapsed(true)); };
+    const collapseOnNarrowScreen=()=>{ if(media.matches && !codeEditorVisible) commitLayoutChange(()=>setSceneCollapsed(true)); };
     const initialFrame=requestAnimationFrame(collapseOnNarrowScreen);
     media.addEventListener('change',collapseOnNarrowScreen);
     return ()=>{cancelAnimationFrame(initialFrame);media.removeEventListener('change',collapseOnNarrowScreen);};
-  },[commitLayoutChange,setSceneCollapsed]);
+  },[commitLayoutChange,setSceneCollapsed,codeEditorVisible]);
 
   const shellClass = [
     'shell',

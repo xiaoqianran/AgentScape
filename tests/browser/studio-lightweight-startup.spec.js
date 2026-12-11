@@ -60,3 +60,13 @@ test('code world entry remains accessible through the deferred runtime', async (
   await expect(page.locator('[data-page="world"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('entering Build from the worlds index keeps the document and initializes the runtime once',async({page})=>{
+  await page.goto(worlds);
+  await expect(page.locator('#runtime-status')).toContainText('工作台就绪');
+  const timeOrigin=await page.evaluate(()=>performance.timeOrigin);
+  await page.locator('[data-product-nav="build"]').click();
+  await expect(page.locator('[data-product-page="build"]')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>window.__agentScapeStartup.filter(item=>item.stage==='workspace-ready').length)).toBe(1);
+  expect(await page.evaluate(()=>performance.timeOrigin)).toBe(timeOrigin);
+});

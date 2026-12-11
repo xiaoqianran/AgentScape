@@ -19,7 +19,7 @@ Studio 默认允许完整 JavaScript 项目直接运行。用户保存后点击�
 
 即使默认自动执行，仍会校验 expectedRevision，启动/观察新场景后才替换原有世界；失败保留旧世界。项目保存、修订追踪、世界状态验证及任务终验也不因此失效。
 
-**安全边界**：默认执行的代码在 Studio 浏览器同源上下文中运行，不是沙箱。请仅连接可信模型和源码；要隔离不可信代码，须由宿主应用或部署环境实现独立隔离。可选人工审批也不是 JavaScript 沙箱。
+**安全边界**：默认执行的代码在 Studio 浏览器同源上下文中运行，不是沙箱，可能访问当前站点数据或发起网络请求。Studio 仅显示非阻塞安全提醒，不增加 API 白名单、强制隔离、确认弹窗或人工审批；用户正常点击运行、已授权 AI 经 MCP 运行均保留原有能力。外部导入草稿仍由正常运行操作启动，不新增确认步骤。可选审批策略仅供显式配置的宿主使用，并非 JavaScript 沙箱。
 
 ## 多文件项目
 
@@ -213,7 +213,7 @@ api.native.bindComponent({id:'support',object:support,physics:{body:'fixed',coll
 
 固定支撑面须明确声明；当前只接受世界坐标轴对齐、水平的 fixed 刚体支撑，拒绝将运动学/动态体或旋转根当作支撑面。支持原生物体放在已声明的原生支撑面或已有 managed 资产支撑面上。通过 `scene_observe({target:'load',actor:'actor'})` 发现动作及实际 body、held、heldById 等状态；通过 `scene_interact` 的 `action:'invoke',name:'pickup'|'push'|'drag'|'rotate'|'drop',source:'native-physics',actor:'actor',target:'load'` 启动 Job，`action:'navigate',actor:'actor',position:[x,y,z]` 搬运，`action:'invoke',name:'place',source:'native-physics',actor:'actor',target:'support',args:{surfaceId:'top'}` 放置。`scene_job` 必须返回终态；支持 `scene_cancel`。已声明的项目自定义动作与原生物理动作同名时需显式指定 source。
 
-拿取与搬运通过可达性、碰撞扫掠和锚点姿态检查；不是力学抓握，始终 `graspVerified:false`。放置只有几何支撑范围、指定支撑对象的真实求解器接触（竖直法向）及 Dynamic settle 均成立，才返回 `supportVerified:true/physicsVerified:true`。声明面不等于实际支撑。可用 `scene_verify` 的 `interaction-verified` + `source:'native-physics'` 检查 PICKUP/CARRY/DROP（目标是承载物）和 PLACE（目标是支撑对象）的历史动作收据。该收据不代表持续状态，实时 held/heldById/body 可独立验收。原生物理动作复用 Runtime 事务与统一历史；快照实际变化并记录时返回 `historyRecorded:true`，可用 `scene_history`（变更操作须提供 `requestId`）或 GUI 历史入口撤销/重做。持有原生物体期间允许保存和恢复。固定基座独立旋转/滑动关节见下节；多级串联关节、任意方向支撑面、真实抓握、原生关系图及任意场景自动地形推断及动态静态几何编辑尚未实现。
+拿取与搬运通过可达性、碰撞扫掠和锚点姿态检查；不是力学抓握，始终 `graspVerified:false`。放置只有几何支撑范围、指定支撑对象的真实求解器接触（竖直法向）及 Dynamic settle 均成立，才返回 `supportVerified:true/physicsVerified:true`。声明面不等于实际支撑。可用 `scene_verify` 的 `interaction-verified` + `source:'native-physics'` 检查 PICKUP/CARRY/DROP（目标是承载物）和 PLACE（目标是支撑对象）的历史动作收据。该收据不代表持续状态，实时 held/heldById/body 可独立验收。原生物理动作复用 Runtime 事务与统一历史；快照实际变化并记录时返回 `historyRecorded:true`，可用 `scene_history`（变更操作须提供 `requestId`）或 GUI 历史入口撤销/重做。持有原生物体期间允许保存和恢复。固定基座旋转/滑动关节及显式串联拓扑见下节；自动关节识别、任意方向支撑面、真实抓握、原生关系图及任意场景自动地形推断及动态静态几何编辑尚未实现。
 
 ## 原生物理状态持久化与共享历史
 
@@ -223,9 +223,9 @@ api.native.bindComponent({id:'support',object:support,physics:{body:'fixed',coll
 
 CodeProject 的 setup 在 managed runtime 恢复后执行，因此初始 managed 对象创建须幂等，例如 `if(!api.actors().agents.some(a=>a.id==='actor')) await api.addModel(...)`。重新运行修改过的源码时，相同物理定义保留状态，不匹配的未持有刚体使用新源码初始状态；`nativeRestore.skipped` 明确列出不兼容/新增绑定。已持有对象的绑定不兼容时拒绝加载，不能静默丢失承载关系。历史栈不跨会话保存，任意 JS 闭包、计时器、外部副作用、物理引擎内部接触缓存/力累积并非此快照范围；这是状态级恢复而非逐帧确定性回放。旧存档无 `nativePhysics` 字段时兼容读取，保留现有宿主绑定。
 
-## 原生关节：固定基座上的独立机械部件
+## 原生关节：固定基座上的独立与串联机械部件
 
-在源码 `setup` 中为原始 Three.js 组显式绑定固定基座及至多 16 个独立动态部件，不需要编译或复制资产。根与部件分别声明碰撞体，不使用含有运动部件的整组 mesh-bounds。每个部件使用唯一 `node` 名称，必须为基座直接子节点，单位缩放、装配时旋转为单位四元数。关节轴为基座局部轴，`limits` 必须含零（旋转单位 rad，范围严格小于 ±π；滑动单位 m，最大 ±10）；`parentAnchor` 默认由装配位置和 `childAnchor` 推导，显式锚点不一致则拒绝。移动部件须明确质量和碰撞体，不自动推断门铰链、滑轨或可抓取性。
+在源码 `setup` 中为原始 Three.js 组显式绑定固定基座及至多 16 个动态部件，不需要编译或复制资产。根与部件分别声明碰撞体，不使用含有运动部件的整组 mesh-bounds。每个部件使用唯一 `node` 名称，必须为声明父链接的直接子节点（parent 默认为 $root，也可以指定另一部件 ID），单位缩放、装配时旋转为单位四元数。关节轴为声明父链接的局部轴，`limits` 必须含零（旋转单位 rad，范围严格小于 ±π；滑动单位 m，最大 ±10）；`parentAnchor` 默认由装配位置和 `childAnchor` 推导，显式锚点不一致则拒绝。移动部件须明确质量和碰撞体，不自动推断门铰链、滑轨或可抓取性。
 
 ```js
 api.native.bindComponent({id:'machine',object:machine,
@@ -237,7 +237,7 @@ api.native.bindComponent({id:'machine',object:machine,
 
 `scene_observe({target:'machine',actor:'actor'})` 返回 `physics.joints` 与分部件的 `rotateJoint` / `slide` capability。`scene_interact` 使用唯一 `requestId` 和 `interaction:{action:'invoke',target:'machine',actor:'actor',name:'rotateJoint',partName:'door',source:'native-physics',args:{target:1.0}}`；滑动对应 `slide`，相对量用 `distance`，旋转相对量用 `angle`。实际部件碰撞体可达性、关节限位、运动稳定性由原有求解器执行器检查；遮挡、碰撞或阻塞不能返回已验证。`scene_verify` 的 `interaction-verified` criterion 可带 `partName`，例如 `capability:'ROTATEJOINT',partName:'door',source:'native-physics'`。各部件凭证独立；没有 partName 时是该实体该能力最近一次成功凭证，并非所有部件都验证。历史恢复清理旧凭证。
 
-状态保存记录各部件 solver 世界位姿、速度、休眠、马达目标，恢复前校验锚点、关节限位及定义指纹。重建从源码注册时的零位创建物理关节，再恢复当前状态，不替换宿主 Object3D。多级串联机械臂暂时明确拒绝（实测耦合马达在增加迭代后仍有约 0.11 rad 误差，超出既有 0.08 rad 验收容差）；不调整全局求解器参数，不宣称多关节协调控制或真实抓握。GUI 尚未补齐分部件动作控件。
+状态保存记录各部件 solver 世界位姿、速度、休眠、马达目标，恢复前校验锚点、关节限位及定义指纹。重建从源码注册时的零位创建物理关节，再恢复当前状态，不替换宿主 Object3D。已开放显式串联父子拓扑。仅参与串联的 Rapier 动态链接增加 12 次局部求解迭代且关闭休眠，独立关节及全局求解参数不变。旋转—滑动双关节夹具顺序驱动并恢复快照通过；不保证任意负载/马达参数都收敛。父关节的实时接触检查及几何扫掠涵盖随动子树；假设子关节相对位姿不变，不是协同多马达轨迹证明。导航的多障碍组替换尚未实现，父关节路线反事实明确返回未支持，叶关节保持原有逻辑。不宣称自动语义关节识别、多关节协调控制或真实抓握。GUI 尚未补齐分部件动作控件。
 
 ## 原生世界导航：同源碰撞几何
 
@@ -266,3 +266,31 @@ CodeProject 返回 `staticMeshes:[roomGroup,stairsGroup]` 或 `walkableMesh:floo
 当单一原生关节的假设目标姿态无法直接连通最终目的地时，`scene_navigation` 可以返回 `partial-route-progress`。仅在真实和假设路线均为 `PARTIAL_PATH`、起终点吸附位置分别保持在 0.1 m 以内、假设路径末端向相同目标的三维剩余距离及末端位移均至少达到 `max(0.5, 2 * agentRadius, 2 * endTolerance)` 米时，才承认为有意义的阶段性进展。候选仍须通过原有关节限位、障碍物替换与恢复、运动包络碰撞采样；SceneFacade 对可推荐的原生候选复用实际关节操作的瞄准点和接近点规划做只读 preflight，拒绝没有操作点的候选。`counterfactual.reachable` 仍为 false，`recommendation.progress` 说明预测收益；完整连通候选优先于阶段性候选。每个恢复动作必须单独执行、验证并重新诊断；禁止把预测结果当作实际到达或直接执行整个假设动作序列。旧托管 open 诊断保持原有单步完整连通语义。当前不搜索多关节联合状态，不保证跨任意拓扑的最优动作序列或连续碰撞安全。
 
 本轮通过真实 HTTP MCP、独立 Studio 浏览器和原生物理双升降隔断走廊复现故障；修复后逐次读取实际诊断，分别完成两个关节动作，取货并返回约 10.82 m 完成放置。最终同运行帧验收 4/4：ON 支撑接触、已释放、两个 SLIDE 凭证，另返回视觉 JPEG。自动回归覆盖双镜像布局和首道障碍扫掠碰撞拒绝。
+
+## 源码目录与 ZIP 工程导入
+
+Studio 的源码目录、拖拽和 ZIP 入口保留源码及二进制资源（模型、贴图、音频等）。相对路径保持不变；通过 `resource('assets/model.glb')` 或直接相对资源导入（如 `import url from './assets/model.glb'`，也支持 `?url`）获得会随运行会话释放的 Blob URL。多文件直接链接仍不自动安装 npm 依赖；外部依赖需用现有 WorldCompiler 预打包。外部引用的 glTF 等资源仍需显式解析依赖或使用自包含 GLB。
+
+源码 ZIP 以 `agentscape.project` 记录项目元信息和资源 MIME，源码与二进制资源以原路径写入 ZIP；兼容此前元信息内嵌 base64 的目录。导入时拒绝重复路径（含大小写冲突）、路径穿越、文件/目录冲突及超出 64 MiB 的输入或声明解压大小；跳过隐藏文件与 node_modules，最多接收 4096 个目录/ZIP 条目（拖拽追加仍遵循现有 32 项事务限制）。完整项目 JSON 持久化仍受原有序列化预算。导入后只保存草稿，重新打开不会自动运行；用户明确执行后才启动可信 JavaScript。此机制不是操作系统级沙箱，也不是对任意 HTML/CSS 应用的通用运行器。
+
+## 可选共享渲染服务
+
+从 createProject({THREE,container,rendering,...}) 中按需 await rendering.createRenderer({mode:'webgpu'}) 获得 renderer 与 backend info；await rendering.createPostFx({renderer,scene,camera,options}) 获取统一后处理，使用自定义 render() 调用 fx.render(camera)，返回 false 时可调用原始 renderer.render(scene,camera)。rendering.createMeshlets 与 rendering.loadGaussian 同样按需创建。工厂资源由会话释放，作者自建资源仍由项目 dispose() 管理。既有 Three.js 项目不必改代码。rendering.loadGaussian 的可选 spatialLod 仅为明确启用的固定焦点空间预览，不改变默认质量。
+
+物理候选返回的 suggestedColliders 是可审阅的显式碰撞体数组，针对圆柱几何按实际顶点包络提供 cylinder 建议，默认 mesh-bounds 不变；候选不是自动语义推断或已验证物理属性。作者可主动绑定建议形状，再用真实求解器验收。
+
+### 动态 Gaussian 预览与凸包候选
+
+rendering.loadGaussian({source,renderer,spatialLod:{dynamic:true,focus:[0,0,0],cellSize:4,nearDistance:12,farStride:4,maxResidentSplats:75000,updateDistance:2}}) 返回稳定 object、update(camera)、status() 和 dispose()。项目自行决定是否在 render() 前更新相机驱动 LOD；引擎关闭时释放工厂持有的资源。动态预览为显式可选，不改变原生 Three.js、默认全量画质或作者对渲染器的控制。
+
+Native physics suggestedColliders 增加小型刚性网格的凸包建议：最多 4096 输入顶点、256 个凸包极点，不满足条件回退原有包围盒。凸包是实际顶点凸包络，不是凹形精确碰撞或抓取证明；显式绑定后才由现有求解器建立 convexHull。拒绝共面等退化输入；默认 mesh-bounds 不变。
+
+### HTTP GS 与动态 Meshlet 驻留
+
+可选 rendering.loadGaussian({source:{format:'gaussian-pages',url,maxResidentSplats,nearDistance:12},renderer}) 使用独立 SPZ 空间块。构建器 dev/build-gaussian-pages.mjs 从已有 SPZ 离线生成 v1 manifest.json 和粗细两级文件；dev/build-gaussian-hierarchy.mjs 生成 v2 树形空间层级（2～5 层），以 pixelError 选择几何投影误差切面。每帧按需调用 loaded.update(camera)，status() 检查驻留/下载/错误，retryFailed() 重试。普通 SPZ 和自定义渲染完全不受影响。
+
+对静态网格可选 rendering.createMeshlets(renderer,[],occluders,onError,options)，然后每帧在绘制前 meshlets.updateResidency(camera,candidates,{maxBatches:8,maxAdmissions:2})，再 meshlets.render(camera,draw)。未被优化准入的原网格保留正常渲染；不修改对象语义、材质或自由代码能力。
+
+### 可选跨 Mesh 合批和时间域渲染
+
+自由代码世界可通过 rendering.createStaticMerge(scene,meshes,options) 创建静态同材质渲染代理，merge.render(camera,draw) 包裹同步绘制。原对象、材质、几何不被替换；源发生编辑时回退原生绘制，工厂拥有的代理在会话关闭时释放。适用范围见 modules/rendering/README.md。TAA 可通过 rendering.createPostFx({renderer,scene,camera,options:{antialias:'taa'}}) 显式开启；作者自定义相机切换或内容突变可调用 fx.resetTemporalHistory()。可选 gi:{intensity:2,radius:4,sliceCount:2,stepCount:8} 使用 SSGI；未指定抗锯齿时启用 TAA，缺少所需 GPU feature 或显式空间 AA 时回退并报告原因。SSGI 是屏幕空间间接光照，不能完整计算离屏光照。TAA 与 Meshlet 的保守抖动视锥仍属实验，托管路径仅 temporalMeshlets:true 时启用；自由代码可显式使用 fx.getTemporalCullCamera(camera) 并包裹 meshlets.render。默认 SMAA 与原生渲染路径不变。

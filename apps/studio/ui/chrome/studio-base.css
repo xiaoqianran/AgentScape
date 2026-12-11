@@ -105,3 +105,4 @@ textarea:disabled {
     animation-iteration-count: 1 !important;
   }
 }
+.code-world-opening { position:fixed; inset:0; margin:0; display:grid; place-items:center; font:inherit; }

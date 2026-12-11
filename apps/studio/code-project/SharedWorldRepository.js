@@ -1,4 +1,3 @@
-import { parseCodeProject } from '../../../application/native-scene/CodeProject.js';
 import { isStandaloneHost } from '../config/capabilityEntry.js';
 
 const fail = code => Object.assign(new Error(code),{code});
@@ -40,6 +39,7 @@ export class SharedWorldRepository {
   async openCode(id) {
     const record=await this.get(id);
     if(record.kind!=='code-project')throw fail('WORLD_REPOSITORY_KIND_INVALID');
+    const {parseCodeProject}=await import('../../../application/native-scene/CodeProject.js');
     const project=await parseCodeProject(record.content);
     if(project.id!==id)throw fail('WORLD_REPOSITORY_ID_MISMATCH');
     return {...record,content:project};

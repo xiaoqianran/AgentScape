@@ -32,10 +32,10 @@ const mergeLiveState=(draft,live)=>{
 /** Studio project ownership. Source drafts and live state have distinct revisions. */
 export class StudioCodeProjects {
   constructor({ container, baseScene, baseWorld, store = new AuthoringWorldStore({ databaseName:'agentscape-code-projects' }),
-    open = openCodeProject, onActivate = () => {}, onShow = () => {}, executionPolicy = null,
+    open = openCodeProject, shouldRender = () => true, onActivate = () => {}, onShow = () => {}, executionPolicy = null,
     repository = new SharedWorldRepository(), previewCapture = null } = {}) {
     if (executionPolicy && typeof executionPolicy.beforeRun !== 'function') throw new TypeError('PROJECT_EXECUTION_POLICY_INVALID');
-    Object.assign(this, { container, baseScene, baseWorld, store, open, onActivate, onShow, executionPolicy, repository, previewCapture });
+    Object.assign(this, { container, baseScene, baseWorld, store, open, shouldRender, onActivate, onShow, executionPolicy, repository, previewCapture });
     this.storageVersions = new Map();
     this.session = null; this.draft = null; this.revision = 0; this.runningRevision = null;
     this.requiresExplicitRun = false;
@@ -320,7 +320,7 @@ export class StudioCodeProjects {
         if (!old && this.baseWorld.mutationOwner) throw fail('SCENE_BUSY');
         const project = live && live.id === this.draft.id
           ? mergeLiveState(this.draft,live) : checkpoint ?? this.draft;
-        const next = await this.open({ project, container:this.container, authorized:true });
+        const next = await this.open({ project, container:this.container, authorized:true, shouldRender:this.shouldRender });
         let observation;
         try {
           // 新实例观察成功后再释放旧实例，防止失败时丢失运行状态。

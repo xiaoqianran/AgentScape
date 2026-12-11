@@ -1,5 +1,6 @@
+import {isCodeProjectId} from '../../application/native-scene/CodeProjectIdentity.js';
 import { ENVIRONMENTS } from '../../modules/world/content/environments.js';
-import { createAppShell } from './ui/AppShell.js';
+
 import { clearLegacyEndpointOverrides, readCapabilityStatus } from './config/capabilityEntry.js';
 import { resolveStudioEnvironment } from './bootstrap/resolveStudioEnvironment.js';
 import { parseStudioRoute } from './navigation/StudioRoutes.js';
@@ -17,37 +18,61 @@ async function main() {
   const params = new URLSearchParams(location.search);
   const environmentDefinition = resolveStudioEnvironment(params);
 
-  const ui = createAppShell({
-    app,
-    environmentDefinition,
-    environments:ENVIRONMENTS
-  });
-  startup.add(() => ui.destroyChrome?.());
-  metrics.mark('shell-ready');
+  const publishedCode=params.get('codeWorld');
+  const localCode=params.get('codeProject');
+  const sharedCode=params.get('sharedCode');
   const route = parseStudioRoute(location.href);
+  const codeRoute=Boolean(publishedCode || localCode || sharedCode) && route.page !== 'worlds';
+  let loading;
+  if(codeRoute){
+    loading=document.createElement('p');
+    loading.className='code-world-opening';
+    loading.setAttribute('role','status');
+    loading.textContent='正在打开代码世界…';
+    app.before(loading);
+    app.style.visibility='hidden';
+    app.inert=true;
+  }
+  const shellReady=import('./ui/AppShell.js').then(({createAppShell})=>{
+    const ui=createAppShell({app,environmentDefinition,environments:ENVIRONMENTS});
+    startup.add(()=>ui.destroyChrome?.());
+    metrics.mark('shell-ready');
+    return ui;
+  });
   if (route.page === 'worlds' && params.get('fullRuntime') !== '1') {
-    const { createStudioLightweightWorkspace } = await import('./bootstrap/createStudioLightweightWorkspace.js');
-    startup.add(createStudioLightweightWorkspace({ ui, environments:ENVIRONMENTS }));
+    const [ui,{createStudioLightweightWorkspace}]=await Promise.all([shellReady,import('./bootstrap/createStudioLightweightWorkspace.js')]);
+    let enterRuntime;
+    const requested=new Promise(resolve=>{enterRuntime=resolve;});
+    const lightweight=createStudioLightweightWorkspace({ui,environments:ENVIRONMENTS,
+      onEnterRuntime:publishedCode || localCode || sharedCode ? null : enterRuntime});
     metrics.mark('worlds-ready');
-    window.addEventListener('pagehide',()=>startup.dispose(),{once:true});
-    return;
+    const leave=event=>{if(!event.persisted){lightweight.dispose();startup.dispose();}};
+    window.addEventListener('pagehide',leave);
+    await requested;
+    window.removeEventListener('pagehide',leave);
+    lightweight.dispose();
   }
 
-  ui.setRuntimeStatus('loading','启动中');
-  const capabilityStatus = await readCapabilityStatus();
-  metrics.mark('capabilities-ready');
-  const [{ createStudioRuntime },{ createStudioAgent },{ createStudioWorldLifecycle },{ createStudioWorkspace }] = await Promise.all([
+
+  const [ui,capabilityStatus,{createStudioRuntime},{createStudioAgent},{createStudioWorldLifecycle},{createStudioWorkspace},published] = await Promise.all([
+    shellReady,
+    readCapabilityStatus().then(status=>{metrics.mark('capabilities-ready');return status;}),
     import('./bootstrap/createStudioRuntime.js'),
     import('./bootstrap/createStudioAgent.js'),
     import('./bootstrap/createStudioWorldLifecycle.js'),
-    import('./bootstrap/createStudioWorkspace.js')
+    import('./bootstrap/createStudioWorkspace.js'),
+    publishedCode && !sharedCode
+      ? import('./code-project/PublishedCodeWorlds.js').then(module=>module.resolvePublishedCodeWorld(publishedCode))
+      : null
   ]);
+  ui.setRuntimeStatus('loading','启动中');
   metrics.mark('runtime-modules-ready');
   const runtime = startup.add(await createStudioRuntime({
     ui,
     environmentDefinition,
     params,
     capabilityStatus,
+    deferBaseDriver:codeRoute,
     metrics
   }));
 
@@ -90,11 +115,8 @@ async function main() {
   }));
 
   metrics.mark('workspace-ready');
-  const publishedCode=params.get('codeWorld');
-  const localCode=params.get('codeProject');
-  const sharedCode=params.get('sharedCode');
   if(publishedCode || localCode || sharedCode){
-    const { resolvePublishedCodeWorld } = await import('./code-project/PublishedCodeWorlds.js');
+
     const controller=runtime.codeProjects;
     if(sharedCode){
       const existing=await controller.store.load(sharedCode);
@@ -103,15 +125,29 @@ async function main() {
       // Shared JavaScript is untrusted. Import to the editor without execution;
       // only the explicit "Run code world" action can execute it.
     }else if(publishedCode){
-      const published=await resolvePublishedCodeWorld(publishedCode);
+
       if(!published)throw new Error('CODE_WORLD_NOT_FOUND');
       const {openPublishedCodeWorld}=await import('./code-project/openPublishedCodeWorld.js');
       await openPublishedCodeWorld(controller,published);
     }else{
-      if(!/^world_[a-f0-9]{32}$/.test(localCode||''))throw new Error('CODE_PROJECT_ID_INVALID');
+      if(!isCodeProjectId(localCode))throw new Error('CODE_PROJECT_ID_INVALID');
       await controller.load(localCode);
     }
     if(!sharedCode&&!controller.snapshot().requiresExplicitRun)await controller.run({expectedRevision:controller.snapshot().revision});
+  }
+  if(loading){
+    if(!runtime.codeProjects.snapshot().active){
+      const syncDraftViewport=()=>{
+        const {visible,active}=runtime.codeProjects.snapshot();
+        ui.viewport.style.visibility=visible && !active ? 'hidden' : '';
+        if(!visible && !active)runtime.resumeBaseDriver();
+      };
+      syncDraftViewport();
+      startup.add(runtime.codeProjects.subscribe(syncDraftViewport));
+    }
+    loading.remove();
+    app.style.visibility='';
+    app.inert=false;
   }
   if (params.get('openCode') === '1') {
     const url = new URL(location.href);

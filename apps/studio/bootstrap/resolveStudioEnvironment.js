@@ -1,5 +1,4 @@
 import { resolveEnvironment } from '../../../modules/world/content/environments.js';
-import { loadGeneratedWorld, loadGeneratedWorldManifest } from '../../../modules/world/generated/GeneratedWorldLoader.js';
 
 export function resolveStudioEnvironment(params) {
   const generatedWorldManifest = params.get('worldManifest');
@@ -13,7 +12,10 @@ export function resolveStudioEnvironment(params) {
       facts:['WORLD MANIFEST','RAPIER','RECAST / DETOUR'],
       bootstrap:{agent:[0,0,0]},
       coffeeCorner:{},
-      load:async()=>async()=>loadGeneratedWorldManifest(generatedWorldManifest)
+      load:async()=>{
+        const {loadGeneratedWorldManifest}=await import('../../../modules/world/generated/GeneratedWorldLoader.js');
+        return ()=>loadGeneratedWorldManifest(generatedWorldManifest);
+      }
     };
   }
 
@@ -28,12 +30,15 @@ export function resolveStudioEnvironment(params) {
       facts:['GENERATED MESH','RAPIER','RECAST / DETOUR'],
       bootstrap:{agent:[0,0,0]},
       coffeeCorner:{},
-      load:async()=>async()=>loadGeneratedWorld({
-        mesh:generatedMesh,
-        visual:params.get('visual'),
-        semantics:params.get('semantics'),
-        coordinateSystem:params.get('up') === 'z' ? 'z-up' : 'y-up'
-      })
+      load:async()=>{
+        const {loadGeneratedWorld}=await import('../../../modules/world/generated/GeneratedWorldLoader.js');
+        return ()=>loadGeneratedWorld({
+          mesh:generatedMesh,
+          visual:params.get('visual'),
+          semantics:params.get('semantics'),
+          coordinateSystem:params.get('up') === 'z' ? 'z-up' : 'y-up'
+        });
+      }
     };
   }
 

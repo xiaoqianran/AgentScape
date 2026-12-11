@@ -21,6 +21,7 @@ export async function createStudioRuntime({
   environmentDefinition,
   params,
   capabilityStatus,
+  deferBaseDriver = false,
   projectExecutionPolicy = null,
   metrics = null
 }) {
@@ -120,7 +121,7 @@ export async function createStudioRuntime({
       syncInput:(frameTime)=>worldSurface.syncInput(frameTime),
       shouldRender:()=>ui.isWorldVisible?.() ?? true
     }));
-    runtimeDriver.start();
+    if(!deferBaseDriver)runtimeDriver.start();
 
     const projectHost = document.createElement('div');
     projectHost.className = 'studio-code-project-viewport';
@@ -129,6 +130,7 @@ export async function createStudioRuntime({
     ui.viewport.appendChild(projectHost);
     const codeProjects = scope.add(new StudioCodeProjects({
       container:projectHost, baseScene:scene, baseWorld:world, executionPolicy:projectExecutionPolicy,
+      shouldRender:()=>ui.isWorldVisible?.() ?? true,
       previewCapture:new CodeWorldPreviewCapture(),
       onShow:inspect=>{ ui.setPage('world'); if (inspect || ui.panel?.dataset.view !== 'task') ui.setView('inspect'); },
       onActivate:session=>activateCodeProjectView({
@@ -152,6 +154,7 @@ export async function createStudioRuntime({
       environmentMaterializer,
       worldSurface,
       editor,
+      resumeBaseDriver:()=>runtimeDriver.start(),
       dispose:() => scope.dispose()
     };
   } catch (error) {

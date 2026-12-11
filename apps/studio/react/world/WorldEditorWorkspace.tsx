@@ -6,7 +6,7 @@ import { KeyframePanel } from './KeyframePanel';
 import { NpcPanel } from './NpcPanel';
 import { StudioMcpConnection } from './StudioMcpConnection';
 import { StudioIcon } from '../shared/StudioIcon';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { WORLD_EDITOR_UTILITIES } from '../../navigation/StudioNavigation.js';
 import { ArtifactTrayView } from '../artifacts/ArtifactTray';
@@ -16,9 +16,13 @@ import { SceneExplorerView } from '../scene/SceneExplorer';
 import { useStudioStore } from '../state/studioStore';
 import { TaskPanelView } from '../agent/TaskPanelView';
 import { CommandBar } from '../shell/ProductPages';
-import { CodeProjectEditor, CodeProjectActions, emptyCodeSubscribe, emptyCodeSnapshot } from './CodeProjectWorkbench';
-import { CodeWorldVisualEditor } from './CodeWorldVisualEditor';
+import { emptyCodeSubscribe, emptyCodeSnapshot } from './emptyCodeState';
 import { guardAsync } from '../shared/guardAsync';
+import './CodeProjectWorkbench.css';
+import './CodeWorldVisualEditor.css';
+const CodeProjectEditor=lazy(()=>import('./CodeProjectWorkbench').then(module=>({default:module.CodeProjectEditor})));
+const CodeProjectActions=lazy(()=>import('./CodeProjectWorkbench').then(module=>({default:module.CodeProjectActions})));
+const CodeWorldVisualEditor=lazy(()=>import('./CodeWorldVisualEditor').then(module=>({default:module.CodeWorldVisualEditor})));
 
 function AuthoringMenu({ controller }: { controller:any }) {
   const state:any = useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot);
@@ -198,9 +202,9 @@ export function WorldEditorWorkspace({
         <aside className="scene-panel" aria-hidden={sceneCollapsed}>
           {projectState.visible ? <>
             <div className="code-world-source-host">
-              <CodeProjectEditor controller={projects} commandHost={commandHost} visual={codeMode==='visual'}>
+              <Suspense fallback={<span role="status">正在打开代码编辑器…</span>}><CodeProjectEditor controller={projects} commandHost={commandHost} visual={codeMode==='visual'}>
                 {codeMode==='visual' && projectState.active ? <CodeWorldVisualEditor controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : null}
-              </CodeProjectEditor>
+              </CodeProjectEditor></Suspense>
             </div>
           </> : content ? <SceneExplorerView {...content.sceneExplorer} /> : null}
         </aside>
@@ -229,7 +233,7 @@ export function WorldEditorWorkspace({
           {contextView==='task' ? <div className="world-task-content">
             {active && bridgeState.agent ? <><TaskPanelView controller={bridgeState.agent.taskPanel} /><CommandBar taskPanel={bridgeState.agent.taskPanel} inputRef={commandInputRef} draft={bridgeState.commandDraft} /></> : <p role="status">任务面板启动中…</p>}
           </div> : <section className="inspector">
-            {active && contextOpen && projectState.visible ? <CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : active && contextOpen && content ? <><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /><section className="inspector-world-tools" aria-label="世界工具"><h3>世界工具</h3><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><KeyframePanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><NpcPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/></section></> : null}
+            {active && contextOpen && projectState.visible ? <Suspense fallback={null}><CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /></Suspense> : active && contextOpen && content ? <><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /><section className="inspector-world-tools" aria-label="世界工具"><h3>世界工具</h3><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><KeyframePanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><NpcPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/></section></> : null}
           </section>}
         </aside>
         <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '预览 r'+projectState.runningRevision+(projectState.revision!==projectState.runningRevision?' · 草稿 r'+projectState.revision:'') : selection ? '已选中 '+selection.id : '点击画布或左侧列表选择对象'}</span></div>

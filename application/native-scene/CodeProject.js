@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import {createProjectRendering} from './ProjectRendering.js';
 import * as z from 'zod/v4';
+import {codeProjectIdPattern} from './CodeProjectIdentity.js';
 import { nativeEditableSnapshotSchema } from '../scene/NativeEditableContracts.js';
 import { attachNativeScene } from './NativeSceneHost.js';
 import { checkDocumentSize, exportRuntimeState, restoreRuntimeState } from '../scene/ScenePackage.js';
@@ -15,7 +17,7 @@ const maxProjectBytes = 64 * 1024 * 1024;
 const fail = code => Object.assign(new Error(code), { code });
 const schema = z.object({
   schema: z.literal('agentscape.code-project'), schemaVersion: z.literal(1),
-  id: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]*$/), name: z.string().min(1),
+  id: z.string().regex(codeProjectIdPattern), name: z.string().min(1),
   source: z.string().min(1), entry:z.string().optional(), files:z.record(z.string(),z.string()).optional(),
   resources: z.record(z.string(), z.object({ mime: z.string(), base64: z.string() }).strict()).default({}),
   state: z.unknown().optional(), runtime: z.unknown().optional(),
@@ -49,30 +51,31 @@ async function importSource(source) {
 
 /** Load a bundled ESM project exporting createProject(context). No paid provider. */
 export async function openCodeProject({ project: input, container = null, authorized = false,
-  autoStart = true, maxBytes, assetBaseUrl, assetModule = null, loadModule = importSource } = {}) {
+  autoStart = true, shouldRender = () => true, maxBytes, assetBaseUrl, assetModule = null, loadModule = importSource } = {}) {
   if (authorized !== true) throw fail('CODE_EXECUTION_AUTHORIZATION_REQUIRED');
   const project = await parseCodeProject(input, { maxBytes });
   const controller = new AbortController(), urls = new Map();
+  const rendering=createProjectRendering(controller.signal);
   let instance, session, projectModule, frameId, closed = false, capturing = false, lastTime = null;
   let lastWallTime=null,paused=false,wasSimulationRunning=false,elapsedSeconds=0,frames=0;
   const mount = container && document.createElement('div');
   if (mount) mount.style.cssText = 'width:100%;height:100%';
   const resource = name => {
     if (urls.has(name)) return urls.get(name);
+    if (!Object.hasOwn(project.resources,name)) throw fail('PROJECT_RESOURCE_NOT_FOUND');
     const item = project.resources[name];
-    if (!item) throw fail('PROJECT_RESOURCE_NOT_FOUND');
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(item.base64)) throw fail('INVALID_RESOURCE_ENCODING');
     const bytes = Uint8Array.from(atob(item.base64), char => char.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], { type: item.mime })); urls.set(name, url); return url;
   };
   const release = () => {
     try { projectModule?.releaseProjectModules?.(); }
-    finally { for (const url of urls.values()) URL.revokeObjectURL(url); urls.clear(); mount?.remove(); }
+    finally { rendering.dispose(); for (const url of urls.values()) URL.revokeObjectURL(url); urls.clear(); mount?.remove(); }
   };
   try {
     projectModule = await loadModule(await compileCodeProjectModules(project));
     if (typeof projectModule.createProject !== 'function') throw fail('CODE_PROJECT_FACTORY_REQUIRED');
-    instance = await projectModule.createProject({ THREE, container: mount, state: project.state === undefined ? undefined : projectJson(project.state), resource, signal: controller.signal });
+    instance = await projectModule.createProject({ THREE, container: mount, state: project.state === undefined ? undefined : projectJson(project.state), resource, rendering:rendering.api, signal: controller.signal });
     if (!instance || typeof instance !== 'object') throw fail('CODE_PROJECT_INSTANCE_INVALID');
     if (instance.update != null && typeof instance.update !== 'function') throw fail('CODE_PROJECT_UPDATE_INVALID');
     session = await attachNativeScene({ scene: instance.scene, camera: instance.camera, renderer: instance.renderer,
@@ -113,7 +116,7 @@ export async function openCodeProject({ project: input, container = null, author
       }else baseFrame(timestamp);
       elapsedSeconds+=dt;frames++;
     };
-    const frame = timestamp => {
+    const frame = (timestamp, render = true) => {
       session.scene.getRevision(); // Stop project frames when an unresponsive action quarantines this runtime.
       if (closed) throw fail('SCENE_CLOSED');
       if(!Number.isFinite(timestamp))throw fail('PROJECT_FRAME_TIME_INVALID');
@@ -123,7 +126,7 @@ export async function openCodeProject({ project: input, container = null, author
       const logicalTime=lastTime===null?timestamp:lastTime+dt*1000;
       try {
         advance(logicalTime,dt);
-        renderCurrent(logicalTime,dt);
+        if(render)renderCurrent(logicalTime,dt);
       } catch(error) { faultFrame(error); throw error; }
     };
     const playbackStatus=()=>({
@@ -170,7 +173,7 @@ export async function openCodeProject({ project: input, container = null, author
     };
     const tick = timestamp => {
       if (closed) return;
-      try { frame(timestamp); frameId = requestAnimationFrame(tick); }
+      try { frame(timestamp,shouldRender()); frameId = requestAnimationFrame(tick); }
       catch (error) { faultFrame(error); }
     };
     const save = ({retainFreeze} = {}) => session.scene.captureProjectState(async () => {

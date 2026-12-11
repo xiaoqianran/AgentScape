@@ -254,3 +254,17 @@ it.each(['update','render'])('quarantines a failing project %s callback',async c
   expect(errors).toEqual([{type:'project.frame.failed',at:expect.any(Number),message:'FRAME_PROBE'}]);
  } finally {host.close();}
 });
+
+it('exposes optional shared rendering services to native projects and disposes owned resources',async()=>{
+  let disposed=0;
+  const fakeRenderer={isWebGLRenderer:true,render(){},extensions:{has:()=>false},dispose(){disposed++;}};
+  const {createProjectRendering}=await import('../../application/native-scene/ProjectRendering.js');
+  const controller=new AbortController(),services=createProjectRendering(controller.signal);
+  const {renderer,info}=await services.api.createRenderer({mode:'webgl2',RendererClass:class{constructor(){return fakeRenderer;}}});
+  expect(renderer).toBe(fakeRenderer);expect(info.backend).toBe('webgl2');
+  const THREE=await import('three');
+  const fx=await services.api.createPostFx({renderer,scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera()});
+  expect(fx.render()).toBe(false);
+  controller.abort();services.dispose();services.dispose();expect(disposed).toBe(1);
+  await expect(services.api.createRenderer()).rejects.toMatchObject({name:'AbortError'});
+});

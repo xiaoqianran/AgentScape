@@ -1,13 +1,8 @@
-import { createWebGPUCompactionProbe } from './probes/rendering/WebGPUCompactionProbe.js';
-import { createWebGPUIndirectDrawProbe } from './probes/rendering/WebGPUIndirectDrawProbe.js';
-import { createGPUResidentCullingProbe } from './probes/rendering/WebGPUResidentCullingProbe.js';
 import "../shared/design/tokens.css";
 import "./style.css";
 import { LabRegistry } from "./core/LabRegistry.js";
 import { WORKSPACES, resolveWorkspace } from "./core/WorkspaceRegistry.js";
 import { ObservatoryShell } from "./ui/ObservatoryShell.js";
-import { runWebGPUComputeProbe } from "./probes/rendering/WebGPUComputeProbe.js";
-import { runWebGPUSpatialProbe } from "./probes/rendering/WebGPUSpatialProbe.js";
 import { createAssetModule } from "../../modules/asset/AssetModule.js";
 import { rendererForLab } from './app/TelemetryAdapter.js';
 import { LabActivationController } from './app/LabActivationController.js';
@@ -154,6 +149,7 @@ class ObservatoryApp {
     const renderer = rendererForLab(this.lab);
     this.shell.setComputeProbeRunning(true);
     try {
+      const {runWebGPUComputeProbe}=await import('./probes/rendering/WebGPUComputeProbe.js');
       const result = await runWebGPUComputeProbe(renderer);
       this.shell.renderComputeProbe(result);
       return result;
@@ -169,6 +165,7 @@ class ObservatoryApp {
     const renderer = rendererForLab(this.lab);
     this.shell.setSpatialProbeRunning(true);
     try {
+      const {runWebGPUSpatialProbe}=await import('./probes/rendering/WebGPUSpatialProbe.js');
       const result = await runWebGPUSpatialProbe(renderer);
       this.shell.renderSpatialProbe(result);
       return result;
@@ -200,6 +197,7 @@ class ObservatoryApp {
     }
     this.shell.setCompactionBusy(true);
     try {
+      const {createWebGPUCompactionProbe}=await import('./probes/rendering/WebGPUCompactionProbe.js');
       const result = await createWebGPUCompactionProbe(renderer, { count:4096, radius:18 });
       if (!result.supported) {
         this.shell.setCompactionResult(result);
@@ -232,6 +230,7 @@ class ObservatoryApp {
     }
     this.shell.setIndirectDrawBusy(true);
     try {
+      const {createWebGPUIndirectDrawProbe}=await import('./probes/rendering/WebGPUIndirectDrawProbe.js');
       const result = await createWebGPUIndirectDrawProbe(renderer, { capacity:4096, visibleCount:256 });
       if (!result.supported) {
         this.shell.setIndirectDrawResult(result);
@@ -265,6 +264,7 @@ class ObservatoryApp {
     }
     this.shell.setResidentCullingBusy(true);
     try {
+      const {createGPUResidentCullingProbe}=await import('./probes/rendering/WebGPUResidentCullingProbe.js');
       const result = await createGPUResidentCullingProbe(renderer, { count: 4096, radius: 18 });
       if (!result.supported) {
         this.shell.setResidentCullingResult(result);

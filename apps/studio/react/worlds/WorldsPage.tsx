@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { StudioIcon } from '../shared/StudioIcon';
 import { worldPresentation } from './WorldPresentation';
 import { PUBLISHED_CODE_WORLDS, loadPublishedCodeWorlds } from '../../code-project/PublishedCodeWorlds.js';
@@ -6,8 +6,8 @@ import { codeWorldUrl, sharedAuthoringWorldUrl } from '../../navigation/StudioRo
 import { SharedWorldRepository } from '../../code-project/SharedWorldRepository.js';
 import { readCapabilityStatus } from '../../config/capabilityEntry.js';
 import { useWorldPreview } from '../shared/useWorldPreview.js';
-import { SharedWorldHistory } from './SharedWorldHistory';
-import { SharedWorldMerge } from './SharedWorldMerge';
+const SharedWorldHistory=lazy(()=>import('./SharedWorldHistory').then(module=>({default:module.SharedWorldHistory})));
+const SharedWorldMerge=lazy(()=>import('./SharedWorldMerge').then(module=>({default:module.SharedWorldMerge})));
 import { AuthoringWorldStore } from '../../persistence/AuthoringWorldStore.js';
 import './WorldsPage.css';
 
@@ -463,9 +463,9 @@ export function WorldsPage({ environments, presentation, resources=null, authori
                 onClick={()=>openSharedWorld(world)}>{world.kind==='code-project'?'查看源码并选择运行':'导入并编辑'}<StudioIcon name="arrow" size={16}/></button>
             </div>
           </article>
-          {historyId===world.id?<SharedWorldHistory navigateToWorld={navigateToWorld} world={world} repository={sharedRepo}
-            publishToken={publishToken} onUpdated={refreshShared}/>:null}
-          {historyId===world.id&&world.kind==="code-project"?<SharedWorldMerge id={world.id} repository={sharedRepo} navigateToWorld={navigateToWorld}/>:null}
+          {historyId===world.id?<Suspense fallback={<span role="status">正在加载版本记录…</span>}><SharedWorldHistory navigateToWorld={navigateToWorld} world={world} repository={sharedRepo}
+            publishToken={publishToken} onUpdated={refreshShared}/></Suspense>:null}
+          {historyId===world.id&&world.kind==="code-project"?<Suspense fallback={null}><SharedWorldMerge id={world.id} repository={sharedRepo} navigateToWorld={navigateToWorld}/></Suspense>:null}
         </div>)}
       </div> : null}
 

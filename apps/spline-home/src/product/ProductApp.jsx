@@ -68,13 +68,25 @@ export default function ProductApp(){
   };
   useEffect(()=>{const sync=()=>{setView(readProductRoute(location));setQuery('');setConcept(null);mainRef.current?.scrollTo(0,0);};window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync);};},[]);
   useEffect(()=>{const refresh=()=>setRefreshKey(key=>key+1);window.addEventListener('focus',refresh);return()=>window.removeEventListener('focus',refresh);},[]);
-  useEffect(()=>{const controller=new AbortController();let active=true;
-    loadPublishedCodeWorlds({signal:controller.signal}).then(rows=>{if(active){setCatalog(rows);setCatalogError(false);}}).catch(()=>{if(active&&!controller.signal.aborted)setCatalogError(true);});
+  const needsCatalog=view==='home'||view==='worlds'||searchOpen;
+  const needsDrafts=view==='home'||view==='files'||searchOpen;
+  useEffect(()=>{
+    if(!needsCatalog)return;
+    const controller=new AbortController();
+    loadPublishedCodeWorlds({signal:controller.signal}).then(rows=>{
+      if(!controller.signal.aborted){setCatalog(rows);setCatalogError(false);}
+    }).catch(()=>{if(!controller.signal.aborted)setCatalogError(true);});
+    return ()=>controller.abort();
+  },[needsCatalog,refreshKey]);
+  useEffect(()=>{
+    if(!needsDrafts)return;
+    let active=true;
     setDraftStatus('loading');
     Promise.allSettled(stores.map(async([kind,store])=>(await store.list()).map(d=>({...d,kind})))).then(results=>{
       if(!active)return;setDrafts(results.flatMap(result=>result.status==='fulfilled'?result.value:[]).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))));setDraftStatus(results.some(r=>r.status==='rejected')?'error':'ready');
-    });return()=>{active=false;controller.abort();};
-  },[refreshKey]);
+    });
+    return ()=>{active=false;};
+  },[needsDrafts,refreshKey]);
   useEffect(()=>{const shortcut=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setSearch('');setSearchOpen(true);}};window.addEventListener('keydown',shortcut);return()=>window.removeEventListener('keydown',shortcut);},[]);
   useEffect(()=>{const dialog=detailRef.current;if(concept&&dialog&&!dialog.open)dialog.showModal();else if(!concept&&dialog?.open)dialog.close();},[concept]);
   useEffect(()=>{const dialog=searchRef.current;if(searchOpen&&dialog&&!dialog.open)dialog.showModal();else if(!searchOpen&&dialog?.open)dialog.close();},[searchOpen]);
@@ -82,9 +94,9 @@ export default function ProductApp(){
   const worlds=useMemo(()=>[...builtin,...catalog],[catalog]);
   const filtered=worlds.filter(w=>matches(query,w.name,w.description)&&(worldType==='全部'||(worldType==='内置场景'?w.kind==='builtin':w.kind!=='builtin')));
   const conceptResults=CONCEPTS.filter(c=>matches(query,c.title,c.english,c.summary)&&(category==='全部'||c.category===category));
-  const searchWorlds=worlds.filter(w=>matches(search,w.name,w.description));
-  const searchDrafts=drafts.filter(d=>matches(search,d.name));
-  const searchConcepts=CONCEPTS.filter(c=>matches(search,c.title,c.english,c.summary));
+  const searchWorlds=searchOpen?worlds.filter(w=>matches(search,w.name,w.description)):[];
+  const searchDrafts=searchOpen?drafts.filter(d=>matches(search,d.name)):[];
+  const searchConcepts=searchOpen?CONCEPTS.filter(c=>matches(search,c.title,c.english,c.summary)):[];
   const navLink=(id,label,Icon)=><a key={id} href={productUrl(id)} aria-label={label} title={label} aria-current={view===id?'page':undefined} onClick={e=>navigate(id,e)}><Icon aria-hidden="true"/><span>{label}</span></a>;
   return <div className="as-workspace">
     <a className="as-skip" href="#as-main" onClick={e=>{e.preventDefault();mainRef.current?.focus();}}>跳至主要内容</a>

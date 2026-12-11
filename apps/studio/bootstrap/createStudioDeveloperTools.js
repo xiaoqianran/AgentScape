@@ -30,7 +30,7 @@ export async function createStudioDeveloperTools({
 
   const openDeveloper = ()=>developer.open();
   ui.setDeveloperOpenHandler?.(openDeveloper);
-  ui.setLayoutChangeHandler(()=>world.rendering?.resize?.());
+  ui.setLayoutChangeHandler(()=>{ if(ui.isWorldVisible?.() !== false)world.rendering?.resize?.(); });
 
   let generationJobCenter;
   try {

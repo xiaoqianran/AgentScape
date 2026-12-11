@@ -110,7 +110,7 @@ npm run mcp:serve
 
 | 工具 | 参数 | 结果 |
 |---|---|---|
-| session_create | template: monument-hall（默认） | worldSessionId、tick、状态；预置 agent_01 / cabinet_01 / cup_01 / table_01，杯子位于柜内 |
+| session_create | template: woodland-workshop（默认，当前唯一支持值） | worldSessionId、tick、状态；预置 agent_01 / cabinet_01 / cup_01 / table_01，杯子位于柜内 |
 | session_status | worldSessionId | 世界与执行状态、闲置到期时间 |
 | session_close | worldSessionId | 取消执行并释放 Runtime |
 | agent_hear | worldSessionId | 当前角色 agent_01 的活跃声音、方向、距离、遮挡及可听度 |

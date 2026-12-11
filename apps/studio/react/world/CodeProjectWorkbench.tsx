@@ -1,3 +1,6 @@
+import { emptyCodeSubscribe } from './emptyCodeState';
+import { readDroppedSources } from '../../code-project/readDroppedSources.js';
+import { importSourceFolder, importSourceZip, exportSourceFolder, sourceImportOperations } from '../../code-project/SourceFolder.js';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AffordanceActionPanel } from '../inspect/AffordanceActionPanel';
@@ -5,14 +8,10 @@ import { CodeWorldNavigation } from './CodeWorldNavigation';
 import { PrefabPanel } from './PrefabPanel';
 import { KeyframePanel } from './KeyframePanel';
 import { StudioIcon } from '../shared/StudioIcon';
-import './CodeProjectWorkbench.css';
+
 import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, parseActionJson, projectActionGroups, sampleProjectInspections } from './ProjectActionArguments.js';
 import { ProjectBatchReview } from './ProjectBatchReview.js';
 import { subscribeSceneRefresh } from '../../scene/SceneRefreshScheduler.js';
-
-export const emptyCodeState = Object.freeze({ visible:false, active:false });
-export const emptyCodeSubscribe = () => () => {};
-export const emptyCodeSnapshot = () => emptyCodeState;
 
 async function resourceBase64(file:File) {
   if (file.size > 8 * 1024 * 1024) throw new Error('单个资源文件最大 8 MiB');
@@ -45,6 +44,8 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
   const [publishToken,setPublishToken]=useState('');
   const [working, setWorking] = useState(false);
   const projectInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const gutter = useRef<HTMLPreElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const resourceInput = useRef<HTMLInputElement>(null);
 
@@ -70,6 +71,18 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
       : await controller.editFile({action:'write',path:activeFile,content:source,name,expectedRevision:revision});
     setDirty(false);
     return saved.revision;
+  };
+  const openImported = async (imported:any)=>{
+    if(controller.snapshot().projects.some((item:{id:string})=>item.id===imported.id)){
+      if(imported.integrity){
+        const {parseCodeProject}=await import('../../../../application/native-scene/CodeProject.js');
+        imported=await parseCodeProject(imported);
+        delete imported.integrity;
+      }
+      imported.id='world_'+crypto.randomUUID().replaceAll('-','');
+      imported.name+='（导入副本）';
+    }
+    return controller.write({create:true,project:imported,requiresExplicitRun:true});
   };
   const editFile = async (action:string, opts:Record<string,unknown>={}) => {
     await apply();
@@ -101,7 +114,7 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
       {project ? <>
         {commandHost ? createPortal(primaryActions, commandHost) : primaryActions}
         {state.approvalRequired ? <button disabled={busy || conflict || (!dirty && state.approval?.revision===state.revision)} onClick={()=>void run(async()=>{await apply();await controller.approveCurrentRevision();},'已批准当前源码版本，请点击运行')}>审阅后批准本版本</button> : null}
-        {!state.active ? <small className="code-project-trust-note">仅运行可信来源的代码 · 在当前浏览器执行</small> : null}
+        {!state.active ? <small className="code-project-trust-note">安全提醒：代码将在当前浏览器中直接运行，请留意陌生来源。</small> : null}
         <div className="code-project-revisions"><span>草稿 r{state.revision}</span><span>{state.active?'运行 r'+state.runningRevision:'尚未运行'}</span><span>{dirty?'未保存':'源码已保存'}</span></div>
         {conflict ? <p role="alert">AI 已更新项目。请复制保留本地编辑，再载入最新版本。</p> : null}
         {dirty ? <button className="code-project-discard" disabled={busy} onClick={()=>setDirty(false)}>放弃编辑并载入最新源码</button> : null}
@@ -111,12 +124,59 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     </header>
     {visual && project ? children : null}
     <div className="code-project-body" hidden={visual && Boolean(project)}>
+    <div className="code-drop-zone" onDragOver={event=>{
+      if(event.dataTransfer.types.includes('Files'))event.preventDefault();
+    }} onDrop={event=>{
+      event.preventDefault();
+      if(busy || conflict)return;
+      const pending=readDroppedSources(event.dataTransfer);
+      void run(async()=>{
+        const dropped=await pending;
+        if(!dropped.length)throw new Error('未找到可导入的文件');
+        const archives=dropped.filter(({path})=>/\.zip$/i.test(path));
+        if(archives.length){
+          if(project || dropped.length!==1)throw new Error('请在空白代码世界中单独导入 ZIP 工程');
+          await openImported(await importSourceZip(archives[0].file));
+          return;
+        }
+        if(!project){
+          if(dropped.length===1 && dropped[0].path.endsWith('.json')){
+            const document=JSON.parse(await dropped[0].file.text());
+            if(document?.schema==='agentscape.code-project'){
+              await openImported(document);
+              return;
+            }
+          }
+          const inputs=dropped.map(({path,file})=>({
+            webkitRelativePath:'代码世界/'+path,size:file.size,type:file.type,
+            text:()=>file.text(),arrayBuffer:()=>file.arrayBuffer()
+          }));
+          await openImported(await importSourceFolder(inputs));
+        }else{
+          const operations=await sourceImportOperations(dropped,project);
+          const expectedRevision=await apply();
+          await controller.commitBatch({operations,expectedRevision});
+          const first=operations.find(item=>item.kind==='file');
+          if(first)setActiveFile(first.path);
+        }
+      },'源码已关联到当前代码世界');
+    }}>{project?'拖入源码或资源，添加到当前工程':'拖入源码、资源、工程目录或 ZIP，创建代码世界'}</div>
     <details className="code-project-section" open={!project}>
     <summary><StudioIcon name="folder" size={15}/>项目管理</summary>
     <div className="code-project-section-content">
     <div className="code-project-buttons">
       <button disabled={busy || state.active || dirty} onClick={()=>void run(()=>controller.write({create:true}), '已创建草稿')}>新建代码世界</button>
-      <button disabled={busy || state.active || dirty} onClick={()=>projectInput.current?.click()}>导入代码项目</button>
+      <button disabled={busy || state.active || dirty} onClick={()=>projectInput.current?.click()}>导入项目 JSON / ZIP</button>
+      <button disabled={busy || state.active || dirty} onClick={()=>folderInput.current?.click()}>打开源码目录</button>
+      {project && <button disabled={busy || conflict} onClick={()=>void run(async()=>{
+        await apply();
+        const current=controller.snapshot().project;
+        const bytes=await exportSourceFolder(current);
+        const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
+        const link=document.createElement('a');
+        link.href=url;link.download=current.id+'-source.zip';link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      },'源码目录已导出')}>导出源码 ZIP</button>}
     </div>
     <label>本机项目<select aria-label="本机代码项目" value={selected} onChange={e=>setSelected(e.target.value)}>
       <option value="">选择已保存项目</option>
@@ -124,18 +184,8 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     </select></label>
     <button disabled={busy || state.active || dirty || !selected} onClick={()=>void run(()=>controller.load(selected), '项目已打开，点击运行')}>打开代码项目</button>
     </div></details>
-    {!project ? <div className="code-project-empty"><StudioIcon name="cube" size={28}/><strong>开始创作</strong><p>新建项目后即可修改模板并运行，或打开已保存的世界继续编辑。</p><small>代码在本机浏览器执行，运行前请确认来源可信。</small></div> : null}
+    {!project ? <div className="code-project-empty"><StudioIcon name="cube" size={28}/><strong>开始创作</strong><p>新建项目后即可修改模板并运行，或打开已保存的世界继续编辑。</p><small>代码在当前浏览器直接执行。请留意陌生来源的作品。</small></div> : null}
     {project ? <>
-      <label className="code-source-label"><span className="code-source-title">{activeFile}<small>{source.split('\n').length} 行</small></span>
-        <textarea aria-label={activeFile===entry?'世界源码':'文件内容 '+activeFile} spellCheck={false}
-          value={source} disabled={busy} onChange={e=>{setSource(e.target.value);setDirty(true);}}
-          onKeyDown={event=>{if(!(event.ctrlKey||event.metaKey))return;if(event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(!busy&&dirty&&!conflict)void run(apply,'源码草稿已保存');}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(canRun)runWorld();}}} />
-        <small className="code-source-shortcuts">Ctrl / ⌘ + S 保存 · Ctrl / ⌘ + Enter 运行</small>
-      </label>
-      <label>项目名称<input aria-label="代码项目名称" value={name} disabled={busy}
-        onChange={e=>{setName(e.target.value);setDirty(true);}} /></label>
-      <ProjectBatchReview controller={controller} preview={state.batchPreview || null} undo={state.undoBatch || null}
-        revision={state.revision} busy={busy} dirty={dirty} onRun={run} />
       <div className="code-project-files" aria-label="项目文件列表">
         <strong>工程文件 <small>{paths.length} 个</small></strong>
         <input type="search" aria-label="筛选工程文件" placeholder="按文件名或路径筛选" value={fileQuery} onChange={event=>setFileQuery(event.target.value)} />
@@ -145,6 +195,19 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
           <span>{path}</span>{path===entry?<small>入口</small>:null}
         </button>)}
       </div>
+      <label className="code-source-label"><span className="code-source-title">{activeFile}<small>{source.split('\n').length} 行</small></span>
+        <div className="code-ide-buffer">
+        <pre ref={gutter} aria-hidden="true">{source.split('\n').map((_,i)=>i+1).join('\n')}</pre>
+        <textarea wrap="off" onScroll={e=>{if(gutter.current) gutter.current.scrollTop=e.currentTarget.scrollTop;}} aria-label={activeFile===entry?'世界源码':'文件内容 '+activeFile} spellCheck={false}
+          value={source} disabled={busy} onChange={e=>{setSource(e.target.value);setDirty(true);}}
+          onKeyDown={event=>{if(!(event.ctrlKey||event.metaKey))return;if(event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(!busy&&dirty&&!conflict)void run(apply,'源码草稿已保存');}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(canRun)runWorld();}}} />
+        </div>
+        <small className="code-source-shortcuts">Ctrl / ⌘ + S 保存 · Ctrl / ⌘ + Enter 运行</small>
+      </label>
+      <label>项目名称<input aria-label="代码项目名称" value={name} disabled={busy}
+        onChange={e=>{setName(e.target.value);setDirty(true);}} /></label>
+      <ProjectBatchReview controller={controller} preview={state.batchPreview || null} undo={state.undoBatch || null}
+        revision={state.revision} busy={busy} dirty={dirty} onRun={run} />
       <details className="code-project-section code-project-file-management"><summary><StudioIcon name="plus" size={15}/>管理工程文件</summary><div className="code-project-section-content">
       <div className="code-project-file-tools">
         <label>新增文件路径<input aria-label="新增文件路径" placeholder="src/helper.js 或 shaders/effect.glsl"
@@ -229,17 +292,24 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
       </div>
       </div></details>
       <details className="code-project-section"><summary>执行安全与开发说明</summary><div className="code-project-section-content">
-      <p className="code-project-note">安全提示：完整 JavaScript 在当前浏览器上下文执行，不是安全沙箱。默认可直接运行，包括 AI 提交的代码；请只连接可信的模型和项目。{state.approvalRequired ? (state.approval?.revision===state.revision ? ' 审批策略已启用 · 已批准 SHA-256 '+state.approval.digest : ' 审批策略已启用 · 当前版本尚未批准') : ' 未启用审批策略。'}</p>
-      <p className="code-project-note">JS 可以使用相对 import；Shader/WGSL/TXT 作为文本导入，JSON 作为对象导入。图片使用 resource('文件名')。npm 依赖仍需预打包。</p>
+      <p className="code-project-note">安全提醒：完整 JavaScript 在当前浏览器上下文直接执行，未隔离，可能访问当前站点数据或发起网络请求。请留意陌生来源。默认仅提醒，不额外限制 API，也不要求人工审批。{state.approvalRequired ? (state.approval?.revision===state.revision ? ' 审批策略已启用 · 已批准 SHA-256 '+state.approval.digest : ' 审批策略已启用 · 当前版本尚未批准') : ' 未启用审批策略。'}</p>
+      <p className="code-project-note">JS / TS 可以使用相对 import；Shader/WGSL/TXT 作为文本导入，JSON 作为对象导入。模型、贴图、音频等资源使用 resource('相对路径')。npm 依赖仍需预打包。</p>
       </div></details>
     </> : null}
     </div>
     <footer className="code-project-footer"><button disabled={busy || dirty} onClick={()=>void run(()=>controller.close(),'已返回内置世界')}>保存并返回内置世界</button></footer>
-    <input hidden ref={projectInput} type="file" accept=".json,application/json" onChange={event=>{
+    <input hidden ref={projectInput} type="file" accept=".json,.zip,application/json,application/zip" onChange={event=>{
       const input=event.target.files?.[0];event.target.value='';
-      if(input) void run(async()=>controller.write({create:true,project:JSON.parse(await input.text())}),'代码项目已导入，点击运行');
+      if(input) void run(async()=>openImported(/\.zip$/i.test(input.name)?await importSourceZip(input):JSON.parse(await input.text())),'代码项目已导入，点击运行');
     }} />
-    <input hidden ref={codeInput} type="file" multiple accept=".js,.mjs,.glsl,.vert,.frag,.wgsl,.json,.txt" onChange={event=>{
+    <input hidden type="file" multiple ref={node=>{folderInput.current=node;node?.setAttribute('webkitdirectory','');}} onChange={event=>{
+      const inputs=Array.from(event.target.files || []);event.target.value='';
+      if(inputs.length) void run(async()=>{
+        const imported=await importSourceFolder(inputs);
+        return openImported(imported);
+      },'源码目录已打开');
+    }} />
+    <input hidden ref={codeInput} type="file" multiple accept=".js,.mjs,.ts,.glsl,.vert,.frag,.wgsl,.json,.txt" onChange={event=>{
       const inputs=[...(event.target.files || [])];event.target.value='';
       if(inputs.length) void run(async()=>{
         await apply();

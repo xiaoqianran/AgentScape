@@ -1,8 +1,8 @@
 import { init, parse } from 'es-module-lexer';
 
 const fail = (code, detail = '') => Object.assign(new Error(detail ? code + ': ' + detail : code), { code });
-const pathPattern = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:js|mjs|glsl|vert|frag|wgsl|json|txt)$/;
-const script = path => /\.(?:js|mjs)$/.test(path);
+const pathPattern = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:js|mjs|ts|glsl|vert|frag|wgsl|json|txt)$/;
+const script = path => /\.(?:js|mjs|ts)$/.test(path);
 const shader = path => /\.(?:glsl|vert|frag|wgsl|txt)$/.test(path);
 const toUrl = code => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(code).replace(/[!'()*]/g, char =>
   '%' + char.charCodeAt(0).toString(16).toUpperCase());
@@ -30,9 +30,9 @@ export function validateCodeFiles(project) {
   }
 }
 
-function resolveImport(importer, specifier, files) {
+function resolveImport(importer, specifier, files, resources) {
   if (!/^\.\.?\//.test(specifier)) throw fail('PROJECT_IMPORT_UNSUPPORTED', importer + ' -> ' + specifier);
-  const raw = specifier.replace(/\?raw$/, '');
+  const raw = specifier.replace(/\?(raw|url)$/, '');
   if (raw.includes('?') || raw.includes('#') || raw.includes('\\')) throw fail('PROJECT_IMPORT_UNSUPPORTED', specifier);
   const parts = importer.split('/').slice(0, -1);
   for (const part of raw.split('/')) {
@@ -41,8 +41,14 @@ function resolveImport(importer, specifier, files) {
     else parts.push(part);
   }
   const joined = parts.join('/');
+  const forceUrl=specifier.endsWith('?url');
+  if(Object.hasOwn(resources,joined)&&(forceUrl||!Object.hasOwn(files,joined))){
+    if(specifier.endsWith('?raw'))throw fail('PROJECT_RESOURCE_RAW_UNSUPPORTED',joined);
+    return {path:joined,resource:true};
+  }
+  if(forceUrl)throw fail('PROJECT_IMPORT_NOT_FOUND', importer + ' -> ' + specifier);
   const candidate = Object.hasOwn(files, joined) ? joined :
-    ['.js','.mjs','.json'].map(ext => joined + ext).find(value => Object.hasOwn(files,value));
+    ['.js','.mjs','.json','.ts'].map(ext => joined + ext).find(value => Object.hasOwn(files,value));
   if (!candidate) throw fail('PROJECT_IMPORT_NOT_FOUND', importer + ' -> ' + specifier);
   return { path:candidate, raw:specifier.endsWith('?raw') };
 }
@@ -72,9 +78,15 @@ export async function compileCodeProjectModules(project) {
   validateCodeFiles(project);
   if (!project.entry) return project.source;
   await init;
-  const files = projectFileEntries(project);
+  const files = projectFileEntries(project), resources=project.resources||{};
   const key = '__agentscape_three_' + crypto.randomUUID().replaceAll('-','');
+  const resourceKey=key+'_resource';
   const compiled = new Map(), visiting = new Set();
+  function resourceModule(path){
+    const id=path+'?resource';
+    if(!compiled.has(id))compiled.set(id,toUrl('export default globalThis['+JSON.stringify(resourceKey)+']('+JSON.stringify(path)+');')+'#'+key);
+    return compiled.get(id);
+  }
   async function link(path, asRaw = false) {
     const id = path + (asRaw ? '?raw' : '');
     if (compiled.has(id)) return compiled.get(id);
@@ -88,6 +100,14 @@ export async function compileCodeProjectModules(project) {
         catch { throw fail('PROJECT_JSON_INVALID', path); }
       } else {
         if (!script(path)) throw fail('PROJECT_MODULE_UNSUPPORTED', path);
+        if (path.endsWith('.ts')) {
+          const { transform } = await import('sucrase');
+          try {
+            code = transform(code, {transforms:['typescript'], filePath:path, disableESTransforms:true}).code;
+          } catch (error) {
+            throw fail('PROJECT_MODULE_SYNTAX', path + ': ' + error.message);
+          }
+        }
         let imports;
         try { [imports] = parse(code, path); }
         catch (error) { throw fail('PROJECT_MODULE_SYNTAX', path + ': ' + error.message); }
@@ -104,16 +124,16 @@ export async function compileCodeProjectModules(project) {
               edits.push({start:item.ss,end:item.se,
                 value:'Promise.resolve(globalThis[' + JSON.stringify(key) + '])'});
             } else {
-              const dependency = resolveImport(path,item.n,files);
-              const url = await link(dependency.path,dependency.raw);
+              const dependency = resolveImport(path,item.n,files,resources);
+              const url = dependency.resource?resourceModule(dependency.path):await link(dependency.path,dependency.raw);
               edits.push({start:item.s,end:item.e,value:JSON.stringify(url)});
             }
           } else if (item.n === 'three') {
             edits.push({ start:item.ss, end:item.se,
               value:threeBinding(code.slice(item.ss,item.se), key) });
           } else {
-            const dependency = resolveImport(path,item.n,files);
-            const url = await link(dependency.path,dependency.raw);
+            const dependency = resolveImport(path,item.n,files,resources);
+            const url = dependency.resource?resourceModule(dependency.path):await link(dependency.path,dependency.raw);
             edits.push({ start:item.s,end:item.e,value:url });
           }
         }
@@ -130,14 +150,16 @@ export async function compileCodeProjectModules(project) {
   return `export async function createProject(context) {
     const key = ${JSON.stringify(key)};
     globalThis[key] = context.THREE;
+    globalThis[${JSON.stringify(resourceKey)}] = context.resource;
     try {
       const module = await import(/* @vite-ignore */ ${JSON.stringify(url)});
       if (typeof module.createProject !== 'function') throw new Error('CODE_PROJECT_FACTORY_REQUIRED');
       return await module.createProject(context);
     } catch (error) {
       delete globalThis[key];
+      delete globalThis[${JSON.stringify(resourceKey)}];
       throw error;
     }
   }
-  export function releaseProjectModules() { delete globalThis[${JSON.stringify(key)}]; }`;
+  export function releaseProjectModules() { delete globalThis[${JSON.stringify(key)}]; delete globalThis[${JSON.stringify(resourceKey)}]; }`;
 }

@@ -1,10 +1,10 @@
 // @ts-ignore The runtime shares the exact Three.js instance exposed by CodeProject.
 import * as THREE from 'three';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {emptyCodeSnapshot,emptyCodeSubscribe} from './CodeProjectWorkbench';
+import {emptyCodeSnapshot,emptyCodeSubscribe} from './emptyCodeState';
 import {CodeWorldTransformGizmo} from '../../editor/CodeWorldTransformGizmo.js';
 import {subscribeSceneRefresh} from '../../scene/SceneRefreshScheduler.js';
-import './CodeWorldVisualEditor.css';
+
 
 type VisualObject={id:string;label:string;source:'code'|'editor';properties:string[];transform:{
   position:number[];quaternion:number[];scale:number[];visible?:boolean

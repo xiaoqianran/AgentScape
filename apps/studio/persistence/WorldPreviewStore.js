@@ -2,7 +2,7 @@
 // archive, execution authorization, or the authoritative project transaction.
 export const WORLD_PREVIEW_MAX_BYTES=1024*1024;
 const DATABASE='agentscape-world-previews',STORE='previews';
-const validId=id=>typeof id==='string'&&/^world_[a-f0-9]{32}$/.test(id);
+import {isCodeProjectId as validId} from '../../../application/native-scene/CodeProjectIdentity.js';
 export function canReplaceWorldPreview(previous,next){
   return !previous||next.version>previous.version||
     (next.version===previous.version&&next.capturedAt>=previous.capturedAt);

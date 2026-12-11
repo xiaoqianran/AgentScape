@@ -3,7 +3,7 @@ import { authoringWorldUrl, builtInWorldUrl, codeWorldUrl } from '../navigation/
 
 // The worlds index is usable without creating a renderer, physics engine or world session.
 // The full Studio remains the only owner of world editing and generation capabilities.
-export function createStudioLightweightWorkspace({ ui, environments, location = globalThis.location, store = new AuthoringWorldStore() }) {
+export function createStudioLightweightWorkspace({ ui, environments, location = globalThis.location, onEnterRuntime = null, store = new AuthoringWorldStore() }) {
   let disposed = false;
   const listeners = new Set();
   let state = Object.freeze({ worlds:[], status:null, loading:true, fileError:'' });
@@ -85,12 +85,13 @@ export function createStudioLightweightWorkspace({ ui, environments, location = 
     }
   });
 
-  // Header and product nav update the URL before this timer fires. Reentering
-  // through the full bootstrap preserves existing editor/build/agent behavior.
+  // Let the router commit the destination before activating the full workspace.
+
   const stop = ui.subscribeProductPage((page) => {
     if (page === 'worlds') return;
     setTimeout(()=>{
       if (disposed) return;
+      if (onEnterRuntime) { onEnterRuntime(); return; }
       const url = new URL(currentHref());
       url.searchParams.set('page',page);
       navigate(url.href);

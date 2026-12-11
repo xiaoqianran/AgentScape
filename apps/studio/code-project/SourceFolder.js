@@ -1,0 +1,177 @@
+import { assertCodeFilePath, projectFileEntries } from '../../../application/native-scene/CodeProjectModules.js';
+
+const manifestPath = 'agentscape.project';
+const maxBytes = 64 * 1024 * 1024;
+const maxEntries = 4096;
+const sourcePattern = /\.(js|mjs|ts|json|glsl|vert|frag|wgsl|txt)$/;
+const scriptPattern = /\.(js|mjs|ts)$/;
+const mimeTypes = {
+  png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', gif:'image/gif',
+  svg:'image/svg+xml', avif:'image/avif', hdr:'image/vnd.radiance', glb:'model/gltf-binary',
+  gltf:'model/gltf+json', mp3:'audio/mpeg', wav:'audio/wav', ogg:'audio/ogg', mp4:'video/mp4',
+  webm:'video/webm', ktx2:'image/ktx2', woff2:'font/woff2', css:'text/css', html:'text/html'
+};
+const fail = (code,path='') => Object.assign(new Error(code+(path?': '+path:'')),{code});
+
+function assertPath(path) {
+  if(typeof path!=='string'||path.length>180||
+    !/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(path)||
+    path.split('/').some(part=>part==='.'||part==='..'||part==='__proto__'||part==='constructor'||part==='prototype'))
+    throw fail('PROJECT_FILE_PATH_INVALID',path);
+  return path;
+}
+const excluded = path => path.split('/').some(part=>part.startsWith('.')||part==='node_modules');
+function uniquePaths(entries) {
+  const seen=new Set();
+  if(entries.length>maxEntries)throw fail('PROJECT_FILE_COUNT_LIMIT');
+  for(const {path} of entries){
+    assertPath(path);
+    const key=path.toLowerCase();
+    if(seen.has(key))throw fail('PROJECT_FILE_DUPLICATE',path);
+    seen.add(key);
+  }
+  for(const key of seen){
+    const parts=key.split('/');
+    while(parts.length>1){parts.pop();if(seen.has(parts.join('/')))throw fail('PROJECT_FILE_PATH_CONFLICT',key);}
+  }
+}
+function checkSize(entries) {
+  let total=0;
+  for(const {file} of entries){
+    if(!Number.isSafeInteger(file.size)||file.size<0)throw fail('PROJECT_FILE_SIZE_INVALID');
+    total+=file.size;
+    if(total>maxBytes)throw fail('CODE_PROJECT_LIMIT');
+  }
+}
+function encode(bytes) {
+  let binary='';
+  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(binary);
+}
+function decode(base64) {
+  if(typeof base64!=='string'||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
+    throw fail('INVALID_RESOURCE_ENCODING');
+  return Uint8Array.from(atob(base64),char=>char.charCodeAt(0));
+}
+async function readResource(path,file,mime) {
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes.length!==file.size)throw fail('PROJECT_FILE_SIZE_INVALID',path);
+  return {mime:mime||file.type||mimeTypes[path.split('.').at(-1).toLowerCase()]||'application/octet-stream',base64:encode(bytes)};
+}
+function folderEntries(inputs) {
+  const root=inputs[0]?.webkitRelativePath?.split('/')[0];
+  if(!root)throw fail('PROJECT_FOLDER_EMPTY');
+  return inputs.map(file=>{
+    const [first,...parts]=file.webkitRelativePath.split('/');
+    if(first!==root||!parts.length)throw fail('PROJECT_FOLDER_INVALID');
+    return {path:parts.join('/'),file};
+  });
+}
+
+export async function exportSourceFolder(project) {
+  const { zipSync, strToU8 } = await import('three/addons/libs/fflate.module.js');
+  const { source, files, resources={}, integrity, ...metadata } = project;
+  const sourceEntries=Object.entries(projectFileEntries(project));
+  const resourceEntries=Object.entries(resources);
+  for(const [path] of [...sourceEntries,...resourceEntries])if(excluded(path))throw fail('PROJECT_FILE_EXCLUDED',path);
+  uniquePaths([...sourceEntries,...resourceEntries,[manifestPath]].map(([path])=>({path})));
+  const entries=Object.fromEntries(sourceEntries.map(([path,content])=>[assertCodeFilePath(path),strToU8(content)]));
+  for(const [path,item] of resourceEntries)entries[path]=decode(item.base64);
+  entries[manifestPath]=strToU8(JSON.stringify({...metadata,resourceFiles:Object.fromEntries(resourceEntries.map(([path,item])=>[path,item.mime]))},null,2));
+  checkSize(Object.values(entries).map(bytes=>({file:{size:bytes.length}})));
+  const zip=zipSync(entries,{level:0});
+  if(zip.length>maxBytes)throw fail('CODE_PROJECT_LIMIT');
+  return zip;
+}
+
+async function importEntries(entries,name) {
+  // Ignore dependency installs and dotfiles, but retain all other source/resource bytes.
+  entries=entries.filter(({path})=>!excluded(path));
+  uniquePaths(entries);checkSize(entries);
+  const paths=new Map(entries.map(({path,file})=>[path,file]));
+  const manifest=paths.get(manifestPath);
+  const example=paths.get('world.example.json');
+  const metadata=manifest?JSON.parse(await manifest.text()):{};
+  const info=!manifest&&example?JSON.parse(await example.text()):{};
+  const {resourceFiles={},resources:legacyResources={},...meta}=metadata;
+  if(!resourceFiles||typeof resourceFiles!=='object'||Array.isArray(resourceFiles)||
+    !legacyResources||typeof legacyResources!=='object'||Array.isArray(legacyResources))
+    throw fail('PROJECT_RESOURCE_INVALID');
+  const resources=Object.fromEntries(Object.entries(legacyResources));
+  for(const [path,item] of Object.entries(resources)){
+    assertPath(path);
+    if(!item||typeof item.mime!=='string'||!item.mime||item.mime.length>120)throw fail('PROJECT_RESOURCE_INVALID',path);
+    decode(item.base64);
+  }
+  const files=Object.create(null);
+  for(const [path,mime] of Object.entries(resourceFiles)){
+    assertPath(path);
+    if(path===manifestPath||typeof mime!=='string'||!mime||mime.length>120||!paths.has(path)||Object.hasOwn(resources,path))
+      throw fail('PROJECT_RESOURCE_INVALID',path);
+  }
+  for(const [path,file] of paths){
+    if(path===manifestPath||(!manifest&&path==='world.example.json'))continue;
+    if(sourcePattern.test(path)&&!Object.hasOwn(resourceFiles,path)){
+      files[assertCodeFilePath(path)]=await file.text();
+    }else{
+      if(Object.hasOwn(resources,path))throw fail('PROJECT_FILE_DUPLICATE',path);
+      resources[path]=await readResource(path,file,resourceFiles[path]);
+    }
+  }
+  uniquePaths([...Object.keys(files),...Object.keys(resources),manifestPath].map(path=>({path})));
+  const scripts=Object.keys(files).filter(path=>scriptPattern.test(path));
+  const entry=meta.entry||info.entry||['main.js','main.ts','world.js','world.ts','index.js','index.ts'].find(path=>Object.hasOwn(files,path))
+    ||(scripts.length===1?scripts[0]:undefined);
+  if(!entry||!Object.hasOwn(files,entry)||!scriptPattern.test(entry))throw fail('PROJECT_ENTRY_NOT_FOUND');
+  const source=files[entry];delete files[entry];
+  const {parseCodeProject}=await import('../../../application/native-scene/CodeProject.js');
+  return parseCodeProject({schema:'agentscape.code-project',schemaVersion:1,id:'world_'+crypto.randomUUID().replaceAll('-',''),
+    name:info.name||name,...meta,
+    ...(manifest&&!meta.entry&&!Object.keys(files).length&&entry==='main.js'?{}:{entry,files}),source,resources});
+}
+
+export async function importSourceFolder(inputs) {
+  return importEntries(folderEntries(inputs),inputs[0].webkitRelativePath.split('/')[0]);
+}
+
+export async function importSourceZip(input) {
+  if(!(input instanceof Uint8Array)&&(!Number.isSafeInteger(input.size)||input.size<0||input.size>maxBytes))throw fail('CODE_PROJECT_LIMIT');
+  const bytes=input instanceof Uint8Array?input:new Uint8Array(await input.arrayBuffer());
+  if(bytes.length>maxBytes)throw fail('CODE_PROJECT_LIMIT');
+  const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+  // Check ZIP central-directory sizes before allocating output buffers.
+  const declared=new Map();const seen=new Set();let total=0,count=0;
+  const archive=unzipSync(bytes,{filter:({name,originalSize})=>{
+    if(++count>maxEntries)throw fail('PROJECT_FILE_COUNT_LIMIT');
+    const directory=name.endsWith('/');
+    const path=directory?name.slice(0,-1):name;
+    assertPath(path);
+    const key=path.toLowerCase();
+    if(seen.has(key))throw fail('PROJECT_FILE_DUPLICATE',path);
+    seen.add(key);
+    if(!Number.isSafeInteger(originalSize)||originalSize<0||(total+=originalSize)>maxBytes)throw fail('CODE_PROJECT_LIMIT');
+    if(directory||excluded(path))return false;
+    declared.set(path,originalSize);
+    return true;
+  }});
+  const entries=Object.entries(archive).map(([path,data])=>{
+    if(declared.get(path)!==data.length)throw fail('PROJECT_FILE_SIZE_INVALID',path);
+    return {path,file:{size:data.length,text:async()=>new TextDecoder('utf-8',{fatal:true}).decode(data),arrayBuffer:async()=>data}};
+  });
+  // Accept a single wrapper directory, commonly produced by ZIP tools.
+  const root=entries[0]?.path.split('/')[0];
+  const wrapped=root&&entries.every(({path})=>path.startsWith(root+'/'));
+  return importEntries(wrapped?entries.map(({path,file})=>({path:path.slice(root.length+1),file})):entries,
+    wrapped?root:input.name?.replace(/\.zip$/i,'')||'Imported project');
+}
+
+export async function sourceImportOperations(entries,project) {
+  const inputs=entries.filter(({path})=>!excluded(path)&&path!==manifestPath&&path!=='world.example.json');
+  if(!inputs.length)throw fail('PROJECT_FOLDER_EMPTY');
+  if(inputs.length>32)throw fail('PROJECT_BATCH_OPERATIONS_INVALID');
+  uniquePaths([...inputs,...Object.keys(projectFileEntries(project)).map(path=>({path})),...Object.keys(project.resources||{}).map(path=>({path}))]);
+  checkSize(inputs);
+  return Promise.all(inputs.map(async({path,file})=>sourcePattern.test(path)?
+    {kind:'file',action:'create',path:assertCodeFilePath(path),content:await file.text()}:
+    {kind:'resource',action:'add',path,...await readResource(path,file)}));
+}

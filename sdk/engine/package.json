@@ -64,6 +64,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rolldown": "1.3.2",
+    "sucrase": "^3.35.1",
     "sharp": "0.35.5",
     "three-gsmesh": "^0.0.3",
     "three-mesh-bvh": "^0.9.18",

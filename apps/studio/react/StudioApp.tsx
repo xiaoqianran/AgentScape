@@ -6,7 +6,7 @@ import { ProductPages } from './shell/ProductPages';
 import { useStudioProductRouter } from './routing/useStudioProductRouter';
 import { useStudioShellModel } from './shell/useStudioShellModel';
 import { PersistentGenerationHost } from './shell/PersistentGenerationHost';
-import { emptyCodeSubscribe, emptyCodeSnapshot } from './world/CodeProjectWorkbench';
+import { emptyCodeSubscribe, emptyCodeSnapshot } from './world/emptyCodeState';
 
 type EnvironmentDefinition = {
   id:string;
@@ -52,7 +52,7 @@ export function StudioApp({
     setBuildAdvancedOpen,
     setCinematic,
     setSceneCollapsed
-  } = useStudioShellModel({ environmentDefinition, commitLayoutChange });
+  } = useStudioShellModel({ environmentDefinition, commitLayoutChange, codeEditorVisible:Boolean(projectState.visible) });
 
   useEffect(()=>{
     if (activePage !== 'agent' || agentView !== 'tasks') return;
