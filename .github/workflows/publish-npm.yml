@@ -7,12 +7,13 @@ on:
         description: 'Exact version in all three SDK package.json files (e.g. 1.0.0-beta.3)'
         required: true
         type: string
-      promote_latest:
-        description: 'Also point the npm latest tag at this version after publishing'
-        required: false
-        type: boolean
-        default: false
   push:
+    branches: [main]
+    paths:
+      - 'sdk/typescript/package.json'
+      - 'sdk/engine/package.json'
+      - 'sdk/studio/package.json'
+      - '.github/workflows/publish-npm.yml'
     tags:
       - 'npm-v*'
 
@@ -69,7 +70,11 @@ jobs:
       - if: steps.reuse.outputs.artifact_id == ''
         run: npm run check
       - if: steps.reuse.outputs.artifact_id == ''
-        run: npm run sdk:verify:packages
+        run: npm audit --audit-level=moderate
+      - if: steps.reuse.outputs.artifact_id == ''
+        run: npm run sdk:verify
+      - if: steps.reuse.outputs.artifact_id == ''
+        run: npm run sdk:verify:boundaries
       - name: Pack verified SDKs
         if: steps.reuse.outputs.artifact_id == ''
         run: node dev/publish-npm.mjs pack
@@ -141,42 +146,3 @@ jobs:
           RELEASE_TAG: ${{ needs.verify.outputs.tag }}
           RELEASE_INTEGRITIES: ${{ needs.publish.outputs.integrities }}
         run: node dev/publish-npm.mjs confirm
-
-  promote-latest:
-    name: Point npm latest at this release
-    if: inputs.promote_latest == true
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          registry-url: https://registry.npmjs.org/
-          package-manager-cache: false
-      - name: Wait until the release is visible on npm
-        env:
-          REQUESTED_VERSION: ${{ inputs.version }}
-        run: |
-          for attempt in $(seq 1 45); do
-            if npm view "agentscape3d@$REQUESTED_VERSION" version >/dev/null 2>&1 \
-              && npm view "agentscape3d-engine@$REQUESTED_VERSION" version >/dev/null 2>&1 \
-              && npm view "agentscape3d-studio@$REQUESTED_VERSION" version >/dev/null 2>&1; then
-              echo "Release $REQUESTED_VERSION is visible on npm"
-              exit 0
-            fi
-            echo "Waiting for $REQUESTED_VERSION to appear on npm (attempt $attempt)"
-            sleep 20
-          done
-          echo "Release $REQUESTED_VERSION never appeared on npm" >&2
-          exit 1
-      - name: Move the latest dist-tag for all three packages
-        env:
-          REQUESTED_VERSION: ${{ inputs.version }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          npm dist-tag add "agentscape3d@$REQUESTED_VERSION" latest
-          npm dist-tag add "agentscape3d-engine@$REQUESTED_VERSION" latest
-          npm dist-tag add "agentscape3d-studio@$REQUESTED_VERSION" latest

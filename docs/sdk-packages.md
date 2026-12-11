@@ -72,9 +72,9 @@ node dev/build-sdk.mjs
 ## GitHub Actions Trusted Publishing
 
 - npm 三个包分别绑定 GitHub Actions，账号 `xiaoqianran`，仓库 `AgentScape`，工作流文件名 `publish-npm.yml`，Environment 留空，授权 npm publish。
-- GitHub Actions 中选择 Publish npm packages，Run workflow，分支 main，version 输入三个 package.json 中一致的版本（当前 1.0.0-beta.4）。也可推送 npm-v1.0.0-beta.4 标签触发。不会因普通 push 自动发布。
+- GitHub Actions 中选择 Publish npm packages，Run workflow，分支 main，version 输入三个 package.json 中一致的版本（当前 1.0.0-beta.4）。也可推送 npm-v1.0.0-beta.4 标签触发。三个 SDK manifest 中统一提升版本后 push main 自动触发发布；实质功能或修复应同步提升 beta 序号。Beta 默认发布到 latest，普通文档提交不触发发布。
 - 使用 GitHub 托管 Runner、Node 24、npm 11.5.1 或更新版本；仅发布阶段有 id-token: write 权限，不需要 NPM_TOKEN。依赖安装使用 npm 官方源并替换锁文件中的腾讯镜像 URL，不更改本地镜像配置。
 - 普通 main CI 在现有 SDK 构建上执行包边界验收并保存三个 tarball。发布优先复用同一 SHA 的既有发布工作流已通过 verify 的原始产物，其次复用同一 SHA 已通过独立 npm release gate 的 main CI 产物（Runtime、全部 Core/UI/World 测试、SDK 安装与包边界、安全检查）；完整浏览器验收继续独立运行，不再阻塞 SDK 发布产物复用；找不到可信、未过期产物时自动执行完整检查与打包。依赖缓存仅缓存 npm 下载内容，不复用 node_modules。
 - OIDC 发布任务按实际 tarball 的 SHA-512 核对已存在的不可变版本，完全一致才跳过；不一致必须使用原始产物或新版本，不覆盖既有版本。发布回执成功后，由独立的只读 confirm 任务使用官方 dist-tags API 并行确认精确版本、标签和完整性。公开同步未完成时，只重跑失败的 confirm 任务（Re-run failed jobs），不重传 tarball、不重复测试；标签错误不会自动改写。
 - 浏览器 CI 使用 `dev/browser-shards.mjs plan 6` 根据 `dev/browser-timings.json` 的真实历史耗时，将全部 spec 按文件分到六个独立 Runner；新 spec 自动纳入，未知耗时使用历史中位估计。每个分片保留 Playwright JSON 报告与性能测量，便于后续更新历史耗时。相同 ref 的旧 CI 会被新提交取消，避免占用 Runner。
-- 正式版需统一更新三个 package.json 的 version 和 publishConfig.tag（latest）；预发布保留相应 alpha/beta/rc 标签。不要重复使用已发布版本。
+- 正式版需统一更新三个 package.json 的 version 和 publishConfig.tag（latest）；beta 使用 latest，alpha/rc 保留对应标签；历史 beta 标签不自动迁移（OIDC 仅授权 publish）。不要重复使用已发布版本。

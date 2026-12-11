@@ -21,7 +21,9 @@ const packages = [
 
 const version = packages[0].version;
 if (!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(version)) throw new Error('Unsupported version: ' + version);
-const tag = version.includes('-') ? version.split('-')[1].split('.')[0] : 'latest';
+const channel = version.includes('-') ? version.split('-')[1].split('.')[0] : 'latest';
+// Public beta is the default install channel; alpha and rc stay opt-in.
+const tag = channel === 'beta' ? 'latest' : channel;
 if (packages.some(p => p.version !== version || p.tag !== tag)) throw new Error('SDK versions or tags differ');
 const requested = process.env.REQUESTED_VERSION || (process.env.GITHUB_REF?.startsWith('refs/tags/npm-v') ?
   process.env.GITHUB_REF.slice('refs/tags/npm-v'.length) : '');
@@ -49,7 +51,7 @@ function requireIntegrities(input) {
 const mode = process.argv[2];
 if (mode === 'plan') {
   if (process.env.GITHUB_ACTIONS === 'true') {
-    if (!requested) throw new Error('An explicit release version is required');
+    if (!requested && process.env.GITHUB_REF !== 'refs/heads/main') throw new Error('An explicit release version is required');
     // A tag may only publish a commit reachable from the protected release branch.
     if (process.env.GITHUB_REF?.startsWith('refs/tags/')) {
       execFileSync('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], { cwd: root, stdio: 'inherit' });
