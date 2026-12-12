@@ -41,7 +41,7 @@ test('GUI gate, shared selection, history and real navigation use the same MCP w
     await page.getByRole('button',{name:'场景编辑',exact:true}).click();
     await expect(page.getByLabel('可视化对象列表')).toHaveValue('gate');
     await page.getByLabel('可视化对象列表').selectOption('actor');
-    await page.locator('[data-dock-view=inspect]').click();
+    if (await page.locator('[data-dock-view=inspect]').getAttribute('aria-pressed') !== 'true') await page.locator('[data-dock-view=inspect]').click();
     await expect(target).toHaveValue('actor');
     await page.getByLabel('可视化对象列表').selectOption('gate');
     await expect(target).toHaveValue('gate');
