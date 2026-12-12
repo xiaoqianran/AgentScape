@@ -42,6 +42,28 @@ describe('WebGpuPostFxPipeline', () => {
   });
 
 
+  it('defers graph construction until first presentation and reuses the graph',()=>{
+    const renderer={backend:{isWebGPUBackend:true},shadowMap:{enabled:true}};
+    const scene=new THREE.Scene(),light=new THREE.DirectionalLight();
+    scene.add(light);light.castShadow=true;
+    const fx=new WebGpuPostFxPipeline({renderer,scene,camera:new THREE.PerspectiveCamera(),deferBuild:true,options:{ao:false,bloom:false,antialias:'none'}});
+    try{
+      expect(fx.pipeline).toBeNull();
+      fx.configureAtmosphere({lightShafts:{light}});
+      expect(fx.pipeline).toBeNull();
+      expect(fx.ensureGraph()).toBe(true);
+      const graph=fx.pipeline;
+      expect(graph).toBeTruthy();
+      expect(fx.ensureGraph()).toBe(true);
+      expect(fx.pipeline).toBe(graph);
+      graph.render=vi.fn();
+      fx.render();fx.render();
+      expect(graph.render).toHaveBeenCalledTimes(2);
+      expect(fx.pipeline).toBe(graph);
+    }finally{fx.dispose();}
+    expect(fx.ensureGraph()).toBe(false);
+  });
+
   it('supports optional temporal AA with velocity MRT and explicit history reset',()=>{
     const renderer={backend:{isWebGPUBackend:true},toneMapping:THREE.ACESFilmicToneMapping,outputColorSpace:THREE.SRGBColorSpace};
     const camera=new THREE.PerspectiveCamera(),pipeline=new WebGpuPostFxPipeline({renderer,scene:new THREE.Scene(),camera,options:{antialias:'taa',ao:false,bloom:false}});

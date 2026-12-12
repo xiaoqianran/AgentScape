@@ -82,7 +82,7 @@ export function supportsWebGpuPostFx(renderer) {
 }
 
 export class WebGpuPostFxPipeline {
-  constructor({ renderer, scene, camera, options = {} } = {}) {
+  constructor({ renderer, scene, camera, options = {}, deferBuild = false } = {}) {
     if (!renderer) throw new TypeError('WebGpuPostFxPipeline requires a renderer');
     if (!scene) throw new TypeError('WebGpuPostFxPipeline requires a scene');
     if (!camera) throw new TypeError('WebGpuPostFxPipeline requires a camera');
@@ -112,7 +112,7 @@ export class WebGpuPostFxPipeline {
     this.temporalResetCount=0;this.temporalFrames=0;this.temporalView=null;this.temporalCullCamera=null;
     this.prepareCamera(camera);
 
-    if (this.enabled) this.build();
+    if (this.enabled && !deferBuild) this.build();
   }
 
   prepareCamera(source=this.sourceCamera){
@@ -243,9 +243,10 @@ export class WebGpuPostFxPipeline {
     const depth=light?.castShadow&&this.renderer.shadowMap?.enabled?light.shadow?.map?.depthTexture:null;
     const active=depth?light:null;
     if(force||active!==this.rayLight||(depth??null)!==this.rayDepth){
-      this.disposeGraph();
+      const rebuild=Boolean(this.pipeline);
+      if(rebuild)this.disposeGraph();
       this.rayLight=active;this.rayDepth=depth??null;
-      this.build();
+      if(rebuild)this.build();
     }
   }
 
@@ -275,10 +276,20 @@ export class WebGpuPostFxPipeline {
     return prepared;
   }
 
+  ensureGraph() {
+    if(!this.enabled)return false;
+    if(!this.pipeline){
+      this.syncAtmosphere();
+      this.build();
+    }
+    return true;
+  }
+
   render(camera=this.sourceCamera) {
-    if (!this.enabled || !this.pipeline) return false;
+    if (!this.enabled) return false;
     this.prepareCamera(camera);
     this.syncAtmosphere();
+    if(!this.ensureGraph())return false;
     if(this.options.antialias==='taa'&&(!this.camera.isPerspectiveCamera||this.camera.view?.enabled||this.camera.reversedDepth||this.renderer.reversedDepthBuffer||this.renderer.xr?.isPresenting)){
       throw new Error('TEMPORAL_VIEW_UNSUPPORTED');
     }

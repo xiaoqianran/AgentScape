@@ -244,7 +244,8 @@ export class RenderingSystem {
       renderer: this.renderer,
       scene: this.scene,
       camera: this.camera,
-      options: this.postFxOptions
+      options: this.postFxOptions,
+      deferBuild:true
     });
 
     this.controls = this.controlsFactory(this.camera, this.renderer.domElement);
@@ -527,6 +528,7 @@ export class RenderingSystem {
   renderPostprocessedWorld(camera){
     try{
       const active=this.postFx.prepareCamera?.(camera)??camera;
+      this.postFx.ensureGraph?.();
       // Meshlet frustum culling uses a conservative envelope of the
       // complete TAA subpixel sequence. Experimental opt-in only until
       // temporal pixel equivalence is established; Hi-Z/instances stay native.

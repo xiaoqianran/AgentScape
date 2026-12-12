@@ -228,6 +228,11 @@ export function WorldEditorWorkspace({
   const openView = useStudioStore((state)=>state.openView);
   const closeContext = useStudioStore((state)=>state.closeContext);
   const content = bridgeState.content;
+  // Do not mount scene subscriptions and asset previews for a cold non-world
+  // entry. Preserve their local state after the editor has actually been used.
+  const [worldVisited,setWorldVisited]=useState(active);
+  useEffect(()=>{if(active)setWorldVisited(true);},[active]);
+  const mountWorldContent=active || worldVisited;
   const drafts=bridgeState.authoring;
   const draft:any=useSyncExternalStore(drafts?.subscribe||emptyCodeSubscribe,drafts?.snapshot||emptyCodeSnapshot,drafts?.snapshot||emptyCodeSnapshot);
   const lessonScene=Boolean(!projectState.visible&&draft.status?.active&&content?.sceneExplorer.authoring?.get?.('academy-island'));
@@ -280,7 +285,7 @@ export function WorldEditorWorkspace({
                 {codeMode==='visual' && projectState.active ? <CodeWorldVisualEditor controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : null}
               </CodeProjectEditor></Suspense>
             </div>
-          </> : content ? <SceneExplorerView {...content.sceneExplorer} lessonScene={lessonScene} displayTitle={presentation.title} /> : null}
+          </> : mountWorldContent && content ? <SceneExplorerView {...content.sceneExplorer} lessonScene={lessonScene} displayTitle={presentation.title} /> : null}
         </aside>
         {projectState.visible ? <div className="editor-toolbar code-world-toolbar" aria-label="代码世界项目栏">
           <strong title={projectState.project?.name}>{projectState.project?.name || '代码世界'}</strong>
@@ -315,7 +320,7 @@ export function WorldEditorWorkspace({
         <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '预览 r'+projectState.runningRevision+(projectState.revision!==projectState.runningRevision?' · 草稿 r'+projectState.revision:'') : selection ? '已选中 '+selection.id : interactionMode==='edit' ? '左键拖动旋转　右键平移　滚轮缩放　单击选中' : '点击「编辑」即可放置和移动物体'}</span></div>
       </section>
 
-      <div className="artifact-tray-host world-artifact-tray">{content && !projectState.active ? <ArtifactTrayView {...content.artifactTray} /> : null}</div>
+      <div className="artifact-tray-host world-artifact-tray">{mountWorldContent && content && !projectState.active ? <ArtifactTrayView {...content.artifactTray} /> : null}</div>
 
       <nav className="utility-rail" aria-label="World Editor utilities">
         {projects ? <button type="button" onClick={()=>{projects.show();commitLayoutChange(()=>{setSceneCollapsed(false);openView('inspect');});}}>代码世界</button> : null}
