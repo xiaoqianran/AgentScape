@@ -6068,12 +6068,12 @@ export function createMagicCabinContents({ editorHost, document = globalThis.doc
                 { x1: MTX - 0.64, z1: MTZ - 0.46, x2: MTX + 0.64, z2: MTZ + 0.46, top: MTTOP },          // 原木餐桌
                 { x1: DT_X - 1.36, z1: DT_Z - 0.46, x2: DT_X + 1.36, z2: DT_Z + 0.46, top: DTOP },      // 长餐桌
                 { x1: KOT_X - 0.62, z1: KOT_Z - 0.62, x2: KOT_X + 0.62, z2: KOT_Z + 0.62, top: KTOP },  // 暖桌
-                { x1: CBX - 0.28, z1: CBZ - 0.28, x2: CBX + 0.28, z2: CBZ + 0.28, top: 0.65 },         // 水晶球占卜台
+                { radius: 0.28, x1: CBX - 0.28, z1: CBZ - 0.28, x2: CBX + 0.28, z2: CBZ + 0.28, top: 0.65 },         // 水晶球占卜台
                 { x1: -1.84, z1: -1.97, x2: -0.86, z2: -1.03, top: 0.345 },                             // 灶台旁固定木台
                 { x1: SFX - 0.25, z1: SFZ - 0.70, x2: SFX + 0.25, z2: SFZ + 0.70, top: 2.02 },         // 左墙书架（实心阻挡）
-                { x1: CCX - 0.66, z1: CCZ - 0.66, x2: CCX + 0.66, z2: CCZ + 0.66, top: 1.28 },         // 大魔女坩埚（实心阻挡）
+                { radius: 0.66, x1: CCX - 0.66, z1: CCZ - 0.66, x2: CCX + 0.66, z2: CCZ + 0.66, top: 1.28 },         // 大魔女坩埚（实心阻挡）
                 { x1: -0.41, z1: -1.06, x2: 0.41, z2: -0.50, top: 0.49 },                              // 楼梯下储物箱
-                { x1: -0.99, z1: -3.04, x2: -0.51, z2: -2.56, top: 0.48 },                             // 塔罗牌小圆凳
+                { radius: 0.24, x1: -0.99, z1: -3.04, x2: -0.51, z2: -2.56, top: 0.48 },                             // 塔罗牌小圆凳
                 { x1: BEDX - 0.68, z1: BEDZ - 1.18, x2: BEDX + 0.68, z2: BEDZ + 1.13, top: FY + 0.85, bot: FY }, // 二楼大床
                 { x1: NSX - 0.29, z1: NSZ - 0.26, x2: NSX + 0.29, z2: NSZ + 0.26, top: FY + 0.60, bot: FY },    // 二楼床头柜
                 { x1: TBLX - 1.22, z1: TBLZ - 0.58, x2: TBLX + 1.22, z2: TBLZ + 0.58, top: FY + 0.80, bot: FY }, // 二楼书桌
@@ -6081,11 +6081,11 @@ export function createMagicCabinContents({ editorHost, document = globalThis.doc
                 { x1: 2.22, z1: 3.53, x2: 2.88, z2: 3.68, top: FY + 1.85, bot: FY },                   // 二楼拱形全身镜（实心阻挡）
                 { x1: -3.58, z1: 2.28, x2: -2.40, z2: 3.48, top: FY + 2.0, bot: FY },                  // 二楼小黑板画架（实心阻挡）
                 { x1: 0.61, z1: 3.21, x2: 1.29, z2: 3.76, top: FY + 0.41, bot: FY },                  // 二楼置物箱
-                { x1: 1.59, z1: -3.66, x2: 2.11, z2: -3.14, top: FY + 0.60, bot: FY }                 // 二楼垃圾桶
+                { radius: 0.26, x1: 1.59, z1: -3.66, x2: 2.11, z2: -3.14, top: FY + 0.60, bot: FY }                 // 二楼垃圾桶
             ];
             const movingPlatforms = [
-                { g: stools[0], hx: 0.23, hz: 0.23, top: 0.475 },
-                { g: stools[1], hx: 0.23, hz: 0.23, top: 0.475 },
+                { radius: 0.215, g: stools[0], hx: 0.23, hz: 0.23, top: 0.475 },
+                { radius: 0.215, g: stools[1], hx: 0.23, hz: 0.23, top: 0.475 },
                 { g: cartG, hx: 0.21, hz: 0.16, top: 0.482 },
                 { g: chairG, hx: 0.24, hz: 0.24, top: FY + 0.49, bot: FY },
                 { g: stoolG, hx: 0.17, hz: 0.15, top: FY + 0.33, bot: FY },

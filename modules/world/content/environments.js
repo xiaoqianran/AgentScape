@@ -1,5 +1,12 @@
 export const ENVIRONMENTS = Object.freeze([
   Object.freeze({
+    id:'tide-harbor',number:'世界 08',title:'水上世界 · 潮汐港',rendererMode:'webgl-legacy',worldFirst:true,
+    headline:'在海上的小镇沿栈桥漫步。',description:'穿过帆船与彩旗，逛果市、转动水轮，点亮礁湖上的灯塔。',
+    facts:['环形栈道','潮汐工坊','水下珊瑚'],load:()=>import('./tideHarbor/index.js').then(m=>m.createTideHarbor),
+    bootstrap:{agent:[-3.9,0,3],table:[9.5,0,3.66],cup:[9.85,1.4,3.66]},
+    coffeeCorner:{table:[9.5,0,3.66],cabinet:[10.4,0,-3]}
+  }),
+  Object.freeze({
     id:'suzhou-garden',number:'世界 07',title:'苏州园林 · 九曲桥',rendererMode:'webgl-legacy',
     headline:'在荷池两岸架起九曲桥。',description:'让 Agent 在三维园林中搭桥，从岸边查看建造前后。',
     facts:['九曲桥建造','现场对比'],load:()=>import('./suzhouGarden/index.js').then(m=>m.createSuzhouGardenEnvironment),
@@ -18,7 +25,10 @@ export const ENVIRONMENTS = Object.freeze([
     id:'magic-cabin',number:'世界 05',title:'魔女小屋 · 原版迁移',headline:'走进原来的二层小屋。',
     description:'原版线稿小屋：旋转楼梯、两层生活空间、门窗、书籍、魔法陈设与原地编辑。',
     facts:['原版双层房屋','丰富物件交互','世界优先'],worldFirst:true,cabin:true,
-    load:()=>import('./magicCabin.js').then(module=>module.createMagicCabin),
+    load:()=>import('./magicCabin.js').then(({ createMagicCabin }) =>
+      new URLSearchParams(globalThis.location?.search).get('cabin') === 'rain-night'
+        ? options => createMagicCabin({ ...options, rainNight: true })
+        : createMagicCabin),
     bootstrap:{agent:[6,0,-5],table:[7,0,2],cabinet:[7,0,5],cup:[7.35,1.4,2]},
     coffeeCorner:{table:[7,0,2],cabinet:[7,0,5]}
   }),

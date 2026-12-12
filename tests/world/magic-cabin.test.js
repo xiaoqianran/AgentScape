@@ -54,6 +54,12 @@ describe('migrated original magic cabin',()=>{
       expect(count).toBeGreaterThan(cabin.colliders.length);
       const probe={physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[.1,.1,.1]}]}};
       expect(physics.checkManifestPose(probe,[2,3.08,0]).clear).toBe(false);
+      // At the tarot stool's diagonal the old square blocked an otherwise clear capsule.
+      const person={physics:{colliders:[{shape:'capsule',radius:.3,halfHeight:.5,translation:[0,.82,0]}]}};
+      expect(physics.checkManifestPose(person,[-.35,.02,-2.4]).clear).toBe(true);
+      expect(physics.checkManifestPose(person,[-.45,.02,-2.5]).clear).toBe(false);
+      const proxies=cabin.root.getObjectByName('CabinFurnitureCollision').children;
+      expect(proxies.filter(mesh=>mesh.geometry.type==='CylinderGeometry')).toHaveLength(6);
     } finally {physics.dispose();cabin.dispose();}
   },30000);
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createMagicCabinContents } from './magic-cabin/cabinContents.js';
 import { disposeObject3D } from '../../rendering/disposeObject3D.js';
 import { createCabinLighting } from './magic-cabin/lighting.js';
+import { createRainNight } from './magic-cabin/rainNight.js';
 
 export function meshCollider(mesh, inverse = null) {
   const geometry = mesh.geometry;
@@ -11,6 +12,20 @@ export function meshCollider(mesh, inverse = null) {
   const vertices = [];
   for (let i=0;i<positions.count;i++) point.fromBufferAttribute(positions,i).applyMatrix4(matrix).toArray(vertices,i*3);
   return { shape:'trimesh', vertices, indices:geometry.index ? Array.from(geometry.index.array) : Array.from({length:positions.count},(_,i)=>i) };
+}
+
+// Use the same footprint for physics and the mesh sampled by navigation.
+function furnitureVolume(platform, half, material) {
+  const radius = platform.radius;
+  const shape = radius
+    ? { shape:'cylinder', radius, halfHeight:half[1] }
+    : { shape:'box', halfExtents:half };
+  const geometry = radius
+    ? new THREE.CylinderGeometry(radius, radius, half[1]*2, 24)
+    : new THREE.BoxGeometry(...half.map(value => value*2));
+  const proxy = new THREE.Mesh(geometry, material);
+  proxy.userData.cabinCollisionProxy = true;
+  return { proxy, shape };
 }
 
 export function createMagicCabin(options = {}) {
@@ -81,6 +96,8 @@ export function createMagicCabin(options = {}) {
     });
   }
   const floor = root.children.find(node=>node.isMesh && node.geometry.type==='PlaneGeometry');
+  const rain = options.rainNight && createRainNight(root, floor, content.affordances);
+  if (rain) root.getObjectByName('CabinRain').userData.navigationIgnore = true;
   const proxies = new THREE.Group();
   proxies.name = 'CabinFurnitureCollision';
   const proxyMaterial = new THREE.MeshBasicMaterial({ visible:false });
@@ -88,10 +105,9 @@ export function createMagicCabin(options = {}) {
     const bottom = box.bot || 0;
     const size = [box.x2-box.x1,box.top-bottom,box.z2-box.z1];
     const position = [(box.x1+box.x2)/2,(bottom+box.top)/2,(box.z1+box.z2)/2];
-    colliders.push({shape:'box',halfExtents:size.map(value=>value/2),translation:position});
-    const proxy = new THREE.Mesh(new THREE.BoxGeometry(...size),proxyMaterial);
+    const { proxy, shape } = furnitureVolume(box, size.map(value=>value/2), proxyMaterial);
+    colliders.push({...shape,translation:position});
     proxy.position.set(...position);
-    proxy.userData.cabinCollisionProxy = true;
     proxies.add(proxy);
   }
   root.add(proxies);
@@ -105,11 +121,10 @@ export function createMagicCabin(options = {}) {
   for(const [index,platform] of content.movingPlatforms.entries()) {
     const bottom=platform.bot || 0;
     const half=[platform.hx,(platform.top-bottom)/2,platform.hz];
-    const proxy=new THREE.Mesh(new THREE.BoxGeometry(...half.map(value=>value*2)),proxyMaterial);
-    proxy.userData.cabinCollisionProxy=true;
+    const { proxy, shape } = furnitureVolume(platform, half, proxyMaterial);
     proxy.position.set(platform.g.position.x,(bottom+platform.top)/2,platform.g.position.z);
     proxies.add(proxy);
-    moving.push({id:`cabin:platform:${index}`,object:proxy,platform,body:null,lastPosition:new THREE.Vector3(Infinity,Infinity,Infinity),lastRotation:new THREE.Quaternion(),shapes:[{shape:'box',halfExtents:half}]});
+    moving.push({id:`cabin:platform:${index}`,object:proxy,platform,body:null,lastPosition:new THREE.Vector3(Infinity,Infinity,Infinity),lastRotation:new THREE.Quaternion(),shapes:[shape]});
   }
   const position = new THREE.Vector3();
   const rotation = new THREE.Quaternion();
@@ -122,7 +137,7 @@ export function createMagicCabin(options = {}) {
     camera:{position:[13,10,-15],target:[0,2.5,0]},
     // Spawn on the outdoor ground, not the spiral stair or roof-facing orbit target.
     humanSpawn:{position:[8,0,-8],target:[0,1.62,0]},
-    rendering:{background:0xfdfbf6,fog:{color:0xfdfbf6,near:40,far:80},exposure:1},
+    rendering:rain?.rendering ?? {background:0xfdfbf6,fog:{color:0xfdfbf6,near:40,far:80},exposure:1},
     // 旋转楼梯步进偏高；Recast 需允许更大爬升，否则 character controller 上不了二楼。
     navigation:{ maxClimb:0.65, maxSlope:55, maxSnapDistance:0.75, endTolerance:0.35, agentRadius:0.28, agentHeight:1.75 },
     // Rapier/KCC 默认 autostep 0.3m，旋转楼梯上不去。
@@ -167,6 +182,7 @@ export function createMagicCabin(options = {}) {
       }
       content.update(dt);
       lighting.update();
+      rain?.update(dt);
       for(const material of palette) material.color.copy(material.uniforms.uTint.value).multiply(material.uniforms.uColor.value);
       for(const item of moving) if(item.platform) {
         const platform=item.platform;

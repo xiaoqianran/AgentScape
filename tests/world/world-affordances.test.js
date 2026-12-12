@@ -12,8 +12,8 @@ import { cabinCanvasHost } from '../helpers/cabinCanvasHost.js';
 
 const disposals=[];
 afterEach(()=>{for(const dispose of disposals.splice(0).reverse())dispose();vi.useRealTimers();});
-function fixture() {
-  const environment=createMagicCabin(cabinCanvasHost());
+function fixture(options = {}) {
+  const environment=createMagicCabin({ ...cabinCanvasHost(), ...options });
   const store=new ObjectStore();
   store.add('agent_01',{manifest:{type:'agent'}});
   const runtime={environment,store,simulation:{running:true},events:{emit:vi.fn()},
@@ -37,6 +37,39 @@ function fixture() {
 
 // These contracts construct full procedural worlds, including disposal and restore.
 describe('Agent world affordance contracts', { timeout: 30000 },()=>{
+  it('雨夜归家：关好楼下和阁楼的窗，生火、留灯并在二楼留言', async () => {
+    const { environment, runtime, standNear, tick, invoke } = fixture({ rainNight: true });
+    const rain = environment.root.getObjectByName('CabinRain');
+    const version = rain.geometry.attributes.position.version;
+    const read = id => runtime.affordances.get(id).read();
+    async function act(targetId, action, args = {}) {
+      standNear(targetId);
+      const result = invoke('executeWorldAction', { targetId, action, ...args });
+      if (action === 'close') {
+        await vi.waitFor(() => expect(runtime.affordances.inspect(targetId).pending).toBe(true));
+        tick();
+      }
+      expect(await result).toMatchObject({ verified: true });
+    }
+    for (const id of ['cabin:front-left-window', 'cabin:attic-window']) {
+      expect(read(id).openness).toBe(1);
+      await act(id, 'close');
+      expect(read(id).openness).toBeCloseTo(0, 2);
+    }
+    for (const id of ['cabin:fireplace', 'cabin:table-lamp']) {
+      expect(read(id).on).toBe(false);
+      await act(id, 'turn_on');
+    }
+    const text = '窗已关好，壁炉生了火。进门记得把湿斗篷挂起来。';
+    await act('cabin:note-1', 'write', { text });
+    tick();
+    expect(read('cabin:note-1').text).toBe(text);
+    expect(rain.geometry.attributes.position.version).toBeGreaterThan(version);
+    for (const light of ['CabinFireLight', 'CabinTableLight']) {
+      expect(environment.root.getObjectByName(light).intensity).toBeGreaterThan(0);
+    }
+  });
+
   it('discovers stable identities through production tool registration and completes a stateful sequence',async()=>{
     const {runtime,invoke,standNear,tick,registry}=fixture();
     const ids=runtime.affordances.contracts().map(entry=>entry.id);

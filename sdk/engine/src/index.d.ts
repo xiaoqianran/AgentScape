@@ -116,7 +116,7 @@ export type Interaction = {action:'portal';actor:string;portalId:string} | { act
   | { action: 'turn_on' | 'turn_off' | 'pull_out' | 'return'; actor: string; target: string }
   | { action: 'write'; actor: string; target: string; args: { text: string } };
 export type BuiltinProjectEnvironmentId =
-  | 'grand-urban-block' | 'magic-cabin' | 'suzhou-garden' | 'woodland-workshop' | 'yuanmingyuan-western-mansions'
+  | 'grand-urban-block' | 'magic-cabin' | 'suzhou-garden' | 'tide-harbor' | 'woodland-workshop' | 'yuanmingyuan-western-mansions'
   | 'monument-hall' | 'ruined-courtyard' | 'mistwood-sanctuary' | 'alien-frontier' | 'industrial-cabinet-lab';
 export interface ManagedSceneProject {
   schema:'agentscape.scene-project';
