@@ -1,9 +1,4 @@
 import * as THREE from 'three';
-import { loadDetachedGltf } from '../../../modules/asset/AssetModule.js';
-import { MToonMaterialLoaderPlugin, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { MToonNodeMaterial } from '@pixiv/three-vrm/nodes';
-import { retargetPlayerClips, createPlayerMotion } from './PlayerMotion.js';
-import { createAvatarGrounding } from './AvatarGrounding.js';
 import { disposeObject3D } from '../../../modules/rendering/disposeObject3D.js';
 
 export const HUMAN_VIEW_MODES = Object.freeze(['orbit', 'first', 'third']);
@@ -42,89 +37,13 @@ const KEY_CODES = Object.freeze({
 
 const VIEW_BUTTONS = Object.freeze([['orbit','轨道'],['first','第一人称'],['third','第三人称']]);
 
-// The two loads settle independently so a successful sibling is also freed
-// when the other fails. Ownership transfers only after the rig is ready.
-async function loadAvatar(avatar, href, renderer) {
-  const [rig, animation] = await Promise.allSettled([
-    loadDetachedGltf(new URL('/assets/player-anime.glb', href).href,
-      { plugins: [parser => new VRMLoaderPlugin(parser, renderer?.isWebGPURenderer ? {
-        mtoonMaterialPlugin:new MToonMaterialLoaderPlugin(parser, { materialType:MToonNodeMaterial })
-      } : {})] }),
-    loadDetachedGltf(new URL('/assets/player-motion-library.glb', href).href)
-  ]);
-  const gltf = rig.status === 'fulfilled' ? rig.value : null;
-  const source = animation.status === 'fulfilled' ? animation.value : null;
-  let motion = null, attached = false;
-  try {
-    if (avatar.disposed) return;
-    if (rig.status === 'rejected') throw rig.reason;
-    if (animation.status === 'rejected') throw animation.reason;
-    const vrm = gltf.userData.vrm;
-    const model = vrm?.scene;
-    if (!model) throw new Error('Missing VRM humanoid');
-    VRMUtils.rotateVRM0(vrm);
-    motion = createPlayerMotion(vrm, retargetPlayerClips(source, vrm));
-    // Fit the rest rig before playback; a moving pose is not a stable ruler.
-    avatar.grounding = createAvatarGrounding(vrm, avatar.group);
-    model.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
-    motion.update(0, false, false);
-    avatar.supportY = avatar.grounding.update();
-    avatar.motion = motion;
-    avatar.state = 'ready';
-    attached = true;
-  } finally {
-    if (source) disposeObject3D(source.scene);
-    if (!attached) {
-      motion?.dispose();
-      if (gltf) disposeObject3D(gltf.scene);
-    }
-  }
-}
-
 // A view-only avatar never enters ObjectStore, Physics or Navigation.
-function createAvatar(world, camera) {
+function createAvatar() {
   const group = new THREE.Group();
   group.name = '$human-view';
   group.userData.viewOnly = true;
   group.visible = false;
-  const avatar = { group, disposed: false, state: 'loading', supportY: null };
-  if (typeof window !== 'undefined' && typeof window.location?.href === 'string')
-    void loadAvatar(avatar, window.location.href, world.rendering?.renderer).then(() => {
-      const renderer = world.rendering?.renderer;
-      if (avatar.disposed || group.visible || !renderer?.compileAsync) return;
-      // Compile the hidden rig against the actual scene lights before the first switch.
-      // A failed optimization must never mark a loaded avatar as broken.
-      const prepare = async () => {
-        if (avatar.disposed || group.visible || world.rendering?.renderer !== renderer) return;
-        try {
-          // Project the visible child directly, without revealing its hidden parent.
-          const preview = camera.clone();
-          preview.translateZ(THIRD_PERSON_DISTANCE);
-          group.updateWorldMatrix(true, true);
-          await renderer.compileAsync(group.children[0], preview, world.scene);
-          // Compilation alone does not exercise skinned draws and shadow passes.
-          // Warm them on a private target; never paint a preview into the live canvas.
-          if (avatar.disposed || group.visible || world.rendering?.renderer !== renderer ||
-              renderer.getRenderTarget() || renderer.xr?.isPresenting) return;
-          const target = new THREE.RenderTarget(16, 16);
-          try {
-            renderer.setRenderTarget(target);
-            group.visible = true;
-            renderer.render(world.scene, preview);
-          } finally {
-            group.visible = false;
-            renderer.setRenderTarget(null);
-            target.dispose();
-          }
-        }
-        catch { /* The renderer can compile on first draw instead. */ }
-      };
-      if (window.requestIdleCallback) window.requestIdleCallback(prepare, { timeout:1500 });
-      else setTimeout(prepare, 0);
-    }).catch(error => {
-      if (!avatar.disposed) { avatar.state = 'error'; avatar.error = String(error); console.error('Player avatar loading failed', error); }
-    });
-  return avatar;
+  return { group, disposed:false, state:'idle', supportY:null };
 }
 
 // Orbit stays the default; first / third person only take over while a mode is active.
@@ -153,7 +72,7 @@ export class HumanViewController {
     this.orientation = new THREE.Quaternion(0, 0, 0, 1);
     this.manifest = HUMAN_QUERY_MANIFEST;
     this.orbitState = world.rendering.cameraState?.() || null;
-    this.avatar = createAvatar(world, this.camera);
+    this.avatar = createAvatar();
     world.scene?.add?.(this.avatar.group);
     this.buttons = [];
     this.panel = null;
@@ -253,10 +172,32 @@ export class HumanViewController {
       this.avatar.group.visible = mode === 'third';
     }
     this.mode = mode;
+    if (mode === 'third') this.ensureAvatar();
     if (mode !== 'orbit') this.applyCamera();
     this.refreshPanel();
+    this.refreshAvatarStatus();
     this.world.events?.emit?.('human-view.mode', { mode });
     return true;
+  }
+
+  // Only third-person rendering needs a visible rig. First-person collision and
+  // camera movement do not depend on the avatar or animation library.
+  ensureAvatar() {
+    const avatar=this.avatar;
+    const href=globalThis.window?.location?.href;
+    if (!href || avatar.disposed || !['idle','error'].includes(avatar.state)) return;
+    avatar.state='loading';
+    delete avatar.error;
+    void import('./PlayerAvatar.js').then(({loadAvatar})=>{
+      if (!avatar.disposed) return loadAvatar(avatar,href,this.world.rendering?.renderer);
+    }).catch(error=>{
+      if (avatar.disposed) return;
+      avatar.state='error';
+      avatar.error=String(error);
+      console.error('Player avatar loading failed',error);
+    }).finally(()=>{
+      if (!avatar.disposed) this.refreshAvatarStatus();
+    });
   }
 
   // Prefer an authored initial spawn; resume an unchanged orbit view at the last safe pose.
@@ -357,6 +298,12 @@ export class HumanViewController {
     const data=this.panel.dataset;
     data.avatarState=this.avatar.state;
     if (this.avatar.error) data.avatarError=this.avatar.error;
+    else delete data.avatarError;
+    if (this.mode === 'third' && this.hint) {
+      const hint=this.avatar.state==='loading'?'正在加载人物模型，可继续移动…':
+        this.avatar.state==='error'?'人物加载失败，切换视角后可重试。':'WASD 移动 · Shift 加速 · 拖动画面转视角';
+      if(this.hint.textContent!==hint)this.hint.textContent=hint;
+    }
     if (this.mode !== 'orbit') {
       data.feetY=this.position.y.toFixed(3);
       data.visualSupportY=this.avatar.supportY === null ? '' : this.avatar.supportY.toFixed(3);

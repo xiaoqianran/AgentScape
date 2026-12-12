@@ -106,6 +106,25 @@ describe('HumanViewController', () => {
     controller.dispose();
   });
 
+  it('does not request avatar assets in orbit or first person, and deduplicates third-person requests',async()=>{
+    const load=vi.spyOn(assetModule,'loadDetachedGltf').mockImplementation(()=>new Promise(()=>{}));
+    vi.stubGlobal('window',{location:{href:'http://127.0.0.1:4173/'}});
+    const h=harness();
+    const controller=new HumanViewController({world:h.world,windowTarget:h.windowTarget});
+    try{
+      expect(controller.avatar.state).toBe('idle');
+      controller.setMode('first');
+      await Promise.resolve();
+      expect(load).not.toHaveBeenCalled();
+      controller.setMode('third');
+      await vi.waitFor(()=>expect(load).toHaveBeenCalledTimes(2));
+      controller.setMode('orbit');
+      controller.setMode('third');
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(controller.avatar.state).toBe('loading');
+    }finally{controller.dispose();load.mockRestore();}
+  });
+
   it('releases the loaded rig when the independent motion asset fails',async()=>{
     const scene=new THREE.Group();
     const geometry=new THREE.BoxGeometry();
@@ -121,10 +140,17 @@ describe('HumanViewController', () => {
     const h=harness();
     const controller=new HumanViewController({world:h.world,windowTarget:h.windowTarget});
     try{
+      controller.setMode('third');
       await vi.waitFor(()=>expect(logger).toHaveBeenCalled());
       expect(releaseGeometry).toHaveBeenCalledTimes(1);
       expect(releaseMaterial).toHaveBeenCalledTimes(1);
       expect(controller.avatar.group.children).toHaveLength(0);
+      expect(controller.avatar.state).toBe('error');
+      load.mockRejectedValue(new Error('retry failed'));
+      controller.setMode('orbit');
+      controller.setMode('third');
+      await vi.waitFor(()=>expect(load).toHaveBeenCalledTimes(4));
+      await vi.waitFor(()=>expect(controller.avatar.state).toBe('error'));
     }finally{controller.dispose();load.mockRestore();logger.mockRestore();}
   });
 
@@ -143,6 +169,8 @@ describe('HumanViewController', () => {
     const h=harness();
     const controller=new HumanViewController({world:h.world,windowTarget:h.windowTarget});
     try{
+      controller.setMode('third');
+      await vi.waitFor(()=>expect(load).toHaveBeenCalledTimes(2));
       controller.dispose();
       resolveRig(rig.asset);resolveMotion(motion.asset);
       await vi.waitFor(()=>{
