@@ -36,7 +36,7 @@ test('records startup, frame/CPU/heap and repeated project replacement resources
   await client.send('Performance.enable');
   const start = Date.now();
   await page.goto('/starter/');
-  await expect(page.getByRole('status')).toContainText('Ready.', { timeout: 60000 });
+  await expect(page.getByRole('status')).toContainText('场景已就绪', { timeout: 60000 });
   const startupMs = Date.now() - start;
   const frames = await page.evaluate(() => new Promise(resolve => {
     const samples = []; let previous;
@@ -48,13 +48,13 @@ test('records startup, frame/CPU/heap and repeated project replacement resources
     requestAnimationFrame(sample);
   }));
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download world' }).click();
+  await page.getByRole('button', { name: '下载世界' }).click();
   const file = await (await downloadPromise).path();
   const replacements = [];
   for (let cycle = 0; cycle < 3; cycle++) {
     const before = Date.now();
     await page.locator('#file').setInputFiles(file);
-    await expect(page.getByRole('status')).toContainText('Restored 4 objects', { timeout: 60000 });
+    await expect(page.getByRole('status')).toContainText('已恢复 4 个物体', { timeout: 60000 });
     await expect(page.locator('#viewport canvas')).toHaveCount(1);
     await page.waitForFunction(expected => window.__resourceCounts.lostContexts >= expected, cycle + 1);
     await client.send('HeapProfiler.collectGarbage');

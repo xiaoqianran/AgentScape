@@ -3,7 +3,7 @@ import {runProductionSmoke} from '../../dev/check-production-smoke.mjs';
 
 const titles=new Map([
   ['/','AgentScape · 世界创作工作空间'],['/studio/','AgentScape'],['/home/','AgentScape · 世界创作工作空间'],
-  ['/starter/','AgentScape · First world'],['/observatory/','AgentScape Observatory'],
+  ['/starter/','体验世界交互 · AgentScape'],['/observatory/','AgentScape Observatory'],
   ['/examples/code-project/','自由代码世界 · AgentScape'],
   ['/examples/native-scene/','原生 Three.js · AgentScape'],
   ['/examples/three-code/','AgentScape code assets']

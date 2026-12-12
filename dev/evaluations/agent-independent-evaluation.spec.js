@@ -13,61 +13,60 @@ test('AI-agent independent first-use exploratory walkthrough', async ({ page }, 
   const status = page.getByRole('status');
   await step('open starter from direct link and inspect initial guidance', async () => {
     await page.goto('/starter/');
-    await expect(status).toContainText('Ready.', { timeout: 60000 });
+    await expect(status).toContainText('场景已就绪', { timeout: 60000 });
     const title = await page.title();
     const buttons = await page.getByRole('button').allTextContents();
     findings.notes.push({ title, buttons, orientationText: (await page.locator('aside').innerText()).slice(0, 1200) });
     return { title, buttons, objectCount: await page.locator('#count').innerText() };
   });
   await step('pickup with actual physics verification', async () => {
-    await page.getByRole('button', { name: '1. Pick up the cup' }).click();
-    await expect(status).toContainText('Verified: the helper is holding', { timeout: 60000 });
+    await page.getByRole('button', { name: '拿起杯子' }).click();
+    await expect(status).toContainText('已验证，智能体拿起了杯子', { timeout: 60000 });
     return await status.innerText();
   });
   await step('place on physical table', async () => {
-    await page.getByRole('button', { name: '2. Place on the table' }).click();
-    await expect(status).toContainText('Verified: the cup is settled', { timeout: 60000 });
+    await page.getByRole('button', { name: '把杯子放到桌上' }).click();
+    await expect(status).toContainText('已验证，杯子已稳稳放在桌上', { timeout: 60000 });
     return await status.innerText();
   });
   await step('mistakenly move chair before adding it', async () => {
-    await page.getByRole('button', { name: 'Move the chair' }).click();
-    await expect(status).toContainText('Add a chair first.');
+    await expect(page.getByRole('button', { name: '移动最近添加的物体' })).toBeDisabled();
     return await status.innerText();
   });
   await step('add a chair and move it', async () => {
-    await page.getByRole('button', { name: 'Add a chair' }).click();
-    await expect(status).toContainText('Chair added');
-    await page.getByRole('button', { name: 'Move the chair' }).click();
-    await expect(status).toContainText('Chair moved');
+    await page.getByRole('button', { name: '添加物体' }).click();
+    await expect(status).toContainText('已添加椅子');
+    await page.getByRole('button', { name: '移动最近添加的物体' }).click();
+    await expect(status).toContainText('已移动');
     return await page.locator('#count').innerText();
   });
   let saved;
   await step('download project without developer console', async () => {
     const event = page.waitForEvent('download');
-    await page.getByRole('button', { name: '3. Download world' }).click();
+    await page.getByRole('button', { name: '下载世界' }).click();
     const download = await event;
     saved = await download.path();
     return { filename: download.suggestedFilename() };
   });
-  await step('reload and restore using visible Open saved world control', async () => {
+  await step('reload and restore using visible 打开存档 control', async () => {
     await page.reload();
-    await expect(status).toContainText('Ready.', { timeout: 60000 });
-    await page.getByRole('button', { name: 'Open saved world' }).click();
+    await expect(status).toContainText('场景已就绪', { timeout: 60000 });
+    await page.getByRole('button', { name: '打开存档' }).click();
     await page.locator('#file').setInputFiles(saved);
-    await expect(status).toContainText('Restored 4 objects', { timeout: 60000 });
+    await expect(status).toContainText('已恢复 5 个物体', { timeout: 60000 });
     return await page.locator('#count').innerText();
   });
   await step('repeat physical pickup and place after restore', async () => {
-    await page.getByRole('button', { name: '1. Pick up the cup' }).click();
-    await expect(status).toContainText('Verified: the helper is holding', { timeout: 60000 });
-    await page.getByRole('button', { name: '2. Place on the table' }).click();
-    await expect(status).toContainText('Verified: the cup is settled', { timeout: 60000 });
+    await page.getByRole('button', { name: '拿起杯子' }).click();
+    await expect(status).toContainText('已验证，智能体拿起了杯子', { timeout: 60000 });
+    await page.getByRole('button', { name: '把杯子放到桌上' }).click();
+    await expect(status).toContainText('已验证，杯子已稳稳放在桌上', { timeout: 60000 });
     return await status.innerText();
   });
   await step('malformed file rejection retains world', async () => {
     await page.locator('#file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{broken') });
-    await expect(status).toContainText('ERROR', { timeout: 15000 });
-    expect(await page.locator('#count').innerText()).toBe('4 objects');
+    await expect(status).toContainText('无法打开存档', { timeout: 15000 });
+    expect(await page.locator('#count').innerText()).toBe('5 个物体');
     return await status.innerText();
   });
   await step('desktop orbit and zoom through pointer/wheel', async () => {
