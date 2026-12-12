@@ -1,14 +1,21 @@
-import { useEffect, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react';
-import { BuildWorkbenchView } from '../build/BuildWorkbench';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react';
 import { ArtifactTrayView } from '../artifacts/ArtifactTray';
 import { TaskPanelView } from '../agent/TaskPanelView';
-import { RunsPanelView } from '../runs/RunsPanelView';
-import { ResourceLibraryView } from '../resources/ResourceLibraryView';
-import { WorldsPage } from '../worlds/WorldsPage';
 import type { ProductPage } from '../state/studioStore';
 import { useStudioStore } from '../state/studioStore';
 import { guardAsync } from '../shared/guardAsync';
 import { StudioIcon } from '../shared/StudioIcon';
+
+// Route-specific views load in parallel with Runtime startup, not in the
+// shared shell bundle. The world canvas and controllers remain persistent.
+const loadBuild=()=>import('../build/BuildWorkbench');
+const loadAssets=()=>import('../resources/ResourceLibraryView');
+const loadWorlds=()=>import('../worlds/WorldsPage');
+const loadRuns=()=>import('../runs/RunsPanelView');
+const BuildWorkbenchView=lazy(()=>loadBuild().then(m=>({default:m.BuildWorkbenchView})));
+const ResourceLibraryView=lazy(()=>loadAssets().then(m=>({default:m.ResourceLibraryView})));
+const WorldsPage=lazy(()=>loadWorlds().then(m=>({default:m.WorldsPage})));
+const RunsPanelView=lazy(()=>loadRuns().then(m=>({default:m.RunsPanelView})));
 
 type EnvironmentDefinition = {
   id:string;
@@ -61,6 +68,10 @@ function LoadingPage({ label }: { label:string }) {
   return <div className="product-page-loading" role="status">{label} 正在连接当前 World Runtime…</div>;
 }
 
+function LoadingView({label}:{label:string}) {
+  return <div className="product-page-loading" role="status">正在加载{label}界面…</div>;
+}
+
 export function ProductPages({
   activePage,
   bridgeState,
@@ -84,12 +95,18 @@ export function ProductPages({
 }) {
   const content = bridgeState.content;
   const agent = bridgeState.agent;
+  useEffect(()=>{
+    const load=activePage==='build'?loadBuild:activePage==='assets'?loadAssets:
+      activePage==='worlds'?loadWorlds:activePage==='agent'&&agentView==='runs'?loadRuns:null;
+    // React.lazy will surface a real import failure through the normal rendering path.
+    if(load)void load().catch(()=>{});
+  },[activePage,agentView]);
   if (activePage === 'world') return null;
 
   return (
     <section className="product-page-layer" aria-label="AgentScape product page">
       {activePage === 'worlds' ? (
-        <WorldsPage
+        <Suspense fallback={<LoadingView label="世界目录" />}><WorldsPage
           environments={environments}
           presentation={presentation}
           resources={content?.resourceLibrary?.resources || bridgeState.worldResources || null}
@@ -103,13 +120,13 @@ export function ProductPages({
           enterAuthoringEditor={()=>navigate('world')}
           openBuild={()=>navigate('build')}
           onCollectionChange={bridgeState.onWorldCollectionChange}
-        />
+        /></Suspense>
       ) : null}
       {activePage === 'build' ? (
         <section className="product-page product-build-page" data-product-page="build">
           {content ? (
             <>
-              <div className="product-feature-frame product-build-surface"><BuildWorkbenchView {...content.buildWorkbench} /></div>
+              <div className="product-feature-frame product-build-surface"><Suspense fallback={<LoadingView label="生成工作台" />}><BuildWorkbenchView {...content.buildWorkbench} /></Suspense></div>
               <div className="product-artifact-tray"><ArtifactTrayView {...content.artifactTray} /></div>
             </>
           ) : <LoadingPage label="Build" />}
@@ -117,7 +134,7 @@ export function ProductPages({
       ) : null}
       {activePage === 'assets' ? (
         <section className="product-page product-assets-page" data-product-page="assets">
-          {content ? <div className="product-feature-frame product-assets-surface"><ResourceLibraryView {...content.resourceLibrary} navigate={navigate} /></div> : <LoadingPage label="Assets" />}
+          {content ? <div className="product-feature-frame product-assets-surface"><Suspense fallback={<LoadingView label="资源库" />}><ResourceLibraryView {...content.resourceLibrary} navigate={navigate} /></Suspense></div> : <LoadingPage label="Assets" />}
         </section>
       ) : null}
       {activePage === 'agent' ? (
@@ -130,7 +147,7 @@ export function ProductPages({
             {agent ? (
               agentView === 'tasks'
                 ? <TaskPanelView controller={agent.taskPanel} />
-                : <RunsPanelView controller={agent.runsPanel} onStart={()=>openAgentView('tasks')} />
+                : <Suspense fallback={<LoadingView label="执行记录" />}><RunsPanelView controller={agent.runsPanel} onStart={()=>openAgentView('tasks')} /></Suspense>
             ) : <LoadingPage label="Agent" />}
           </div>
           {agent && agentView === 'tasks' ? <CommandBar taskPanel={agent.taskPanel} inputRef={commandInputRef} draft={bridgeState.commandDraft} /> : null}
