@@ -53,6 +53,29 @@ const GUIDES=[
   ['物理与渲染实验','进入 Observatory，探索已有技术实验。',LINKS.observatory]
 ];
 
+function GalleryFilters({label,options,selected,onSelect,query,onQuery,count,unit}){
+  const inputRef=useRef(null);
+  const reset=()=>{
+    onSelect('全部');
+    onQuery('');
+    inputRef.current.focus();
+  };
+  return <div className="as-gallery-controls">
+    <div className="as-filterbar">
+      <div className="as-filters" role="group" aria-label={label+'分类'}>
+        {options.map(option=><button key={option} aria-pressed={option===selected}
+          onClick={()=>onSelect(option)}>{option}</button>)}
+      </div>
+      <input ref={inputRef} type="search" aria-label={'搜索'+label} placeholder={'搜索'+label+'…'}
+        value={query} onChange={event=>onQuery(event.target.value)}/>
+    </div>
+    <div className="as-count">
+      <span role="status">{count} {unit}</span>
+      {(selected!=='全部'||query) && <button onClick={reset}>重置筛选</button>}
+    </div>
+  </div>;
+}
+
 export default function ProductApp(){
   const [view,setView]=useState(()=>readProductRoute(location));
   const [catalog,setCatalog]=useState(PUBLISHED_CODE_WORLDS),[catalogError,setCatalogError]=useState(false);
@@ -148,8 +171,14 @@ export default function ProductApp(){
         <section className="as-section"><SectionTitle eyebrow="02 / IMAGINATION" title="想象尚不存在的世界" description="独立构思档案，不会启动任何运行时。" action={<a className="as-button as-ghost" href="/imagination/" onClick={e=>navigate('imagination',e)}>灵感宇宙 ↗</a>}/><div className="as-concept-grid">{CONCEPTS.slice(0,3).map(c=><ConceptCard key={c.id} concept={c} onOpen={setConcept}/>)}</div></section>
         <Drafts drafts={drafts.slice(0,5)} status={draftStatus} refresh={()=>setRefreshKey(k=>k+1)} onCreate={()=>openCreate()}/>
       </>}
-      {view==='worlds'&&<><div className="as-page-intro"><p className="as-kicker">WORLD ATLAS / 01</p><h1>世界图鉴<span>。</span></h1><p>从真实场景出发，进入运行、交互与创作。</p></div><div className="as-filterbar"><div className="as-filters" aria-label="世界分类">{['全部','内置场景','代码世界'].map(t=><button key={t} aria-pressed={t===worldType} onClick={()=>setWorldType(t)}>{t}</button>)}</div><input type="search" aria-label="搜索世界" placeholder="搜索世界…" value={query} onChange={e=>setQuery(e.target.value)}/></div>{catalogError&&<p role="alert" className="as-empty">运行时目录读取失败，暂显示最近一次有效目录。<button onClick={()=>setRefreshKey(k=>k+1)}> 重试</button></p>}<p className="as-count">{filtered.length} 个世界</p><div className="as-world-grid">{filtered.map(w=><WorldCard key={w.id} world={w}/>)}</div>{!filtered.length&&<p className="as-empty">没有符合条件的世界。</p>}<a className="as-button as-ghost" href={LINKS.shared}>打开共享世界目录 ↗</a></>}
-      {view==='imagination'&&<><div className="as-page-intro"><p className="as-kicker">THE ATLAS OF UNBUILT WORLDS</p><h1>想象力的边疆<span>。</span></h1><p>五个尚未建成的世界。艺术、叙事与未来的交互构思。</p></div><div className="as-filterbar"><div className="as-filters" aria-label="灵感分类">{CONCEPT_CATEGORIES.map(t=><button key={t} aria-pressed={t===category} onClick={()=>setCategory(t)}>{t}</button>)}</div><input type="search" aria-label="搜索灵感" placeholder="搜索灵感…" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="as-concept-grid as-concept-gallery">{conceptResults.map(c=><ConceptCard key={c.id} concept={c} onOpen={setConcept}/>)}</div>{!conceptResults.length&&<p className="as-empty">没有符合条件的构思。</p>}<p className="as-note">所有插画为原创程序化概念构图，尚非真实可运行场景。</p></>}
+      {view==='worlds'&&<><div className="as-page-intro"><p className="as-kicker">WORLD ATLAS / 01</p><h1>世界图鉴<span>。</span></h1><p>从真实场景出发，进入运行、交互与创作。</p></div>
+        <GalleryFilters label="世界" options={['全部','内置场景','代码世界']} selected={worldType} onSelect={setWorldType}
+          query={query} onQuery={setQuery} count={filtered.length} unit="个世界"/>
+        {catalogError&&<p role="alert" className="as-empty">运行时目录读取失败，暂显示最近一次有效目录。<button onClick={()=>setRefreshKey(k=>k+1)}> 重试</button></p>}{filtered.length ? <div className="as-world-grid">{filtered.map(w=><WorldCard key={w.id} world={w}/>)}</div> : <p className="as-empty">没有符合条件的世界。</p>}<a className="as-button as-ghost" href={LINKS.shared}>打开共享世界目录 ↗</a></>}
+      {view==='imagination'&&<><div className="as-page-intro"><p className="as-kicker">THE ATLAS OF UNBUILT WORLDS</p><h1>想象力的边疆<span>。</span></h1><p>五个尚未建成的世界。艺术、叙事与未来的交互构思。</p></div>
+        <GalleryFilters label="灵感" options={CONCEPT_CATEGORIES} selected={category} onSelect={setCategory}
+          query={query} onQuery={setQuery} count={conceptResults.length} unit="个构思"/>
+        {conceptResults.length ? <div className="as-concept-grid as-concept-gallery">{conceptResults.map(c=><ConceptCard key={c.id} concept={c} onOpen={setConcept}/>)}</div> : <p className="as-empty">没有符合条件的构思。</p>}<p className="as-note">所有插画为原创程序化概念构图，尚非真实可运行场景。</p></>}
       {view==='files'&&<Drafts drafts={drafts} status={draftStatus} refresh={()=>setRefreshKey(k=>k+1)} onCreate={()=>openCreate()}/>}
       {view==='academy'&&<><div className="as-page-intro"><p className="as-kicker">LEARN / BUILD / EXPERIMENT</p><h1>学习与开发<span>。</span></h1><p>从实际可用的功能出发，逐步理解世界构建。</p></div><div className="as-guide-grid">{GUIDES.map(([name,description,href],i)=><a key={href} href={href}><p className="as-kicker">0{i+1} / GUIDE</p><h2>{name}</h2><p>{description}</p><span>开始 ↗</span></a>)}</div></>}
       <footer className="as-footer"><span>AgentScape / Create · Simulate · Imagine</span><a href={LINKS.observatory}>技术实验室 ↗</a><a href="/?prototype=1">旧版界面原型 ↗</a></footer></div>

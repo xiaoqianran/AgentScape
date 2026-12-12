@@ -115,3 +115,25 @@ test('global search preserves the query and supports keyboard selection',async({
   await search.press('Enter');
   await expect(page.getByRole('dialog',{name:'宇宙孤独'})).toBeVisible();
 });
+
+for(const [pageName,label,category] of [['探索世界','世界','代码世界'],['灵感宇宙','灵感','奇幻']]){
+  test(pageName+'可在窄屏重置分类和关键词',async({page})=>{
+    await page.setViewportSize({width:320,height:720});
+    await page.goto('/');
+    await page.getByRole('link',{name:pageName,exact:true}).click();
+    const filters=page.getByRole('group',{name:label+'分类'});
+    const input=page.getByRole('searchbox',{name:'搜索'+label});
+    await filters.getByRole('button',{name:category}).click();
+    await input.fill('无匹配内容xyz');
+    const count=page.locator('.as-count').getByRole('status');
+    await expect(count).toHaveText(/^0 /);
+    await expect(page.locator('.as-content .as-empty')).toBeVisible();
+    await expect(page.locator('.as-gallery-controls')).toBeInViewport({ratio:1});
+    await page.getByRole('button',{name:'重置筛选'}).click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+    await expect(filters.getByRole('button',{name:'全部',pressed:true})).toBeVisible();
+    await expect(count).toHaveText(/^[1-9]/);
+    await expect(page.locator('.as-content .as-empty')).toHaveCount(0);
+  });
+}
