@@ -49,6 +49,8 @@ Hi-Z 只在相机矩阵、遮挡物对象及几何引用、属性版本、变换
 
 流式瓦片显式配置 visualTileset 或 visualChunks 的 gpuMeshletBytes（默认 0）后启用。仅首绘完成、正式发布且可写颜色/深度的瓦片可接入；每个无原始首绘任务的帧最多准入一个，新增名义 CPU/GPU 资源同时受逐帧上传上限和独立几何簇预算约束。与基础网格共用最多 64 MiB 名义额外预算；原始流式驻留预算不被挤占。原始几何首绘优先、LOD 切面发布条件不变，淘汰瓦片先释放优化资源再释放原始网格。未指定安全遮挡物时只用视锥剔除，不能从生成几何推测遮挡物。
 
+可选 maxVisualBytes 为流式几何与 Meshlet 的组合名义资源上限（默认 maxResidentBytes + gpuMeshletBytes），必须不低于 maxResidentBytes；先保留原始几何的完整预算，剩余额度用于 Meshlet。该上限不含纹理、后处理或驱动内部资源。独立 GpuBufferUploadPool 仅管理自己创建的 GPUBuffer，支持分段写入和队列完成后释放，未替换 Three.js attribute 上传。复现百万三角形与 32 MiB Buffer 实验见 docs/verification/studio-gpu-buffer-round6.md。
+
 RTX 4060 / WebGPU / 1920×1080 真实对照（另含奇数分辨率）：8928 三角面 + 384 彩色静态实例、293376 三角面 + 4773 簇两个夹具，各 8 组画面最大像素差异为 0，压缩索引逐项完全匹配 CPU 参考，实例矩阵/颜色逐项匹配。大夹具完全遮挡时 79635 三角面，4773 条潜在间接命令变为 1 条。各 12 次交替队列完成耗时（含 CPU 提交与同步）中位数：静止原生 5.8 ms、多偏移 7.8 ms、单命令 6.4 ms；移动原生 4.0 ms、多偏移 6.2 ms、单命令 5.2 ms。本夹具单命令优于上一版，但仍未优于原生；保持环境 opt-in，不将该数据推广为普遍加速。
 
 流式实际 HTTP 21 GLB / 135808 三角面、16 MiB 额外预算，正常与故障两次测试共 8 组画面最大像素差异为 0；正常发布后 16 瓦片、2160 簇、约 6.36 MiB 额外名义资源，默认按单瓦片簇数选择多偏移。单叶 HTTP 503 保留父级，13 瓦片完整覆盖，重试仅 1 个请求恢复至 16；原始首绘每帧最多 2、关闭后原始和优化预算归零。两类测试均无 GPU 验证错误。复现：gpu-meshlets-baseline.html 中 runGpuMeshletsBaseline({width:1920,height:1080,segments:256,rings:192,samples:12}) 或 withInstances:true；tileset-forest-baseline.html 中 runTilesetBaseline({samples:1,gpuMeshletBytes:16*1024*1024,faultInjection:true})。

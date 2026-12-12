@@ -168,3 +168,30 @@ it('retries a published meshlet only after eviction frees its byte budget',async
     expect(errors).not.toHaveBeenCalled();
   }finally{stream.dispose();}
 });
+it('reserves the original geometry ceiling before allocating optional meshlet capacity',async()=>{
+  const THREE=await import('three');
+  const renderer={coordinateSystem:THREE.WebGPUCoordinateSystem,compute:vi.fn(),backend:{isWebGPUBackend:true,device:{limits:{
+    maxStorageBufferBindingSize:128*1024*1024,maxBufferSize:256*1024*1024,maxComputeWorkgroupsPerDimension:65535,
+    maxComputeInvocationsPerWorkgroup:256,maxComputeWorkgroupSizeX:256,maxStorageBuffersPerShaderStage:8
+  }}}};
+  const geometryLimit=1024*1024,combined=geometryLimit+4096;
+  const spec={loadRadius:30,maxInputBytes:16,maxEncodedBytes:32,maxChunkBytes:256*1024,maxResidentBytes:geometryLimit,maxTiles:2,
+    gpuMeshletBytes:256*1024,maxVisualBytes:combined,tiles:[{id:'a',source:{url:'a',bytes:1},bounds:{min:[-1,-1,-1],max:[1,1,1]}}]};
+  const loader={download:async source=>({source,data:new Uint8Array([1])}),decode:()=>new PlaneGeometry(2,2,32,32)};
+  expect(()=>prepareVisualChunks({...spec,maxVisualBytes:geometryLimit-1},'y-up',1,loader)).toThrow('combined visual budget');
+  const scene=new Scene(),stream=prepareVisualChunks(spec,'y-up',1,loader)(scene,vi.fn(),{renderer});
+  const camera=new THREE.PerspectiveCamera(60,1,.1,100);camera.position.z=4;camera.lookAt(0,0,0);
+  camera.coordinateSystem=renderer.coordinateSystem;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+  const update=()=>stream.update(camera.position,{camera});
+  try{
+    update();await vi.waitFor(()=>expect(stream.status().resident).toBe(1));update();
+    const mesh=scene.children[0].children[0];mesh.onAfterRender(renderer);update();
+    const status=stream.status();
+    expect(mesh.visible).toBe(true);
+    expect(status.residencyBudget).toMatchObject({maxBytes:combined,geometryLimit,meshletLimit:4096,meshletBytes:0});
+    expect(status.residencyBudget.totalBytes).toBeGreaterThan(0);
+    expect(status.residencyBudget.totalBytes).toBeLessThanOrEqual(combined);
+    expect(status.meshlets.batches).toBe(0);
+  }finally{stream.dispose();}
+  expect(stream.status().residencyBudget.totalBytes).toBe(0);
+});

@@ -29,10 +29,11 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     maxTiles=Math.min(24,Math.floor(maxResidentBytes/(2*maxChunkBytes))),concurrency=2,
     downloadConcurrency=concurrency,decodeConcurrency=1,decodeWorker=true,contentCache=typeof globalThis.window!=='undefined',
     maxEncodedBytes=Math.min(256*MiB,maxInputBytes*(downloadConcurrency+decodeConcurrency)),
-    maxFirstDrawsPerFrame=2,maxFirstDrawBytesPerFrame=16*MiB,firstDrawTargetMs=null,gpuMeshletBytes=0}=spec;
+    maxFirstDrawsPerFrame=2,maxFirstDrawBytesPerFrame=16*MiB,firstDrawTargetMs=null,gpuMeshletBytes=0,maxVisualBytes=maxResidentBytes+gpuMeshletBytes}=spec;
   if(!Number.isFinite(loadRadius)||loadRadius<=0||!Number.isFinite(retainRadius)||retainRadius<loadRadius||
      !Array.isArray(tiles)||tiles.length>16384||!Number.isFinite(targetScreenSpaceError)||targetScreenSpaceError<1||targetScreenSpaceError>256)throw new TypeError('Invalid visual chunk range or tiles');
   if(firstDrawTargetMs!==null&&(!Number.isFinite(firstDrawTargetMs)||firstDrawTargetMs<1||firstDrawTargetMs>100))throw new RangeError('Invalid first draw target');
+  if(!positive(maxVisualBytes)||maxVisualBytes<maxResidentBytes||maxVisualBytes>512*MiB+MAX_MESHLET_EXTRA_BYTES)throw new RangeError('Invalid combined visual budget');
   if(!Number.isSafeInteger(gpuMeshletBytes)||gpuMeshletBytes<0||gpuMeshletBytes>MAX_MESHLET_EXTRA_BYTES)throw new RangeError('Invalid visual meshlet budget');
   if(typeof requireIntegrity!=='boolean'||typeof decodeWorker!=='boolean'||typeof contentCache!=='boolean'||![maxInputBytes,maxResidentBytes,maxChunkBytes,maxTiles,concurrency,
     downloadConcurrency,decodeConcurrency,maxEncodedBytes,maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame].every(positive)||
@@ -98,7 +99,9 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     const lastRequested=new WeakMap();
     const drawn=new WeakSet(),meshletAttempted=new WeakMap(),payloadBytes=new WeakMap();
     const drawBudget=new FirstDrawBudget({maxDraws:maxFirstDrawsPerFrame,maxBytes:maxFirstDrawBytesPerFrame,targetMs:firstDrawTargetMs});
-    const meshletLimit=Math.min(gpuMeshletBytes,meshletBudget);
+    // Reserve the full original-geometry ceiling; optional acceleration
+    // can never consume the space needed by an atomic LOD transition.
+    const meshletLimit=Math.min(gpuMeshletBytes,meshletBudget,maxVisualBytes-maxResidentBytes);
     const meshlets=meshletLimit>0&&renderer?.backend?.isWebGPUBackend
       ?new GpuMeshlets(renderer,[],[],()=>{},{maxExtraBytes:meshletLimit}):null;
     let meshletAdmissions=0,meshletPeakBytes=0;
@@ -319,6 +322,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
         residentIds:current.residentIds.map(keyLabel),pendingIds:current.pendingIds.map(keyLabel),failed:current.failed.map(keyLabel),
         ...(meshlets?{meshlets:{...meshlets.diagnostics(),admissions:meshletAdmissions,peakBytes:meshletPeakBytes,
           totalReservedBytes:current.reservedBytes+meshlets.reservedBytes}}:{}),
+        residencyBudget:{maxBytes:maxVisualBytes,geometryLimit:maxResidentBytes,meshletLimit,geometryBytes:current.reservedBytes,meshletBytes:meshlets?.reservedBytes??0,totalBytes:current.reservedBytes+(meshlets?.reservedBytes??0)},
         pipeline:pipeline.status(),...(decoder.status?{decoder:decoder.status()}:{}),...(contentCache&&loader.cacheStatus?{contentCache:loader.cacheStatus()}:{}),presentation:{frameAdmission:Boolean(renderer),awaitingFirstDraw,firstDraws,
           maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame,budget:drawBudget.status(),lastFrame:{...frameStats},oversizeFrames,peakFirstDraws,peakFirstDrawBytes}};
     }
