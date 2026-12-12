@@ -199,8 +199,8 @@ Studio Live Bridge：调用 studio_pair_create 取得一次性配对码，然后
 | --- | --- |
 | studio_project | read、create、create_world、open、run、save、close |
 | studio_files | write、patch、file_read、file、resource、preview_batch、apply_batch、discard_batch、undo_batch |
-| scene_query | search、inspect、inspect_batch、physics_candidate、[semantics、parts 和 probe_joint](../../docs/modules/native-semantics.md) |
-| scene_capture | capture、suggest_views |
+| scene_query | search、inspect、inspect_batch、physics_candidate、[semantics、annotate、parts 和 probe_joint](../../docs/modules/native-semantics.md) |
+| scene_capture | capture、capture_views、suggest_views |
 | scene_timeline | command=status/pause/resume/step（无需 operation） |
 
 迁移：此前 studio_project(operation=write,create=true) 改为 studio_project(operation=create)，保留 name/source/project；修改现有源码使用 studio_files(operation=write)，观察和截图改用对应分类工具。旧混合 operation 不再注册，不提供重复别名。运行后使用返回的 revision/runtimeId，观察结果提供 sceneRevision/objectUuid，后续请求绑定这些标识。所有实际运行场景的查询、截图和时间控制必须传 expectedRevision。

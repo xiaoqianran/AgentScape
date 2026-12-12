@@ -2,7 +2,7 @@
 
 本集成复用项目既有 `SceneFacade`、`WorldRuntime`、物理和交互系统。AgentScape 只向宿主 `THREE.Scene` 挂载自己负责的子树；不接管原项目的 renderer、Shader、Composer、动画循环、其他 Mesh 或原始源码。
 
-如需打开源码目录、检查未绑定对象、分析部件或启用本机视觉分类，请参阅[原生工程导入与物品语义](modules/native-semantics.md)。
+如需打开源码目录、检查未绑定对象、分析部件或采集模型无关的视觉证据，请参阅[原生工程导入与物品语义](modules/native-semantics.md)。
 
 ## Studio 导入与持续编辑
 

@@ -6,6 +6,7 @@ export function projectToolMutates(name,args={}){
   switch(name){
     case 'studio_project':return ['create','create_world','run','open','close'].includes(args.operation);
     case 'studio_files':return ['write','patch','file','resource','apply_batch','undo_batch'].includes(args.operation);
+    case 'scene_query':return args.operation==='annotate';
     case 'scene_timeline':return (args.command??'status')!=='status';
     default:return false;
   }

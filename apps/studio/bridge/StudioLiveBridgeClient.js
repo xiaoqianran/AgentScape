@@ -242,6 +242,8 @@ export class StudioLiveBridgeClient {
       if (operation === 'search') return this.codeProjects.search(input);
       if (operation === 'probe_joint') return this.codeProjects.probeJoint(input);
       if (operation === 'parts') return this.codeProjects.parts(input);
+      if (operation === 'annotate') return this.codeProjects.reviewSemantic(input);
+      if (operation === 'capture_views') return this.codeProjects.captureViews(input);
       if (operation === 'semantics') return this.codeProjects.semantics(input);
       if (operation === 'physics_candidate') return this.codeProjects.physicsCandidate(input);
       if (operation === 'inspect_batch') return this.codeProjects.inspectBatch(input);

@@ -8,7 +8,7 @@ function fixture(projectScope){
   const worldSessionId=randomUUID();
   const bridge={currentSession:()=>({worldSessionId}),isStudioSession:()=>true,ownerSession:vi.fn(),
     call:vi.fn(async(_owner,_id,_method,args)=>args.operation==='capture'?
-      {status:'captured',imageBase64:'YWJj',mime:'image/jpeg'}:{status:'ok',operation:args.operation})};
+      {status:'captured',imageBase64:'YWJj',mime:'image/jpeg'}:args.operation==='capture_views'?{status:'views-captured',frames:Array.from({length:4},()=>({imageBase64:'YWJj',mime:'image/jpeg'}))}:{status:'ok',operation:args.operation})};
   const catalog=new Map();
   registerTools({registerTool:(name,options,handler)=>catalog.set(name,{...options,handler})},null,'owner',null,bridge,
     {agentOnly:true,projectScope:projectScope?{worldSessionId,projectId:'world_'+'f'.repeat(32)}:undefined});
@@ -41,6 +41,14 @@ describe('five narrow Studio MCP tool contracts',()=>{
     expect(bridge.call.mock.lastCall[3]).toEqual({operation:'physics_candidate',expectedRevision:2,nodePath:'0',objectUuid:'uuid'});
     const capture=await call('scene_capture',{operation:'capture',expectedRevision:2,imageMode:'mcp'});
     expect(capture.content).toEqual([{type:'text',text:JSON.stringify({status:'captured',mime:'image/jpeg'})},{type:'image',data:'YWJj',mimeType:'image/jpeg'}]);
+    const target={expectedRevision:2,expectedRuntimeId:randomUUID(),expectedSceneRevision:1,nodePath:'0',objectUuid:'uuid'};
+    const views=await call('scene_capture',{...target,operation:'capture_views',imageMode:'mcp'});
+    expect(views.content).toHaveLength(5);
+    expect(views.content.slice(1).every(v=>v.type==='image'&&v.mimeType==='image/jpeg')).toBe(true);
+    expect(JSON.parse(views.content[0].text).frames).toHaveLength(4);
+    expect(views.content[0].text).not.toContain('imageBase64');
+    await call('scene_query',{...target,operation:'annotate',label:'Vessel',category:'teapot'});
+    expect(bridge.call.mock.lastCall[3]).toMatchObject({...target,operation:'annotate',label:'Vessel',category:'teapot'});
     await call('scene_timeline',{command:'pause',expectedRevision:2});
     expect(bridge.call.mock.lastCall[3]).toEqual({operation:'timeline',expectedRevision:2,command:'pause'});
   });
@@ -55,7 +63,7 @@ describe('five narrow Studio MCP tool contracts',()=>{
   it('classifies draft mutations and timeline commands independently of read evidence',()=>{
     for(const [name,args,mutates,operation] of [
       ['studio_files',{operation:'write'},true,'write'],['studio_files',{operation:'preview_batch'},false,'preview_batch'],
-      ['scene_query',{operation:'inspect'},false,'inspect'],['scene_capture',{operation:'capture'},false,'capture'],
+      ['scene_query',{operation:'annotate'},true,'annotate'],['scene_query',{operation:'inspect'},false,'inspect'],['scene_capture',{operation:'capture'},false,'capture'],
       ['scene_timeline',{command:'pause'},true,'pause'],['scene_timeline',{command:'status'},false,'status']]){
       expect(executionRecord({name,args,result:{content:[{type:'text',text:'{}'}]}})).toMatchObject({tool:name,mutates,operation,outcome:{state:'accepted'}});
     }

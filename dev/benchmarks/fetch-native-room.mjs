@@ -17,4 +17,4 @@ try{data=await readFile(path);}catch(error){
 }
 if(createHash('sha256').update(data).digest('hex')!==hash)throw new Error(model+' sample digest mismatch');
 try{await writeFile(path,data,{flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;}
-console.log(office?'AGENTSCAPE_BREAK_ROOM=.tmp/native-break.glb':'AGENTSCAPE_ROOM_GLB=.tmp/native-room.glb');
+console.log(office?'Historical break-room asset: .tmp/native-break.glb':'AGENTSCAPE_ROOM_GLB=.tmp/native-room.glb');

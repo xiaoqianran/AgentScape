@@ -42,6 +42,11 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
       const {imageBase64,...metadata}=result;
       return {content:[{type:'text',text:JSON.stringify(metadata)},{type:'image',data:imageBase64,mimeType:metadata.mime}]};
     }
+    if(name==='scene_capture'&&a.operation==='capture_views'&&a.imageMode==='mcp'&&result?.status==='views-captured'){
+      const {frames,...metadata}=result;
+      const images=frames.map(({imageBase64,mime})=>({type:'image',data:imageBase64,mimeType:mime}));
+      return {content:[{type:'text',text:JSON.stringify({...metadata,frames:frames.map(({imageBase64,...frame})=>frame)})},...images]};
+    }
     return {content:[{type:'text',text:JSON.stringify(result)}]};
   }
   catch(e) { return {isError:true,content:[{type:'text',text:JSON.stringify(publicMcpError(e))}]}; }

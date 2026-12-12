@@ -8,7 +8,7 @@
 | 已运行的复杂应用或框架项目 | [显式挂载](../native-threejs-integration.md)并提供场景、相机、渲染器 | 读取活跃场景树。原应用负责初始化和渲染，无法自动还原所有源码逻辑 |
 | 单个自包含 GLB | Studio 打开 GLB 场景 | 浏览模型层级、识别与修正物品，缺失的应用行为需要另行定义 |
 
-以沙发为例，模型里的 sofa 名称提供分类线索，子网格提供尺寸和空间位置。四视角模型另给出 studio couch 候选。作者可以修正名称并随工程保存。sit 只是动作建议，能否坐还取决于运行时是否提供了相应能力及当前条件。检查分类有分歧的对象时，在面板中展开分类依据，逐一核对来源。
+以沙发为例，模型里的 sofa 名称提供分类线索，子网格提供尺寸和空间位置。外部 AI 可以读取四视角截图并提出候选。作者可以修正名称并随工程保存。sit 只是动作建议，能否坐还取决于运行时是否提供了相应能力及当前条件。检查分类有分歧的对象时，在面板中展开分类依据，逐一核对来源。
 
 ## 从 Studio 开始
 
@@ -70,11 +70,11 @@ if (item) {
 }
 ~~~
 
-MCP 使用 `scene_query`，operation 为 `semantics`、`parts` 或 `probe_joint`。先传运行项目的 expectedRevision，再沿用结果中的 expectedRuntimeId 和 expectedSceneRevision。定向查询或分析部件需同时传 nodePath 和 objectUuid。路径是当前场景中的子节点下标链。对象被替换后需要重新扫描。搜索最多 8,192 个节点、128 层和 200 万顶点，每页最多 64 条。分页会重新读取当前帧，动态场景如需稳定视图请先暂停。
+MCP 使用 scene_query，operation 为 semantics、annotate、parts 或 probe_joint。先传运行项目的 expectedRevision，再沿用结果中的 expectedRuntimeId 和 expectedSceneRevision。定向查询或分析部件需同时传 nodePath 和 objectUuid。路径是当前场景中的子节点下标链。对象被替换后需要重新扫描。搜索最多 8,192 个节点、128 层和 200 万顶点，每页最多 64 条。分页会重新读取当前帧，动态场景如需稳定视图请先暂停。
 
 | 字段 | 读取方式与限制 |
 | --- | --- |
-| category / evidence | 修正、原生绑定、userData、高分视觉结果、节点名和源码变量依次参与。规则分数未经概率校准 |
+| category / evidence | 修正、原生绑定、userData、节点名和源码变量依次参与。规则分数未经概率校准 |
 | code | 转换入口里的变量、行号和修改变换的函数名。基于语法线索，未验证函数用途 |
 | binding / live | 绑定 ID 和物理登记情况。指定单个绑定目标时才读取实时状态及能力，状态摘要最多 32 个标量。完整信息用 scene.inspect |
 | relations | 每个对象最多 12 条世界轴对齐包围盒关系。Y 向上，支撑容差 0.015，邻近阈值 0.5 世界单位。内部、邻近与支撑都需要独立验收 |
@@ -110,84 +110,17 @@ if (report.trials[0]?.passed) {
 
 对于可独立移动且不受宿主动画控制的叶子 Mesh，开发者可在接入后调用 `native.bindScannedCarryable({id:'parcel',nodePath,objectUuid,mass:0.3})`。质量以千克计，由作者提供。该操作会注册动态刚体并将变换交给物理系统，返回原生绑定句柄。代码工程应在 setup 中重新定位并绑定，避免跨运行复用 UUID。被遮挡、超出可达距离、角色持有其他物体等执行条件仍由 Runtime 检查。参见[真实拿取和支撑接触测试](../../tests/integration/native-carry.test.js)。
 
-## 可选的本机四视角分类
+## 模型无关的视觉证据与语义标注
 
-从仓库根目录启动下列服务。把 origin 改成地址栏中实际的本地 Studio 来源。需要 uv、curl 和 Python 3.12。首次运行会安装脚本依赖，并下载校验过摘要的模型和标签到 .tmp。关闭服务可按 Ctrl+C。
+AgentScape 不内置视觉分类模型，也不自动将模型分数转成类别。Studio 的「采集四视角」提供四张独立 JPEG，可查看或保存；SDK 的 observer.captureViews(target) 返回同一组截图和相机元数据，不发送网络请求。独立视角沿用直接 WebGL 渲染限制，不包含自定义后处理，也不推进模拟。
 
-~~~sh
-uv run --python 3.12 dev/semantic-vision.py --origin http://127.0.0.1:5173
-~~~
+外部 AI 通过 scene_query（search / semantics / inspect）定位对象，然后调用 scene_capture，operation=capture_views、imageMode=mcp，携带 expectedRevision、expectedRuntimeId、expectedSceneRevision、nodePath、objectUuid。结果为元数据与四个 MCP image 内容。imageMode=base64 时返回 JSON 内的 frames。调用方自行决定是否将图像交给模型，不依赖特定供应商。
 
-选择具有包围盒的物品，点击「本机四视角识别」。浏览器将四张隔离渲染的 JPEG 发给 127.0.0.1:4199。服务在 CPU 上使用 [ONNX MobileNetV2](https://github.com/onnx/models/tree/main/validated/vision/classification/mobilenet)，平均四个视角的分类概率，无需上传工程。ImageNet 是固定类别集，简模、抽象物体和合成材质可能误判。低于 0.7 的结果仅展示候选。分数较高也不授予任何动作。宿主可通过 `observer.recognize(target, async frames => ...)` 自行接入模型，返回 category、confidence 以及可选 label、actions、model。
+确认语义后调用 scene_query，operation=annotate，携带相同的版本及对象标识和 label、category；reset=true 可撤销修正。SDK 对应 observer.reviewSemantic。注释属于显式写操作，不是物理绑定，候选动作仍不可执行。运行时或对象发生变化时必须重新观察；保存仍通过 studio_project/save。
 
-### 家具只看图像能认出多少
+### 历史视觉实验（已退役）
 
-房间场景可选用 [CLIP ViT-B/32 的 ONNX 量化版本](https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523)。本地服务执行以下命令，首次启动下载约 156 MB 模型和分词器，固定摘要校验后缓存。两个服务共用端口，同时只启动一个。
-
-~~~powershell
-uv run --python 3.12 dev/semantic-vision.py --origin http://127.0.0.1:5173 --model clip
-~~~
-
-服务端将[预设词表](../../dev/semantic_clip.py)中 50 种物品与一个未知选项分别编码，每种使用三个英文描述。四张图像分别匹配词表，取各视角分数的均值。只有第一候选非未知、平均分至少 0.7 且至少 3 个视角首选一致，才参与类别判定。分数取决于候选词表，不能当作正确概率。已有人工标注、绑定和明确声明优先。点击候选只填充类别输入框，点击「修正语义」才写入人工标注。
-
-同一场景的 [24 张截图对照报告](../../dev/benchmarks/room-vision-comparison.json)记录了图片摘要、预设宽类和两个后端的原始结果。名称只用于选择对象和评测。两模型词表不同，测试比较的是两种实际可用的分类方案。
-
-| 物体 | MobileNet 第一候选 | CLIP 第一候选 | 四视角首选一致数 | CLIP 参与类别判定 |
-| --- | --- | --- | --- | --- |
-| 书架 | bookcase | bookshelf | 2 | 否 |
-| 沙发 | studio couch | sofa | 2 | 否 |
-| 茶几 | parallel bars | table | 3 | 否 |
-| 落地灯 | lampshade | lamp | 3 | 是 |
-| 盆栽 | vase | plant | 4 | 是 |
-| 地毯 | tray | unknown | 3 | 否 |
-
-按预定宽类统计，MobileNet 命中 3 项，CLIP 命中 5 项。CLIP 仅采纳 2 项。样本来自同一房间，且选择词表时已知房间物品类型，仍须在陌生空间验证。复验对照报告时按下文在 4178 端口运行测试。服务命令加上 `--model clip`，浏览器测试前设置 `$env:AGENTSCAPE_ROOM_VISION = 'clip'` 和 `$env:AGENTSCAPE_CACHE_TEST_VIEWS = '1'`。测试通过后运行以下命令从 .tmp 回放相同 JPEG，生成 .tmp/room-vision-comparison.json。只在固定公寓测试开启截图缓存。
-
-~~~powershell
-uv run --python 3.12 dev/benchmarks/compare-native-vision.py
-~~~
-
-### 在第二个房间隐藏名称
-
-[办公室茶水间](https://tevy.dev/models/break-room)使用 Tevy CC0 v2 资源。[浏览器测试](../../tests/browser/native-break-room.spec.js)固定 CLIP 后端源码和模型摘要，导入前把节点、网格和材质替换为编号并移除它们的 extras。每次调用前确认类别来源为 unknown。统计的是 6 个场景节点，四把连在一起的椅子只算一个目标。
-
-[首次视觉测试](../../dev/benchmarks/native-break-results.json)只命中椅子这一组。冷冻室门、冰箱门和微波炉门都被识别为把手，灯和墙都返回未知。自动采纳 0 项，误采纳 0 项。三扇门按部件本身评分，不能用家电整体类别替代。页面未要求人工修正，因此没有人工耗时数据。
-
-观察失败后新增了独立几何提示。完整、可见的非网格组若呈竖直薄板状，且原点靠近侧边，扫描结果会带有 geometryHint，提供世界坐标中的轴向和枢轴候选。在同一房间回归时，三扇门都出现了提示，另外三个目标没有出现。这个结果属于针对已知样本的回归，未计入首次盲测。侧边对齐的窗扇和静态装饰也可能触发提示，旋转后的世界包围盒可能漏报。需要作者确认类别，再单独进行关节试验。
-
-先在一个终端运行以下命令。
-
-~~~powershell
-node dev/benchmarks/fetch-native-room.mjs --office
-uv run --python 3.12 dev/semantic-vision.py --origin http://127.0.0.1:4178 --model clip --limit 6
-~~~
-
-在另一个终端运行测试，查看 .tmp/native-break-results.json。
-
-~~~powershell
-$env:AGENTSCAPE_BREAK_ROOM = '.tmp/native-break.glb'
-$env:AGENTSCAPE_TEST_PORT = '4178'
-node node_modules/@playwright/test/cli.js test native-break-room.spec.js
-~~~
-
-### 默认轻量模型单独复验
-
-[公寓实测记录](../../dev/benchmarks/native-room-vision.json)中，浏览器用名称定位物品，发给模型的请求体只有四张 JPEG。事先给每件物品规定可接受的 ImageNet 近似标签，记录原始第一候选。书架、沙发、落地灯命中宽类，其中落地灯识别为灯罩。茶几被识别为双杠，盆栽为花瓶，地毯为托盘。六项均未达到 0.7，自动采纳为零。这个小样本反映了合成外观和固定词表的限制，不能代表通用识别准确率。
-
-复测时先下载上述公寓样本，在一个终端运行以下服务。
-
-~~~powershell
-uv run --python 3.12 dev/semantic-vision.py --origin http://127.0.0.1:4178 --limit 6
-~~~
-
-在另一终端运行以下测试，结果写入 .tmp/native-room-vision.json。
-
-~~~powershell
-$env:AGENTSCAPE_ROOM_GLB = '.tmp/native-room.glb'
-$env:AGENTSCAPE_ROOM_VISION = '1'
-$env:AGENTSCAPE_TEST_PORT = '4178'
-node node_modules/@playwright/test/cli.js test native-room.spec.js --timeout=240000
-~~~
+早期 MobileNet 与 CLIP 后端已移除，不再提供运行入口或自动采纳规则。保留历史报告：[公寓对照](../../dev/benchmarks/room-vision-comparison.json)、[公寓轻量模型](../../dev/benchmarks/native-room-vision.json)、[匿名茶水间](../../dev/benchmarks/native-break-results.json)。原公寓宽类命中分别为 3/6 和 5/6，匿名茶水间 CLIP 仅 1/6。这些小样本不是通用准确率，也不代表现行框架的能力。
 
 ## 外部样本复验
 
@@ -210,7 +143,7 @@ node node_modules/@playwright/test/cli.js test three-source-adapter.spec.js -g "
 
 [静态报告](../../dev/benchmarks/native-three-r180.json)涵盖 [Three.js r180 examples](https://github.com/mrdoob/three.js/tree/r180/examples) 中 10 个 HTML 模块。6 个生成了语法有效的适配入口，另外 4 个涉及无法接管的生命周期、全局写入或场景识别失败。静态报告不执行下载代码。单仓库样本不代表通用兼容率。
 
-[浏览器测试](../../tests/browser/three-source-adapter.spec.js)验证了官方 Cube 的目录与贴图导入、动画变化，Shapes 的 Stats 插件预打包与 Mesh 扫描，以及 Instancing Dynamic 的一万个动态实例。后者作为一个 InstancedMesh 节点列出，尚未拆成逐实例语义。入口内常见的 setTimeout 和 setInterval 回调随项目时间运行，跳帧时每个定时器每帧最多触发一次。三个样本都检查原件摘要。使用下列 PowerShell 命令复验。若要同时测试真实视觉服务，先在另一终端按上述方式启动服务，将 origin 指向 http://127.0.0.1:4178 并设置 AGENTSCAPE_TEST_VISION=1。
+[浏览器测试](../../tests/browser/three-source-adapter.spec.js)验证了官方 Cube 的目录与贴图导入、动画变化，Shapes 的 Stats 插件预打包与 Mesh 扫描，以及 Instancing Dynamic 的一万个动态实例。后者作为一个 InstancedMesh 节点列出，尚未拆成逐实例语义。入口内常见的 setTimeout 和 setInterval 回调随项目时间运行，跳帧时每个定时器每帧最多触发一次。三个样本都检查原件摘要。使用下列 PowerShell 命令复验。Cube 测试同时验证四视角采集，无需视觉模型服务。
 
 ~~~powershell
 $base = 'https://raw.githubusercontent.com/mrdoob/three.js/r180/examples'

@@ -6,14 +6,14 @@ export function NativeSemanticPanel({controller,revision,runtimeId,disabled}:{co
   const [item,setItem]=useState<any>(null);
   const [label,setLabel]=useState('');
   const [category,setCategory]=useState('');
-  const [recognizing,setRecognizing]=useState(false);
+  const [frames,setFrames]=useState<any[]>([]);
   const [probing,setProbing]=useState(false);
   const [probe,setProbe]=useState<any>(null);
   const [analysis,setAnalysis]=useState<any>(null);
   const [mass,setMass]=useState('');
   const [error,setError]=useState('');
   const select=(row:any)=>{
-    setProbe(null);setAnalysis(null);setMass('');setItem(row);setLabel(row?.label||'');setCategory(row?.category||'');
+    setProbe(null);setAnalysis(null);setFrames([]);setMass('');setItem(row);setLabel(row?.label||'');setCategory(row?.category||'');
   };
   function scan(offset=0,filter=query){
     try{
@@ -22,15 +22,12 @@ export function NativeSemanticPanel({controller,revision,runtimeId,disabled}:{co
       setPage({...result,offset,filter});select(result.items[0]);setError('');
     }catch(e){setError(String(e));}
   }
-  async function recognize(){
-    setRecognizing(true);
+  function captureViews(){
     try{
-      const updated=await controller.recognizeLocal({expectedRevision:revision,expectedRuntimeId:runtimeId,
+      const result=controller.captureViews({expectedRevision:revision,expectedRuntimeId:runtimeId,
         expectedSceneRevision:page.sceneRevision,nodePath:item.nodePath,objectUuid:item.objectUuid});
-      setPage({...page,items:page.items.map((row:any)=>row===item?updated:row)});
-      select(updated);setError('');
-    }catch(e){setError('识别失败，请检查本机视觉服务和对象状态。'+String(e));}
-    finally{setRecognizing(false);}
+      setFrames(result.frames);setError('');
+    }catch(e){setFrames([]);setError(String(e));}
   }
   async function testJoint(){
     setProbing(true);setProbe(null);
@@ -61,7 +58,7 @@ export function NativeSemanticPanel({controller,revision,runtimeId,disabled}:{co
   return <details className="native-semantic-panel">
     <summary>物品语义与空间关系</summary>
     {controller.session?.semanticRestore&&<small>已恢复 {controller.session.semanticRestore.restored} 条标注 · 跳过 {controller.session.semanticRestore.skipped.length} 条</small>}
-    <fieldset disabled={recognizing||probing} style={{border:0,margin:0,padding:0,minWidth:0}}>
+    <fieldset disabled={probing} style={{border:0,margin:0,padding:0,minWidth:0}}>
     <p>扫描当前帧。保存世界状态可保留身份唯一的修正。候选动作不会自动启用。</p>
     <div className="native-world-search">
       <input aria-label="筛选物品语义" placeholder="名称、类别或绑定 ID" maxLength={120} value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -98,18 +95,12 @@ export function NativeSemanticPanel({controller,revision,runtimeId,disabled}:{co
         <button type="button" disabled={disabled||!label.trim()||!category.trim()} onClick={()=>review()}>修正语义</button>
         <button type="button" disabled={disabled||item.source!=='review'} onClick={()=>review(true)}>撤销修正</button>
       </div>
-      {item.bounds&&<button type="button" disabled={disabled} onClick={()=>void recognize()}>
-        {recognizing?'正在识别…':'本机四视角识别'}
-      </button>}
-      {item.vision&&<div className="native-vision-result">
-        <p>视觉候选 · {item.vision.category} · 得分 {item.vision.confidence.toFixed(3)} · {item.vision.model}</p>
-        {item.vision.agreement!==undefined&&<small>{item.vision.agreement} / {item.vision.views} 个视角首选一致 · </small>}
-        <small>{item.source==='vision'?'已采用视觉类别':item.vision.eligible?'保留已有标注':'仅供复核'}</small>
-        <p>点击候选填入类别，确认后再点击「修正语义」。</p>
-        {[item.vision,...item.vision.alternatives].filter(a=>a.category!=='unknown').map((a,index)=>
-          <button key={index} type="button" disabled={disabled} onClick={()=>setCategory(a.category)}>
-            {a.category} · {a.confidence.toFixed(3)}
-          </button>)}
+      {item.bounds&&<button type="button" disabled={disabled} onClick={captureViews}>采集四视角</button>}
+      {frames.length>0&&<div className="native-capture-views">
+        <p>真实场景截图 · 供人工或外部 AI 复核</p>
+        {frames.map((frame,index)=><a key={index} href={'data:image/jpeg;base64,'+frame.imageBase64} download={'object-view-'+(index+1)+'.jpg'}>
+          <img alt={'物体视角 '+(index+1)} src={'data:image/jpeg;base64,'+frame.imageBase64} style={{width:'48%',height:'auto'}}/>
+        </a>)}
       </div>}
       {item.partOf&&<small>所属对象 · {item.partOf.label} ({item.partOf.nodePath})</small>}
       {item.code&&<small>源码 {item.code.entry} · {item.code.variable} · 第 {item.code.line} 行</small>}

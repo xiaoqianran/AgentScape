@@ -1,4 +1,4 @@
-import {it,expect,vi} from 'vitest';
+import {it,expect} from 'vitest';
 import * as T from 'three';
 import {createSceneObserver} from '../../application/native-scene/SceneObserver.js';
 import {createNativeSemantics} from '../../application/native-scene/NativeSemantics.js';
@@ -76,39 +76,15 @@ it('marks unsupported geometry and skips internal subtrees',()=>{
   const overlay=new T.Group();overlay.userData.editorOverlay=true;room.add(overlay);overlay.add(new T.Mesh());
   expect(observer.semantics()).toMatchObject({missingBounds:1,totalMatches:4});
 });
-it('combines four isolated views with a provider and rejects late responses for replaced objects',async()=>{
-  const {scene,target,room,cup}=fixture();
-  const api=createNativeSemantics(scene),capture=vi.fn(opts=>opts);
-  const result=await api.recognize(target,capture,async frames=>{
-    expect(new Set(frames.map(f=>String(f.view.direction))).size).toBe(4);
-    return {category:'teapot',confidence:.8,actions:['pour']};
-  });
-  expect(result).toMatchObject({source:'vision',candidates:[{action:'pour',executable:false}]});
-  await expect(api.recognize(target,capture,async()=>{
-    room.remove(cup);room.add(cup.clone());return {category:'cup',confidence:.85};
-  })).rejects.toThrow('CONFLICT');
-});
-
-it('retains uncertain visual suggestions without proposing their actions or overriding declarations',async()=>{
-  const {scene,cup,target}=fixture();
-  const api=createNativeSemantics(scene);
-  const identify=patch=>api.recognize(target,()=>({}),async()=>({
-    category:'lamp',confidence:.8,agreement:3,actions:['dim'],
-    alternatives:[{category:'chair',confidence:.1},{category:'bed',confidence:-1}],...patch
-  }));
+it('keeps unnamed objects unknown until explicit review and does not grant actions',()=>{
+  const {observer,cup,target,room}=fixture();
   cup.name='Mesh001';
-  for(const patch of [{confidence:.69},{agreement:2},{category:'unknown'}]){
-    const item=await identify(patch);
-    expect(item).toMatchObject({source:'unknown',candidates:[],vision:{eligible:false,alternatives:[{category:'chair'}]}});
-    item.vision.alternatives[0].category='fake';
-    expect(api.scan(target).items[0].vision.alternatives[0].category).toBe('chair');
-  }
-  await expect(identify({agreement:5})).rejects.toThrow('SEMANTIC_VISION_INVALID');
-  expect(await identify({})).toMatchObject({source:'vision',category:'lamp',vision:{eligible:true}});
-  cup.userData.semantic={category:'book'};
-  const declared=await identify({});
-  expect(declared.source).toBe('userData');
-  expect(declared.candidates.map(c=>c.action)).toEqual(['turnPage']);
+  expect(observer.semantics(target).items[0]).toMatchObject({source:'unknown',category:'unknown',candidates:[]});
+  observer.reviewSemantic({...target,label:'Custom vessel',category:'teapot'});
+  expect(observer.semantics(target).items[0]).toMatchObject({source:'review',category:'teapot',candidates:[]});
+  room.remove(cup);room.add(cup.clone());
+  expect(()=>observer.reviewSemantic({...target,reset:true})).toThrow('CONFLICT');
+  expect(()=>observer.captureViews(target)).toThrow('CONFLICT');
 });
 
 it('separates disconnected triangles, welds UV seams, and never activates hypothetical joints or carry',async()=>{

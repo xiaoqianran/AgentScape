@@ -34,7 +34,7 @@ const internal=o=>o.userData?.agentscapeInternal===true||o.userData?.editorOverl
 const vector=v=>v.toArray().map(x=>Number(x.toPrecision(7)));
 const finite=box=>!box.isEmpty()&&[...box.min.toArray(),...box.max.toArray()].every(Number.isFinite);
 
-function describe(object,binding,review,vision,code){
+function describe(object,binding,review,code){
   const declared=object.userData?.semantic;
   const name=clip(object.name),label=review?.label||clip(binding?.label)||clip(declared?.label)||name||code?.variable||object.type;
   const evidence=[];
@@ -42,14 +42,12 @@ function describe(object,binding,review,vision,code){
   add('review',review?.category,1);
   add('binding',binding?.category,1);
   add('userData',declared?.category??declared?.type,1);
-  if(vision?.eligible)add('vision',vision.category,vision.confidence);
   add('name',guess([name,clip(binding?.label),clip(declared?.label)].join(' ')),0.65);
   if(code?.variable)add('source',guess(code.variable),0.6);
   const best=evidence[0]??{category:'unknown',source:'unknown',confidence:0};
   const actions=categories.find(([type])=>type===best.category)?.slice(2)||[];
   return {label,...best,evidence,code:code?{...code,actions:[...code.actions]}:undefined,
-    vision:vision?{...vision,alternatives:vision.alternatives.map(a=>({...a})),actions:[...vision.actions]}:undefined,
-    candidates:[...new Set([...actions,...(code?.actions||[]),...(best.source==='vision'?vision.actions:[])])]
+    candidates:[...new Set([...actions,...(code?.actions||[])])]
       .map(action=>({action,executable:false,physicsVerified:false})),
     binding:binding??null};
 }
@@ -97,7 +95,7 @@ function relations(row,rows){
 }
 
 export function createNativeSemantics(scene,{bindings=()=>new Map(),active=()=>true,source=new WeakMap(),inspect,assertWritable=()=>{}}={}){
-  const reviews=new WeakMap(),visions=new WeakMap(),pending=new WeakMap();
+  const reviews=new WeakMap();
   const archive=reviewArchive({scene,internal,source,bindings,reviews});
   function target({nodePath,objectUuid}){
     if(!active())throw fail('SCENE_CLOSED');
@@ -131,7 +129,7 @@ export function createNativeSemantics(scene,{bindings=()=>new Map(),active=()=>t
         object.updateWorldMatrix(false,false);
         const box=ownBounds(object,budget);
         if(object.isMesh&&!box)missingBounds++;
-        const data=describe(object,registered.get(object),reviews.get(object),visions.get(object),source.get(object));
+        const data=describe(object,registered.get(object),reviews.get(object),source.get(object));
         const row={object,path,parentPath:prefix,visible:visible&&object.visible!==false,box,data,owner,complete:!object.isMesh||!!box};
         const nextOwner=data.category!=='unknown'?{nodePath:path,objectUuid:object.uuid,category:data.category,label:data.label}:owner;
         rows.push(row);
@@ -169,31 +167,7 @@ export function createNativeSemantics(scene,{bindings=()=>new Map(),active=()=>t
     return {status:'semantics',scannedNodes:rows.length,totalMatches:matches.length,truncated,missingBounds,
       items,nextOffset:offset+items.length<matches.length?offset+items.length:null};
   }
-  async function recognize(options,capture,identify){
-    const object=target(options);
-    const request=Symbol();
-    pending.set(object,request);
-    const frames=[[0,0,1],[1,0,0],[0,1,0],[-1,0,-1]].map(direction=>capture({
-      isolateNodePath:options.nodePath,isolateObjectUuid:object.uuid,maxWidth:512,maxHeight:512,
-      view:{nodePath:options.nodePath,objectUuid:object.uuid,direction,padding:1.2}}));
-    const result=await identify(frames);
-    if(pending.get(object)!==request)throw fail('SEMANTIC_RECOGNITION_SUPERSEDED');
-    if(target(options)!==object)throw fail('NATIVE_INSPECT_OBJECT_CONFLICT');
-    if(!clip(result?.category)||!Number.isFinite(result.confidence)||result.confidence<0||result.confidence>1)
-      throw fail('SEMANTIC_VISION_INVALID');
-    const {agreement}=result;
-    if(agreement!==undefined&&(!Number.isInteger(agreement)||agreement<0||agreement>frames.length))
-      throw fail('SEMANTIC_VISION_INVALID');
-    const category=clip(result.category);
-    const eligible=category.toLowerCase()!=='unknown'&&result.confidence>=.7&&(agreement===undefined||agreement>=3);
-    const alternatives=Array.isArray(result.alternatives)?result.alternatives.slice(0,2)
-      .filter(a=>clip(a?.category)&&Number.isFinite(a.confidence)&&a.confidence>=0&&a.confidence<=1)
-      .map(a=>({category:clip(a.category),confidence:a.confidence})):[];
-    visions.set(object,{model:clip(result.model),category,eligible,agreement,alternatives,label:clip(result.label),confidence:result.confidence,
-      actions:Array.isArray(result.actions)?result.actions.slice(0,8).map(clip).filter(Boolean):[],views:frames.length});
-    return scan({nodePath:options.nodePath,objectUuid:object.uuid}).items[0];
-  }
-  return Object.freeze({scan,review,recognize,
+  return Object.freeze({scan,review,
     snapshot(){if(!active())throw fail('SCENE_CLOSED');return archive.snapshot();},
     restore(snapshot,sourceHash){
       if(!active())throw fail('SCENE_CLOSED');

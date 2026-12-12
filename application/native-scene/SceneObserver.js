@@ -96,7 +96,15 @@ export function createSceneObserver(native,{renderCurrent}={}){
   const active=()=>native.isActive?.()!==false;
   const semantics=native.semantics??createNativeSemantics(native.scene,{active,source:native.sourceHints});
   const methods={semantics:semantics.scan,parts:options=>analyzeNativeParts(native,semantics,options),reviewSemantic:semantics.review,
-    recognize: (target,identify)=>semantics.recognize(target,capture,identify),
+    captureViews({nodePath,objectUuid}={}){
+      if(!nodePath||!objectUuid)throw fail('SEMANTIC_TARGET_REQUIRED');
+      resolveNode(native.scene,nodePath,objectUuid);
+      const directions=[[0,0,1],[1,0,0],[0,1,0],[-1,0,-1]];
+      const frames=directions.map(direction=>capture({
+        isolateNodePath:nodePath,isolateObjectUuid:objectUuid,maxWidth:512,maxHeight:512,
+        view:{nodePath,objectUuid,direction,padding:1.2}}));
+      return {status:'views-captured',nodePath,objectUuid,frames};
+    },
     inspect,physicsCandidate,search:options=>searchNativeScene(native,options),
     inspectBatch:options=>inspectNativeSceneBatch(native,options),
     suggestViews:options=>suggestNativeViews(native,options,aspect()),capture};

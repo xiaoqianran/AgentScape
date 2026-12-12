@@ -39,6 +39,15 @@ test('Studio native scene search, batch inspection and isolated best-view previe
     const stale=await client.callTool({name:'scene_query',arguments:{operation:'inspect',...request,objectUuid:randomUUID()}});
     expect(stale.isError).toBeTruthy();
     expect(JSON.stringify(stale.content)).toContain('NATIVE_INSPECT_OBJECT_CONFLICT');
+    const views=await client.callTool({name:'scene_capture',arguments:{operation:'capture_views',...request,objectUuid:ref.objectUuid,imageMode:'mcp'}});
+    expect(views.isError,JSON.stringify(views.content[0])).toBeFalsy();
+    expect(views.content).toHaveLength(5);
+    expect(views.content.slice(1).every(frame=>frame.type==='image'&&frame.mimeType==='image/jpeg'&&frame.data.startsWith('/9j/'))).toBe(true);
+    const staleReview=await client.callTool({name:'scene_query',arguments:{operation:'annotate',...request,objectUuid:randomUUID(),label:'Invalid',category:'invalid'}});
+    expect(staleReview.isError).toBeTruthy();
+    const annotated=await call('scene_query','annotate',{...request,objectUuid:ref.objectUuid,label:'External review',category:'custom'});
+    expect(annotated).toMatchObject({status:'annotated',changed:true,items:[{source:'review',category:'custom'}]});
+    await call('scene_query','annotate',{...request,objectUuid:ref.objectUuid,reset:true});
     await page.getByRole('button',{name:'场景编辑',exact:true}).click();
     await page.getByLabel('原生对象搜索').fill('Mesh');
     await page.getByRole('button',{name:'搜索',exact:true}).click();

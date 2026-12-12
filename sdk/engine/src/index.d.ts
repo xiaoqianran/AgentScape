@@ -457,8 +457,6 @@ export interface NativeSemanticItem {
   instanceCount?:number;type:string;visible:boolean;children:number;worldPosition:Vec3;materials:string[];
   evidence:Array<{source:string;category:string;confidence:number}>;
   bounds:null|{scope:'mesh'|'descendants';min:Vec3;max:Vec3;size:Vec3;flatHorizontal:boolean};
-  vision?:{model:string;category:string;label:string;confidence:number;actions:string[];views:number;eligible:boolean;
-    agreement?:number;alternatives:Array<{category:string;confidence:number}>};
   nodePath:string;objectUuid:string;parentPath:string;name:string;label:string;category:string;source:string;confidence:number;
   candidates:Array<{action:string;executable:false;physicsVerified:false}>;
   relations:Array<{kind:string;nodePath:string;objectUuid:string;label:string;distance:number;physicsVerified:false}>;
@@ -468,7 +466,7 @@ export interface NativeSceneObserver {
   parts(options:{nodePath:string;objectUuid:string;proposedMass?:number}):{partCount:number;truncated:boolean;executable:false;physicsVerified:false;carryPreview:{eligible:boolean;reason:string|null};parts:Array<{id:number;triangles:number;min:Vec3;max:Vec3;jointCandidates:unknown[]}>};
   semantics(options?:{query?:string;offset?:number;limit?:number;visibleOnly?:boolean;nodePath?:string;objectUuid?:string}):{items:NativeSemanticItem[];nextOffset:number|null;totalMatches:number;scannedNodes:number;truncated:boolean;missingBounds:number};
   reviewSemantic(options:{nodePath:string;objectUuid:string;label?:string;category?:string;reset?:boolean}):boolean;
-  recognize(target:{nodePath:string;objectUuid:string},identify:(frames:ReturnType<NativeSceneObserver['capture']>[])=>Promise<{label?:string;category:string;confidence:number;actions?:string[];model?:string;agreement?:number;alternatives?:Array<{category:string;confidence:number}>}>):Promise<NativeSemanticItem>;
+  captureViews(target:NativeObjectReference):{status:'views-captured';nodePath:string;objectUuid:string;frames:ReturnType<NativeSceneObserver['capture']>[]};
   inspect(options?:{nodePath?:string;objectUuid?:string;offset?:number;limit?:number;includeMaterials?:boolean;includeLights?:boolean;visibility?:boolean;view?:NativeObserverView}):{status:'inspected';node:NativeObservedObject;children:NativeObservedObject[];[key:string]:unknown};
   search(options:{query?:string;objectType?:string;material?:string;visibleOnly?:boolean;includeInternal?:boolean;offset?:number;limit?:number}):{status:'searched';items:NativeObservedObject[];nextOffset:number|null;[key:string]:unknown};
   inspectBatch(options:{nodePaths:string[];objectUuids?:string[];includeMaterials?:boolean;includeLights?:boolean;visibility?:boolean}):{status:'batch-inspected';results:Array<{nodePath:string;status:'inspected'|'error';code?:string;[key:string]:unknown}>;[key:string]:unknown};

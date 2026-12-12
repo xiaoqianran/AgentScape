@@ -461,21 +461,9 @@ export class StudioCodeProjects {
     }
   }
   inspect(options){return this.observeNative('inspect',options);}
-  async recognizeLocal({expectedRevision,expectedRuntimeId,expectedSceneRevision,nodePath,objectUuid}){
-    const check=()=>this.requireRunningRevision(expectedRevision,expectedRuntimeId,expectedSceneRevision);
-    check();
-    const session=this.session;
-    if(!session||!expectedRuntimeId)throw fail('NATIVE_INSPECT_UNAVAILABLE');
-    const observer=createSceneObserver(session.scene.native,{renderCurrent:()=>session.renderCurrent()});
-    return observer.recognize({nodePath,objectUuid},async frames=>{
-      const response=await fetch('http://127.0.0.1:4199/recognize',{method:'POST',credentials:'omit',
-        redirect:'error',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
-        body:JSON.stringify(frames.map(f=>f.imageBase64))});
-      if(!response.ok)throw fail('SEMANTIC_VISION_UNAVAILABLE');
-      const result=await response.json();
-      check();
-      return result;
-    });
+  captureViews(options){
+    if(!options?.expectedRuntimeId||options.expectedSceneRevision===undefined)throw fail('SEMANTIC_REVISION_REQUIRED');
+    return this.observeNative('captureViews',options);
   }
   async probeJoint({expectedRevision,expectedRuntimeId,expectedSceneRevision,...options}){
     this.requireRunningRevision(expectedRevision,expectedRuntimeId,expectedSceneRevision);
@@ -490,7 +478,10 @@ export class StudioCodeProjects {
   semantics(options){return this.observeNative('semantics',options);}
   reviewSemantic({expectedRevision,expectedRuntimeId,expectedSceneRevision,...options}){
     this.requireRunningRevision(expectedRevision,expectedRuntimeId,expectedSceneRevision);
-    return this.session.scene.native.semantics.review(options);
+    if(!expectedRuntimeId||expectedSceneRevision===undefined)throw fail('SEMANTIC_REVISION_REQUIRED');
+    const changed=this.session.scene.native.semantics.review(options);
+    return {...this.semantics({expectedRevision,expectedRuntimeId,expectedSceneRevision,
+      nodePath:options.nodePath,objectUuid:options.objectUuid}),status:'annotated',changed};
   }
   search(options){return this.observeNative('search',options);}
   physicsCandidate(options){return this.observeNative('physicsCandidate',options);}

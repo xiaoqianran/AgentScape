@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {createHash} from 'node:crypto';
-import {readFile,writeFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 
 test('opens an external Meshopt/KTX2 apartment, scans furnishings, saves a correction and restores it',async({page})=>{
@@ -33,41 +33,10 @@ test('opens an external Meshopt/KTX2 apartment, scans furnishings, saves a corre
     await expect(await search(name)).toContainText(category+' ·');
     await expect(panel).toContainText('世界包围盒尺寸');
   }
-  if(process.env.AGENTSCAPE_ROOM_VISION){
-    test.setTimeout(240000);
-    // Names are used only to select objects and score the model's raw response.
-    const expected={bookshelf:['bookcase','bookshelf'],sofa:['studio couch','sofa'],coffee_table:['dining table','table'],
-      floor_lamp:['table lamp','lampshade','lamp'],plant:['pot','plant'],rug:['prayer rug','doormat','rug']};
-    const results=[];
-    for(const [name,labels] of Object.entries(expected)){
-      await search(name);
-      const next=page.waitForResponse(r=>r.url()==='http://127.0.0.1:4199/recognize'&&r.request().method()==='POST');
-      await panel.getByRole('button',{name:'本机四视角识别'}).click();
-      const response=await next;
-      const frames=response.request().postDataJSON();
-      expect(frames).toHaveLength(4);
-      for(const frame of frames)expect(frame).toMatch(/^\/9j\/[A-Za-z0-9+/]+=*$/);
-      if(process.env.AGENTSCAPE_CACHE_TEST_VIEWS)await writeFile('.tmp/room-views-'+name+'.json',JSON.stringify(frames));
-      expect(response.ok()).toBe(true);
-      const {model,category,confidence,alternatives,agreement}=await response.json();
-      if(process.env.AGENTSCAPE_ROOM_VISION==='clip')expect(model).toContain('clip-');
-      await expect(panel).toContainText(model);
-      const accepted=category!=='unknown'&&confidence>=.7&&(agreement===undefined||agreement>=3);
-      if(agreement!==undefined){
-        const result=panel.locator('.native-vision-result');
-        await expect(result).toContainText(agreement+' / 4 个视角');
-        await expect(result).toContainText(accepted?'已采用视觉类别':'仅供复核');
-        const alt=alternatives.find(a=>a.category!=='unknown');
-        if(alt){
-          await result.getByRole('button',{name:alt.category+' · '+alt.confidence.toFixed(3),exact:true}).click();
-          await expect(panel.getByLabel('语义类别')).toHaveValue(alt.category);
-          await expect(panel).not.toContainText('来源 review');
-        }
-      }
-      results.push({name,labels,model,category,confidence,alternatives,agreement,coarseMatch:labels.includes(category),accepted});
-    }
-    await writeFile('.tmp/native-room-vision.json',JSON.stringify({hash,results},null,2)+'\n');
-  }
+  await search('sofa');
+  await panel.getByRole('button',{name:'采集四视角'}).click();
+  await expect(panel.locator('.native-capture-views img')).toHaveCount(4);
+  await expect(panel).not.toContainText('来源 review');
   await search('door');
   await panel.getByLabel('假设质量').fill('1');
   await panel.getByRole('button',{name:'验证关节'}).click();
