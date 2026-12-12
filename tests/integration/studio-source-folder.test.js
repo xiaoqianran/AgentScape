@@ -8,6 +8,19 @@ const folder = files => Object.entries(files).map(([path, content]) => ({
 }));
 
 describe('Studio editable source directory',()=>{
+  it.runIf(process.env.AGENTSCAPE_LARGE_PROJECT==='1')('reopens an edited 180 MiB binary project after export',async()=>{
+    const main='export function createProject() {return {}}';
+    const size=180*1024*1024;
+    const input=await importSourceFolder([...folder({'main.js':main}),{
+      webkitRelativePath:'demo/terrain.bin',size,arrayBuffer:async()=>new ArrayBuffer(size)
+    }]);
+    input.source+='\n// edited';
+    const zip=await exportSourceFolder(input);
+    expect(zip.length).toBeGreaterThan(size);
+    const output=await importSourceZip(zip);
+    expect(output.source).toBe(input.source);
+    expect(output.resources['terrain.bin'].base64.length).toBe(size/3*4);
+  },120000);
   it('round-trips edited TS, JSON and shader files through a running project',async()=>{
     const project=await importSourceFolder(folder({
       'main.ts':`import { Scene, PerspectiveCamera } from 'three';
@@ -62,7 +75,7 @@ describe('source archive and resource admission',()=>{
     await expect(importSourceZip(zipSync({'../main.js':strToU8(main)}))).rejects.toThrow('PROJECT_FILE_PATH_INVALID');
     const zip=zipSync({'main.js':strToU8(main)});
     const view=new DataView(zip.buffer,zip.byteOffset,zip.byteLength);
-    for(let i=0;i<zip.length-46;i++)if(view.getUint32(i,true)===0x02014b50){view.setUint32(i+24,65*1024*1024,true);break;}
+    for(let i=0;i<zip.length-46;i++)if(view.getUint32(i,true)===0x02014b50){view.setUint32(i+24,256*1024*1024+1,true);break;}
     await expect(importSourceZip(zip)).rejects.toThrow('CODE_PROJECT_LIMIT');
   });
   it('supports legacy embedded resources and wrapper directories',async()=>{

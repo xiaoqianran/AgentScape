@@ -1,3 +1,5 @@
+import {projectCompatibility} from '../../code-project/ProjectCompatibility.js';
+import {sourceBytes,encodeResource} from '../../../../application/native-scene/ProjectSize.js';
 import { emptyCodeSubscribe } from './emptyCodeState';
 import { listProjectLibraries } from '../../../../application/native-scene/ProjectLibraries.js';
 import { readDroppedSources } from '../../code-project/readDroppedSources.js';
@@ -15,16 +17,14 @@ import { ProjectBatchReview } from './ProjectBatchReview.js';
 import { subscribeSceneRefresh } from '../../scene/SceneRefreshScheduler.js';
 
 async function resourceBase64(file:File) {
-  if (file.size > 8 * 1024 * 1024) throw new Error('单个资源文件最大 8 MiB');
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = '';
-  for (let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  return btoa(binary);
+  if (file.size > sourceBytes) throw new Error('单个资源文件最大 256 MiB');
+  return encodeResource(new Uint8Array(await file.arrayBuffer()));
 }
 
 export function CodeProjectEditor({ controller, commandHost, visual = false, children }: { controller:any, commandHost?:HTMLElement|null, visual?:boolean, children?: React.ReactNode }) {
   const state:any = useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot);
   const project:any = state.project;
+  const report=useMemo(()=>project?projectCompatibility(project):null,[project]);
   const entry = project?.entry || 'main.js';
   const files:Record<string,string> = project ? {[entry]:project.source,...(project.files || {})} : {};
   const paths = Object.keys(files).sort((a,b)=>a===entry?-1:b===entry?1:a.localeCompare(b));
@@ -32,6 +32,7 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
   const [source, setSource] = useState('');
   const [name, setName] = useState('');
   const [revision, setRevision] = useState(0);
+  const [reloadId,setReloadId]=useState('');
   const [dirty, setDirty] = useState(false);
   const [fileQuery, setFileQuery] = useState('');
   const [moduleQuery,setModuleQuery] = useState('');
@@ -85,7 +86,9 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
       imported.id='world_'+crypto.randomUUID().replaceAll('-','');
       imported.name+='（导入副本）';
     }
-    return controller.write({create:true,project:imported,requiresExplicitRun:true});
+    const result=await controller.write({create:true,project:imported,requiresExplicitRun:true});
+    setActiveFile(imported.entry||'main.js');
+    return result;
   };
   const editFile = async (action:string, opts:Record<string,unknown>={}) => {
     await apply();
@@ -123,6 +126,10 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
         {dirty ? <button className="code-project-discard" disabled={busy} onClick={()=>setDirty(false)}>放弃编辑并载入最新源码</button> : null}
       </> : null}
       <output role="status">{message}</output>
+      {!state.active&&project?.source?.startsWith('// AgentScape adapter for ')&&
+        <small className="code-project-note">已生成 {entry}，运行时使用此入口。修改原始入口会同步更新未手改的适配文件。</small>}
+      {!state.active&&project&&report?.mode==='unadapted'&&
+        <small className="code-project-note">未识别可直接运行的入口。请检查场景、相机、渲染器与事件生命周期，或导出 createProject(context)。含外部依赖的工程请先用 WorldCompiler 打包。</small>}
       {errorText ? <p role="alert" className="code-project-error">{errorText}</p> : null}
     </header>
     {visual && project ? children : null}
@@ -169,7 +176,7 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     <div className="code-project-section-content">
     <div className="code-project-buttons">
       <button disabled={busy || state.active || dirty} onClick={()=>void run(()=>controller.write({create:true}), '已创建草稿')}>新建代码世界</button>
-      <button disabled={busy || state.active || dirty} onClick={()=>projectInput.current?.click()}>导入项目 JSON / ZIP</button>
+      <button disabled={busy || state.active || dirty} onClick={()=>projectInput.current?.click()}>导入项目 JSON / ZIP / HTML</button>
       <button disabled={busy || state.active || dirty} onClick={()=>folderInput.current?.click()}>打开源码目录</button>
       {project && <button disabled={busy || conflict} onClick={()=>void run(async()=>{
         await apply();
@@ -202,6 +209,20 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     </details>
     {!project ? <div className="code-project-empty"><StudioIcon name="cube" size={28}/><strong>开始创作</strong><p>新建项目后即可修改模板并运行，或打开已保存的世界继续编辑。</p><small>代码在当前浏览器直接执行。请留意陌生来源的作品。</small></div> : null}
     {project ? <>
+      {report && <details className="code-project-section">
+        <summary>工程兼容性 · {report.mode==='html'?'网页预览':report.mode==='adapter'?'原生对象编辑':report.mode==='factory'?'工程接口':'需适配'} · {report.issues.length} 条提示</summary>
+        <div className="code-project-section-content">
+          {state.active&&!state.approvalRequired&&<label><input type="checkbox" checked={reloadId===project.id} onChange={e=>setReloadId(e.target.checked?project.id:'')}/> Ctrl+S 保存后热重载并恢复状态</label>}
+          <small>静态检查已保存源码 · {report.modules.length} 个模块{report.gpu?' · WebGPU / TSL':''}</small>
+          {report.issues.map((item:string,i:number)=><div key={i}>{item}</div>)}
+          {report.repairable && <button disabled={busy||dirty||!!state.batchPreview} onClick={()=>void run(async()=>{
+            await controller.previewGeneratedChanges({operation:'preview_repair',expectedRevision:state.revision});
+          },'请审阅导入路径修复')}>预览导入修复</button>}
+          {report.native && <button disabled={!canSave||!!state.batchPreview} onClick={()=>void run(async()=>{
+            await controller.previewGeneratedChanges({operation:'preview_visual',expectedRevision:state.revision});
+          },'请审阅源码写回，编辑覆盖仍保留')}>预览写回 {report.native}</button>}
+        </div>
+      </details>}
       <div className="code-project-files" aria-label="项目文件列表">
         <strong>工程文件 <small>{paths.length} 个</small></strong>
         <input type="search" aria-label="筛选工程文件" placeholder="按文件名或路径筛选" value={fileQuery} onChange={event=>setFileQuery(event.target.value)} />
@@ -216,7 +237,7 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
         <pre ref={gutter} aria-hidden="true">{source.split('\n').map((_,i)=>i+1).join('\n')}</pre>
         <textarea wrap="off" onScroll={e=>{if(gutter.current) gutter.current.scrollTop=e.currentTarget.scrollTop;}} aria-label={activeFile===entry?'世界源码':'文件内容 '+activeFile} spellCheck={false}
           value={source} disabled={busy} onChange={e=>{setSource(e.target.value);setDirty(true);}}
-          onKeyDown={event=>{if(!(event.ctrlKey||event.metaKey))return;if(event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(!busy&&dirty&&!conflict)void run(apply,'源码草稿已保存');}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(canRun)runWorld();}}} />
+          onKeyDown={event=>{if(!(event.ctrlKey||event.metaKey))return;if(event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(dirty&&canRun&&state.active&&reloadId===project.id){runWorld();return;}if(!busy&&dirty&&!conflict)void run(apply,'源码草稿已保存');}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(canRun)runWorld();}}} />
         </div>
         <small className="code-source-shortcuts">Ctrl / ⌘ + S 保存 · Ctrl / ⌘ + Enter 运行</small>
       </label>
@@ -314,9 +335,9 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     </> : null}
     </div>
     <footer className="code-project-footer"><button disabled={busy || dirty} onClick={()=>void run(()=>controller.close(),'已返回内置世界')}>保存并返回内置世界</button></footer>
-    <input hidden ref={projectInput} type="file" accept=".json,.zip,application/json,application/zip" onChange={event=>{
+    <input hidden ref={projectInput} type="file" accept=".html,.json,.zip,application/json,application/zip" onChange={event=>{
       const input=event.target.files?.[0];event.target.value='';
-      if(input) void run(async()=>openImported(/\.zip$/i.test(input.name)?await importSourceZip(input):JSON.parse(await input.text())),'代码项目已导入，点击运行');
+      if(input) void run(async()=>openImported(/\.html$/i.test(input.name)?await importSourceFolder([{webkitRelativePath:'page/index.html',size:input.size,arrayBuffer:()=>input.arrayBuffer(),text:()=>input.text()}]):/\.zip$/i.test(input.name)?await importSourceZip(input):JSON.parse(await input.text())),'代码项目已导入，点击运行');
     }} />
     <input hidden type="file" multiple ref={node=>{folderInput.current=node;node?.setAttribute('webkitdirectory','');}} onChange={event=>{
       const inputs=Array.from(event.target.files || []);event.target.value='';

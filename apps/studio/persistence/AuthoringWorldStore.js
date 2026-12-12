@@ -7,6 +7,53 @@ function clone(value) {
   return globalThis.structuredClone ? globalThis.structuredClone(value) : JSON.parse(JSON.stringify(value));
 }
 
+// Hash before opening a transaction. Reuse immutable Blob handles from the
+// previous revision, keeping the index and all changed bytes in one put.
+const blockSize=4*1024*1024;
+async function blockHash(text){
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+export async function prepareResourceBlocks(project){
+  const chunks=[];
+  if(project?.schema!=='agentscape.code-project')return chunks;
+  for(const [path,resource] of Object.entries(project.resources||{})){
+    const text=resource.base64;
+    if(!text||text.length<blockSize)continue;
+    const hashes=[];
+    for(let start=0;start<text.length;start+=blockSize)
+      hashes.push(await blockHash(text.slice(start,start+blockSize)));
+    chunks.push({path,hashes});
+  }
+  return chunks;
+}
+export function storeResourceBlocks(record,chunks,previous){
+  if(!chunks.length)return record;
+  const project=record.document.project,resources={...project.resources},blocks={};
+  for(const {path,hashes} of chunks){
+    const resource=resources[path];
+    resources[path]={...resource,base64:''};
+    hashes.forEach((hash,i)=>{
+      blocks[hash]??=previous?.blocks?.[hash]??new Blob([resource.base64.slice(i*blockSize,(i+1)*blockSize)]);
+    });
+  }
+  return {...record,document:{...record.document,project:{...project,resources}},blocks,chunks};
+}
+export async function restoreResourceBlocks(record){
+  for(const {path,hashes} of record.chunks){
+    const parts=[];
+    for(const hash of hashes){
+      const text=await record.blocks[hash]?.text();
+      if(text===undefined||await blockHash(text)!==hash)throw Error('PROJECT_BLOCK_CORRUPT');
+      parts.push(text);
+    }
+    record.document.project.resources[path].base64=parts.join('');
+  }
+  delete record.chunks;
+  delete record.blocks;
+  return record;
+}
+
 function requestResult(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -90,6 +137,8 @@ export class AuthoringWorldStore {
     if (!document || typeof document !== 'object') throw new TypeError('Authoring world save requires document');
 
     const db = await this.open();
+    const snapshot=clone(document);
+    const chunks=db?await prepareResourceBlocks(snapshot.project):[];
     const tx = db?.transaction(STORE_NAME, 'readwrite');
     const store = tx?.objectStore(STORE_NAME);
     const previous = store ? await requestResult(store.get(worldId)) : this.memory.get(worldId);
@@ -102,7 +151,7 @@ export class AuthoringWorldStore {
       name:String(name || worldId),
       createdAt:previous?.createdAt || timestamp,
       updatedAt:timestamp,
-      document:clone(document),
+      document:snapshot,
       ...(promotions ? { promotions:clone(promotions) } : {})
     };
 
@@ -111,7 +160,15 @@ export class AuthoringWorldStore {
       return clone(record);
     }
 
-    store.put(record);
+    // Large structured-clone messages can exceed Chromium's IPC limit. Keep
+    // metadata indexed and store the JSON-only CodeProject document as a Blob.
+    let stored=storeResourceBlocks(record,chunks,previous);
+    if (document.project?.schema==='agentscape.code-project') {
+      const json=JSON.stringify(stored.document);
+      if (json.length>=32*1024*1024)
+        stored={...stored,document:new Blob([json],{type:'application/json'}),documentEncoding:'project-json-v1'};
+    }
+    store.put(stored);
     await transactionDone(tx);
     return clone(record);
   }
@@ -138,6 +195,12 @@ export class AuthoringWorldStore {
 
     const tx = db.transaction(STORE_NAME, 'readonly');
     const value = await requestResult(tx.objectStore(STORE_NAME).get(worldId));
+    if (value?.documentEncoding==='project-json-v1') {
+      value.document=JSON.parse(await value.document.text());
+      delete value.documentEncoding;
+      if(!value.chunks)return value;
+    }
+    if(value?.chunks)return restoreResourceBlocks(value);
     return value?.deletedAt ? null : clone(value || null);
   }
 

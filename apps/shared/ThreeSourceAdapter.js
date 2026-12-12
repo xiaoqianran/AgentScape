@@ -28,7 +28,7 @@ export function analyzeThreeEntry(source,entry,resources={}){
   if(source.includes('__asNative'))return skip('reserved-name');
   const imports=body.filter(n=>n.type==='ImportDeclaration');
   const three=new Map();
-  for(const decl of imports)if(decl.source.value==='three'){
+  for(const decl of imports)if(['three','three/webgpu'].includes(decl.source.value)){
     for(const spec of decl.specifiers)three.set(spec.local.name,spec.imported?.name||'*');
   }
   const objects=[];
@@ -58,7 +58,7 @@ export function analyzeThreeEntry(source,entry,resources={}){
     const choices=objects.filter(o=>types.includes(o.type));
     return choices.length===1?choices[0].variable:null;
   };
-  const scene=unique(['Scene']),camera=unique(['PerspectiveCamera','OrthographicCamera']),renderer=unique(['WebGLRenderer']);
+  const scene=unique(['Scene']),camera=unique(['PerspectiveCamera','OrthographicCamera']),renderer=unique(['WebGLRenderer','WebGPURenderer']);
   if(!scene||!camera||!renderer)return skip('ambiguous-or-missing-scene-camera-renderer');
   const textureLoaders=new Set();
   visit({type:'Program',body},node=>{

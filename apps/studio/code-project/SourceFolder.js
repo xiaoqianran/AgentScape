@@ -1,7 +1,7 @@
+import {sourceBytes as maxBytes, encodeResource as encode, decodeResource as decode} from '../../../application/native-scene/ProjectSize.js';
 import { assertCodeFilePath, projectFileEntries } from '../../../application/native-scene/CodeProjectModules.js';
 
 const manifestPath = 'agentscape.project';
-const maxBytes = 64 * 1024 * 1024;
 const maxEntries = 4096;
 const sourcePattern = /\.(js|mjs|ts|json|glsl|vert|frag|wgsl|txt)$/;
 const scriptPattern = /\.(js|mjs|ts)$/;
@@ -42,16 +42,6 @@ function checkSize(entries) {
     total+=file.size;
     if(total>maxBytes)throw fail('CODE_PROJECT_LIMIT');
   }
-}
-function encode(bytes) {
-  let binary='';
-  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  return btoa(binary);
-}
-function decode(base64) {
-  if(typeof base64!=='string'||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
-    throw fail('INVALID_RESOURCE_ENCODING');
-  return Uint8Array.from(atob(base64),char=>char.charCodeAt(0));
 }
 async function readResource(path,file,mime) {
   const bytes=new Uint8Array(await file.arrayBuffer());
@@ -111,7 +101,7 @@ async function importEntries(entries,name) {
   }
   for(const [path,file] of paths){
     if(path===manifestPath||(!manifest&&path==='world.example.json'))continue;
-    if(sourcePattern.test(path)&&!Object.hasOwn(resourceFiles,path)){
+    if((sourcePattern.test(path)||manifest&&/\.(html|css)$/.test(path))&&!Object.hasOwn(resourceFiles,path)){
       files[assertCodeFilePath(path)]=await file.text();
     }else{
       if(Object.hasOwn(resources,path))throw fail('PROJECT_FILE_DUPLICATE',path);
@@ -122,8 +112,45 @@ async function importEntries(entries,name) {
   const scripts=Object.keys(files).filter(path=>scriptPattern.test(path));
   let entry=meta.entry||info.entry||['main.js','main.ts','world.js','world.ts','index.js','index.ts','src/main.js','src/main.ts','src/index.js','src/index.ts'].find(path=>Object.hasOwn(files,path))
     ||(scripts.length===1?scripts[0]:undefined);
-  if(!entry||!Object.hasOwn(files,entry)||!scriptPattern.test(entry))throw fail('PROJECT_ENTRY_NOT_FOUND');
-  if(!manifest&&!example&&!files[entry].includes('createProject')){
+  if(!manifest&&!example&&!files[entry]?.includes('createProject')){
+    const pages=Object.keys(resources).filter(path=>path.endsWith('.html'));
+    const roots=pages.filter(path=>!path.includes('/'));
+    const page=resources['index.html']?'index.html':roots.length===1?roots[0]:pages.length===1?pages[0]:null;
+    if(page){
+      const html=new TextDecoder().decode(decode(resources[page].base64));
+      const documentPage=/<!doctype|<html\b|<body\b|<script\s*>|<canvas\b/i.test(html);
+      const needsDom=/<(?:canvas|button|input|style|link|textarea|select|div)\b|<script\s*>/i.test(html);
+      if((paths.size===1&&!/<script\b/i.test(html))||documentPage&&
+        (!entry||needsDom||!/<script\b[^>]*type\s*=\s*["']module["']/i.test(html))){
+        entry=page;
+        for(const path of Object.keys(resources).filter(p=>p===page||p.endsWith('.css'))){
+          files[path]=new TextDecoder().decode(decode(resources[path].base64));
+          delete resources[path];
+        }
+      }
+    }
+  }
+  if(!entry&&!manifest&&!example){
+    const htmlPaths=Object.keys(resources).filter(path=>/\.html$/i.test(path));
+    const page=resources['index.html']?'index.html':htmlPaths.length===1?htmlPaths[0]:null;
+    if(page){
+      const html=new TextDecoder().decode(decode(resources[page].base64));
+      const modules=[...html.replace(/<!--[\s\S]*?-->/g,'').matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+        .filter(m=>/(?:^|\s)type\s*=\s*["']module["']/i.test(m[1]));
+      const src=modules.length===1?modules[0][1].match(/(?:^|\s)src\s*=\s*["']([^"']+)["']/i)?.[1]:null;
+      if(src){
+        const candidate=src.startsWith('/')?src.slice(1):page.replace(/[^/]+$/,'')+src.replace(/^\.\//,'');
+        if(Object.hasOwn(files,candidate)&&scriptPattern.test(candidate))entry=candidate;
+      }else if(modules.length===1&&/^\s*type\s*=\s*["']module["']\s*$/i.test(modules[0][1])){
+        const inline=page.replace(/[^/]+$/,'inline-module.js');
+        if(![...paths.keys()].some(path=>path.toLowerCase()===inline.toLowerCase())){
+          entry=inline;files[entry]=modules[0][2];
+        }
+      }
+    }
+  }
+  if(!entry||!Object.hasOwn(files,entry)||(!scriptPattern.test(entry)&&!entry.endsWith(".html")))throw fail('PROJECT_ENTRY_NOT_FOUND');
+  if(!manifest&&!example&&scriptPattern.test(entry)&&!files[entry].includes('createProject')){
     const {analyzeThreeEntry,generateThreeFactory}=await import('../../shared/ThreeSourceAdapter.js');
     const plan=analyzeThreeEntry(files[entry],entry,resources);
     if(plan.adapted){
@@ -132,6 +159,16 @@ async function importEntries(entries,name) {
         files[adapter]=generateThreeFactory(plan);
         entry=adapter;
       }
+    }
+  }
+  // A module that owns DOM events or multiple render passes can still run
+  // inside its original document when no native adapter could be generated.
+  if(!manifest&&!example&&resources['index.html']&&!files[entry].includes('createProject')){
+    const html=new TextDecoder().decode(decode(resources['index.html'].base64));
+    if(/<script\b/i.test(html)){
+      entry='index.html';
+      files[entry]=html;
+      delete resources[entry];
     }
   }
   const source=files[entry];delete files[entry];

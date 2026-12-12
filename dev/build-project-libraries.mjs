@@ -8,6 +8,17 @@ import { rolldown } from 'rolldown';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'application/native-scene/library-cache');
 await mkdir(out,{recursive:true});
+// A sandboxed page cannot read the parent's Three namespace. Load only the
+// requested builds and share one core through the page import map.
+const pageBuilds=[];
+for(const [specifier,build] of Object.entries({'three':'module','three/tsl':'tsl','three/webgpu':'webgpu','agentscape/three-core':'core'})){
+  const text=(await readFile(resolve(root,'node_modules/three/build/three.'+build+'.js'),'utf8'))
+    .replaceAll("from './three.core.js'","from 'agentscape/three-core'")
+    .replaceAll("from './three.tsl.js'","from 'three/tsl'");
+  await writeFile(resolve(out,'page-'+build+'.js'),'export default '+JSON.stringify(text)+';\n');
+  pageBuilds.push(JSON.stringify(specifier)+':()=>import("./page-'+build+'.js").then(m=>m.default)');
+}
+await writeFile(resolve(out,'pages.js'),'export const pageBuilds={'+pageBuilds.join(',')+'};\n');
 const extras = ['scope','trail','spatial','particles'];
 const vendors = ['meshline','three-mesh-bvh','three.quarks','@tweenjs/tween.js','camera-controls',
   'postprocessing','three-custom-shader-material/vanilla','tweakpane','yuka','xstate',
@@ -16,7 +27,10 @@ const addons = ['controls/OrbitControls','controls/TransformControls','loaders/G
   'geometries/DecalGeometry','utils/BufferGeometryUtils','libs/lil-gui.module.min',
   'libs/meshopt_decoder.module','animation/CCDIKSolver','animation/AnimationClipCreator',
   'controls/PointerLockControls','controls/DragControls','math/Octree','math/Capsule',
-  'loaders/DRACOLoader','loaders/KTX2Loader','loaders/RGBELoader','objects/Water','objects/Sky'];
+  'loaders/DRACOLoader','loaders/KTX2Loader','loaders/RGBELoader','objects/Water','objects/Sky',
+  'objects/Reflector','geometries/RoundedBoxGeometry','postprocessing/EffectComposer',
+  'postprocessing/RenderPass','postprocessing/UnrealBloomPass','postprocessing/OutputPass',
+  'postprocessing/ShaderPass','postprocessing/FilmPass','shaders/FXAAShader','controls/MapControls'];
 const catalogue = [];
 // data: modules have no relative base URL. Keep the loader's normal overrides,
 // but make the stock Draco/Basis binaries work when disconnected.

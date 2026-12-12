@@ -5,7 +5,8 @@ export function listProjectLibraries() {
   return Object.entries(libraries).map(([specifier,{version,hash}])=>({specifier,version,hash}));
 }
 
-export const isProjectLibrary = name => Object.hasOwn(libraries,name);
+const canonical = name => name?.replace(/^three\/examples\/jsm\//,'three/addons/');
+export const isProjectLibrary = name => Object.hasOwn(libraries,canonical(name));
 
 const fail = (code, name) => Object.assign(new Error(code+': '+name), {code});
 const snapshotPath = name => 'agentscape-libs/'+name.replace(/[^a-z0-9-]/gi,'_')+'.js';
@@ -17,6 +18,7 @@ export function projectLibraryResolver(files, resources, snapshots) {
   let manifestData, lockData;
   return async name => {
     if (!isProjectLibrary(name)) return null;
+    name=canonical(name);
     if (resolved.has(name)) return resolved.get(name);
     const lib = libraries[name], path = snapshotPath(name);
     manifestData ??= JSON.parse(files['package.json'] ?? '{}');

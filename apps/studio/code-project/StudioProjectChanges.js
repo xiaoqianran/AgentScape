@@ -1,3 +1,4 @@
+import {validBase64} from '../../../application/native-scene/ProjectSize.js';
 import { assertCodeFilePath, projectFileEntries } from '../../../application/native-scene/CodeProjectModules.js';
 
 const fail = code => Object.assign(new Error(code), { code });
@@ -59,7 +60,7 @@ function applyResource(project, change) {
   if (action === 'add') {
     if (Object.hasOwn(project.resources,path)) throw fail('PROJECT_RESOURCE_EXISTS');
     if (typeof mime !== 'string' || !mime || mime.length > 120 || typeof base64 !== 'string' ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
+      !validBase64(base64))
       throw fail('PROJECT_RESOURCE_INVALID');
     project.resources[path] = { mime, base64 };
   } else if (action === 'delete') {

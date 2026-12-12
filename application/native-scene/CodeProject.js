@@ -1,3 +1,4 @@
+import {documentBytes as maxProjectBytes, decodeResource} from './ProjectSize.js';
 import * as THREE from 'three';
 import { createScope } from '../../sdk/extras/scope.js';
 import {createProjectRendering} from './ProjectRendering.js';
@@ -14,7 +15,6 @@ import { prepareNativePhysics,applyNativePhysics } from '../../modules/world/run
 export function checkCodeProjectSize(input,maxBytes=maxProjectBytes) {
   checkDocumentSize(input,maxBytes,'CODE_PROJECT_LIMIT');
 }
-const maxProjectBytes = 64 * 1024 * 1024;
 const fail = code => Object.assign(new Error(code), { code });
 const schema = z.object({
   schema: z.literal('agentscape.code-project'), schemaVersion: z.literal(1),
@@ -67,8 +67,7 @@ export async function openCodeProject({ project: input, container = null, author
     if (urls.has(name)) return urls.get(name);
     if (!Object.hasOwn(project.resources,name)) throw fail('PROJECT_RESOURCE_NOT_FOUND');
     const item = project.resources[name];
-    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(item.base64)) throw fail('INVALID_RESOURCE_ENCODING');
-    const bytes = Uint8Array.from(atob(item.base64), char => char.charCodeAt(0));
+    const bytes = decodeResource(item.base64);
     const url = URL.createObjectURL(new Blob([bytes], { type: item.mime })); urls.set(name, url); return url;
   };
   const release = () => {
@@ -80,23 +79,34 @@ export async function openCodeProject({ project: input, container = null, author
     urls.clear();
   };
   try {
-    const compiled = await compileCodeProjectModules(project,snapshots);
+    const engines={};
+    const compiled = await compileCodeProjectModules(project,snapshots,engines);
     if (Object.keys(snapshots).length) {
       project.entry ??= 'main.js';
       project.files = {...project.files,...snapshots};
       checkCodeProjectSize(project,maxBytes);
     }
-    projectModule = await loadModule(compiled);
+    projectModule = project.entry?.endsWith('.html')
+      ? {createProject:async context=>(await import('./WebPageProject.js')).createWebPage(project,context)}
+      : await loadModule(compiled);
     if (typeof projectModule.createProject !== 'function') throw fail('CODE_PROJECT_FACTORY_REQUIRED');
-    instance = await projectModule.createProject({ THREE, container: mount, state: project.state === undefined ? undefined : projectJson(project.state), resource, rendering:rendering.api, signal: controller.signal, onDispose });
+    instance = await projectModule.createProject({ THREE, container: mount, state: project.state === undefined ? undefined : projectJson(project.state), resource, rendering:rendering.api, signal: controller.signal, onDispose },engines);
     if (!instance || typeof instance !== 'object') throw fail('CODE_PROJECT_INSTANCE_INVALID');
     if (instance.update != null && typeof instance.update !== 'function') throw fail('CODE_PROJECT_UPDATE_INVALID');
+    if(instance.renderer?.isWebGPURenderer)await instance.renderer.init();
     session = await attachNativeScene({ scene: instance.scene, camera: instance.camera, renderer: instance.renderer,
       environmentId: `code-project:${project.id}`, name: project.name,
       colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes, portals:instance.portals,
       walkableMesh:instance.walkableMesh, autoStart: false, assetBaseUrl, assetModule });
     const nativePhysics=project.runtime?await restoreRuntimeState(session.world,project.runtime,{deferNativePhysics:true}):null;
     await instance.setup?.({ scene: session.scene, world: session.world, signal: controller.signal, onDispose });
+    if (instance.sourceHints instanceof WeakMap && project.source.startsWith('// AgentScape adapter for ')) {
+      instance.scene.traverse(object=>{
+        const hint=instance.sourceHints.get(object);
+        if(hint && /^[a-zA-Z_]\w{0,55}$/.test(hint.variable))
+          session.scene.native.editables.register({id:'source_'+hint.variable,label:hint.variable,object});
+      });
+    }
     if (project.state !== undefined) await instance.restore?.(projectJson(project.state));
     if (project.machines) session.world.projectCapabilities.restoreStateMachines(project.machines);
     if (project.edits) session.scene.restoreNativeEdits(project.edits);

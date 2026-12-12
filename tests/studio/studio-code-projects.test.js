@@ -24,6 +24,36 @@ async function runProject(controller,options) {
   return controller.run(options);
 }
 
+it('keeps imported native source and executable entry in sync across edits and ZIP handoff',async()=>{
+  const {importSourceFolder,exportSourceFolder,importSourceZip}=await import('../../apps/studio/code-project/SourceFolder.js');
+  const main="import * as THREE from 'three'; const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),renderer=new THREE.WebGLRenderer(); scene.name='first';renderer.render(scene,camera);";
+  const native=await importSourceFolder([{webkitRelativePath:'desk/main.js',size:main.length,text:async()=>main}]);
+  const {controller,close}=await fixture();
+  try {
+    await controller.write({create:true,project:native});
+    await controller.editFile({action:'patch',path:'main.js',oldText:'first',newText:'second',expectedRevision:1});
+    const restored=await importSourceZip(await exportSourceFolder(controller.snapshot().project));
+    expect(restored.files['main.js']).toContain('second');
+    expect(restored.source).toContain("scene.name='second'");
+    await controller.write({source:restored.source+'\n// custom',expectedRevision:2});
+    await expect(controller.editFile({action:'patch',path:'main.js',oldText:'second',newText:'third',expectedRevision:3})).rejects.toThrow('PROJECT_NATIVE_ADAPTER_CONFLICT');
+    expect(controller.snapshot().project.source).toContain('// custom');
+  } finally {close();}
+});
+
+it('stages a known import repair without mutating the draft until review',async()=>{
+  const {controller,close}=await fixture();
+  try{
+    const source="import 'three/examples/jsm/controls/OrbitControls'; export function createProject(){}";
+    await controller.write({create:true,project:{...project,entry:'main.js',source}});
+    expect(controller.read().compatibility.repairable).toBe(true);
+    const {previewId}=await controller.previewGeneratedChanges({operation:'preview_repair',expectedRevision:1});
+    expect(controller.snapshot().project.source).toBe(source);
+    await controller.applyBatch({previewId,expectedRevision:1});
+    expect(controller.snapshot().project.source).toContain('three/addons/controls/OrbitControls.js');
+  }finally{close();}
+});
+
 describe('Studio complete code project ownership',()=>{
  it('retries only transient capture readiness and pins the runtime across the wait',async()=>{
   const controller=new StudioCodeProjects();controller.runtimeId='first-runtime';

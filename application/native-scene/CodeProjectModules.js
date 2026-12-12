@@ -2,7 +2,7 @@ import { init, parse } from 'es-module-lexer';
 import { isProjectLibrary, projectLibraryResolver } from './ProjectLibraries.js';
 
 const fail = (code, detail = '') => Object.assign(new Error(detail ? code + ': ' + detail : code), { code });
-const pathPattern = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:js|mjs|ts|glsl|vert|frag|wgsl|json|txt)$/;
+const pathPattern = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:js|mjs|ts|glsl|vert|frag|wgsl|json|html|css|txt)$/;
 const script = path => /\.(?:js|mjs|ts)$/.test(path);
 const shader = path => /\.(?:glsl|vert|frag|wgsl|txt)$/.test(path);
 const toUrl = code => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(code).replace(/[!'()*]/g, char =>
@@ -22,7 +22,7 @@ export function projectFileEntries(project) {
 
 export function validateCodeFiles(project) {
   if (project.entry == null && project.files == null) return;
-  if (!project.entry || !script(assertCodeFilePath(project.entry))) throw fail('PROJECT_ENTRY_INVALID');
+  if (!project.entry || (!script(assertCodeFilePath(project.entry)) && !project.entry.endsWith('.html'))) throw fail('PROJECT_ENTRY_INVALID');
   const files = project.files || {};
   for (const [path, content] of Object.entries(files)) {
     assertCodeFilePath(path);
@@ -75,12 +75,13 @@ function threeBinding(statement, key) {
 }
 
 /** Offline browser/Node ESM linker: relative JS and raw shader/JSON files, no separate server. */
-export async function compileCodeProjectModules(project, snapshots = {}) {
+export async function compileCodeProjectModules(project, snapshots = {}, engines = {}) {
   validateCodeFiles(project);
+  if (project.entry?.endsWith(".html")) return "";
   if (!project.entry && !/\bimport\b/.test(project.source)) return project.source;
   await init;
   // Keep the legacy self-contained loader for unrelated absolute imports and import.meta.
-  if (!project.entry && !parse(project.source)[0].some(item=>item.n==='three'||isProjectLibrary(item.n)))
+  if (!project.entry && !parse(project.source)[0].some(item=>['three','three/webgpu','three/tsl'].includes(item.n)||isProjectLibrary(item.n)))
     return project.source;
   const files = projectFileEntries(project), resources=project.resources||{};
   const resolveLibrary = projectLibraryResolver(files, resources, snapshots);
@@ -123,6 +124,19 @@ export async function compileCodeProjectModules(project, snapshots = {}) {
             if (item.d >= 0) throw fail('PROJECT_DYNAMIC_IMPORT_EXPRESSION_UNSUPPORTED', path);
             continue; // import.meta is not a module dependency.
           }
+          if (item.n==='three/webgpu'||item.n==='three/tsl') {
+            const name=item.n;
+            if(!compiled.has(name)){
+              const ns=engines[name]=await (name==='three/webgpu'?import('three/webgpu'):import('three/tsl'));
+              const proxy='const ns=globalThis['+JSON.stringify(key+'_engines')+']['+JSON.stringify(name)+'];'+
+                Object.keys(ns).filter(k=>/^[\w$]+$/.test(k)).map((k,i)=>
+                  'const e'+i+'=ns.'+k+';export{e'+i+' as '+k+'};').join('');
+              compiled.set(name,toUrl(proxy));
+            }
+            const url=compiled.get(name);
+            edits.push({start:item.s,end:item.e,value:item.d>=0?JSON.stringify(url):url});
+            continue;
+          }
           const library = await resolveLibrary(item.n);
           if (library) {
             const url = await link(library);
@@ -156,19 +170,20 @@ export async function compileCodeProjectModules(project, snapshots = {}) {
     } finally { visiting.delete(id); }
   }
   const url = await link(project.entry || 'main.js');
-  return `export async function createProject(context) {
+  return `export async function createProject(context, engines) {
     const key = ${JSON.stringify(key)};
     globalThis[key] = context.THREE;
+    globalThis[key+'_engines']=engines;
     globalThis[${JSON.stringify(resourceKey)}] = context.resource;
     try {
       const module = await import(/* @vite-ignore */ ${JSON.stringify(url)});
       if (typeof module.createProject !== 'function') throw new Error('CODE_PROJECT_FACTORY_REQUIRED');
       return await module.createProject(context);
     } catch (error) {
-      delete globalThis[key];
+      delete globalThis[key]; delete globalThis[key+'_engines'];
       delete globalThis[${JSON.stringify(resourceKey)}];
       throw error;
     }
   }
-  export function releaseProjectModules() { delete globalThis[${JSON.stringify(key)}]; delete globalThis[${JSON.stringify(resourceKey)}]; }`;
+  export function releaseProjectModules() { delete globalThis[${JSON.stringify(key+"_engines")}]; delete globalThis[${JSON.stringify(key)}]; delete globalThis[${JSON.stringify(resourceKey)}]; }`;
 }

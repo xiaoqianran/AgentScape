@@ -2,6 +2,26 @@
 
 本集成复用项目既有 `SceneFacade`、`WorldRuntime`、物理和交互系统。AgentScape 只向宿主 `THREE.Scene` 挂载自己负责的子树；不接管原项目的 renderer、Shader、Composer、动画循环、其他 Mesh 或原始源码。
 
+## Studio 导入与持续编辑
+
+从「代码世界 → 项目管理」导入 HTML、ZIP 或源码目录。打开「工程兼容性」查看入口类型、外部地址和模块提示。静态检查不执行项目，无法判定 GPU 驱动、远端资源可用性或运行时逻辑。仅运行可信工程。
+
+| 入口 | Studio 中的编辑方式 | 保存范围 |
+|---|---|---|
+| 完整 HTML | 修改 HTML、CSS 和本地脚本，在独立 iframe 中预览 | 原文件和带 id 的普通表单输入值 |
+| 可识别的 Three.js 入口 | 保留原文件并生成适配入口，可编辑已识别对象 | 源码、对象覆盖、运行时状态 |
+| 自带 createProject 的工程 | 使用原工厂，通过 registerEditable 指定可编辑属性 | 源码、对象覆盖和 serialize / restore 提供的状态 |
+
+原生入口的自动对象 ID 取自顶层变量，如 `source_box`。移动行号可保持 ID，重命名变量会改变 ID。动态创建、同名或需要长期稳定身份的对象应显式注册。可在「工程兼容性」预览将位置、四元数、缩放和可见性以赋值语句写回原文件，检查批次后再应用。已保存的覆盖仍有效，动画也可能在下一帧改写属性。手改生成入口可能触发冲突保护。
+
+运行后可勾选 Ctrl+S 热重载。保存源码时重建实例，沿用可序列化状态。闭包、GPU 缓冲和任意 DOM 状态不会自动恢复。网页脚本异步报错会在预览区提示。网页使用仅允许脚本的沙箱，不能依赖同源存储或父窗口 DOM。网页仍可能联网，普通输入值可能随项目导出，请勿输入敏感信息。
+
+网页支持内联和本地脚本、常见静态资源及字面量模块引用。保留作者指定的外部 import map，提供内置 Three.js、WebGPU、TSL 和部分 Addons。显式 CDN 版本仍需联网。循环依赖、任意 fetch、构建插件、服务端接口及 Worker 需单独适配。遇到打包后的独立网页，修改其他源码不会自动重新打包。网页内部场景尚未桥接到原生对象面板。
+
+Agent 可通过 `studio_project.read` 的 compatibility 字段检查导入，调用 `studio_files` 的 `preview_repair` 规范化受支持的 Addons 路径或补齐扩展名，使用 `preview_visual` 预览写回。传入当前 expectedRevision，确认差异后使用 apply_batch。其他依赖或业务逻辑修复仍需 Agent 提交 preview_batch。
+
+本机 IndexedDB 对 Base64 长度达到 4 MiB 的单个资源按 4 MiB 文本分块，以 SHA-256 校验并复用上一版相同块。每次仍会读取和计算资源摘要，ZIP 导出仍生成完整归档。目录与 ZIP 上限为 256 MiB，工程文档上限为 384 MiB。开发时运行 `npm run libraries:build` 生成离线库和网页模块。
+
 ## 不写代码也能试运行：原生场景可视化引导
 
 启动本项目示例服务器后，访问 `/examples/native-scene/`。这是一个 **原生 Three.js 工程与 AgentScape 注入层相互独立** 的演示，不会修改 `examples/native-scene/project/main.js`。

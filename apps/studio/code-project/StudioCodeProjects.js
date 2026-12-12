@@ -4,6 +4,7 @@ import { EditorCommandQueue } from '../editor/EditorCommandQueue.js';
 import { SCENE_LEGACY_SKILLS } from '../../../application/scene/SceneFacade.js';
 import { AuthoringWorldStore } from '../persistence/AuthoringWorldStore.js';
 import { projectTemplate, projectGuide } from './projectTemplate.js';
+import {projectCompatibility,repairOperations,visualOperations} from './ProjectCompatibility.js';
 import { listProjectLibraries } from '../../../application/native-scene/ProjectLibraries.js';
 import { projectFileEntries, compileCodeProjectModules } from '../../../application/native-scene/CodeProjectModules.js';
 import { applyProjectChanges, summarizeProjectChanges, patchProjectText } from './StudioProjectChanges.js';
@@ -21,6 +22,23 @@ function freezeProject(value) {
   return value;
 }
 const withoutIntegrity = ({ integrity, ...value }) => value;
+// Keep native source authoritative while the generated entry is still unmodified.
+async function syncNativeEntry(previous,next) {
+  const header=previous?.source.match(/^\/\/ AgentScape adapter for "([\w./-]+)"\r?\n/);
+  if (!header || previous.entry!==next.entry) return next;
+  const path=header[1], before=previous.files?.[path], after=next.files?.[path];
+  if (before===after || before===undefined || next.source!==previous.source) return next;
+  if (after===undefined) throw fail('PROJECT_NATIVE_SOURCE_REQUIRED: '+path);
+  const {analyzeThreeEntry,generateThreeFactory}=await import('../../shared/ThreeSourceAdapter.js');
+  const old=analyzeThreeEntry(before,path,previous.resources);
+  const plan=analyzeThreeEntry(after,path,next.resources);
+  if (!plan.adapted) throw fail('PROJECT_NATIVE_ADAPTER_FAILED: '+path+' '+plan.reason);
+  const generated=generateThreeFactory(plan);
+  if (next.source===generated) return next;
+  if (!old.adapted || generateThreeFactory(old)!==previous.source)
+    throw fail('PROJECT_NATIVE_ADAPTER_CONFLICT: '+path+' / '+next.entry);
+  return {...withoutIntegrity(next),source:generated};
+}
 const mergeLiveState=(draft,live)=>{
   const next=withoutIntegrity(draft);
   for(const field of ['state','runtime','edits','machines']){
@@ -137,7 +155,7 @@ export class StudioCodeProjects {
       hasSavedState:Object.hasOwn(project,'state'),
       hasVisualEdits:Boolean(project.edits && Object.keys(project.edits.overrides).length),
     } : null;
-    return { ...clone(metadata), project:summary,guide:projectGuide,starter:projectTemplate,libraries:listProjectLibraries(),
+    return { ...clone(metadata), project:summary,compatibility:project?projectCompatibility(project):null,guide:projectGuide,starter:projectTemplate,libraries:listProjectLibraries(),
       observation:this.session?.scene.observe() || null };
   }
   readFile(path, {offset=0,limit=65536} = {}) {
@@ -166,12 +184,25 @@ export class StudioCodeProjects {
     const result = await this.write({project:next,expectedRevision});
     return { ...result,status:'project-resource-'+change.action,path:change.path };
   }
+  async previewGeneratedChanges({operation,expectedRevision}) {
+    if(!this.draft)throw fail('PROJECT_REQUIRED');
+    if(expectedRevision!==this.revision)throw fail('PROJECT_REVISION_CONFLICT');
+    if(this.pendingBatch)throw fail('PROJECT_BATCH_PREVIEW_PENDING');
+    let operations;
+    if(operation==='preview_repair')operations=await repairOperations(this.draft);
+    else if(operation==='preview_visual'){
+      if(!this.session||this.current.runningRevision!==expectedRevision)throw fail('PROJECT_REVISION_CONFLICT');
+      operations=await visualOperations(this.draft,this.session.scene.exportNativeEdits());
+    }else throw fail('PROJECT_OPERATION_INVALID');
+    if(!operations.length)throw fail('PROJECT_NO_GENERATED_CHANGES');
+    return this.previewBatch({operations,expectedRevision});
+  }
   /** Validate all changes and relative imports first. Review is transient; no draft is persisted. */
   async previewBatch({ operations,expectedRevision } = {}) {
     return this.exclusive(async () => {
       if (!this.draft) throw fail('PROJECT_REQUIRED');
       if (expectedRevision !== this.revision) throw fail('PROJECT_REVISION_CONFLICT');
-      const next = await parseCodeProject(applyProjectChanges(this.draft, operations));
+      const next = await parseCodeProject(await syncNativeEntry(this.draft,applyProjectChanges(this.draft, operations)));
       await compileCodeProjectModules(next); // Resolve the module graph without executing project code.
       const changes = summarizeProjectChanges(this.draft,next);
       const previewId = crypto.randomUUID();
@@ -250,7 +281,7 @@ export class StudioCodeProjects {
       const input = project || (create
         ? { schema:'agentscape.code-project', schemaVersion:1, id:'world_' + crypto.randomUUID().replaceAll('-',''), name:name || '我的代码世界', source:source || projectTemplate, resources:{} }
         : { ...withoutIntegrity(this.draft), ...(nextSource !== undefined ? { source:nextSource } : {}), ...(name !== undefined ? { name } : {}) });
-      const next = await parseCodeProject(input);
+      const next = await parseCodeProject(create ? input : await syncNativeEntry(this.draft,input));
       if (!create && next.id !== this.draft.id) throw fail('PROJECT_ID_CHANGE_REQUIRES_CREATE');
       const revision = this.revision + 1;
       const explicit=create?Boolean(requiresExplicitRun):this.requiresExplicitRun;

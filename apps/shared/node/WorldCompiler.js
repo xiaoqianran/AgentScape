@@ -1,3 +1,4 @@
+import {sourceBytes} from '../../../application/native-scene/ProjectSize.js';
 import { rolldown } from 'rolldown';
 import { listProjectLibraries } from '../../../application/native-scene/ProjectLibraries.js';
 import { compileCodeProjectModules } from '../../../application/native-scene/CodeProjectModules.js';
@@ -25,7 +26,7 @@ function virtualProject(entry, files) {
       throw new Error('WORLD_VIRTUAL_FILE_INVALID: ' + name);
     size += Buffer.byteLength(source);
   }
-  if (size > 64 * 1024 * 1024) throw new Error('WORLD_VIRTUAL_SIZE_LIMIT');
+  if (size > sourceBytes) throw new Error('WORLD_VIRTUAL_SIZE_LIMIT');
   return {
     name: 'agentscape-virtual-world',
     resolveId(specifier, importer) {
@@ -58,8 +59,11 @@ const rawSource = value => /\?(?:raw)$/.test(value) || /\.(?:glsl|vert|frag|wgsl
 /** Build a normal ESM/npm project into editable offline Code Project files. */
 export async function buildCodeProject({ entry, id, name = id, resources = {}, files = null }) {
   const virtual = files === null ? null : virtualProject(entry, files);
-  const externals = new Set(['three']);
-  if (virtual) for (const {specifier} of listProjectLibraries()) externals.add(specifier);
+  const externals = new Set(['three','three/webgpu','three/tsl']);
+  if (virtual) for (const {specifier} of listProjectLibraries()) {
+    externals.add(specifier);
+    if(specifier.startsWith('three/addons/'))externals.add(specifier.replace('three/addons/','three/examples/jsm/'));
+  }
   // Use the same native-entry detection as Studio before resolving installed dependencies.
   let adapted=null;
   if(!virtual&&script.test(entry)){

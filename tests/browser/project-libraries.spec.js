@@ -40,6 +40,115 @@ if(process.env.AGENTSCAPE_DECODER_FIXTURES) test('decode Draco geometry and Basi
   expect(result.mips).toBeGreaterThan(0);
 });
 
+test('Studio persists chunked resources through a second save and reload',async({page})=>{
+  await page.goto('/studio/?page=world');
+  await page.getByRole('button',{name:'代码世界',exact:true}).click();
+  const project={schema:'agentscape.code-project',schemaVersion:1,id:'chunked_demo',name:'Chunked Demo',
+    entry:'index.html',source:'<body><h1>Chunked</h1></body>',
+    resources:{'a.bin':{mime:'application/octet-stream',base64:'A'.repeat(4194304)+'BBBB'}}};
+  await page.locator('.code-project-editor input[type=file]').first().setInputFiles({
+    name:'demo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))
+  });
+  await page.locator('.code-project-run').click();
+  await expect(page.frameLocator('.studio-code-project-viewport iframe').locator('h1')).toHaveText('Chunked');
+  await page.getByRole('button',{name:'保存世界状态',exact:true}).click();
+  await expect(page.locator('.code-project-editor output').first()).toHaveText('世界状态已保存到本机');
+  await page.reload();
+  await page.getByRole('button',{name:'代码世界',exact:true}).click();
+  await page.getByLabel('本机代码项目').selectOption({label:'Chunked Demo'});
+  await page.getByRole('button',{name:'打开代码项目',exact:true}).click();
+  await expect(page.getByLabel('世界源码',{exact:true})).toHaveValue(project.source);
+  const blocks=await page.evaluate(async()=>{
+    const request=indexedDB.open('agentscape-code-projects');
+    const db=await new Promise(resolve=>request.onsuccess=()=>resolve(request.result));
+    const get=db.transaction('worlds').objectStore('worlds').get('chunked_demo');
+    const record=await new Promise(resolve=>get.onsuccess=()=>resolve(get.result));
+    return record.chunks[0].hashes.map(hash=>record.blocks[hash].size);
+  });
+  expect(blocks).toEqual([4194304,4]);
+});
+
+test('Studio reloads edited HTML and restores input through Ctrl+S',async({page})=>{
+  await page.goto('/studio/?page=world');
+  await page.getByRole('button',{name:'代码世界',exact:true}).click();
+  const html='<!doctype html><body><input id="title"><h1>Before</h1></body>';
+  await page.locator('.code-project-editor input[type=file]').first().setInputFiles({
+    name:'demo.html',mimeType:'text/html',buffer:Buffer.from(html)
+  });
+  await page.locator('summary').filter({hasText:'工程兼容性'}).click();
+  await page.locator('.code-project-run').click();
+  const frame=page.frameLocator('.studio-code-project-viewport iframe');
+  await expect(frame.locator('h1')).toHaveText('Before');
+  await frame.locator('input').fill('remember');
+  await page.getByLabel('Ctrl+S 保存后热重载并恢复状态').check();
+  const editor=page.getByLabel('世界源码',{exact:true});
+  await editor.fill(html.replace('Before','After'));
+  await editor.press('Control+s');
+  await expect(frame.locator('h1')).toHaveText('After');
+  await expect(frame.locator('input')).toHaveValue('remember');
+});
+
+test('adapted scene edits survive a save and a fresh runtime',async({page})=>{
+  const {importSourceFolder}=await import('../../apps/studio/code-project/SourceFolder.js');
+  const project=await importSourceFolder([{webkitRelativePath:'demo/main.js',size:300,text:async()=>`
+    import * as THREE from 'three';
+    const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),renderer=new THREE.WebGLRenderer();
+    const box=new THREE.Mesh();scene.add(box);renderer.render(scene,camera);
+  `}]);
+  await page.goto('/examples/code-project/');
+  await page.waitForFunction(()=>window.codeProjectDemo);
+  const position=await page.evaluate(async project=>{
+    const demo=window.codeProjectDemo;
+    await demo.open(project);
+    const {scene}=demo.session;
+    await scene.apply({expectedRevision:scene.observe().revision,operations:[
+      {type:'editNative',id:'source_box',changes:{position:[2,3,4]}}
+    ]});
+    await demo.open((await demo.session.save()).value);
+    return demo.session.scene.native.scene.children[0].position.toArray();
+  },project);
+  expect(position).toEqual([2,3,4]);
+});
+
+test('HTML keeps its DOM, local modules and form state across reopening',async({page})=>{
+  await page.goto('/examples/code-project/');
+  await page.waitForFunction(()=>window.codeProjectDemo);
+  await page.evaluate(()=>window.codeProjectDemo.open({
+    schema:'agentscape.code-project',schemaVersion:1,id:'page',name:'page',resources:{},
+    entry:'index.html',source:'<input id="field"><script type="module" src="./app.js"></script>',
+    files:{'app.js':'import {msg} from "./msg.js";import {Scene} from "three";import {OrbitControls} from "three/addons/controls/OrbitControls.js";if(new Scene().isScene && OrbitControls)document.querySelector("input").value=msg;',
+      'msg.js':'export const msg="loaded";'}
+  }).then(()=>true));
+  const field=page.frameLocator('iframe[title="page"]').locator('#field');
+  await expect(field).toHaveValue('loaded');
+  await field.fill('saved');
+  await expect.poll(()=>page.evaluate(async()=> (await window.codeProjectDemo.session.save()).value.state.fields)).toEqual([['field','saved']]);
+  await page.evaluate(async()=>{await window.codeProjectDemo.open((await window.codeProjectDemo.session.save()).value)});
+  await expect(field).toHaveValue('saved');
+});
+
+test('native GPU and TSL namespaces and legacy addon specifiers',async({page})=>{
+  await page.goto('/examples/code-project/');
+  await page.waitForFunction(()=>window.codeProjectDemo);
+  await page.evaluate(async()=>{await window.codeProjectDemo.open({
+    schema:'agentscape.code-project',schemaVersion:1,id:'gpu',name:'gpu',resources:{},
+    source:`import {WebGPURenderer} from 'three/webgpu';
+      import {float} from 'three/tsl';
+      import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+      export async function createProject({THREE,onDispose}){
+        if(!float(1).isNode||!new RoundedBoxGeometry().isBufferGeometry||!WebGPURenderer)throw Error('GPU_IMPORT');
+        const renderer=onDispose(new WebGPURenderer({forceWebGL:true}));
+        await renderer.init();
+        const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+        scene.add(new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial()));
+        camera.position.z=3;
+        renderer.render(scene,camera);
+        if(!renderer.info.render.drawCalls)throw Error('GPU_DRAW_FAILED');
+        return {scene,camera,renderer};
+      }`
+  })});
+});
+
 test('Studio template supports source-only imports and saving the first snapshot', async({page})=>{
   await page.goto('/studio/?page=world');
   await page.getByRole('button',{name:'代码世界',exact:true}).click();
