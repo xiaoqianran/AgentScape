@@ -4,6 +4,32 @@
 
 ## 运行
 
+### 原生家具工程跨进程交接
+
+仓库根目录安装依赖和 Playwright Chromium 后执行以下命令。首次运行需要 curl 和网络，后续复用校验过的 GLB。测试使用本地回环端口 4187。
+
+~~~powershell
+node dev/benchmarks/benchmark.mjs --native-handoff
+$env:AGENTSCAPE_CUPBOARD = '1'
+node node_modules/@playwright/test/cli.js test native-cupboard.spec.js
+~~~
+
+脚本读取[工程源码](../../examples/code-project/native-cupboard/main.js)，获取 [Tevy Painted Cabin Cupboard v2](https://tevy.dev/models/cupboard) 原件（CC0），校验 SHA-256 后打包。原件的 door_L 代理与柜体初始重叠约 1 毫米，正反向均失败。工程只在运行时把该门的子网格宽度缩小 1.5%，局部 X 平移 −2.5 毫米，保留原枢轴。假设质量为 1 千克。修正后的临时试验通过正向 60° 开合及回位，反向被阻挡。另一扇门和柜体由作者显式固定。
+
+| 输出 | 用途 |
+| --- | --- |
+| `.tmp/native-cupboard.zip` | 可导入 Studio 的初始工程 |
+| `.tmp/native-cupboard-open.zip` | 包含“展示柜活动门”标注、角色和已开启关节姿态的交接工程 |
+| `.tmp/native-cupboard-report.json` | 本次运行的 ZIP 摘要、任务版本、动作、前后姿态、求解器读数、验证状态和失败夹具。参阅[一次实测记录](native-cupboard-report.json) |
+
+进程 A 通过角色 worker 调用 rotateJoint，目标为 0.9 弧度。A 关闭后，进程 B 使用新的浏览器配置，仅接收 ZIP，复用相同运行时、解码器和内置角色资产。B 在动作前检查标注、姿态、可发现的能力及旧回执无效，执行关门后核对网格、物理关节和新回执。进程间没有共享场景、浏览器存储或任务对象。每次运行的 UUID 与 ZIP 摘要会变化。
+
+在 Studio 的「代码世界」导入已开启的 ZIP，点击「运行代码世界」。在场景编辑中搜索“展示柜活动门”，再打开「世界交互」，选择 cabinet、worker、旋转关节，填入 0 弧度并执行。查看[开门截图](../../docs/assets/native-cupboard-open.png)和[关门截图](../../docs/assets/native-cupboard-closed.png)。按钮操作由浏览器测试另行覆盖。
+
+三个失败夹具在已解包的副本上分别移除资源、替换关节部件名、改指另一扇门。示例的启动检查会对 cabinet / door_L 报告 CUPBOARD_RESOURCE_MISSING、CUPBOARD_ACTION_CHANGED、CUPBOARD_TARGET_CHANGED。它们验证这份工程的作者约定，不能代替对任意外部代码的审计。这里只运行可信工程，未测试不同机器、不同版本 SDK 或自主规划模型。
+
+### 原有任务
+
 在仓库根目录安装现有依赖后：
 
 ```sh

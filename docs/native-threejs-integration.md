@@ -2,6 +2,8 @@
 
 本集成复用项目既有 `SceneFacade`、`WorldRuntime`、物理和交互系统。AgentScape 只向宿主 `THREE.Scene` 挂载自己负责的子树；不接管原项目的 renderer、Shader、Composer、动画循环、其他 Mesh 或原始源码。
 
+如需打开源码目录、检查未绑定对象、分析部件或启用本机视觉分类，请参阅[原生工程导入与物品语义](modules/native-semantics.md)。
+
 ## Studio 导入与持续编辑
 
 从「代码世界 → 项目管理」导入 HTML、ZIP 或源码目录。打开「工程兼容性」查看入口类型、外部地址和模块提示。静态检查不执行项目，无法判定 GPU 驱动、远端资源可用性或运行时逻辑。仅运行可信工程。
@@ -29,6 +31,71 @@
 Agent 可通过 `studio_project.read` 的 compatibility 字段检查导入，调用 `studio_files` 的 `preview_repair` 规范化受支持的 Addons 路径或补齐扩展名，使用 `preview_visual` 预览写回。传入当前 expectedRevision，确认差异后使用 apply_batch。其他依赖或业务逻辑修复仍需 Agent 提交 preview_batch。
 
 本机 IndexedDB 对 Base64 长度达到 4 MiB 的单个资源按 4 MiB 文本分块，以 SHA-256 校验并复用上一版相同块。每次仍会读取和计算资源摘要，ZIP 导出仍生成完整归档。目录与 ZIP 上限为 256 MiB，工程文档上限为 384 MiB。开发时运行 `npm run libraries:build` 生成离线库和网页模块。
+
+## React Three Fiber 项目
+
+已有 React Three Fiber 工程可继续使用自己的开发服务器、依赖和渲染循环。以下入口来自本次本地构建的 Engine SDK，未发布到 npm。请确保已有工程与 SDK 共用一份 Three.js。
+
+### 在 Vite 项目发现画布
+
+将下面的插件加入原有 Vite 插件数组。默认只处理当前启动目录下 src 内的客户端模块。使用 monorepo 时可以传入绝对路径。
+
+~~~js
+import {agentScapeFiber} from 'agentscape3d-engine/fiber-vite';
+
+export default {
+  plugins: [agentScapeFiber({projectRoots:['src']})]
+};
+~~~
+
+普通业务组件仍从 `@react-three/fiber` 导入 Canvas。插件在画布内放置一个无可视节点的观察组件，使用宿主的 React 和 Fiber。它不会接管渲染，也不会为按需渲染的项目额外启动动画循环。首个 Fiber 帧回调发布场景，后续帧刷新相机。renders 为该观察组件经历的帧回调数，不代表 GPU 已完成绘制。
+
+插件默认分析所选目录中的 JSX 和 TSX。若顶层具名函数或箭头组件直接返回 mesh、group 或 instancedMesh，编译时为根节点添加 onUpdate，记录源文件、行号和组件名。带有显式 onUpdate 或展开属性的根节点会跳过，子节点也不会自动继承该分类。原始文件和 Three.js 对象的 name、userData 保持不变。可用 `agentScapeFiber({sourceHints:false})` 关闭。以[示例中的 CoffeeCup](../examples/native-fiber/src/World.jsx) 为例，网格没有名称，扫描仍返回 source 类别依据及 cup 推测。多个同名组件需要额外的唯一身份才能跨运行关联。
+
+~~~js
+import {createSceneObserver, listNativeScenes, subscribeNativeScenes} from 'agentscape3d-engine';
+
+function read(candidate) {
+  if (candidate.source !== 'fiber' || !candidate.isActive?.()) return;
+  const observer = createSceneObserver(candidate);
+  const page = observer.semantics({limit:32});
+  console.table(page.items.map(({name,category,source,worldPosition}) =>
+    ({name,category,source,worldPosition})));
+}
+listNativeScenes().forEach(read);
+const unsubscribe = subscribeNativeScenes(read);
+// 在应用的清理函数中调用 unsubscribe()。
+~~~
+
+订阅只报告新出现的根场景。状态变化后再次调用 semantics 即可读取当下的节点。多画布使用 candidate.id 分别寻址。卸载时自动移除对应候选，旧观察器返回 SCENE_CLOSED。角色和物理需要显式 attachNativeScene，并由应用负责在卸载前关闭会话。按需渲染时应用需主动请求渲染来展示运行时的改动。
+
+没有使用 Vite 的应用也可以自行包装 Canvas，二选一即可。手动包装只发现运行时对象，不执行 JSX 源码分析。
+
+~~~js
+import * as React from 'react';
+import * as Fiber from '@react-three/fiber';
+import {createFiberCanvas} from 'agentscape3d-engine';
+export const Canvas = createFiberCanvas(React, Fiber);
+~~~
+
+当前验证边界为浏览器端 Canvas、WebGL、React 19 和 Fiber 9.8.2。直接调用 Fiber createRoot、第三方库内部创建的 Canvas、服务器渲染和 React Native 未覆盖。插件运行在已有工程内。Studio 尚不能通过拖入 JSX/TSX 目录自行安装依赖并启动 React 应用。
+
+### 复验两个独立画布
+
+在已经安装仓库依赖和 Playwright Chromium 的工作区运行。命令使用 .tmp 中的独立测试项目与 SDK 快照，测试只在该副本里加载本地 SDK。参见[示例工程](../examples/native-fiber/src/main.jsx)和[浏览器验收脚本](../dev/benchmarks/native-fiber.mjs)。
+
+~~~powershell
+node dev/build-sdk.mjs --engine --snapshot .tmp-sdk-fiber
+New-Item -ItemType Directory -Force .tmp/fiber-host | Out-Null
+if (!(Test-Path .tmp/fiber-host/package.json)) {
+  '{"private":true,"type":"module"}' | Set-Content -Encoding ascii .tmp/fiber-host/package.json
+}
+npm install --prefix .tmp/fiber-host --legacy-peer-deps --ignore-scripts --no-audit --no-fund --save-exact @react-three/fiber@9.8.2
+node dev/benchmarks/native-fiber.mjs --dev
+node dev/benchmarks/native-fiber.mjs
+~~~
+
+检查两个画布、按需更新、物品分类和支撑候选。再把桌面作为静态碰撞体，让物理杯子从 1.9 米落向 0.8 米桌面。关闭会话后核对原对象身份和渲染函数，最后卸载并重建其中一张画布。
 
 ## 不写代码也能试运行：原生场景可视化引导
 

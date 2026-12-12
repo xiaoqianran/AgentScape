@@ -121,7 +121,7 @@ const reopened=await AgentScape.openProject({project:saved,container,authorized:
 
 网络依赖、DOM、任意闭包不自动存档。省略 serialize 时自定义状态为 null，重建默认值。直接 attach 的任意项目保持原有保存边界。初始化/恢复失败清理新会话；示例先准备新会话，成功后再替换旧会话。
 
-parseCodeProject() 不执行源码。openCodeProject() 要求 authorized:true，沿用本地受信任执行语义，无公网不可信源码隔离承诺。默认输入额度 64 MiB，可配置 maxBytes，不受资产 32 KiB 源码限制；GLB 物理准入保持原有边界。integrity 校验内容一致性，不证明作者身份。
+parseCodeProject() 不执行源码。openCodeProject() 要求 authorized:true，沿用本地受信任执行语义，无公网不可信源码隔离承诺。默认输入额度 384 MiB，可配置 maxBytes，不受资产 32 KiB 源码限制；GLB 物理准入保持原有边界。integrity 校验内容一致性，不证明作者身份。
 
 ## 验证
 
@@ -156,7 +156,7 @@ Studio 不再要求每次编辑都先离线打包。代码世界保持 `agentsca
 - `source`：入口文件源码；`entry`：入口路径（默认 `main.js`，旧项目可省略）；`files`：其余可编辑文本文件，路径到源码的映射；`resources`：图片等二进制资源原有 base64/MIME 映射。
 - Studio 文件列表可创建、导入、切换、重命名、删除及保存 JS/Shader/TXT/JSON 文件；资源区导入图片等二进制文件。默认资源上传单文件上限 8 MiB；总项目由解析预算保护。
 - `import './lib/util.js'`、`import code from './shaders/glow.frag'`、`import config from './settings.json'` 均可直接运行；Shader/TXT 默认导出字符串、JSON 默认导出解析后的值。来自 `three` 的标准导入与当前宿主引擎共享实例。
-- 采用浏览器/Node 共用的轻量 ESM 模块链接，无须第二套服务器；**不再设定任意的 64 文件数/单文件 1 MiB 限制**。完整代码项目默认解析预算仍为 64 MiB，每个编译模块 URL 有 12 MiB 的独立预算。遇到相对导入缺失、直接模块循环或非法路径时，返回明确错误，不替换已有世界。Rolldown 构建后的标准模块循环由其预打包阶段处理。
+- 采用浏览器/Node 共用的轻量 ESM 模块链接，无须第二套服务器；**不再设定任意的 64 文件数/单文件 1 MiB 限制**。完整代码项目默认解析预算为 384 MiB，每个编译模块 URL 有 12 MiB 的独立预算。遇到相对导入缺失、直接模块循环或非法路径时，返回明确错误，不替换已有世界。Rolldown 构建后的标准模块循环由其预打包阶段处理。
 - 直接在 Studio 编辑的相对模块现已支持**字符串字面量**形式 `import('./lazy.js')`、`import('./config.json')` 和 `import('three')`，包括项目启动之后的延迟加载。计算型动态路径（例如 `import(path)`）仍不属于直接编辑模式的能力；应改为明确的字面量分支，或使用能处理该表达式的专门构建插件。普通 Rolldown 并不保证自动转换任意计算型路径。裸 npm 包和 Three addons 路径由 `dev/build-code-project.mjs` 在本地 Node 构建时解析，**不是**浏览器运行时自动下载/npm install；直接编辑模式的未打包裸包仍会提示 `PROJECT_IMPORT_UNSUPPORTED`。Vue/React 完整网站不直接变成 Code Project，需导出遵循 `createProject(context)` 入口的 Three.js 工程或由框架宿主使用 `AgentScape.attach()`。
 - 可直接从 Studio 导入 [多文件发光雕塑示例](../../examples/code-project/multifile-studio.json)；另有 [标准 Three.js/npm/动态导入示例](../../examples/code-project/standard-three/README.md)，同时能作为普通 Vite 页面运行，也可执行 `node dev/build-code-project.mjs examples/code-project/standard-three/main.js public/code-projects/standard-three.json standard_three` 后导入 Studio，验证 `three-mesh-bvh`、Shader `?raw`、延迟动作和状态恢复。
 
@@ -273,7 +273,7 @@ CodeProject 返回 `staticMeshes:[roomGroup,stairsGroup]` 或 `walkableMesh:floo
 
 Studio 的源码目录、拖拽和 ZIP 入口保留源码及二进制资源（模型、贴图、音频等）。相对路径保持不变；通过 `resource('assets/model.glb')` 或直接相对资源导入（如 `import url from './assets/model.glb'`，也支持 `?url`）获得会随运行会话释放的 Blob URL。多文件直接链接仍不自动安装 npm 依赖；外部依赖需用现有 WorldCompiler 预打包。外部引用的 glTF 等资源仍需显式解析依赖或使用自包含 GLB。
 
-源码 ZIP 以 `agentscape.project` 记录项目元信息和资源 MIME，源码与二进制资源以原路径写入 ZIP；兼容此前元信息内嵌 base64 的目录。导入时拒绝重复路径（含大小写冲突）、路径穿越、文件/目录冲突及超出 64 MiB 的输入或声明解压大小；跳过隐藏文件与 node_modules，最多接收 4096 个目录/ZIP 条目（拖拽追加仍遵循现有 32 项事务限制）。完整项目 JSON 持久化仍受原有序列化预算。导入后只保存草稿，重新打开不会自动运行；用户明确执行后才启动可信 JavaScript。此机制不是操作系统级沙箱，也不是对任意 HTML/CSS 应用的通用运行器。
+源码 ZIP 以 `agentscape.project` 记录项目元信息和资源 MIME，源码与二进制资源以原路径写入 ZIP；兼容此前元信息内嵌 base64 的目录。导入时拒绝重复路径（含大小写冲突）、路径穿越、文件/目录冲突及超出 256 MiB 的输入或声明解压大小；跳过隐藏文件与 node_modules，最多接收 4096 个目录/ZIP 条目（拖拽追加仍遵循现有 32 项事务限制）。完整项目 JSON 持久化受 384 MiB 序列化预算约束，包含 Base64、离线库及运行状态。导入后只保存草稿，重新打开不会自动运行；用户明确执行后才启动可信 JavaScript。此机制不是操作系统级沙箱，也不是对任意 HTML/CSS 应用的通用运行器。
 
 ## 可选共享渲染服务
 
@@ -290,6 +290,9 @@ Native physics suggestedColliders 增加小型刚性网格的凸包建议：最�
 ### HTTP GS 与动态 Meshlet 驻留
 
 可选 rendering.loadGaussian({source:{format:'gaussian-pages',url,maxResidentSplats,nearDistance:12},renderer}) 使用独立 SPZ 空间块。构建器 dev/build-gaussian-pages.mjs 从已有 SPZ 离线生成 v1 manifest.json 和粗细两级文件；dev/build-gaussian-hierarchy.mjs 生成 v2 树形空间层级（2～5 层），以 pixelError 选择几何投影误差切面。每帧按需调用 loaded.update(camera)，status() 检查驻留/下载/错误，retryFailed() 重试。普通 SPZ 和自定义渲染完全不受影响。
+
+对于 v2，source 可显式设置 gpuResidency:'compact'、opticalLod:{maxMAE:12,minSSIM:.92,maxFullMAE:2}、hysteresisRatio、prefetchBytes、cacheBytes、visibilityPriority、budgetPriority:'cost-aware' 与实验 transitionFrames。opticalLod 只匹配资产内已测的 identity/标准透视视角，未测视角回退几何选择；紧致驻留会重建排序缓冲，渐变必须满足并集预算且默认关闭。百万级离线构建、PLY/splat转换、报告和真实GPU限制见 [Gaussian Splatting 研究](gaussian-research.md)。
+
 
 对静态网格可选 rendering.createMeshlets(renderer,[],occluders,onError,options)，然后每帧在绘制前 meshlets.updateResidency(camera,candidates,{maxBatches:8,maxAdmissions:2})，再 meshlets.render(camera,draw)。未被优化准入的原网格保留正常渲染；不修改对象语义、材质或自由代码能力。
 

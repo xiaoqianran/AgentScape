@@ -2,6 +2,8 @@
 
 状态：已批准，阶段 0 实施中。长期约束以[目标架构决策](architecture/target-architecture.md)为准。
 
+[2027–2029 长期发展提案与首季执行计划](long-term-plan.md)
+
 本文记录 AgentScape 作为 Three.js 可选能力层的长期方向。它与[原生 Three.js 注入架构契约](native-threejs-architecture.md)、[原生 Three.js 集成指南](native-threejs-integration.md)和[交互式世界运行时架构](interactive-world-runtime-architecture.md)共同构成架构基线。
 
 ## 产品定位

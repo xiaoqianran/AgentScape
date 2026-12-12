@@ -2,7 +2,11 @@
 
 ![AgentScape — A Shared 3D World for Humans & AI](docs/assets/agentscape-hero.png)
 
-The workspace version is `2.0.0-dev.1`. The three SDK packages target the [1.0.0-beta.4 release candidate](docs/releases/1.0.0-beta.4.md). The development workspace includes **code projects**: run multi-file Three.js with custom shaders and persistent logic, register new actions discoverable by AI, and save/reopen source, embedded resources and state. See the [Code Project contract](docs/modules/code-project.md) and local `/examples/code-project/` demo. This does not indicate a published npm release.
+The workspace version is `2.0.0-dev.1`. The three SDK manifests specify `1.0.0-beta.5`. See the earlier [Beta 4 release notes](docs/releases/1.0.0-beta.4.md). The development workspace includes **code projects**: run multi-file Three.js with custom shaders and persistent logic, register new actions discoverable by AI, and save/reopen source, embedded resources and state. See the [Code Project contract](docs/modules/code-project.md) and local `/examples/code-project/` demo. This does not indicate a published npm release.
+
+[Native project import and object semantics (Chinese)](docs/modules/native-semantics.md) · [Plain Three.js reading desk](examples/code-project/native-reading-desk)
+
+[2027–2029 product proposal and pilot plan (Chinese)](docs/long-term-plan.md)
 
 **Build interactive 3D worlds that people and AI agents can operate.**
 

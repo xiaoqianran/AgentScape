@@ -281,13 +281,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   try {
     const mode = process.argv[2] || '--reference';
     if (mode === '--stdio') await serve(process.argv[3]);
+    else if (mode === '--native-handoff') await import('./native-handoff.mjs');
     else if (mode === '--reference') {
       const result = await episode(process.argv[3]===openTask.id ? reference.slice(0,1) : reference,process.argv[3]);
       process.stdout.write(JSON.stringify(result,null,2)+'\n');
       if (!result.passed) process.exitCode = 1;
     } else if (mode === '--self-test') {
       process.stdout.write(JSON.stringify(await selfTest(),null,2)+'\n');
-    } else throw new Error('Usage: node dev/benchmarks/benchmark.mjs [--reference|--self-test|--stdio]');
+    } else throw new Error('Usage: node dev/benchmarks/benchmark.mjs [--reference|--self-test|--stdio|--native-handoff]');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

@@ -2,6 +2,8 @@
 
 本阶段不再通过 `cup`、`vase` 等物体名称决定可执行的 `pickup/drop/place`。名称与节点名仅帮助生成 **待审核语义候选**；能否执行由实际 Asset Manifest、物理结构、Agent 状态与 Runtime 检查决定。
 
+已有 Three.js Mesh 的扫描、修正与动态刚体绑定见[原生工程导入与物品语义](native-semantics.md)。
+
 ## 可拿取性：物理条件而非类别白名单
 
 - `modules/world/runtime/interaction/CarryCapability.js` 中的 `inferCarryCapability(manifest,{scale})` 不修改物体。它读取真实的 Physics Manifest，并报告 `eligible`、`reason`、`source`、`mode`。
