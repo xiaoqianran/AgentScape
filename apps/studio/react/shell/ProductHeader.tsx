@@ -21,7 +21,8 @@ export function ProductHeader({
   cinematic,
   setCinematic,
   openDeveloper,
-  codeProjectName = null
+  codeProjectName = null,
+  draftName = null
 }: {
   activePage:ProductPage;
   sceneCollapsed:boolean;
@@ -37,6 +38,7 @@ export function ProductHeader({
   setCinematic:(value:boolean)=>void;
   openDeveloper:()=>void;
   codeProjectName?:string|null;
+  draftName?:string|null;
 }) {
   const [opening,setOpening] = useState(false);
   const [openError,setOpenError] = useState('');
@@ -89,12 +91,13 @@ export function ProductHeader({
               id="world-select"
               className="world-select"
               aria-label="当前世界"
-              value={codeProjectName ? 'runtime:code-project' : worldSelectValue}
+              value={codeProjectName ? 'runtime:code-project' : draftName ? 'runtime:draft' : worldSelectValue}
               disabled={opening}
               onChange={(event)=>void switchWorld(event.target.value)}
             >
               {environments.map((item)=><option key={item.id} value={item.id}>{worldPresentation(item).title}</option>)}
               {generated ? <option value={worldSelectValue}>已生成 · {presentation.title}</option> : null}
+              {draftName ? <option value="runtime:draft">草稿 · {draftName}</option> : null}
               {codeProjectName ? <option value="runtime:code-project">代码世界 · {codeProjectName}</option> : null}
             </select>
           </label>

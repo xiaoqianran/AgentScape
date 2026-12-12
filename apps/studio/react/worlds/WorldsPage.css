@@ -932,3 +932,29 @@
 .world-card-preview { border-radius:10px; }
 .worlds-primary-action,.worlds-code-action,.worlds-current-action { border-radius:8px; }
 .worlds-filters button,.worlds-search { border-radius:8px; }
+
+/* Keep the collection and its filters close to the resume action. */
+.worlds-page .worlds-heading { padding-bottom:18px; margin-bottom:20px; align-items:center; }
+.worlds-page .worlds-heading .worlds-wordmark { display:none; }
+.worlds-heading .eyebrow { margin-bottom:9px; color:var(--ds-secondary); }
+.worlds-heading h1 { font-size:clamp(28px,3vw,40px); font-weight:600; }
+.worlds-heading-aside { gap:12px; }
+.worlds-library-index { display:flex; gap:9px; align-items:baseline; }
+.worlds-library-index strong { font:500 16px var(--studio-font-mono); color:var(--studio-accent); }
+.worlds-page .worlds-browser-heading { margin-top:24px; margin-bottom:14px; }
+.worlds-browser-heading h2 { font-size:24px; }
+@media(min-width:900px) {
+  .worlds-page { padding-top:26px; }
+  .worlds-page .worlds-current { min-height:0; grid-template-columns:1fr 1.3fr; }
+  .worlds-current .worlds-current-preview { min-height:210px; }
+  .worlds-current .worlds-current-copy { padding:22px 28px; gap:9px; }
+  .worlds-current h2 { font-size:30px; }
+}
+@media(max-width:620px) {
+  .worlds-page .worlds-heading { align-items:stretch; gap:12px; }
+  .worlds-library-index { display:none; }
+  .worlds-heading-aside { display:block; }
+  .worlds-heading-actions { display:grid; grid-template-columns:1.2fr 1fr; }
+  .worlds-heading-actions > * { min-width:0; padding-inline:6px; }
+}
+.worlds-heading-actions a.worlds-code-action { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }

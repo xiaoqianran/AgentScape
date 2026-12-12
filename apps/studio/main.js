@@ -23,12 +23,13 @@ async function main() {
   const sharedCode=params.get('sharedCode');
   const route = parseStudioRoute(location.href);
   const codeRoute=Boolean(publishedCode || localCode || sharedCode) && route.page !== 'worlds';
+  const restoreWorld=route.page==='world' && Boolean(route.authoringId || route.authoringNew || route.sharedDraftId || route.worldArtifactId);
   let loading;
-  if(codeRoute){
+  if(codeRoute || restoreWorld){
     loading=document.createElement('p');
     loading.className='code-world-opening';
     loading.setAttribute('role','status');
-    loading.textContent='正在打开代码世界…';
+    loading.textContent=codeRoute?'正在打开代码世界…':route.authoringNew?'正在创建世界…':'正在打开世界…';
     app.before(loading);
     app.style.visibility='hidden';
     app.inert=true;
@@ -72,7 +73,7 @@ async function main() {
     environmentDefinition,
     params,
     capabilityStatus,
-    deferBaseDriver:codeRoute,
+    deferBaseDriver:codeRoute || restoreWorld,
     metrics
   }));
 
@@ -97,25 +98,7 @@ async function main() {
     taskPanel:agent.taskPanel
   }));
 
-  startup.add(await createStudioWorkspace({
-    ui,
-    environmentDefinition,
-    environments:ENVIRONMENTS,
-    capabilityStatus,
-    world:runtime.world,
-    scene:runtime.scene,
-    authoringWorlds:runtime.authoringWorlds,
-    studioTools:runtime.studioTools,
-    editor:runtime.editor,
-    worldSurface:runtime.worldSurface,
-    taskPanel:agent.taskPanel,
-    gateway:agent.gateway,
-    lifecycle,
-    codeProjects:runtime.codeProjects
-  }));
-
-  metrics.mark('workspace-ready');
-  if(publishedCode || localCode || sharedCode){
+  const openCodeRoute=async()=>{
 
     const controller=runtime.codeProjects;
     if(sharedCode){
@@ -134,9 +117,30 @@ async function main() {
       await controller.load(localCode);
     }
     if(!sharedCode&&!controller.snapshot().requiresExplicitRun)await controller.run({expectedRevision:controller.snapshot().revision});
-  }
+  };
+
+  startup.add(await createStudioWorkspace({
+    ui,
+    environmentDefinition,
+    environments:ENVIRONMENTS,
+    capabilityStatus,
+    world:runtime.world,
+    scene:runtime.scene,
+    authoringWorlds:runtime.authoringWorlds,
+    studioTools:runtime.studioTools,
+    editor:runtime.editor,
+    worldSurface:runtime.worldSurface,
+    taskPanel:agent.taskPanel,
+    gateway:agent.gateway,
+    lifecycle,
+    codeProjects:runtime.codeProjects,
+    reopenCodeRoute:codeRoute ? openCodeRoute : null
+  }));
+
+  metrics.mark('workspace-ready');
+  if(publishedCode || localCode || sharedCode)await openCodeRoute();
   if(loading){
-    if(!runtime.codeProjects.snapshot().active){
+    if(codeRoute && !runtime.codeProjects.snapshot().active){
       const syncDraftViewport=()=>{
         const {visible,active}=runtime.codeProjects.snapshot();
         ui.viewport.style.visibility=visible && !active ? 'hidden' : '';
@@ -145,6 +149,9 @@ async function main() {
       syncDraftViewport();
       startup.add(runtime.codeProjects.subscribe(syncDraftViewport));
     }
+    if(!codeRoute)runtime.resumeBaseDriver();
+    // The next frame renders the selected scene with its restored camera.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     loading.remove();
     app.style.visibility='';
     app.inert=false;

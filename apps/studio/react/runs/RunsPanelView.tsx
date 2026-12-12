@@ -28,7 +28,7 @@ function Journey({ journey }: { journey:any }) {
   ))}</section>;
 }
 
-export function RunsPanelView({ controller }: { controller:RunsController }) {
+export function RunsPanelView({ controller,onStart }: { controller:RunsController; onStart?:()=>void }) {
   const { runs } = useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot);
   const [filter,setFilter] = useState('all');
   const [selectedId,setSelectedId] = useState<string|null>(null);
@@ -50,7 +50,12 @@ export function RunsPanelView({ controller }: { controller:RunsController }) {
         </label>
       </header>
       <div className="runs-scroll">
-        {!visible.length ? <div id="runs-empty" className="empty-state"><strong>暂无执行记录</strong><span>已完成、部分完成、失败和取消的智能体任务会显示在这里。</span></div> : (
+        {!visible.length ? <div id="runs-empty" className="empty-state">
+          <strong>{runs.length?'没有符合筛选条件的任务':'暂无执行记录'}</strong>
+          <span>{runs.length?'切换状态，查看其他任务。':'执行任务后，可以在这里回看步骤、结果和失败原因。'}</span>
+          {runs.length ? <button type="button" onClick={()=>setFilter('all')}>查看全部记录</button> :
+            onStart && <button type="button" onClick={onStart}>前往执行任务 →</button>}
+        </div> : (
           <div id="runs-table-wrap" className="runs-table-wrap">
             <table className="runs-table">
               <thead><tr><th>状态</th><th>任务</th><th>耗时</th></tr></thead>

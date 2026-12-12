@@ -35,6 +35,8 @@ export function StudioApp({
   environments:EnvironmentDefinition[];
 }) {
   const bridgeState = useSyncExternalStore(bridge.subscribe,bridge.getSnapshot,bridge.getSnapshot);
+  const authoring=bridgeState.authoring;
+  const draft:any=useSyncExternalStore(authoring?.subscribe || emptyCodeSubscribe,authoring?.snapshot || emptyCodeSnapshot,authoring?.snapshot || emptyCodeSnapshot);
   const projectState:any=useSyncExternalStore(bridgeState.codeProjects?.subscribe || emptyCodeSubscribe,bridgeState.codeProjects?.snapshot || emptyCodeSnapshot,bridgeState.codeProjects?.snapshot || emptyCodeSnapshot);
   const commandInputRef = useRef<HTMLInputElement|null>(null);
   const { commitLayoutChange, choosePage, chooseAgentView } = useStudioProductRouter(bridge.notifyLayout);
@@ -76,12 +78,13 @@ export function StudioApp({
         cinematic={cinematic}
         setCinematic={(value)=>commitLayoutChange(()=>setCinematic(value))}
         openDeveloper={()=>bridgeState.developerOpenHandler?.()}
-        codeProjectName={projectState.active ? projectState.project?.name : null}
+        codeProjectName={projectState.visible || projectState.active ? projectState.project?.name : null}
+        draftName={draft.status?.active ? draft.status.name : null}
       />
 
       <WorldEditorWorkspace
         bridgeState={bridgeState}
-        presentation={presentation}
+        presentation={draft.status?.active ? {...presentation,title:draft.status.name} : presentation}
         active={activePage === 'world'}
         notifyLayout={bridge.notifyLayout}
       />

@@ -130,7 +130,7 @@ export function ProductPages({
             {agent ? (
               agentView === 'tasks'
                 ? <TaskPanelView controller={agent.taskPanel} />
-                : <RunsPanelView controller={agent.runsPanel} />
+                : <RunsPanelView controller={agent.runsPanel} onStart={()=>openAgentView('tasks')} />
             ) : <LoadingPage label="Agent" />}
           </div>
           {agent && agentView === 'tasks' ? <CommandBar taskPanel={agent.taskPanel} inputRef={commandInputRef} draft={bridgeState.commandDraft} /> : null}

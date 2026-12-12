@@ -577,3 +577,75 @@
     padding-inline: 2px;
   }
 }
+
+/* Keep the canvas and dock edges on the same coordinate system. */
+.panel-divider { display:none; }
+@media(min-width:1120px) {
+  .world-editor-workspace:not(.code-project-mode) {
+    --studio-scene-w:var(--scene-width);
+    --studio-panel-w:var(--panel-width);
+  }
+  .shell:not(.cinematic) .panel-divider {
+    display:grid; place-items:center; position:absolute; z-index:25;
+    top:calc(var(--studio-header-h) + 48px); bottom:28px; width:8px;
+    cursor:col-resize; touch-action:none; user-select:none;
+  }
+  .divider-left { left:calc(var(--studio-scene-w) - 4px); }
+  .divider-right { right:calc(var(--studio-panel-w) - 4px); }
+  .panel-divider::after { content:""; width:3px; height:34px; border-radius:3px; background:var(--studio-border-strong); }
+  .panel-divider:is(:hover,:focus-visible,:active)::after { background:var(--studio-accent); height:100%; }
+}
+.editor-toolbar:not(.code-world-toolbar) { container:tools / inline-size; gap:6px; padding-inline:10px; }
+.tool-cluster { display:flex; align-items:center; gap:2px; padding-left:6px; border-left:1px solid var(--studio-border); }
+.editor-toolbar .presentation-menu { margin-left:auto; }
+.render-scale { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; color:var(--studio-text-3); font-size:12px; }
+@container tools (max-width:1080px) {
+  .tool-cluster button span,.editor-toolbar .toolbar-more summary svg { display:none; }
+  .editor-toolbar .tool-cluster button { padding-inline:6px; }
+}
+@container tools (max-width:900px) {
+  .editor-toolbar .tool-cluster kbd,.editor-toolbar [aria-label="世界交互模式"] svg { display:none; }
+  .editor-toolbar .render-scale { font-size:0; gap:0; }
+  .editor-toolbar .toolbar-more summary,.editor-toolbar .tool-cluster button { padding-inline:4px; }
+}
+@media(min-width:821px) and (max-width:950px) {
+  .editor-toolbar:not(.code-world-toolbar) { overflow-x:auto; scrollbar-width:thin; }
+  .editor-toolbar > * { flex-shrink:0; }
+  .editor-toolbar .toolbar-menu { position:fixed; top:calc(var(--studio-header-h) + 48px); right:10px; }
+}
+@media(max-width:820px) {
+  .editor-toolbar .tool-cluster[aria-label="对象操作"] { display:none; }
+}
+
+/* Dock utilities in a separate row when they would cover the camera presets. */
+@media(max-width:1360px) {
+  .shell:not(.cinematic) .world-editor-workspace:not(.code-project-mode) .viewport {
+    top:calc(var(--studio-header-h) + 88px);
+  }
+  .shell[data-page=world] .world-editor-workspace:not(.code-project-mode) .utility-rail {
+    top:calc(var(--studio-header-h) + 48px);
+    left:var(--studio-scene-w); right:0; height:40px; padding:4px 8px;
+    background:var(--studio-surface-1); box-shadow:none; border:0; border-radius:0;
+    border-bottom:1px solid var(--studio-viewport); justify-content:flex-end;
+  }
+  .shell[data-page=world].scene-collapsed .world-editor-workspace:not(.code-project-mode) .utility-rail { left:0; }
+  @media(min-width:821px) { .shell[data-page=world].context-open .world-editor-workspace:not(.code-project-mode) .utility-rail { right:var(--studio-panel-w); } }
+  .utility-rail button { padding-inline:5px; white-space:nowrap; }
+}
+.editor-toolbar:has(details[open]) { z-index:35; }
+@media(max-width:820px) {
+  .shell[data-page=world] .world-editor-workspace:not(.code-project-mode) nav.utility-rail { left:0; right:0; justify-content:center; }
+  .shell:not(.scene-collapsed) .scene-panel { z-index:38; }
+}
+@media(max-width:540px) {
+  .shell.spatial-editor .brandbar { padding-inline:8px; gap:5px; }
+  .shell.spatial-editor .brand-home strong { font-size:15px; }
+  .shell .brand-actions .world-select { max-width:96px !important; }
+  .shell .brand-home em { display:none; }
+  .shell .brand-lockup { gap:3px; }
+  .shell .utility-rail { gap:1px; }
+  .shell .utility-rail button { padding-inline:4px; font-size:11px; }
+}
+@media(max-width:380px) {
+  .shell.spatial-editor .brand-home strong { display:none; }
+}

@@ -648,3 +648,13 @@
 .shell:is([data-page="world"],[data-page="agent"]) .agent-welcome { padding:20px 16px; border:1px solid var(--studio-border); border-radius:var(--studio-radius-lg); background:var(--studio-surface-1); }
 .shell:is([data-page="world"],[data-page="agent"]) .agent-welcome-icon { color:var(--ds-secondary); background:var(--studio-accent-soft); border-radius:14px; }
 .shell:is([data-page="world"],[data-page="agent"]) .task-card:hover:not(:disabled) { background:var(--studio-accent-soft); }
+
+.task-console .task-controls:empty { display:none; }
+.task-console .task-controls label { color:var(--studio-text-3); min-width:6em; }
+.shell[data-page="agent"] .task-console { gap:14px; }
+.shell[data-page="agent"] .task-state { border-left:3px solid var(--studio-accent); }
+.shell[data-page="agent"] .agent-welcome { background:linear-gradient(105deg,var(--studio-accent-soft),var(--studio-surface-1)); }
+.task-console:has(> .task-controls:empty) { grid-template-rows:auto auto auto minmax(0,1fr); }
+@media(max-width:540px) {
+  .shell[data-page=agent] .command-bar > button { white-space:nowrap; padding-inline:5px; font-size:12px; }
+}

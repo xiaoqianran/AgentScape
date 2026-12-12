@@ -316,3 +316,13 @@
 .compact-filter select {
   height: 34px;
 }
+
+.runs-console #runs-empty {
+  display:grid; justify-items:center; text-align:center; gap:12px;
+  padding:clamp(30px,7vw,100px) 18px; margin-top:12px;
+  background:linear-gradient(160deg,var(--studio-surface-2),var(--studio-surface-1));
+  border:1px solid var(--studio-border); border-radius:12px; color:var(--studio-text-3);
+}
+#runs-empty strong { font-size:18px; color:var(--studio-text); }
+#runs-empty button { margin-top:8px; color:var(--ds-on-accent); background:var(--studio-accent); border:none; border-radius:8px; padding:11px 18px; cursor:pointer; }
+#runs-empty button:hover { background:var(--studio-accent-hover); }
