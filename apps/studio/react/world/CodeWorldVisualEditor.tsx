@@ -78,6 +78,11 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
     setRevision(value=>value+1);
   };
   refreshRef.current=refresh;
+  const webPage=state.project?.entry?.endsWith('.html');
+  useEffect(()=>{
+    if(!webPage||!session)return;
+    return session.world.events.on('page.object.selected',({id}:{id:string})=>setSelected(id));
+  },[webPage,session,setSelected]);
 
   useEffect(()=>{
     refresh();
@@ -326,10 +331,10 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
           {label}
         </button>)}
       </div>
-      <small data-gizmo-status={session&&selectedObject?.properties.length?'active':'inactive'}>
+      {webPage?<small>按住 Alt 点击网页中的物体，或在列表中选择。修改下方数值后应用变换。</small>:<small data-gizmo-status={session&&selectedObject?.properties.length?'active':'inactive'}>
         {selectedObject?.properties.length?'拖动场景中的三轴控件预览，松开鼠标提交一次；Esc 取消。':'先选中场景对象以显示三轴控件。'}
         {hoverAxis?' · 当前轴：'+hoverAxis:''}
-      </small>
+      </small>}
       <label>场景对象
         <select aria-label="可视化对象列表" value={selected} onChange={event=>setSelected(event.target.value)}>
           <option value="">请选择或点击场景物体</option>

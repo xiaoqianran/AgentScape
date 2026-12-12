@@ -32,7 +32,7 @@ export function projectCompatibility(project){
   }
   const gpu=modules.has('three/webgpu')||modules.has('three/tsl');
   if(gpu&&!globalThis.navigator?.gpu)issues.push('当前环境未暴露 WebGPU，需检查渲染器回退能力');
-  if(html)issues.push('网页使用独立预览，支持源码编辑。内置 Three.js 以外的裸模块名需要 import map');
+  if(html)issues.push('运行后可在对象面板查看已发现的 Three.js 对象。其他裸模块名需要 import map');
   return {mode,native,modules:[...modules].slice(0,100),gpu,repairable,issues:issues.slice(0,50)};
 }
 

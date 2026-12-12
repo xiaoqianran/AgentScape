@@ -1,3 +1,4 @@
+import {installPageObserver,pageSceneBridge} from './WebPageSceneBridge.js';
 import {pageBuilds} from './library-cache/pages.js';
 import {libraries} from './library-cache/index.js';
 import { init, parse } from 'es-module-lexer';
@@ -78,6 +79,8 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
     doc.head.prepend(map);
   }
   const frame=document.createElement('iframe');
+  installPageObserver(doc,requested,imports);
+  const mirror=pageSceneBridge(THREE,frame,onDispose);
   frame.title=project.name;
   frame.setAttribute('sandbox','allow-scripts');
   frame.referrerPolicy='no-referrer';
@@ -107,7 +110,9 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
   warning.onclick=()=>warning.remove();
   const receive=e=>{
     if(!frame.contentWindow||e.source!==frame.contentWindow)return;
-    const {field,value,pageError}=e.data||{};
+    const {field,value,pageError,pageScene}=e.data||{};
+    if(pageScene)mirror.receive(pageScene);
+    if(e.data?.pagePick)mirror.pick(e.data.pagePick);
     if(typeof pageError==='string'){
       warning.textContent='网页运行错误 · '+pageError.slice(0,300)+' （点击关闭）';
       container.appendChild(warning);
@@ -120,6 +125,6 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
   frame.srcdoc='<!doctype html>'+doc.documentElement.outerHTML;
   container.style.position='relative';
   container.appendChild(frame);
-  return {scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),renderer:{render(){},extensions:{has:()=>false}},
+  return {scene:mirror.scene,setup:mirror.setup,update:mirror.update,camera:new THREE.PerspectiveCamera(),renderer:{render(){},extensions:{has:()=>false}},
     serialize:()=>({fields:[...values]})};
 }
