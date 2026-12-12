@@ -1,5 +1,5 @@
 import { StudioIcon } from '../shared/StudioIcon';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { outcomeLabel } from '../../agent/AgentJourney.js';
 import { QUICK_TASK_GROUPS } from '../../agent/QuickTasks.js';
 import './TaskPanel.css';
@@ -44,6 +44,15 @@ function JourneyRow({ entry, detail }: { entry:any; detail?:string }) {
 export function TaskPanelView({ controller }: { controller:TaskController }) {
   const state = useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot);
   const journey = state.journey;
+  const scroll=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(journey?.state==='running'&&scroll.current)scroll.current.scrollTop=0;
+  },[journey?.intent,journey?.state]);
+  function jump(stage:string){
+    const area=scroll.current;
+    const item=area?.querySelector('[data-stage="'+stage+'"]');
+    if(area&&item)area.scrollTop+=item.getBoundingClientRect().top-area.getBoundingClientRect().top;
+  }
   const actionState = !journey ? 'idle' : journey.state === 'running' ? 'running' : entryState(journey.actions,journey.state);
   const changeState = !journey ? 'idle' : journey.state === 'running' && !journey.changes?.length ? 'waiting' : entryState(journey.changes,journey.state);
 
@@ -58,48 +67,44 @@ export function TaskPanelView({ controller }: { controller:TaskController }) {
         </div>
       </header>
 
+      <div className="task-setup" role="group" aria-label="执行设置">
+        <div className="task-choice">
+          <label htmlFor="task-agent-backend">Agent 引擎</label>
+          <select id="task-agent-backend" value={state.backend||'legacy'} disabled={state.busy}
+            onChange={event=>void controller.selectBackend?.(event.target.value as 'legacy'|'pi'|'dsh')}>
+            <option value="legacy">Legacy（自研）</option>
+            <option value="pi">Pi {state.backendAvailability?.pi?'':'（需启动 Agent Host）'}</option>
+            <option value="dsh">DSH {state.backendAvailability?.dsh?'':'（需配置受限 Profile）'}</option>
+          </select>
+        </div>
+        <div className="task-choice">
+          <label htmlFor="task-actor">执行 Agent</label>
+          <select id="task-actor" value={state.actors?.selected || ''} disabled={state.busy || !state.actors?.agents?.length}
+            title={state.actors?.selected} onChange={event=>controller.selectActor?.(event.target.value)}>
+            <option value="" disabled>{state.actors?.agents?.length?'请选择 Agent':'暂无可用角色'}</option>
+            {state.actors?.agents?.map((agent:{id:string})=><option key={agent.id} value={agent.id}>{agent.id}</option>)}
+          </select>
+        </div>
+      </div>
       <div id="task-state" className="task-state" data-state={state.status.state} role="status" aria-live="polite" aria-busy={state.busy}>
         <span className="task-state-dot" />
         <div className="task-state-copy">
           <strong id="task-state-label">{state.status.label}</strong>
-          <span id="task-state-detail">{state.status.detail}</span>
+          {!journey&&<span id="task-state-detail">{state.status.detail}</span>}
         </div>
         {state.status.action ? <button id="task-state-action" className="text-button" type="button" onClick={()=>controller.openSettings()}>{state.status.action}</button> : null}
       </div>
 
-      <div className="task-controls" aria-label="Agent 引擎">
-        <label htmlFor="task-agent-backend">Agent 引擎</label>
-        <select id="task-agent-backend" value={state.backend||'legacy'} disabled={state.busy}
-          onChange={event=>void controller.selectBackend?.(event.target.value as 'legacy'|'pi'|'dsh')}>
-          <option value="legacy">Legacy（自研）</option>
-          <option value="pi">Pi {state.backendAvailability?.pi?'':'（需启动 Agent Host）'}</option>
-          <option value="dsh">DSH {state.backendAvailability?.dsh?'':'（需配置受限 Profile）'}</option>
-        </select>
-      </div>
       <div className="task-controls" aria-label="任务控制">
         {state.busy ? <button id="cancel-task" type="button" disabled={!state.canCancel} onClick={()=>controller.cancel?.()}>{state.status.state==='cancelling' ? '正在取消…' : state.canCancel ? '停止任务' : '当前验收运行中'}</button> : null}
         {!state.busy && state.canRetry ? <button id="retry-task" type="button" onClick={()=>void controller.retry?.()}>重新观察并重试</button> : null}
         {journey?.actions?.length ? <button id="focus-task-target" type="button" onClick={()=>controller.focusCurrentTarget?.()}>聚焦当前目标</button> : null}
       </div>
-      <div className="task-scroll">
-        {state.actors?.agents?.length ? <div className="task-controls"><label htmlFor="task-actor">执行 Agent</label>
-          <select id="task-actor" value={state.actors.selected || ''} disabled={state.busy} onChange={event=>controller.selectActor?.(event.target.value)}>
-            <option value="" disabled>请选择 Agent</option>{state.actors.agents.map((agent:{id:string})=><option key={agent.id} value={agent.id}>{agent.id}</option>)}
-          </select></div> : null}
-        <section className="standard-task" aria-label="柜内取杯标准任务">
-          <h2>把柜内杯子放到桌上</h2>
-          <p>纪念大厅、林间工坊和魔女小屋可准备此任务。准备会替换当前场景对象，可撤销；不调用生成服务。</p>
-          <div className="task-controls">
-            <button id="prepare-standard-task" type="button" disabled={state.busy} onClick={()=>void controller.prepareStandardTask?.()}>准备标准任务场景</button>
-            <button id="check-standard-task" type="button" disabled={state.busy} onClick={()=>void controller.checkStandardTask?.()}>检查当前条件</button>
-            <button id="run-standard-task" type="button" disabled={state.busy || !state.available} onClick={()=>void controller.runStandardTask?.()}>开始标准任务</button>
-          </div>
-          {state.standardTask ? <div id="standard-task-conditions" role="status">
-            {state.standardTask.supported ? <p>上次检查的初始条件满足；开始任务时会重新检查，执行结果仍需验证。</p> : <ul>{state.standardTask.reasons?.map((reason:any,index:number)=><li key={index}>{reason.message} <small>({reason.code})</small></li>)}</ul>}
-            {state.standardTask.admission ? <small>场景准入：{state.standardTask.admission}</small> : null}
-          </div> : null}
-          {!state.available ? <p>自然语言执行尚未连接模型服务。仍可准备、检查场景和使用开发验收工具。<button type="button" className="text-button" onClick={()=>controller.openSettings()}>配置服务</button></p> : null}
-        </section>
+      {journey&&<nav className="task-jump" aria-label="跳转到执行阶段">
+        {['intent','actions','changes','result'].map((stage,i)=><button type="button" key={stage} onClick={()=>jump(stage)}>{['目标','行动','变化','结果'][i]}</button>)}
+      </nav>}
+      <div className="task-scroll" ref={scroll}>
+        {journey&&<p id="task-state-detail" role="status">{state.status.detail}</p>}
         {journey ? <section id="agent-journey" className="agent-journey" data-state={journey?.state || 'idle'} aria-label="Agent 执行过程">
           <article className="agent-stage" data-stage="intent" data-state={journey ? 'success' : 'idle'}>
             <header><span>01</span><strong>想做什么</strong><i>目标</i></header>
@@ -128,8 +133,22 @@ export function TaskPanelView({ controller }: { controller:TaskController }) {
               <p id="agent-result-detail">{journey?.result?.detail || '完成后会明确显示成功、部分完成或失败。'}</p>
             </div>
           </article>
-        </section> : <section className="agent-welcome"><div className="agent-welcome-icon"><StudioIcon name="agent" size={28} /></div><div><h2>先给智能体一个目标</h2><p>选择下方任务，或在底部输入指令。执行后，这里会显示每一步的行动与验证结果。</p></div></section>}
+        </section> : <section className="agent-welcome"><div className="agent-welcome-icon"><StudioIcon name="agent" size={28} /></div><div><h2>先给智能体一个目标</h2><p>选好引擎和执行者，在下方输入目标。这里会显示行动、场景变化和结果。</p></div></section>}
 
+        <section className="standard-task" aria-label="柜内取杯标准任务">
+          <h2>示例 · 把柜内杯子放到桌上</h2>
+          <p>适用场景为纪念大厅、林间工坊和魔女小屋。准备会替换当前场景对象，可撤销。</p>
+          <div className="task-controls">
+            <button id="prepare-standard-task" type="button" disabled={state.busy} onClick={()=>void controller.prepareStandardTask?.()}>准备标准任务场景</button>
+            <button id="check-standard-task" type="button" disabled={state.busy} onClick={()=>void controller.checkStandardTask?.()}>检查当前条件</button>
+            <button id="run-standard-task" type="button" disabled={state.busy || !state.available} onClick={()=>void controller.runStandardTask?.()}>开始标准任务</button>
+          </div>
+          {state.standardTask ? <div id="standard-task-conditions" role="status">
+            {state.standardTask.supported ? <p>上次检查的初始条件满足；开始任务时会重新检查，执行结果仍需验证。</p> : <ul>{state.standardTask.reasons?.map((reason:any,index:number)=><li key={index}>{reason.message} <small>({reason.code})</small></li>)}</ul>}
+            {state.standardTask.admission ? <small>场景准入：{state.standardTask.admission}</small> : null}
+          </div> : null}
+          {!state.available ? <p>连接模型后可执行指令。<button type="button" className="text-button" onClick={()=>controller.openSettings()}>配置服务</button></p> : null}
+        </section>
         <div className="quick-tasks">
           {QUICK_TASK_GROUPS.filter((group:any)=>group.label!=='Runtime 验收').map((group:any)=>(
             <TaskGroup key={group.label} group={group} state={state} controller={controller} />

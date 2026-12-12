@@ -274,3 +274,7 @@
 .inspector #inspect-subheading { overflow-wrap:anywhere; }
 .inspector .properties dd { font-variant-numeric:tabular-nums; }
 .inspector .transform-scale-editor input { min-height:38px; }
+
+.shell .inspector-chrome { background:var(--studio-bg); border-bottom:1px solid var(--studio-border); }
+
+.shell .inspector-chrome button[aria-pressed=true] { color:var(--studio-accent); box-shadow:inset 0 -2px var(--studio-accent); }

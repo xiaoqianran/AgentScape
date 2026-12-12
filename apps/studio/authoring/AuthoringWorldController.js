@@ -69,12 +69,14 @@ export class AuthoringWorldController {
     return this.store.list();
   }
 
-  async newWorld({ name = 'Untitled World' } = {}) {
+  async newWorld({ name = 'Untitled World', firstLesson = false } = {}) {
     if (this.fileBusy || this.promotion?.busy) throw new Error('创作存档或晋升操作尚未完成');
     this.fileBusy = true;
     try {
+      const starter=firstLesson ? await import('./FirstWorldScene.js') : null;
       this.promotion?.loadState();
       this.authoring.clear();
+      starter?.createLessonIsland(this.authoring.scene);
       const document = this.authoring.export();
       this.authoring.load(document, { label:'New world' });
       this.authoring.setPresentationMode?.('replace');

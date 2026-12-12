@@ -649,3 +649,36 @@
 @media(max-width:380px) {
   .shell.spatial-editor .brand-home strong { display:none; }
 }
+
+/* Reserve the same header slots while routes and runtime labels change. */
+.brand-actions .runtime-status { width:116px; flex:none; }
+.brand-actions .runtime-status span { overflow:hidden; text-overflow:ellipsis; }
+.brand-actions .world-select { width:156px; min-width:0; }
+.brand-actions .world-control > span { white-space:nowrap; }
+.brandbar .product-navigation,.brandbar #cinematic-toggle { flex-shrink:0; white-space:nowrap; }
+
+/* Opening a task over a full-width scene must not resize its drawing buffer. */
+.context-floating .viewport { right:0; }
+@media(min-width:821px) {
+  .context-floating .panel {
+    z-index:30;
+    top:calc(var(--studio-header-h) + 98px);
+    right:10px; bottom:38px;
+    border:1px solid var(--studio-border-strong);
+    border-radius:12px;
+    box-shadow:var(--studio-shadow-float);
+  }
+  .context-floating .divider-right { display:none; }
+  .context-floating .utility-rail { right:12px; }
+  .context-floating .viewport { --canvas-offset:var(--studio-scene-w); }
+  .context-floating.scene-collapsed .viewport { --canvas-offset:0px; }
+  .context-floating .selection-action-dock {
+    /* Keep the dock centered unless the task window would cover it. */
+    transform:translateX(min(-50%, calc((100vw - var(--canvas-offset)) / 2 - var(--studio-panel-w) - 100% - 20px)));
+    max-width:calc(100% - var(--studio-panel-w) - 28px);
+  }
+}
+@media(min-width:821px) and (max-width:1360px) {
+  .shell[data-page=world].context-floating .world-editor-workspace:not(.code-project-mode) .utility-rail { right:0; }
+  .context-floating .panel { top:calc(var(--studio-header-h) + 96px); }
+}

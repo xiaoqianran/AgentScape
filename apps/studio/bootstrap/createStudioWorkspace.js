@@ -209,6 +209,7 @@ export async function createStudioWorkspace({
 
     if (route.authoringNew) {
       const options = route.draftName ? { name:route.draftName } : {};
+      if(new URL(currentHref()).searchParams.get('lesson')==='first')options.firstLesson=true;
       await newAuthoringWorld(options, { historyMode:'none' });
       await activation.authoringControls?.refresh?.();
       return;

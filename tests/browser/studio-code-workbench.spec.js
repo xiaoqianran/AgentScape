@@ -61,3 +61,36 @@ test('scene inspector sits beside the viewport on desktop and below it on phones
   expect((await bounds(inspector)).top).toBeGreaterThanOrEqual(phone.bottom - 1);
   expect((await bounds(bar)).width).toBeLessThanOrEqual(390);
 });
+
+test('source IDE preserves file edits, caret and viewport across mode changes',async({page})=>{
+  await page.goto('/studio/?page=world&codeWorld=',{waitUntil:'domcontentloaded'});
+  await page.locator('.code-project-editor input[type=file]').first().setInputFiles('examples/code-project/multifile-studio.json');
+  const files=page.getByLabel('项目文件列表');
+  await expect(files).toContainText('shaders/glow.frag');
+  const source=page.getByLabel('世界源码',{exact:true});
+  await source.focus();
+  await source.press('Control+Home');
+  await page.keyboard.insertText('// retained\n');
+  const caret=await source.evaluate(el=>el.selectionStart);
+  await files.getByText('shaders/glow.frag',{exact:true}).click();
+  await expect(page.getByLabel('文件内容 shaders/glow.frag')).toBeVisible();
+  await page.getByRole('button',{name:'切换至 main.js'}).click();
+  await expect(source).toHaveValue(/^\/\/ retained/);
+  expect(await source.evaluate(el=>el.selectionStart)).toBe(caret);
+  const split=page.getByRole('separator',{name:'调整代码工作区宽度'});
+  const viewport=page.locator('#viewport');
+  const before=await viewport.boundingBox();
+  const {x,y}=await split.boundingBox();
+  await page.mouse.move(x+4,y+120);
+  await page.mouse.down();
+  await page.mouse.move(x-56,y+120,{steps:5});
+  expect(await viewport.boundingBox()).toEqual(before);
+  await page.mouse.up();
+  await expect.poll(async()=>(await viewport.boundingBox()).width).toBe(before.width-60);
+  const resized=await viewport.boundingBox();
+  for(const name of ['场景编辑','源码']){
+    await page.getByRole('button',{name,exact:true}).click();
+    expect(await viewport.boundingBox()).toEqual(resized);
+  }
+  await expect(source).toHaveValue(/^\/\/ retained/);
+});

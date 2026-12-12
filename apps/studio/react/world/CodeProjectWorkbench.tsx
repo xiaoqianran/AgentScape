@@ -1,3 +1,4 @@
+import { SourceWorkspace } from './SourceWorkspace';
 import {projectCompatibility} from '../../code-project/ProjectCompatibility.js';
 import {sourceBytes,encodeResource} from '../../../../application/native-scene/ProjectSize.js';
 import { emptyCodeSubscribe } from './emptyCodeState';
@@ -26,18 +27,16 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
   const project:any = state.project;
   const report=useMemo(()=>project?projectCompatibility(project):null,[project]);
   const entry = project?.entry || 'main.js';
-  const files:Record<string,string> = project ? {[entry]:project.source,...(project.files || {})} : {};
-  const paths = Object.keys(files).sort((a,b)=>a===entry?-1:b===entry?1:a.localeCompare(b));
+  const files=useMemo<Record<string,string>>(()=>project ? {[entry]:project.source,...(project.files || {})} : {},[project,entry]);
+  const paths=useMemo(()=>Object.keys(files).sort((a,b)=>a===entry?-1:b===entry?1:a.localeCompare(b)),[files,entry]);
   const [activeFile,setActiveFile] = useState('main.js');
-  const [source, setSource] = useState('');
+  const buffer = useRef('');
   const [name, setName] = useState('');
   const [revision, setRevision] = useState(0);
   const [reloadId,setReloadId]=useState('');
   const [dirty, setDirty] = useState(false);
-  const [fileQuery, setFileQuery] = useState('');
   const [moduleQuery,setModuleQuery] = useState('');
   const libraries = useMemo(()=>listProjectLibraries(),[]);
-  const matchingPaths = paths.filter(path => path.toLowerCase().includes(fileQuery.trim().toLowerCase()));
   const [newFile, setNewFile] = useState('');
   const [newPath, setNewPath] = useState('');
   const [deleteArmed, setDeleteArmed] = useState(false);
@@ -50,7 +49,6 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
   const projectInput = useRef<HTMLInputElement>(null);
   const glbInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
-  const gutter = useRef<HTMLPreElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const resourceInput = useRef<HTMLInputElement>(null);
 
@@ -58,7 +56,7 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     if (dirty) return;
     const path = Object.hasOwn(files,activeFile) ? activeFile : entry;
     if (path !== activeFile) setActiveFile(path);
-    setSource(files[path] || '');
+    buffer.current=files[path] || '';
     setName(project?.name || '');
     setRevision(state.revision);
   }, [state.project,state.revision,activeFile,dirty]);
@@ -76,6 +74,7 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
   };
   const apply = async () => {
     if (!dirty) return state.revision;
+    const source=buffer.current;
     const saved = activeFile === entry
       ? await controller.write({source,name,expectedRevision:revision})
       : await controller.editFile({action:'write',path:activeFile,content:source,name,expectedRevision:revision});
@@ -140,6 +139,14 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     </header>
     {visual && project ? children : null}
     <div className="code-project-body" hidden={visual && Boolean(project)}>
+    {project && <SourceWorkspace key={project.id} paths={paths} entry={entry} active={activeFile}
+      saved={files[activeFile]??''} dirty={dirty} busy={busy} onOpen={switchFile}
+      onEdit={value=>{buffer.current=value;setDirty(true);}}
+      onSave={()=>{
+        if(dirty&&canRun&&state.active&&reloadId===project.id){runWorld();return;}
+        if(!busy&&dirty&&!conflict)void run(apply,'源码草稿已保存');
+      }}
+      onRun={()=>{if(canRun)runWorld();}}/>}
     <div className="code-drop-zone" onDragOver={event=>{
       if(event.dataTransfer.types.includes('Files'))event.preventDefault();
     }} onDrop={event=>{
@@ -242,24 +249,6 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
           },'请审阅源码写回，编辑覆盖仍保留')}>预览写回 {report.native||'网页源码'}</button>}
         </div>
       </details>}
-      <div className="code-project-files" aria-label="项目文件列表">
-        <strong>工程文件 <small>{paths.length} 个</small></strong>
-        <input type="search" aria-label="筛选工程文件" placeholder="按文件名或路径筛选" value={fileQuery} onChange={event=>setFileQuery(event.target.value)} />
-        {matchingPaths.length===0 && <small role="status">没有匹配的工程文件</small>}
-        {matchingPaths.map(path=><button key={path} type="button" className={activeFile===path?'selected':''}
-          aria-current={activeFile===path?'page':undefined} disabled={busy} onClick={()=>switchFile(path)}>
-          <span>{path}</span>{path===entry?<small>入口</small>:null}
-        </button>)}
-      </div>
-      <label className="code-source-label"><span className="code-source-title">{activeFile}<small>{source.split('\n').length} 行</small></span>
-        <div className="code-ide-buffer">
-        <pre ref={gutter} aria-hidden="true">{source.split('\n').map((_,i)=>i+1).join('\n')}</pre>
-        <textarea wrap="off" onScroll={e=>{if(gutter.current) gutter.current.scrollTop=e.currentTarget.scrollTop;}} aria-label={activeFile===entry?'世界源码':'文件内容 '+activeFile} spellCheck={false}
-          value={source} disabled={busy} onChange={e=>{setSource(e.target.value);setDirty(true);}}
-          onKeyDown={event=>{if(!(event.ctrlKey||event.metaKey))return;if(event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(dirty&&canRun&&state.active&&reloadId===project.id){runWorld();return;}if(!busy&&dirty&&!conflict)void run(apply,'源码草稿已保存');}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(canRun)runWorld();}}} />
-        </div>
-        <small className="code-source-shortcuts">Ctrl / ⌘ + S 保存 · Ctrl / ⌘ + Enter 运行</small>
-      </label>
       <label>项目名称<input aria-label="代码项目名称" value={name} disabled={busy}
         onChange={e=>{setName(e.target.value);setDirty(true);}} /></label>
       <ProjectBatchReview controller={controller} preview={state.batchPreview || null} undo={state.undoBatch || null}
@@ -571,7 +560,8 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
     return stop;
   },[session,commands]);
   useEffect(()=>{
-    if(!targets.some(item=>item.id===selected)){const next=targets[0]?.id||'';if(next!==selected)onSelect(next);}
+    // The inspector remounts with an empty list before the first scene refresh.
+    if(targets.length && !targets.some(item=>item.id===selected))onSelect(targets[0].id);
   },[targets,selected,onSelect]);
   useEffect(()=>{
     if(!session)return;

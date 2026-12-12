@@ -1,4 +1,5 @@
 import { ScenePresentationEditor, CreativeViewOverlay } from './ScenePresentationEditor';
+import { FirstWorldLesson } from './FirstWorldLesson';
 import { SelectionActionDock } from './SelectionActionDock';
 import { PortalPanel } from './PortalPanel';
 import { PrefabPanel } from './PrefabPanel';
@@ -159,26 +160,39 @@ function SceneToolbar({ bridgeState }: { bridgeState:any }) {
   return <ConnectedSceneToolbar controls={bridgeState.sceneControls} authoring={bridgeState.authoring} />;
 }
 
-function PanelDivider({side,width,resize}:{
-  side:'left'|'right'; width:number; resize:(value:number)=>void;
+function PanelDivider({side,width,resize,codeMax=width}:{
+  side:'left'|'right'|'code'; width:number; codeMax?:number; resize:(value:number)=>void;
 }) {
-  const left=side==='left';
-  const min=left?208:280, max=left?340:410, initial=left?244:320;
+  const left=side==='left', code=side==='code';
+  const min=code?300:left?208:280, max=code?codeMax:left?340:410;
+  const initial=code?0:left?244:320;
   const start=useRef({x:0,width});
   const adjust=(value:number)=>resize(Math.max(min,Math.min(max,Math.round(value))));
   return <div role="separator" className={'panel-divider divider-'+side}
-    aria-label={left?'调整场景面板宽度':'调整属性面板宽度'} aria-orientation="vertical"
+    aria-label={code?'调整代码工作区宽度':left?'调整场景面板宽度':'调整属性面板宽度'} aria-orientation="vertical"
     aria-valuemin={min} aria-valuemax={max} aria-valuenow={width} tabIndex={0}
     title="拖动调整宽度，双击恢复默认"
     onPointerDown={event=>{
       if(event.button!==0)return;
-      start.current={x:event.clientX,width};
+      start.current={x:event.clientX,width:code?window.innerWidth-event.currentTarget.getBoundingClientRect().left-4:width};
       event.currentTarget.setPointerCapture(event.pointerId);
     }}
     onPointerMove={event=>{
-      if(event.currentTarget.hasPointerCapture(event.pointerId))
-        adjust(start.current.width+(event.clientX-start.current.x)*(left?1:-1));
+      if(!event.currentTarget.hasPointerCapture(event.pointerId))return;
+      const delta=event.clientX-start.current.x;
+      if(code){
+        // Preview the split without reallocating WebGL buffers for every pointer event.
+        const next=Math.min(max,Math.max(min,start.current.width-delta));
+        event.currentTarget.style.transform='translateX('+(start.current.width-next)+'px)';
+      }else adjust(start.current.width+delta*(left?1:-1));
     }}
+    onPointerUp={event=>{
+      if(code && event.currentTarget.hasPointerCapture(event.pointerId)){
+        event.currentTarget.style.transform='';
+        if(event.clientX!==start.current.x)adjust(start.current.width+start.current.x-event.clientX);
+      }
+    }}
+    onLostPointerCapture={event=>{event.currentTarget.style.transform='';}}
     onDoubleClick={()=>resize(initial)}
     onKeyDown={event=>{
       if(!['ArrowLeft','ArrowRight','Home','End','Enter'].includes(event.key))return;
@@ -206,6 +220,7 @@ export function WorldEditorWorkspace({
   const projectState:any=useSyncExternalStore(projects?.subscribe || emptyCodeSubscribe, projects?.snapshot || emptyCodeSnapshot, projects?.snapshot || emptyCodeSnapshot);
   const interactionMode=useStudioStore(state=>state.editor.interactionMode);
   const contextOpen = useStudioStore((state)=>state.layout.contextOpen);
+  const contextFloating = useStudioStore((state)=>state.layout.contextFloating);
   const contextView = useStudioStore((state)=>state.layout.activeContextView);
   const sceneCollapsed = useStudioStore((state)=>state.layout.sceneCollapsed);
   const setSceneCollapsed=useStudioStore(state=>state.setSceneCollapsed);
@@ -213,17 +228,31 @@ export function WorldEditorWorkspace({
   const openView = useStudioStore((state)=>state.openView);
   const closeContext = useStudioStore((state)=>state.closeContext);
   const content = bridgeState.content;
+  const drafts=bridgeState.authoring;
+  const draft:any=useSyncExternalStore(drafts?.subscribe||emptyCodeSubscribe,drafts?.snapshot||emptyCodeSnapshot,drafts?.snapshot||emptyCodeSnapshot);
+  const lessonScene=Boolean(!projectState.visible&&draft.status?.active&&content?.sceneExplorer.authoring?.get?.('academy-island'));
   const commandInputRef=useRef<HTMLInputElement|null>(null);
   const [commandHost,setCommandHost]=useState<HTMLDivElement|null>(null);
   const [codeMode,setCodeMode]=useState<'code'|'visual'>('code');
   const [wideEditor,setWideEditor]=useState(true);
+  const [customWidth,setCustomWidth]=useState(0);
+  const [windowWidth,setWindowWidth]=useState(()=>globalThis.window?.innerWidth??1280);
+  useEffect(()=>{
+    const syncWidth=()=>setWindowWidth(window.innerWidth);
+    window.addEventListener('resize',syncWidth);
+    return ()=>window.removeEventListener('resize',syncWidth);
+  },[]);
+  const presetWidth=wideEditor?Math.min(640,Math.round(windowWidth*.39)):Math.min(390,Math.round(windowWidth*.29));
   const [codeSelection,setCodeSelection]=useState('');
   const [sceneWidth,setSceneWidth]=useState(244);
   const [panelWidth,setPanelWidth]=useState(320);
+  const reserved=contextOpen && !contextFloating ? (windowWidth>=1120?panelWidth:300) : 0;
+  const codeMax=Math.max(300,windowWidth-reserved-400);
+  const codeWidth=Math.max(300,Math.min(customWidth||presetWidth,codeMax));
   useEffect(()=>{
     const frame=requestAnimationFrame(()=>notifyLayout());
     return ()=>cancelAnimationFrame(frame);
-  },[sceneWidth,panelWidth,notifyLayout]);
+  },[sceneWidth,panelWidth,projectState.visible?codeWidth:0,notifyLayout]);
   useEffect(()=>setCodeSelection(''),[projectState.runtimeId]);
 
   const commitLayoutChange = (change:()=>void) => {
@@ -233,14 +262,15 @@ export function WorldEditorWorkspace({
 
   const chooseUtility = (view:'inspect') => {
     commitLayoutChange(()=>{
-      if (contextOpen) closeContext();
+      if (contextOpen && contextView===view) closeContext();
       else openView(view);
     });
   };
 
   return (
-    <section className={'world-editor-workspace' + (active ? ' is-active' : ' is-background') + (projectState.visible ? ' code-project-mode' + (codeMode==='visual'?' code-project-visual':'') + (wideEditor && codeMode==='code' ? ' code-project-wide' : '') : '')} style={{'--scene-width':sceneWidth+'px','--panel-width':panelWidth+'px'} as React.CSSProperties} aria-label="World Editor" aria-hidden={!active}>
+    <section className={'world-editor-workspace' + (active ? ' is-active' : ' is-background') + (projectState.visible ? ' code-project-mode' + (codeMode==='visual'?' code-project-visual':'') + (wideEditor ? ' code-project-wide' : '') : '')} style={{'--code-width':codeWidth+'px','--scene-width':sceneWidth+'px','--panel-width':panelWidth+'px'} as React.CSSProperties} aria-label="World Editor" aria-hidden={!active}>
       <section className="workspace">
+        {projectState.visible && !sceneCollapsed && <PanelDivider side="code" codeMax={codeMax} width={codeWidth} resize={value=>{setCustomWidth(value);if(!value)setWideEditor(true);}}/>}
         {!projectState.visible && !sceneCollapsed && <PanelDivider side="left" width={sceneWidth} resize={setSceneWidth}/>}
         {!projectState.visible && contextOpen && <PanelDivider side="right" width={panelWidth} resize={setPanelWidth}/>}
         <aside className="scene-panel" aria-hidden={sceneCollapsed}>
@@ -250,19 +280,20 @@ export function WorldEditorWorkspace({
                 {codeMode==='visual' && projectState.active ? <CodeWorldVisualEditor controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : null}
               </CodeProjectEditor></Suspense>
             </div>
-          </> : content ? <SceneExplorerView {...content.sceneExplorer} displayTitle={presentation.title} /> : null}
+          </> : content ? <SceneExplorerView {...content.sceneExplorer} lessonScene={lessonScene} displayTitle={presentation.title} /> : null}
         </aside>
         {projectState.visible ? <div className="editor-toolbar code-world-toolbar" aria-label="代码世界项目栏">
           <strong title={projectState.project?.name}>{projectState.project?.name || '代码世界'}</strong>
           <div className="code-world-mode-tabs" role="group" aria-label="代码世界编辑方式">
-              <button type="button" aria-pressed={codeMode==='code'} onClick={()=>commitLayoutChange(()=>{setCodeMode('code');setSceneCollapsed(false);})}>源码</button>
-              <button type="button" aria-pressed={codeMode==='visual'} onClick={()=>commitLayoutChange(()=>{setCodeMode('visual');setSceneCollapsed(false);closeContext();})}>场景编辑</button>
-              {codeMode==='code' ? <button type="button" className="code-world-width" aria-label={wideEditor?'恢复源码区域宽度':'扩大源码区域'} aria-pressed={wideEditor} title={wideEditor?'恢复源码区域宽度':'扩大源码区域'} onClick={()=>commitLayoutChange(()=>setWideEditor(value=>!value))}><StudioIcon name="expand" size={15}/></button> : null}
+              <button type="button" aria-pressed={codeMode==='code'} onClick={()=>{setCodeMode('code');if(sceneCollapsed)commitLayoutChange(()=>setSceneCollapsed(false));}}>源码</button>
+              <button type="button" aria-pressed={codeMode==='visual'} onClick={()=>{setCodeMode('visual');if(sceneCollapsed)commitLayoutChange(()=>setSceneCollapsed(false));}}>场景编辑</button>
+              <button type="button" className="code-world-width" aria-label={wideEditor?'恢复源码区域宽度':'扩大源码区域'} aria-pressed={wideEditor} title={wideEditor?'恢复源码区域宽度':'扩大源码区域'} onClick={()=>{setCustomWidth(0);setWideEditor(value=>!value);}}><StudioIcon name="expand" size={15}/></button>
             </div>
           <div ref={setCommandHost} className="code-world-commands" />
           {projectState.active ? <button type="button" aria-label="打开世界交互面板" onClick={()=>commitLayoutChange(()=>openView('inspect'))}>世界交互</button> : null}
         </div> : <SceneToolbar bridgeState={bridgeState} />}
         <div id="viewport" className="viewport">
+          {lessonScene && <FirstWorldLesson active={active} controller={drafts} scene={content.sceneExplorer} commands={content.inspector.commands} status={draft.status}/>}
           {active && bridgeState.sceneControls && !projectState.visible ? <CreativeViewOverlay controls={bridgeState.sceneControls}/> : null}
           {active && content && !projectState.active ? <SelectionActionDock {...content.inspector} openInspect={()=>commitLayoutChange(()=>openView('inspect'))} /> : null}
 
@@ -270,17 +301,18 @@ export function WorldEditorWorkspace({
 
         <aside className={'panel'+(contextView==='task'?' task-mode-panel':'')} data-view={contextView} aria-label="上下文面板">
           <div className="inspector-chrome">
-            <button id="world-inspect-mode" type="button" aria-pressed={contextView==='inspect'} onClick={()=>commitLayoutChange(()=>openView('inspect'))}>对象属性</button>
-            <button id="world-task-mode" type="button" aria-pressed={contextView==='task'} onClick={()=>commitLayoutChange(()=>openView('world-task'))}>任务过程</button>
+            <button id="world-inspect-mode" type="button" aria-pressed={contextView==='inspect'} onClick={()=>openView('inspect')}>对象属性</button>
+            <button id="world-task-mode" type="button" aria-pressed={contextView==='task'} onClick={()=>openView('world-task')}>任务过程</button>
             <button type="button" aria-label="关闭上下文面板" onClick={()=>commitLayoutChange(closeContext)}><StudioIcon name="close" size={17} /></button>
           </div>
-          {contextView==='task' ? <div className="world-task-content">
-            {active && bridgeState.agent ? <><TaskPanelView controller={bridgeState.agent.taskPanel} /><CommandBar taskPanel={bridgeState.agent.taskPanel} inputRef={commandInputRef} draft={bridgeState.commandDraft} /></> : <p role="status">任务面板启动中…</p>}
-          </div> : <section className="inspector">
+          {active && contextOpen && <div className="world-task-content" hidden={contextView!=='task'}>
+            {bridgeState.agent ? <><TaskPanelView controller={bridgeState.agent.taskPanel} /><CommandBar taskPanel={bridgeState.agent.taskPanel} inputRef={commandInputRef} draft={bridgeState.commandDraft} /></> : <p role="status">任务面板启动中…</p>}
+          </div>}
+          {contextView==='inspect' && <section className="inspector">
             {active && contextOpen && projectState.visible ? <Suspense fallback={null}><CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /></Suspense> : active && contextOpen && content ? <><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /><section className="inspector-world-tools" aria-label="世界工具"><h3>世界工具</h3><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><KeyframePanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><NpcPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/></section></> : null}
           </section>}
         </aside>
-        <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '预览 r'+projectState.runningRevision+(projectState.revision!==projectState.runningRevision?' · 草稿 r'+projectState.revision:'') : selection ? '已选中 '+selection.id : '点击画布或左侧列表选择对象'}</span></div>
+        <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '预览 r'+projectState.runningRevision+(projectState.revision!==projectState.runningRevision?' · 草稿 r'+projectState.revision:'') : selection ? '已选中 '+selection.id : interactionMode==='edit' ? '左键拖动旋转　右键平移　滚轮缩放　单击选中' : '点击「编辑」即可放置和移动物体'}</span></div>
       </section>
 
       <div className="artifact-tray-host world-artifact-tray">{content && !projectState.active ? <ArtifactTrayView {...content.artifactTray} /> : null}</div>

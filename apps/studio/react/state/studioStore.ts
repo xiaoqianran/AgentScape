@@ -50,6 +50,7 @@ export type StudioProductState = {
 export type StudioLayoutState = {
   activeContextView: ContextView;
   contextOpen: boolean;
+  contextFloating: boolean;
   buildAdvancedOpen: boolean;
   cinematic: boolean;
   sceneCollapsed: boolean;
@@ -114,6 +115,7 @@ export const useStudioStore = create<StudioState>((set) => ({
   layout: {
     activeContextView:'inspect',
     contextOpen:false,
+    contextFloating:false,
     buildAdvancedOpen:false,
     cinematic:false,
     sceneCollapsed:false
@@ -169,13 +171,18 @@ export const useStudioStore = create<StudioState>((set) => ({
     if (view === 'world-task') {
       return {
         product:{ ...state.product, activePage:'world' },
-        layout:{ ...state.layout, activeContextView:'task', contextOpen:true, cinematic:false }
+        layout:{
+          ...state.layout, activeContextView:'task', contextOpen:true, cinematic:false,
+          // Reuse an existing inspector column, but never carve one out for a task.
+          contextFloating:!state.layout.contextOpen || state.layout.contextFloating
+        }
       };
     }
     if (view === 'inspect') {
       return {
         product:{ ...state.product, activePage:'world' },
-        layout:{ ...state.layout, activeContextView:'inspect', contextOpen:true }
+        layout:{ ...state.layout, activeContextView:'inspect', contextOpen:true,
+          contextFloating:state.layout.contextOpen && state.layout.contextFloating }
       };
     }
     const activePage = pageForStudioView(view) as ProductPage;

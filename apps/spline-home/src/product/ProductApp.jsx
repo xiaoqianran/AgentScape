@@ -66,7 +66,7 @@ function Drafts({drafts,status,refresh,onCreate}) {
 }
 const GUIDE_ICONS=[IconCube,IconOrbit,IconGrid,IconGenerate,IconMcp,IconSparkle];
 const GUIDES=[
-  ['从第一个世界开始','创建草稿、移动视角、保存你的场景。',LINKS.create],
+  ['从第一个世界开始','5 步实操 · 切换视角，放置、移动物体并保存草稿。',LINKS.create+'&lesson=first&draftName=我的第一个世界'],
   ['体验世界交互','通过 Starter 学习真实对象交互。',LINKS.starter],
   ['编写 Three.js 世界','查看原生代码、多文件工程、Shader 示例。',LINKS.examples],
   ['生成与资源管理','从图片开始生成模型，再把它放入场景。',LINKS.generate],

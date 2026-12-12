@@ -53,9 +53,9 @@ export function ProductHeader({
   return (
     <header className="brandbar">
       <div className="brand-lockup">
-        {activePage === 'world' ? (
           <button
             id="scene-sidebar-toggle"
+            style={{visibility:activePage === 'world' ? 'visible' : 'hidden'}}
             className="scene-sidebar-toggle"
             type="button"
             aria-label={sceneCollapsed ? '展开场景侧边栏' : '收起场景侧边栏'}
@@ -63,7 +63,6 @@ export function ProductHeader({
             title={sceneCollapsed ? '展开场景侧边栏' : '收起场景侧边栏'}
             onClick={()=>setSceneCollapsed(!sceneCollapsed)}
           ><StudioIcon name="panel" size={18} /></button>
-        ) : null}
         <button className="brand-home" type="button" aria-label="AgentScape 世界工作台" onClick={()=>choosePage('worlds')}><span className="brand-symbol"><StudioIcon name="cube" size={21} /></span><strong>AgentScape <em>Studio</em></strong></button>
       </div>
 
@@ -84,8 +83,7 @@ export function ProductHeader({
       </nav>
 
       <div className="brand-actions">
-        {activePage !== 'worlds' ? (
-          <label className="world-control">
+          <label className="world-control" style={{visibility:activePage === 'worlds' ? 'hidden' : 'inherit'}}>
             <span>当前世界</span>
             <select
               id="world-select"
@@ -101,7 +99,6 @@ export function ProductHeader({
               {codeProjectName ? <option value="runtime:code-project">代码世界 · {codeProjectName}</option> : null}
             </select>
           </label>
-        ) : null}
         <button
           id="runtime-status"
           className={'runtime-status' + (runtimeStatus.recoveryAction ? ' is-actionable' : '')}
@@ -111,11 +108,9 @@ export function ProductHeader({
           aria-live="polite"
           onClick={()=>runtimeStatus.recoveryAction?.()}
         ><i /><span>{runtimeStatus.label}</span></button>
-        {activePage === 'world' ? (
-          <button id="cinematic-toggle" className="header-button" type="button" aria-pressed={cinematic} onClick={()=>setCinematic(!cinematic)}>
+          <button id="cinematic-toggle" style={{visibility:activePage === 'world' ? 'visible' : 'hidden'}} className="header-button" type="button" aria-pressed={cinematic} onClick={()=>setCinematic(!cinematic)}>
             {cinematic ? '返回编辑' : '沉浸模式'}
           </button>
-        ) : null}
         <a className="header-lab-link" href="/observatory/" aria-label="打开实验室" title="打开实验室"><StudioIcon name="worlds" size={17} /></a>
         <button id="open-developer" className="icon-button" type="button" aria-label="打开开发者设置" title="连接与开发者设置" onClick={openDeveloper}><StudioIcon name="settings" /></button>
       </div>

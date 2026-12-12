@@ -1,0 +1,53 @@
+import {test,expect} from '@playwright/test';
+
+test('first lesson follows editing, camera, placement, transform and durable save',async({page})=>{
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/#/academy',{waitUntil:'domcontentloaded'});
+  await page.getByText('从第一个世界开始',{exact:true}).click();
+  const lesson=page.locator('.first-lesson');
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await expect(lesson).toBeVisible({timeout:60000});
+  await button('开始观察').click();
+  await expect(lesson).toContainText('换个角度');
+  await button('正面').click();
+  await expect(lesson).toContainText('放置第一个物体');
+  await page.waitForTimeout(650);
+  await button('放置水晶').click();
+  await expect(lesson).toContainText('移动刚放好的物体');
+  await button('沿 X 轴移动 0.5').click();
+  await expect(lesson).toContainText('保存你的世界');
+  await lesson.getByRole('button',{name:'保存草稿'}).click();
+  await expect(lesson).toContainText('第一个世界已保存');
+  await button('继续创作').click();
+  await expect(page).toHaveURL(/authoring=world_/);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await expect(page.locator('#scene-world-title')).toHaveText('我的第一个世界',{timeout:60000});
+  await expect(lesson).toHaveCount(0);
+  await page.locator('[data-object-id="academy-crystal"]').click();
+  if(!await page.getByLabel('位置 X',{exact:true}).isVisible())await page.locator('[data-dock-view="inspect"]').click();
+  await expect(page.getByLabel('位置 X',{exact:true})).toHaveValue('0.5');
+  expect(errors).toEqual([]);
+});
+
+test('workshop presets leave person view and restore a local camera bookmark',async({page})=>{
+  await page.goto('/studio/?page=world&world=woodland-workshop',{waitUntil:'domcontentloaded'});
+  const picker=page.getByRole('button',{name:'预设视角'});
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await expect(picker).toBeVisible({timeout:60000});
+  await button('第一人称').click();
+  await picker.click();
+  await expect(page.locator('.workshop-views img')).toHaveCount(3);
+  await button('庭院').click();
+  await expect(button('轨道')).toHaveAttribute('aria-pressed','true');
+  await expect.poll(async()=>page.evaluate(()=>document.querySelector('.workshop-views button').textContent)).toBe('庭院');
+  await page.waitForTimeout(550);
+  await picker.click();
+  await button('保存当前视角').click();
+  const pose=await page.evaluate(()=>JSON.parse(localStorage.getItem('agentscape.woodland.camera.v1')));
+  expect(pose.position[2]).toBeCloseTo(11.5);
+  await button('工坊').click();
+  await picker.click();
+  await button('我的视角').click();
+  await expect(picker).toHaveText('我的视角');
+});

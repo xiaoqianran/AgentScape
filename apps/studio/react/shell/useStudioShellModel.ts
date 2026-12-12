@@ -13,6 +13,7 @@ export function useStudioShellModel({
   const activePage = useStudioStore((state)=>state.product.activePage);
   const agentView = useStudioStore((state)=>state.product.agentView);
   const contextOpen = useStudioStore((state)=>state.layout.contextOpen);
+  const contextFloating = useStudioStore((state)=>state.layout.contextFloating);
   const buildAdvancedOpen = useStudioStore((state)=>state.layout.buildAdvancedOpen);
   const cinematic = useStudioStore((state)=>state.layout.cinematic);
   const sceneCollapsed = useStudioStore((state)=>state.layout.sceneCollapsed);
@@ -58,6 +59,7 @@ export function useStudioShellModel({
     'spatial-editor',
     presentation.worldFirst ? 'world-first' : '',
     activePage === 'world' && contextOpen ? 'context-open' : '',
+    activePage === 'world' && contextOpen && contextFloating ? 'context-floating' : '',
     sceneCollapsed ? 'scene-collapsed' : '',
     activePage === 'world' && cinematic ? 'cinematic' : '',
     activePage !== 'world' ? 'product-page-open' : ''

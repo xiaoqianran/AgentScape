@@ -1,0 +1,30 @@
+.viewport:has(.first-lesson) .selection-action-dock { display:none; }
+.viewport .island-angles { background:#171622eb; border-color:#c4afff38; }
+.viewport .island-angles button:hover { background:#473b68; color:white; }
+.scene-panel-tabs:has(button:only-child) { grid-template-columns:1fr; }
+.first-lesson {
+  position:absolute; z-index:28; bottom:22px; left:18px; width:min(300px,calc(100% - 36px));
+  box-sizing:border-box; padding:15px 17px; border:1px solid #bda8ff44; border-radius:16px;
+  background:radial-gradient(ellipse at top left,#31294c,transparent 70%),#171622;
+  color:#f6f4ff; box-shadow:0 14px 46px #07051055; font:13px/1.6 var(--studio-font-ui);
+}
+.first-lesson header,.first-lesson header button,.lesson-meter { display:flex; align-items:center; gap:7px; }
+.first-lesson header { justify-content:space-between; }
+.first-lesson button { background:none; border:0; color:#c6c0d9; font:inherit; font-size:11px; padding:2px; cursor:pointer; }
+.first-lesson header button:hover { color:white; }
+.first-lesson header button:first-child { color:#e3d9ff; font-size:12px; font-weight:600; }
+.first-lesson header span { background:#ae90ff28; color:#d4bcff; border-radius:7px; padding:3px 6px; }
+.first-lesson header small { font:11px var(--studio-font-mono); color:#b6afca; }
+.lesson-meter { margin:12px 0 14px; gap:4px; }
+.lesson-meter i { height:3px; border-radius:3px; flex:1; background:#ffffff1c; }
+.lesson-meter i[data-lit=true] { background:#b69aff; }
+.first-lesson h3 { font-size:17px; letter-spacing:.02em; margin:0; }
+.first-lesson p { color:#c4bfd6; margin:5px 0 0; font-size:12px; }
+.first-lesson p[role=alert] { color:#f5b59f; }
+.first-lesson>button { margin-top:14px; width:100%; background:#c5afff; color:#201935; font-weight:650; border-radius:8px; padding:8px; font-size:13px; }
+.first-lesson>button:hover { background:#d8c8ff; }
+.first-lesson:has([aria-expanded=false]) { width:auto; padding:5px 10px; }
+@media(max-height:650px),(max-width:820px) {
+  .first-lesson { bottom:10px; left:10px; padding:10px 12px; }
+  .lesson-meter { margin:6px 0; }
+}

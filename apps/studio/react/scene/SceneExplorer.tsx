@@ -33,6 +33,7 @@ type AuthoringLike = {
 };
 
 type SceneExplorerProps = {
+  lessonScene?:boolean;
   displayTitle?:string;
   world: WorldLike;
   editor: EditorLike;
@@ -74,6 +75,7 @@ const SCENE_REFRESH_EVENTS = [
 ] as const;
 
 export function SceneExplorerView({
+  lessonScene=false,
   displayTitle,
   world,
   editor,
@@ -92,6 +94,7 @@ export function SceneExplorerView({
   const [revision, setRevision] = useState(0);
   const [resourceRevision, setResourceRevision] = useState(0);
   const [tab, setTab] = useState<'objects' | 'assets'>('objects');
+  useEffect(()=>{if(lessonScene)setTab('objects');},[lessonScene]);
   const [query, setQuery] = useState('');
   const [collapsedGroups,setCollapsedGroups]=useState<Set<string>>(()=>new Set());
   const [collapsedNodes,setCollapsedNodes]=useState<Set<string>>(()=>new Set());
@@ -125,20 +128,20 @@ export function SceneExplorerView({
 
   // Keep scene structure independent from selection and inspector-only revisions.
   const projection = useMemo(() => collectStudioSceneProjection({
-    runtimeObjects:world.queries.listObjects(),
+    runtimeObjects:lessonScene?[]:world.queries.listObjects(),
     authoringDocument:authoring?.export?.() || null,
     environment:{
       id:environmentId,
       title,
-      interactions:environment?.interactions || []
+      interactions:lessonScene?[]:environment?.interactions || []
     }
-  }), [authoring, environmentId, revision, title, world.queries]);
+  }), [lessonScene,authoring, environmentId, revision, title, world.queries]);
 
   useEffect(()=>{
     setCollapsedGroups(new Set());
-    setCollapsedNodes(new Set());
+    setCollapsedNodes(new Set(lessonScene?['authoring:academy-island','authoring:academy-crystal']:[]));
     setQuery('');
-  },[environmentId]);
+  },[environmentId,lessonScene]);
   const matchesRow=(record:any)=>[assetDisplayName(record.assetId || record.type,record.label),record.label,record.id,record.assetId,record.type,record.source]
     .filter(Boolean).some(value=>String(value).toLowerCase().includes(query.trim().toLowerCase()));
   const filterRows=(rows:any[])=>searching?rows.filter(matchesRow):rows;
@@ -259,22 +262,22 @@ export function SceneExplorerView({
         <button type="button" className={tab === 'objects' ? 'active' : ''} aria-pressed={tab === 'objects'} onClick={() => { setTab('objects'); setQuery(''); }}>
           场景对象
         </button>
-        <button type="button" className={tab === 'assets' ? 'active' : ''} aria-pressed={tab === 'assets'} onClick={() => { setTab('assets'); setQuery(''); }}>
+        {!lessonScene&&<button type="button" className={tab === 'assets' ? 'active' : ''} aria-pressed={tab === 'assets'} onClick={() => { setTab('assets'); setQuery(''); }}>
           添加资源
-        </button>
+        </button>}
       </div>
 
       <div className="scene-panel-body" ref={panelBody} onKeyDown={navigateRows}>
         {tab === 'objects' ? (
           <>
-            <div className="scene-world-card" data-source="environment">
+            {!lessonScene&&<div className="scene-world-card" data-source="environment">
               <span className="scene-world-dot" />
               <div>
                 <strong id="scene-environment-id">{environmentId}</strong>
                 <small>当前场景环境</small>
               </div>
-            </div>
-            {setStyle ? <label className="scene-style-control">视觉风格
+            </div>}
+            {!lessonScene&&setStyle ? <label className="scene-style-control">视觉风格
               <select aria-label="视觉风格" value={style} disabled={styleBusy} onChange={async event => {
                 const requested = event.target.value;
                 if (!requested) return;
@@ -318,7 +321,7 @@ export function SceneExplorerView({
             </div>
             </div>
 
-            {groupHeading('runtime','Runtime 场景实体',visibleRuntimeObjects.length,runtimeCount,'scene-object-list')}
+            {!lessonScene&&<>{groupHeading('runtime','Runtime 场景实体',visibleRuntimeObjects.length,runtimeCount,'scene-object-list')}
             <div id="scene-object-list" className="scene-object-list" data-source="runtime" hidden={!groupIsOpen('runtime')}>
               {visibleRuntimeObjects.length === 0 ? (
                 <div className="scene-empty">{runtimeCount ? '没有匹配的对象' : '场景中还没有对象'}</div>
@@ -342,7 +345,7 @@ export function SceneExplorerView({
                   </span>
                 </button>
               ))}
-            </div>
+            </div></>}
 
             {environmentCount > 0 ? (
               <>
@@ -396,7 +399,7 @@ export function SceneExplorerView({
                       <span className="scene-object-glyph">✦</span>
                       <span className="scene-object-copy">
                         <strong>{record.label}</strong>
-                        <small>{record.id}{record.contextOnly?' · 父节点':''}</small>
+                        {!lessonScene&&<small>{record.id}{record.contextOnly?' · 父节点':''}</small>}
                       </span>
                     </button>
                     </div>

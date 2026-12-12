@@ -7,8 +7,8 @@
 }
 
 .task-console {
-  display: grid;
-  grid-template-rows: auto auto auto auto minmax(0,1fr);
+  display: flex;
+  flex-direction:column;
   gap: 15px;
 }
 
@@ -654,7 +654,72 @@
 .shell[data-page="agent"] .task-console { gap:14px; }
 .shell[data-page="agent"] .task-state { border-left:3px solid var(--studio-accent); }
 .shell[data-page="agent"] .agent-welcome { background:linear-gradient(105deg,var(--studio-accent-soft),var(--studio-surface-1)); }
-.task-console:has(> .task-controls:empty) { grid-template-rows:auto auto auto minmax(0,1fr); }
+
 @media(max-width:540px) {
   .shell[data-page=agent] .command-bar > button { white-space:nowrap; padding-inline:5px; font-size:12px; }
+}
+
+/* Keep execution settings and the composer outside the reading pane. */
+.task-console > * { min-width:0; flex:none; }
+.task-console > .task-scroll { flex:1 1 0; overflow-x:hidden; scrollbar-gutter:stable; }
+.task-scroll > #task-state-detail { margin:0 0 10px; color:var(--studio-text-2); font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.task-scroll > #task-state-detail:empty { display:none; }
+.task-setup { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.task-choice { display:grid; min-width:0; gap:6px; }
+.task-choice label { color:var(--studio-text-2); font-size:12px; font-weight:550; }
+.task-choice select {
+  min-width:0; width:100%; height:36px; padding:0 8px; font-size:13px;
+  border:1px solid var(--studio-border-strong); border-radius:8px; color:var(--studio-text);
+  background:var(--studio-surface-2); text-overflow:ellipsis; cursor:pointer;
+}
+.task-choice select:disabled { opacity:.65; cursor:default; }
+.task-choice select:is(:hover,:focus-visible) { border-color:var(--studio-accent); }
+.task-jump { display:flex; background:var(--studio-bg); border:1px solid var(--studio-border); border-radius:9px; padding:3px; }
+.task-jump button { flex:1; background:transparent; color:var(--studio-text-2); border:0; font:inherit; font-size:12px; border-radius:6px; padding:6px 0; cursor:pointer; }
+.task-jump button:is(:hover,:focus-visible) { color:var(--studio-accent); background:var(--studio-accent-soft); }
+.task-console .agent-stage,.task-console .log-row { overflow-wrap:anywhere; }
+.task-scroll .activity-panel .log { max-height:none; overflow:visible; }
+.world-task-content[hidden] { display:none; }
+.world-task-content { min-width:0; grid-template-columns:minmax(0,1fr); container:task-dock / size; }
+.world-task-content .task-console { gap:11px; padding:14px 12px 0; }
+.world-task-content .task-console>.screen-heading,.world-task-content .command-caption { display:none; }
+.world-task-content .task-state { min-height:0; padding:9px 10px; border-radius:9px; gap:8px; }
+.world-task-content .task-state-copy span { font-size:12px; line-height:1.55; }
+.world-task-content .task-state-copy strong { font-size:13px; }
+.world-task-content .task-state-copy { overflow-wrap:anywhere; }
+.world-task-content .task-scroll { padding:0 5px 12px 0; }
+.shell[data-page=world] .world-task-content .agent-welcome { padding:12px 0; gap:10px; background:none; margin:0 0 9px; border:0; align-items:flex-start; }
+.shell[data-page=world] .world-task-content .agent-welcome-icon { width:32px; height:32px; border-radius:9px; }
+.world-task-content .agent-welcome-icon svg { width:19px; }
+.shell[data-page=world] .world-task-content .agent-welcome h2 { font:600 14px/1.5 var(--studio-font-ui); margin:0 0 4px; }
+.world-task-content .agent-welcome p,.world-task-content .standard-task p { color:var(--studio-text-2); line-height:1.6; }
+.world-task-content .standard-task { padding:12px; background:var(--studio-surface-2); border-radius:11px; margin:0; }
+.world-task-content .standard-task h2 { font-size:13px; }
+.world-task-content .standard-task p { margin:6px 0 10px; }
+.world-task-content .task-controls { gap:6px; }
+.world-task-content .task-controls button { padding:6px 8px; flex:auto; font-size:12px; background:var(--studio-bg); }
+.world-task-content .agent-stage { padding:12px 10px 12px 36px; }
+.world-task-content .agent-stage header i { display:none; }
+.world-task-content .agent-stage-row strong,.world-task-content .agent-stage p { font-size:13px; line-height:1.65; }
+.world-task-content .agent-stage-row small { font-size:12px; line-height:1.5; }
+.shell[data-page=world] .world-task-content .command-bar { min-width:0; padding:8px; margin:10px 12px 12px; gap:6px; border-radius:12px; background:var(--studio-surface-2); }
+.world-task-content .command-field { min-width:0; min-height:36px; }
+.world-task-content .command-field input { min-width:0; font-size:13px; }
+.world-task-content .command-bar > button { min-height:34px; height:34px; border-radius:8px; font-size:13px; }
+.world-task-content .task-object-reference code { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@container task-dock (max-height:560px) {
+  .world-task-content .task-console { padding-top:8px; gap:7px; }
+  .world-task-content .task-choice { gap:3px; }
+  .world-task-content .task-choice select { height:30px; }
+  .world-task-content .task-state { padding:5px 8px; }
+  .shell[data-page=world] .world-task-content .command-bar { margin:6px 10px; padding:5px; }
+  .world-task-content .command-field { flex:1; width:auto; }
+  .world-task-content .command-prefix,.world-task-content .command-bar > button span { display:none; }
+  .world-task-content .command-bar > button { width:36px; }
+}
+@container task-dock (max-height:420px) {
+  .world-task-content .task-console { gap:5px; }
+  .world-task-content .task-controls button { font-size:11px; padding:5px 4px; }
+  .world-task-content .task-jump button { padding:3px 0; }
+  .world-task-content .agent-welcome { display:none; }
 }

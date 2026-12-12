@@ -156,7 +156,7 @@ async function main() {
     app.style.visibility='';
     app.inert=false;
   }
-  if (params.get('openCode') === '1') {
+  if (params.get('openCode') === '1' || (route.page === 'world' && params.has('codeWorld') && !codeRoute)) {
     const url = new URL(location.href);
     url.searchParams.set('page','world');
     url.searchParams.delete('openCode');
