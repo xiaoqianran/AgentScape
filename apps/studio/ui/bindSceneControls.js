@@ -30,7 +30,9 @@ export function bindSceneControls({
   let resetWorldTimer=null;
   let resetBusy=false;
   if(editor.organization){
-    editor.organization.sceneKey=()=>sceneStore.key;
+    const stop=world.events.on('editor.preferenceFailed',()=>log('浏览器无法保存个人偏好，本次设置仅在当前页面生效','error'));
+    if(typeof stop==='function')disposers.push(stop);
+    editor.organization.sceneKey=()=>sceneStore?.key;
     editor.organization.restore();
   }
   let mode='translate';
@@ -327,7 +329,7 @@ export function bindSceneControls({
 
   return {
     subscribe,
-    organize:(action)=>editor.organization.change(action),
+    organize:(action)=>editor.organization.change(action).catch(error=>log('对象操作失败：'+error.message,'error')),
     setSnap:(value)=>{editor.organization.setSnap(value);emit();},
     focusSelection:()=>editor.focusSelection(),
     alignSelection:(axis)=>editor.alignSelection(axis).catch(error=>log('对齐失败：'+error.message,'error')),

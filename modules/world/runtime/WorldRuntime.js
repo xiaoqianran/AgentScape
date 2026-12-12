@@ -508,6 +508,7 @@ export class WorldRuntime {
       else if (scaleChanged) {
         this.physics.removeObject(id);
         this.physics.addObject(id,nextPhysicsManifest,object);
+        if(record.state?.physicsFrozen===true)this.physics.setFrozen(id,true);
         record.physicsScale=nextScale;
       } else this.physics.syncTransform(id,object);
     } catch (error) {
@@ -518,6 +519,7 @@ export class WorldRuntime {
       if (scaleChanged) {
         try { this.physics.removeObject(id); } catch {}
         this.physics.addObject(id,previousPhysicsManifest,object);
+        if(record.state?.physicsFrozen===true)this.physics.setFrozen(id,true);
         record.physicsScale=previous.physicsScale;
       } else this.physics.syncTransform(id,object);
       throw error;
@@ -826,6 +828,7 @@ export class WorldRuntime {
     const entity=this.entities?.get(id);
     if (entity) entity.state=record.state;
     if (record.active === false) return;
+    if(state.physicsFrozen===true)this.physics.setFrozen(id,true);
     if (record.state.navigation?.status === 'moving') record.state.navigation.status = 'interrupted';
     const articulationTargets = Object.keys(state.partTargets || {}).length ? state.partTargets : (state.parts || {});
     for (const [partName, action] of Object.entries(articulationTargets)) {

@@ -56,8 +56,10 @@ export function bindRuntimeEvents({ world, editor, inspector, taskPanel, ui, aut
     if(editor.selectedId===id)editor.rebindSelection();
   });
   listen('scene.restored',()=>{
-    if(editor.selection?.ids)editor.selectMany(editor.selectedIds);
-    else if(editor.selectedId){
+    if(editor.selectedId && editor.organization && editor.interactionMode==='edit'){
+      editor.selectMany(editor.selectedIds);
+      editor.rebindSelection();
+    }else if(editor.selectedId){
       if(world.queries.hasObject(editor.selectedId))editor.rebindSelection();
       else editor.select(null);
     }

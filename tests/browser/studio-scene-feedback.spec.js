@@ -149,3 +149,43 @@ test('group membership, visibility, lock and snap survive reselection',async({pa
   await action('解锁');
   await expect(page.locator('#object-scale')).toBeEnabled();
 });
+
+test('project organization and browser profile preferences survive reload',async({page})=>{
+  await page.goto('/studio/?page=world&world=woodland-workshop&renderer=webgl&renderScale=.5');
+  const ready=async()=>{
+    await expect(page.locator('#runtime-status')).toHaveAttribute('data-state','ready',{timeout:60000});
+    await page.getByRole('button',{name:'编辑',exact:true}).click();
+  };
+  await ready();
+  const cup=page.locator('[data-object-id="cup_01"]');
+  const table=page.locator('[data-object-id="table_01"]');
+  const dock=page.locator('.selection-action-dock');
+  const action=name=>dock.getByRole('button',{name,exact:true}).click({timeout:12000});
+  await cup.click();
+  await action('冻结物理');
+  await expect(cup).toContainText('冻结');
+  await table.click({modifiers:['Control']});
+  await action('编组');
+  await expect(cup).toContainText('组');
+  await page.getByLabel('移动网格吸附').selectOption('0.25');
+  await action('锁定');
+  await expect(table).toContainText('锁定');
+  await action('隐藏');
+  await expect(cup).toContainText('隐藏');
+  await expect(page.locator('.scene-save-feedback')).toHaveText('已保存到本机');
+  await page.reload();
+  await ready();
+  await expect(cup).toContainText('冻结');
+  await expect(table).toContainText('隐藏');
+  await cup.click();
+  await expect(dock).toContainText('已选 2 个');
+  await action('显示');
+  await action('解锁');
+  await expect(page.getByLabel('移动网格吸附')).toHaveValue('0.25');
+  await action('解除冻结');
+  await expect(cup).not.toContainText('冻结');
+  await page.locator('#undo').click();
+  await expect(cup).toContainText('冻结');
+  await page.locator('#redo').click();
+  await expect(cup).not.toContainText('冻结');
+});

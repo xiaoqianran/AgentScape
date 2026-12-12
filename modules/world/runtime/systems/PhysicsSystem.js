@@ -507,6 +507,36 @@ export class PhysicsSystem {
     entry.lastPosition.copy(next);
   }
 
+  canFreeze(id) {
+    const entry=this.entries.get(id);
+    if(!entry?.body || entry.held)return false;
+    return Boolean(entry.frozenBodies) || [entry,...entry.parts.values()].some(part=>this.backend.bodyType(part.body)==='dynamic');
+  }
+
+  setFrozen(id,frozen) {
+    const entry=this.entries.get(id);
+    if(!entry?.body || entry.held)return false;
+    if(frozen){
+      if(entry.frozenBodies)return true;
+      const bodies=[entry,...entry.parts.values()].map(part=>part.body)
+        .filter(body=>this.backend.bodyType(body)==='dynamic');
+      if(!bodies.length)return false;
+      for(const body of bodies){
+        this.backend.clearBodyMotion(body,{wake:true});
+        this.backend.setBodyType(body,'kinematic');
+      }
+      entry.frozenBodies=bodies;
+    }else{
+      if(!entry.frozenBodies)return false;
+      for(const body of entry.frozenBodies){
+        this.backend.setBodyType(body,'dynamic');
+        this.backend.clearBodyMotion(body,{wake:true});
+      }
+      delete entry.frozenBodies;
+    }
+    return true;
+  }
+
   beginTransform(id) {
     const entry = this.entries.get(id);
     if (!entry) return;

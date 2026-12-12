@@ -14,6 +14,8 @@ export type StudioSelection = {
   locked?:boolean;
   hidden?:boolean;
   grouped?:boolean;
+  frozen?:boolean;
+  freezable?:boolean;
   id: string;
 } | null;
 

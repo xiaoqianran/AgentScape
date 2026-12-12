@@ -23,7 +23,7 @@ type WorldLike = {
 };
 
 type EditorLike = {
-  organization?:{flags:(id:string)=>{locked:boolean;hidden:boolean;grouped:boolean}};
+  organization?:{flags:(id:string)=>{locked:boolean;hidden:boolean;grouped:boolean;frozen:boolean}};
   toggleSelection?:(id:string)=>void;
   selectedId?: string | null;
   selectSelection: (selection:{source:'authoring'|'runtime'|'environment';id:string}|null)=>unknown;
@@ -177,7 +177,7 @@ export function SceneExplorerView({
   const runtimeSelected=(record:any)=>selectedIds?.has(record.id) ?? sceneRowIsSelected(record,selection);
   const rowStatus=(id:string)=>{
     const flags=editor.organization?.flags(id);
-    return [flags?.hidden&&'隐藏',flags?.locked&&'锁定',flags?.grouped&&'组',id].filter(Boolean).join(' · ');
+    return [flags?.hidden&&'隐藏',flags?.locked&&'锁定',flags?.grouped&&'组',flags?.frozen&&'冻结',id].filter(Boolean).join(' · ');
   };
   const editing=useStudioStore(state=>state.editor.interactionMode==='edit');
 

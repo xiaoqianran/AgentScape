@@ -7,7 +7,7 @@ function fixture(){
   for(const [id,x,y,z] of [['a',-2,1,0],['b',1,3,2],['anchor',5,0,-1]]){
     const object=new Mesh(new BoxGeometry());
     object.position.set(x,y,z);
-    store.set(id,{object});
+    store.set(id,{object,state:{}});
   }
   store.list=()=>store.entries();
   const camera=new PerspectiveCamera(50,2,.1,100);
@@ -86,14 +86,49 @@ it('moves the full selection by the snapped handle delta in one history transact
     expect(runtime.commands.beginTransform).toHaveBeenCalledTimes(2);
     expect(runtime.commands.endTransform).toHaveBeenCalledTimes(2);
     expect(runtime.commitMutation).toHaveBeenCalledOnce();
-    editor.organization.change('lock');
+    await editor.organization.change('lock');
     expect(editor.transform.object).toBeUndefined();
     expect(editor.deleteSelected()).toBe(false);
-    editor.organization.change('hide');
+    await editor.organization.change('hide');
     expect(runtime.store.get('b').object.visible).toBe(false);
-    editor.organization.change('show');
+    await editor.organization.change('show');
     expect(runtime.store.get('b').object.visible).toBe(true);
-    editor.organization.change('unlock');
+    await editor.organization.change('unlock');
     expect(editor.transform.object).toBe(runtime.store.get('b').object);
   }finally{editor.dispose();}
+});
+
+it('isolates hidden objects by project, shares only snap across projects and accepts legacy object states',async()=>{
+  const {SceneOrganization}=await import('../../apps/studio/editor/SceneOrganization.js');
+  const storage=new Map();
+  vi.stubGlobal('localStorage',{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)});
+  try{
+    const editor=fixture();
+    editor.runtime.events={on:vi.fn(),emit:vi.fn()};
+    editor.transform={setTranslationSnap:vi.fn()};
+    editor.selectMany=vi.fn();
+    editor.selectedIds=['a','b'];
+    let key='scene-a';
+    const org=new SceneOrganization(editor);
+    org.sceneKey=()=>key;
+    org.restore();
+    await org.change('group');
+    await org.change('lock');
+    await org.change('hide');
+    org.setSnap(0);
+    const {store}=editor.runtime;
+    expect(Object.keys(store.get('a').state).sort()).toEqual(['studioGroup','studioLocked']);
+    const saved=structuredClone(store.get('a').state);
+    key='scene-b';
+    store.get('a').state={};
+    org.restore();
+    expect(org.flags('a')).toMatchObject({locked:false,hidden:false,grouped:false});
+    expect(store.get('a').object.visible).toBe(true);
+    key='scene-a';
+    store.get('a').state=saved;
+    org.restore();
+    expect(org.flags('a')).toMatchObject({locked:true,hidden:true,grouped:true});
+    expect(new SceneOrganization(editor).snap).toBe(0);
+    org.dispose();
+  }finally{vi.unstubAllGlobals();}
 });

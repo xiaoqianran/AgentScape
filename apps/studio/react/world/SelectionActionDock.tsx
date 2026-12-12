@@ -55,6 +55,8 @@ export function SelectionActionDock({ controls, projection, commands, log, openI
     {selection.ids && <button type="button" onClick={()=>controls.organize(selection.grouped?'ungroup':'group')}>{selection.grouped?'解组':'编组'}</button>}
     <button type="button" onClick={()=>controls.organize(selection.locked?'unlock':'lock')}>{selection.locked?'解锁':'锁定'}</button>
     <button type="button" onClick={()=>controls.organize(selection.hidden?'show':'hide')}>{selection.hidden?'显示':'隐藏'}</button>
+    {selection.freezable && <button type="button" title="仅影响选中对象中未被持有的动态刚体，解冻后从静止开始"
+      onClick={()=>controls.organize(selection.frozen?'thaw':'freeze')}>{selection.frozen?'解除冻结':'冻结物理'}</button>}
     {!blocked && <label className="scene-snap">吸附
       <select aria-label="移动网格吸附" title="移动手柄的网格间距" defaultValue={controls.snapshot().snap}
         onChange={e=>controls.setSnap(Number(e.target.value))}>

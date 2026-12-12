@@ -73,6 +73,7 @@ export class StudioWorldSurface {
 
   bindEnvironment({ identity = this.identity } = {}) {
     this.#assertReady();
+    this.editor.organization?.restore();
     const worldFirst=Boolean(identity?.worldFirst);
     const previousInteraction=this.interaction;
     const previousHumanView=this.humanView;

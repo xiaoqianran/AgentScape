@@ -52,7 +52,7 @@ export class EditorController {
 
     this.transform = new TransformControls(this.camera, this.element);
     this.transform.setMode('translate');
-    this.transform.setTranslationSnap(0.05);
+    this.transform.setTranslationSnap(this.organization.snap||null);
     this.transform.setRotationSnap(THREE.MathUtils.degToRad(5));
     this.transformHelper = this.transform.getHelper();
     runtime.rendering.addDecoration(this.transformHelper);
@@ -219,10 +219,12 @@ export class EditorController {
       const ids=next.ids||[next.id];
       const locked=ids.some(id=>this.organization.locked.has(id));
       const hidden=ids.some(id=>this.organization.hidden.has(id));
+      const frozen=ids.some(id=>this.runtime.store.has(id)&&this.runtime.store.get(id).state?.physicsFrozen===true);
+      const freezable=frozen||ids.some(id=>this.runtime.physics?.canFreeze?.(id));
       const grouped=ids.some(id=>this.organization.groups.has(id));
-      next={source:'runtime',id:next.id,...(next.ids?{ids}:{}),...(locked?{locked}:{}),...(hidden?{hidden}:{}),...(grouped?{grouped}:{})};
+      next={source:'runtime',id:next.id,...(next.ids?{ids}:{}),...(locked?{locked}:{}),...(hidden?{hidden}:{}),...(grouped?{grouped}:{}),...(frozen?{frozen}:{}),...(freezable?{freezable}:{})};
     }
-    if(!rebind&&!next?.locked&&!next?.hidden&&!this.selection?.locked&&!this.selection?.hidden&&sameSelection(next,this.selection)&&!next?.ids&&!this.selection?.ids)return;
+    if(!rebind&&next?.frozen===this.selection?.frozen&&next?.freezable===this.selection?.freezable&&!next?.locked&&!next?.hidden&&!this.selection?.locked&&!this.selection?.hidden&&sameSelection(next,this.selection)&&!next?.ids&&!this.selection?.ids)return;
     this.clearExtraBoxes();
     this.cancelDrag();
     this.transform.detach();this.box.visible=false;

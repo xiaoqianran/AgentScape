@@ -92,3 +92,23 @@ describe('PhysicsSystem carry primitives',()=>{
   });
 
 });
+
+it('freezes dynamic bodies across simulation and editor moves, then resumes gravity',async()=>{
+  const {physics,store,object}=await setup();
+  try{
+    object.position.y=3;
+    physics.syncTransform('cup',object);
+    expect(physics.setFrozen('cup',true)).toBe(true);
+    physics.beginTransform('cup');
+    object.position.y=4;
+    physics.syncTransform('cup',object);
+    physics.endTransform('cup');
+    for(let i=0;i<30;i++)physics.step(1/60,store);
+    expect(object.position.y).toBeCloseTo(4,5);
+    expect(physics.setFrozen('cup',false)).toBe(true);
+    for(let i=0;i<15;i++)physics.step(1/60,store);
+    expect(object.position.y).toBeLessThan(3.9);
+    physics.setHeld('cup',true);
+    expect(physics.setFrozen('cup',true)).toBe(false);
+  }finally{physics.dispose();}
+});
