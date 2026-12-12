@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { openScene, createSceneFacade } from '../../application/scene/SceneFacade.js';
 import { createSession } from '../../application/createSession.js';
+import { AgentTools } from '../../application/AgentTools.js';
 import { createMonumentHall } from '../../modules/world/content/monumentHall.js';
 import { createBlankWorld } from '../../modules/world/content/blankWorld.js';
 import * as THREE from 'three';
@@ -95,6 +96,11 @@ describe('single Scene application service', () => {
       await session.scene.addModel({ id: 'cup', asset: 'builtin://cup' });
       expect(session.world.store.has('cup')).toBe(true);
       expect(session.scene.observe().objects[0].physicsRegistered).toBe(true);
+      const history=session.world.history.status();
+      const viewer=new AgentTools(session.world,{scene:session.scene,profile:'viewer',actor:'reviewer',source:'test'});
+      await expect(viewer.call('moveObject',{id:'cup',position:[1,0,0]},{profile:'admin',actor:'forged'}))
+        .rejects.toMatchObject({code:'forbidden'});
+      expect(session.world.history.status()).toEqual(history);
       await session.world.history.undo();
       expect(session.scene.observe().objects).toHaveLength(0);
       await session.world.history.redo();

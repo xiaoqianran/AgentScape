@@ -31,7 +31,7 @@ export class HeadlessWorldHost {
   manifests.agent.source={kind:'builtin'};
   // Start with trusted template assets; later assets are compiled within this session.
   const local=Object.fromEntries(['agent','cabinet','cup','table'].map(id=>[id,manifests[id]]));
-  const executor=options.executorFactory ? options.executorFactory() : createCodeExecutor({...options.codeExecution,configPath:options.sandboxConfig || 'D:/AgentScapeData/mcp-assets/sandbox.json'});
+  const executor=options.executorFactory ? options.executorFactory() : createCodeExecutor({...options.codeExecution,configPath:options.sandboxConfig ?? options.codeExecution?.configPath});
   const session=createSession(null,{codeExecutor:executor,codeGLTFLoader:createHeadlessGLTFLoader(),authoringOptions:{executeCode:request=>executor.execute(request)},assetModule:createAssetModule({manifests:local,compiledStore:options.repository?.compiledStore(options.owner),manifestStore:null,libraryStore:null,gltfLoader:createHeadlessGLTFLoader()}),environmentFactory:createWoodlandWorkshop});
   const {world}=session;
   const host=new HeadlessWorldHost(world,{...options,session,executor});
@@ -45,7 +45,7 @@ export class HeadlessWorldHost {
   world.policy.profiles.set('remote',new Set(['world.read','world.write','spatial.read','physics.read','asset.read','asset.write']));
   this.actionCount=0; this.unresolved=new Map();
   world.lastTaskObservation={unresolvedMutations:[]};
-  this.tools=new AgentTools(world,{profile:'remote',actor:'agent_01',source:'remote-mcp'});
+  this.tools=new AgentTools(world,{scene:session.scene,profile:'remote',actor:'agent_01',source:'remote-mcp'});
  }
  async prepare() {
   const ir={schema:'agentscape.world-ir',schemaVersion:1,revision:{id:'remote-task-r1',reason:'trusted offline template'},provenance:{source:'remote-mcp',createdBy:'AgentScape',evidenceRefs:[]},intent:{name:'Remote Task Arena',description:'Open cabinet, pick up cup, place on table'},policy:{generation:{generate:false},physics:{fallbackPolicy:'deny'}},entities:[
@@ -86,7 +86,7 @@ export class HeadlessWorldHost {
   const authoring=authoringSkills.includes(skill);
   const pump=!authoring && skill!=='replaceAsset';
   let done=false,result,error;
-  const work=authoring ? this.tools.call(skill,args) : this.scene.executeSkill(skill,args);
+  const work=this.tools.call(skill,args);
   this.track(work).then(v=>{done=true;result=v;},e=>{done=true;error=e;});
   let steps=0;
   let termination=null,cleanupSteps=0;
@@ -124,7 +124,7 @@ export class HeadlessWorldHost {
  }
  inspect(id) { if(!this.world.queries.hasObject(id)) throw new Error('OBJECT_NOT_FOUND'); return {object:this.world.queries.getObjectInfo(id),articulation:this.world.observation.articulation(id),relations:this.world.observation.relations([id],{limit:100})}; }
  async verify(checks=criteria) {
-  const evidence=await this.scene.executeSkill('evaluateWorldAcceptance',{criteria:checks});
+  const evidence=await this.tools.call('evaluateWorldAcceptance',{criteria:checks});
   const carry=this.world.queries.carryStatus('agent_01');
   return {state:evidence.status==='world-accepted' && (checks!==criteria || carry.status==='empty')?'verified':'unverified',evidence,carry};
  }

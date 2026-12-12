@@ -25,14 +25,14 @@ api/           部署平台需要的薄 HTTP 入口
 - Asset 发布与 Artifact 存储保持原有唯一构造边界；World 只使用限定的 Asset 契约。
 - Observatory 可以检查产品内部，产品不能依赖 Observatory；实验性 WebGPU probes 属于 Observatory。
 - Node 服务实现放 apps/server，根 api 仅转发。浏览器产品不能导入服务端实现。
-- 源文件与公开路由分离：Studio 仍在 /，Observatory 仍在 /observatory/。
+- 源文件与公开路由分离：首页为 /，Studio 为 /studio/，Observatory 为 /observatory/。
 
 ## 当前入口
 
 - Studio：apps/studio/main.js
-- 产品装配：application/createSession.js
+- 公共 Runtime 装配：application/createWorldRuntime.js；完整产品装配：application/createSession.js
 - Agent 循环：modules/agent/ToolCallingAgent.js
-- Skills：application/skills/registerCoreSkills.js
+- Skills：application/skills/registerCoreSkills.js；统一调用：application/AgentTools.js
 - 跨域生成：application/generation/GenerationRuntime.js
 - 生成任务与 Connector：modules/generation/
 - 资产与产物：modules/asset/AssetModule.js、modules/artifact/ArtifactModule.js

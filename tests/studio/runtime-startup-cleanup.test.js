@@ -7,7 +7,7 @@ const release=name=>{state.releases.push(name);};
 const fail=name=>{if(state.failAt===name) throw new Error('FAIL_'+name);};
 
 vi.mock('../../application/createSession.js',()=>({createSession:()=>state.session}));
-vi.mock('../../application/scene/SceneAgentTools.js',()=>({SceneAgentTools:class{constructor(){fail('tools');}call(){} }}));
+vi.mock('../../application/AgentTools.js',()=>({AgentTools:class{constructor(){fail('tools');}call(){} }}));
 vi.mock('../../apps/studio/ui/StudioEnvironmentMaterializer.js',()=>({StudioEnvironmentMaterializer:class{constructor(){} }}));
 vi.mock('../../apps/studio/bridge/StudioLiveBridgeClient.js',()=>({
   defaultAutoMcpEnabled:()=>false,

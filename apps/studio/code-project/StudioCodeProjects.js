@@ -1,7 +1,6 @@
 import { checkCodeProjectSize, openCodeProject, parseCodeProject } from '../../../application/native-scene/CodeProject.js';
 import { AgentTools } from '../../../application/AgentTools.js';
 import { EditorCommandQueue } from '../editor/EditorCommandQueue.js';
-import { SCENE_LEGACY_SKILLS } from '../../../application/scene/SceneFacade.js';
 import { AuthoringWorldStore } from '../persistence/AuthoringWorldStore.js';
 import { projectTemplate, projectGuide } from './projectTemplate.js';
 import {projectCompatibility,repairOperations,visualOperations} from './ProjectCompatibility.js';
@@ -371,7 +370,7 @@ export class StudioCodeProjects {
           nextFrameError = next.world.events.on('project.frame.failed', ({ message }) => this.emit({ error:message }));
           this.session = next;
           this.runningRevision = this.revision;
-          this.activeTools = new AgentTools(next.world, { profile:'builder', source:'agent' });
+          this.activeTools = new AgentTools(next.world, { scene:next.scene, profile:'builder', source:'agent' });
           // 先切换外部视图，再释放旧会话；失败时仍可恢复旧 World。
           this.onActivate(next);
           thaw();
@@ -626,17 +625,21 @@ export class StudioCodeProjects {
       ...['run','save','open','close'].map(operation => ({ name:operation+'StudioProject', description:({run:'Run the current source draft in Studio, preserving live serialized state. Failed setup keeps old world.',save:'Save the running source, resources, current custom state and assets to local project library.',open:'Open a saved project draft by id; run separately.',close:'Save live state and return to built-in world.'})[operation], parameters:{ type:'object', properties:operation==='open'?{id:{type:'string'}}:operation==='run'?{expectedRevision:{type:'integer'},recoverFromCheckpoint:{type:'boolean'}}:{}, ...(operation==='open'?{required:['id']}:{}), additionalProperties:false } }))
     ];
     const names = new Set(definitions.map(item => item.name));
+    const active = () => controller.session
+      ? new AgentTools(controller.world,{scene:controller.scene,profile:base.profile,
+        actor:controller.scene.actors().selected ?? base.actor,source:base.source})
+      : base;
     return {
       get runtime() { return controller.world; },
       get actor() { return controller.scene.actors().selected; },
-      definitions:() => [...(controller.activeTools && controller.session ? controller.activeTools : base).definitions(), ...definitions],
+      definitions:() => [...active().definitions(), ...definitions],
       executionPolicy(name, result) {
         if (names.has(name)) { const mutates=!['readStudioProject','readStudioFile'].includes(name); return { mutates, history:false, barrier:mutates, batchable:false, tracksUnresolved:false, outcome:{ state:result?.error?'failed':'accepted', verified:false } }; }
-        return (controller.session ? controller.activeTools : base).executionPolicy(name,result);
+        return active().executionPolicy(name,result);
       },
-      taskObservation:state => (controller.session ? controller.activeTools : base).taskObservation(state),
+      taskObservation:state => active().taskObservation(state),
       recordSequence:payload => {
-        if (controller.session) controller.activeTools.recordSequence(payload);
+        if (controller.session) active().recordSequence(payload);
         base.recordSequence(payload);
       },
       async call(name, args = {}, context = {}) {
@@ -657,9 +660,7 @@ export class StudioCodeProjects {
         if (name === 'openStudioProject') return controller.load(args.id);
         if (name === 'closeStudioProject') return controller.close();
         if (controller.busy) throw fail('PROJECT_BUSY');
-        if (!controller.session) return base.call(name,args,context);
-        if (SCENE_LEGACY_SKILLS.includes(name)) return controller.scene.executeSkill(name,args);
-        return controller.activeTools.call(name,args,context);
+        return active().call(name,args,context);
       }
     };
   }

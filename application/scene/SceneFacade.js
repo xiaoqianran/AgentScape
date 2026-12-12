@@ -11,11 +11,6 @@ import { nativePhysicalTarget } from '../../modules/world/runtime/interaction/Na
 import { findProjectEnvironment } from '../../modules/world/content/environments.js';
 import { StyleSystem } from '../../modules/rendering/style/StyleSystem.js';
 import { compileWorldAcceptance, evaluateWorldAcceptance } from '../../modules/world/verification/WorldAcceptance.js';
-import { SkillRegistry } from '../skills/SkillRegistry.js';
-import { registerSceneSkills } from '../skills/packs/sceneSkills.js';
-import { registerSpatialSkills } from '../skills/packs/spatialSkills.js';
-import { registerInteractionSkills } from '../skills/packs/interactionSkills.js';
-import { registerAgentSkills } from '../skills/packs/agentSkills.js';
 import { AgentTools } from '../AgentTools.js';
 import { parseSceneProject, sceneObjectIdSchema as id } from './SceneProject.js';
 
@@ -244,9 +239,12 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     },
     // Compatibility entry for audited legacy adapters; public SDK types expose
     // intent-level methods. The same service lock and Runtime own execution.
-    executeSkill(name, args) {
+    executeSkill(name, args, caller = null) {
       if (!SCENE_LEGACY_SKILLS.includes(name)) throw sceneError('SKILL_FORBIDDEN');
-      return exclusive(() => tools.call(name, args));
+      // Only in-process adapters supply caller metadata, never model tool arguments.
+      return exclusive(() => caller
+        ? new AgentTools(world, {profile:caller.profile,actor:caller.actor,source:caller.source}).call(name, args, caller.context)
+        : tools.call(name, args));
     },
     prepareAsset: input => edit.prepareAsset(input),
     screenAsset: input => edit.screenAsset(input),
@@ -327,10 +325,8 @@ export async function openScene({ project, container = null, assetModule = null,
   const environment = findProjectEnvironment(definition.environment.id);
   if (!environment) throw sceneError('ENVIRONMENT_UNAVAILABLE');
   if (environment.cabin && typeof document === 'undefined') throw sceneError('ENVIRONMENT_REQUIRES_BROWSER');
-  const [{WorldRuntime},{ArticulationVerifier},factory]=await Promise.all([
-    import('../../modules/world/runtime/WorldRuntime.js'),
-    import('../../modules/world/verification/ArticulationVerifier.js'),
-    environment.load()
+  const [{createWorldRuntime,registerSceneRuntimeSkills},factory]=await Promise.all([
+    import('../createWorldRuntime.js'), environment.load()
   ]);
   let assets=assetModule;
   if(!assets){
@@ -342,15 +338,12 @@ export async function openScene({ project, container = null, assetModule = null,
   }
   if (typeof factory !== 'function') throw sceneError('ENVIRONMENT_FACTORY_INVALID');
   const environmentFactory = (options) => factory({ loadAssets: false, ...options });
-  const world = new WorldRuntime({ assetModule: assets, environmentFactory });
-  assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
+  const world = createWorldRuntime({ assetModule: assets, environmentFactory });
   if (container) {
     const {RenderingSystem}=await import('../../modules/world/runtime/systems/RenderingSystem.js');
     world.attachRendering(new RenderingSystem({container,scene:world.scene,events:world.events,rendererMode,pixelRatioScale}));
   }
-  world.skills = new SkillRegistry({ policy: world.policy, trace: world.trace, runtime: world });
-  const add = (name, options, handler) => world.skills.register({ name, ...options, handler });
-  registerSceneSkills(add, world); registerSpatialSkills(add, world); registerInteractionSkills(add, world); registerAgentSkills(add, world);
+  registerSceneRuntimeSkills(world);
   const scene = createSceneFacade(world, { ownsWorld: true, name: definition.name, codeExecutor, codeGLTFLoader });
   try {
     await world.init();

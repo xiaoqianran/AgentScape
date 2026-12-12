@@ -1,5 +1,5 @@
 import { createSession } from '../../../application/createSession.js';
-import { SceneAgentTools } from '../../../application/scene/SceneAgentTools.js';
+import { AgentTools } from '../../../application/AgentTools.js';
 import { createAuthoringModelResolver } from '../../../application/world-authoring/AuthoringModelResolver.js';
 import { AuthoringWorldController } from '../authoring/AuthoringWorldController.js';
 import { AuthoringWorldStore } from '../persistence/AuthoringWorldStore.js';
@@ -88,10 +88,10 @@ export async function createStudioRuntime({
       resolveModel:resolveAuthoringModel
     }) : null;
 
-    const studioTools = new SceneAgentTools(world, scene, { profile:'builder', actor:'agent_01', source:'studio-ui' });
+    const studioTools = new AgentTools(world, { scene, profile:'builder', actor:'agent_01', source:'studio-ui' });
     if (authoringWorlds) authoringWorlds.tools = studioTools;
-    const agentTools = new SceneAgentTools(world, scene, { profile:'builder', actor:'agent_01', source:'agent' });
-    const runtimeTestTools = new SceneAgentTools(world, scene, { profile:'builder', actor:'agent_01', source:'runtime-test' });
+    const agentTools = new AgentTools(world, { scene, profile:'builder', actor:'agent_01', source:'agent' });
+    const runtimeTestTools = new AgentTools(world, { scene, profile:'builder', actor:'agent_01', source:'runtime-test' });
 
     if (promotion) {
       const verifier = new AssetAgentVerifier({ world, tools:runtimeTestTools });

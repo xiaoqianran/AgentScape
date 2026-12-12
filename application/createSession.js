@@ -1,11 +1,9 @@
-import { WorldRuntime } from '../modules/world/runtime/WorldRuntime.js';
+import { createWorldRuntime } from './createWorldRuntime.js';
 import { RenderingSystem } from '../modules/world/runtime/systems/RenderingSystem.js';
 import { createAssetModule } from '../modules/asset/AssetModule.js';
 import { attachGenerationRuntime } from './generation/GenerationRuntime.js';
-import { SkillRegistry } from './skills/SkillRegistry.js';
 import { registerCoreSkills } from './skills/registerCoreSkills.js';
 import { createWorldAuthoringContext } from './createWorldAuthoringContext.js';
-import { ArticulationVerifier } from '../modules/world/verification/ArticulationVerifier.js';
 import { AuthoringPromotionController } from './world-authoring/AuthoringPromotionController.js';
 import { createAuthoringAssetProducer } from './world-authoring/AuthoringAssetProducer.js';
 import { registerAuthoringSkills } from './skills/packs/authoringSkills.js';
@@ -28,17 +26,7 @@ export function createSession(container, {
   ...worldOptions
 } = {}) {
   const assetModule = worldOptions.assetModule || createAssetModule();
-  assetModule.configureVerification({
-    articulationVerifier:articulationVerifier || new ArticulationVerifier({
-      assetRegistry:assetModule.registry,
-      assetLoader:assetModule.loader,
-      ...(worldOptions.physicsFactory ? { physicsFactory:worldOptions.physicsFactory } : {})
-    })
-  });
-  const world = new WorldRuntime({
-    ...worldOptions,
-    assetModule
-  });
+  const world = createWorldRuntime({ ...worldOptions, assetModule, articulationVerifier });
   if (container) {
     const renderingOptions = {
       container,
@@ -53,9 +41,7 @@ export function createSession(container, {
     world.attachRendering(new RenderingSystem(renderingOptions));
   }
   const generation = attachGenerationRuntime(world, generationOptions);
-  world.skills = registerCoreSkills(new SkillRegistry({
-    policy: world.policy, trace: world.trace, runtime: world
-  }), world);
+  registerCoreSkills(world.skills, world);
   const authoring = world.rendering || authoringOptions ? createWorldAuthoringContext(world, authoringOptions || {}) : null;
   const promotion = authoring ? new AuthoringPromotionController({ authoring, world,
     produceAsset:createAuthoringAssetProducer({ assets:assetModule, artifacts:generation.artifacts }) }) : null;

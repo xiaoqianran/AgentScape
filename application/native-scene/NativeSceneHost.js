@@ -5,20 +5,14 @@ import { createNativeSemantics } from './NativeSemantics.js';
 import * as THREE from 'three';
 import * as z from 'zod/v4';
 import { assetPhysicsSchema, canonicalAssetJson } from '../../modules/asset/model/AssetInputContracts.js';
-import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
+import { createWorldRuntime, registerSceneRuntimeSkills } from '../createWorldRuntime.js';
 import { portalDefinitions } from '../../modules/world/runtime/WorldPortalSystem.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
-import { ArticulationVerifier } from '../../modules/world/verification/ArticulationVerifier.js';
 import { clearInteractionEvidenceForTarget } from '../../modules/world/verification/InteractionEvidence.js';
 import { IncrementalSha256 } from '../../modules/artifact/IncrementalSha256.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
 import { createSceneFacade } from '../scene/SceneFacade.js';
 import { createSceneLifecycle } from '../scene/SceneLifecycle.js';
-import { SkillRegistry } from '../skills/SkillRegistry.js';
-import { registerSceneSkills } from '../skills/packs/sceneSkills.js';
-import { registerSpatialSkills } from '../skills/packs/spatialSkills.js';
-import { registerInteractionSkills } from '../skills/packs/interactionSkills.js';
-import { registerAgentSkills } from '../skills/packs/agentSkills.js';
 import { NativeEditableRegistry } from './NativeEditableRegistry.js';
 import { parseNativeArticulation } from './NativeArticulation.js';
 import { extractNativeStaticColliders } from './NativeEnvironmentGeometry.js';
@@ -109,7 +103,7 @@ export async function attachNativeScene({
     assets = assetModule || createAssetModule({ manifests, volatile: true, manifestStore: null, libraryStore: null });
     const environmentRoot = new THREE.Group();
     environmentRoot.name = 'AgentScapeEnvironment';
-    world = new WorldRuntime({ assetModule: assets, audioListener, audioThree, environmentFactory: () => ({
+    world = createWorldRuntime({ assetModule: assets, audioListener, audioThree, environmentFactory: () => ({
       id: environmentId, root: environmentRoot, colliders: environmentColliders, portals:environmentPortals,
       ...(environmentNavigation ? { navigationRoot: environmentNavigation } : {navigationColliders}), dispose() {},
     }) });
@@ -119,14 +113,7 @@ export async function attachNativeScene({
     world.attachRendering({ scene: world.scene, renderer, camera,
       init() {}, render() {}, applyEnvironment() {}, dispose() {},
     });
-    assets.configureVerification({ articulationVerifier: new ArticulationVerifier({
-      assetRegistry: assets.registry, assetLoader: assets.loader,
-    }) });
-    world.skills = new SkillRegistry({ policy: world.policy, trace: world.trace, runtime: world });
-    const add = (name, options, handler) => world.skills.register({ name, ...options, handler });
-    registerSceneSkills(add, world);
-    registerSpatialSkills(add, world);
-    registerInteractionSkills(add, world); registerAgentSkills(add, world);
+    registerSceneRuntimeSkills(world);
     await world.init();
     const lifecycle = createSceneLifecycle(world);
     const nativeEditables = new NativeEditableRegistry(nativeScene,world);
