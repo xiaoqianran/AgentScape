@@ -18,6 +18,11 @@ describe('Interaction approach execution', () => {
     expect(system.interactionStatus('agent','cup').interactable).toBe(true);
     expect(physics.raycast.mock.calls[0][0][1]).toBeCloseTo(1.636);
   });
+  it('preserves the established approach eye height for normal visual bounds', () => {
+    const record={manifest:{type:'agent',physics:{colliders:[{shape:'capsule',radius:.32,halfHeight:.53,translation:[0,.85,0]}]}}};
+    const system=new InteractionSystem({store:{get:()=>record},physics:{},spatial:{getBounds:()=>({size:[1,1.7,1]})},events:{emit(){}}});
+    expect(system.actorMetrics('agent').eyeHeight).toBeCloseTo(1.7*.82);
+  });
   it('does not invoke locomotion for the current pose', async() => {
     const { system, locomotion } = setup();
     await expect(system.navigateToPose('agent', { status:'current-pose', position:[0,0,0] })).resolves.toBeNull();

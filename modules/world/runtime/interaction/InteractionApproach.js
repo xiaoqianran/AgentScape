@@ -48,7 +48,10 @@ export class InteractionApproach {
     const capsule = record.manifest.physics?.colliders?.find((collider) => collider.shape === 'capsule');
     return {
       radius:capsule?.radius ?? Math.max(0.2, Math.min(bounds.size[0], bounds.size[2]) / 2),
-      eyeHeight:actorEyeHeight(record,bounds)
+      // Preserve established approach geometry for normal meshes. Animated
+      // bounds outside the physical human-scale range use the physical eye.
+      eyeHeight:Number.isFinite(bounds.size[1]) && bounds.size[1]>=0 && bounds.size[1]*.82<=3*(record.physicsScale??record.object?.scale?.x??1)
+        ? Math.max(.9,bounds.size[1]*.82) : actorEyeHeight(record,bounds)
     };
   }
 
