@@ -134,3 +134,37 @@ it('prunes distant flat-manifest pages and releases geometry after a camera jump
   }finally{stream.dispose();}
   expect(released).toHaveBeenCalledTimes(2);
 });
+it('retries a published meshlet only after eviction frees its byte budget',async()=>{
+  const THREE=await import('three');
+  const renderer={coordinateSystem:THREE.WebGPUCoordinateSystem,compute:vi.fn(),backend:{isWebGPUBackend:true,device:{limits:{
+    maxStorageBufferBindingSize:128*1024*1024,maxBufferSize:256*1024*1024,maxComputeWorkgroupsPerDimension:65535,
+    maxComputeInvocationsPerWorkgroup:256,maxComputeWorkgroupSizeX:256,maxStorageBuffersPerShaderStage:8
+  }}}};
+  const tile=(id,x)=>({id,source:{url:id,bytes:1},bounds:{min:[x-1,-1,-1],max:[x+1,1,1]}});
+  const create=prepareVisualChunks({loadRadius:6,retainRadius:7,maxInputBytes:16,maxEncodedBytes:32,maxChunkBytes:256*1024,
+    maxResidentBytes:1024*1024,maxTiles:2,maxFirstDrawsPerFrame:2,gpuMeshletBytes:128*1024,
+    tiles:[tile('a',0),tile('b',5)]},'y-up',1,{
+    download:async source=>({source,data:new Uint8Array([1])}),
+    decode:({source})=>{const g=new PlaneGeometry(2,2,32,32);g.translate(source.url==='b'?5:0,0,0);return g;}
+  });
+  const scene=new Scene(),errors=vi.fn(),stream=create(scene,errors,{renderer}),group=scene.children[0];
+  const camera=new THREE.PerspectiveCamera(90,1,.1,100);
+  const move=(x,target)=>{camera.position.set(x,0,4);camera.lookAt(target,0,0);camera.coordinateSystem=renderer.coordinateSystem;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);};
+  const update=()=>stream.update(camera.position,{camera});
+  try{
+    move(2.5,2.5);update();
+    await vi.waitFor(()=>expect(stream.status().resident).toBe(2));
+    update();for(const mesh of group.children.filter(mesh=>mesh.visible))mesh.onAfterRender(renderer);
+    update();update();
+    expect(stream.status().meshlets.batches).toBe(1);
+    const before=stream.status().meshlets;
+    expect(before.admissions).toBe(1);
+    expect(before.skippedBudget).toBeGreaterThan(0);
+    for(let i=0;i<5;i++)update();
+    expect(stream.status().meshlets.skippedBudget).toBe(before.skippedBudget);
+    move(10,5);update();update();
+    expect(group.children.map(mesh=>mesh.name)).toEqual(['b']);
+    expect(stream.status().meshlets).toMatchObject({batches:1,admissions:2});
+    expect(errors).not.toHaveBeenCalled();
+  }finally{stream.dispose();}
+});
