@@ -1,5 +1,74 @@
 import {test,expect} from '@playwright/test';
 
+test('Studio localizes a selected image and reopens the page offline',async({page})=>{
+  let requests=0;
+  await page.route('https://assets.example.org/leaf.png',route=>{
+    requests++;
+    return route.fulfill({contentType:'image/png',headers:{'access-control-allow-origin':'*'},
+      body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII=','base64')});
+  });
+  await page.goto('/studio/?page=world');
+  await page.getByRole('button',{name:'代码世界',exact:true}).click();
+  const source='<!doctype html><body><img src="https://assets.example.org/leaf.png"></body>';
+  await page.locator('.code-project-editor input[type=file]').first().setInputFiles({
+    name:'plant.html',mimeType:'text/html',buffer:Buffer.from(source)
+  });
+  await page.locator('summary').filter({hasText:'工程兼容性'}).click();
+  await expect(page.getByRole('button',{name:'下载并预览本地化'})).toBeVisible();
+  expect(requests).toBe(0);
+  await page.getByRole('button',{name:'下载并预览本地化'}).click();
+  await expect(page.getByLabel('批量修改审阅')).toContainText('assets/');
+  expect(requests).toBe(1);
+  await page.getByRole('button',{name:'应用全部修改'}).click();
+  await expect(page.getByLabel('世界源码',{exact:true})).toHaveValue(/\.\/assets\//);
+  await page.route('https://assets.example.org/**',route=>route.abort());
+  await page.locator('.code-project-run').click();
+  const image=page.frameLocator('.studio-code-project-viewport iframe').locator('img');
+  await expect(image).toHaveAttribute('src',/^data:image\/png;base64,/);
+  await expect.poll(()=>image.evaluate(el=>el.naturalWidth)).toBe(1);
+});
+
+test('dynamic objects with explicit IDs survive sibling reordering and restore material edits',async({page})=>{
+  await page.goto('/examples/code-project/');
+  await page.waitForFunction(()=>window.codeProjectDemo);
+  const source=`<!doctype html><body><script type="module">
+    import * as T from 'three';
+    const scene=new T.Scene(),camera=new T.PerspectiveCamera(),renderer=new T.WebGLRenderer();
+    document.body.appendChild(renderer.domElement);
+    const shared=new T.MeshStandardMaterial();
+    window.items={};
+    async function spawn(){
+      await Promise.resolve();
+      for(const key of ['one','two']){
+        const mesh=new T.Mesh(new T.BoxGeometry(),shared);
+        mesh.userData.agentScapeId=key;mesh.name='Same';scene.add(mesh);window.items[key]=mesh;
+      }
+      renderer.render(scene,camera);
+    }
+    spawn();
+  </script></body>`;
+  await page.evaluate(async source=>{await window.codeProjectDemo.open({
+    schema:'agentscape.code-project',schemaVersion:1,id:'dynamic',name:'dynamic',entry:'index.html',source,resources:{}
+  })},source);
+  await expect.poll(()=>page.evaluate(()=>window.codeProjectDemo.session.scene.editorView().nativeEditables.total)).toBe(3);
+  await page.evaluate(async()=>{
+    const {scene}=window.codeProjectDemo.session;
+    const id=scene.editorView().nativeEditables.objects[0].id;
+    await scene.apply({expectedRevision:scene.getRevision(),operations:[
+      {type:'editNative',id,changes:{materialColor:'#00ff00',opacity:0.4,metalness:0.2}}]});
+  });
+  const canvas=page.frameLocator('iframe[title="dynamic"]').locator('canvas');
+  const read=()=>canvas.evaluate(()=>Object.values(window.items).map(o=>[o.material.color.getHexString(),o.material.opacity,o.material.metalness,o.material.transparent]));
+  const green=['00ff00',0.4,0.2,true],white=['ffffff',1,0,false];
+  await expect.poll(read).toEqual([green,white]);
+  await page.evaluate(async()=>{const demo=window.codeProjectDemo;
+    const {integrity,...saved}=(await demo.session.save()).value;
+    saved.source=saved.source.replace("['one','two']","['two','one']");
+    await demo.open(saved);
+  });
+  await expect.poll(read).toEqual([white,green]);
+});
+
 test('Studio selects an iframe mesh with Alt and applies numeric transforms',async({page})=>{
   await page.goto('/studio/?page=world');
   await page.getByRole('button',{name:'代码世界',exact:true}).click();
@@ -7,7 +76,10 @@ test('Studio selects an iframe mesh with Alt and applies numeric transforms',asy
     import * as THREE from 'three';
     const renderer=new THREE.WebGLRenderer(),scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
     document.body.appendChild(renderer.domElement);
-    const box=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+    const mat=new THREE.MeshStandardMaterial();
+    const box=new THREE.Mesh(new THREE.BoxGeometry(),mat);
+    const lamp=new THREE.PointLight();lamp.name='Lamp';scene.add(lamp);
+    Object.assign(window,{lamp,camera,mat});
     box.name='Cube';scene.add(box);window.box=box;
     camera.position.z=4;renderer.render(scene,camera);
   </script></body>`;
@@ -38,6 +110,17 @@ test('Studio selects an iframe mesh with Alt and applies numeric transforms',asy
   await visual.getByLabel('position X').fill('1');
   await visual.getByRole('button',{name:'应用变换'}).click();
   await expect.poll(()=>canvas.evaluate(()=>window.box.position.x)).toBe(1);
+  await visual.getByLabel('粗糙度').fill('0.23');
+  await visual.getByRole('button',{name:'应用外观参数'}).click();
+  await expect.poll(()=>canvas.evaluate(()=>[window.box.material.roughness,window.mat.roughness])).toEqual([0.23,1]);
+  await choices.selectOption({label:'代码 · Lamp'});
+  await visual.getByLabel('灯光强度').fill('5');
+  await visual.getByRole('button',{name:'应用外观参数'}).click();
+  await expect.poll(()=>canvas.evaluate(()=>window.lamp.intensity)).toBe(5);
+  await choices.selectOption({label:'代码 · PerspectiveCamera'});
+  await visual.getByLabel('垂直视场角').fill('65');
+  await visual.getByRole('button',{name:'应用外观参数'}).click();
+  await expect.poll(()=>canvas.evaluate(()=>window.camera.fov)).toBe(65);
   await page.getByRole('button',{name:'源码',exact:true}).click();
   await page.locator('summary').filter({hasText:'工程兼容性'}).click();
   await page.getByRole('button',{name:'预览写回 网页源码'}).click();
@@ -54,7 +137,8 @@ test('Studio selects an iframe mesh with Alt and applies numeric transforms',asy
     schema:'agentscape.code-project',schemaVersion:1,id:'cleanBox',name:'Clean',entry:'index.html',source,resources:{}
   })},edited);
   const fresh=page.frameLocator('iframe[title="Clean"]').locator('canvas');
-  await expect.poll(()=>fresh.evaluate(()=>window.box.position.x)).toBe(1);
+  await expect.poll(()=>fresh.evaluate(()=>[window.box.position.x,window.box.material.roughness,
+    window.mat.roughness,window.lamp.intensity,window.camera.fov])).toEqual([1,0.23,1,5,65]);
 });
 
 test('iframe scene hierarchy, transform edits, undo and persistence',async({page})=>{
@@ -75,7 +159,7 @@ test('iframe scene hierarchy, transform edits, undo and persistence',async({page
   const frame=page.frameLocator('iframe[title="Web Scene"]');
   await expect(frame.locator('canvas')).toBeVisible();
   const inspect=()=>page.evaluate(()=>window.codeProjectDemo.session.scene.editorView().nativeEditables.objects.map(({label})=>label));
-  await expect.poll(inspect).toEqual(['Room','Desk']);
+  await expect.poll(inspect).toEqual(['Room','Desk','PerspectiveCamera']);
   const edit=()=>page.evaluate(async()=>{
     const {scene}=window.codeProjectDemo.session;
     const {id}=scene.editorView().nativeEditables.objects.find(item=>item.label==='Desk');
@@ -91,6 +175,6 @@ test('iframe scene hierarchy, transform edits, undo and persistence',async({page
   await expect.poll(read).toEqual([0,0,0,true]);
   await edit();
   await page.evaluate(async()=>{const demo=window.codeProjectDemo;await demo.open((await demo.session.save()).value)});
-  await expect.poll(inspect).toEqual(['Room','Desk']);
+  await expect.poll(inspect).toEqual(['Room','Desk','PerspectiveCamera']);
   await expect.poll(read).toEqual([1,2,3,false]);
 });

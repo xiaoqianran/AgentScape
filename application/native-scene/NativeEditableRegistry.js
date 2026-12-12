@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import { sceneObjectIdSchema } from '../scene/SceneProject.js';
-import { nativeEditableChangesSchema, nativeEditableSnapshotSchema } from '../scene/NativeEditableContracts.js';
+import { pageAppearanceSchema,nativeEditableChangesSchema, nativeEditableSnapshotSchema } from '../scene/NativeEditableContracts.js';
 import { overlapsNativeObject } from './NativePhysicsGeometry.js';
 
 const fail = code => Object.assign(new Error(code), {code});
 const PROPERTIES=['position','quaternion','scale','visible'];
 const compatible=(body,root,object,properties)=>!overlapsNativeObject(root,object)||
   properties.every(prop=>prop==='visible'||(body==='kinematic'&&root===object&&['position','quaternion'].includes(prop)));
+const appearance=new WeakMap();
+export function bindPageAppearance(object,input){
+  const values=pageAppearanceSchema.parse(input);
+  appearance.set(object,values);
+  return [...PROPERTIES,...Object.keys(values)];
+}
 const read = object => ({
+  ...appearance.get(object),
   position:object.position.toArray(),quaternion:object.quaternion.toArray(),
   scale:object.scale.toArray(),visible:object.visible
 });
@@ -16,6 +23,8 @@ const apply = (object,changes) => {
   if(changes.quaternion)object.quaternion.fromArray(changes.quaternion);
   if(changes.scale)object.scale.fromArray(changes.scale);
   if(changes.visible!==undefined)object.visible=changes.visible;
+  const values=appearance.get(object);
+  if(values)for(const key of Object.keys(values))if(changes[key]!==undefined)values[key]=changes[key];
   object.updateMatrix();
 };
 
@@ -42,7 +51,7 @@ export class NativeEditableRegistry {
       throw fail('NATIVE_EDIT_ID_CONFLICT');
     if(typeof label!=='string'||!label.length||label.length>128)throw fail('NATIVE_EDIT_LABEL_INVALID');
     if(!Array.isArray(properties)||!properties.length||new Set(properties).size!==properties.length
-      ||properties.some(prop=>!PROPERTIES.includes(prop)))throw fail('NATIVE_EDIT_PROPERTIES_INVALID');
+      ||properties.some(prop=>!PROPERTIES.includes(prop)&&!Object.hasOwn(appearance.get(object)||{},prop)))throw fail('NATIVE_EDIT_PROPERTIES_INVALID');
     for(const entity of this.world.entities.list({source:'native'})){
       const root=this.world.entities.get(entity.id)?.object;
       const body=this.world.physics.entries.get(entity.id)?.rootSpec?.body;

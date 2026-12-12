@@ -1,5 +1,6 @@
 // @ts-ignore The runtime shares the exact Three.js instance exposed by CodeProject.
 import * as THREE from 'three';
+import {PageAppearanceFields} from './PageAppearanceFields';
 import {createPageGizmoOverlay} from '../../editor/PageGizmoOverlay.js';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {emptyCodeSnapshot,emptyCodeSubscribe} from './emptyCodeState';
@@ -361,6 +362,10 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
       <small>{objects.length} 个可管理对象；代码对象只允许修改声明开放的属性。</small>
       {selectedObject ? <div className="code-world-visual-fields">
         <strong>{selectedObject.label}</strong>
+        {webPage&&<PageAppearanceFields key={selectedObject.id+JSON.stringify(selectedObject.transform)}
+          values={selectedObject.transform} busy={busy||state.busy}
+          apply={changes=>void execute(()=>controller.scene.apply({expectedRevision:controller.scene.getRevision(),
+            operations:[{type:'editNative',id:selectedObject.id,changes}]}),'已应用外观参数，保存世界后可恢复')}/>}
         <small>{selectedObject.source==='code'?'源码创建 · 按稳定 ID 关联':'编辑器添加 · 独立场景对象'} · {selectedObject.id}</small>
         {(['position','rotation','scale'] as const).map(kind=><fieldset key={kind}>
           <legend>{kind==='position'?'位置':kind==='rotation'?'旋转（度）':'缩放'}</legend>

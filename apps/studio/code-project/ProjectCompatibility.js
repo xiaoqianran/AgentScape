@@ -1,3 +1,4 @@
+import {pageDependencies} from './PageDependencies.js';
 import {isProjectLibrary} from '../../../application/native-scene/ProjectLibraries.js';
 import {projectFileEntries} from '../../../application/native-scene/CodeProjectModules.js';
 
@@ -33,7 +34,7 @@ export function projectCompatibility(project){
   const gpu=modules.has('three/webgpu')||modules.has('three/tsl');
   if(gpu&&!globalThis.navigator?.gpu)issues.push('当前环境未暴露 WebGPU，需检查渲染器回退能力');
   if(html)issues.push('运行后可在对象面板查看已发现的 Three.js 对象。其他裸模块名需要 import map');
-  return {mode,native,modules:[...modules].slice(0,100),gpu,repairable,issues:issues.slice(0,50)};
+  return {mode,native,assets:html?pageDependencies(project):[],modules:[...modules].slice(0,100),gpu,repairable,issues:issues.slice(0,50)};
 }
 
 export async function repairOperations(project){

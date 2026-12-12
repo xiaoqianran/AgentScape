@@ -215,6 +215,14 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
           {state.active&&!state.approvalRequired&&<label><input type="checkbox" checked={reloadId===project.id} onChange={e=>setReloadId(e.target.checked?project.id:'')}/> Ctrl+S 保存后热重载并恢复状态</label>}
           <small>静态检查已保存源码 · {report.modules.length} 个模块{report.gpu?' · WebGPU / TSL':''}</small>
           {report.issues.map((item:string,i:number)=><div key={i}>{item}</div>)}
+          {report.assets.map((url:string)=><div key={url} style={{overflowWrap:'anywhere'}}>
+            <code>{url}</code>
+            <button disabled={busy||dirty||!!state.batchPreview} onClick={()=>void run(async()=>{
+              const {localizePageAsset}=await import('../../code-project/PageDependencies.js');
+              const operations=await localizePageAsset(project,url);
+              await controller.previewBatch({operations,expectedRevision:state.revision});
+            },'请检查资源及引用路径修改')}>下载并预览本地化</button>
+          </div>)}
           {report.repairable && <button disabled={busy||dirty||!!state.batchPreview} onClick={()=>void run(async()=>{
             await controller.previewGeneratedChanges({operation:'preview_repair',expectedRevision:state.revision});
           },'请审阅导入路径修复')}>预览导入修复</button>}

@@ -1,8 +1,50 @@
+import {bindPageAppearance} from './NativeEditableRegistry.js';
+import {pageAppearanceSchema} from '../scene/NativeEditableContracts.js';
+
 // Runs exclusively inside the opaque iframe. Only plain records cross the boundary.
 const observer=String.raw`
 (()=>{
   const bindings=new WeakMap();
   globalThis.__agentScapeBind=(object,index)=>bindings.set(object,index);
+  const isolated=new WeakMap();
+  function describe(child){
+    const props={},mat=child.material;
+    if(mat?.isMaterial&&mat.clone){
+      if(mat.color?.isColor)props.materialColor='#'+mat.color.getHexString();
+      for(const key of ['metalness','roughness','opacity'])if(mat[key]>=0&&mat[key]<=1)props[key]=mat[key];
+    }
+    if(child.isLight){
+      if(child.color?.isColor)props.lightColor='#'+child.color.getHexString();
+      if(child.intensity>=0&&child.intensity<=1e8)props.intensity=child.intensity;
+    }
+    if(child.isCamera){
+      if(child.isPerspectiveCamera&&child.fov>=0.01&&child.fov<=179.99)props.fov=child.fov;
+      if(child.zoom>=0.001&&child.zoom<=1e5)props.zoom=child.zoom;
+    }
+    return props;
+  }
+  function editAppearance(child,changes){
+    if(child.material?.isMaterial&&['materialColor','metalness','roughness','opacity'].some(k=>k in changes)){
+      if(isolated.get(child)?.material!==child.material){
+        const original=child.material;
+        child.material=original.clone();
+        isolated.set(child,{material:child.material,transparent:original.transparent});
+      }
+      const mat=child.material;
+      if(changes.materialColor)mat.color.set(changes.materialColor);
+      for(const key of ['metalness','roughness','opacity'])if(key in changes)mat[key]=changes[key];
+      if('opacity' in changes)mat.transparent=mat.opacity<1||isolated.get(child).transparent;
+      mat.needsUpdate=true;
+    }
+    if(child.isLight){
+      if(changes.lightColor)child.color.set(changes.lightColor);
+      if('intensity' in changes)child.intensity=changes.intensity;
+    }
+    if(child.isCamera&&('zoom' in changes||'fov' in changes)){
+      for(const key of ['zoom','fov'])if(key in changes)child[key]=changes[key];
+      child.updateProjectionMatrix();
+    }
+  }
   const known=new WeakSet(), views=new Map(), objects=new Map();
   const idFor=text=>{
     let a=2166136261,b=5381;
@@ -31,7 +73,7 @@ const observer=String.raw`
     let view=views.get(scene);
     if(!view){
       if(views.size>=4)return;
-      view={slot:views.size,at:-Infinity,ids:[]};
+      view={slot:views.size,at:-Infinity,ids:[],identity:new WeakMap()};
       views.set(scene,view);
     }
     view.THREE=THREE;
@@ -43,7 +85,14 @@ const observer=String.raw`
     }
     if(performance.now()-view.at<1000)return;
     view.at=performance.now();
-    const rows=[],refs=new Map();
+    const rows=[],refs=new Map(),seen=new Set(),conflicts=new Set();
+    function row(child,id,parentId,label){
+      seen.add(child);
+      rows.push({id,parentId,label,appearance:describe(child),binding:bindings.get(child),
+        position:child.position.toArray(),quaternion:child.quaternion.toArray(),
+        scale:child.scale.toArray(),visible:child.visible});
+      refs.set(id,{child,view});
+    }
     function walk(parent,parentId,depth){
       if(depth>24)return;
       const counts=new Map();
@@ -53,15 +102,31 @@ const observer=String.raw`
         const key=JSON.stringify([child.type,label]);
         const index=counts.get(key)||0;
         counts.set(key,index+1);
-        const id=idFor(parentId+key+index);
-        rows.push({id,parentId,label,binding:bindings.get(child),position:child.position.toArray(),quaternion:child.quaternion.toArray(),
-          scale:child.scale.toArray(),visible:child.visible});
-        refs.set(id,{child,view});
+        const stable=child.userData?.agentScapeId;
+        const explicit=typeof stable==='string'&&stable.length>0&&stable.length<=128;
+        let id=explicit?idFor('stable:'+view.slot+':'+stable):view.identity.get(child)||idFor(parentId+key+index);
+        if(explicit&&refs.has(id)){
+          conflicts.add(id);
+          continue;
+        }
+        if(refs.has(id))id=idFor('duplicate:'+child.uuid);
+        view.identity.set(child,id);
+        row(child,id,parentId,label);
         walk(child,id,depth+1);
       }
     }
     walk(scene,'root_'+view.slot,0);
-    const signature=JSON.stringify(rows.map(row=>[row.id,refs.get(row.id).child.uuid]));
+    // Keep ambiguous subtrees out of the editor until the page supplies unique IDs.
+    if(conflicts.size){
+      for(const row of rows)if(conflicts.has(row.parentId))conflicts.add(row.id);
+      for(let i=rows.length-1;i>=0;i--)if(conflicts.has(rows[i].id)){
+        refs.delete(rows[i].id);
+        rows.splice(i,1);
+      }
+    }
+    if(!seen.has(camera)&&rows.length<256&&!camera.parent)
+      row(camera,idFor('camera:'+view.slot),'root_'+view.slot,String(camera.name||camera.type).slice(0,100));
+    const signature=JSON.stringify(rows.map(row=>[row.id,row.parentId,row.label,refs.get(row.id).child.uuid,Object.keys(row.appearance)]));
     if(view.signature===signature)return;
     view.signature=signature;
     for(const id of view.ids)objects.delete(id);
@@ -110,6 +175,7 @@ const observer=String.raw`
       if(!ref)continue;
       for(const key of ['position','scale','quaternion'])if(changes[key])ref.child[key].fromArray(changes[key]);
       if(typeof changes.visible==='boolean')ref.child.visible=changes.visible;
+      editAppearance(ref.child,changes);
       ref.child.updateMatrix();
       redraw.add(ref.view);
     }
@@ -145,6 +211,7 @@ function validScene(data){
       seen.has(row.id)||!seen.has(row.parentId)||typeof row.label!=='string'||!row.label.length||row.label.length>100||
       !vector(row.position,3)||!vector(row.scale,3)||!vector(row.quaternion,4)||
       Math.abs(Math.hypot(...row.quaternion)-1)>1e-4||typeof row.visible!=='boolean')return false;
+    if(!pageAppearanceSchema.safeParse(row.appearance).success)return false;
     seen.add(row.id);
   }
   return true;
@@ -178,9 +245,16 @@ export function pageSceneBridge(THREE,frame,onDispose,bindings=[]){
       object.quaternion.fromArray(row.quaternion);
       object.scale.fromArray(row.scale);
       object.visible=row.visible;
+      if(row.parentId!=='root_'+slot&&!objects.has(row.parentId))continue;
       (objects.get(row.parentId)?.object||scene).add(object);
       const id=row.id;
-      const remove=api.native.editables.register({id,object,label:row.label});
+      const properties=bindPageAppearance(object,row.appearance);
+      const saved=edits[id];
+      if(saved&&Object.keys(saved).some(key=>!properties.includes(key))){
+        object.removeFromParent();
+        continue;
+      }
+      const remove=api.native.editables.register({id,object,label:row.label,properties});
       objects.set(id,{object,remove,slot});
       slots.get(slot).push(id);
       if(Number.isInteger(row.binding)&&bindings[row.binding])sourceBindings.set(id,bindings[row.binding]);
@@ -211,7 +285,9 @@ export function pageSceneBridge(THREE,frame,onDispose,bindings=[]){
         const object=objects.get(id)?.object;
         if(!object)return;
         const changes={};
-        for(const key of properties)changes[key]=key==='visible'?object.visible:object[key].toArray();
+        const current=api.native.editables.list().objects.find(item=>item.id===id)?.transform;
+        if(!current)return;
+        for(const key of properties)changes[key]=current[key];
         send([{id,changes}]);
       }));
     },

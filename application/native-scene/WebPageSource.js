@@ -7,7 +7,7 @@ export async function instrumentPageModule(text,path,offset,bindings){
   try{
     body=parse(text,{sourceType:'module',plugins:path.endsWith('.ts')?['typescript']:[]}).program.body;
   }catch{return text;}
-  const constructors=new Set(['Mesh','Group','Object3D','Line','Points','InstancedMesh','Sprite']);
+  const constructors=new Set(['Mesh','Group','Object3D','Line','Points','InstancedMesh','Sprite','DirectionalLight','AmbientLight','PointLight','SpotLight','HemisphereLight','RectAreaLight','PerspectiveCamera','OrthographicCamera']);
   const names=new Map(),targets=new Map(),edits=[];
   for(const node of body){
     if(node.type==='ImportDeclaration'&&['three','three/webgpu'].includes(node.source.value)){
@@ -23,20 +23,48 @@ export async function instrumentPageModule(text,path,offset,bindings){
         if(!/^[a-zA-Z_$][\w$]{0,70}$/.test(variable||'')||decl.init?.type!=='NewExpression')continue;
         const type=callee.type==='Identifier'?names.get(callee.name):
           !callee.computed&&names.get(callee.object?.name)==='*'?callee.property?.name:null;
-        if(constructors.has(type))targets.set(variable,{end:statement.end,adds:[]});
+        if(constructors.has(type))targets.set(variable,{type,end:statement.end,adds:[]});
       }
     }
     const call=statement.expression;
     if(call?.type!=='CallExpression'||call.arguments.length!==1||call.callee.computed||call.callee.property?.name!=='add')continue;
     for(const arg of call.arguments)targets.get(arg.name)?.adds.push(statement.end);
   }
-  for(const [variable,{end,adds}] of targets){
+  for(const [variable,{end,adds,type}] of targets){
+    if(!adds.length&&type.endsWith('Camera')){
+      const render=body.find(s=>s.expression?.callee?.property?.name==='render'&&s.expression.arguments[1]?.name===variable);
+      if(render&&render.start>=end){
+        const marker='/* AgentScape '+variable+' */';
+        const prior=text.lastIndexOf(marker,render.start);
+        if(prior>=end&&/^\r?\n/.test(text.slice(prior-1)))adds.push(prior-(text[prior-2]==='\r'?2:1));
+        else adds.push(render.start);
+      }
+    }
     if(adds.length!==1||bindings.length>=1024)continue;
     const index=bindings.push({path,variable,at:offset+adds[0]})-1;
     edits.push({end,code:';globalThis.__agentScapeBind?.('+variable+','+index+');'});
   }
   for(const {end,code} of edits.sort((a,b)=>b.end-a.end))text=text.slice(0,end)+code+text.slice(end);
   return text;
+}
+
+function assignments(name,changes){
+  const lines=[];
+  for(const key of ['position','quaternion','scale','visible']){
+    if(!Object.hasOwn(changes,key))continue;
+    const value=JSON.stringify(changes[key]);
+    lines.push(key+(key==='visible'?'='+value:'.fromArray('+value+')'));
+  }
+  if(['materialColor','metalness','roughness','opacity'].some(key=>key in changes)){
+    lines.push('material='+name+'.material.clone()');
+    if(changes.materialColor)lines.push('material.color.set('+JSON.stringify(changes.materialColor)+')');
+    for(const key of ['metalness','roughness','opacity'])if(key in changes)lines.push('material.'+key+'='+changes[key]);
+    if(changes.opacity<1)lines.push('material.transparent=true');
+  }
+  if(changes.lightColor)lines.push('color.set('+JSON.stringify(changes.lightColor)+')');
+  for(const key of ['intensity','fov','zoom'])if(key in changes)lines.push(key+'='+changes[key]);
+  if('fov' in changes||'zoom' in changes)lines.push('updateProjectionMatrix()');
+  return ';'+lines.map(line=>name+'.'+line+';').join('');
 }
 
 export function pageVisualOperations(project,snapshot,bindings){
@@ -61,15 +89,15 @@ export function pageVisualOperations(project,snapshot,bindings){
     let content=original;
     for(const {variable,at,changes} of edits.sort((a,b)=>b.at-a.at)){
       const marker='/* AgentScape '+variable+' */';
-      const line=';'+['position','quaternion','scale','visible'].filter(key=>Object.hasOwn(changes,key))
-        .map(key=>variable+'.'+key+(key==='visible'?'='+JSON.stringify(changes[key]):'.fromArray('+JSON.stringify(changes[key])+')')+';').join('');
+      const line=assignments(variable,changes);
       const block=newline+marker+line+newline;
       let end=at;
       if(content.startsWith(newline+marker,at)){
         const start=at+newline.length+marker.length;
         end=content.indexOf('\n',start)+1;
-        const prior=content.slice(start,end-newline.length).replaceAll(variable+'.','@');
-        if(!end||!/^;(?:@(?:(?:position|scale|quaternion)\.fromArray\(\[[-+.\de,]+\]\)|visible=(?:true|false));)+$/.test(prior))
+        const prior=content.slice(start,end-newline.length)
+          .replaceAll(';'+variable+'.',';@').replaceAll('='+variable+'.material.clone()','=@material.clone()');
+        if(!end||!/^;(?:@(?:(?:position|scale|quaternion)\.fromArray\(\[[-+.\de,]+\]\)|visible=(?:true|false)|material=@material\.clone\(\)|(?:material\.)?color\.set\("#[\da-fA-F]{6}"\)|material\.transparent=true|(?:material\.(?:opacity|roughness|metalness)|intensity|fov|zoom)=[-+\d.e]+|updateProjectionMatrix\(\));)+$/.test(prior))
           throw Error('PROJECT_NATIVE_WRITE_CONFLICT');
       }
       content=content.slice(0,at)+block+content.slice(end);
