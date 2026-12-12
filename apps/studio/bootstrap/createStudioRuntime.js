@@ -23,6 +23,7 @@ export async function createStudioRuntime({
   capabilityStatus,
   deferBaseDriver = false,
   deferRenderer = false,
+  deferPresentation = false,
   projectExecutionPolicy = null,
   metrics = null
 }) {
@@ -130,10 +131,11 @@ export async function createStudioRuntime({
       editor.setInteractionMode(mode);
       worldSurface.applyInteractionMode(mode);
     }));
+    let presentationReady=!deferPresentation;
     const runtimeDriver = scope.add(new RuntimeDriver(world, {
       authoring,
       syncInput:(frameTime)=>worldSurface.syncInput(frameTime),
-      shouldRender:()=>world.rendering.rendererReady!==false && (ui.isWorldVisible?.() ?? true)
+      shouldRender:()=>presentationReady && world.rendering.rendererReady!==false && (ui.isWorldVisible?.() ?? true)
     }));
     if(!deferBaseDriver)runtimeDriver.start();
     if(deferRenderer){
@@ -187,6 +189,20 @@ export async function createStudioRuntime({
       environmentMaterializer,
       worldSurface,
       editor,
+      // The opt-in startup experiment owns the renderer exclusively, while
+      // blocking world writes and pausing the simulation during compilation.
+      async prepareGpuWarmup(options){
+        if(world.disposed||world.mutationOwner||world.writesFrozen)return {status:'skipped'};
+        const release=world.freezeWrites();
+        const running=runtimeDriver.running;
+        if(running)runtimeDriver.stop();
+        try{return await world.rendering.warmupFirstFrame(options);}
+        finally{
+          release();
+          if(running&&!world.disposed)runtimeDriver.start();
+        }
+      },
+      enablePresentation:()=>{presentationReady=true;},
       resumeBaseDriver:()=>runtimeDriver.start(),
       dispose:() => scope.dispose()
     };

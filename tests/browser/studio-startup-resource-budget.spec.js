@@ -95,3 +95,12 @@ for(const route of ['build','agent','assets']){
     await expect(page.locator('#viewport canvas')).toHaveCount(1);
   });
 }
+
+test('initial presentation is not submitted before world workspace restore',async({page})=>{
+  await page.goto('/studio/?page=world&world=woodland-workshop&renderer=webgl');
+  await waitForRuntimeReady(page);
+  await expect.poll(()=>page.evaluate(()=>window.__agentScapeStartup.some(x=>x.stage==='first-frame'))).toBe(true);
+  const stages=await page.evaluate(()=>window.__agentScapeStartup.map(x=>x.stage));
+  expect(stages.indexOf('workspace-ready')).toBeGreaterThanOrEqual(0);
+  expect(stages.indexOf('first-frame')).toBeGreaterThan(stages.indexOf('workspace-ready'));
+});

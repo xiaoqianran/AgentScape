@@ -74,6 +74,7 @@ async function main() {
     params,
     capabilityStatus,
     deferBaseDriver:codeRoute || restoreWorld,
+    deferPresentation:true,
     // Only environments whose factories are renderer-independent are admitted.
     deferRenderer:!ui.isWorldVisible() && !codeRoute && !restoreWorld && environmentDefinition.id==='woodland-workshop' && !params.has('renderer') && !params.has('openCode'),
     metrics
@@ -141,6 +142,19 @@ async function main() {
 
   metrics.mark('workspace-ready');
   if(publishedCode || localCode || sharedCode)await openCodeRoute();
+  // Present the actual restored/bootstrapped world, never the transient empty scene.
+  const warmup=params.get('gpuWarmup');
+  if(!codeRoute && ui.isWorldVisible() && ['1','upload','all'].includes(warmup)){
+    metrics.mark('gpu-warmup-start');
+    const inert=app.inert;
+    app.inert=true;
+    try{
+      const result=await runtime.prepareGpuWarmup({textures:warmup!=='1',compile:warmup!=='upload'});
+      window.__agentScapeWarmup=result;
+      metrics.mark('gpu-warmup-'+result.status);
+    }finally{app.inert=inert;}
+  }
+  runtime.enablePresentation();
   if(loading){
     if(codeRoute && !runtime.codeProjects.snapshot().active){
       const syncDraftViewport=()=>{
