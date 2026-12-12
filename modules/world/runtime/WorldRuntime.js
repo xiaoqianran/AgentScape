@@ -195,21 +195,24 @@ export class WorldRuntime {
   }
   async initialize() {
     this.assertInitializing();
-    await this.assetModule.hydrate?.();
-    this.assertInitializing();
-    this.events.emit('runtime.init.phase',{stage:'assets-ready'});
-    this.assertInitializing();
-    await this.physics.init();
-    this.assertInitializing();
-    this.events.emit('runtime.init.phase',{stage:'physics-ready'});
-    if (this.rendering) {
+    // The three prerequisites own independent resources. Wait for every
+    // branch to settle before releasing the world on failure or disposal.
+    const prepare = async (stage, initialize) => {
       this.assertInitializing();
-      await this.rendering.init();
+      await initialize();
       this.assertInitializing();
-      this.events.emit('runtime.init.phase',{stage:'renderer-ready'});
-      if (this.rendering.renderer) this.assetModule.configureRenderer?.(this.rendering.renderer);
-    }
+      this.events.emit('runtime.init.phase',{stage});
+    };
+    const prerequisites = [
+      prepare('assets-ready',()=>this.assetModule.hydrate?.()),
+      prepare('physics-ready',()=>this.physics.init())
+    ];
+    if (this.rendering) prerequisites.push(prepare('renderer-ready',()=>this.rendering.init()));
+    const results=await Promise.allSettled(prerequisites);
+    const failure=results.find(result=>result.status==='rejected');
+    if (failure) throw failure.reason;
     this.assertInitializing();
+    if (this.rendering?.renderer) this.assetModule.configureRenderer?.(this.rendering.renderer);
     this.spatial = new SpatialSystem({ store:this.store,entities:this.entities,physics:this.physics });
     this.sceneGraph = new SceneGraph({ store: this.store, spatial: this.spatial, events: this.events });
     this.history = new CommandHistory({

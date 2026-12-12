@@ -618,6 +618,27 @@ it('coalesces concurrent runtime initialization and does not rebuild a ready wor
  expect(world.physics.world).toBe(physics);
 });
 
+it('starts independent prerequisites together and releases only after all settle',async()=>{
+ const gate=deferred(),entered=deferred(),failure=new Error('asset hydration failed');
+ const assets=createAssetModule({manifestStore:null,libraryStore:null});
+ vi.spyOn(assets,'hydrate').mockRejectedValueOnce(failure);
+ const factory=vi.fn(()=>({id:'unused',root:new THREE.Group(),colliders:[]}));
+ const world=new WorldRuntime({assetModule:assets,environmentFactory:factory});
+ worlds.push(world);
+ const rendering={init:vi.fn(async()=>{entered.resolve();await gate.promise;}),dispose:vi.fn()};
+ world.attachRendering(rendering);
+ const initializing=world.init();
+ const result=expect(initializing).rejects.toBe(failure);
+ await entered.promise;
+ expect(rendering.dispose).not.toHaveBeenCalled();
+ expect(factory).not.toHaveBeenCalled();
+ gate.resolve();
+ await result;
+ expect(rendering.dispose).toHaveBeenCalledOnce();
+ expect(world.physics.world).toBeNull();
+ expect(world.ready).toBe(false);
+});
+
 it('disposes a late environment and never revives a closed runtime',async()=>{
  const gate=deferred(),entered=deferred();
  const environment={id:'late-env',root:new THREE.Group(),colliders:[],dispose:vi.fn()};
