@@ -1,0 +1,262 @@
+{
+  "originalBytes": 14359044,
+  "optimizedBytes": 10664028,
+  "originalSha256": "f2bf78f28a24e2f75f5ca0b6c3b646654c394e4b03592dfaa0d0633ef0972b4d",
+  "optimizedSha256": "bacd133ca159ebee015bac1b0c83ed971be9aff2d3f3a8b6b076a53cb517d558",
+  "verifiedImages": 28,
+  "unchangedNonImageViews": 182,
+  "images": [
+    {
+      "name": "F00_000_FaceMouth_00",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "sha256": "9ee674c8a19ba4d481d401ddf65798c7091a6aa6f6cc430b1412dd5e79f80773",
+      "originalBytes": 71084,
+      "optimizedBytes": 44539
+    },
+    {
+      "name": "Shader_NoneNormal",
+      "width": 8,
+      "height": 8,
+      "channels": 4,
+      "sha256": "0d2a9cd3770c2052dc581aee74e1ad0dd9899b1be63fb83024bb6541f4e87bbf",
+      "originalBytes": 80,
+      "optimizedBytes": 79
+    },
+    {
+      "name": "Shader_NoneBlack",
+      "width": 8,
+      "height": 8,
+      "channels": 4,
+      "sha256": "2c893cd47b6757133987906e00c55e6dcce3c567b9df9e7f91ffecd3604cc6a6",
+      "originalBytes": 81,
+      "optimizedBytes": 79
+    },
+    {
+      "name": "Shader_NoneBlack",
+      "width": 8,
+      "height": 8,
+      "channels": 4,
+      "sha256": "2c893cd47b6757133987906e00c55e6dcce3c567b9df9e7f91ffecd3604cc6a6",
+      "originalBytes": 81,
+      "optimizedBytes": 79
+    },
+    {
+      "name": "F00_000_EyeWhite_00",
+      "width": 1024,
+      "height": 512,
+      "channels": 4,
+      "sha256": "f3e0ce6b2aa642a643487ef6f4879512ca28867539dffff4600811449e70ec63",
+      "originalBytes": 155888,
+      "optimizedBytes": 90713
+    },
+    {
+      "name": "F00_000_FaceEyeline_00",
+      "width": 1024,
+      "height": 256,
+      "channels": 4,
+      "sha256": "8b3d5f947a9c97d08cadfa1dc978153e7ccd60e7cb012545ce895c0ae6785290",
+      "originalBytes": 41665,
+      "optimizedBytes": 27438
+    },
+    {
+      "name": "Matcap_Rim",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "sha256": "49c9b7aec831f744987c0c8281748fd8a4b057830698328aff9807c75b48bac5",
+      "originalBytes": 75681,
+      "optimizedBytes": 56100
+    },
+    {
+      "name": "F00_000_FaceEyelash_00",
+      "width": 1024,
+      "height": 256,
+      "channels": 4,
+      "sha256": "27a4812c178a22f679150ced80455e92b10e86de310e48f41ceafaa16ba02099",
+      "originalBytes": 23642,
+      "optimizedBytes": 17117
+    },
+    {
+      "name": "F00_000_FaceBrow_00",
+      "width": 1024,
+      "height": 256,
+      "channels": 4,
+      "sha256": "47069486e80c64d6e90009ad4079610ff7e1bf540cdeac23a2a1a6efc328805a",
+      "originalBytes": 22300,
+      "optimizedBytes": 14690
+    },
+    {
+      "name": "F00_000_EyeIris_00",
+      "width": 1024,
+      "height": 512,
+      "channels": 4,
+      "sha256": "9ccee3371416cef9c171da6cd7d890c18c95d805a6efc23380f5f820dcdb5925",
+      "originalBytes": 93189,
+      "optimizedBytes": 66693
+    },
+    {
+      "name": "F00_000_EyeHighlight_00",
+      "width": 1024,
+      "height": 512,
+      "channels": 4,
+      "sha256": "9d5c924ff78beddd6d5df152821a2cd92ba869bb0f2365afc82d3aaf5b57dfef",
+      "originalBytes": 30402,
+      "optimizedBytes": 18550
+    },
+    {
+      "name": "F00_000_Face_00",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "1b702f8a6b7461134a26fbbd83129d9866a85ee9238ff5b55b8aedae4fe79e61",
+      "originalBytes": 582506,
+      "optimizedBytes": 390425
+    },
+    {
+      "name": "F00_000_00_Face_00_nml",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "b508e1b6fba76241291e7993500c63c8c08c4015e42bc19b6702e810fc6717e2",
+      "originalBytes": 388199,
+      "optimizedBytes": 236638
+    },
+    {
+      "name": "F00_000_00_Face_00_out",
+      "width": 256,
+      "height": 256,
+      "channels": 4,
+      "sha256": "3a8784e199b996d59c6eec056cb5b28bef343c8e6c5bc1bb4f7fab6050dee08b",
+      "originalBytes": 9851,
+      "optimizedBytes": 7088
+    },
+    {
+      "name": "F00_000_00_EyeExtra_01",
+      "width": 512,
+      "height": 256,
+      "channels": 4,
+      "sha256": "af1a799b63ef03866cd4684e60ad2e2f8160e691c3530e6ac99e9f3221474917",
+      "originalBytes": 31878,
+      "optimizedBytes": 23784
+    },
+    {
+      "name": "F00_002_Body_00",
+      "width": 2048,
+      "height": 2048,
+      "channels": 4,
+      "sha256": "52dccb1130c9ee30bb50a9e07eef799394249624090af321d356c79ce49e8e8b",
+      "originalBytes": 2159641,
+      "optimizedBytes": 1422793
+    },
+    {
+      "name": "F00_002_02_Body_00_nml",
+      "width": 2048,
+      "height": 2048,
+      "channels": 4,
+      "sha256": "193a5b918a4a156c957cd1e7869fdeb26c8754f318e3612f63f1ea9ed52669e5",
+      "originalBytes": 2161983,
+      "optimizedBytes": 1280641
+    },
+    {
+      "name": "F00_002_Onepiece_01",
+      "width": 2048,
+      "height": 2048,
+      "channels": 4,
+      "sha256": "2d473239c5a629075069c1bf2740307f9280047d944b2ad46fcbb2e6b3cabadb",
+      "originalBytes": 1167396,
+      "optimizedBytes": 865412
+    },
+    {
+      "name": "F00_002_Shoes_01",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "sha256": "f4faf63c5dfcd2869014d72f7f2b6e6f4d61543c42a29e7f7a8ecfa7d3432ead",
+      "originalBytes": 154104,
+      "optimizedBytes": 112354
+    },
+    {
+      "name": "F00_000_HairBack_00",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "c0269415139a4b8b6f2875c89f46e5794e1e6d83655b6327151e5975eeb32aa8",
+      "originalBytes": 287349,
+      "optimizedBytes": 208660
+    },
+    {
+      "name": "F00_000_HairBack_00_nml",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "22f4b6bcbc03a3e9fc55ce0830b7d663048caa1bb5e3e61b297ed8e375fd7161",
+      "originalBytes": 368948,
+      "optimizedBytes": 224621
+    },
+    {
+      "name": "Matcap_RimHair",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "sha256": "a8eedbca5dab92de698a9dfc75da51a45e8f1e415ff89130aa11a09afa12ecdc",
+      "originalBytes": 39288,
+      "optimizedBytes": 30680
+    },
+    {
+      "name": "F00_000_Hair_00_01",
+      "width": 512,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "4bc380d66a9789c26b58f0ab7e567581f0dfe0ce42208711708ae064743ea3e3",
+      "originalBytes": 127218,
+      "optimizedBytes": 56343
+    },
+    {
+      "name": "F00_000_Hair_00_nml",
+      "width": 512,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "2b765af28c8633ac48e429c48d9bacc6a4f6e536581cab3a8af621c09d071f30",
+      "originalBytes": 105128,
+      "optimizedBytes": 56131
+    },
+    {
+      "name": "F00_000_Hair_00_spe",
+      "width": 512,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "82b31cc20bb26bf69b5719328d122fb26ddccdf04bbf920b4eff22e0b0c6b0da",
+      "originalBytes": 126661,
+      "optimizedBytes": 84365
+    },
+    {
+      "name": "F00_000_Hair_00_02",
+      "width": 512,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "4bc380d66a9789c26b58f0ab7e567581f0dfe0ce42208711708ae064743ea3e3",
+      "originalBytes": 127218,
+      "optimizedBytes": 56343
+    },
+    {
+      "name": "F00_000_Hair_00_03",
+      "width": 512,
+      "height": 1024,
+      "channels": 4,
+      "sha256": "6d571e84ab651bbdf13ce2a59d61487a381bb12bd1ae2ac0a1fcc0757c390174",
+      "originalBytes": 138291,
+      "optimizedBytes": 80507
+    },
+    {
+      "name": "Thumbnail",
+      "width": 2048,
+      "height": 2048,
+      "channels": 4,
+      "sha256": "244485d3fd24411097b391c66c26f205cad0e77b477759d8307dcba83326e7d3",
+      "originalBytes": 2041317,
+      "optimizedBytes": 1363342
+    }
+  ]
+}

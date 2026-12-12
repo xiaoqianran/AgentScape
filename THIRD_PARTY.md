@@ -6,8 +6,8 @@ AgentScape 自身代码独立实现，并使用 `package.json` 和服务端 `req
 
 - Three.js
 - RobotExpressive — CC0；Three.js 示例角色，调整尺寸为 1.7 m 并对齐朝向，来源：https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb
-- VRoid Vita — CC0（源 VRM 内嵌授权元数据）；来源：https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Vita.vrm
-- Quaternius Universal Animation Library — CC0；`public/assets/player-motion-library.glb`，通过 https://github.com/norio/ecctrl-vrm/blob/main/public/AnimationLibrary.glb 获取；待机、行走、奔跑动画重定向至 VRM 标准骨骼。 发布资源仅保留 A_TPose、Idle_Loop、Walk_Loop、Sprint_Loop 四个动作；使用 dev/optimize-player-motion.mjs 从原始 GLB 可复现生成，并校验骨骼层级及保留关键帧完全一致。原始资源：https://quaternius.com/packs/universalanimationlibrary.html
+- VRoid Vita — CC0（源 VRM 内嵌授权元数据）；来源：https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Vita.vrm；发布模型使用 dev/optimize-player-textures.mjs 无损重编码 PNG，保留所有 VRM 元数据与非纹理数据。
+- Quaternius Universal Animation Library — CC0；`apps/studio/assets/player/player-motion-library.glb`，通过 https://github.com/norio/ecctrl-vrm/blob/main/public/AnimationLibrary.glb 获取；待机、行走、奔跑动画重定向至 VRM 标准骨骼。 发布资源仅保留 A_TPose、Idle_Loop、Walk_Loop、Sprint_Loop 四个动作；使用 dev/optimize-player-motion.mjs 从原始 GLB 可复现生成，并校验骨骼层级及保留关键帧完全一致。原始资源：https://quaternius.com/packs/universalanimationlibrary.html
 - Rapier (`@dimforge/rapier3d-compat`)
 - three-mesh-bvh
 - glTF-Transform — MIT

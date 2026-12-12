@@ -54,6 +54,14 @@ describe('Vercel deployment matches current Studio multi-page environment', () =
     expect(read('api/capabilities/health.js')).toContain('sendCapabilityHealth');
   });
 
+  it('only applies immutable caching to fingerprinted build resources',()=>{
+    const immutable=config.headers.find(rule=>rule.headers.some(header=>header.value.includes('immutable')));
+    expect(immutable).toBeTruthy();
+    const matches=new RegExp('^'+immutable.source+'$');
+    for(const path of ['/assets/player-anime-CbEw-Jv9.glb','/assets/rapier_wasm3d_bg-C6GCbKVJ.wasm','/assets/studio-Abc12_XY.js','/assets/style-Abc12_XY.css'])expect(matches.test(path)).toBe(true);
+    for(const path of ['/assets/agent-robot.glb','/assets/player-anime.glb','/studio/','/api/capabilities'])expect(matches.test(path)).toBe(false);
+  });
+
   it('keeps volatile adapter status responses uncached and their credentials out of build config', () => {
     for (const route of ['/api/capabilities', '/api/capabilities/:path*']) {
       const rule = config.headers.find(item => item.source === route);

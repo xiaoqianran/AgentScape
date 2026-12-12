@@ -3,6 +3,11 @@ import { readFile } from 'node:fs/promises';
 
 test('first world: real interaction, download, reload and restore', async ({ page }) => {
   const errors = [];
+  const wasmResponses=new Map();
+  page.on('response',response=>{
+    const path=new URL(response.url()).pathname;
+    if(path.endsWith('.wasm'))wasmResponses.set(path,{status:response.status(),type:response.headers()['content-type']});
+  });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/starter/');
   const status = page.getByRole('status');
@@ -11,6 +16,12 @@ test('first world: real interaction, download, reload and restore', async ({ pag
   await expect(page.locator('#move')).toBeDisabled();
   await page.getByRole('button',{name:'移动到指定位置'}).click();
   await expect(status).toContainText('智能体到达指定位置',{timeout:60000});
+  // The production browser must execute the split WASM engines, not mocks.
+  for(const prefix of ['rapier_wasm3d_bg-','recast-navigation.wasm-']){
+    const actual=[...wasmResponses].find(([path])=>path.includes(prefix));
+    expect(actual?.[1].status).toBe(200);
+    expect(actual?.[1].type).toContain('application/wasm');
+  }
   await expect(page.locator('#progress')).toHaveText('1 / 3');
   await page.getByRole('button', { name: '拿起杯子' }).click();
   await expect(status).toContainText('已验证，智能体拿起了杯子', { timeout: 60000 });

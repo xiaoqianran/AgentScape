@@ -1,6 +1,6 @@
 import {test,expect,waitForRuntimeReady} from './fixtures.js';
 
-const avatarAsset=/\/assets\/player-(?:anime|motion-library)\.glb(?:\?|$)/;
+const avatarAsset=/\/assets\/player-(?:anime|motion-library)(?:-[A-Za-z0-9_-]+)?\.glb(?:\?|$)/;
 
 for (const route of [
   '/studio/?authoring=new&page=world&lesson=first&draftName=First',
@@ -35,7 +35,10 @@ test('third person requests the real rig once; first person and orbit require ne
   expect(requests).toEqual([]);
   await button('第三人称').click();
   await expect(panel).toHaveAttribute('data-avatar-state','ready',{timeout:60000});
-  expect(requests.map(url=>new URL(url).pathname).sort()).toEqual(['/assets/player-anime.glb','/assets/player-motion-library.glb']);
+  expect(requests).toHaveLength(2);
+  const paths=requests.map(url=>new URL(url).pathname).sort();
+  expect(paths[0]).toMatch(/player-anime-[A-Za-z0-9_-]+\.glb$/);
+  expect(paths[1]).toMatch(/player-motion-library-[A-Za-z0-9_-]+\.glb$/);
   await button('第一人称').click();
   await button('第三人称').click();
   await expect(panel).toHaveAttribute('data-avatar-state','ready');
@@ -47,6 +50,7 @@ test('route views load on navigation without replacing the current runtime',asyn
   await page.goto('/studio/?page=agent');
   await waitForRuntimeReady(page);
   await expect(page.locator('.agent-welcome')).toBeVisible();
+  await expect(page.locator('#scene-object-list')).toHaveCount(0);
   const origin=await page.evaluate(()=>performance.timeOrigin);
   await page.getByRole('button',{name:'运行记录',exact:true}).click();
   await expect(page.locator('.runs-console')).toBeVisible();
@@ -57,5 +61,7 @@ test('route views load on navigation without replacing the current runtime',asyn
   await page.locator('[data-product-nav="worlds"]').click();
   await expect(page.locator('[data-product-page="worlds"]')).toBeVisible();
   expect(await page.evaluate(()=>performance.timeOrigin)).toBe(origin);
+  await page.getByRole('button',{name:'进入编辑器',exact:true}).click();
+  await expect(page.locator('#scene-object-list')).toBeVisible();
   expect(await page.evaluate(()=>window.__agentScapeStartup.filter(entry=>entry.stage==='runtime-ready').length)).toBe(1);
 });

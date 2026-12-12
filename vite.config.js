@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { splitRapierWasm } from "./dev/splitRapierWasm.js";
 import { capabilityDevPlugin } from "./dev/capabilityDevPlugin.js";
 import { worldRepositoryPlugin } from "./dev/worldRepositoryPlugin.js";
 import { nativeScenePlugin } from "./dev/nativeScenePlugin.js";
@@ -42,6 +43,33 @@ function localAgentGatewayPlugin(env) {
       });
       gateway.on("error", (error) => console.error("[AgentScape] LLM Gateway failed:", error.message));
       server.httpServer?.once("close", () => gateway.close());
+    }
+  };
+}
+
+// New clients use content-addressed URLs; preserve legacy URLs for an
+// already-open older Studio tab. The aliases are revalidated, never immutable.
+function playerAssetCompatibilityPlugin() {
+  const names=['player-anime','player-motion-library'];
+  return {
+    name:'agentscape-player-asset-compatibility',
+    configureServer(server) {
+      server.middlewares.use((req,res,next)=>{
+        const name=names.find(item=>req.url?.split('?')[0]==='/assets/'+item+'.glb');
+        if(!name)return next();
+        req.url='/apps/studio/assets/player/'+name+'.glb';
+        next();
+      });
+    },
+    generateBundle:{
+      order:'post',
+      handler(_,bundle){
+        for(const name of names){
+          const asset=Object.values(bundle).find(entry=>entry.type==='asset'&&entry.fileName.startsWith('assets/'+name+'-')&&entry.fileName.endsWith('.glb'));
+          if(!asset)this.error('Missing fingerprinted player resource '+name);
+          this.emitFile({type:'asset',fileName:'assets/'+name+'.glb',source:asset.source});
+        }
+      }
     }
   };
 }
@@ -110,7 +138,7 @@ function observatoryRoutePlugin() {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   // .env files take precedence, but inline CI variables must still be visible.
   const env = { ...process.env, ...loadEnv(mode, process.cwd(), "") };
   Object.assign(process.env, env);
@@ -119,7 +147,10 @@ export default defineConfig(({ mode }) => {
   const examples = discoverExampleWorlds(exampleRoot);
   return {
     base: "/",
-    plugins: [exampleWorldPlugin({root:exampleRoot,worlds:examples}), nativeScenePlugin({ projectRoots: ['examples/native-scene/project'] }), react(), observatoryRoutePlugin(), capabilityDevPlugin(), localAgentGatewayPlugin(env), worldRepositoryPlugin(env)],
+    // Use the official external-WASM Recast entry in browser builds. Node
+    // tests and SDKs continue using the published compatibility entry.
+    resolve: { alias: command === "build" ? [{find:/^@recast-navigation\/wasm$/,replacement:"@recast-navigation/wasm/wasm"}] : [] },
+    plugins: [exampleWorldPlugin({root:exampleRoot,worlds:examples}), nativeScenePlugin({ projectRoots: ['examples/native-scene/project'] }), react(), splitRapierWasm(), playerAssetCompatibilityPlugin(), observatoryRoutePlugin(), capabilityDevPlugin(), localAgentGatewayPlugin(env), worldRepositoryPlugin(env)],
     test: {
       include: ["tests/**/*.test.js"],
       // Physics/WASM world fixtures each own native resources; cap concurrent

@@ -26,7 +26,7 @@ try{
           for(const cache of ['cold','warm']){
             const errors=[], avatars=new Set();
             const onError=error=>errors.push(error.message);
-            const onRequest=request=>{if(/\/assets\/player-(anime|motion-library)\.glb(?:\?|$)/.test(request.url()))avatars.add(request.url());};
+            const onRequest=request=>{if(/\/assets\/player-(anime|motion-library)(?:-[A-Za-z0-9_-]+)?\.glb(?:\?|$)/.test(request.url()))avatars.add(request.url());};
             page.on('pageerror',onError);
             page.on('request',onRequest);
             try{
@@ -37,12 +37,12 @@ try{
               }
               const readyMs=await page.evaluate(()=>Math.round(performance.now()));
               // Account for eagerly requested resources even when they finish just after UI readiness.
-              if(avatars.size)await page.waitForFunction(()=>performance.getEntriesByType('resource').filter(x=>/\/assets\/player-(anime|motion-library)\.glb(?:\?|$)/.test(x.name)).length>=2,null,{timeout:15000}).catch(()=>{});
+              if(avatars.size)await page.waitForFunction(()=>performance.getEntriesByType('resource').filter(x=>/\/assets\/player-(anime|motion-library)(?:-[A-Za-z0-9_-]+)?\.glb(?:\?|$)/.test(x.name)).length>=2,null,{timeout:15000}).catch(()=>{});
               await page.waitForTimeout(250);
               const metrics=await page.evaluate(()=>{
                 const resources=performance.getEntriesByType('resource');
                 const bytes=resources.reduce((sum,r)=>sum+r.transferSize,0);
-                const avatarBytes=resources.filter(r=>/\/assets\/player-(anime|motion-library)\.glb(?:\?|$)/.test(r.name)).reduce((sum,r)=>sum+r.transferSize,0);
+                const avatarBytes=resources.filter(r=>/\/assets\/player-(anime|motion-library)(?:-[A-Za-z0-9_-]+)?\.glb(?:\?|$)/.test(r.name)).reduce((sum,r)=>sum+r.transferSize,0);
                 return {transferMiB:+(bytes/1048576).toFixed(3),avatarMiB:+(avatarBytes/1048576).toFixed(3),requests:resources.length,phases:window.__agentScapeStartup||[]};
               });
               if(errors.length)throw Error(errors.join('; '));

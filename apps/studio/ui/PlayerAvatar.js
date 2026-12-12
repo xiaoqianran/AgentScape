@@ -1,3 +1,5 @@
+import avatarUrl from '../assets/player/player-anime.glb?url';
+import motionUrl from '../assets/player/player-motion-library.glb?url';
 import { loadDetachedGltf } from '../../../modules/asset/AssetModule.js';
 import { MToonMaterialLoaderPlugin, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { MToonNodeMaterial } from '@pixiv/three-vrm/nodes';
@@ -9,11 +11,11 @@ import { disposeObject3D } from '../../../modules/rendering/disposeObject3D.js';
 // when the other fails. Ownership transfers only after the rig is ready.
 export async function loadAvatar(avatar, href, renderer) {
   const [rig, animation] = await Promise.allSettled([
-    loadDetachedGltf(new URL('/assets/player-anime.glb', href).href,
+    loadDetachedGltf(new URL(avatarUrl, href).href,
       { plugins: [parser => new VRMLoaderPlugin(parser, renderer?.isWebGPURenderer ? {
         mtoonMaterialPlugin:new MToonMaterialLoaderPlugin(parser, { materialType:MToonNodeMaterial })
       } : {})] }),
-    loadDetachedGltf(new URL('/assets/player-motion-library.glb', href).href)
+    loadDetachedGltf(new URL(motionUrl, href).href)
   ]);
   const gltf = rig.status === 'fulfilled' ? rig.value : null;
   const source = animation.status === 'fulfilled' ? animation.value : null;
