@@ -75,6 +75,29 @@ describe('RenderingSystem', () => {
     expect(h.domElement.remove).toHaveBeenCalledOnce();
   });
 
+  it('precompiles the real postfx pass and restores the renderer state',async()=>{
+    const h=createHarness(),scene=new THREE.Scene();
+    h.renderer.backend={isWebGPUBackend:true};
+    const saved={target:{id:'target'},mrt:{id:'mrt'},context:{id:'context'}};
+    Object.assign(h.renderer,{compileAsync:vi.fn(),getRenderTarget:()=>saved.target,getMRT:()=>saved.mrt,contextNode:saved.context,setRenderTarget:vi.fn(),setMRT:vi.fn()});
+    const pass={setup:vi.fn(),compileAsync:vi.fn(async()=>{h.renderer.contextNode={id:'temporary'};})};
+    const fx={enabled:true,prepareCamera:vi.fn(),ensureGraph:vi.fn(),scenePass:pass,dispose:vi.fn()};
+    const r=new RenderingSystem({container:h.container,scene,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,postFxFactory:()=>fx});
+    try{
+      await r.init();
+      expect(await r.warmupFirstFrame()).toMatchObject({status:'ready'});
+      expect(pass.compileAsync).toHaveBeenCalledExactlyOnceWith(h.renderer);
+      expect(h.renderer.compileAsync).not.toHaveBeenCalled();
+      expect(h.renderer.setRenderTarget).toHaveBeenLastCalledWith(saved.target);
+      expect(h.renderer.setMRT).toHaveBeenLastCalledWith(saved.mrt);
+      expect(h.renderer.contextNode).toBe(saved.context);
+      pass.compileAsync.mockRejectedValueOnce(Error('compile failure'));
+      expect(await r.warmupFirstFrame()).toMatchObject({status:'failed'});
+      expect(r.warmupTask).toBeNull();
+      expect(h.renderer.contextNode).toBe(saved.context);
+    }finally{r.dispose();await r.disposal;}
+  });
+
   it('keeps temporal meshlet culling opt-in and does not compact instances during TAA',async()=>{
     const h=createHarness(),scene=new THREE.Scene();
     const guard=new THREE.PerspectiveCamera(),fx={enabled:true,options:{antialias:'taa'},prepareCamera:vi.fn(c=>c),getTemporalCullCamera:vi.fn(()=>guard),render:vi.fn(()=>true),dispose:vi.fn()};

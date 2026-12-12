@@ -1,3 +1,4 @@
+import { prepareTextureUploads } from '../../../rendering/prepareTextureUploads.js';
 import { GpuMeshlets, MAX_MESHLET_EXTRA_BYTES } from '../../../rendering/GpuMeshlets.js';
 import { GpuStaticInstances } from '../../../rendering/GpuStaticInstances.js';
 import { nativePixelRatio, drawingBufferLimits, worldPixelRatio, resizeDrawingBuffer } from '../../../rendering/viewportPixelRatio.js';
@@ -475,6 +476,7 @@ export class RenderingSystem {
   }
 
   async captureStill(longEdge=1920,{excludedRoot}={}){
+    if(this.warmupTask)throw new Error('RENDERER_WARMUP_BUSY');
     if(this.stillCapturePending)throw new Error('STILL_CAPTURE_BUSY');
     this.stillCapturePending=true;
     try{await this.ensureRenderer();}catch(error){this.stillCapturePending=false;throw error;}
@@ -605,6 +607,53 @@ export class RenderingSystem {
     }
   }
 
+  // Opt-in experimental precompile: only the actual upcoming render path.
+  // Never call this while another renderer operation is submitting frames.
+  async warmupFirstFrame({textures=false,compile=true}={}){
+    const renderer=this.renderer;
+    if(this.disposed||!this.rendererReady||renderer?.backend?.isWebGPUBackend!==true||(compile&&typeof renderer.compileAsync!=='function'))return {status:'skipped'};
+    if(this.warmupTask)return this.warmupTask;
+    if(this.stillCapturePending||this.creativeView||this.generatedVisual||this.visualChunks||this.gpuMeshlets||this.gpuStaticInstances||this.visualEnvironment)return {status:'skipped'};
+    const started=performance.now();
+    const version=this.environmentVersion;
+    const snapshot={target:renderer.getRenderTarget(),mrt:renderer.getMRT(),context:renderer.contextNode};
+    const work=async()=>{
+      try{
+        const replacement=this.replacementScene();
+        const uploads=textures?await prepareTextureUploads(renderer,replacement||this.scene,this.camera,{isCurrent:()=>!this.disposed&&this.environmentVersion===version&&this.renderer===renderer}):null;
+        if(uploads?.status==='stale')return {status:'stale',uploads};
+        if(!compile)return {status:'ready',uploads,elapsedMs:performance.now()-started};
+        const overlays=[...this.authoringScenes].filter(([scene,mode])=>mode==='overlay'&&scene.children.length);
+        if(!replacement&&this.postFx?.enabled&&!overlays.length){
+          const fx=this.postFx;
+          fx.prepareCamera(this.camera);
+          fx.ensureGraph();
+          // Public PassNode.compileAsync uses the correct offscreen MRT.
+          const pass=fx.scenePass;
+          if(!pass?.compileAsync)return {status:'skipped'};
+          pass.setup({renderer});
+          await pass.compileAsync(renderer);
+        }else{
+          await renderer.compileAsync(replacement||this.scene,this.camera);
+          for(const [scene] of overlays)if(!replacement)await renderer.compileAsync(scene,this.camera);
+        }
+        if(this.disposed||this.environmentVersion!==version||this.renderer!==renderer)return {status:'stale'};
+        return {status:'ready',uploads,elapsedMs:performance.now()-started};
+      }catch(error){
+        this.events?.emit?.('renderer.warmup-error',{message:String(error?.message??error)});
+        return {status:'failed',elapsedMs:performance.now()-started};
+      }finally{
+        if(!this.disposed&&this.renderer===renderer){
+          renderer.setRenderTarget(snapshot.target);
+          renderer.setMRT(snapshot.mrt);
+          renderer.contextNode=snapshot.context;
+        }
+      }
+    };
+    this.warmupTask=work().finally(()=>{this.warmupTask=null;});
+    return this.warmupTask;
+  }
+
   updateGaussianLod(camera){
     const visual=this.generatedVisual;
     if(!visual?.update)return;
@@ -614,7 +663,7 @@ export class RenderingSystem {
   }
 
   render(timestamp = performance.now()) {
-    if(!this.rendererReady)return;
+    if(!this.rendererReady||this.warmupTask)return;
     const started=performance.now();
     this.renderer.info?.reset?.();
     // Moving between displays can change DPR without changing CSS dimensions.
