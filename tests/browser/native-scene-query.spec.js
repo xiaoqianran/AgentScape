@@ -7,13 +7,13 @@ import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client
 import {startServer} from '../../apps/mcp-server/main.mjs';
 import {projectTemplate} from '../../apps/studio/code-project/projectTemplate.js';
 
-test('Studio native scene search, batch inspection and isolated best-view preview',async({page})=>{
+test('Studio native scene search, batch inspection and isolated best-view preview',async({page,baseURL})=>{
   const root=await mkdtemp(path.join(tmpdir(),'studio-native-query-'));
   const token=randomBytes(32).toString('hex');let server,client;
   const pageErrors=[];page.on('pageerror',error=>pageErrors.push(error.message));
   try{
     server=await startServer({tokens:[{identity:'native-query-test',token}],root,port:0,
-      dataRoot:path.join(root,'assets'),studioOrigins:['http://127.0.0.1:4178']});
+      dataRoot:path.join(root,'assets'),studioOrigins:[new URL(baseURL).origin]});
     client=new Client({name:'native-query-test',version:'1'});
     await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+server.port+'/mcp'),{
       requestInit:{headers:{Authorization:'Bearer '+token}}
@@ -49,6 +49,26 @@ test('Studio native scene search, batch inspection and isolated best-view previe
     await expect(page.locator('.native-world-preview')).toBeVisible({timeout:30000});
     const src=await page.locator('.native-world-preview').getAttribute('src');
     expect(src).toMatch(/^data:image\/jpeg;base64,/);
+    await page.getByText('物品语义与空间关系',{exact:true}).click();
+    await page.getByLabel('筛选物品语义').fill('Mesh');
+    await page.getByRole('button',{name:'扫描场景'}).click();
+    await page.getByLabel('语义名称').fill('雕塑');
+    await page.getByLabel('语义类别').fill('sculpture');
+    await page.getByRole('button',{name:'修正语义'}).click();
+    await expect(page.locator('.native-semantic-panel')).toContainText('来源 review');
+    const result=await call('scene_query','semantics',{...request,objectUuid:ref.objectUuid});
+    expect(result.items[0]).toMatchObject({label:'雕塑',category:'sculpture',source:'review'});
+    await call('studio_project','save',{expectedRevision:1,requestId:randomUUID()});
+    await call('studio_project','run',{expectedRevision:1,requestId:randomUUID()});
+    const reopened=await call('scene_query','semantics',{expectedRevision:1,query:'雕塑'});
+    expect(reopened.items[0]).toMatchObject({source:'review',category:'sculpture',binding:{id:'sculpture'}});
+    expect(reopened.items[0].objectUuid).not.toBe(ref.objectUuid);
+    const details=page.locator('.native-semantic-panel');
+    if(!await details.evaluate(el=>el.hasAttribute('open')))await details.locator('summary').click();
+    await page.getByLabel('筛选物品语义').fill('雕塑');
+    await page.getByRole('button',{name:'扫描场景'}).click();
+    await page.getByRole('button',{name:'撤销修正'}).click();
+    await expect(page.locator('.native-semantic-panel')).not.toContainText('来源 review');
     expect(pageErrors).toEqual([]);
   }finally{
     await client?.close().catch(()=>{});

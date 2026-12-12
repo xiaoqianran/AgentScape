@@ -199,7 +199,7 @@ Studio Live Bridge：调用 studio_pair_create 取得一次性配对码，然后
 | --- | --- |
 | studio_project | read、create、create_world、open、run、save、close |
 | studio_files | write、patch、file_read、file、resource、preview_batch、apply_batch、discard_batch、undo_batch |
-| scene_query | search、inspect、inspect_batch |
+| scene_query | search、inspect、inspect_batch、physics_candidate、[semantics、parts 和 probe_joint](../../docs/modules/native-semantics.md) |
 | scene_capture | capture、suggest_views |
 | scene_timeline | command=status/pause/resume/step（无需 operation） |
 
