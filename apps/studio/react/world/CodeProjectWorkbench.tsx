@@ -218,9 +218,9 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
           {report.repairable && <button disabled={busy||dirty||!!state.batchPreview} onClick={()=>void run(async()=>{
             await controller.previewGeneratedChanges({operation:'preview_repair',expectedRevision:state.revision});
           },'请审阅导入路径修复')}>预览导入修复</button>}
-          {report.native && <button disabled={!canSave||!!state.batchPreview} onClick={()=>void run(async()=>{
+          {(report.native||report.mode==='html') && <button disabled={!canSave||!!state.batchPreview} onClick={()=>void run(async()=>{
             await controller.previewGeneratedChanges({operation:'preview_visual',expectedRevision:state.revision});
-          },'请审阅源码写回，编辑覆盖仍保留')}>预览写回 {report.native}</button>}
+          },'请审阅源码写回，编辑覆盖仍保留')}>预览写回 {report.native||'网页源码'}</button>}
         </div>
       </details>}
       <div className="code-project-files" aria-label="项目文件列表">

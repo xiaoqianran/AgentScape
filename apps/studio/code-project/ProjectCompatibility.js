@@ -53,7 +53,11 @@ export async function repairOperations(project){
   return operations;
 }
 
-export async function visualOperations(project,snapshot){
+export async function visualOperations(project,snapshot,bindings){
+  if(project.entry?.endsWith('.html')){
+    const {pageVisualOperations}=await import('../../../application/native-scene/WebPageSource.js');
+    return pageVisualOperations(project,snapshot,bindings);
+  }
   const path=adapterPath(project), source=project.files?.[path];
   if(!source||!snapshot?.overrides)return [];
   const {analyzeThreeEntry,generateThreeFactory}=await import('../../shared/ThreeSourceAdapter.js');

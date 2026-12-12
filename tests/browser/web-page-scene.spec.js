@@ -23,9 +23,38 @@ test('Studio selects an iframe mesh with Alt and applies numeric transforms',asy
   await expect(choices).toContainText('Cube');
   await canvas.click({modifiers:['Alt']});
   await expect(choices).toHaveValue(/^page_/);
+  await visual.getByRole('button',{name:'开启网页三轴'}).click();
+  const overlay=page.getByLabel('网页三轴编辑层');
+  await expect(overlay).toBeVisible();
+  const rect=await overlay.boundingBox();
+  const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+32,y,{steps:8});
+  await page.mouse.up();
+  await expect.poll(()=>canvas.evaluate(()=>window.box.position.x)).toBeGreaterThan(0);
+  await visual.getByRole('button',{name:'退出网页三轴'}).click();
+  await expect(overlay).toHaveCount(0);
   await visual.getByLabel('position X').fill('1');
   await visual.getByRole('button',{name:'应用变换'}).click();
   await expect.poll(()=>canvas.evaluate(()=>window.box.position.x)).toBe(1);
+  await page.getByRole('button',{name:'源码',exact:true}).click();
+  await page.locator('summary').filter({hasText:'工程兼容性'}).click();
+  await page.getByRole('button',{name:'预览写回 网页源码'}).click();
+  await expect(page.getByLabel('批量修改审阅')).toContainText('box.position.fromArray([1,0,0])');
+  await expect(page.getByLabel('世界源码',{exact:true})).toHaveValue(source);
+  await page.getByRole('button',{name:'应用全部修改'}).click();
+  const editor=page.getByLabel('世界源码',{exact:true});
+  await expect(editor).toHaveValue(/box\.position\.fromArray/);
+  const edited=await editor.inputValue();
+  // The edited HTML must reproduce the transform even without any saved runtime overrides.
+  await page.goto('/examples/code-project/');
+  await page.waitForFunction(()=>window.codeProjectDemo);
+  await page.evaluate(async source=>{await window.codeProjectDemo.open({
+    schema:'agentscape.code-project',schemaVersion:1,id:'cleanBox',name:'Clean',entry:'index.html',source,resources:{}
+  })},edited);
+  const fresh=page.frameLocator('iframe[title="Clean"]').locator('canvas');
+  await expect.poll(()=>fresh.evaluate(()=>window.box.position.x)).toBe(1);
 });
 
 test('iframe scene hierarchy, transform edits, undo and persistence',async({page})=>{

@@ -1,5 +1,6 @@
 // @ts-ignore The runtime shares the exact Three.js instance exposed by CodeProject.
 import * as THREE from 'three';
+import {createPageGizmoOverlay} from '../../editor/PageGizmoOverlay.js';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {emptyCodeSnapshot,emptyCodeSubscribe} from './emptyCodeState';
 import {CodeWorldTransformGizmo} from '../../editor/CodeWorldTransformGizmo.js';
@@ -39,6 +40,7 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
   const [nativeViews,setNativeViews]=useState<any>(null);
   const [nativePreview,setNativePreview]=useState('');
   const [revision,setRevision]=useState(0);
+  const [pageTarget,setPageTarget]=useState('');
   const gizmoRef=useRef<any>(null);
   const refreshRef=useRef<()=>void>(()=>{});
   const [gizmoMode,setGizmoMode]=useState<'translate'|'rotate'|'scale'>('translate');
@@ -99,16 +101,25 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
 
   const getObject=(id:string)=>controller.visualObject(id);
 
+  const overlayId=webPage&&pageTarget===selected&&selectedObject?selected:'';
+  useEffect(()=>{setPageTarget('');},[session,selected]);
+
   // Bind Three's gizmo to THIS code project's renderer, camera, and scene.
   // Dragging is a proxy-only preview; commit goes through SceneFacade.apply,
   // exactly like GUI numeric fields and MCP scene_apply.
   useEffect(()=>{
     const active=controller?.session;
     const native=active?.scene?.native;
-    const element=native?.renderer?.domElement;
+    let overlay:ReturnType<typeof createPageGizmoOverlay>=null;
+    if(overlayId&&native?.renderer?.pageViewport){
+      try{overlay=createPageGizmoOverlay(native.renderer.pageViewport,overlayId);}
+      catch{setError('无法创建三轴编辑层');}
+      if(!overlay){setPageTarget('');setError('无法读取网页相机，请使用数值编辑');return;}
+    }
+    const element=overlay?.element??native?.renderer?.domElement;
     if(!active||!native?.scene||!native.camera||!element)return;
     const gizmo=new CodeWorldTransformGizmo({
-      scene:native.scene,camera:native.camera,element,
+      scene:overlay?.scene??native.scene,camera:overlay?.camera??native.camera,element,
       getObject:(id:string)=>controller.visualObject(id),
       getRevision:()=>active.scene.getRevision(),
       onCommit:async({operation,expectedRevision}:any)=>{
@@ -134,17 +145,19 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
       onAxis:(axis:string)=>setHoverAxis(axis)
     });
     gizmoRef.current=gizmo;
+    if(overlay)gizmo.setMode(gizmoMode);
     return ()=>{
       gizmoRef.current=null;
       gizmo.dispose();
+      overlay?.dispose();
       setHoverAxis('');
     };
-  },[controller,session]);
+  },[controller,session,overlayId]);
 
   useEffect(()=>{
     const selectedObject=objects.find(item=>item.id===selected)||null;
     gizmoRef.current?.select(selectedObject?.properties.length?selectedObject:null);
-  },[session,selected,objects]);
+  },[session,selected,objects,overlayId]);
 
   useEffect(()=>{
     const native=controller?.session?.scene?.native;
@@ -321,17 +334,21 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
         <button type="button" onClick={()=>void execute(()=>controller.save(),'整个代码世界与编辑层已保存到当前浏览器')}
           disabled={busy||state.busy||state.revision!==state.runningRevision}>保存世界</button>
       </div>
+      {webPage&&<button type="button" disabled={!selected.startsWith('page_')||busy}
+        aria-pressed={!!overlayId} onClick={()=>setPageTarget(overlayId?'':selected)}>
+        {overlayId?'退出网页三轴':'开启网页三轴'}
+      </button>}
       <div className="code-world-gizmo-tools" role="group" aria-label="三轴变换工具">
         {([
           ['translate','移动 W','position'],['rotate','旋转 E','quaternion'],['scale','缩放 R','scale']
         ] as const).map(([mode,label,property])=><button key={mode} type="button"
           aria-pressed={gizmoMode===mode}
-          disabled={!selectedObject||!selectedObject.properties.includes(property)||busy||state.busy}
+          disabled={(webPage&&!overlayId)||!selectedObject||!selectedObject.properties.includes(property)||busy||state.busy}
           onClick={()=>{gizmoRef.current?.setMode(mode);}}>
           {label}
         </button>)}
       </div>
-      {webPage?<small>按住 Alt 点击网页中的物体，或在列表中选择。修改下方数值后应用变换。</small>:<small data-gizmo-status={session&&selectedObject?.properties.length?'active':'inactive'}>
+      {webPage?<small>{overlayId?'拖动三轴后松开提交，Esc 取消。退出三轴可继续操作网页。':'按住 Alt 点击网页物体或从列表选择，再开启三轴或修改数值。'}</small>:<small data-gizmo-status={session&&selectedObject?.properties.length?'active':'inactive'}>
         {selectedObject?.properties.length?'拖动场景中的三轴控件预览，松开鼠标提交一次；Esc 取消。':'先选中场景对象以显示三轴控件。'}
         {hoverAxis?' · 当前轴：'+hoverAxis:''}
       </small>}

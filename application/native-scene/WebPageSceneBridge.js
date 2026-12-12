@@ -1,6 +1,8 @@
 // Runs exclusively inside the opaque iframe. Only plain records cross the boundary.
 const observer=String.raw`
 (()=>{
+  const bindings=new WeakMap();
+  globalThis.__agentScapeBind=(object,index)=>bindings.set(object,index);
   const known=new WeakSet(), views=new Map(), objects=new Map();
   const idFor=text=>{
     let a=2166136261,b=5381;
@@ -10,6 +12,20 @@ const observer=String.raw`
     }
     return 'page_'+(a>>>0).toString(36)+'_'+(b>>>0).toString(36);
   };
+  function sendViewport(view){
+    const {camera,renderer,slot}=view;
+    if(!camera.isPerspectiveCamera&&!camera.isOrthographicCamera)return;
+    const {left,top,width,height}=renderer.domElement.getBoundingClientRect();
+    const data={slot,rect:[left,top,width,height],orthographic:!!camera.isOrthographicCamera,
+      matrix:camera.matrixWorld.toArray(),projection:camera.projectionMatrix.toArray()};
+    const signature=JSON.stringify(data);
+    if(signature===view.viewport)return;
+    view.viewport=signature;
+    parent.postMessage({pageViewport:data},'*');
+  }
+  for(const event of ['resize','scroll'])addEventListener(event,()=>{
+    for(const view of views.values())sendViewport(view);
+  },true);
   function capture(renderer,scene,camera,THREE){
     if(!scene?.isScene||!camera?.isCamera||!renderer.domElement?.isConnected)return;
     let view=views.get(scene);
@@ -21,6 +37,10 @@ const observer=String.raw`
     view.THREE=THREE;
     view.camera=camera;
     view.renderer=renderer;
+    if(!view.viewport||performance.now()-view.sent>32){
+      sendViewport(view);
+      view.sent=performance.now();
+    }
     if(performance.now()-view.at<1000)return;
     view.at=performance.now();
     const rows=[],refs=new Map();
@@ -34,7 +54,7 @@ const observer=String.raw`
         const index=counts.get(key)||0;
         counts.set(key,index+1);
         const id=idFor(parentId+key+index);
-        rows.push({id,parentId,label,position:child.position.toArray(),quaternion:child.quaternion.toArray(),
+        rows.push({id,parentId,label,binding:bindings.get(child),position:child.position.toArray(),quaternion:child.quaternion.toArray(),
           scale:child.scale.toArray(),visible:child.visible});
         refs.set(id,{child,view});
         walk(child,id,depth+1);
@@ -131,8 +151,9 @@ function validScene(data){
 }
 
 // Mirror transforms only. Use the native registry for history, persistence and Studio editing.
-export function pageSceneBridge(THREE,frame,onDispose){
+export function pageSceneBridge(THREE,frame,onDispose,bindings=[]){
   const scene=new THREE.Scene(),pending=new Map(),slots=new Map(),objects=new Map();
+  const viewports=new Map(),sourceBindings=new Map();
   let api,events;
   const send=pageEdits=>{
     if(pageEdits.length)frame.contentWindow?.postMessage({pageEdits},'*');
@@ -146,6 +167,7 @@ export function pageSceneBridge(THREE,frame,onDispose){
       record.remove();
       record.object.removeFromParent();
       objects.delete(id);
+      sourceBindings.delete(id);
     }
     const edits=api.exportNativeEdits()?.overrides||{},restore=[];
     slots.set(slot,[]);
@@ -159,14 +181,25 @@ export function pageSceneBridge(THREE,frame,onDispose){
       (objects.get(row.parentId)?.object||scene).add(object);
       const id=row.id;
       const remove=api.native.editables.register({id,object,label:row.label});
-      objects.set(id,{object,remove});
+      objects.set(id,{object,remove,slot});
       slots.get(slot).push(id);
+      if(Number.isInteger(row.binding)&&bindings[row.binding])sourceBindings.set(id,bindings[row.binding]);
       if(edits[id])restore.push({id,changes:edits[id]});
     }
     send(restore);
   }
   return {
     scene,
+    bindings:sourceBindings,
+    viewport(id){
+      const view=viewports.get(objects.get(id)?.slot);
+      return view&&{...view,container:frame.parentElement};
+    },
+    receiveViewport(data){
+      if(Number.isInteger(data?.slot)&&data.slot>=0&&data.slot<4&&vector(data.rect,4)&&
+        vector(data.matrix,16)&&vector(data.projection,16)&&typeof data.orthographic==='boolean')
+        viewports.set(data.slot,data);
+    },
     pick(id){
       if(objects.has(id))events.emit('page.object.selected',{id},{isolateListeners:true});
     },

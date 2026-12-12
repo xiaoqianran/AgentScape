@@ -192,7 +192,7 @@ export class StudioCodeProjects {
     if(operation==='preview_repair')operations=await repairOperations(this.draft);
     else if(operation==='preview_visual'){
       if(!this.session||this.current.runningRevision!==expectedRevision)throw fail('PROJECT_REVISION_CONFLICT');
-      operations=await visualOperations(this.draft,this.session.scene.exportNativeEdits());
+      operations=await visualOperations(this.draft,this.session.scene.exportNativeEdits(),this.session.scene.native?.renderer?.pageBindings);
     }else throw fail('PROJECT_OPERATION_INVALID');
     if(!operations.length)throw fail('PROJECT_NO_GENERATED_CHANGES');
     return this.previewBatch({operations,expectedRevision});

@@ -1,3 +1,4 @@
+import {instrumentPageModule} from './WebPageSource.js';
 import {installPageObserver,pageSceneBridge} from './WebPageSceneBridge.js';
 import {pageBuilds} from './library-cache/pages.js';
 import {libraries} from './library-cache/index.js';
@@ -18,11 +19,20 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
   }
   const asset=path=>'data:'+resources[path].mime+';base64,'+resources[path].base64;
   const data=(mime,text)=>'data:'+mime+';charset=utf-8,'+encodeURIComponent(text).replaceAll("'",'%27');
-  const requested=new Set();
+  const requested=new Set(),bindings=[];
   const links=new Map(),active=new Set();
   async function moduleText(path,text) {
     if (active.has(path)) throw Error('HTML_MODULE_CYCLE: '+path);
     active.add(path);
+    const inline=path===project.entry;
+    // DOMParser normalizes CRLF in inline scripts. Keep offsets in the original file.
+    if(inline&&project.source.includes('\r\n')&&!project.source.includes(text)){
+      const raw=text.replaceAll('\n','\r\n');
+      if(project.source.includes(raw))text=raw;
+    }
+    const offset=inline?project.source.indexOf(text):0;
+    if(!inline||offset===project.source.lastIndexOf(text))
+      text=await instrumentPageModule(text,path,offset,bindings);
     if (path.endsWith('.ts')) text=(await import('sucrase')).transform(text,{transforms:['typescript']}).code;
     for (const token of [...parse(text)[0]].reverse()) {
       if(token.n?.startsWith('three/')||token.n==='three')requested.add(token.n);
@@ -80,7 +90,7 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
   }
   const frame=document.createElement('iframe');
   installPageObserver(doc,requested,imports);
-  const mirror=pageSceneBridge(THREE,frame,onDispose);
+  const mirror=pageSceneBridge(THREE,frame,onDispose,bindings);
   frame.title=project.name;
   frame.setAttribute('sandbox','allow-scripts');
   frame.referrerPolicy='no-referrer';
@@ -112,6 +122,7 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
     if(!frame.contentWindow||e.source!==frame.contentWindow)return;
     const {field,value,pageError,pageScene}=e.data||{};
     if(pageScene)mirror.receive(pageScene);
+    if(e.data?.pageViewport)mirror.receiveViewport(e.data.pageViewport);
     if(e.data?.pagePick)mirror.pick(e.data.pagePick);
     if(typeof pageError==='string'){
       warning.textContent='网页运行错误 · '+pageError.slice(0,300)+' （点击关闭）';
@@ -125,6 +136,6 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
   frame.srcdoc='<!doctype html>'+doc.documentElement.outerHTML;
   container.style.position='relative';
   container.appendChild(frame);
-  return {scene:mirror.scene,setup:mirror.setup,update:mirror.update,camera:new THREE.PerspectiveCamera(),renderer:{render(){},extensions:{has:()=>false}},
+  return {scene:mirror.scene,setup:mirror.setup,update:mirror.update,camera:new THREE.PerspectiveCamera(),renderer:{pageBindings:mirror.bindings,pageViewport:mirror.viewport,render(){},extensions:{has:()=>false}},
     serialize:()=>({fields:[...values]})};
 }
