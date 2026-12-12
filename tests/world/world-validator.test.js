@@ -15,6 +15,16 @@ function runtime({ below = false, collision = false } = {}) {
 }
 
 describe('WorldValidator', () => {
+  it('checks the built-in Agent capsule even when the animated mesh extends below its feet', () => {
+    const r = runtime({below:true});
+    const agent = {manifest:{id:'agent',source:{kind:'builtin'}},object:{position:{y:0}}};
+    r.store = {get:id => id === 'a' ? agent : undefined};
+    const validator = new WorldValidator(r);
+    expect(validator.run().hard).toEqual([]);
+    agent.object.position.y = -0.3;
+    expect(validator.run().hard).toMatchObject([{code:'G_BELOW_GROUND',measure:-0.3}]);
+  });
+
   it('reports below-ground and overlap findings as hard failures', () => {
     const report = new WorldValidator(runtime({ below: true, collision: true })).run();
     expect(report.ok).toBe(false);

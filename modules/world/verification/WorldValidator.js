@@ -12,8 +12,13 @@ export class WorldValidator {
 
     for (const object of objects) {
       const bounds = snapshot.get(object.id).bounds;
-      if (bounds.min[1] < -0.08) hard.push({ code: 'G_BELOW_GROUND', object: object.id, message: 'Object penetrates below ground', measure: bounds.min[1] });
-      if (bounds.min[1] > 0.12) {
+      // The built-in Agent's capsule starts at its origin. Animated robot limbs
+      // can extend below that point without the body penetrating the floor.
+      const record = this.runtime.store?.get(object.id);
+      const bottom = record?.manifest?.id === 'agent' && record.manifest.source?.kind === 'builtin'
+        ? record.object.position.y : bounds.min[1];
+      if (bottom < -0.08) hard.push({ code: 'G_BELOW_GROUND', object: object.id, message: 'Object penetrates below ground', measure: bottom });
+      if (bottom > 0.12) {
         const relations = this.runtime.sceneGraph.list({ subject: object.id });
         const supported = relations.some((r) => r.predicate === 'ON' || r.predicate === 'INSIDE');
         if (!supported && !this.runtime.interactions.isHeld(object.id)) advisory.push({ code: 'G_FLOATING', object: object.id, message: 'Object appears unsupported', measure: bounds.min[1] });

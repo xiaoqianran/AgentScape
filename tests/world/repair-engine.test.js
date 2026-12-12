@@ -27,6 +27,21 @@ function belowGroundRuntime({ worsen = false } = {}) {
 }
 
 describe('RepairEngine', () => {
+  it('moves the movable side of an overlap and skips unsupported lifts', async () => {
+    const runtime = belowGroundRuntime();
+    const agent = {};
+    const movable = runtime.store.get();
+    runtime.store.get = id => id === 'agent' ? agent : movable;
+    runtime.interactions.supports = record => record !== agent;
+    const result = await new RepairEngine(runtime).repair({ hard:[
+      {code:'G_BELOW_GROUND',object:'agent'},
+      {code:'P_OVERLAP',object:'agent',other:'table'}
+    ] });
+    expect(runtime.interactions.move).toHaveBeenCalledTimes(1);
+    expect(result.applied[0].object).toBe('table');
+    expect(result.ignored[0].reason).toBe('MOVE_UNSUPPORTED');
+  });
+
   it('lifts below-ground objects and accepts non-regressing repairs', async () => {
     const runtime = belowGroundRuntime();
     const engine = new RepairEngine(runtime);

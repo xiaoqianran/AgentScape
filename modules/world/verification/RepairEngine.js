@@ -14,7 +14,13 @@ export class RepairEngine {
     const ignored=[];
     for (const finding of hardFindings.slice(0, maxRepairs)) {
       if (!finding.repair.eligible) { ignored.push({findingId:finding.id,code:finding.code,reason:'NOT_REPAIRABLE'}); continue; }
-      const objectId=finding.affectedObjects[0];
+      const candidates = finding.repair.strategy === 'separate_overlap'
+        ? finding.affectedObjects : finding.affectedObjects.slice(0, 1);
+      const objectId = candidates.find(id => this.runtime.interactions.supports?.(this.runtime.store.get(id), 'move') !== false);
+      if (!objectId) {
+        ignored.push({ findingId:finding.id, code:finding.code, reason:'MOVE_UNSUPPORTED' });
+        continue;
+      }
       if (finding.repair.strategy === 'lift_to_ground') {
         const record = this.runtime.store.get(objectId);
         const bounds = this.runtime.spatial.getBounds(objectId);
