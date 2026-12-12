@@ -29,7 +29,7 @@ export function assertRegistryIntegrity(name, version, record, expectedIntegrity
 
 // Public visibility is a separate, bounded check; never retry a package upload here.
 export async function confirmPublished({ name, version, tag, integrity, lookup = lookupRegistry,
-  attempts = 6, intervalMs = 3000, maxWaitMs = 25000, sleep = delay, now = Date.now }) {
+  attempts = 61, intervalMs = 15000, maxWaitMs = 900000, sleep = delay, now = Date.now }) {
   const deadline = now() + maxWaitMs;
   let observed = null, exactVisible = false;
   for (let attempt = 0; attempt < attempts; attempt++) {

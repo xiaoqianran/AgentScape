@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, createReadStream, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { assertRegistryIntegrity, confirmPublished, lookupRegistry } from './npm-release-confirmation.mjs';
+import { confirmPublished } from './npm-release-confirmation.mjs';
+import { publishPackages } from './npm-release-upload.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const registry = 'https://registry.npmjs.org/';
@@ -76,26 +77,15 @@ if (mode === 'plan') {
   for (const p of packages) if (!existsSync(tarball(p))) throw new Error('Missing tarball: ' + p.name);
   const integrities = requireIntegrities(Object.fromEntries(await Promise.all(packages.map(async p =>
     [p.name, await integrityOf(tarball(p))]))));
-  const records = await Promise.all(packages.map(p => lookupRegistry(p.name, version)));
-  // Validate every immutable existing package before uploading any missing package.
-  for (const [index, p] of packages.entries()) {
-    if (records[index]) assertRegistryIntegrity(p.name, version, records[index], integrities[p.name]);
-  }
-  for (const [index, p] of packages.entries()) {
-    const existing = records[index];
-    if (existing) {
-      // A retry must not silently replace or promote an already published version.
-      console.log('Already published:', p.name + '@' + version);
-    } else {
-      try {
-        console.log(npm(['publish', tarball(p), '--registry=' + registry, '--access=public', '--tag=' + tag, '--ignore-scripts']));
-      } catch (error) {
-        console.error(error.stderr?.toString() || 'npm publish failed');
-        throw new Error('Publish failed: ' + p.name);
-      }
+  await publishPackages({
+    packages, integrities,
+    upload: p => console.log(npm(['publish', tarball(p), '--registry=' + registry, '--access=public', '--tag=' + tag, '--ignore-scripts'])),
+    report(p, status) {
+      const line = '- ' + p.name + '@' + version + ': ' + status;
+      console.log(line);
+      summary(line);
     }
-    summary('- ' + p.name + '@' + version + ': ' + (existing ? 'existing integrity verified' : 'publish acknowledged'));
-  }
+  });
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
     'integrities=' + JSON.stringify(integrities) + '\n');
   summary('Publication acknowledged; public visibility is checked by the separate confirm job.');
