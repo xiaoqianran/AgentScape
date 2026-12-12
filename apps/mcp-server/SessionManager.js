@@ -38,7 +38,13 @@ export class SessionManager {
   } catch(e) { try { host?.close(); } finally { if(directory)await rm(directory,{recursive:true,force:true}); } throw e; } finally { this.pending--; }
  }
  get(owner,id) { const s=this.sessions.get(id); if(!s || s.owner!==owner || s.closing) throw new Error('SESSION_NOT_FOUND'); s.lastUsed=Date.now(); return s; }
- status(owner,id) { const s=this.get(owner,id); return {worldSessionId:id,environmentId:s.host.world.environment.id,tick:s.host.world.simulation.tick,execution:s.active || s.host.world.mutationOwner?'running':'idle',expiresAt:s.lastUsed+this.ttlMs}; }
+ list(owner) {
+  return {sessions:[...this.sessions.values()]
+   .filter(s=>s.owner===owner&&!s.closing&&!s.host.closed)
+   .map(s=>this.describe(s))};
+ }
+ status(owner,id) { return this.describe(this.get(owner,id)); }
+ describe(s) { return {worldSessionId:s.id,actionBudget:s.host.actionBudget,environmentId:s.host.world.environment.id,tick:s.host.world.simulation.tick,execution:s.active || s.host.world.mutationOwner?'running':'idle',expiresAt:Number.isFinite(this.ttlMs)?s.lastUsed+this.ttlMs:null}; }
  async run(owner,id,operation,{requestId,fingerprint,signal}={}) {
   const s=this.get(owner,id);
   const replay=s.requests.replay(requestId,fingerprint);

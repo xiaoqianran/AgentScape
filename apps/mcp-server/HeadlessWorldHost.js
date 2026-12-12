@@ -1,3 +1,5 @@
+import {ActionBudget} from './ActionBudget.js';
+import {createHash} from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setImmediate as yieldLoop } from 'node:timers/promises';
 import { createSession } from '../../application/createSession.js';
@@ -35,15 +37,18 @@ export class HeadlessWorldHost {
   const session=createSession(null,{codeExecutor:executor,codeGLTFLoader:createHeadlessGLTFLoader(),authoringOptions:{executeCode:request=>executor.execute(request)},assetModule:createAssetModule({manifests:local,compiledStore:options.repository?.compiledStore(options.owner),manifestStore:null,libraryStore:null,gltfLoader:createHeadlessGLTFLoader()}),environmentFactory:createWoodlandWorkshop});
   const {world}=session;
   const host=new HeadlessWorldHost(world,{...options,session,executor});
+  host.templateAssets=new Map([['cabinet',{sha256:createHash('sha256').update(bytes).digest('hex'),manifest:structuredClone(local.cabinet)}]]);
   try { if(options.repository&&options.assetIds?.length)await options.repository.attach(options.owner,world.assetModule,options.assetIds);await world.init(); await host.prepare(); return host; }
   catch(error) { host.close(); throw error; }
  }
- constructor(world,{maxSteps=12000,timeoutMs=30000,maxObjects=64,session,executor}={}) {
+ constructor(world,{maxSteps=12000,timeoutMs=30000,maxObjects=64,session,executor,renewableActions=false,unlimitedActions=false}={}) {
   this.world=world; this.maxSteps=maxSteps; this.timeoutMs=timeoutMs; this.maxObjects=maxObjects;
   this.session=session; this.executor=executor;
   this.authoringSources=[];
   world.policy.profiles.set('remote',new Set(['world.read','world.write','spatial.read','physics.read','asset.read','asset.write']));
-  this.actionCount=0; this.unresolved=new Map();
+  this.budget=new ActionBudget({renewable:renewableActions,unlimited:unlimitedActions});
+  this.shutdown=new AbortController();
+  this.unresolved=new Map();
   world.lastTaskObservation={unresolvedMutations:[]};
   this.tools=new AgentTools(world,{scene:session.scene,profile:'remote',actor:'agent_01',source:'remote-mcp'});
  }
@@ -74,11 +79,29 @@ export class HeadlessWorldHost {
    this.close();
   }
  }
+ recordOutcome(skill,args,state,reason) {
+  const key=JSON.stringify([skill,args]);
+  if(state==='verified')this.unresolved.delete(key);
+  else {
+   if(this.unresolved.size>=256 && !this.unresolved.has(key)){
+    this.unresolved.delete(this.unresolved.keys().next().value);
+    this.truncatedEvidence=true;
+   }
+   this.unresolved.set(key,{tool:skill,args,state,...(reason?{reason}:{})});
+  }
+  // Losing a failure record must never turn no-unresolved into a pass.
+  const unresolvedMutations=[...this.unresolved.values()];
+  if(this.truncatedEvidence)unresolvedMutations.push({state:'failed',reason:'UNRESOLVED_HISTORY_TRUNCATED'});
+  this.world.lastTaskObservation={unresolvedMutations};
+ }
+ get actionBudget() { return this.budget.snapshot(); }
  async execute(skill,args,signal) {
   if(this.closed) throw new Error('HOST_CLOSED');
   if(signal?.aborted)throw new Error('ACTION_CANCELLED');
   if(![...allowedSkills,...authoringSkills].includes(skill)) throw new Error('SKILL_FORBIDDEN');
-  if(++this.actionCount>256) throw new Error('ACTION_BUDGET_EXHAUSTED');
+  await this.budget.acquire(signal?AbortSignal.any([signal,this.shutdown.signal]):this.shutdown.signal);
+  if(this.closed)throw new Error('HOST_CLOSED');
+  if(signal?.aborted)throw new Error('ACTION_CANCELLED');
   if(['spawnAsset','promoteAuthoringNode'].includes(skill) && this.world.store.list().length>=this.maxObjects) throw new Error('OBJECT_LIMIT');
   if(['prepareAuthoringAsset','promoteAuthoringNode','updateAuthoringEntity'].includes(skill) && this.world.assetModule.registry.size>=32) throw new Error('ASSET_LIMIT');
   if (skill==='runAuthoringCode' && this.authoringSources.reduce((n,s)=>n+s.code.length,0)+args.code.length>262144) throw new Error('AUTHORING_SOURCE_LIMIT');
@@ -102,8 +125,7 @@ export class HeadlessWorldHost {
    if(steps%12===0) await yieldLoop(); else await Promise.resolve();
   }
   if(termination) {
-   this.unresolved.set(JSON.stringify([skill,args]),{tool:skill,args,state:'failed',reason:termination});
-   this.world.lastTaskObservation={unresolvedMutations:[...this.unresolved.values()]};
+   this.recordOutcome(skill,args,'failed',termination);
    throw new Error(termination);
   }
   if(authoring){
@@ -112,9 +134,7 @@ export class HeadlessWorldHost {
    return {state:this.tools.executionPolicy(skill,result).outcome.state,result,tick:this.world.simulation.tick};
   }
   const outcome=error?{state:'failed'}:this.tools.executionPolicy(skill,result).outcome;
-  const key=JSON.stringify([skill,args]);
-  if(outcome.state==='verified') this.unresolved.delete(key); else this.unresolved.set(key,{tool:skill,args,state:outcome.state});
-  this.world.lastTaskObservation={unresolvedMutations:[...this.unresolved.values()]};
+  this.recordOutcome(skill,args,outcome.state);
   if(error) throw error;
   return {state:outcome.state,result,steps,tick:this.world.simulation.tick};
  }
@@ -131,6 +151,7 @@ export class HeadlessWorldHost {
  close() {
   if(this.closed)return;
   this.closed=true;
+  this.shutdown.abort();
   this.release(()=>this.executor?.close());
   if(!this.writers?.size) this.disposeResources();
  }

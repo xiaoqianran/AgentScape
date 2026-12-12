@@ -21,7 +21,7 @@ export function builtinEnvironmentPlugins() {
 /** Single data import lifecycle: inspect, prepare isolated resources/state, validate, commit. */
 export async function prepareWorld(storage, root, {
   plugins = builtinEnvironmentPlugins(), signal, active = 'saved', maxActiveEntities = 256, gltfLoader,
-  onStage = () => {}
+  onStage = () => {}, templateAssets
 } = {}) {
   onStage('inspect');
   const document = await inspectWorldDocument(storage, root, { plugins, signal });
@@ -60,6 +60,14 @@ export async function prepareWorld(storage, root, {
         // Fully validate stream before any Runtime mutation, but retain no resource bytes.
         for await (const _chunk of storage.resource(item.resource, { signal })) checkCancelled(signal);
         const key = resource.sha256;
+        // Only a byte-identical host template can use the local interaction manifest.
+        const template = templateAssets?.get(item.id);
+        if (template?.sha256 === key) {
+          const manifest = structuredClone(template.manifest);
+          assets.registry.registerManifest(manifest);
+          manifests.push(manifest);
+          continue;
+        }
         if (!assets.compiledStore.sources.has(key)) assets.compiledStore.registerSource(key, {
           bytes: resource.byteLength, read: () => storage.resource(item.resource)
         });

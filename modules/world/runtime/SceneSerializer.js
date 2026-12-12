@@ -1,3 +1,4 @@
+import {commerceSnapshot,restoreCommerce,validateCommerce} from '../../commerce/CommerceSystem.js';
 import { validateSceneExtensions, captureSceneExtensions, restoreSceneExtensions } from './SceneExtensions.js';
 import { npcStateSchema } from './WorldNpcSystem.js';
 import { timelineSnapshotSchema } from './simulation/WorldTimeline.js';
@@ -58,6 +59,7 @@ export class SceneSerializer {
       objects,
       ...(nativePhysics?{nativePhysics}:{}),
       configuration: {
+        ...(runtime.commerce ? {commerce:commerceSnapshot(runtime)} : {}),
         ...(runtime.timeline ? {timeline:runtime.timeline.snapshot()} : {}),
         behaviorBundle: runtime.currentBehaviorBundle ? clone(runtime.currentBehaviorBundle) : null,
         physicsRequirements: runtime.currentPhysicsRequirements ? clone(runtime.currentPhysicsRequirements) : null
@@ -77,6 +79,7 @@ export class SceneSerializer {
     if (!Array.isArray(scene.assets)) throw new Error('Scene assets must be an array');
     validateSceneExtensions(scene.extensions,runtime);
     if (scene.camera != null && (!isFiniteVec(scene.camera.position,3) || !isFiniteVec(scene.camera.target,3))) throw new Error('Scene camera requires finite position and target');
+    if (scene.configuration?.commerce != null) validateCommerce(scene.configuration.commerce);
     if (scene.configuration?.timeline != null) timelineSnapshotSchema.parse(scene.configuration.timeline);
     if (scene.presentation != null) parseScenePresentation(scene.presentation);
     if (scene.relations != null && !Array.isArray(scene.relations)) throw new Error('Scene relations must be an array');
@@ -302,6 +305,7 @@ export class SceneSerializer {
     runtime.loadRuleGraph?.(runtime.currentBehaviorBundle?.ruleGraph || []);
     restoreSceneExtensions(runtime,scene.extensions);
     runtime.timeline?.restore(scene.configuration?.timeline);
+    restoreCommerce(runtime,scene.configuration?.commerce);
     runtime.events.emit('scene.restored', { objects: scene.objects.length, worldRevisionId:runtime.currentWorldRevision?.revision?.id || null, hasAcceptanceEvidence:Boolean(runtime.restoredAcceptanceEvidence) });
     return scene;
   }

@@ -16,11 +16,17 @@ describe('Remote MCP real HTTP and physics',()=>{
    const headers={Authorization:'Bearer '+token};
    const url=new URL(`http://127.0.0.1:${app.port}/mcp`);
    await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers}}));
-   const names=(await client.listTools()).tools.map(tool=>tool.name);
+   const catalog=(await client.listTools()).tools;
+   const names=catalog.map(tool=>tool.name);
+   const fields=name=>catalog.find(tool=>tool.name===name).inputSchema.properties;
+   expect(fields('scene_interact').interaction.anyOf.some(s=>s.properties.action.const==='place')).toBe(true);
+   expect(fields('scene_apply').operations.items.anyOf.some(s=>s.properties.type.const==='add')).toBe(true);
    expect(names.filter(name=>!name.startsWith('scene_')).sort()).toEqual(['session_close','session_create','session_status']);
    expect(names).toEqual(expect.arrayContaining(['scene_import','scene_save']));
    const session=await client.callTool({name:'session_create',arguments:{}});
    const {worldSessionId}=JSON.parse(session.content[0].text);
+   const status=await client.callTool({name:'session_status',arguments:{worldSessionId}});
+   expect(JSON.parse(status.content[0].text).actionBudget).toMatchObject({limit:null,used:0,remaining:null,mode:'unlimited'});
    const observed=await client.callTool({name:'scene_observe',arguments:{worldSessionId,limit:1}});
    expect(JSON.parse(observed.content[0].text)).toMatchObject({total:4});
    const closed=await client.callTool({name:'session_close',arguments:{worldSessionId}});
@@ -48,7 +54,8 @@ describe('Remote MCP real HTTP and physics',()=>{
    await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${token}`}}}));
    await bob.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${other}`}}}));
    const discovered = (await client.listTools()).tools;
-   expect(discovered).toHaveLength(55);
+   expect(discovered).toHaveLength(56);
+   expect(discovered.find(tool=>tool.name==='scene_commerce')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_keyframes')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_prefab')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_perception')?.inputSchema.required).toContain('actorIds');
@@ -58,6 +65,9 @@ describe('Remote MCP real HTTP and physics',()=>{
    const a=await call(client,'session_create'),b=await call(bob,'session_create');
    const args={worldSessionId:a.worldSessionId};
    expect(a.worldSessionId).toBeTruthy();
+   expect(a.expiresAt).toBeNull();
+   expect((await call(client,'session_status')).sessions.map(s=>s.worldSessionId)).toEqual([a.worldSessionId]);
+   expect((await call(bob,'session_status')).sessions.map(s=>s.worldSessionId)).toEqual([b.worldSessionId]);
    expect((await call(bob,'world_observe',args)).code).toBe('SESSION_NOT_FOUND');
    expect((await call(client,'world_observe',{worldSessionId:randomUUID()})).code).toBe('SESSION_NOT_FOUND');
    expect((await call(client,'agent_hear',args)).sounds).toEqual([]);
@@ -69,8 +79,11 @@ describe('Remote MCP real HTTP and physics',()=>{
    for(const [skill,input] of [['approachAndInteract',{actorId:'agent_01',targetId:'cabinet_01',action:'open'}],['approachAndPickup',{actorId:'agent_01',targetId:'cup_01'}],['approachAndPlace',{actorId:'agent_01',supportId:'table_01',surfaceId:'top'}]]) {
     const request={...args,skill,args:input,requestId:randomUUID()};
     const result=await call(client,'action_execute',request); expect(result.state).toBe('verified');
+    expect(result.actionBudget.totalUsed).toBe(1+evidence.length);
     expect(await call(client,'action_execute',request)).toEqual(result); evidence.push(result);
    }
+   // Invalid arguments and idempotent replay must not consume additional actions.
+   expect((await call(client,'session_status',args)).actionBudget).toMatchObject({limit:null,totalUsed:3});
    const verification=await call(client,'world_verify',args); expect(verification.state).toBe('verified');
    expect(verification.carry.status).toBe('empty');
    const exported=await call(client,'world_export',args); expect(exported.snapshot.objects).toHaveLength(4);

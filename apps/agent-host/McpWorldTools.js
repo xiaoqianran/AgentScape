@@ -4,11 +4,17 @@ import { STUDIO_PROJECT_TOOLS, STUDIO_PROJECT_TOOL_SET, projectToolMutates } fro
 
 // Deliberately expose only audited Studio tools, never Shell or arbitrary authoring.
 export const STUDIO_TOOL_NAMES = AGENT_STUDIO_MCP_TOOLS.filter(name => !['session_attach','studio_session_status'].includes(name));
-const WORLD_TOOLS = new Set(['scene_observe','scene_verify','scene_navigation','scene_add_model','scene_apply','scene_history','scene_interact','scene_job','scene_cancel',...STUDIO_PROJECT_TOOLS]);
+const WORLD_TOOLS = new Set(['scene_perception','scene_prefab','scene_npc','scene_keyframes','scene_observe','scene_verify','scene_navigation','scene_add_model','scene_apply','scene_history','scene_interact','scene_job','scene_cancel',...STUDIO_PROJECT_TOOLS]);
 
 
+WORLD_TOOLS.add('scene_commerce');
 export function changesWorld(name, args = {}) {
+  if(name==='scene_commerce')return args.request?.operation!=='status';
   if (STUDIO_PROJECT_TOOL_SET.has(name)) return projectToolMutates(name,args);
+  const operation=args.request?.operation;
+  if(name==='scene_prefab')return operation==='instantiate';
+  if(name==='scene_keyframes')return operation!=='status';
+  if(name==='scene_npc')return !['status','catalog','preview','repair-context','preview-repair','replay'].includes(operation);
   if (name === 'scene_history') return ['undo','redo'].includes(args.operation);
   if (name === 'scene_add_model') return (args.mode || 'add') === 'add';
   return ['scene_apply','scene_interact','scene_cancel'].includes(name);
@@ -29,6 +35,11 @@ export async function connectStudioMcp({url='http://127.0.0.1:39015/agent-mcp',t
     if (!state.connected || !state.worldSessionId) throw new Error('STUDIO_NOT_CONNECTED');
     const declared=await client.listTools();
     const allowed=declared.filter(item=>STUDIO_TOOL_NAMES.includes(item.name));
+    return bindWorldTools(client,state,allowed);
+  } catch(error) {await client.close();throw error;}
+}
+
+export function bindWorldTools(client,state,allowed) {
     const mutations=[];
     const requestIds=new Map();
     const tools=allowed.map(item=>{
@@ -47,7 +58,8 @@ export async function connectStudioMcp({url='http://127.0.0.1:39015/agent-mcp',t
         execute:async(callId,params,toolSignal)=>{
           const inputs={...params};
           if(bindWorld)inputs.worldSessionId=state.worldSessionId;
-          if(bindRequest){
+          if(bindRequest)delete inputs.requestId;
+          if(bindRequest && !(item.name==='scene_prefab' && inputs.request?.operation==='capture')){
             if(!requestIds.has(callId))requestIds.set(callId,crypto.randomUUID());
             inputs.requestId=requestIds.get(callId);
           }
@@ -65,5 +77,4 @@ export async function connectStudioMcp({url='http://127.0.0.1:39015/agent-mcp',t
       };
     });
     return {client,tools,mutations,worldSessionId:state.worldSessionId,close:()=>client.close()};
-  } catch(error) {await client.close();throw error;}
 }

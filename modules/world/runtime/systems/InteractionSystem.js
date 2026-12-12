@@ -552,7 +552,7 @@ export class InteractionSystem {
     finally{if(!options.reservation)reservation?.release?.();}
   }
 
-  async performApproachAndPlace(actorId, targetId, { surfaceId = null, speed, clearance = 0.03, expectedHeldId=null, owner=null, signal } = {},reservation=null) {
+  async performApproachAndPlace(actorId, targetId, { surfaceId = null, speed, clearance = 0.03, expectedHeldId=null, owner=null, signal } = {},reservation=null,blockedPose=null) {
     const heldId = this.heldByAgent(actorId);
     if (!heldId) return {
       status:'place-blocked', reason:'NOT_HOLDING_OBJECT', actorId,targetId,heldId:null,
@@ -578,6 +578,7 @@ export class InteractionSystem {
     const anchor = this.holdAnchor(actorId);
     const releasePoint = release.toArray();
     const canReachRelease = (position) => {
+      if(blockedPose && Math.hypot(position[0]-blockedPose[0],position[2]-blockedPose[2])<0.35)return false;
       const dx=releasePoint[0]-position[0], dz=releasePoint[2]-position[2];
       const yaw=Math.hypot(dx,dz) < 1e-8 ? 0 : Math.atan2(-dx,-dz);
       const predicted=this.holdPoseAt(position,yaw,anchor);
@@ -588,6 +589,7 @@ export class InteractionSystem {
       aimPoint:releasePoint,allowClearEndpoint:true
     });
     if(!valid())return cancelled();
+    if (!pose && blockedPose) return null;
     if (!pose) throw Errors.placeUnavailable(actorId,targetId,'NO_INTERACTION_POSE',{heldId});
 
     const locomotion = await ownership.move('navigateToPose',pose,{speed});
@@ -605,6 +607,17 @@ export class InteractionSystem {
     const reach = this.interactionStatus(actorId,targetId,{ignoreIds:[heldId],aimPoint:release.toArray(),allowClearEndpoint:true});
     if (!reach.interactable) return { status:'place-blocked', reason:reach.inRange ? 'LINE_OF_SIGHT_BLOCKED' : 'OUT_OF_RANGE', actorId,targetId,heldId,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,stillHeld:true };
     const reorientation = this.reorientHeldToward(actorId,heldId,release.toArray());
+    // The swept turn restored both poses. Keep the reservation and retry once
+    // from a distinct reachable stance, without changing the release checks.
+    if(!blockedPose && reorientation.reason==='CARRY_REORIENT_BLOCKED' && valid()){
+      const from=this.physics.getPosition(actorId);
+      if(from){
+        const alternate=await this.performApproachAndPlace(actorId,targetId,
+          {surfaceId,speed,clearance,expectedHeldId:heldId,owner,signal},reservation,[...from]);
+        if(alternate)return {...alternate,previousAttempt:{reason:reorientation.reason,pose}};
+        if(!valid())return cancelled();
+      }
+    }
     if (!reorientation.clear) return { status:'place-blocked', reason:'CARRY_REORIENT_BLOCKED', actorId,targetId,heldId,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,reorientation,stillHeld:true };
     const originalPosition=this.physics.getPosition(heldId);
     const releaseDistance=originalPosition ? new THREE.Vector3(...originalPosition).distanceTo(release) : Infinity;

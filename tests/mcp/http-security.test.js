@@ -40,3 +40,19 @@ it('enforces a uniform 10 MiB envelope for both MCP endpoints',async()=>{
   expect(app.http.requestTimeout).toBe(120000);
  }finally{await app.close();await rm(root,{recursive:true,force:true});}
 });
+
+it('retains fixed quotas and idle expiry for remote deployments',async()=>{
+ const root=await mkdtemp(path.join(tmpdir(),'mcp-public-budget-'));
+ const tokens=[{identity:'test',token:randomBytes(32).toString('hex')}];
+ const app=await startServer({root,dataRoot:path.join(root,'assets'),tokens,port:0,codeExecution:{mode:'disabled',remote:true}});
+ try{
+   const created=await app.manager.create('test');
+   expect(created.actionBudget.mode).toBe('fixed');
+   expect(created.expiresAt).toBeGreaterThan(Date.now());
+   const s=app.manager.sessions.get(created.worldSessionId);
+   s.lastUsed=Date.now()-901000;
+   expect(app.manager.list('test').sessions).toHaveLength(1);
+   await app.manager.reap();
+   expect(app.manager.list('test').sessions).toHaveLength(0);
+ }finally{await app.close();await rm(root,{recursive:true,force:true})}
+});

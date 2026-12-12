@@ -1,3 +1,4 @@
+import {commerceCommandSchema,commerceMutation,commerceStatus} from '../../modules/commerce/CommerceSystem.js';
 import { createRequestWindow } from './RequestWindow.js';
 import { assetAdmission } from '../../modules/asset/model/admission.js';
 import { recipeSchema, glbInputSchema, threeCodeInputSchema, compiledCodeInputSchema } from '../../modules/asset/model/AssetInputContracts.js';
@@ -109,6 +110,27 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
         return result('npc.'+args.operation,value,{mutation:getRevision()===revision?'none':'committed'});
       });
       if(requestId)requestWindow.track(requestId,signature,promise);
+      return structuredClone(await promise);
+    },
+    async commerce(input,{requestId,expectedRevision}={}) {
+      const args=commerceCommandSchema.parse(input);
+      assertOpen();
+      if(args.operation==='status'){
+        assertIdle();
+        return result('commerce.status',commerceStatus(world,args));
+      }
+      if(!requestId)throw sceneError('REQUEST_ID_REQUIRED');
+      const signature=JSON.stringify({commerce:args,expectedRevision});
+      const replay=requestWindow.replay(requestId,signature);
+      if(replay)return structuredClone(await replay);
+      requestWindow.ensureCapacity();
+      const promise=exclusive(async()=>{
+        if(expectedRevision!=null && expectedRevision!==getRevision())throw sceneError('REVISION_CONFLICT');
+        const revision=getRevision();
+        const value=await world.mutate('scene:commerce:'+args.operation,()=>commerceMutation(world,args),{source:'commerce'});
+        return result('commerce.'+args.operation,value,{mutation:getRevision()===revision?'none':'committed'});
+      });
+      requestWindow.track(requestId,signature,promise);
       return structuredClone(await promise);
     },
     async keyframes(input,{requestId,expectedRevision}={}){

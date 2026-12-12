@@ -319,6 +319,7 @@ export class WorldRuntime {
       this.createEnvironmentSystems();
       this.sceneGraph?.changed();
       this.timeline.reset();
+      this.commerce=null;
       this.preservedSceneExtensions={};
       this.audio?.restoreMix({});
       if(notify) this.events?.emit('environment.replaced',{id:environment.id || null,previousId:previous?.id || null,reason},{isolateListeners:true});

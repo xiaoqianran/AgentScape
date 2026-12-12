@@ -92,6 +92,8 @@ describe('Studio Live Bridge through real MCP HTTP',()=>{
       expect((await requestJson(`http://127.0.0.1:${app.port}/studio-bridge/connect`,
         {pairCode:pair.pairCode})).status).toBe(400);
 
+      expect(await call(client,'scene_commerce',{worldSessionId,request:{operation:'status'}}))
+        .toMatchObject({isError:false,value:{configured:false}});
       const keyframes=await call(client,'scene_keyframes',{worldSessionId,request:{operation:'status'}});
       expect(keyframes).toMatchObject({isError:false,value:{duration:0}});
       const track={id:'sky',kind:'environment',keyframes:[{tick:0,value:{weather:'clear',daylight:1}},{tick:60,value:{weather:'fog',daylight:0}}]};

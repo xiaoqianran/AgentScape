@@ -24,9 +24,19 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
  const repository=new FileAssetRepository(dataRoot);
  const runner=buildRunner || createCodeExecutor({...codeExecution,configPath:path.join(dataRoot,'sandbox.json')});
  const assets=new ProgrammaticAssets({repository,runner,builder:new ProgrammaticAssetBuilder({runner,gltfLoader:createHeadlessGLTFLoader()})});
- const authorize=createSecurity(tokens,security);
+ const hostOptions=managerOptions.hostOptions??{};
+ const local=!codeExecution.remote && !hostOptions.codeExecution?.remote &&
+   process.env.AGENTSCAPE_PUBLIC_SERVICE!=='1' &&
+   (security.hosts??[]).every(host=>['localhost','127.0.0.1'].includes(host));
+ const mode=process.env.AGENTSCAPE_ACTION_BUDGET_MODE;
+ const fixed=!local || mode==='fixed' || hostOptions.renewableActions===false;
+ const renewable=!fixed && (mode==='renewable'||hostOptions.renewableActions===true);
+ const authorize=createSecurity(tokens,{...security,rate:security.rate??(local?Infinity:600)});
  const transfers=await new TransferStore(root,transferOptions).initialize();
- const manager=new SessionManager({root,repository,hostOptions:{codeExecution,sandboxConfig:path.join(dataRoot,'sandbox.json')},...managerOptions});
+ const manager=new SessionManager({root,repository,...managerOptions,
+   ttlMs:managerOptions.ttlMs??(local?Infinity:900000),
+   hostOptions:{codeExecution,sandboxConfig:path.join(dataRoot,'sandbox.json'),...hostOptions,
+     renewableActions:renewable,unlimitedActions:!fixed&&!renewable}});
  manager.transfers=transfers;
  const studioBridge=new StudioLiveBridge(studioBridgeOptions);
  const responseLimit=security.maxBody ?? MCP_MESSAGE_BYTES;

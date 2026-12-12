@@ -149,9 +149,9 @@ Studio 命令绑定具体 Runtime 实例。切换世界会撤销排队命令；�
 
 ## 安全与资源
 
-默认最多4个世界，空闲15分钟回收；每世界64个对象、256次动作；单动作最多12000个 1/60 秒模拟步和30秒墙钟时间。每12步让出事件循环。取消/超时重复终止 Runtime interaction/locomotion，并给予最多240步清理；无法收敛则关闭该 Host，禁止继续动作。
+默认最多4个世界，本地不因空闲自动回收，公网默认空闲15分钟回收；每世界64个对象，动作预算见下文；单动作最多12000个 1/60 秒模拟步和30秒墙钟时间。每12步让出事件循环。取消/超时重复终止 Runtime interaction/locomotion，并给予最多240步清理；无法收敛则关闭该 Host，禁止继续动作。
 
-两个 MCP 端点完整 HTTP 请求及响应默认最多 10 MiB，每身份每分钟 600 次请求；Host 白名单默认 localhost/127.0.0.1，Origin 默认全部拒绝（无 Origin 的非浏览器客户端可用）。headers 10 秒、request 120 秒接收超时（不是工具执行时限）。快照最多 8 MiB，临时文件 JSON 复核后原子 rename；客户端不能指定路径。快照是 SceneSerializer JSON，不包含完整 GLB/纹理作品包。
+两个 MCP 端点完整 HTTP 请求及响应默认最多 10 MiB，本地默认不限请求次数，公网默认每身份每分钟 600 次请求；Host 白名单默认 localhost/127.0.0.1，Origin 默认全部拒绝（无 Origin 的非浏览器客户端可用）。headers 10 秒、request 120 秒接收超时（不是工具执行时限）。快照最多 8 MiB，临时文件 JSON 复核后原子 rename；客户端不能指定路径。快照是 SceneSerializer JSON，不包含完整 GLB/纹理作品包。
 
 对象和动作预算限制会话增长；当前 Node.js 同进程承载多个 Runtime，不提供每会话操作系统级硬内存隔离。需要硬内存限制时应采用受限进程/容器部署，不应将本版宣传为任意用户公网沙箱。
 
@@ -489,3 +489,15 @@ Studio 的 NPC 自主行为在任务/团队终止失败后显示 AI 恢复建议
 - 复用 foundation/TraceRecorder 的稳定序列化和 FNV-1a 校验函数，但不使用通用 trace 的截断负载。NpcReplayJournal.js 提供独立纯函数 verifyNpcReplay、replayNpcAt(archive,seq)、diffNpcReplay(archive,from,to)。校验检查点、序列、单调 tick、哈希链、变更前提、结尾及目标图/证据结构；不能证明外部日志真实性、抗主动篡改或完整历史未被重新生成（非加密签名）。已完成的物理证据为历史结果，不证明物体当前位置或当前视线。
 - Studio → NPC → 世界任务事件回放：开始/停止/读取、选择起始与目标事件、历史任务投影及角色级前后差异、JSON 导出。历史浏览为只读，不修改当前场景，不执行历史动作。MCP 返回相同归档，SDK 类型提供 replay overload。
 - 世界还原、环境替换及 Runtime 清理结束当前记录（world-boundary）；已停止归档仅保留在当前 Runtime 内存，完整会话销毁即丢失，需主动导出。不会自动嵌入世界存档；不支持跨恢复边界的连续确定性重演、全量场景状态或可恢复物理快照。
+## 长任务与取放恢复
+
+离线会话通过 session_status 和 action_execute 的返回值查询 actionBudget。动作和创作技能共享额度。
+
+- 本地回环服务默认 unlimited 模式，动作不等待配额，limit、remaining 和 expiresAt 返回 null。used 和 totalUsed 均表示累计次数。断开客户端后，可用 session_status({}) 找回当前身份的离线会话。停止服务前请保存，空闲会话占用世界名额，结束后调用 session_close。
+- 显式设置 AGENTSCAPE_ACTION_BUDGET_MODE=renewable 或 managerOptions.hostOptions.renewableActions=true 可启用 renewable 模式。每个世界的初始容量为 256，每 100 毫秒恢复一次额度，上限 256。余额耗尽时原请求等待下一次补充，沿用原世界、请求编号和超时。不要切换接口或重新提交。取消、会话关闭和超时会中断等待。
+- 公网配置 AGENTSCAPE_PUBLIC_SERVICE=1 或 codeExecution.remote=true 强制使用 fixed 模式。私有部署也可设置 AGENTSCAPE_ACTION_BUDGET_MODE=fixed 或 managerOptions.hostOptions.renewableActions=false。固定模式下主机累计 256 次后仍拒绝新动作。提前在空手的稳定边界保存任务和世界，恢复后重新验证。
+- 在 fixed 和 renewable 模式下，limit 为容量，used 为已消耗且尚未补回的数量，remaining 为当前余额。累计执行计数请读 totalUsed。waitCount 记录进入等待的次数。余额耗尽时 renewable 提供 retryAfterMs。幂等重放返回原始快照，最新余额请查 session_status。请求去重窗口仍为最近 256 条、最长五分钟，过期请求不要盲目重发。
+- 显式设置 security.rate 和 managerOptions.ttlMs 可恢复本地请求限速与空闲回收。单动作步数和墙钟超时仍生效。反向代理对外提供服务时务必设置 AGENTSCAPE_PUBLIC_SERVICE=1。额度自动恢复不提供进程重启后的业务断点续跑。未解决记录超过 256 个不同请求后保留最近记录与缺失标记，no-unresolved 不会因淘汰而误通过。
+- 运行 node apps/mcp-server/budget-probe.mjs 可在临时私有服务复测 150 次送杯和收杯，含第 257 次动作重放。此脚本不调用模型。
+
+scene_apply.operations.items 与 scene_interact.interaction 通过 anyOf 声明具体参数。放置时若持物转向的扫掠检测受阻，运行时在同一预留中最多再尝试一次不同站位。previousAttempt 记录先前受阻的姿态。第二次仍失败时读取 stillHeld 和 reason 后重新规划。只有最终结果才表示放置是否成功。
