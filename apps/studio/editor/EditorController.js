@@ -29,6 +29,15 @@ export class EditorController {
     this.box.visible = false;
     this.dragBlocked = false;
     this.runtime.rendering.addDecoration(this.box);
+    // A patch clears and rebuilds the tree in one turn. Resolve IDs only after both events.
+    this.stopAuthoringChange=runtime.events.on('authoring.changed',()=>{
+      if(this.selection?.source!=='authoring'||this.rebindPending)return;
+      this.rebindPending=true;
+      queueMicrotask(()=>{
+        this.rebindPending=false;
+        if(this.runtime&&this.selection?.source==='authoring')this.rebindSelection();
+      });
+    });
 
     const viewport = runtime.rendering?.viewport?.();
     if (!viewport) throw new Error('EditorController requires an initialized RenderingSystem viewport');
@@ -135,10 +144,13 @@ export class EditorController {
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
 
-    const roots = this.runtime.store.list().map(([, record]) => record.object);
-    if(this.runtime.environment?.root) roots.push(this.runtime.environment.root);
+    const replacement=this.runtime.rendering.replacementScene();
     const authoringRoot=this.getAuthoringRoot?.();
-    if(authoringRoot)roots.push(authoringRoot);
+    const roots = replacement ? [replacement] : this.runtime.store.list().map(([, record]) => record.object);
+    if(!replacement){
+      if(this.runtime.environment?.root)roots.push(this.runtime.environment.root);
+      if(authoringRoot && this.runtime.rendering.authoringScenes.get(authoringRoot)==='overlay')roots.push(authoringRoot);
+    }
     const hits = this.raycaster.intersectObjects(roots, true);
     this.selectSelection(resolvePointerSelection(hits,this.runtime.environment));
   }
@@ -154,8 +166,13 @@ export class EditorController {
     let object=null;
     if(next?.source==='runtime'&&this.runtime.store.has(next.id))object=this.runtime.store.get(next.id)?.object;
     if(next?.source==='environment')object=this.runtime.environment?.interactions?.find(item=>(item.contractId || item.id)===next.id)?.object;
-    if(next?.source==='authoring')this.getAuthoringRoot?.()?.traverse(node=>{if(getAuthoringObjectId(node)===next.id)object=node;});
-    if(object) {
+    if(next?.source==='authoring'){
+      const root=this.getAuthoringRoot?.();
+      root?.traverse(node=>{if(getAuthoringObjectId(node)===next.id)object=node;});
+      if(!object && rebind)return this.select(null);
+      this.runtime.rendering?.setAuthoringSelection(root,object);
+    }else this.runtime.rendering?.setAuthoringSelection(null,null);
+    if(object && next.source!=='authoring') {
       if(next.source==='runtime' && this.interactionMode==='edit')this.transform.attach(object);
       this.box.setFromObject(object);this.box.visible=true;
     }
@@ -163,6 +180,7 @@ export class EditorController {
   }
 
   suspendSelectionBinding() {
+    this.runtime.rendering?.setAuthoringSelection(null,null);
     this.cancelDrag();
     this.transform.detach();
     this.box.visible=false;
@@ -216,6 +234,8 @@ export class EditorController {
   }
 
   dispose() {
+    this.stopAuthoringChange?.();
+    this.runtime.rendering.setAuthoringSelection(null,null);
     this.cancelDrag();
     this.element.removeEventListener('pointerdown', this.onPointerDown);
     this.element.removeEventListener('pointerup', this.onPointerUp);

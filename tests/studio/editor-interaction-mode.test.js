@@ -1,4 +1,5 @@
 import { describe,it,expect,vi } from 'vitest';
+import { Group, Scene } from 'three';
 import { EditorController } from '../../apps/studio/editor/EditorController.js';
 import { useStudioStore } from '../../apps/studio/react/state/studioStore.ts';
 
@@ -48,6 +49,28 @@ it('environment and authoring selections share events but cannot acquire runtime
  editor.selectSelection({source:'authoring',id:'wall'});
  expect(editor.runtime.events.emit).toHaveBeenLastCalledWith('editor.selection',{id:null,selection:{source:'authoring',id:'wall'}});
  editor.select(null);expect(editor.selection).toBeNull();expect(editor.box.visible).toBe(false);
+});
+
+it('tracks the selected draft node across replacement and clears the frame on removal',()=>{
+  const {editor}=editorFixture();
+  const root=new Scene();
+  const setAuthoringSelection=vi.fn();
+  editor.runtime.rendering={setAuthoringSelection};
+  editor.getAuthoringRoot=()=>root;
+  const first=new Group();
+  first.userData.authoringId='tree';
+  root.add(first);
+  editor.selectSelection({source:'authoring',id:'tree'});
+  expect(setAuthoringSelection).toHaveBeenLastCalledWith(root,first);
+  expect(editor.box.visible).toBe(false);
+  const replacement=first.clone();
+  root.clear().add(replacement);
+  editor.rebindSelection();
+  expect(setAuthoringSelection).toHaveBeenLastCalledWith(root,replacement);
+  root.clear();
+  editor.rebindSelection();
+  expect(editor.selection).toBeNull();
+  expect(setAuthoringSelection).toHaveBeenLastCalledWith(null,null);
 });
 
 it('rebinds the selected gizmo to the replacement mesh without clearing selection',()=>{

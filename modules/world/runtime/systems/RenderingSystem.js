@@ -152,7 +152,47 @@ export class RenderingSystem {
   }
 
   removeAuthoringScene(scene) {
+    if(this.authoringSelection?.root===scene)this.setAuthoringSelection(null,null);
     return this.authoringScenes.delete(scene);
+  }
+
+  replacementScene() {
+    let active=null;
+    for(const [scene,mode] of this.authoringScenes)if(mode==='replace')active=scene;
+    return active;
+  }
+
+  setAuthoringSelection(root,object) {
+    this.authoringSelection=object ? {root,object} : null;
+  }
+
+  renderAuthoringSelection(replacement) {
+    if(!this.authoringSelection)return;
+    const {root,object}=this.authoringSelection;
+    if(replacement ? root!==replacement : this.authoringScenes.get(root)!=='overlay')return;
+    if(!this.selectionLayer){
+      // Keep editor-only geometry out of the draft hierarchy, raycasts and exports.
+      const scene=new THREE.Scene();
+      const frame=new THREE.Box3Helper(new THREE.Box3(),0x79ecff);
+      Object.assign(frame.material,{depthTest:false,depthWrite:false,transparent:true,opacity:.95});
+      const corners=new THREE.Points(frame.geometry,new THREE.PointsMaterial({
+        size:5,sizeAttenuation:false,color:0xffffff,depthTest:false,depthWrite:false,toneMapped:false
+      }));
+      frame.add(corners);
+      scene.add(frame);
+      this.selectionLayer={scene,frame,corners};
+    }
+    const {scene,frame}=this.selectionLayer;
+    frame.box.setFromObject(object);
+    if(frame.box.isEmpty()){
+      // Lights and empty groups have a transform but no mesh bounds.
+      object.getWorldPosition(frame.position);
+      frame.box.set(frame.position,frame.position).expandByScalar(.12);
+    }else frame.box.expandByScalar(.015);
+    const autoClear=this.renderer.autoClear;
+    this.renderer.autoClear=false;
+    try {this.renderer.render(scene,this.camera);}
+    finally {this.renderer.autoClear=autoClear;}
   }
 
   init() {
@@ -542,8 +582,7 @@ export class RenderingSystem {
     }
     const entries = [...this.authoringScenes.entries()];
     const overlays = entries.filter(([scene, mode]) => mode === 'overlay' && scene.children.length > 0);
-    const replacement = entries.findLast?.(([, mode]) => mode === 'replace')
-      || [...entries].reverse().find(([, mode]) => mode === 'replace');
+    const replacement = this.replacementScene();
     if(!replacement){
       this.updateGaussianLod(this.camera);
       this.visualEnvironment?.updateVisualResidency(this.camera);
@@ -551,8 +590,8 @@ export class RenderingSystem {
     }
     if (replacement) {
       this.lastRenderPath='authoring-replace';
-      this.renderer.render(replacement[0], this.camera);
-      if (this.authoringStageEnabled && replacement[0].children.length === 0) {
+      this.renderer.render(replacement, this.camera);
+      if (this.authoringStageEnabled && replacement.children.length === 0) {
         const stageAutoClear = this.renderer.autoClear;
         this.renderer.autoClear = false;
         try {
@@ -582,6 +621,7 @@ export class RenderingSystem {
         this.renderer.autoClear = autoClear;
       }
     }
+    this.renderAuthoringSelection(replacement);
     this.probe?.afterRender(timestamp,performance.now()-started);
   }
 
@@ -696,6 +736,12 @@ export class RenderingSystem {
     this.renderer = null;
     this.camera = null;
     this.info = null;
+    this.authoringSelection=null;
+    if(this.selectionLayer){
+      release(()=>this.selectionLayer.corners.material.dispose());
+      release(()=>this.selectionLayer.frame.dispose());
+      this.selectionLayer=null;
+    }
     this.authoringScenes.clear();
     if (errors.length) throw Object.assign(new AggregateError(errors,'Rendering disposal failed'), {code:'RENDERING_DISPOSAL_FAILED'});
   }

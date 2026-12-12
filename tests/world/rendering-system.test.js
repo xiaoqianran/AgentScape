@@ -609,6 +609,46 @@ describe('RenderingSystem', () => {
     expect(h.renderer.render).not.toHaveBeenCalled();
   });
 
+  it('draws a separate selection frame over visible drafts and tracks group bounds without modifying the document', async () => {
+    const h=createHarness();
+    const rendering=new RenderingSystem({
+      container:h.container,scene:new THREE.Scene(),
+      rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory
+    });
+    await rendering.init();
+    rendering.postFx=null;
+    const draft=new THREE.Scene();
+    const group=new THREE.Group();
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+    mesh.position.x=2;
+    group.add(mesh);
+    draft.add(group);
+    rendering.addAuthoringScene(draft,{mode:'replace'});
+    h.renderer.autoClear=true;
+    rendering.setAuthoringSelection(draft,group);
+    rendering.render(1);
+    const {scene,frame}=rendering.selectionLayer;
+    expect(h.renderer.render.mock.calls.map(([s])=>s)).toEqual([draft,scene]);
+    expect(h.renderer.autoClear).toBe(true);
+    expect(draft.children).toEqual([group]);
+    expect(frame.box.getCenter(new THREE.Vector3()).x).toBeCloseTo(2);
+    group.position.x=5;
+    rendering.setAuthoringSceneMode(draft,'overlay');
+    rendering.render(2);
+    expect(frame.box.getCenter(new THREE.Vector3()).x).toBeCloseTo(7);
+    expect(h.renderer.render.mock.calls.at(-1)[0]).toBe(scene);
+    rendering.setAuthoringSceneMode(draft,'hidden');
+    h.renderer.render.mockClear();
+    rendering.render(3);
+    expect(h.renderer.render).toHaveBeenCalledTimes(1);
+    rendering.setAuthoringSceneMode(draft,'replace');
+    rendering.setAuthoringSelection(null,null);
+    h.renderer.render.mockClear();
+    rendering.render(4);
+    expect(h.renderer.render).toHaveBeenCalledTimes(1);
+    await rendering.dispose();
+  });
+
   it('renders authoring Scenes as hidden, overlay or full replacement without nesting Scenes', async () => {
     const h = createHarness();
     const scene = new THREE.Scene();
