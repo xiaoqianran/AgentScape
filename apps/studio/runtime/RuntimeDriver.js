@@ -55,7 +55,13 @@ export class RuntimeDriver {
     this.lastFrameTime = frameTime;
 
     try {
-      this.syncInput?.(frameTime);
+      try {
+        this.syncInput?.(frameTime);
+      } catch (error) {
+        // A scene transaction can temporarily reject frame input. Keep the
+        // driver alive; simulation independently honors the transaction lock.
+        if (error?.code !== 'WORLD_MUTATION_BUSY') throw error;
+      }
       this.world.simulation.pump(frameTime);
       this.authoring?.update(delta, elapsed);
       if (this.shouldRender()) {

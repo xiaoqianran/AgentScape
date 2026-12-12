@@ -105,6 +105,44 @@ describe('RuntimeDriver', () => {
     driver.stop();
   });
 
+  it('skips temporarily locked input without stopping physics or future frames', () => {
+    const world=createWorld();
+    const callbacks=[];
+    const busy=Object.assign(new Error('WORLD_MUTATION_BUSY'),{code:'WORLD_MUTATION_BUSY'});
+    const syncInput=vi.fn().mockImplementationOnce(()=>{throw busy;});
+    world.events.emit=vi.fn();
+    const driver=new RuntimeDriver(world,{
+      requestFrame:callback=>{callbacks.push(callback);return callbacks.length;},
+      cancelFrame:vi.fn(),windowTarget:null,syncInput
+    }).start();
+
+    callbacks[0](1000);
+    callbacks[1](1016);
+
+    expect(driver.running).toBe(true);
+    expect(syncInput).toHaveBeenCalledTimes(2);
+    expect(world.simulation.pump.mock.calls).toEqual([[1000],[1016]]);
+    expect(world.rendering.render).toHaveBeenCalledTimes(2);
+    expect(world.simulation.pause).not.toHaveBeenCalled();
+    expect(world.events.emit).not.toHaveBeenCalledWith('renderer.error',expect.anything());
+    driver.stop();
+  });
+
+  it('still stops for unexpected input errors', () => {
+    const world=createWorld();
+    const callbacks=[];
+    world.events.emit=vi.fn();
+    const driver=new RuntimeDriver(world,{
+      requestFrame:callback=>{callbacks.push(callback);return callbacks.length;},
+      cancelFrame:vi.fn(),windowTarget:null,
+      syncInput:()=>{throw new Error('input failed');}
+    }).start();
+    callbacks[0](1000);
+    expect(driver.running).toBe(false);
+    expect(world.simulation.pump).not.toHaveBeenCalled();
+    expect(world.events.emit).toHaveBeenCalledWith('renderer.error',{type:'RuntimeFrameError',message:'input failed'});
+  });
+
   it('stops the browser loop when the renderer reports device loss', () => {
     const world=createWorld();
     const requestFrame=vi.fn(()=>17);
