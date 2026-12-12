@@ -1,0 +1,83 @@
+{
+  "scope": "static-entry",
+  "total": 10,
+  "adaptable": 6,
+  "results": [
+    {
+      "file": "webgl_animation_skinning_blending.html",
+      "sha256": "0279f90d3f71c59d08b18bd0d66e8ec141d340a85a36d2228611e44c01dcbec1",
+      "factoryGenerated": false,
+      "reason": "unmanaged-lifecycle",
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_geometry_cube.html",
+      "requiresImportReview": false,
+      "sha256": "3c2b5ad8fafd73eea2bd086f70b9ce1d772327467e4cf6858d001cc9a96f1030",
+      "factoryGenerated": true,
+      "sourceHints": 1,
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_geometry_extrude_splines.html",
+      "sha256": "2ea24a8582326bea909ef74e47645b6d8f52623aa056a3a62de65c88b8be3d86",
+      "factoryGenerated": false,
+      "reason": "ambiguous-or-missing-scene-camera-renderer",
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_geometry_shapes.html",
+      "requiresImportReview": true,
+      "sha256": "6fbb1408fe914e941a1bcca5afdc823f4c315b303e3ba3263e3cdd9e94dedbe7",
+      "factoryGenerated": true,
+      "sourceHints": 1,
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_geometry_terrain.html",
+      "sha256": "9f563ec1c9f3230b38a6a08772501c3b0ecea5f1f38b029399594511eb6edba9",
+      "factoryGenerated": false,
+      "reason": "host-global-write",
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_geometry_text.html",
+      "requiresImportReview": true,
+      "sha256": "e4d1377688491313505486aa8746bbec8a772aab253fb740e921dd80091443b3",
+      "factoryGenerated": true,
+      "sourceHints": 1,
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_instancing_dynamic.html",
+      "requiresImportReview": true,
+      "sha256": "834df15b2ac5a3ba02d32ecfdcb2fdc248c919c899f75ec07a4ce9f840e3274f",
+      "factoryGenerated": true,
+      "sourceHints": 2,
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_loader_gltf.html",
+      "sha256": "ccd88af7cbe4aa91734a39d381cd803da1a80b73bdda0b33fc779b4e1fbcaa4e",
+      "factoryGenerated": false,
+      "reason": "unmanaged-lifecycle",
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_materials_normalmap.html",
+      "requiresImportReview": true,
+      "sha256": "a6350f188816ee381bfea9f3989e45b2950d5a5472bb7710bdbf9a9dbf82725a",
+      "factoryGenerated": true,
+      "sourceHints": 0,
+      "execution": "not-tested"
+    },
+    {
+      "file": "webgl_shaders_ocean.html",
+      "requiresImportReview": true,
+      "sha256": "8d1387e17d08a94daa7dbf8f812b5a4a7bc64736e0a1984017e6f375464bace9",
+      "factoryGenerated": true,
+      "sourceHints": 1,
+      "execution": "not-tested"
+    }
+  ]
+}

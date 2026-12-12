@@ -115,6 +115,9 @@ async function importEntries(entries,name) {
   }
   uniquePaths([...Object.keys(files),...Object.keys(resources),manifestPath].map(path=>({path})));
   const scripts=Object.keys(files).filter(path=>scriptPattern.test(path));
+  const reserved=new Set([...paths.keys()].map(path=>path.toLowerCase()));
+  const adapterPath=path=>path.replace(/[^/]+$/,path.endsWith('.ts')?'agentscape-entry.ts':'agentscape-entry.js');
+  let nativePlan;
   let entry=meta.entry||info.entry||['main.js','main.ts','world.js','world.ts','index.js','index.ts','src/main.js','src/main.ts','src/index.js','src/index.ts'].find(path=>Object.hasOwn(files,path))
     ||(scripts.length===1?scripts[0]:undefined);
   if(!manifest&&!example&&!files[entry]?.includes('createProject')){
@@ -125,8 +128,30 @@ async function importEntries(entries,name) {
       const html=new TextDecoder().decode(decode(resources[page].base64));
       const documentPage=/<!doctype|<html\b|<body\b|<script\s*>|<canvas\b/i.test(html);
       const needsDom=/<(?:canvas|button|input|style|link|textarea|select|div)\b|<script\s*>/i.test(html);
-      if((paths.size===1&&!/<script\b/i.test(html))||documentPage&&
-        (!entry||needsDom||!/<script\b[^>]*type\s*=\s*["']module["']/i.test(html))){
+      // A Vite shell may supply a stylesheet or the renderer's canvas.
+      // Only bypass document mode if the declared module can be adapted.
+      const markup=html.replace(/<!--[\s\S]*?-->/g,'');
+      const scripts=[...markup.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+        .filter(match=>!/^\s*type\s*=\s*["']importmap["']\s*$/i.test(match[1]));
+      const attrs=scripts.length===1?scripts[0][1]:'';
+      const src=attrs.match(/\ssrc\s*=\s*["']([^"']+)["']/i)?.[1];
+      if(page==='index.html'&&/\stype\s*=\s*["']module["']/i.test(attrs)&&
+        !/<(?!html\b|head\b|body\b|meta\b|title\b|link\b|canvas\b|script\b)[a-z]/i.test(markup)&&
+        (markup.match(/<canvas\b/gi)||[]).length<=1){
+        const candidate=src?src.replace(/^\.?\//,''):'inline-module.js';
+        const code=src?Object.hasOwn(files,candidate)&&files[candidate]:
+          /^\s*type\s*=\s*["']module["']\s*$/i.test(attrs)&&!reserved.has(candidate)&&scripts[0][2];
+        if(code&&scriptPattern.test(candidate)&&!reserved.has(adapterPath(candidate).toLowerCase())){
+          const {analyzeThreeEntry}=await import('../../shared/ThreeSourceAdapter.js');
+          nativePlan=analyzeThreeEntry(code,candidate,resources);
+          if(nativePlan.adapted){
+            entry=candidate;
+            if(!src)files[entry]=code;
+          }
+        }
+      }
+      if(!nativePlan?.adapted&&((paths.size===1&&!/<script\b/i.test(html))||documentPage&&
+        (!entry||needsDom||!/<script\b[^>]*type\s*=\s*["']module["']/i.test(html)))){
         entry=page;
         for(const path of Object.keys(resources).filter(p=>p===page||p.endsWith('.css'))){
           files[path]=new TextDecoder().decode(decode(resources[path].base64));
@@ -152,7 +177,7 @@ async function importEntries(entries,name) {
         if(Object.hasOwn(files,candidate)&&scriptPattern.test(candidate))entry=candidate;
       }else if(modules.length===1&&/^\s*type\s*=\s*["']module["']\s*$/i.test(modules[0][1])){
         const inline=page.replace(/[^/]+$/,'inline-module.js');
-        if(![...paths.keys()].some(path=>path.toLowerCase()===inline.toLowerCase())){
+        if(!reserved.has(inline.toLowerCase())){
           entry=inline;files[entry]=modules[0][2];
         }
       }
@@ -161,10 +186,10 @@ async function importEntries(entries,name) {
   if(!entry||!Object.hasOwn(files,entry)||(!scriptPattern.test(entry)&&!entry.endsWith(".html")))throw fail('PROJECT_ENTRY_NOT_FOUND');
   if(!manifest&&!example&&scriptPattern.test(entry)&&!files[entry].includes('createProject')){
     const {analyzeThreeEntry,generateThreeFactory}=await import('../../shared/ThreeSourceAdapter.js');
-    const plan=analyzeThreeEntry(files[entry],entry,resources);
+    const plan=nativePlan?.adapted?nativePlan:analyzeThreeEntry(files[entry],entry,resources);
     if(plan.adapted){
-      const adapter=entry.replace(/[^/]+$/,entry.endsWith('.ts')?'agentscape-entry.ts':'agentscape-entry.js');
-      if(![...paths.keys()].some(path=>path.toLowerCase()===adapter.toLowerCase())){
+      const adapter=adapterPath(entry);
+      if(!reserved.has(adapter.toLowerCase())){
         files[adapter]=generateThreeFactory(plan);
         entry=adapter;
       }
