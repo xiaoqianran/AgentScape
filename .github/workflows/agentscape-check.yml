@@ -37,8 +37,6 @@ jobs:
       - run: npm run build
       - name: Dependency security gate
         run: npm audit --audit-level=moderate
-      - name: Storybook compatibility
-        run: npm run storybook:build
       - name: Package standalone development SDK
         run: |
           npm run sdk:verify

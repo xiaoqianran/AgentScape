@@ -10,7 +10,7 @@ Independent first-use and long-duration/mobile validation remain stable product 
 
 ## Reproduce
 
-Use Node 22.12+ and npm. Run npm ci, npm run architecture:validate, npm run check, npm run test:mcp, npm run test:browser and npm run storybook:build. Install Playwright Chromium first. Builds writing dist must run sequentially. Review npm audit before release.
+Use Node 22.12+ and npm. Run npm ci, npm run architecture:validate, npm run check, npm run test:mcp and npm run test:browser. Install Playwright Chromium first. Builds writing dist must run sequentially. Review npm audit before release.
 
 Build the SDK with node dev/build-sdk.mjs, run npm pack in sdk/typescript and install the tarball in a fresh application. examples/recipes/table.json provides explicit colliders and a support surface. Admission and actual physical verification remain separate.
 

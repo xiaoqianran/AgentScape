@@ -237,7 +237,7 @@
 | [dockview/dockview](https://github.com/dockview/dockview/blob/ba28be41ee7cd0d80d1b33cc894dfab8ce05e8f2/README.md) | 可停靠的分栏、标签和持久化布局，社区包和企业功能分开。 | 测试工作区布局重开、小屏还原和面板移除。选功能时核对具体包条款。 | 待核 |
 | [pmndrs/leva](https://github.com/pmndrs/leva/blob/402a1e9d0899e6d384993aaffe8dc0d2c39110e1/README.md) | React 的属性调节面板，适合快速检查参数和控件交互。 | 比较拖动预览与松手提交，避免每个中间值都产生一个世界修订。 | MIT |
 | [xyflow/xyflow](https://github.com/xyflow/xyflow/blob/9635a064f9d44cc10c460e3a0c9ca20ad0852450/README.md) | 面向节点编辑器的交互组件，可展示连接、端口和选择。 | 将 RuleGraph 或生成工作流的诊断定位到节点，修改仍经原规则契约。 | MIT |
-| [storybookjs/storybook](https://github.com/storybookjs/storybook/blob/18ce75a7cc0124c3f16863bbea4b8c7afb31f608/README.md) | 独立呈现组件、状态和交互用例的工作台。 | 复用项目现有 Storybook，分别演示作业超时、冲突、可重试及已验证状态。 | MIT |
+| [storybookjs/storybook](https://github.com/storybookjs/storybook/blob/18ce75a7cc0124c3f16863bbea4b8c7afb31f608/README.md) | 独立呈现组件、状态和交互用例的工作台。 | 使用真实 Studio 页面与 Playwright 验证作业超时、冲突、可重试及已验证状态。 | MIT |
 | [fabricjs/fabric.js](https://github.com/fabricjs/fabric.js/blob/37eaafb0a0fa9983ebdf0b387a5231febac2681a/README.md) | 带对象模型、变换和序列化的 2D Canvas/SVG 编辑工具。 | 对照图片工作区中的裁剪、遮罩、导出与撤销。大图预算在原输入管线验收。 | MIT |
 
 <a id="audio"></a>

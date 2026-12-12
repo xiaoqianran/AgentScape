@@ -23,7 +23,6 @@ __pycache__/
 .Trash-*/
 
 .vitest/
-storybook-static/
 playwright-report/
 test-results/
 
