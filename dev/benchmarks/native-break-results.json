@@ -1,0 +1,132 @@
+{
+  "assetSha256": "6f9e7657565ff0a92c75e6ec8ef484e7377f4a536314af6f868efa9c0edceb2e",
+  "backendSha256": "a575ade972605e5e195f16d77e1887c2ffd2171714866110c63bc86f2dd4a39f",
+  "results": [
+    {
+      "original": "chairs",
+      "name": "X1",
+      "expected": "chair",
+      "category": "chair",
+      "confidence": 0.49787241220474243,
+      "agreement": 3,
+      "alternatives": [
+        {
+          "category": "table",
+          "confidence": 0.06648987531661987
+        },
+        {
+          "category": "unknown",
+          "confidence": 0.04745437949895859
+        }
+      ],
+      "accepted": false,
+      "match": true,
+      "viewsSha256": "006ff6909d431fc63d61087eb55d1056dcee8e44a3a44db73960e1261614100b"
+    },
+    {
+      "original": "freezer_door",
+      "name": "X3",
+      "expected": "door",
+      "category": "handle",
+      "confidence": 0.18821632862091064,
+      "agreement": 1,
+      "alternatives": [
+        {
+          "category": "unknown",
+          "confidence": 0.13762156665325165
+        },
+        {
+          "category": "bookshelf",
+          "confidence": 0.10401002317667007
+        }
+      ],
+      "accepted": false,
+      "match": false,
+      "viewsSha256": "461efb639b22761e6d90c5da113ea1d306782d095f44a5eb86397ef5b152607b"
+    },
+    {
+      "original": "fridge_door",
+      "name": "X5",
+      "expected": "door",
+      "category": "handle",
+      "confidence": 0.13490508496761322,
+      "agreement": 2,
+      "alternatives": [
+        {
+          "category": "bookshelf",
+          "confidence": 0.1270710825920105
+        },
+        {
+          "category": "unknown",
+          "confidence": 0.097913958132267
+        }
+      ],
+      "accepted": false,
+      "match": false,
+      "viewsSha256": "bbf88fa8928121f49e9477a4b71e7b44e5c94e5dad57a6cbe2f6795b20e124ca"
+    },
+    {
+      "original": "lights",
+      "name": "X6",
+      "expected": "lamp",
+      "category": "unknown",
+      "confidence": 0.23316749930381775,
+      "agreement": 4,
+      "alternatives": [
+        {
+          "category": "blind",
+          "confidence": 0.044782549142837524
+        },
+        {
+          "category": "curtain",
+          "confidence": 0.03603597730398178
+        }
+      ],
+      "accepted": false,
+      "match": false,
+      "viewsSha256": "0b11ab23d0d03bab6306f9982d8cc2787282abb6c2979cd0f5b6fefc86e95f2f"
+    },
+    {
+      "original": "microwave_door",
+      "name": "X9",
+      "expected": "door",
+      "category": "handle",
+      "confidence": 0.13169065117835999,
+      "agreement": 2,
+      "alternatives": [
+        {
+          "category": "unknown",
+          "confidence": 0.07442479580640793
+        },
+        {
+          "category": "blind",
+          "confidence": 0.04355842247605324
+        }
+      ],
+      "accepted": false,
+      "match": false,
+      "viewsSha256": "4b49323792867a1d4b2e47997d97454395f0a5f140193629e698aab75c7bcf00"
+    },
+    {
+      "original": "wall",
+      "name": "X12",
+      "expected": "wall",
+      "category": "unknown",
+      "confidence": 0.18789339065551758,
+      "agreement": 2,
+      "alternatives": [
+        {
+          "category": "handle",
+          "confidence": 0.07160386443138123
+        },
+        {
+          "category": "blind",
+          "confidence": 0.059721462428569794
+        }
+      ],
+      "accepted": false,
+      "match": false,
+      "viewsSha256": "a60a1c0238fd647c96c2713d3bd7056632c4e04444441f66bf9b0a67aae64d0e"
+    }
+  ]
+}

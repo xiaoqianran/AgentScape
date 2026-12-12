@@ -1,3 +1,7 @@
+import { probeNativeJoint,bindJointTrial } from './NativeJointProbe.js';
+import { analyzeNativeParts } from './NativePartAnalysis.js';
+import { resolveNode } from './NativeSceneInspection.js';
+import { createNativeSemantics } from './NativeSemantics.js';
 import * as THREE from 'three';
 import * as z from 'zod/v4';
 import { assetPhysicsSchema, canonicalAssetJson } from '../../modules/asset/model/AssetInputContracts.js';
@@ -55,6 +59,7 @@ const nativePhysicsSchema = assetPhysicsSchema.extend({
  * Native source and closure state are deliberately outside SceneFacade serialization.
  */
 export async function attachNativeScene({
+  sourceHints,
   scene: nativeScene, camera, renderer, three = THREE, name = 'Native scene',
   environmentId = 'native-scene', colliders = [], navigationRoot = null, portals = [],
   staticMeshes = [], walkableMesh = null, hostProjectId = null, hostRevision = null,
@@ -257,7 +262,7 @@ export async function attachNativeScene({
         nativeEditables.assertPhysicsCompatible(object,physicsSpec.body);
       }
       const manifest=physicsSpec?{physics:physicsSpec,nativeNavigation:true,...(articulation?{parts:articulation.parts,nativeArticulation:true}:{})}:null;
-      const component = { id, object, parent, mounted, originalParent: object.parent,
+      const component = { id, object, parent, mounted, semantic, originalParent: object.parent,
         originalIndex: object.parent?.children.indexOf(object) ?? -1,
         physics: false, bodyType: physicsSpec?.body ?? null, unregister: null, remove: () => removeComponent(component) };
       try {
@@ -312,7 +317,48 @@ export async function attachNativeScene({
         return world.events.on('timeline.'+kind,handler);
       }
     };
-    const native = { timeline, scene: nativeScene, renderer, camera, root: world.scene, addComponent, bindComponent, analyzePhysics, audio: world.audio,
+    const semantics=createNativeSemantics(nativeScene,{source:sourceHints,active:()=>!closed,inspect:id=>facade.inspect(id),
+      assertWritable:()=>{lifecycle.assertIdle();world.assertWritable();},
+      bindings:()=>{
+        const result=new Map();
+        for(const entity of world.projectCapabilities.entities.values()){
+          if(!entity.object||entity.attachedTo)continue;
+          const c=injectedComponents.get(entity.id);
+          result.set(entity.object,{id:entity.id,label:entity.label.slice(0,100),category:c?.semantic?.category,
+            physicsRegistered:c?.physics??false,body:c?.bodyType??null});
+        }
+        return result;
+      }});
+    // Explicit host opt-in. Never turn a classifier result into a runtime action by itself.
+    const bindScannedCarryable=({id,nodePath,objectUuid,mass})=>{
+      const {node:object,visible}=resolveNode(nativeScene,nodePath,objectUuid);
+      if(!visible||object.children.length||object.userData?.carryable===false||
+        object.userData?.semantic?.carryable===false)throw fail('NATIVE_CARRY_REVIEW_REQUIRED');
+      const preview=analyzeNativeParts({scene:nativeScene,analyzePhysics},semantics,{nodePath,objectUuid,proposedMass:mass});
+      if(!preview.carryPreview.eligible)throw fail(preview.carryPreview.reason);
+      const item=semantics.scan({nodePath,objectUuid}).items[0];
+      if(item.code?.actions.length||preview.parts.some(part=>part.jointCandidates.length))
+        throw fail('NATIVE_CARRY_REVIEW_REQUIRED');
+      return bindComponent({id,object,semantic:{label:item.label},
+        physics:{body:'dynamic',mass,carryable:true,manipulable:true,colliders:'mesh-bounds'}});
+    };
+    const trialReports=new WeakMap();
+    const bindProbedJoint=options=>{
+      lifecycle.assertIdle();world.assertWritable();
+      const record=trialReports.get(options.report);
+      const handle=bindJointTrial(native,record,options);
+      trialReports.delete(options.report);
+      return handle;
+    };
+    let probing=false;
+    const probeJoint=async options=>{
+      if(probing)throw fail('JOINT_PROBE_BUSY');
+      lifecycle.assertOpen();
+      probing=true;
+      try{return await probeNativeJoint(native,(id,opts)=>assets.verifyArticulation(id,opts),options,(report,record)=>trialReports.set(report,record));}
+      finally{probing=false;}
+    };
+    const native = { semantics, probeJoint, bindProbedJoint, bindScannedCarryable, timeline, scene: nativeScene, renderer, camera, root: world.scene, addComponent, bindComponent, analyzePhysics, audio: world.audio,
       editables:Object.freeze({register:options=>nativeEditables.register(options),list:()=>nativeEditables.list(),
         getObject:id=>nativeEditables.objectFor(id)}) };
     const close = () => {

@@ -1,0 +1,205 @@
+{
+  "assetSha256": "e1e2d25701acf123dc38fb77757d6cf80a552053b4e4d8dd74a05a48254fafd1",
+  "results": [
+    {
+      "name": "bookshelf",
+      "labels": [
+        "bookcase",
+        "bookshelf"
+      ],
+      "viewsSha256": "8c04c8328d076d689bb25916af6db59bc9ab50af3d59b27d3e89059ee48a3276",
+      "mobile": {
+        "category": "bookcase",
+        "confidence": 0.1887466013431549,
+        "model": "mobilenetv2-12-int8",
+        "coarseMatch": true,
+        "accepted": false
+      },
+      "clip": {
+        "model": "clip-vit-b32-int8-indoor-v1",
+        "category": "bookshelf",
+        "confidence": 0.2815006971359253,
+        "agreement": 2,
+        "alternatives": [
+          {
+            "category": "unknown",
+            "confidence": 0.13699644804000854
+          },
+          {
+            "category": "handle",
+            "confidence": 0.04471956193447113
+          }
+        ],
+        "coarseMatch": true,
+        "accepted": false
+      }
+    },
+    {
+      "name": "sofa",
+      "labels": [
+        "studio couch",
+        "sofa"
+      ],
+      "viewsSha256": "54107ba607250f3e3afacde4340756bec3cb3fd05511b926277df38ad4c35a91",
+      "mobile": {
+        "category": "studio couch",
+        "confidence": 0.23897522687911987,
+        "model": "mobilenetv2-12-int8",
+        "coarseMatch": true,
+        "accepted": false
+      },
+      "clip": {
+        "model": "clip-vit-b32-int8-indoor-v1",
+        "category": "sofa",
+        "confidence": 0.30732589960098267,
+        "agreement": 2,
+        "alternatives": [
+          {
+            "category": "chair",
+            "confidence": 0.1433062106370926
+          },
+          {
+            "category": "bed",
+            "confidence": 0.06512898206710815
+          }
+        ],
+        "coarseMatch": true,
+        "accepted": false
+      }
+    },
+    {
+      "name": "coffee_table",
+      "labels": [
+        "dining table",
+        "table"
+      ],
+      "viewsSha256": "ef0b6d48d36878ab6d1c5b6c3c4d2be02ab679c3efb9e99ed5cc9c6623825dc6",
+      "mobile": {
+        "category": "parallel bars",
+        "confidence": 0.23599030077457428,
+        "model": "mobilenetv2-12-int8",
+        "coarseMatch": false,
+        "accepted": false
+      },
+      "clip": {
+        "model": "clip-vit-b32-int8-indoor-v1",
+        "category": "table",
+        "confidence": 0.3983042240142822,
+        "agreement": 3,
+        "alternatives": [
+          {
+            "category": "desk",
+            "confidence": 0.13763311505317688
+          },
+          {
+            "category": "chair",
+            "confidence": 0.07517022639513016
+          }
+        ],
+        "coarseMatch": true,
+        "accepted": false
+      }
+    },
+    {
+      "name": "floor_lamp",
+      "labels": [
+        "table lamp",
+        "lampshade",
+        "lamp"
+      ],
+      "viewsSha256": "2110620ad2561a41044ef2162409865e162299c1bc57a5daa4c714f5dca65d88",
+      "mobile": {
+        "category": "lampshade",
+        "confidence": 0.3094617426395416,
+        "model": "mobilenetv2-12-int8",
+        "coarseMatch": true,
+        "accepted": false
+      },
+      "clip": {
+        "model": "clip-vit-b32-int8-indoor-v1",
+        "category": "lamp",
+        "confidence": 0.7178305387496948,
+        "agreement": 3,
+        "alternatives": [
+          {
+            "category": "unknown",
+            "confidence": 0.050343211740255356
+          },
+          {
+            "category": "clock",
+            "confidence": 0.035654690116643906
+          }
+        ],
+        "coarseMatch": true,
+        "accepted": true
+      }
+    },
+    {
+      "name": "plant",
+      "labels": [
+        "pot",
+        "plant"
+      ],
+      "viewsSha256": "fd53be5150680f9bdf7e3a09b5a83aea492c2c94180369d105b42701fd21151f",
+      "mobile": {
+        "category": "vase",
+        "confidence": 0.41645118594169617,
+        "model": "mobilenetv2-12-int8",
+        "coarseMatch": false,
+        "accepted": false
+      },
+      "clip": {
+        "model": "clip-vit-b32-int8-indoor-v1",
+        "category": "plant",
+        "confidence": 0.7649240493774414,
+        "agreement": 4,
+        "alternatives": [
+          {
+            "category": "vase",
+            "confidence": 0.06560440361499786
+          },
+          {
+            "category": "tree",
+            "confidence": 0.047084446996450424
+          }
+        ],
+        "coarseMatch": true,
+        "accepted": true
+      }
+    },
+    {
+      "name": "rug",
+      "labels": [
+        "prayer rug",
+        "doormat",
+        "rug"
+      ],
+      "viewsSha256": "aec85c5ea69865c1b27d3507c71a43d34e4a94ce95d990b379a14af0fe503a1c",
+      "mobile": {
+        "category": "tray",
+        "confidence": 0.07615320384502411,
+        "model": "mobilenetv2-12-int8",
+        "coarseMatch": false,
+        "accepted": false
+      },
+      "clip": {
+        "model": "clip-vit-b32-int8-indoor-v1",
+        "category": "unknown",
+        "confidence": 0.11557818949222565,
+        "agreement": 3,
+        "alternatives": [
+          {
+            "category": "rug",
+            "confidence": 0.07352057099342346
+          },
+          {
+            "category": "floor",
+            "confidence": 0.03761260211467743
+          }
+        ],
+        "coarseMatch": false,
+        "accepted": false
+      }
+    }
+  ]
+}

@@ -41,7 +41,7 @@ async function syncNativeEntry(previous,next) {
 }
 const mergeLiveState=(draft,live)=>{
   const next=withoutIntegrity(draft);
-  for(const field of ['state','runtime','edits','machines']){
+  for(const field of ['state','runtime','edits','machines','semanticReviews']){
     if(Object.hasOwn(live,field))next[field]=live[field];
     else delete next[field];
   }
@@ -152,6 +152,7 @@ export class StudioCodeProjects {
       files:Object.fromEntries(Object.entries(project.files || {}).map(([path,content])=>[path,{chars:content.length}])),
       resources:Object.fromEntries(Object.entries(project.resources || {}).map(([path,value])=>
         [path,{mime:value.mime,encodedChars:value.base64.length}])),
+      semanticReviewCount:project.semanticReviews?.entries.length??0,
       hasSavedState:Object.hasOwn(project,'state'),
       hasVisualEdits:Boolean(project.edits && Object.keys(project.edits.overrides).length),
     } : null;
@@ -396,6 +397,7 @@ export class StudioCodeProjects {
         this.emit();
         this.schedulePreview();
         return { status:'project-running', id:project.id, revision:this.revision, runtimeId:this.runtimeId, observation,
+          ...(next.semanticRestore?{semanticRestore:next.semanticRestore}:{}),
           ...(next.nativeRestore?{nativeRestore:next.nativeRestore}:{}) };
       });
     });
@@ -459,6 +461,37 @@ export class StudioCodeProjects {
     }
   }
   inspect(options){return this.observeNative('inspect',options);}
+  async recognizeLocal({expectedRevision,expectedRuntimeId,expectedSceneRevision,nodePath,objectUuid}){
+    const check=()=>this.requireRunningRevision(expectedRevision,expectedRuntimeId,expectedSceneRevision);
+    check();
+    const session=this.session;
+    if(!session||!expectedRuntimeId)throw fail('NATIVE_INSPECT_UNAVAILABLE');
+    const observer=createSceneObserver(session.scene.native,{renderCurrent:()=>session.renderCurrent()});
+    return observer.recognize({nodePath,objectUuid},async frames=>{
+      const response=await fetch('http://127.0.0.1:4199/recognize',{method:'POST',credentials:'omit',
+        redirect:'error',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
+        body:JSON.stringify(frames.map(f=>f.imageBase64))});
+      if(!response.ok)throw fail('SEMANTIC_VISION_UNAVAILABLE');
+      const result=await response.json();
+      check();
+      return result;
+    });
+  }
+  async probeJoint({expectedRevision,expectedRuntimeId,expectedSceneRevision,...options}){
+    this.requireRunningRevision(expectedRevision,expectedRuntimeId,expectedSceneRevision);
+    const session=this.session,runtimeId=this.runtimeId;
+    if(!session)throw fail('NATIVE_INSPECT_UNAVAILABLE');
+    const sceneRevision=session.scene.getRevision();
+    const report=await session.scene.native.probeJoint(options);
+    this.requireRunningRevision(expectedRevision,runtimeId,sceneRevision);
+    return {projectId:this.draft.id,revision:this.revision,runtimeId,sceneRevision,...report};
+  }
+  parts(options){return this.observeNative('parts',options);}
+  semantics(options){return this.observeNative('semantics',options);}
+  reviewSemantic({expectedRevision,expectedRuntimeId,expectedSceneRevision,...options}){
+    this.requireRunningRevision(expectedRevision,expectedRuntimeId,expectedSceneRevision);
+    return this.session.scene.native.semantics.review(options);
+  }
   search(options){return this.observeNative('search',options);}
   physicsCandidate(options){return this.observeNative('physicsCandidate',options);}
   inspectBatch(options){return this.observeNative('inspectBatch',options);}

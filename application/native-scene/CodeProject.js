@@ -4,6 +4,7 @@ import { createScope } from '../../sdk/extras/scope.js';
 import {createProjectRendering} from './ProjectRendering.js';
 import * as z from 'zod/v4';
 import {codeProjectIdPattern} from './CodeProjectIdentity.js';
+import { semanticReviewsSchema } from './NativeSemanticReviews.js';
 import { nativeEditableSnapshotSchema } from '../scene/NativeEditableContracts.js';
 import { attachNativeScene } from './NativeSceneHost.js';
 import { checkDocumentSize, exportRuntimeState, restoreRuntimeState } from '../scene/ScenePackage.js';
@@ -23,6 +24,7 @@ const schema = z.object({
   resources: z.record(z.string(), z.object({ mime: z.string(), base64: z.string() }).strict()).default({}),
   state: z.unknown().optional(), runtime: z.unknown().optional(),
   edits:nativeEditableSnapshotSchema.optional(),
+  semanticReviews:semanticReviewsSchema.optional(),
   machines: z.object({schema:z.literal('agentscape.project-machine-state'),schemaVersion:z.literal(1),
     entities:z.record(z.string(),z.record(z.string(),z.unknown()))}).strict().optional(),
   integrity: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -95,6 +97,7 @@ export async function openCodeProject({ project: input, container = null, author
     if (instance.update != null && typeof instance.update !== 'function') throw fail('CODE_PROJECT_UPDATE_INVALID');
     if(instance.renderer?.isWebGPURenderer)await instance.renderer.init();
     session = await attachNativeScene({ scene: instance.scene, camera: instance.camera, renderer: instance.renderer,
+      sourceHints:instance.sourceHints instanceof WeakMap?instance.sourceHints:undefined,
       environmentId: `code-project:${project.id}`, name: project.name,
       colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes, portals:instance.portals,
       walkableMesh:instance.walkableMesh, autoStart: false, assetBaseUrl, assetModule });
@@ -116,6 +119,8 @@ export async function openCodeProject({ project: input, container = null, author
       const prepared=prepareNativePhysics(session.world,nativePhysics,session.world.serializer.serialize(session.world).objects,{compatible});
       nativeRestore=applyNativePhysics(session.world,prepared);
     }
+    const semanticRestore=project.semanticReviews?
+      session.scene.native.semantics.restore(project.semanticReviews,await sourceDigest(project)):null;
     const baseFrame = session.scene.frame;
     // Redraw without advancing animation, physics or lastTime.
     const renderCurrent = (timestamp=lastTime??0,dt=0) => {
@@ -208,18 +213,21 @@ export async function openCodeProject({ project: input, container = null, author
         const state = projectJson(await instance.serialize?.() ?? null);
         const machines = session.world.projectCapabilities.exportStateMachines();
         const runtime = await exportRuntimeState(session.world, { name: project.name });
-        if(runtime.snapshot.nativePhysics)runtime.nativeSourceHash=await sourceDigest(project);
+        const reviews=session.scene.native.semantics.snapshot();
+        const sourceHash=reviews.entries.length||runtime.snapshot.nativePhysics?await sourceDigest(project):null;
+        if(runtime.snapshot.nativePhysics)runtime.nativeSourceHash=sourceHash;
         const edits = session.scene.exportNativeEdits();
         const payload = { schema: project.schema, schemaVersion: 1, id: project.id, name: project.name,
           source: project.source, ...(project.entry ? { entry:project.entry, files:project.files || {} } : {}),
           resources: project.resources, state, ...(machines ? {machines} : {}), runtime,
+          ...(reviews.entries.length?{semanticReviews:{version:1,sourceHash,entries:reviews.entries}}:{}),
           ...(edits ? {edits} : {}) };
         const value = { ...payload, integrity: await digest(payload) };
         checkCodeProjectSize(value,maxBytes);
         if(session.scene.getRevision()!==revision)throw fail('SCENE_REVISION_CHANGED');
         if (retainFreeze) { retainFreeze(thaw); thaw = null; }
         return { schema: 'agentscape.scene-result', schemaVersion: 1, operation: 'save', status: 'succeeded', revision,
-          verification: { status: 'not-requested', evidence: null }, diagnostics: [], value };
+          verification: { status: 'not-requested', evidence: null }, diagnostics: reviews.skipped.map(item=>({code:'SEMANTIC_REVIEW_SKIPPED',...item})), value };
       } finally { thaw?.(); capturing = false; lastWallTime=null; }
     });
     const close = () => {
@@ -232,7 +240,7 @@ export async function openCodeProject({ project: input, container = null, author
       capabilities: Object.freeze({ ...session.scene.capabilities, codeProject: true, nativeProjectSave: true }) });
     if (mount) container.appendChild(mount);
     if (autoStart && typeof requestAnimationFrame === 'function') frameId = requestAnimationFrame(tick);
-    return { ...session, frame, renderCurrent, playback, save, close, nativeRestore };
+    return { ...session, frame, renderCurrent, playback, save, close, nativeRestore, semanticRestore };
   } catch (error) {
     controller.abort();
     for (const dispose of [() => session?.close(), () => instance?.dispose?.(), release]) {

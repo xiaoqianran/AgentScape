@@ -1,0 +1,73 @@
+{
+  "hash": "e1e2d25701acf123dc38fb77757d6cf80a552053b4e4d8dd74a05a48254fafd1",
+  "results": [
+    {
+      "name": "bookshelf",
+      "labels": [
+        "bookcase"
+      ],
+      "model": "mobilenetv2-12-int8",
+      "category": "bookcase",
+      "confidence": 0.1887466013431549,
+      "coarseMatch": true,
+      "accepted": false
+    },
+    {
+      "name": "sofa",
+      "labels": [
+        "studio couch"
+      ],
+      "model": "mobilenetv2-12-int8",
+      "category": "studio couch",
+      "confidence": 0.23897522687911987,
+      "coarseMatch": true,
+      "accepted": false
+    },
+    {
+      "name": "coffee_table",
+      "labels": [
+        "dining table"
+      ],
+      "model": "mobilenetv2-12-int8",
+      "category": "parallel bars",
+      "confidence": 0.23599030077457428,
+      "coarseMatch": false,
+      "accepted": false
+    },
+    {
+      "name": "floor_lamp",
+      "labels": [
+        "table lamp",
+        "lampshade"
+      ],
+      "model": "mobilenetv2-12-int8",
+      "category": "lampshade",
+      "confidence": 0.3094617426395416,
+      "coarseMatch": true,
+      "accepted": false
+    },
+    {
+      "name": "plant",
+      "labels": [
+        "pot"
+      ],
+      "model": "mobilenetv2-12-int8",
+      "category": "vase",
+      "confidence": 0.41645118594169617,
+      "coarseMatch": false,
+      "accepted": false
+    },
+    {
+      "name": "rug",
+      "labels": [
+        "prayer rug",
+        "doormat"
+      ],
+      "model": "mobilenetv2-12-int8",
+      "category": "tray",
+      "confidence": 0.07615320384502411,
+      "coarseMatch": false,
+      "accepted": false
+    }
+  ]
+}

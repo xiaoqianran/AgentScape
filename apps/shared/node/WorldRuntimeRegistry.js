@@ -72,7 +72,7 @@ export async function packageWorld(directory, world) {
   if (project.schema !== 'agentscape.code-project' || project.schemaVersion !== 1 || typeof project.source !== 'string')
     throw new Error('EXAMPLE_WORLD_PROJECT_INVALID: ' + world.slug);
   if (project.id === world.id) return project;
-  if (project.integrity || project.runtime || project.state || project.machines || project.edits)
+  if (project.integrity || project.runtime || project.state || project.machines || project.edits || project.semanticReviews)
     throw new Error('EXAMPLE_WORLD_SAVED_ID_MISMATCH: ' + world.slug);
   return { ...project, id: world.id, name: world.name };
 }

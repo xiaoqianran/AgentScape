@@ -59,6 +59,8 @@ describe('native mesh physics fusion',()=>{
       const state=host.scene.inspect('ball');
       expect(state).toMatchObject({source:'project',physics:{source:'native-physics',colliderSource:'mesh-bounds',
         transformAuthority:'physics',state:{registered:true,body:'dynamic',colliderCount:1},physicsVerified:false}});
+      const observed=observer.semantics({nodePath:'1',objectUuid:ball.uuid}).items[0];
+      expect(observed).toMatchObject({binding:{id:'ball',physicsRegistered:true},live:{physics:{registered:true,body:'dynamic'}}});
       expect(state.physics.position[1]).toBeCloseTo(ball.position.y,5);
       expect(state.capabilities).toEqual([]);
       expect(host.scene.observe().project.entities.find(e=>e.id==='ball').physics.state.registered).toBe(true);

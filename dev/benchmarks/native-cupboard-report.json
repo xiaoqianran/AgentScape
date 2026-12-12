@@ -1,0 +1,75 @@
+{
+  "status": "passed",
+  "zipSha256": "11739472ecd31bff77e5db15578797446255931cfc2e3aaa8e9d2f3e7cc6ac44",
+  "author": {
+    "taskVersion": 1,
+    "asset": "3b8c8db407e4b4e0d76b221696f1eb68792b7a956ebbb0c6a2e5c66cb8eb2a31",
+    "trial": {
+      "rawPassed": 0,
+      "initialDepth": 0.000996299204416573,
+      "directions": [
+        {
+          "angle": 1.0471975511965976,
+          "passed": true
+        },
+        {
+          "angle": -1.0471975511965976,
+          "passed": false
+        }
+      ]
+    },
+    "before": 0,
+    "after": 0.9143198892834968,
+    "measured": 0.9143196766446817,
+    "objectUuid": "84676177-8f9d-4fd8-acbb-c41bdf68bb81",
+    "jobId": "job_410c69ff-e3bc-403e-8122-3fdb18bc4b98",
+    "action": "rotateJoint",
+    "previous": "unverified",
+    "current": "verified",
+    "label": "展示柜活动门"
+  },
+  "recipient": {
+    "taskVersion": 1,
+    "asset": "3b8c8db407e4b4e0d76b221696f1eb68792b7a956ebbb0c6a2e5c66cb8eb2a31",
+    "trial": {
+      "rawPassed": 0,
+      "initialDepth": 0.000996299204416573,
+      "directions": [
+        {
+          "angle": 1.0471975511965976,
+          "passed": true
+        },
+        {
+          "angle": -1.0471975511965976,
+          "passed": false
+        }
+      ]
+    },
+    "before": 0.9143196766446816,
+    "after": 2.67840665202432e-8,
+    "measured": 2.6784066520235683e-8,
+    "objectUuid": "b458179b-b192-4faa-b5c2-3a61338fea1b",
+    "jobId": "job_2b02270e-b08d-4db0-b567-3b6f93a0fe05",
+    "action": "rotateJoint",
+    "previous": "unverified",
+    "current": "verified",
+    "label": "展示柜活动门"
+  },
+  "rejected": [
+    {
+      "code": "CUPBOARD_RESOURCE_MISSING",
+      "entity": "cabinet",
+      "part": "door_L"
+    },
+    {
+      "code": "CUPBOARD_ACTION_CHANGED",
+      "entity": "cabinet",
+      "part": "door_L"
+    },
+    {
+      "code": "CUPBOARD_TARGET_CHANGED",
+      "entity": "cabinet",
+      "part": "door_L"
+    }
+  ]
+}

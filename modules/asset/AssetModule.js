@@ -25,6 +25,16 @@ export async function loadDetachedGltf(url, { plugins = [] } = {}) {
   }
 }
 
+/** Validate embedded buffers before decoding. Callers own the returned visual tree. */
+export async function loadEmbeddedGltfScene(bytes,renderer){
+  assertEmbeddedGLB(bytes);
+  const loader=new GltfAssetLoader();
+  try{
+    if(renderer)loader.configureRenderer(renderer);
+    return await loader.loadBytes(bytes);
+  }finally{loader.dispose();}
+}
+
 /** Detached visual sample, owned and disposed by the caller. No registry or world writes. */
 export async function createRecipeMaterialSample(material){
   const {bytes}=await compileRecipeGeometry({

@@ -28,6 +28,11 @@ export function createProjectRendering(signal) {
         owned.push(()=>observer.disconnect());
         fit();
       },
+      async loadEmbeddedGlb(bytes,renderer){
+        const {loadEmbeddedGltfScene}=await import('../../modules/asset/AssetModule.js');
+        const {disposeObject3D}=await import('../../modules/rendering/disposeObject3D.js');
+        return own(()=>loadEmbeddedGltfScene(bytes,renderer),disposeObject3D);
+      },
       async orbit(camera,element){
         const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
         return own(()=>new OrbitControls(camera,element),controls=>controls.dispose());

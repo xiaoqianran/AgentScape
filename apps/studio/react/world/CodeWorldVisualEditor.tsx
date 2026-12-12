@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {PageAppearanceFields} from './PageAppearanceFields';
 import {createPageGizmoOverlay} from '../../editor/PageGizmoOverlay.js';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
+import {NativeSemanticPanel} from './NativeSemanticPanel';
 import {emptyCodeSnapshot,emptyCodeSubscribe} from './emptyCodeState';
 import {CodeWorldTransformGizmo} from '../../editor/CodeWorldTransformGizmo.js';
 import {subscribeSceneRefresh} from '../../scene/SceneRefreshScheduler.js';
@@ -296,6 +297,7 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
         </div>
         {state.playback.paused?<small>项目时间 {Number(state.playback.elapsedSeconds).toFixed(3)} 秒 · 仿真 tick {state.playback.simulation.tick}</small>:null}
       </section>:null}
+      <NativeSemanticPanel key={state.runtimeId+':'+state.revision} controller={controller} revision={state.revision} runtimeId={state.runtimeId} disabled={busy||state.busy}/>
       <section className="native-world-inspector" aria-label="原生 Three 对象搜索">
         <strong>原生场景搜索与观察</strong>
         <p>搜索完整 Three.js 场景树，不要求对象预先注册语义 ID。</p>

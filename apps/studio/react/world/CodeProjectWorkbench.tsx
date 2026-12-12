@@ -3,7 +3,7 @@ import {sourceBytes,encodeResource} from '../../../../application/native-scene/P
 import { emptyCodeSubscribe } from './emptyCodeState';
 import { listProjectLibraries } from '../../../../application/native-scene/ProjectLibraries.js';
 import { readDroppedSources } from '../../code-project/readDroppedSources.js';
-import { importSourceFolder, importSourceZip, exportSourceFolder, sourceImportOperations } from '../../code-project/SourceFolder.js';
+import { importGlbScene, importSourceFolder, importSourceZip, exportSourceFolder, sourceImportOperations } from '../../code-project/SourceFolder.js';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AffordanceActionPanel } from '../inspect/AffordanceActionPanel';
@@ -48,6 +48,7 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
   const [publishToken,setPublishToken]=useState('');
   const [working, setWorking] = useState(false);
   const projectInput = useRef<HTMLInputElement>(null);
+  const glbInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const gutter = useRef<HTMLPreElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
@@ -64,7 +65,12 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
 
   const run = async (operation:()=>Promise<any>,success:string) => {
     setWorking(true);setError('');setMessage('');
-    try { const value:any=await operation();setMessage(value?.commitStatus==='durability_unknown' ? '共享版本 v'+value.version+' 已提交，服务器尚未确认断电持久性。' : success); }
+    try {
+      const value:any=await operation();
+      const skipped=value?.diagnostics?.filter((item:any)=>item.code==='SEMANTIC_REVIEW_SKIPPED')||[];
+      const notice=skipped.length?' · '+skipped.length+' 条语义修正未保存（'+skipped[0].reason+'）':'';
+      setMessage(value?.commitStatus==='durability_unknown' ? '共享版本 v'+value.version+' 已提交，服务器尚未确认断电持久性。' : success+notice);
+    }
     catch(cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setWorking(false); }
   };
@@ -150,6 +156,10 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
           return;
         }
         if(!project){
+          if(dropped.length===1 && /\.glb$/i.test(dropped[0].path)){
+            await openImported(await importGlbScene(dropped[0].file));
+            return;
+          }
           if(dropped.length===1 && dropped[0].path.endsWith('.json')){
             const document=JSON.parse(await dropped[0].file.text());
             if(document?.schema==='agentscape.code-project'){
@@ -177,6 +187,7 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     <div className="code-project-buttons">
       <button disabled={busy || state.active || dirty} onClick={()=>void run(()=>controller.write({create:true}), '已创建草稿')}>新建代码世界</button>
       <button disabled={busy || state.active || dirty} onClick={()=>projectInput.current?.click()}>导入项目 JSON / ZIP / HTML</button>
+      <button disabled={busy || state.active || dirty} onClick={()=>glbInput.current?.click()}>打开 GLB 场景</button>
       <button disabled={busy || state.active || dirty} onClick={()=>folderInput.current?.click()}>打开源码目录</button>
       {project && <button disabled={busy || conflict} onClick={()=>void run(async()=>{
         await apply();
@@ -347,6 +358,10 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
       const input=event.target.files?.[0];event.target.value='';
       if(input) void run(async()=>openImported(/\.html$/i.test(input.name)?await importSourceFolder([{webkitRelativePath:'page/index.html',size:input.size,arrayBuffer:()=>input.arrayBuffer(),text:()=>input.text()}]):/\.zip$/i.test(input.name)?await importSourceZip(input):JSON.parse(await input.text())),'代码项目已导入，点击运行');
     }} />
+    <input hidden type="file" ref={glbInput} accept=".glb,model/gltf-binary" onChange={event=>{
+      const file=event.target.files?.[0];event.target.value='';
+      if(file)void run(async()=>openImported(await importGlbScene(file)),'已打开 GLB 场景，点击运行后可扫描物品');
+    }}/>
     <input hidden type="file" multiple ref={node=>{folderInput.current=node;node?.setAttribute('webkitdirectory','');}} onChange={event=>{
       const inputs=Array.from(event.target.files || []);event.target.value='';
       if(inputs.length) void run(async()=>{

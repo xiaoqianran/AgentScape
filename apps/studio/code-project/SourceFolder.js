@@ -48,6 +48,11 @@ async function readResource(path,file,mime) {
   if(bytes.length!==file.size)throw fail('PROJECT_FILE_SIZE_INVALID',path);
   return {mime:mime||file.type||mimeTypes[path.split('.').at(-1).toLowerCase()]||'application/octet-stream',base64:encode(bytes)};
 }
+export async function importGlbScene(file){
+  checkSize([{file}]);
+  const {createGlbProject}=await import('./GlbProject.js');
+  return createGlbProject(await readResource('scene.glb',file,'model/gltf-binary'),file.name.replace(/\.glb$/i,''));
+}
 function folderEntries(inputs) {
   const root=inputs[0]?.webkitRelativePath?.split('/')[0];
   if(!root)throw fail('PROJECT_FOLDER_EMPTY');
@@ -129,6 +134,10 @@ async function importEntries(entries,name) {
         }
       }
     }
+  }
+  if(!entry&&!manifest&&!example&&paths.size===1&&/\.glb$/i.test(paths.keys().next().value)){
+    const {createGlbProject}=await import('./GlbProject.js');
+    return createGlbProject(resources[paths.keys().next().value],name);
   }
   if(!entry&&!manifest&&!example){
     const htmlPaths=Object.keys(resources).filter(path=>/\.html$/i.test(path));

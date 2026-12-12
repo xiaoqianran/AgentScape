@@ -4,14 +4,24 @@ import {describe,it,expect,vi} from 'vitest';
 import {attachNativeScene} from '../../application/native-scene/NativeSceneHost.js';
 
 const box=(x,y,z)=>new THREE.Mesh(new THREE.BoxGeometry(x,y,z),new THREE.MeshBasicMaterial());
-async function fixture({mass=1,carryable=true,blocked=false,fakeSurface=false,managedSupport=false,wrongSupport=false}={}){
+async function fixture({scanned=false,mass=1,carryable=true,blocked=false,fakeSurface=false,managedSupport=false,wrongSupport=false}={}){
   const root=new THREE.Scene(),ground=box(20,.2,20);ground.position.y=-.1;root.add(ground);
   const object=box(.26,.26,.26);object.position.set(.72,.13,0);root.add(object);
   const support=box(1.1,.8,1.1);support.position.set(3.1,.4,0);root.add(support);
   if(blocked)support.position.z=2.5;
   if(wrongSupport){support.position.z=2;object.position.set(3.1,1.4,0);}
   const host=await attachNativeScene({scene:root,camera:new THREE.PerspectiveCamera(),renderer:{render(){},extensions:{has:()=>false}},autoStart:false,walkableMesh:ground});
-  const binding=host.scene.native.bindComponent({id:'load',object,physics:{body:'dynamic',mass,carryable,manipulable:true,colliders:'mesh-bounds'}});
+  let binding;
+  if(scanned){
+    object.name='Parcel';
+    const [item]=host.scene.native.semantics.scan({query:'Parcel'}).items;
+    const target={id:'load',nodePath:item.nodePath,objectUuid:item.objectUuid};
+    expect(item.binding).toBeNull();
+    expect(()=>host.scene.native.bindScannedCarryable({...target,mass:21})).toThrow('CARRY_MASS_EXCEEDED');
+    expect(()=>host.scene.native.bindScannedCarryable({...target,mass,objectUuid:'old'})).toThrow('CONFLICT');
+    expect(host.world.physics.entries.has('load')).toBe(false);
+    binding=host.scene.native.bindScannedCarryable({...target,mass});
+  }else binding=host.scene.native.bindComponent({id:'load',object,physics:{body:'dynamic',mass,carryable,manipulable:true,colliders:'mesh-bounds'}});
   if(managedSupport){
     root.remove(support);
     await host.scene.addModel({id:'support',asset:'builtin://table',position:[3.1,0,0]});
@@ -46,6 +56,19 @@ const onSupport=scene=>scene.verify([supportGoal]).value.checks[0];
 const verifyHeld=(scene,held)=>scene.verify([{id:'held',kind:'state-equals',targetId:'load',stateKey:'held',source:'native-physics',value:held}]).verification.status;
 
 describe('native carry reuses the existing anchor, locomotion and placement settle',()=>{
+  it('takes an unknown scanned parcel through explicit admission to solver-verified placement',async()=>{
+    const host=await fixture({scanned:true});
+    try{
+      const {scene}=host;
+      const [item]=scene.native.semantics.scan({query:'Parcel'}).items;
+      expect(item).toMatchObject({category:'unknown',binding:{id:'load',physicsRegistered:true}});
+      expect((await finish(scene,invoke(scene,'pickup',item.binding.id))).status).toBe('succeeded');
+      expect(receipt(scene,'load','PICKUP')).toBe('verified');
+      const placed=await finish(scene,invoke(scene,'place','support',{surfaceId:'top'}));
+      expect(placed).toMatchObject({status:'succeeded',result:{value:{supportVerified:true,physicsVerified:true}}});
+      expect(onSupport(scene).verified).toBe(true);
+    }finally{host.close();}
+  });
   it('picks up, carries and places an original mesh on an explicit native support with real contact',async()=>{
     const host=await fixture();const {scene,world,object,root}=host;
     try{

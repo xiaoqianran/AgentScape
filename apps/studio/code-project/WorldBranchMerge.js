@@ -35,7 +35,7 @@ export async function mergeCodeProjectBranches({base,local,remote}){
   const entry=choose(a.entry||'main.js',b.entry||'main.js',c.entry||'main.js','project','entry',conflicts);
   const files=mergeMap(projectFileEntries(a),projectFileEntries(b),projectFileEntries(c),'file',conflicts);
   const resources=mergeMap(a.resources,b.resources,c.resources,'resource',conflicts);
-  const omittedState=['state','runtime','edits','machines'].filter(key=>[a,b,c].some(value=>Object.hasOwn(value,key)));
+  const omittedState=['state','runtime','edits','machines','semanticReviews'].filter(key=>[a,b,c].some(value=>Object.hasOwn(value,key)));
   if(entry!==absent&&!Object.hasOwn(files,entry))
     conflicts.push({scope:'project',key:'entry',local:'entry-file-missing',remote:'entry-file-missing'});
   if(conflicts.length)return {status:'conflict',conflicts,omittedState,project:null};

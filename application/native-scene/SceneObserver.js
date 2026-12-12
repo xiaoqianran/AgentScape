@@ -1,3 +1,5 @@
+import { analyzeNativeParts } from './NativePartAnalysis.js';
+import { createNativeSemantics } from './NativeSemantics.js';
 import { createInspectionCamera, frameNativeView, inspectNativeScene, resolveNode } from './NativeSceneInspection.js';
 import { sampleNativeVisibility, withNativeIsolation } from './NativeSceneReview.js';
 import { inspectNativeSceneBatch, searchNativeScene, suggestNativeViews } from './NativeSceneQuery.js';
@@ -91,7 +93,20 @@ export function createSceneObserver(native,{renderCurrent}={}){
     const {node}=resolveNode(native.scene,nodePath,objectUuid);
     return {...native.analyzePhysics(node),nodePath};
   };
-  return Object.freeze({inspect,physicsCandidate,search:options=>searchNativeScene(native,options),
+  const active=()=>native.isActive?.()!==false;
+  const semantics=native.semantics??createNativeSemantics(native.scene,{active,source:native.sourceHints});
+  const methods={semantics:semantics.scan,parts:options=>analyzeNativeParts(native,semantics,options),reviewSemantic:semantics.review,
+    recognize: (target,identify)=>semantics.recognize(target,capture,identify),
+    inspect,physicsCandidate,search:options=>searchNativeScene(native,options),
     inspectBatch:options=>inspectNativeSceneBatch(native,options),
-    suggestViews:options=>suggestNativeViews(native,options,aspect()),capture});
+    suggestViews:options=>suggestNativeViews(native,options,aspect()),capture};
+  if(typeof native.isActive==='function'){
+    for(const [key,method] of Object.entries(methods)){
+      methods[key]=(...args)=>{
+        if(!active())throw fail('SCENE_CLOSED');
+        return method(...args);
+      };
+    }
+  }
+  return Object.freeze(methods);
 }

@@ -6,7 +6,7 @@ import {codeWorldUrl} from '../../navigation/StudioRoutes.js';
 
 const scopeNames:Record<string,string>={project:'项目',file:'源码',resource:'资源'};
 const changeNames:Record<string,string>={added:'新增',deleted:'删除',modified:'修改','entry-file-missing':'入口文件缺失'};
-const stateNames:Record<string,string>={state:'自定义状态',runtime:'运行快照',edits:'原生对象编辑',machines:'状态机'};
+const stateNames:Record<string,string>={state:'自定义状态',runtime:'运行快照',edits:'原生对象编辑',machines:'状态机',semanticReviews:'物品语义修正'};
 
 export function SharedWorldMerge({id,repository,navigateToWorld}:{
   id:string;repository:SharedWorldRepository;navigateToWorld?:(href:string)=>Promise<unknown>;

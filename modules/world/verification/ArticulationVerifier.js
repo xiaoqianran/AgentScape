@@ -53,7 +53,7 @@ export class ArticulationVerifier {
     this.stallTolerance = stallTolerance;
   }
 
-  async verify(assetId,{requireRegistration=false,manifest:override=null,instantiate=null,verifyRigidBody=false,requireSettled=false}={}) {
+  async verify(assetId,{requireRegistration=false,manifest:override=null,instantiate=null,verifyRigidBody=false,requireSettled=false,environment=[]}={}) {
     const manifest = override || this.assetRegistry.getManifest(assetId);
     const parts = Object.entries(manifest.parts || {}).filter(([, part]) => part.joint && part.joint.type!=='fixed' && part.physics && (Object.keys(part.targets || {}).length || part.joint.limits?.length===2));
     if (!parts.length && !requireRegistration) return { ok: true, assetId, tested: 0, parts: [], note: 'no executable articulation' };
@@ -67,6 +67,7 @@ export class ArticulationVerifier {
     try {
       await physics.init();
       if(requireRegistration && (!physics.hasCapability('rigid-body') || !physics.hasCapability('collision'))) return {ok:false,assetId,tested:0,parts:[],physicsRegistered:false,reason:'PHYSICS_CAPABILITY_UNAVAILABLE'};
+      if(environment.length)physics.addEnvironment(environment);
       physics.addObject(instanceId, manifest, object);
       const reports = [];
       for (const [partName, part] of parts) reports.push(this.verifyPart({ physics, store, object, instanceId, partName, part, requireSettled }));
