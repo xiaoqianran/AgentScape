@@ -12,10 +12,10 @@ const temporary = mkdtempSync(join(tmpdir(), 'agentscape-sdk-verify-'));
 const npm = (args, cwd) => execFileSync(process.execPath, [npmCli, ...args], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'] });
 try {
   execFileSync(process.execPath, ['dev/build-sdk.mjs'], { cwd: root, stdio: 'inherit' });
-  // npm lifecycle scripts can print to stdout before the pack JSON payload.
-  // Parse the final top-level JSON envelope instead of assuming clean stdout.
+  // The preceding build is authoritative: do not rebuild each package in prepack.
+  // Release-time npm pack outside this verification still runs its normal prepack.
   const packOne = (folder, name) => {
-    const output = npm(['pack', '--json', '--silent', '--pack-destination', temporary], join(root, folder));
+    const output = npm(['pack', '--ignore-scripts', '--json', '--silent', '--pack-destination', temporary], join(root, folder));
     const start = Math.max(output.lastIndexOf('\n{'), output.lastIndexOf('\n['));
     if (start < 0 && !/^[\[{]/.test(output.trim())) throw new Error('SDK package metadata missing: ' + name);
     const envelope = JSON.parse(output.slice(start + 1));

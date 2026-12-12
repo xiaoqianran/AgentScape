@@ -27,3 +27,10 @@
 
 完整 npm run check；Ego Lite 确认动态动作、保存/恢复和可视化编辑。
 对比新旧完整测试的耗时及慢文件，不以减少断言数来改善测试时间。
+
+## 2026-12-13 公共架构收敛
+
+- Runtime 的公共构造、资产验证与 SkillRegistry 收归 application/createWorldRuntime.js；宿主各自持有渲染与帧循环。AgentTools 统一 Scene 兼容路径并保留身份、权限与执行上下文；Headless 使用服务传入的 sandbox 配置。
+- Engine 浏览器入口与 Node Runtime 共用 44 个离线创作库快照，哈希一致；CNB 同环境构建文件总字节 64,169,360 → 45,467,896（724 → 619 文件，约减少 29.1%），不等同于网络传输量。9 份内部任务账本不进入 npm 包。安装验收只构建一次，正式发布 prepack 不变。
+- 标准 npm run check：573 文件通过、1 跳过；3034 用例通过、5 跳过、0 失败。实际 npm 包安装、原生 Three.js、代码 Worker、多文件 JS/GLSL、存档恢复、MCP 和包边界验收均通过。最后构造失败清理补强后，既有 3 文件 42 项定向复测通过，未重复运行整个标准集合。
+- CNB 缺少 NSS/ATK 等 Chromium 系统库，本次没有完成浏览器 E2E。保留当前 Observatory、世界格式兼容及创作库，不以删减数量为目标；历史任务不自动转为新开发任务。

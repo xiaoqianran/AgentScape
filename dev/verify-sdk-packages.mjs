@@ -38,6 +38,11 @@ for (const item of packages) {
       if (!includes(file)) throw new Error('Engine is missing ' + file);
     }
     if ([...paths].some(file => file.startsWith('site/'))) throw new Error('Engine must not bundle Studio site');
+    for (const file of ['index.js','pages.js']) {
+      if (!includes('dist/runtime/application/native-scene/library-cache/'+file))
+        throw new Error('Engine is missing shared project library '+file);
+    }
+    if ([...paths].some(file=>file.endsWith('/tasks.jsonl'))) throw new Error('Engine must not ship internal planning ledgers');
   } else {
     for (const file of ['site/index.html', 'site/studio/index.html', 'site/code-projects/catalog.json', 'cli.mjs']) {
       if (!includes(file)) throw new Error('Studio is missing ' + file);

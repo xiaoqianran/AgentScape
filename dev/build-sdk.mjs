@@ -109,6 +109,12 @@ async function buildEngine() {
   }
   const engineBuild = await rolldown({
     input: fileURLToPath(new URL('src/index.ts', enginePackage)),
+    // Browser and Node consume the same immutable offline library snapshots.
+    // All output chunks live at the dist root; keep this package-relative import.
+    plugins:[{name:'shared-project-libraries',resolveId(id) {
+      if (id==='./library-cache/index.js'||id==='./library-cache/pages.js')
+        return {id:'./runtime/application/native-scene/'+id.slice(2),external:true};
+    }}],
     external: id => !id.startsWith('.') && !id.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(id)
   });
   try {
@@ -124,7 +130,8 @@ async function buildEngine() {
   await mkdir(new URL('sdk/extras/', runtime), {recursive:true});
   await copyFile(new URL('sdk/extras/scope.js',root),new URL('sdk/extras/scope.js',runtime));
   for (const directory of ['application', 'modules', 'foundation', 'apps/mcp-server', 'apps/server', 'apps/shared/node', 'public/assets']) {
-    await cp(new URL(directory, root), new URL(directory, runtime), { recursive: true });
+    await cp(new URL(directory, root), new URL(directory, runtime), { recursive: true,
+      filter:source=>basename(source)!=='tasks.jsonl' });
   }
   await bundleFile(new URL('apps/shared/ThreeSourceAdapter.js', root), new URL('apps/shared/ThreeSourceAdapter.js', runtime));
   await copyFile(new URL('package-lock.json', root), new URL('package-lock.json', runtime));

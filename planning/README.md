@@ -12,7 +12,7 @@
 
 按 `V2-PR-01` 至 `V2-PR-09` 的任务依赖顺序验收。实际本机基线见 `planning/v2-baseline.json`。历史 READY 任务不是 v2 执行授权，原 ID 和状态保留；涉及多后端扩展、任意代码插件或 YAML 的历史提案不进入 v2 范围。`APP-SCENE-API-001` 保留为旧提案记录，其后续实施由 v2 依赖链管理，不重复执行。
 
-每项最低门槛为 architecture:validate、check、test:mcp、test:browser。check 与 browser 都会写 dist，必须串行执行。真实 Provider 与 Docker 集成证据单列，不把默认跳过当作通过。PR-02 在 PR-01 基线验收后才修改场景契约实现。
+当前维护以已确认的生产问题和用户需求为范围，不将历史 READY 批量转成开发任务。相关修改复用现有定向测试；提交前按影响范围执行一次标准 npm run check（已含架构和 MCP 单测），涉及浏览器行为再运行相关已有浏览器用例，涉及 SDK 分发再验收安装后的公开契约。不重复执行已包含的测试集合。check 与 browser 都会写 dist，必须串行执行。真实 Provider 与 Docker 集成证据单列，不把默认跳过当作通过。
 
 当前实现与限制见 [v1 契约](public-contracts-v1.md)。本机验收见 v2-baseline.json 和 v2-pr02～08-acceptance.json；发布准备与外部验收边界见 [发布清单](../docs/v2-release.md)。任务状态仍以 tasks.jsonl 为准。
 
