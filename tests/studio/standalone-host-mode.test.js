@@ -11,6 +11,14 @@ afterEach(async()=>{
   vi.unstubAllGlobals();
 });
 describe('standalone host defaults',()=>{
+  it('distinguishes missing repository routes from a malformed API response',async()=>{
+    const fetchImpl=vi.fn()
+      .mockResolvedValueOnce(new Response('<!doctype html>',{headers:{'content-type':'text/html; charset=utf-8'}}))
+      .mockResolvedValueOnce(new Response('{',{headers:{'content-type':'application/json'}}));
+    const repo=new SharedWorldRepository({fetchImpl});
+    await expect(repo.list()).rejects.toMatchObject({code:'WORLD_REPOSITORY_UNCONFIGURED'});
+    await expect(repo.list()).rejects.toMatchObject({code:'WORLD_REPOSITORY_INVALID_RESPONSE'});
+  });
   it('recognizes the declared mode and stops shared network calls',async()=>{
     const fetch=vi.fn(async()=>({ok:true,json:async()=>({hostMode:'standalone',capabilities:{agent:{available:false},'asset.compile':{available:false}}})}));
     vi.stubGlobal('fetch',fetch);

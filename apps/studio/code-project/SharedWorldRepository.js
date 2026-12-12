@@ -22,6 +22,9 @@ export class SharedWorldRepository {
     let response;
     try{response=await this.fetch(url,{cache:'no-store',...options});}
     catch{throw fail('WORLD_REPOSITORY_OFFLINE');}
+    // A static SPA can serve its index page for an absent /api route.
+    if(response.headers?.get?.('content-type')?.toLowerCase().startsWith('text/html') &&
+      (response.ok || response.status===404))throw fail('WORLD_REPOSITORY_UNCONFIGURED');
     let body;
     try{body=await response.json();}
     catch{throw fail('WORLD_REPOSITORY_INVALID_RESPONSE');}

@@ -384,3 +384,32 @@ it('allows a supported small ledge but rejects a wall with no support at step he
 it('clears latched movement keys and drag state on browser focus loss',()=>{
  const h=harness();const c=new HumanViewController({world:h.world,windowTarget:h.windowTarget});c.setMode('first');c.keys.add('forward');c.keys.add('shift');c.look={id:1};h.windowTarget.listeners.get('blur')({});expect(c.keys.size).toBe(0);expect(c.look).toBeNull();c.dispose();
 });
+
+it.each(['first','third'])('slides past a grazing corner but stops squarely at a wall in %s person', async mode => {
+  const h = harness();
+  const c = new HumanViewController({ world:h.world, windowTarget:h.windowTarget });
+  c.setMode(mode);
+  const physics = new PhysicsSystem({backend:new RapierPhysicsBackend()});
+  await physics.init();
+  try {
+    physics.addEnvironment([
+      { shape:'box', halfExtents:[5,.1,5], translation:[0,-.1,0] },
+      { shape:'box', halfExtents:[.5,1,.5], translation:[0,1,0] }
+    ], {id:'corner'});
+    h.world.physics = physics;
+    for (const side of [-1, 1]) {
+      c.position.set(side * .74, 0, 1.3);
+      for (let i=0; i<55; i++) {
+        c.moveHorizontally(0, -.05);
+        expect(c.clear(c.position.x,c.position.z,.02)).toBe(true);
+      }
+      expect(c.position.z).toBeLessThan(-1);
+      expect(side * c.position.x).toBeGreaterThanOrEqual(.8);
+    }
+    c.position.set(0,0,1.3);
+    for (let i=0; i<40; i++) c.moveHorizontally(0,-.05);
+    expect(c.position.x).toBe(0);
+    expect(c.position.z).toBeGreaterThanOrEqual(.799);
+    expect(c.position.z).toBeLessThan(.86);
+  } finally { c.dispose(); physics.dispose(); }
+});

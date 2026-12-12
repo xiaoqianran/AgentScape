@@ -368,8 +368,21 @@ export class HumanViewController {
     const x = this.position.x;
     const z = this.position.z;
     if (step(x + dx, z + dz)) return true;
-    if (dx && step(x + dx, z)) return true;
-    if (dz && step(x, z + dz)) return true;
+    // Prefer the larger component on flat walls. A nearly axial input can
+    // otherwise spend every frame moving only its tiny sideways component.
+    const alongX = Math.abs(dx) >= Math.abs(dz);
+    if (dx && dz && (alongX ? step(x + dx, z) : step(x, z + dz))) return true;
+    // Project onto two pairs of forward tangents (45° and ~63°). Each
+    // candidate still needs full capsule clearance and never adds speed.
+    for (const slope of [1, 2]) {
+      const scale = 1 / (1 + slope * slope);
+      // Use remaining head-on clearance before introducing lateral motion.
+      if (step(x + dx * scale, z + dz * scale)) return true;
+      for (const side of [-slope, slope]) {
+        if (step(x + (dx - side * dz) * scale, z + (dz + side * dx) * scale)) return true;
+      }
+    }
+    if (alongX ? dz && step(x, z + dz) : dx && step(x + dx, z)) return true;
     return false;
   }
 
