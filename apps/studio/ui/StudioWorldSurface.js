@@ -83,6 +83,7 @@ export class StudioWorldSurface {
 
     try {
       nextInteraction=this.mountInteraction({
+        enterOrbit:()=>this.humanView?.setMode('orbit'),
         world:this.world,
         ui:this.ui,
         editor:this.editor,

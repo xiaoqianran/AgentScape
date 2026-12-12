@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import './WorldOverlays.css';
+import { workshopViews } from './WorkshopViews.js';
 
 // Environment camera presets, catalog and inline editors. Pointer selection and actions
 // belong to EditorController and the shared React dock.
@@ -56,19 +57,22 @@ export function createInlineEditors(parent, descriptors = []) {
   return host;
 }
 
-export function mountWorldInteraction({ world, ui, editor = null, host = null }) {
+export function mountWorldInteraction({ world, ui, editor = null, host = null, enterOrbit }) {
   const environment = world.environment;
   const viewport = world.rendering?.viewport?.();
   if (!environment || !viewport || !environment.interactions?.length) return null;
   environment.setCamera?.(viewport.camera);
   const controls = document.createElement('div');
   controls.className = 'cabin-views';
+  const picker=environment.id==='woodland-workshop'
+    ? workshopViews({controls,viewport,world,enterOrbit,views:environment.views}) : null;
   const viewButtons = [];
-  for(const view of environment.views || []) {
+  for(const view of picker ? [] : environment.views || []) {
     const button=document.createElement('button');
     button.type='button'; button.textContent=view.label;
     button.setAttribute('aria-pressed','false');
     button.addEventListener('click',()=>{
+      enterOrbit?.();
       for (const sibling of viewButtons) {
         const active=sibling === button;
         sibling.classList.toggle('active',active);
@@ -150,6 +154,7 @@ export function mountWorldInteraction({ world, ui, editor = null, host = null })
     host.addEventListener('keyup',persist);
   }
   return {persist,dispose(){
+    picker?.dispose();
     persist();
     stopInteraction?.();
     if (host) {

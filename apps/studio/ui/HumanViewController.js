@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadDetachedGltf } from '../../../modules/asset/AssetModule.js';
-import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { MToonMaterialLoaderPlugin, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { MToonNodeMaterial } from '@pixiv/three-vrm/nodes';
 import { retargetPlayerClips, createPlayerMotion } from './PlayerMotion.js';
 import { createAvatarGrounding } from './AvatarGrounding.js';
 import { disposeObject3D } from '../../../modules/rendering/disposeObject3D.js';
@@ -43,10 +44,12 @@ const VIEW_BUTTONS = Object.freeze([['orbit','轨道'],['first','第一人称'],
 
 // The two loads settle independently so a successful sibling is also freed
 // when the other fails. Ownership transfers only after the rig is ready.
-async function loadAvatar(avatar, href) {
+async function loadAvatar(avatar, href, renderer) {
   const [rig, animation] = await Promise.allSettled([
     loadDetachedGltf(new URL('/assets/player-anime.glb', href).href,
-      { plugins: [parser => new VRMLoaderPlugin(parser)] }),
+      { plugins: [parser => new VRMLoaderPlugin(parser, renderer?.isWebGPURenderer ? {
+        mtoonMaterialPlugin:new MToonMaterialLoaderPlugin(parser, { materialType:MToonNodeMaterial })
+      } : {})] }),
     loadDetachedGltf(new URL('/assets/player-motion-library.glb', href).href)
   ]);
   const gltf = rig.status === 'fulfilled' ? rig.value : null;
@@ -79,14 +82,46 @@ async function loadAvatar(avatar, href) {
 }
 
 // A view-only avatar never enters ObjectStore, Physics or Navigation.
-function createAvatar() {
+function createAvatar(world, camera) {
   const group = new THREE.Group();
   group.name = '$human-view';
   group.userData.viewOnly = true;
   group.visible = false;
   const avatar = { group, disposed: false, state: 'loading', supportY: null };
   if (typeof window !== 'undefined' && typeof window.location?.href === 'string')
-    void loadAvatar(avatar, window.location.href).catch(error => {
+    void loadAvatar(avatar, window.location.href, world.rendering?.renderer).then(() => {
+      const renderer = world.rendering?.renderer;
+      if (avatar.disposed || group.visible || !renderer?.compileAsync) return;
+      // Compile the hidden rig against the actual scene lights before the first switch.
+      // A failed optimization must never mark a loaded avatar as broken.
+      const prepare = async () => {
+        if (avatar.disposed || group.visible || world.rendering?.renderer !== renderer) return;
+        try {
+          // Project the visible child directly, without revealing its hidden parent.
+          const preview = camera.clone();
+          preview.translateZ(THIRD_PERSON_DISTANCE);
+          group.updateWorldMatrix(true, true);
+          await renderer.compileAsync(group.children[0], preview, world.scene);
+          // Compilation alone does not exercise skinned draws and shadow passes.
+          // Warm them on a private target; never paint a preview into the live canvas.
+          if (avatar.disposed || group.visible || world.rendering?.renderer !== renderer ||
+              renderer.getRenderTarget() || renderer.xr?.isPresenting) return;
+          const target = new THREE.RenderTarget(16, 16);
+          try {
+            renderer.setRenderTarget(target);
+            group.visible = true;
+            renderer.render(world.scene, preview);
+          } finally {
+            group.visible = false;
+            renderer.setRenderTarget(null);
+            target.dispose();
+          }
+        }
+        catch { /* The renderer can compile on first draw instead. */ }
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(prepare, { timeout:1500 });
+      else setTimeout(prepare, 0);
+    }).catch(error => {
       if (!avatar.disposed) { avatar.state = 'error'; avatar.error = String(error); console.error('Player avatar loading failed', error); }
     });
   return avatar;
@@ -118,7 +153,7 @@ export class HumanViewController {
     this.orientation = new THREE.Quaternion(0, 0, 0, 1);
     this.manifest = HUMAN_QUERY_MANIFEST;
     this.orbitState = world.rendering.cameraState?.() || null;
-    this.avatar = createAvatar();
+    this.avatar = createAvatar(world, this.camera);
     world.scene?.add?.(this.avatar.group);
     this.buttons = [];
     this.panel = null;
@@ -176,6 +211,7 @@ export class HumanViewController {
     }
     const hint = document.createElement('span');
     hint.className = 'human-views-hint';
+    this.hint=hint;
     hint.textContent = 'WASD 移动 · Shift 加速 · 拖动画面转视角';
     panel.append(hint);
     ui.viewport.append(panel);
@@ -185,6 +221,9 @@ export class HumanViewController {
   }
 
   refreshPanel() {
+    if(this.hint)this.hint.textContent=this.mode==='orbit'
+      ? '左键旋转 · 右键平移 · 滚轮缩放'
+      : 'WASD 移动 · Shift 加速 · 拖动画面转视角';
     for (const { mode, button } of this.buttons) {
       const active = mode === this.mode;
       button.classList.toggle('active', active);
@@ -214,6 +253,7 @@ export class HumanViewController {
       this.avatar.group.visible = mode === 'third';
     }
     this.mode = mode;
+    if (mode !== 'orbit') this.applyCamera();
     this.refreshPanel();
     this.world.events?.emit?.('human-view.mode', { mode });
     return true;
@@ -295,12 +335,16 @@ export class HumanViewController {
 
   update(frameTime = null) {
     const dt = this.delta(frameTime);
-    this.refreshAvatarStatus();
-    if (this.mode === 'orbit') return false;
+    if (this.mode === 'orbit') {
+      this.refreshAvatarStatus();
+      return false;
+    }
     const before = this.position.clone();
     this.integrate(dt);
-    this.avatar.motion?.update(dt, Math.hypot(this.position.x-before.x,this.position.z-before.z)>0.0001, this.keys.has('shift'));
-    if (this.mode === 'third' && this.avatar.grounding) this.avatar.supportY = this.avatar.grounding.update();
+    if (this.mode === 'third') {
+      this.avatar.motion?.update(dt, Math.hypot(this.position.x-before.x,this.position.z-before.z)>0.0001, this.keys.has('shift'));
+      if (this.avatar.grounding) this.avatar.supportY = this.avatar.grounding.update();
+    }
     this.applyCamera();
     this.refreshAvatarStatus();
     // Another controller may flip the rig back on; the human view owns the camera while active.

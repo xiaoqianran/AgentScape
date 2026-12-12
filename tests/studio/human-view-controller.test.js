@@ -225,6 +225,19 @@ describe('HumanViewController', () => {
     controller.dispose();
   });
 
+  it('switches the camera synchronously before the next simulation tick', () => {
+    const h = harness();
+    const controller = new HumanViewController({ world:h.world, windowTarget:h.windowTarget });
+    controller.setMode('first');
+    const eye = h.camera.position.clone();
+    controller.setMode('third');
+    expect(h.camera.position.distanceTo(eye)).toBeGreaterThan(0);
+    controller.setMode('first');
+    expect(h.camera.position.distanceTo(eye)).toBeCloseTo(0,6);
+    expect(controller.avatar.group.visible).toBe(false);
+    controller.dispose();
+  });
+
   it('pulls the third-person camera in front of a real wall hit', () => {
     const h = harness();
     const controller = new HumanViewController({ world:h.world, windowTarget:h.windowTarget });

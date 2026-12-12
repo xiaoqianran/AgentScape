@@ -45,8 +45,8 @@ export function createWoodlandWorkshop(options = {}) {
     if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.88 }));
     return materials.get(color);
   };
-  const box = (name, size, position, color, solid = true) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material(color));
+  const box = (name, size, position, color, solid = true, geometry = null) => {
+    const mesh = new THREE.Mesh(geometry || new THREE.BoxGeometry(...size), material(color));
     mesh.name = name;
     mesh.position.set(...position);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -64,8 +64,21 @@ export function createWoodlandWorkshop(options = {}) {
     mesh.add(lines);
     return mesh;
   };
-  const floor = box('Meadow', [26, 0.3, 24], [0, -0.15, 0], 0xa6b593);
-  box('Workshop floor', [12, 0.12, 9], [0, -0.06, -3.5], 0xe4d3b5);
+  // Cut the deck footprint out of the grass. Both surfaces stay at groundY
+  // without competing for depth. The original continuous collider stays intact.
+  const deckSize = [12, 0.12, 9], deckCenter = [0, -0.06, -3.5];
+  const meadow = new THREE.Shape();
+  meadow.moveTo(-13,-12).lineTo(-13,12).lineTo(13,12).lineTo(13,-12).closePath();
+  const hole = new THREE.Path();
+  const halfWidth = deckSize[0]/2, halfDepth = deckSize[2]/2;
+  // Before rotation the shape's Y axis points along world -Z.
+  const front = -deckCenter[2]-halfDepth, back = -deckCenter[2]+halfDepth;
+  hole.moveTo(-halfWidth,front).lineTo(halfWidth,front).lineTo(halfWidth,back).lineTo(-halfWidth,back).closePath();
+  meadow.holes.push(hole);
+  const turf = new THREE.ExtrudeGeometry(meadow,{depth:0.3,bevelEnabled:false})
+    .translate(0,0,-0.15).rotateX(-Math.PI/2);
+  const floor = box('Meadow', [26, 0.3, 24], [0, -0.15, 0], 0xa6b593, true, turf);
+  box('Workshop floor', deckSize, deckCenter, 0xe4d3b5);
   box('Back wall', [12, 3.8, 0.22], [0, 1.9, -8], 0xe8dcc3);
   box('West wall', [0.22, 2.7, 9], [-6, 1.35, -3.5], 0xd4c3a4);
   for (const x of [-5.8, 5.8]) {

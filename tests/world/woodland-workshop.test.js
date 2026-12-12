@@ -1,9 +1,27 @@
 import { expect, it } from 'vitest';
+import { Raycaster, Vector3 } from 'three';
 import { createWoodlandWorkshop } from '../../modules/world/content/woodlandWorkshop.js';
 import { cabinCanvasHost } from '../helpers/cabinCanvasHost.js';
 import { ObjectStore } from '../../modules/world/runtime/ObjectStore.js';
 import { disposeObject3D } from '../../modules/rendering/disposeObject3D.js';
 import { createRecastNavigationSystem } from '../helpers/createRecastNavigationSystem.js';
+
+it('has one visible ground surface on either side of the workshop threshold', () => {
+  const environment = createWoodlandWorkshop();
+  try {
+    environment.root.updateMatrixWorld(true);
+    const surfaces = [environment.floor, environment.root.getObjectByName('Workshop floor')];
+    for (const [x,z,name] of [[1,-3,'Workshop floor'],[2,0.999,'Workshop floor'],[2,1.001,'Meadow'],[6.01,-3,'Meadow']]) {
+      const ray = new Raycaster(new Vector3(x,2,z),new Vector3(0,-1,0));
+      const hits = ray.intersectObjects(surfaces,false);
+      expect(hits.map(hit=>hit.object.name)).toEqual([name]);
+      expect(hits[0].point.y).toBeCloseTo(0, 6);
+    }
+  } finally {
+    environment.dispose();
+    disposeObject3D(environment.root);
+  }
+});
 
 it('connects the garden to both workshop work areas through production Recast', async () => {
   const environment = createWoodlandWorkshop();
