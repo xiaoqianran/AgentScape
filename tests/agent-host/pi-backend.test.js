@@ -1,8 +1,47 @@
 import {describe,it,expect} from 'vitest';
 import http from 'node:http';
-import {acceptedSceneChecks,runPiAgent} from '../../apps/agent-host/PiAgentBackend.js';
+import {acceptedSceneChecks,createReadLoopGuard,runPiAgent} from '../../apps/agent-host/PiAgentBackend.js';
 
-import {changesWorld} from '../../apps/agent-host/McpWorldTools.js';
+import {bindWorldTools,changesWorld} from '../../apps/agent-host/McpWorldTools.js';
+
+it('stops unchanged read cycles but permits polling, changing results and writes',()=>{
+  const guard=createReadLoopGuard();
+  const read=(target,value,tool='scene_observe')=>guard({tool,mutates:tool==='scene_apply',outcome:{state:'accepted'}},{target},{content:[value]});
+  for(let n=0;n<6;n++){
+    expect(read('a',n)).toBe(false);
+    expect(read('job',1,'scene_job')).toBe(false);
+  }
+  for(let n=0;n<6;n++)expect(read('a',n)).toBe(false);
+  for(let n=0;n<2;n++){
+    expect(read('a',1)).toBe(false);
+    expect(read('b',2)).toBe(false);
+  }
+  expect(read('a',1)).toBe(false);
+  expect(read('b',2)).toBe(true);
+  expect(read('a',1,'scene_apply')).toBe(false);
+  expect(read('b',2)).toBe(false);
+});
+
+it('binds actors, tracks writes and omits requestId for prefab capture',async()=>{
+  const calls=[];
+  const client={callTool:async(name,args)=>{
+    calls.push(args);
+    return {content:[{type:'text',text:'{}'}]};
+  }};
+  const names=['scene_prefab','scene_npc','scene_keyframes','scene_perception'];
+  const connection=bindWorldTools(client,{worldSessionId:'bound'},names.map(name=>({
+    name,inputSchema:{properties:{worldSessionId:{},requestId:{},request:{}}}
+  })));
+  for(const [index,operation] of [[0,'capture'],[0,'instantiate'],[1,'status'],[1,'step'],[2,'status'],[2,'play'],[3,'observe']]){
+    const tool=connection.tools[index];
+    expect(tool.parameters.properties).not.toHaveProperty('worldSessionId');
+    await tool.execute(String(calls.length),{worldSessionId:'wrong',requestId:'wrong',request:{operation}});
+  }
+  expect(calls.every(a=>a.worldSessionId==='bound')).toBe(true);
+  expect(calls[0]).not.toHaveProperty('requestId');
+  expect(connection.mutations.map(m=>m.tool)).toEqual(names.slice(0,3));
+  expect(new Set(connection.mutations.map(m=>m.requestId)).size).toBe(3);
+});
 
 it('accepts explicit Runtime evidence and rejects empty, partial and legacy-looking successes',()=>{
   const checks=['house','tree'].map(targetId=>({targetId,verified:true}));

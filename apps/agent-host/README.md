@@ -114,3 +114,11 @@ node_modules/.bin/dsh.cmd --profile sdk-minimal --patch apps/agent-host/dsh-rest
 ### 统一任务证据契约
 
 最终结果的 evidence 字段按 structure、behavior、visual 与 persistence 分类，绑定同一运行实例和版本；必须逐项复核实际请求的条件。视觉要求未满足时不会标记 completed，修订失败时旧证据不能冒充当前证据。详见 [TaskEvidence](../../docs/architecture/task-evidence.md)。
+
+### 私有世界 NewAPI 实测
+
+在仓库根目录运行 `node apps/agent-host/private-probe.mjs`。此命令会通过本机配置的模型端点发出真实请求，可能计费。读取已有环境变量或 .env.local，使用与 Host 一致的 Pi 配置。请勿提交密钥。
+
+测试启动一次性本地 MCP 世界，由 runPiAgent 选择观察、交互、查询任务和验收操作。提示明确要求使用自动接近动作并禁止额外导航。工具调用最多 18 次，模型运行超时 180 秒。检查开柜、取杯和放杯的任务验证结果、模型发起的场景验收和独立读回的杯桌关系。日志中的 ok 只表示工具调用返回，需查看任务 status、verified 和最后的 delivered。结束后移除临时世界。
+
+该探针直接复用 Pi 后端及工具绑定，使用独立的场景工具子集，未经过 Studio 浏览器配对、Host HTTP 路由或最终验收器。它不测试整套咖啡店经营流程。远程模型输出有随机性，常规回归使用本地测试。
