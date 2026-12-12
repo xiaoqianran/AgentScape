@@ -61,6 +61,24 @@ export default function ProductApp(){
   const [concept,setConcept]=useState(null),[searchOpen,setSearchOpen]=useState(false),[search,setSearch]=useState('');
   const [createOpen,setCreateOpen]=useState(false),[draftName,setDraftName]=useState('');
   const detailRef=useRef(null),searchRef=useRef(null),mainRef=useRef(null),createRef=useRef(null);
+  const handleSearchKey = event => {
+    if(event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const dialog = event.currentTarget;
+    const input = dialog.querySelector('input');
+    const fromInput = event.target === input;
+    if(event.key === 'Enter' && fromInput && input.value.trim()){
+      event.preventDefault();
+      dialog.querySelector('.as-search-results a, .as-search-results button')?.click();
+      return;
+    }
+    if(!['ArrowDown','ArrowUp'].includes(event.key)) return;
+    const results = [...dialog.querySelectorAll('.as-search-results a, .as-search-results button')];
+    const index = results.indexOf(event.target);
+    if(!results.length || (!fromInput && index < 0)) return;
+    event.preventDefault();
+    const next = event.key === 'ArrowDown' ? index + 1 : fromInput ? results.length - 1 : index - 1;
+    (results[next] || input).focus();
+  };
   const openCreate=(name='')=>{setDraftName(name);setCreateOpen(true);};
   const navigate=(next,event)=>{
     if(event&&(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey))return;
@@ -87,7 +105,21 @@ export default function ProductApp(){
     });
     return ()=>{active=false;};
   },[needsDrafts,refreshKey]);
-  useEffect(()=>{const shortcut=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setSearch('');setSearchOpen(true);}};window.addEventListener('keydown',shortcut);return()=>window.removeEventListener('keydown',shortcut);},[]);
+  useEffect(()=>{
+    const shortcut = event => {
+      if(!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+      if(detailRef.current?.open || createRef.current?.open) return;
+      event.preventDefault();
+      if(searchRef.current?.open){
+        searchRef.current.querySelector('input').focus();
+        return;
+      }
+      setSearch('');
+      setSearchOpen(true);
+    };
+    window.addEventListener('keydown',shortcut);
+    return ()=>window.removeEventListener('keydown',shortcut);
+  },[]);
   useEffect(()=>{const dialog=detailRef.current;if(concept&&dialog&&!dialog.open)dialog.showModal();else if(!concept&&dialog?.open)dialog.close();},[concept]);
   useEffect(()=>{const dialog=searchRef.current;if(searchOpen&&dialog&&!dialog.open)dialog.showModal();else if(!searchOpen&&dialog?.open)dialog.close();},[searchOpen]);
   useEffect(()=>{const dialog=createRef.current;if(createOpen&&dialog&&!dialog.open)dialog.showModal();else if(!createOpen&&dialog?.open)dialog.close();},[createOpen]);
@@ -123,7 +155,12 @@ export default function ProductApp(){
       <footer className="as-footer"><span>AgentScape / Create · Simulate · Imagine</span><a href={LINKS.observatory}>技术实验室 ↗</a><a href="/?prototype=1">旧版界面原型 ↗</a></footer></div>
     </main>
     <dialog ref={detailRef} className="as-dialog" aria-labelledby="as-concept-title" onClose={()=>setConcept(null)}>{concept&&<><button className="as-dialog-close" aria-label="关闭构思" onClick={()=>setConcept(null)}><IconClose/></button><ConceptArt concept={concept}/><div className="as-detail"><p className="as-kicker">CONCEPT {concept.number} / {concept.english}</p><h2 id="as-concept-title">{concept.title}</h2><p className="as-detail-intro">{concept.summary}</p><h3>世界观</h3><p>{concept.story}</p><h3>交互构思</h3><p>{concept.interaction}</p><h3>实现方向</h3><p>{concept.implementation}</p><div className="as-actions"><a className="as-button" href={LINKS.create+'&draftName='+encodeURIComponent(concept.title)}>以此为灵感创建草稿 ↗</a><button className="as-button as-ghost" onClick={()=>setConcept(null)}>返回图鉴</button></div></div></>}</dialog>
-    <dialog ref={searchRef} className="as-dialog as-search-dialog" aria-label="全局搜索" onClose={()=>setSearchOpen(false)}><header><IconSearch/><input autoFocus type="search" placeholder="搜索世界、灵感与本机作品" aria-label="全局搜索" value={search} onChange={e=>setSearch(e.target.value)}/><button aria-label="关闭搜索" onClick={()=>setSearchOpen(false)}><IconClose/></button></header><div className="as-search-results">{searchWorlds.length>0&&<h3>世界</h3>}{searchWorlds.map(w=><a key={w.id} href={w.studioUrl}>{w.name}<span>↗</span></a>)}{searchConcepts.length>0&&<h3>灵感</h3>}{searchConcepts.map(c=><button key={c.id} onClick={()=>{setSearchOpen(false);setConcept(c);}}>{c.title}<span>阅读</span></button>)}{searchDrafts.length>0&&<h3>本机作品</h3>}{searchDrafts.map(d=><a key={d.kind+d.id} href={draftUrl(d)}>{d.name}<span>↗</span></a>)}{!searchWorlds.length&&!searchConcepts.length&&!searchDrafts.length&&<p className="as-empty">没有搜索结果。</p>}</div></dialog>
+    <dialog ref={searchRef} onKeyDown={handleSearchKey} className="as-dialog as-search-dialog" aria-label="全局搜索" onClose={()=>setSearchOpen(false)}><header><IconSearch/><input autoFocus type="search" placeholder="搜索世界、灵感与本机作品" aria-label="全局搜索" value={search} onChange={e=>setSearch(e.target.value)}/><button aria-label="关闭搜索" onClick={()=>setSearchOpen(false)}><IconClose/></button></header>
+      <div className="as-search-meta">
+        <span role="status">{searchWorlds.length+searchConcepts.length+searchDrafts.length} 项结果</span>
+        <span className="as-search-hint">↑ ↓ 选择　Enter 打开　Esc 关闭</span>
+      </div>
+      <div className="as-search-results" key={search}>{searchWorlds.length>0&&<h3>世界</h3>}{searchWorlds.map(w=><a key={w.id} href={w.studioUrl}>{w.name}<span>↗</span></a>)}{searchConcepts.length>0&&<h3>灵感</h3>}{searchConcepts.map(c=><button key={c.id} onClick={()=>{setSearchOpen(false);setConcept(c);}}>{c.title}<span>阅读</span></button>)}{searchDrafts.length>0&&<h3>本机作品</h3>}{searchDrafts.map(d=><a key={d.kind+d.id} href={draftUrl(d)}>{d.name}<span>↗</span></a>)}{!searchWorlds.length&&!searchConcepts.length&&!searchDrafts.length&&<p className="as-empty">没有搜索结果。</p>}</div></dialog>
     <dialog ref={createRef} className="as-dialog as-create-dialog" aria-labelledby="as-create-title" onClose={()=>setCreateOpen(false)}>
       <form onSubmit={e=>{e.preventDefault();const name=draftName.trim();if(name)location.assign(LINKS.create+'&draftName='+encodeURIComponent(name));}}>
         <h2 id="as-create-title">创建世界</h2><p>命名你的作品，进入 Studio 开始创作。</p>

@@ -98,3 +98,20 @@ test('Celestial editorial hero uses a real original local image without a render
   await page.screenshot({path:testInfo.outputPath('celestial-home.png')});
   expect(errors).toEqual([]);
 });
+
+test('global search preserves the query and supports keyboard selection',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'创建世界',exact:true}).first().waitFor();
+  await page.keyboard.press('Control+k');
+  const dialog=page.getByRole('dialog',{name:'全局搜索'});
+  const search=dialog.getByRole('searchbox');
+  await search.fill('宇宙孤独');
+  await expect(dialog.getByRole('status')).toHaveText('1 项结果');
+  await search.press('ArrowDown');
+  await expect(dialog.getByRole('button',{name:/宇宙孤独/})).toBeFocused();
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('宇宙孤独');
+  await search.press('Enter');
+  await expect(page.getByRole('dialog',{name:'宇宙孤独'})).toBeVisible();
+});

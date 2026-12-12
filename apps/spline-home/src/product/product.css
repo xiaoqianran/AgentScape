@@ -92,3 +92,33 @@
   .as-hero-caption { right:12px; bottom:10px; font-size:10px; }
 }
 @media(prefers-reduced-motion:reduce) { .as-world-card:hover img { transform:none; } }
+
+.as-search-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: 88dvh;
+}
+.as-search-meta {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 24px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.as-search-results { overscroll-behavior: contain; }
+.as-search-results :is(a,button) {
+  overflow-wrap: anywhere;
+  min-height: 44px;
+  align-items: center;
+}
+.as-search-results :is(a,button):focus-visible {
+  background: var(--ds-surface-1);
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.as-search-results span { flex: none; }
+@media (max-width: 520px), (pointer: coarse) {
+  .as-search-hint { display: none; }
+  .as-search-dialog input { font-size: 16px; }
+  .as-search-dialog header button { width: 44px; height: 44px; flex: none; }
+}
