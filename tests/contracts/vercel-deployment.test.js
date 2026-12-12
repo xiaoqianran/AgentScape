@@ -11,7 +11,7 @@ const entries = [
   ['/', 'apps/spline-home/index.html', '<title>AgentScape · 世界创作工作空间</title>'],
   ['/studio/', 'index.html', '<title>AgentScape</title>'],
   ['/home/', 'apps/spline-home/index.html', '<title>AgentScape · 世界创作工作空间</title>'],
-  ['/starter/', 'apps/starter/index.html', '<title>AgentScape · First world</title>'],
+  ['/starter/', 'apps/starter/index.html', '<title>体验世界交互 · AgentScape</title>'],
   ['/observatory/', 'apps/observatory/index.html', '<title>AgentScape Observatory</title>'],
   ['/examples/code-project/', 'examples/code-project/index.html', '<title>自由代码世界 · AgentScape</title>'],
   ['/examples/native-scene/', 'examples/native-scene/index.html', '<title>原生 Three.js · AgentScape</title>'],
