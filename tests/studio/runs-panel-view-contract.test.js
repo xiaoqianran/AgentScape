@@ -25,6 +25,9 @@ describe('RunsPanelView contract',()=>{
   it('renders the empty-state contract for a fresh session',()=>{
     const html=renderToStaticMarkup(createElement(RunsPanelView,{controller:controller([])}));
     expect(html).toContain('暂无执行记录');
-    expect(html).toContain('已完成、部分完成、失败和取消的智能体任务会显示在这里。');
+    expect(html).toContain('执行任务后，可以在这里回看步骤、结果和失败原因。');
+    expect(html).not.toContain('前往执行任务');
+    const actionable=renderToStaticMarkup(createElement(RunsPanelView,{controller:controller([]),onStart:()=>{}}));
+    expect(actionable).toContain('前往执行任务');
   });
 });
