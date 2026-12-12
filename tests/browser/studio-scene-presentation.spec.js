@@ -23,7 +23,7 @@ test('Studio shares saved camera, lights and HDRI with MCP, switches views and d
   };
   try{
     await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+app.port+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+token}}}));
-    await page.goto('/studio/?page=world&world=industrial-cabinet-lab&renderer=webgl&mcpPort='+app.port+'&renderScale=.5');
+    await page.goto('/studio/?page=world&authoring=new&renderer=webgl&mcpPort='+app.port+'&renderScale=.5');
     await waitForRuntimeReady(page);
     await expect(page.locator('.studio-mcp-connection')).toHaveAttribute('data-bridge-state','connected',{timeout:30000});
     const recipe={schema:'agentscape.asset-recipe',schemaVersion:1,id:'ui/scene-presentation-board',

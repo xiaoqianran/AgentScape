@@ -94,10 +94,8 @@ if(process.env.AGENTSCAPE_THREE_R180){
     await page.getByLabel('筛选物品语义').fill('mesh');
     await page.getByRole('button',{name:'扫描场景'}).click();
     await expect(page.locator('.native-semantic-panel')).toContainText('animate');
-    if(process.env.AGENTSCAPE_TEST_VISION){
-      await page.getByRole('button',{name:'本机四视角识别'}).click();
-      await expect(page.locator('.native-semantic-panel')).toContainText('mobilenetv2-12-int8');
-    }
+    await page.getByRole('button',{name:'采集四视角'}).click();
+    await expect(page.locator('.native-capture-views img')).toHaveCount(4);
     const first=await canvas.screenshot();
     await expect.poll(async()=>first.equals(await canvas.screenshot())).toBe(false);
     expect(errors).toEqual([]);

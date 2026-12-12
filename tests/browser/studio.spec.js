@@ -128,6 +128,9 @@ test('fixed protocol task starts, cancels its pending model request and retries 
   // Fixed-protocol gateway is a Legacy-only fixture; Pi/DSH use a different host.
   await page.locator('#task-agent-backend').selectOption('legacy');
   await page.locator('#input').fill('固定协议验收：观察世界后等待取消');
+  await page.locator('#world-inspect-mode').click();
+  await page.locator('#world-task-mode').click();
+  await expect(page.locator('#input')).toHaveValue('固定协议验收：观察世界后等待取消');
   await page.locator('#send').click();
   await expect.poll(() => gateway.requests.length).toBe(1);
   expect(gateway.requests[0].messages.findLast(message => message.role === 'user').content).toContain('"id":"cup_01"');
@@ -136,6 +139,10 @@ test('fixed protocol task starts, cancels its pending model request and retries 
   await page.locator('#cancel-task').click();
   release();
   await expect(page.locator('#task-state')).toHaveAttribute('data-state', 'cancelled');
+  await page.getByRole('navigation',{name:'跳转到执行阶段'}).getByText('结果').click();
+  await expect(page.locator('#agent-result-label')).toBeInViewport();
+  await expect(page.locator('#task-agent-backend')).toBeInViewport();
+  await expect(page.locator('#task-actor')).toBeInViewport();
   await expect(page.locator('#scene-object-list [data-object-id]')).toHaveCount(objects);
   await expect(page.locator('[data-object-id="cup_01"]')).toBeVisible();
   expect(gateway.requests).toHaveLength(1);

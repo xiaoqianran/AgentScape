@@ -25,6 +25,7 @@ test('Studio uses the same live Affordance vocabulary as Scene SDK and rejects f
 
 test('multiple Agents require an explicit shared choice in inspector and task planning',async({page,gateway})=>{
   await enterWorld(page);
+  await page.getByRole('button',{name:'编辑',exact:true}).click();
   await page.getByRole('button',{name:'添加资源',exact:true}).click();
   await page.locator('[data-asset-id="agent"] button[title="放到视口中心"]').click();
   await page.getByRole('button',{name:'场景对象',exact:true}).click();
