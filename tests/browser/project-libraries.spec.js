@@ -226,6 +226,7 @@ test('Studio shows searchable module paths, imports a folder and replaces the ac
   await expect(panel.locator('code')).toHaveText('agentscape3d-extras/trail');
   await panel.locator('summary').click();
   await page.locator('input[webkitdirectory]').first().setInputFiles(resolve('examples/code-project/extension-orbit'));
+  await page.getByRole('button',{name:/工程文件/,expanded:false}).click();
   await expect(page.getByLabel('项目文件列表')).toContainText('main.js');
   const run=page.locator('.code-project-run'),canvas=page.locator('.studio-code-project-viewport canvas');
   await run.click();

@@ -36,8 +36,8 @@ test('Celestial Editorial Studio palette is readable and preserves a real world 
   await run.click();
   await expect(page.locator('.studio-code-project-viewport canvas')).toBeVisible();
   await expect(editor.locator('output')).toHaveText('代码世界运行中');
-  await expect(editor.locator('textarea')).toHaveCSS('color','rgb(240, 237, 231)');
-  const layout=await page.evaluate(()=>{const source=document.querySelector('.code-source-label');const textarea=source.querySelector('textarea');const following=source.nextElementSibling;const tabs=[...document.querySelectorAll('.inspector-chrome button[aria-pressed]')];return {sourceBottom:source.getBoundingClientRect().bottom,textareaBottom:textarea.getBoundingClientRect().bottom,nextTop:following.getBoundingClientRect().top,tabs:tabs.map(el=>({width:el.clientWidth,height:el.clientHeight,scroll:el.scrollHeight}))};});
+  await expect(editor.locator('.ide-highlight')).toHaveCSS('color','rgb(223, 221, 236)');
+  const layout=await page.evaluate(()=>{const source=document.querySelector('.source-workspace');const textarea=source.querySelector('textarea');const following=source.nextElementSibling;const tabs=[...document.querySelectorAll('.inspector-chrome button[aria-pressed]')];return {sourceBottom:source.getBoundingClientRect().bottom,textareaBottom:textarea.getBoundingClientRect().bottom,nextTop:following.getBoundingClientRect().top,tabs:tabs.map(el=>({width:el.clientWidth,height:el.clientHeight,scroll:el.scrollHeight}))};});
   expect(layout.sourceBottom).toBeGreaterThanOrEqual(layout.textareaBottom);
   expect(layout.nextTop).toBeGreaterThanOrEqual(layout.sourceBottom);
   expect(layout.tabs.length).toBe(2);

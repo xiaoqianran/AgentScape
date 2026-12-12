@@ -30,7 +30,7 @@ test('mobile studio keeps the scene sidebar and file menu usable', async ({ page
   await page.setViewportSize({ width: 390, height: 800 });
   await page.route('http://127.0.0.1:39015/**', route => route.abort('connectionrefused'));
   await page.route('http://127.0.0.1:48123/**', route => route.abort('connectionrefused'));
-  await page.goto('/studio/?page=world&world=monument-hall');
+  await page.goto('/studio/?page=world&world=woodland-workshop');
   await expect(page.locator('#runtime-status')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   const toggle = page.locator('#scene-sidebar-toggle');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');

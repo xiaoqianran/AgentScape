@@ -4,7 +4,7 @@ import sharp from 'sharp';
 
 test('managed-only native still excludes built-in world geometry without altering the live world',async({page})=>{
  test.setTimeout(180000);
- await page.goto('/studio/?page=world&world=monument-hall&renderer=webgl&renderScale=.5');
+ await page.goto('/studio/?page=world&world=woodland-workshop&renderer=webgl&renderScale=.5');
  await waitForRuntimeReady(page);
  await page.getByRole('button',{name:'编辑',exact:true}).click();
  const menu=page.locator('.presentation-menu');

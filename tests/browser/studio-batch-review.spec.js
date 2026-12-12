@@ -13,7 +13,7 @@ test('MCP stages coordinated changes, Studio reviews and applies them, then undo
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  try {
   server=await startServer({tokens:[{identity:'batch-review-test',token}],root,port:0,
-    dataRoot:path.join(root,'assets'),studioOrigins:['http://127.0.0.1:4178']});
+    dataRoot:path.join(root,'assets'),studioOrigins:[new URL(test.info().project.use.baseURL).origin]});
   client=new Client({name:'batch-review-test',version:'1'});
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`),{
    requestInit:{headers:{Authorization:'Bearer '+token}}
@@ -43,6 +43,7 @@ test('MCP stages coordinated changes, Studio reviews and applies them, then undo
   expect(preview).toMatchObject({status:'project-batch-preview',baseRevision:1,operations:3,files:2,resources:0});
   expect(preview.changes.map(item=>item.path)).toEqual(['lib/config.js','main.js']);
   await expect(page.getByLabel('批量修改审阅')).toContainText('待审阅多文件修改');
+  await page.getByRole('button',{name:/工程文件/,expanded:false}).click();
   await expect(page.getByLabel('项目文件列表')).not.toContainText('lib/config.js');
   await page.locator('.code-project-diff').filter({hasText:'main.js'}).locator('summary').click();
   await expect(page.getByLabel('修改差异 main.js')).toContainText("+ import {configured}");
