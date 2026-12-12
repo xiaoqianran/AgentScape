@@ -1,3 +1,4 @@
+import {parseGaussianOpticalProfile} from './GaussianOpticalProfile.js';
 const validPoint=p=>Array.isArray(p)&&p.length===3&&p.every(x=>Number.isFinite(x)&&Math.abs(x)<=1e7);
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const fail=code=>Object.assign(new Error(code),{code});
@@ -37,23 +38,28 @@ export function parseGaussianHierarchy(manifest,baseUrl){
   }
   const roots=manifest.roots.map(raw=>parse(raw));
   if(!integer(sourceCount,1,4194304))throw fail('GAUSSIAN_HIERARCHY_SOURCE_LIMIT');
-  return {schemaVersion:2,roots,nodes,pages,sourceCount,shDegree:degree,maxDepth};
+  return {schemaVersion:2,roots,nodes,pages,sourceCount,shDegree:degree,maxDepth,opticalProfile:parseGaussianOpticalProfile(manifest.opticalProfile,roots,nodes)};
 }
 
 // Max heap: refine the largest projected center-space error first. Each
 // replacement is a complete child set, never a partial spatial frontier.
-export function selectGaussianHierarchyCut(roots,focus,{projectionScale,pixelError=4,capacity}){
+export function selectGaussianHierarchyCut(roots,focus,{projectionScale,pixelError=4,capacity,previous=null,ancestors=null,hysteresisRatio=0,priorityBias=null,budgetPriority='error'}){
   if(!validPoint(focus)||!Number.isFinite(projectionScale)||projectionScale<=0||!Number.isFinite(pixelError)||pixelError<=0||
-    !integer(capacity,1,4194304))throw fail('GAUSSIAN_HIERARCHY_CUT_OPTIONS');
+    !integer(capacity,1,4194304)||!Number.isFinite(hysteresisRatio)||hysteresisRatio<0||hysteresisRatio>.5||!['error','cost-aware'].includes(budgetPriority))throw fail('GAUSSIAN_HIERARCHY_CUT_OPTIONS');
   const target=new Map(roots.map(n=>[n.id,n])),heap=[];
   let count=roots.reduce((n,c)=>n+c.page.splatCount,0),limited=0;
   if(count>capacity)throw fail('GAUSSIAN_COARSE_CAPACITY');
   const score=n=>n.geometricError*projectionScale/Math.max(.001,distance(n.bounds,focus));
-  const higher=(a,b)=>a.error>b.error||a.error===b.error&&a.node.id<b.node.id;
+  const refined=new Set();
+  if(previous&&hysteresisRatio>0)for(const n of previous.values()){let p=n.parent;while(p){refined.add(p);p=ancestors?.get(p)?.parent??null;}}
+  const higher=(a,b)=>a.rank>b.rank||a.rank===b.rank&&a.node.id<b.node.id;
   function push(node){
     if(!node.children.length)return;
-    const item={node,error:score(node)};
-    if(item.error<=pixelError)return;
+    const error=score(node),extra=node.children.reduce((s,c)=>s+c.page.splatCount,0)-node.page.splatCount;
+    const cost=budgetPriority==='cost-aware'?Math.sqrt(Math.max(1,extra)):1;
+    const item={node,error,rank:error*(priorityBias?.(node)??1)/cost};
+    const threshold=pixelError*(refined.has(node.id)?1-hysteresisRatio:1);
+    if(item.error<=threshold)return;
     let i=heap.length;heap.push(item);
     while(i>0){const parent=(i-1)>>1;if(!higher(item,heap[parent]))break;heap[i]=heap[parent];i=parent;}heap[i]=item;
   }

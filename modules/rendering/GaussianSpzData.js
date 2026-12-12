@@ -44,7 +44,7 @@ function selectRows(sourceCount,targetCount,write,signal) {
   };
 }
 
-export async function decodeGaussianSpz(bytes,{maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET,limits={},signal,maxDecodedBytes=Infinity}={}) {
+export async function decodeGaussianSpz(bytes,{maxSplats=DEFAULT_RUNTIME_SPLAT_BUDGET,limits={},signal,maxDecodedBytes=Infinity,includeRawHarmonics=false}={}) {
   signal?.throwIfAborted();
   const {SpzReader,utils}=await import('@sparkjsdev/spark');
   signal?.throwIfAborted();
@@ -55,8 +55,10 @@ export async function decodeGaussianSpz(bytes,{maxSplats=DEFAULT_RUNTIME_SPLAT_B
     if (reader.shDegree > 3) throw new Error('SPZ spherical harmonics degree is unsupported: '+reader.shDegree);
     const admission=gaussianAdmission(reader.numSplats,maxSplats,limits);
     const {sourceSplatCount:n,splatCount:m}=admission;
-    if(m*(64+[0,8,24,40][reader.shDegree])>maxDecodedBytes)throw new RangeError('GAUSSIAN_DECODE_BUDGET_EXCEEDED');
-    const position=new Float32Array(m*4),color=new Float32Array(m*4),covariance=new Float32Array(m*8),extra={};
+    const rawBands=includeRawHarmonics?[9,15,21].slice(0,reader.shDegree):[];
+    const rawBytes=m*4*rawBands.reduce((n,k)=>n+k,0);
+    if(m*(64+[0,8,24,40][reader.shDegree])+rawBytes>maxDecodedBytes)throw new RangeError('GAUSSIAN_DECODE_BUDGET_EXCEEDED');
+    const position=new Float32Array(m*4),color=new Float32Array(m*4),covariance=new Float32Array(m*8),extra={},harmonics=rawBands.map(n=>new Float32Array(m*n));
     if(reader.shDegree>=1)extra.sh1=new Uint32Array(m*2);
     if(reader.shDegree>=2)extra.sh2=new Uint32Array(m*4);
     if(reader.shDegree>=3)extra.sh3=new Uint32Array(m*4);
@@ -85,12 +87,13 @@ export async function decodeGaussianSpz(bytes,{maxSplats=DEFAULT_RUNTIME_SPLAT_B
         if(sh1)utils.encodeSh1Rgb(extra.sh1,i,sh1);
         if(sh2)utils.encodeSh2Rgb(extra.sh2,i,sh2);
         if(sh3)utils.encodeSh3Rgb(extra.sh3,i,sh3);
+        const values=[sh1,sh2,sh3];for(let b=0;b<harmonics.length;b++)harmonics[b].set(values[b],i*rawBands[b]);
       })
     );
     signal?.throwIfAborted();
     const payloadBytes=position.byteLength+color.byteLength+covariance.byteLength+
       Object.values(extra).reduce((sum,a)=>sum+a.byteLength,0);
-    return {...admission,data:{position,color,covariance,extra},payloadBytes};
+    return {...admission,data:{position,color,covariance,extra,...(includeRawHarmonics?{harmonics}:{})},payloadBytes,...(includeRawHarmonics?{rawHarmonicsBytes:rawBytes}:{})};
   } finally {
     // Release the gzip stream even when the header is rejected or a world switch aborts.
     await reader.reader.reader.cancel().catch(()=>{});

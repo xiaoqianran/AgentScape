@@ -515,7 +515,8 @@ export class RenderingSystem {
     const visual=this.generatedVisual;
     if(!visual?.update)return;
     const lod=visual.update(camera);
-    this.generatedVisualState={...this.generatedVisualState,lod,splatCount:lod.activeSplats,sampled:lod.activeSplats!==lod.sourceSplats};
+    this.generatedVisualState={...this.generatedVisualState,lod,splatCount:lod.activeSplats,sampled:lod.activeSplats!==lod.sourceSplats,
+      ...(Number.isFinite(lod.payloadBytes)?{payloadBytes:lod.payloadBytes}:{})};
   }
 
   render(timestamp = performance.now()) {

@@ -118,3 +118,25 @@ node dev/build-gaussian-hierarchy.mjs input.spz new-output-directory 4 3 4（最
 ### TAA + Meshlet 实验
 
 prepareTemporalCullCamera 复制作者相机并按实际输出宽高扩大保守裁剪视锥，每侧覆盖整段 Halton 亚像素抖动；角点单测通过。托管世界仅在 options.temporalMeshlets=true 时使用该视锥进行 Meshlet frustum culling，不用 Hi-Z 或实例重排。自由代码可调用 fx.getTemporalCullCamera(camera) 获取保守裁剪相机。默认 TAA 仍用原生路径，避免未验证画面变化。实验 --temporal-meshlets，RTX4060、49152三角面、810 clusters、6批压缩，5组相机位置、GPU错误0。优化与原生 MAE 0.008～0.098/255，原生重复运行基线 0.006～0.031/255，最大通道差103；尚未达到像素等价，不能宣称无损。后续需要验证速度/历史重投影和稳定性。
+
+### 光学聚合实验（离线、显式选择）
+
+node dev/build-gaussian-hierarchy.mjs input.spz new-output-directory 4 3 4 moments 。默认 sample 不变；moments 支持 SH0～SH3 且源点数不超过 250000，超过上限明确拒绝。SH1～SH3 从 SPZ 解码浮点系数按相同 alpha×面积权重聚合，保留源坐标系基底，不随协方差主轴旋转；额外 SH3 浮点缓存最多 45 MB。Spark SPZ 对 SH1 使用 5 bit 桶、SH2/3 使用 4 bit 桶，因此聚合写回存在编码量化，不承诺原始系数逐位无损。粗级按 Morton 空间顺序分组，使用 alpha×平均投影面积近似权重匹配一阶中心、二阶协方差和 DC 颜色；3×3 对称 Jacobi 分解重建 SPZ scale/quaternion，使用光学厚度与平均投影面积估算合并透明度。以组内锚点计算二阶矩避免大坐标抵消；叶级保持原编码流程，测试验证相同叶页 SHA-256 与逐级点数预算。非精确辐射积分，不是方向无关的严格光学误差界；空间分组可能跨越不同表面，远景过度扩张、方向相关遮挡及光学误差控制仍待研究。
+
+复现 AGENTSCAPE_GPU_BROWSER=chrome，node dev/experiments/world/gaussian-hierarchy-check.mjs 和加 --moments 的同一脚本。RTX4060 8192源点、三层22页，根/中/叶512/2048/8192点不变；相同完整叶级前景掩码（根200像素、中667像素）MAE sample 53.91/28.79 → moments 6.89/3.16（8bit RGB），PSNR 11.75/17.46 → 28.58/33.99 dB。包含各自预测前景并集的 MAE 53.91/28.79 → 15.28/4.20，显示仍有额外覆盖；叶级像素零差，5视点同切面对照零差，503恢复、CPU/GPU释放归零。合成场景单次对照，不能推广为所有资产的画质提升，也不表示真实光学阈值控制。
+
+SH3 扩展复现：node dev/experiments/world/gaussian-hierarchy-check.mjs --sh3 及 --sh3 --moments。RTX4060 同一8192源点、22页夹具，以完整叶级固定前景掩码比较，正向根级 MAE 56.665→8.963、PSNR 11.42→27.09 dB；反向根级 53.972→7.943、11.68→27.32 dB；正向中间级 31.291→4.180、16.91→32.72 dB；反向中间级 28.878→4.031、17.34→32.75 dB。粗级点数512/2048不变，叶级8192点零像素差，8次视角切换同切面对照零差，HTTP503故障恢复通过，关闭后 decoded/encoded/storage 归零，GPU错误0。并集掩码仍存在额外覆盖误差，非真实摄影场景的普遍质量保证。SH1～3 单测验证加权系数、SPZ量化和叶级哈希。当前仍采用 Morton 分组，不包含自适应颜色/SH聚类、光学误差阈值或百万点验证。
+
+### 自适应特征聚类与光学准入实验（未提升为推荐算法）
+
+离线构建器支持显式 adaptive 参数；sample 默认与 moments 均保持不变。adaptive 在 Morton 排序后每 8 组局部窗口内，对相邻组进行有界交换（4轮，每组对最多8次交换，每侧最多16候选），按 alpha×面积权重减少空间、RGB、透明度、协方差尺度/形状及SH联合方差。每组点数不变，窗口内加权空间方差不得超过初始值约2%；没有全局N×K矩阵。仍受25万源点与SH0～3约束。参数为启发式，不是辐射积分或光学误差界。
+
+真实 RTX4060 640×360 SH3 8192源点两种合成夹具的固定完整叶级前景 MAE：球形正向根/中级 moments 8.96/4.18，adaptive 10.41/6.40；反向 7.94/4.03 → 10.43/6.88。双层薄面正向 32.11/23.69 → 34.97/27.78，反向 32.65/22.93 → 35.66/26.67。第一版最大方差递归划分更差，已移除。说明特征分组纯度和几何紧凑性不足以保证光学外观，不能将 adaptive 作为更优算法推荐。两种夹具均完成8次HTTP切换、503恢复、同切面零差和资源释放归零；叶级哈希、输出点数、确定性、分配完整性测试通过。
+
+新增离线报告门槛：实验命令 node dev/experiments/world/gaussian-hierarchy-check.mjs --sh3 --layered --moments --report=.tmp/moments.json 与 --adaptive --report=.tmp/adaptive.json（AGENTSCAPE_GPU_BROWSER=chrome），再运行 node dev/gaussian-optical-gate.mjs .tmp/moments.json .tmp/adaptive.json。校验源SHA、叶级SHA集合、树拓扑和点数、相机参数、参考前景像素数、真实后端及释放/重试证据，要求所有测试视角的固定前景MAE及归一化前景并集总绝对误差不退化，并至少一项改善，否则保留 moments。门槛只对这组报告的测试视角负责，不是任意相机的质量证明，不直接改写资产或运行时LOD。下一步研究方向相关投影面积、透射率与遮挡的聚合模型，真实摄影资产与光学误差阈值尚未实现。
+
+### 全局 GS 光学研究
+
+完整论文、项目路线、候选算法、实测准入与自定义资产运行命令见 [Gaussian Splatting 光学保真研究](../../docs/modules/gaussian-research.md)。默认 sample、现有运行时几何切面和叶级数据保持不变。
+
+新增 balanced scalable builder、PLY/splat 转换、opticalProfile、compact GPU residency、预算预取/滞后与实验渐变，详见上述研究文档第7节。默认路径不变。

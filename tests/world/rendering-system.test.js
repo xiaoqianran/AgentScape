@@ -830,3 +830,9 @@ it('never republishes a renderer initialized after its RenderingSystem was dispo
   expect(h.renderer.dispose).toHaveBeenCalledOnce();
   expect(rendering.renderer).toBeNull();
 });
+
+it('updates managed Gaussian payload diagnostics when compact residency changes',()=>{
+ const host={generatedVisualState:{payloadBytes:512},generatedVisual:{update:()=>({activeSplats:8,sourceSplats:64,payloadBytes:832})}};
+ RenderingSystem.prototype.updateGaussianLod.call(host,{});
+ expect(host.generatedVisualState).toMatchObject({payloadBytes:832,splatCount:8,sampled:true});
+});

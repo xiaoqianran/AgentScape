@@ -1,7 +1,8 @@
 import {mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {createServer} from 'node:http';
-import {SpzWriter} from '@sparkjsdev/spark';
+import {createHash} from 'node:crypto';
+import {buildGaussianResearchFixture} from '../../gaussian-research-fixtures.mjs';
 import {chromium} from 'playwright';
 import {build} from 'vite';
 import {buildGaussianHierarchy} from '../../build-gaussian-hierarchy.mjs';
@@ -11,13 +12,10 @@ try{
  await mkdir(fixture,{recursive:true});
  await writeFile(path.join(fixture,'index.html'),'<html><meta charset="UTF-8"><link rel="icon" href="data:,"><body><script type="module">import {runHierarchyCheck} from "/dev/experiments/world/gaussian-hierarchy-browser.mjs";window.runHierarchyCheck=runHierarchyCheck;</script>');
  await build({configFile:false,root,logLevel:'error',build:{outDir:dist,emptyOutDir:true,rollupOptions:{input:path.join(fixture,'index.html')}}});
- const writer=new SpzWriter({numSplats:8192,shDegree:0});
- for(let i=0;i<8192;i++){
-   const cluster=Math.floor(i/512),j=i%512,angle=j*2.399963229728653,z=1-2*(j+.5)/512,r=Math.sqrt(1-z*z);
-   writer.setCenter(i,2+(cluster%8)*4+.6*r*Math.cos(angle),2+Math.floor(cluster/8)*4+.6*z,2+.6*r*Math.sin(angle));
-   writer.setAlpha(i,.85);writer.setRgb(i,cluster%2?.85:.2,.45,cluster%2?.15:.8);writer.setScale(i,.045,.045,.045);writer.setQuat(i,0,0,0,1);
- }
- const result=await buildGaussianHierarchy(await writer.finalize(),{cellSize:4,levels:3,stride:4});
+ const shDegree=process.argv.includes('--sh3')?3:0;
+ const layered=process.argv.includes('--layered');
+ const sourceBytes=await buildGaussianResearchFixture({shDegree,layered}),aggregation=process.argv.includes('--radiance-mid')?'radiance-mid':process.argv.includes('--pairwise')?'pairwise':process.argv.includes('--radiance')?'radiance':process.argv.includes('--adaptive')?'adaptive':process.argv.includes('--moments')?'moments':'sample';
+ const result=await buildGaussianHierarchy(sourceBytes,{cellSize:4,levels:3,stride:4,aggregation});
  const leaves=new Set();
  function walk(n){if(!n.children.length)leaves.add('/pages/'+n.page.url);else n.children.forEach(walk);}
  result.manifest.roots.forEach(walk);
@@ -38,8 +36,15 @@ try{
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(['warning','error'].includes(m.type()))console.log('GPU',m.text().slice(0,300));});
  await page.goto(origin+'/'+path.relative(root,fixture).split(path.sep).join('/')+'/index.html');await page.waitForFunction(()=>window.runHierarchyCheck);
  const cdp=await browser.newBrowserCDPSession(),gpu=await cdp.send('SystemInfo.getInfo');console.log('GPU_DEVICE',JSON.stringify(gpu.gpu.devices));
- const verified=await page.evaluate(options=>window.runHierarchyCheck(options),{url:origin+'/pages/manifest.json',manifest:result.manifest});
+ const verified=await page.evaluate(options=>window.runHierarchyCheck(options),{url:origin+'/pages/manifest.json',manifest:result.manifest,compact:process.argv.includes('--compact'),fadeSteps:process.argv.includes('--fade')?Number(process.argv.find(x=>x.startsWith('--fade-frames='))?.split('=')[1]??4):0,prefetch:process.argv.includes('--prefetch')});
  const runtime=requests.filter(r=>!r.reference),rootPaths=new Set(result.manifest.roots.map(n=>'/pages/'+n.page.url));
  if(runtime.slice(1,1+rootPaths.size).some(r=>!rootPaths.has(r.path))||!failed||errors.length)throw Error('HTTP_HIERARCHY_SEQUENCE '+errors.join(';'));
- console.log('HIERARCHY_RESULT',JSON.stringify({nodes:result.files.size,roots:rootPaths.size,result:verified,runtimeRequests:runtime.length}));
+ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const flatten=node=>[{id:node.id,count:node.page.splatCount,bounds:node.bounds,error:node.geometricError,children:node.children.map(c=>c.id),...(!node.children.length?{leaf:node.page.sha256}:{})},...node.children.flatMap(flatten)];
+ const topology=result.manifest.roots.flatMap(flatten);
+ const report={nodes:result.files.size,roots:rootPaths.size,result:verified,runtimeRequests:runtime.length,aggregation,fixture:layered?'layered':'sphere',
+   sourceHash:hash(sourceBytes),leafHash:hash(JSON.stringify(topology.filter(n=>n.leaf).map(n=>[n.id,n.leaf]))),cutHash:hash(JSON.stringify(topology)),camera:{width:640,height:360,fov:55,near:.1,far:400,target:[16,4,2],x:16,y:4,pixelError:40}};
+ const output=process.argv.find(arg=>arg.startsWith('--report='));
+ if(output)await writeFile(output.slice(9),JSON.stringify(report,null,2)+'\n');
+ console.log('HIERARCHY_RESULT',JSON.stringify(report));
 }finally{try{await browser?.close();}finally{if(server)await new Promise(r=>server.close(r));await rm(fixture,{recursive:true,force:true});}}
