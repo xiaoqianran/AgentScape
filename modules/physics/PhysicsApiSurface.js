@@ -229,6 +229,21 @@ const definitions = [
 
   // ---------------------------------------------------------------- 运动与动力学
   {
+    name:'physics.canFreeze', group:'运动与动力学', readOnly:true,
+    description:'【运动与动力学】查询对象是否可冻结或已冻结；被持有的对象不可冻结。',
+    parameters:obj({ id:ID }, ['id']),
+    invoke:(ctx, a) => physicsOf(ctx).canFreeze(a.id)
+  },
+  {
+    name:'physics.setFrozen', group:'运动与动力学', readOnly:false,
+    description:'【运动与动力学】冻结对象的动态刚体或恢复其物理模拟。',
+    parameters:obj({ id:ID, frozen:BOOL }, ['id','frozen']),
+    invoke:(ctx, a) => {
+      if (typeof a.frozen !== 'boolean') throw new TypeError('frozen 必须为布尔值');
+      return physicsOf(ctx).setFrozen(a.id, a.frozen);
+    }
+  },
+  {
     name:'physics.getMotion', group:'运动与动力学', readOnly:true,
     description:'【运动与动力学】读取线速度/角速度/速度模长/休眠状态。',
     parameters:obj({ id:ID, partName:PART }, ['id']),

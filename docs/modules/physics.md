@@ -82,6 +82,8 @@ physics.dispose()
 physics.getPosition(id)
 physics.getRotation(id)
 physics.setPosition(id, position)
+physics.canFreeze(id)
+physics.setFrozen(id, frozen)
 physics.getMotion(id, { partName })
 physics.setMotion(id, motion, { partName })
 
@@ -97,6 +99,8 @@ physics.wake(id, { partName })
 ```
 
 `partName` 默认 `$root`。`applyForce/applyTorque` 只作用下一次 simulation step；持续施力需要每 step 调用。
+
+`canFreeze(id)` 检查对象是否可冻结或已冻结，不代表当前冻结状态。`setFrozen(id, true)` 清空动态刚体运动并暂时切换为运动学刚体；传入 `false` 恢复它们的动态模拟，不恢复原速度。冻结作用于整个对象及其动态部件，被持有或没有刚体的对象返回 `false`。
 
 ### Collision
 

@@ -53,6 +53,8 @@ const ARGUMENTS = {
   'physics.syncTransform':{ id:'box_01' },
   'physics.endTransform':{ id:'box_01' },
 
+  'physics.canFreeze':{ id:'smoke_box' },
+  'physics.setFrozen':{ id:'smoke_box', frozen:true },
   'physics.getMotion':{ id:'box_01' },
   'physics.setMotion':{ id:'box_01', linearVelocity:[0, 0, 0], angularVelocity:[0, 0, 0] },
   'physics.applyImpulse':{ id:'box_01', impulse:[0.2, 0, 0] },

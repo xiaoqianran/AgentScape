@@ -59,6 +59,12 @@ describe("Physics Studio API catalog", () => {
     }
   });
 
+  it("requires an explicit boolean for freeze commands", () => {
+    const tool = physicsApiToolDefinitions().find((entry) => entry.name === "physics.setFrozen");
+    expect(tool.parameters.required).toEqual(["id", "frozen"]);
+    expect(tool.parameters.properties.frozen.type).toBe("boolean");
+  });
+
   it("registers a first-class lab with the studio scenarios", () => {
     expect(labDefinition.id).toBe("physics-studio");
     expect(labDefinition.title).toBe("物理工作台");
@@ -106,6 +112,30 @@ describe("Physics Studio workbench invocation", () => {
 
       const stepped = await invoke(ctx, "workbench.step", { frames:5 });
       expect(stepped.result).toEqual({ frames:5 });
+    } finally { ctx.dispose(); }
+  });
+
+  it.each(["rapier", "jolt"])("%s: freezes and releases a dynamic body through workbench tools", async (backendId) => {
+    const backend = await createPhysicsBackend(backendId);
+    const ctx = await new PhysicsScenarioContext({ scene:new THREE.Scene(), backend }).init();
+    try {
+      const id = "falling";
+      ctx.addBox({ id, position:[0, 3, 0] });
+      ctx.addBox({ id:"fixed", type:"fixed", position:[2, 3, 0] });
+      expect(await invoke(ctx, "physics.canFreeze", { id })).toMatchObject({ readOnly:true, result:true });
+      for (const target of ["fixed", "missing"]) {
+        expect((await invoke(ctx, "physics.canFreeze", { id:target })).result).toBe(false);
+        expect((await invoke(ctx, "physics.setFrozen", { id:target, frozen:true })).result).toBe(false);
+      }
+      expect(await invoke(ctx, "physics.setFrozen", { id, frozen:true })).toMatchObject({ readOnly:false, result:true });
+      for (const invalid of [{ id }, { id, frozen:"false" }]) {
+        expect((await invoke(ctx, "physics.setFrozen", invalid)).error.message).toMatch(/frozen/);
+      }
+      await invoke(ctx, "workbench.step", { frames:10 });
+      expect(ctx.position(id)[1]).toBeCloseTo(3, 5);
+      expect((await invoke(ctx, "physics.setFrozen", { id, frozen:false })).result).toBe(true);
+      await invoke(ctx, "workbench.step", { frames:10 });
+      expect(ctx.position(id)[1]).toBeLessThan(3);
     } finally { ctx.dispose(); }
   });
 
