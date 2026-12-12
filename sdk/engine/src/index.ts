@@ -5,6 +5,7 @@ import { createBrowserCodeExecutor } from '../../../application/code-execution/B
 import { attachNativeScene } from '../../../application/native-scene/NativeSceneHost.js';
 import { openCodeProject } from '../../../application/native-scene/CodeProject.js';
 export { openCodeProject, parseCodeProject } from '../../../application/native-scene/CodeProject.js';
+export { listProjectLibraries } from '../../../application/native-scene/ProjectLibraries.js';
 export { attachNativeScene };
 export { createSceneObserver } from '../../../application/native-scene/SceneObserver.js';
 export { attach } from '../../typescript/src/core.js';

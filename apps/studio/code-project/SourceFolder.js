@@ -120,9 +120,20 @@ async function importEntries(entries,name) {
   }
   uniquePaths([...Object.keys(files),...Object.keys(resources),manifestPath].map(path=>({path})));
   const scripts=Object.keys(files).filter(path=>scriptPattern.test(path));
-  const entry=meta.entry||info.entry||['main.js','main.ts','world.js','world.ts','index.js','index.ts'].find(path=>Object.hasOwn(files,path))
+  let entry=meta.entry||info.entry||['main.js','main.ts','world.js','world.ts','index.js','index.ts','src/main.js','src/main.ts','src/index.js','src/index.ts'].find(path=>Object.hasOwn(files,path))
     ||(scripts.length===1?scripts[0]:undefined);
   if(!entry||!Object.hasOwn(files,entry)||!scriptPattern.test(entry))throw fail('PROJECT_ENTRY_NOT_FOUND');
+  if(!manifest&&!example&&!files[entry].includes('createProject')){
+    const {analyzeThreeEntry,generateThreeFactory}=await import('../../shared/ThreeSourceAdapter.js');
+    const plan=analyzeThreeEntry(files[entry],entry,resources);
+    if(plan.adapted){
+      const adapter=entry.replace(/[^/]+$/,entry.endsWith('.ts')?'agentscape-entry.ts':'agentscape-entry.js');
+      if(![...paths.keys()].some(path=>path.toLowerCase()===adapter.toLowerCase())){
+        files[adapter]=generateThreeFactory(plan);
+        entry=adapter;
+      }
+    }
+  }
   const source=files[entry];delete files[entry];
   const {parseCodeProject}=await import('../../../application/native-scene/CodeProject.js');
   return parseCodeProject({schema:'agentscape.code-project',schemaVersion:1,id:'world_'+crypto.randomUUID().replaceAll('-',''),

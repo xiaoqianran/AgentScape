@@ -4,6 +4,7 @@ import { EditorCommandQueue } from '../editor/EditorCommandQueue.js';
 import { SCENE_LEGACY_SKILLS } from '../../../application/scene/SceneFacade.js';
 import { AuthoringWorldStore } from '../persistence/AuthoringWorldStore.js';
 import { projectTemplate, projectGuide } from './projectTemplate.js';
+import { listProjectLibraries } from '../../../application/native-scene/ProjectLibraries.js';
 import { projectFileEntries, compileCodeProjectModules } from '../../../application/native-scene/CodeProjectModules.js';
 import { applyProjectChanges, summarizeProjectChanges, patchProjectText } from './StudioProjectChanges.js';
 import { projectExecutionFingerprint } from './ProjectExecutionPolicy.js';
@@ -136,7 +137,7 @@ export class StudioCodeProjects {
       hasSavedState:Object.hasOwn(project,'state'),
       hasVisualEdits:Boolean(project.edits && Object.keys(project.edits.overrides).length),
     } : null;
-    return { ...clone(metadata), project:summary,guide:projectGuide,starter:projectTemplate,
+    return { ...clone(metadata), project:summary,guide:projectGuide,starter:projectTemplate,libraries:listProjectLibraries(),
       observation:this.session?.scene.observe() || null };
   }
   readFile(path, {offset=0,limit=65536} = {}) {

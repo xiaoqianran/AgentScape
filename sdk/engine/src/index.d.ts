@@ -445,3 +445,4 @@ export interface NativeSceneObserver {
   capture(options?:{maxWidth?:number;maxHeight?:number;view?:NativeObserverView;isolateNodePath?:string;isolateObjectUuid?:string}):{status:'captured';width:number;height:number;mime:'image/jpeg';imageBase64:string;[key:string]:unknown};
 }
 export declare function createSceneObserver(native:{scene:any;camera?:any;renderer?:any},options?:{renderCurrent?:()=>void}):NativeSceneObserver;
+export declare function listProjectLibraries(): Array<{specifier:string;version:string;hash:string}>;

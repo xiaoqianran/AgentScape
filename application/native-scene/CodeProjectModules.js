@@ -1,4 +1,5 @@
 import { init, parse } from 'es-module-lexer';
+import { isProjectLibrary, projectLibraryResolver } from './ProjectLibraries.js';
 
 const fail = (code, detail = '') => Object.assign(new Error(detail ? code + ': ' + detail : code), { code });
 const pathPattern = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:js|mjs|ts|glsl|vert|frag|wgsl|json|txt)$/;
@@ -57,10 +58,10 @@ function threeBinding(statement, key) {
   // The host's Three.js instance must be shared with the native Runtime.
   const expression = 'globalThis[' + JSON.stringify(key) + ']';
   if (/^import\s*(['"])three\1\s*;?\s*$/.test(statement.trim())) return '';
-  const match = /^import\s+([\s\S]*?)\s+from\s+(['"])three\2\s*;?\s*$/.exec(statement.trim());
+  const match = /^import\s*([\s\S]*?)\s*from\s*(['"])three\2\s*;?\s*$/.exec(statement.trim());
   if (!match) throw fail('PROJECT_THREE_IMPORT_INVALID', statement);
   const clause = match[1].trim();
-  if (/^\*\s+as\s+[A-Za-z_$][\w$]*$/.test(clause)) return 'const ' + clause.replace(/^\*\s+as\s+/,'') + ' = ' + expression + ';';
+  if (/^\*\s*as\s+[A-Za-z_$][\w$]*$/.test(clause)) return 'const ' + clause.replace(/^\*\s*as\s+/,'') + ' = ' + expression + ';';
   if (/^[A-Za-z_$][\w$]*$/.test(clause)) return 'const ' + clause + ' = ' + expression + ';';
   if (/^\{[\s\S]*\}$/.test(clause)) {
     const names = clause.slice(1,-1).split(',').map(item => item.trim()).filter(Boolean).map(item => {
@@ -74,11 +75,15 @@ function threeBinding(statement, key) {
 }
 
 /** Offline browser/Node ESM linker: relative JS and raw shader/JSON files, no separate server. */
-export async function compileCodeProjectModules(project) {
+export async function compileCodeProjectModules(project, snapshots = {}) {
   validateCodeFiles(project);
-  if (!project.entry) return project.source;
+  if (!project.entry && !/\bimport\b/.test(project.source)) return project.source;
   await init;
+  // Keep the legacy self-contained loader for unrelated absolute imports and import.meta.
+  if (!project.entry && !parse(project.source)[0].some(item=>item.n==='three'||isProjectLibrary(item.n)))
+    return project.source;
   const files = projectFileEntries(project), resources=project.resources||{};
+  const resolveLibrary = projectLibraryResolver(files, resources, snapshots);
   const key = '__agentscape_three_' + crypto.randomUUID().replaceAll('-','');
   const resourceKey=key+'_resource';
   const compiled = new Map(), visiting = new Set();
@@ -118,7 +123,11 @@ export async function compileCodeProjectModules(project) {
             if (item.d >= 0) throw fail('PROJECT_DYNAMIC_IMPORT_EXPRESSION_UNSUPPORTED', path);
             continue; // import.meta is not a module dependency.
           }
-          if (item.d >= 0) {
+          const library = await resolveLibrary(item.n);
+          if (library) {
+            const url = await link(library);
+            edits.push({start:item.s,end:item.e,value:item.d>=0?JSON.stringify(url):url});
+          } else if (item.d >= 0) {
             // Static-literal dynamic imports stay lazy; computed specifiers require a prebundle.
             if (item.n === 'three') {
               edits.push({start:item.ss,end:item.se,
@@ -146,7 +155,7 @@ export async function compileCodeProjectModules(project) {
       return url;
     } finally { visiting.delete(id); }
   }
-  const url = await link(project.entry);
+  const url = await link(project.entry || 'main.js');
   return `export async function createProject(context) {
     const key = ${JSON.stringify(key)};
     globalThis[key] = context.THREE;

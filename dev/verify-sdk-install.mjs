@@ -17,7 +17,7 @@ try {
   const packOne = (folder, name) => {
     const output = npm(['pack', '--json', '--silent', '--pack-destination', temporary], join(root, folder));
     const start = Math.max(output.lastIndexOf('\n{'), output.lastIndexOf('\n['));
-    if (start < 0) throw new Error('SDK package metadata missing: ' + name);
+    if (start < 0 && !/^[\[{]/.test(output.trim())) throw new Error('SDK package metadata missing: ' + name);
     const envelope = JSON.parse(output.slice(start + 1));
     const record = Array.isArray(envelope) ? envelope[0] : envelope[name];
     if (!record?.filename) throw new Error('SDK package filename missing: ' + name);
@@ -25,13 +25,38 @@ try {
   };
   const packed = packOne('sdk/typescript', 'agentscape3d');
   const enginePacked = packOne('sdk/engine', 'agentscape3d-engine');
+  const extrasPacked = packOne('sdk/extras', 'agentscape3d-extras');
   const studioPacked = packOne('sdk/studio', 'agentscape3d-studio');
   const sdkManifest = JSON.parse(readFileSync(join(root, 'sdk/typescript/package.json'), 'utf8'));
   if (!sdkManifest.peerDependencies?.three || sdkManifest.dependencies?.three) throw new Error('Three.js must be a host-provided SDK peer dependency');
   const consumer = join(temporary, 'consumer'); mkdirSync(consumer);
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name: 'agentscape-clean-consumer', private: true, type: 'module' }));
   const installation = npm(['install', '--ignore-scripts', '--no-audit', '--no-fund',
-    ...[packed,enginePacked,studioPacked].map(item => join(temporary,item.filename))], consumer);
+    'meshline@3.3.1', ...[packed,enginePacked,studioPacked,extrasPacked].map(item => join(temporary,item.filename))], consumer);
+  writeFileSync(join(consumer,'extras.mjs'), `
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { listProjectLibraries, openCodeProject } from 'agentscape3d-engine';
+import { createTrail } from 'agentscape3d-extras/trail';
+import { createParticleLayer } from 'agentscape3d-extras/particles';
+import { createSpatialIndex } from 'agentscape3d-extras/spatial';
+import { createScope } from 'agentscape3d-extras/scope';
+const scope=createScope(),target=new T.Mesh(new T.BoxGeometry());
+const trail=scope.own(createTrail({target}));
+assert.ok(trail.object.geometry instanceof T.BufferGeometry);
+assert.ok(scope.own(createParticleLayer()).object instanceof T.Object3D);
+assert.ok(scope.own(createSpatialIndex([target])).intersect(new T.Raycaster(new T.Vector3(0,0,2))).length);
+scope.dispose();
+assert.ok(listProjectLibraries().some(item=>item.specifier==='agentscape3d-extras/trail'));
+const session=await openCodeProject({authorized:true,autoStart:false,project:{
+  schema:'agentscape.code-project',schemaVersion:1,id:'extra',name:'extra',
+  source:"import {createTrail} from 'agentscape3d-extras/trail'; export function createProject({THREE,onDispose}){const scene=new THREE.Scene();scene.add(onDispose(createTrail({target:scene})).object);return {scene,camera:new THREE.PerspectiveCamera(),renderer:{render(){},extensions:{has:()=>false}}}}"
+}});
+try { assert.ok((await session.save()).value.files['agentscape-libs/meshline.js']); }
+finally { session.close(); }
+console.log('Installed extras and SDK offline catalogue passed');
+`);
+  execFileSync(process.execPath,['extras.mjs'],{cwd:consumer,stdio:'inherit'});
   for (const path of ['site/index.html', 'site/studio/index.html']) {
     if (!studioPacked.files.some(file => file.path === path)) throw new Error(`npm archive is missing the packaged website entry: ${path}`);
   }
@@ -186,7 +211,7 @@ try {
   execFileSync(process.execPath, ['multi-file.mjs'], { cwd: consumer, stdio: 'inherit' });
   const report = { version: packed.version, node: process.version, platform: process.platform,
     sha256: createHash('sha256').update(readFileSync(join(temporary, packed.filename))).digest('hex'),
-    files: { core: packed.files.map(file => file.path), engine: enginePacked.files.map(file => file.path), studio: studioPacked.files.map(file => file.path) },
+    files: { core: packed.files.map(file => file.path), engine: enginePacked.files.map(file => file.path), studio: studioPacked.files.map(file => file.path), extras:extrasPacked.files.map(file=>file.path) },
     installation, restoration: JSON.parse(restoration.trim()) };
   mkdirSync(join(root, '.tmp-release'), { recursive: true });
   writeFileSync(join(root, '.tmp-release/sdk-install.json'), JSON.stringify(report, null, 2));

@@ -1,0 +1,35 @@
+{
+  "name": "agentscape3d-extras",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./trail": "./trail.js",
+    "./spatial": "./spatial.js",
+    "./particles": "./particles.js",
+    "./scope": "./scope.js"
+  },
+  "files": [
+    "*.js",
+    "*.d.ts",
+    "LICENSE",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "three": "^0.187.0",
+    "meshline": "3.3.1",
+    "three-mesh-bvh": "0.9.18",
+    "three.quarks": "0.18.0"
+  },
+  "peerDependenciesMeta": {
+    "meshline": {
+      "optional": true
+    },
+    "three-mesh-bvh": {
+      "optional": true
+    },
+    "three.quarks": {
+      "optional": true
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createScope } from '../../sdk/extras/scope.js';
 import {createProjectRendering} from './ProjectRendering.js';
 import * as z from 'zod/v4';
 import {codeProjectIdPattern} from './CodeProjectIdentity.js';
@@ -56,6 +57,8 @@ export async function openCodeProject({ project: input, container = null, author
   const project = await parseCodeProject(input, { maxBytes });
   const controller = new AbortController(), urls = new Map();
   const rendering=createProjectRendering(controller.signal);
+  const scope=createScope(), snapshots={};
+  const onDispose=scope.own;
   let instance, session, projectModule, frameId, closed = false, capturing = false, lastTime = null;
   let lastWallTime=null,paused=false,wasSimulationRunning=false,elapsedSeconds=0,frames=0;
   const mount = container && document.createElement('div');
@@ -69,13 +72,23 @@ export async function openCodeProject({ project: input, container = null, author
     const url = URL.createObjectURL(new Blob([bytes], { type: item.mime })); urls.set(name, url); return url;
   };
   const release = () => {
-    try { projectModule?.releaseProjectModules?.(); }
-    finally { rendering.dispose(); for (const url of urls.values()) URL.revokeObjectURL(url); urls.clear(); mount?.remove(); }
+    // Continue after a failed disposer, including when the factory never returned.
+    for (const dispose of [scope.dispose, () => projectModule?.releaseProjectModules?.(),
+      () => rendering.dispose(), ...Array.from(urls.values(),url=>()=>URL.revokeObjectURL(url)), () => mount?.remove()]) {
+      try { dispose(); } catch (error) { console.error('PROJECT_CLEANUP_FAILED', error); }
+    }
+    urls.clear();
   };
   try {
-    projectModule = await loadModule(await compileCodeProjectModules(project));
+    const compiled = await compileCodeProjectModules(project,snapshots);
+    if (Object.keys(snapshots).length) {
+      project.entry ??= 'main.js';
+      project.files = {...project.files,...snapshots};
+      checkCodeProjectSize(project,maxBytes);
+    }
+    projectModule = await loadModule(compiled);
     if (typeof projectModule.createProject !== 'function') throw fail('CODE_PROJECT_FACTORY_REQUIRED');
-    instance = await projectModule.createProject({ THREE, container: mount, state: project.state === undefined ? undefined : projectJson(project.state), resource, rendering:rendering.api, signal: controller.signal });
+    instance = await projectModule.createProject({ THREE, container: mount, state: project.state === undefined ? undefined : projectJson(project.state), resource, rendering:rendering.api, signal: controller.signal, onDispose });
     if (!instance || typeof instance !== 'object') throw fail('CODE_PROJECT_INSTANCE_INVALID');
     if (instance.update != null && typeof instance.update !== 'function') throw fail('CODE_PROJECT_UPDATE_INVALID');
     session = await attachNativeScene({ scene: instance.scene, camera: instance.camera, renderer: instance.renderer,
@@ -83,7 +96,7 @@ export async function openCodeProject({ project: input, container = null, author
       colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes, portals:instance.portals,
       walkableMesh:instance.walkableMesh, autoStart: false, assetBaseUrl, assetModule });
     const nativePhysics=project.runtime?await restoreRuntimeState(session.world,project.runtime,{deferNativePhysics:true}):null;
-    await instance.setup?.({ scene: session.scene, world: session.world, signal: controller.signal });
+    await instance.setup?.({ scene: session.scene, world: session.world, signal: controller.signal, onDispose });
     if (project.state !== undefined) await instance.restore?.(projectJson(project.state));
     if (project.machines) session.world.projectCapabilities.restoreStateMachines(project.machines);
     if (project.edits) session.scene.restoreNativeEdits(project.edits);
@@ -212,7 +225,9 @@ export async function openCodeProject({ project: input, container = null, author
     return { ...session, frame, renderCurrent, playback, save, close, nativeRestore };
   } catch (error) {
     controller.abort();
-    try { session?.close(); } finally { try { instance?.dispose?.(); } finally { release(); } }
+    for (const dispose of [() => session?.close(), () => instance?.dispose?.(), release]) {
+      try { dispose(); } catch (cleanupError) { console.error('PROJECT_CLEANUP_FAILED',cleanupError); }
+    }
     throw error;
   }
 }

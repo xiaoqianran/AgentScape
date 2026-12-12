@@ -9,6 +9,38 @@ export function createProjectRendering(signal) {
   }
   return {
     api:Object.freeze({
+      fitViewport(container,renderer,camera){
+        if(!container||typeof ResizeObserver==='undefined')return;
+        signal.throwIfAborted();
+        const fit=()=>{
+          const width=container.clientWidth,height=container.clientHeight;
+          if(signal.aborted||!width||!height)return;
+          renderer.setSize(width,height);
+          if(camera.isPerspectiveCamera){
+            camera.aspect=width/height;
+            camera.updateProjectionMatrix();
+          }
+        };
+        const observer=new ResizeObserver(fit);
+        observer.observe(container);
+        // The project may write window dimensions again in its own handler.
+        window.addEventListener('resize',fit,{signal});
+        owned.push(()=>observer.disconnect());
+        fit();
+      },
+      async orbit(camera,element){
+        const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
+        return own(()=>new OrbitControls(camera,element),controls=>controls.dispose());
+      },
+      async debugPanel(container,options){
+        if(!container)throw new Error('PROJECT_GUI_CONTAINER_REQUIRED');
+        const {GUI}=await import('three/addons/libs/lil-gui.module.min.js');
+        return own(()=>{
+          const gui=new GUI({...options,container});
+          Object.assign(gui.domElement.style,{position:'absolute',right:'0',top:'0',zIndex:'1'});
+          return gui;
+        },gui=>gui.destroy());
+      },
       async createRenderer(options){
         const {createRenderer,disposeOwnedRenderer}=await import('../../modules/rendering/createRenderer.js');
         return own(()=>createRenderer(options),value=>disposeOwnedRenderer(value.renderer));

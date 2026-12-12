@@ -41,3 +41,5 @@ agentscape_cnb_key.pub
 
 # Private open-world experiment artifacts
 artifacts/open-world/
+/application/native-scene/library-cache/
+/sdk/extras/quarks.js

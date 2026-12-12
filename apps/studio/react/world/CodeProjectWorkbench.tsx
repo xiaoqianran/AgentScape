@@ -1,4 +1,5 @@
 import { emptyCodeSubscribe } from './emptyCodeState';
+import { listProjectLibraries } from '../../../../application/native-scene/ProjectLibraries.js';
 import { readDroppedSources } from '../../code-project/readDroppedSources.js';
 import { importSourceFolder, importSourceZip, exportSourceFolder, sourceImportOperations } from '../../code-project/SourceFolder.js';
 import { createPortal } from 'react-dom';
@@ -33,6 +34,8 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
   const [revision, setRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [fileQuery, setFileQuery] = useState('');
+  const [moduleQuery,setModuleQuery] = useState('');
+  const libraries = useMemo(()=>listProjectLibraries(),[]);
   const matchingPaths = paths.filter(path => path.toLowerCase().includes(fileQuery.trim().toLowerCase()));
   const [newFile, setNewFile] = useState('');
   const [newPath, setNewPath] = useState('');
@@ -184,6 +187,19 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
     </select></label>
     <button disabled={busy || state.active || dirty || !selected} onClick={()=>void run(()=>controller.load(selected), '项目已打开，点击运行')}>打开代码项目</button>
     </div></details>
+    <details className="code-project-libraries">
+      <summary>离线模块 · {libraries.length}</summary>
+      <p>按需 import，项目保存运行状态时会保留依赖副本。请用 onDispose 登记自建资源。</p>
+      <button disabled={busy || state.active || dirty} onClick={()=>void run(async()=>{
+        const {default:source}=await import('../../../../examples/code-project/extension-orbit/main.js?raw');
+        await controller.write({create:true,name:'轨迹与粒子 · Orbit',source});
+      },'示例已创建，点击运行代码世界')}>新建轨迹与粒子示例</button>
+      <input type="search" aria-label="筛选离线模块" placeholder="搜索模块路径" value={moduleQuery} onChange={e=>setModuleQuery(e.target.value)}/>
+      <div style={{maxHeight:200,overflow:'auto'}}>
+        {libraries.filter(({specifier})=>specifier.toLowerCase().includes(moduleQuery.trim().toLowerCase())).map(({specifier,version})=>
+          <div key={specifier}><code style={{overflowWrap:'anywhere',userSelect:'all'}}>{specifier}</code> <small>{version}</small></div>)}
+      </div>
+    </details>
     {!project ? <div className="code-project-empty"><StudioIcon name="cube" size={28}/><strong>开始创作</strong><p>新建项目后即可修改模板并运行，或打开已保存的世界继续编辑。</p><small>代码在当前浏览器直接执行。请留意陌生来源的作品。</small></div> : null}
     {project ? <>
       <div className="code-project-files" aria-label="项目文件列表">

@@ -1,6 +1,8 @@
 import { rolldown } from 'rolldown';
+import { listProjectLibraries } from '../../../application/native-scene/ProjectLibraries.js';
+import { compileCodeProjectModules } from '../../../application/native-scene/CodeProjectModules.js';
 import { readFile } from 'node:fs/promises';
-import { resolve, dirname, posix } from 'node:path';
+import { resolve, dirname, posix, basename } from 'node:path';
 
 const VIRTUAL_PREFIX = '\0agentscape-world:';
 const validPath = path => typeof path === 'string' && path.length <= 180 &&
@@ -9,7 +11,7 @@ const script = /\.(?:m?js|m?ts)$/;
 const rawFile = /\.(?:glsl|vert|frag|wgsl|txt)$/;
 
 /** Compile in-memory project files without creating a temporary npm project.
- * Only relative files and the host's Three.js are admitted in this mode.
+ * Relative files, host Three.js and the offline catalogue are admitted in this mode.
  * Installed npm dependencies are resolved by the disk compiler.
  */
 function virtualProject(entry, files) {
@@ -56,10 +58,22 @@ const rawSource = value => /\?(?:raw)$/.test(value) || /\.(?:glsl|vert|frag|wgsl
 /** Build a normal ESM/npm project into editable offline Code Project files. */
 export async function buildCodeProject({ entry, id, name = id, resources = {}, files = null }) {
   const virtual = files === null ? null : virtualProject(entry, files);
+  const externals = new Set(['three']);
+  if (virtual) for (const {specifier} of listProjectLibraries()) externals.add(specifier);
+  // Use the same native-entry detection as Studio before resolving installed dependencies.
+  let adapted=null;
+  if(!virtual&&script.test(entry)){
+    const source=await readFile(entry,'utf8');
+    if(!source.includes('createProject')){
+      const {analyzeThreeEntry,generateThreeFactory}=await import('../ThreeSourceAdapter.js');
+      const plan=analyzeThreeEntry(source,basename(entry),resources);
+      if(plan.adapted)adapted=generateThreeFactory(plan);
+    }
+  }
   const bundle = await rolldown({
     input: virtual ? entry : resolve(entry),
     // Do not bundle a second copy of Three.js into the embedded Studio Runtime.
-    external: specifier => specifier === 'three',
+    external: specifier => externals.has(specifier),
     plugins: virtual ? [virtual] : [{
       name: 'code-project-text-imports',
       resolveId(specifier, importer) {
@@ -68,6 +82,7 @@ export async function buildCodeProject({ entry, id, name = id, resources = {}, f
         return rawPrefix + resolve(dirname(importer), path);
       },
       async load(id) {
+        if(adapted&&!id.startsWith(rawPrefix)&&resolve(id)===resolve(entry))return {code:adapted,moduleType:/\.m?ts$/.test(entry)?'ts':'js'};
         if (!id.startsWith(rawPrefix)) return null;
         const content = await readFile(id.slice(rawPrefix.length), 'utf8');
         return 'export default ' + JSON.stringify(content) + ';';
@@ -86,14 +101,16 @@ export async function buildCodeProject({ entry, id, name = id, resources = {}, f
     const names = new Set(chunks.map(item => item.fileName));
     for (const chunk of chunks) {
       for (const dependency of [...chunk.imports, ...chunk.dynamicImports]) {
-        if (dependency !== 'three' && !names.has(dependency))
+        if (!externals.has(dependency) && !names.has(dependency))
           throw new Error('PROJECT_BUNDLE_EXTERNAL_IMPORT: ' + dependency);
       }
     }
-    return { schema: 'agentscape.code-project', schemaVersion: 1, id, name,
+    const project = { schema: 'agentscape.code-project', schemaVersion: 1, id, name,
       entry: main.fileName, source: main.code,
       files: Object.fromEntries(chunks.filter(chunk => chunk !== main)
         .map(chunk => [chunk.fileName, chunk.code])), resources };
+    if (virtual) await compileCodeProjectModules(project,project.files);
+    return project;
   } finally { await bundle.close(); }
 }
 
