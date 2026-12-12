@@ -16,6 +16,18 @@ describe('GltfAssetLoader', () => {
     expect(loaded.animations).toEqual(animations);
   });
 
+  it('only activates a deferred renderer for an actual KTX2 requirement',async()=>{
+    const scene=new THREE.Group();
+    const loader={loadAsync:vi.fn().mockRejectedValueOnce(new Error('THREE.GLTFLoader: setKTX2Loader must be called before loading KTX2 textures')).mockResolvedValueOnce({scene}).mockRejectedValueOnce(new Error('missing asset'))};
+    const gltf=new GltfAssetLoader({loader});
+    gltf.ensureRenderer=vi.fn(async()=>{});
+    expect(await gltf.loadScene('compressed.glb')).toBe(scene);
+    expect(gltf.ensureRenderer).toHaveBeenCalledOnce();
+    expect(loader.loadAsync).toHaveBeenCalledTimes(2);
+    await expect(gltf.loadScene('missing.glb')).rejects.toThrow('missing asset');
+    expect(gltf.ensureRenderer).toHaveBeenCalledOnce();
+  });
+
   it('wires Meshopt eagerly and KTX2 only after a renderer is available', () => {
     const loader = {
       loadAsync:vi.fn(),

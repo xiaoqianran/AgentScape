@@ -51,11 +51,13 @@ export async function createRenderer({
   alpha = false,
   trackTimestamp = false,
   powerPreference = 'high-performance',
-  RendererClass = WebGPURenderer
+  RendererClass = WebGPURenderer,
+  canvas = undefined
 } = {}) {
   const requestedMode = normalizeRendererMode(mode);
   const Renderer = requestedMode === RENDERER_MODE.WEBGL_LEGACY ? WebGLRenderer : RendererClass;
   const renderer = new Renderer({
+    ...(canvas ? {canvas} : {}),
     antialias: Boolean(antialias),
     alpha: Boolean(alpha),
     trackTimestamp: Boolean(trackTimestamp),

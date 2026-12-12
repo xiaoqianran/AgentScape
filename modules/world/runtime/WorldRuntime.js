@@ -207,7 +207,7 @@ export class WorldRuntime {
       prepare('assets-ready',()=>this.assetModule.hydrate?.()),
       prepare('physics-ready',()=>this.physics.init())
     ];
-    if (this.rendering) prerequisites.push(prepare('renderer-ready',()=>this.rendering.init()));
+    if (this.rendering) prerequisites.push(prepare(this.rendering.deferRenderer?'viewport-ready':'renderer-ready',()=>this.rendering.init()));
     const results=await Promise.allSettled(prerequisites);
     const failure=results.find(result=>result.status==='rejected');
     if (failure) throw failure.reason;

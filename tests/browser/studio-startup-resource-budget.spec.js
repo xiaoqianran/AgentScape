@@ -65,3 +65,33 @@ test('route views load on navigation without replacing the current runtime',asyn
   await expect(page.locator('#scene-object-list')).toBeVisible();
   expect(await page.evaluate(()=>window.__agentScapeStartup.filter(entry=>entry.stage==='runtime-ready').length)).toBe(1);
 });
+
+for(const route of ['build','agent','assets']){
+  test('non-world '+route+' initializes without a GPU then activates the same canvas',async({page})=>{
+    await page.addInitScript(()=>{
+      window.__gpuRequests=[];
+      const getContext=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(type,...args){
+        if(['webgl','webgl2','webgpu','experimental-webgl'].includes(type))window.__gpuRequests.push(type);
+        return getContext.call(this,type,...args);
+      };
+      if(navigator.gpu){
+        const request= navigator.gpu.requestAdapter.bind(navigator.gpu);
+        navigator.gpu.requestAdapter=(...args)=>{window.__gpuRequests.push('adapter');return request(...args);};
+      }
+    });
+    await page.goto('/studio/?page='+route);
+    await waitForRuntimeReady(page);
+    await expect.poll(()=>page.evaluate(()=>window.__agentScapeStartup.some(x=>x.stage==='workspace-ready'))).toBe(true);
+    expect(await page.evaluate(()=>window.__gpuRequests)).toEqual([]);
+    expect(await page.evaluate(()=>window.__agentScapeStartup.some(x=>x.stage==='gpu-activated'))).toBe(false);
+    const canvas=await page.locator('#viewport canvas').elementHandle();
+    await page.locator('[data-product-nav="worlds"]').click();
+    await page.getByRole('button',{name:'进入编辑器',exact:true}).click();
+    await expect.poll(()=>page.evaluate(()=>window.__agentScapeStartup.some(x=>x.stage==='gpu-activated'))).toBe(true);
+    await expect.poll(()=>page.evaluate(()=>window.__agentScapeStartup.some(x=>x.stage==='first-frame'))).toBe(true);
+    expect(await canvas.evaluate(el=>el===document.querySelector('#viewport canvas'))).toBe(true);
+    expect(await page.evaluate(()=>window.__gpuRequests.length)).toBeGreaterThan(0);
+    await expect(page.locator('#viewport canvas')).toHaveCount(1);
+  });
+}

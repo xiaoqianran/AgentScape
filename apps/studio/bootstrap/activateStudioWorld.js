@@ -70,7 +70,7 @@ export async function activateStudioWorld({
     const rendering=world.rendering?.diagnostics?.() || {};
     const backend=rendering.backend === 'webgpu'
       ? 'WebGPU'
-      : (rendering.backend === 'webgl2' ? 'WebGL2' : '未知后端');
+      : (rendering.backend === 'webgl2' ? 'WebGL2' : rendering.backend==='deferred' ? '无 GPU · 按需渲染' : '未知后端');
 
     const restoreFailed=lifecycle.autosave?.blockedKey!=null && lifecycle.autosave.blockedKey===lifecycle.sceneStore?.key;
     ui.setRuntimeStatus(restoreFailed?'error':'ready',restoreFailed?'恢复失败 · 原始存档已保留':`就绪 · ${backend}`);

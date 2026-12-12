@@ -19,6 +19,7 @@ export function createSession(container, {
   rendererFactory = null,
   rendererMode = 'auto',
   rendererTiming = false,
+  deferRenderer = false,
   rendererPixelRatioScale = 1,
   articulationVerifier = null,
   authoringOptions = null,
@@ -45,6 +46,7 @@ export function createSession(container, {
       events:world.events,
       rendererMode,
       rendererTiming,
+      deferRenderer,
       pixelRatioScale:rendererPixelRatioScale
     };
     if (rendererFactory) renderingOptions.rendererFactory = rendererFactory;

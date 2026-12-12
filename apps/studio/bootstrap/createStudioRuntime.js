@@ -22,6 +22,7 @@ export async function createStudioRuntime({
   params,
   capabilityStatus,
   deferBaseDriver = false,
+  deferRenderer = false,
   projectExecutionPolicy = null,
   metrics = null
 }) {
@@ -33,6 +34,7 @@ export async function createStudioRuntime({
     environmentFactory: options => environmentMaterializer.materialize(environmentDefinition, options),
     rendererMode: params.get('renderer') || environmentDefinition.rendererMode || 'auto',
     rendererTiming: params.get('gpuTiming') === '1',
+    deferRenderer,
     rendererPixelRatioScale,
     generation: {
       assetInputPolicy:'approved-image',
@@ -52,6 +54,18 @@ export async function createStudioRuntime({
     const stopFirstFrame = scope.add(world.events.on('renderer.first-frame',()=>{ metrics?.mark('first-frame'); stopFirstFrame?.(); }));
     world.generationState = await generation.initialize({ pair:false });
     metrics?.mark('generation-ready');
+    if(deferRenderer){
+      // Compressed assets can explicitly require a real GPU. Retry those
+      // loads only after the same deferred renderer has been activated.
+      const loader=world.assetModule.loader.gltfLoader;
+      const ensureRenderer=()=>world.rendering.ensureRenderer();
+      if(loader)loader.ensureRenderer=ensureRenderer;
+      scope.add(()=>{if(loader)loader.ensureRenderer=null;});
+      scope.add(world.events.on('renderer.activated',({renderer})=>{
+        world.assetModule.configureRenderer(renderer);
+        metrics?.mark('gpu-activated');
+      }));
+    }
     await world.init();
     metrics?.mark('world-initialized');
     const selectedPort = Number(params.get('mcpPort'));
@@ -119,9 +133,28 @@ export async function createStudioRuntime({
     const runtimeDriver = scope.add(new RuntimeDriver(world, {
       authoring,
       syncInput:(frameTime)=>worldSurface.syncInput(frameTime),
-      shouldRender:()=>ui.isWorldVisible?.() ?? true
+      shouldRender:()=>world.rendering.rendererReady!==false && (ui.isWorldVisible?.() ?? true)
     }));
     if(!deferBaseDriver)runtimeDriver.start();
+    if(deferRenderer){
+      let disposed=false;
+      scope.add(()=>{disposed=true;});
+      const activate=()=>{
+        if(disposed||world.rendering.rendererReady)return;
+        ui.setRuntimeStatus('loading','启动渲染器');
+        world.rendering.ensureRenderer().then(()=>{
+          if(disposed)return;
+          const backend=world.rendering.diagnostics()?.backend;
+          ui.setRuntimeStatus('ready',backend==='webgpu'?'就绪 · WebGPU':'就绪 · WebGL2');
+        }).catch(error=>{
+          if(disposed)return;
+          console.error('Studio GPU activation failed',error);
+          ui.setRuntimeStatus('error','渲染器启动失败');
+        });
+      };
+      scope.add(ui.subscribeProductPage(page=>{if(page==='world')activate();}));
+      if(ui.isWorldVisible())activate();
+    }
 
     const projectHost = document.createElement('div');
     projectHost.className = 'studio-code-project-viewport';

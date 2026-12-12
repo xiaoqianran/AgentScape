@@ -18,6 +18,7 @@ export class GltfAssetLoader {
     this.ktx2TranscoderPath = ktx2TranscoderPath;
     this.ktx2LoaderFactory = ktx2LoaderFactory;
     this.ktx2Loader = null;
+    this.ensureRenderer = null;
     this.loader.setMeshoptDecoder?.(meshoptDecoder);
   }
 
@@ -40,8 +41,17 @@ export class GltfAssetLoader {
     return true;
   }
 
+  async withRendererFallback(load){
+    try{return await load();}
+    catch(error){
+      if(!this.ensureRenderer || !String(error?.message).includes('setKTX2Loader must be called before loading KTX2 textures'))throw error;
+      await this.ensureRenderer();
+      return load();
+    }
+  }
+
   async load(url) {
-    const gltf = await this.loader.loadAsync(url);
+    const gltf = await this.withRendererFallback(()=>this.loader.loadAsync(url));
     if (!gltf?.scene) throw new Error(`GLTF has no default scene: ${url}`);
     return gltf;
   }
@@ -55,7 +65,7 @@ export class GltfAssetLoader {
   async loadBytes(bytes) {
     if (!globalThis.document && !globalThis.createImageBitmap && assertEmbeddedGLB(bytes).images?.length) throw Object.assign(new Error('Headless texture decoder unavailable'), { code: 'HEADLESS_TEXTURE_DECODER_UNAVAILABLE' });
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    const gltf = await this.loader.parseAsync(buffer, '');
+    const gltf = await this.withRendererFallback(()=>this.loader.parseAsync(buffer, ''));
     if (!gltf?.scene) throw new Error('GLTF has no default scene');
     gltf.scene.animations = [...(gltf.animations || [])];
     return gltf.scene;

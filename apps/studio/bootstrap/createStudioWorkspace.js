@@ -65,6 +65,7 @@ export async function createStudioWorkspace({
       globalThis.location.assign(target.href);
       return {status:'world-reloading',environmentId:id};
     }
+    await world.rendering?.ensureRenderer?.();
     const result = await lifecycle.openBuiltinWorld(id);
     if (historyMode !== 'none') {
       enterEditor(builtInWorldUrl(currentHref(),id),{ replace:historyMode === 'replace' });
@@ -74,6 +75,7 @@ export async function createStudioWorkspace({
 
   const openGeneratedWorld = transition(async (artifactId,{ historyMode='push' }={}) => {
     await codeProjects?.close();
+    await world.rendering?.ensureRenderer?.();
     const result = await lifecycle.openGeneratedWorld(artifactId);
     if (historyMode !== 'none') {
       enterEditor(generatedArtifactWorldUrl(currentHref(),artifactId),{ replace:historyMode === 'replace' });

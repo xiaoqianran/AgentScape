@@ -74,6 +74,8 @@ async function main() {
     params,
     capabilityStatus,
     deferBaseDriver:codeRoute || restoreWorld,
+    // Only environments whose factories are renderer-independent are admitted.
+    deferRenderer:!ui.isWorldVisible() && !codeRoute && !restoreWorld && environmentDefinition.id==='woodland-workshop' && !params.has('renderer') && !params.has('openCode'),
     metrics
   }));
 

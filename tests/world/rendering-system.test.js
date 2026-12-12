@@ -33,6 +33,48 @@ describe('RenderingSystem', () => {
   beforeEach(()=>vi.stubGlobal('Image',class {}));
   afterEach(()=>vi.unstubAllGlobals());
 
+  it('defers GPU allocation, coalesces activation and preserves the CPU viewport and camera',async()=>{
+    const h=createHarness(),scene=new THREE.Scene(),events={emit:vi.fn()};
+    const r=new RenderingSystem({container:h.container,scene,events,rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,deferRenderer:true,canvasFactory:()=>h.domElement});
+    await r.init();
+    expect(h.rendererFactory).not.toHaveBeenCalled();
+    expect(r.diagnostics().backend).toBe('deferred');
+    const viewport=r.viewport();
+    r.applyEnvironment({camera:{position:[2,3,4],target:[1,0,0]},rendering:{exposure:1.7}});
+    r.applyCameraState({position:[9,8,7],target:[3,2,1]});
+    r.render();
+    expect(h.renderer.render).not.toHaveBeenCalled();
+    await Promise.all([r.ensureRenderer(),r.ensureRenderer()]);
+    expect(h.rendererFactory).toHaveBeenCalledOnce();
+    expect(h.rendererFactory.mock.calls[0][0].canvas).toBe(h.domElement);
+    expect(r.viewport()).toEqual(viewport);
+    expect(r.cameraState()).toEqual({position:[9,8,7],target:[3,2,1]});
+    expect(h.renderer.toneMappingExposure).toBe(1.7);
+    expect(h.container.appendChild).toHaveBeenCalledOnce();
+    expect(h.controlsFactory).toHaveBeenCalledOnce();
+    expect(r.rendererReady).toBe(true);
+    expect(events.emit).toHaveBeenCalledWith('renderer.activated',{renderer:h.renderer});
+    r.dispose();
+    await r.disposal;
+    expect(h.domElement.remove).toHaveBeenCalledOnce();
+    expect(h.renderer.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('releases a late GPU allocation when the headless viewport is disposed',async()=>{
+    const h=createHarness();let resolve;
+    h.rendererFactory.mockImplementationOnce(()=>new Promise(ok=>{resolve=ok;}));
+    const r=new RenderingSystem({container:h.container,scene:new THREE.Scene(),rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory,deferRenderer:true,canvasFactory:()=>h.domElement});
+    await r.init();
+    const activated=r.ensureRenderer(),rejected=expect(activated).rejects.toMatchObject({code:'RENDERING_DISPOSED'});
+    r.dispose();
+    resolve({renderer:h.renderer,info:{backend:'webgl2'}});
+    await rejected;await r.disposal;
+    expect(h.renderer.dispose).toHaveBeenCalledOnce();
+    expect(r.renderer).toBeNull();
+    expect(r.rendererReady).toBe(false);
+    expect(h.domElement.remove).toHaveBeenCalledOnce();
+  });
+
   it('keeps temporal meshlet culling opt-in and does not compact instances during TAA',async()=>{
     const h=createHarness(),scene=new THREE.Scene();
     const guard=new THREE.PerspectiveCamera(),fx={enabled:true,options:{antialias:'taa'},prepareCamera:vi.fn(c=>c),getTemporalCullCamera:vi.fn(()=>guard),render:vi.fn(()=>true),dispose:vi.fn()};

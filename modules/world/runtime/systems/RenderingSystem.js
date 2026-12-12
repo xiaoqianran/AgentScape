@@ -20,7 +20,7 @@ export class RenderingSystem {
   validateStyle(input) { return input == null ? null : resolveStylePack(input); }
   async restoreStyle(input) {
     if (!this.styleSystem) { if (input) throw new Error('STYLE_UNAVAILABLE'); return; }
-    if (input) return this.styleSystem.set(input);
+    if (input) { await this.ensureRenderer(); return this.styleSystem.set(input); }
     this.styleSystem.clear();
   }
   constructor({
@@ -39,7 +39,9 @@ export class RenderingSystem {
     generatedVisualLoader = loadGaussianSplatVisual,
     onDeviceLost = null,
     onError = null,
-    authoringStage = true
+    authoringStage = true,
+    deferRenderer = false,
+    canvasFactory = () => document.createElement('canvas')
   } = {}) {
     if (!container) throw new TypeError('RenderingSystem requires a container');
     if (!scene) throw new TypeError('RenderingSystem requires a scene');
@@ -68,6 +70,12 @@ export class RenderingSystem {
     this.onError = typeof onError === 'function' ? onError : null;
     this.camera = null;
     this.renderer = null;
+    this.deferRenderer = deferRenderer === true;
+    this.canvasFactory = canvasFactory;
+    this.surfaceElement = null;
+    this.rendererReady = false;
+    this.rendererInitializing = null;
+    this.pendingEnvironment = null;
     this.disposed = false;
     this.initializing = null;
     this.controls = null;
@@ -203,17 +211,50 @@ export class RenderingSystem {
   }
 
   async initialize() {
-    this.camera = new THREE.PerspectiveCamera(45, 1, 0.05, 120);
+    this.camera ||= new THREE.PerspectiveCamera(45, 1, 0.05, 120);
+    if(this.deferRenderer && !this.rendererReady){
+      this.prepareViewport(this.canvasFactory());
+      return this;
+    }
+    await this.ensureRenderer();
+    return this;
+  }
+
+  prepareViewport(element){
+    if(this.surfaceElement)return;
+    this.surfaceElement=element;
+    this.container.appendChild(element);
+    this.controls=this.controlsFactory(this.camera,element);
+    this.controls.enableDamping=true;
+    if(typeof this.ResizeObserverClass==='function'){
+      this.resizeObserver=new this.ResizeObserverClass(()=>this.resize());
+      this.resizeObserver.observe(this.container);
+    }
+  }
+
+  ensureRenderer(){
+    if(this.disposed)return Promise.reject(Object.assign(new Error('RENDERING_DISPOSED'),{code:'RENDERING_DISPOSED'}));
+    if(this.rendererReady)return Promise.resolve(this);
+    if(!this.rendererInitializing)this.rendererInitializing=this.initializeRenderer();
+    return this.rendererInitializing;
+  }
+
+  async initializeRenderer() {
     const result = await this.rendererFactory({
       mode: this.rendererMode,
       antialias: true,
       alpha: false,
-      trackTimestamp: this.rendererTiming
+      trackTimestamp: this.rendererTiming,
+      ...(this.surfaceElement ? {canvas:this.surfaceElement} : {})
     });
 
     if (this.disposed) {
       await disposeOwnedRenderer(result.renderer);
       throw Object.assign(new Error('RENDERING_DISPOSED'), {code:'RENDERING_DISPOSED'});
+    }
+    if(this.surfaceElement && result.renderer.domElement!==this.surfaceElement){
+      await disposeOwnedRenderer(result.renderer);
+      throw new Error('RENDERER_SURFACE_MISMATCH');
     }
     this.renderer = result.renderer;
     // This host submits all passes in one explicit render call. Count the
@@ -238,7 +279,7 @@ export class RenderingSystem {
     this.renderer.toneMappingExposure = 1.15;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.container.appendChild(this.renderer.domElement);
+    this.prepareViewport(this.renderer.domElement);
 
     this.postFx = this.postFxFactory({
       renderer: this.renderer,
@@ -248,17 +289,41 @@ export class RenderingSystem {
       deferBuild:true
     });
 
-    this.controls = this.controlsFactory(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
     this.resize();
-    if (typeof this.ResizeObserverClass === 'function') {
-      this.resizeObserver = new this.ResizeObserverClass(() => this.resize());
-      this.resizeObserver.observe(this.container);
-    }
+    const environment=this.pendingEnvironment;
+    this.pendingEnvironment=null;
+    if(environment)this.applyGpuEnvironment(environment);
+    this.events?.emit('renderer.activated',{renderer:this.renderer});
+    const style=this.styleSystem?.export?.();
+    if(style && this.deferRenderer)await this.styleSystem.set(style);
+    if(this.disposed)throw Object.assign(new Error('RENDERING_DISPOSED'),{code:'RENDERING_DISPOSED'});
+    this.rendererReady=true;
     return this;
   }
 
   applyEnvironment(environment = {}) {
+    const rendering=environment.rendering || {};
+    const background=rendering.background ?? 0x080b10;
+    this.scene.background=new THREE.Color(background);
+    const fog=rendering.fog || {color:background,near:22,far:58};
+    this.scene.fog=fog.isFogExp2 ? fog : fog.type==='exp2' ? new THREE.FogExp2(fog.color,fog.density) : new THREE.Fog(fog.color,fog.near,fog.far);
+    const camera=environment.camera || {};
+    if(Number.isFinite(camera.far)){
+      this.camera.far=camera.far;
+      this.camera.updateProjectionMatrix();
+    }
+    if(Array.isArray(camera.position))this.camera.position.fromArray(camera.position);
+    if(Array.isArray(camera.target))this.controls.target.fromArray(camera.target);
+    this.controls.update();
+    this.baseLighting={ibl:rendering.ibl,background};
+    if(!this.renderer){
+      this.pendingEnvironment=environment;
+      return true;
+    }
+    return this.applyGpuEnvironment(environment);
+  }
+
+  applyGpuEnvironment(environment) {
     this.postFx?.resetTemporalHistory?.();
     this.visualEnvironment=environment.updateVisualResidency?environment:null;
     this.gpuStaticInstances?.dispose();
@@ -282,10 +347,6 @@ export class RenderingSystem {
       {renderer:this.renderer,...(reservedMeshletBytes?{meshletBudget:MAX_MESHLET_EXTRA_BYTES-reservedMeshletBytes}:{})});
 
     const rendering = environment.rendering || {};
-    const background = rendering.background ?? 0x080b10;
-    this.scene.background = new THREE.Color(background);
-    const fog = rendering.fog || { color: background, near: 22, far: 58 };
-    this.scene.fog = fog.isFogExp2 ? fog : fog.type === 'exp2' ? new THREE.FogExp2(fog.color, fog.density) : new THREE.Fog(fog.color, fog.near, fog.far);
     this.renderer.toneMappingExposure = rendering.exposure ?? 1.1;
     try{
       if(this.postFx?.configureAtmosphere)this.postFx.configureAtmosphere({clouds:rendering.volumetricClouds??null,lightShafts:rendering.lightShafts??null});
@@ -293,16 +354,6 @@ export class RenderingSystem {
     }
     catch(error){this.disablePostFx(error);}
 
-    const camera = environment.camera || {};
-    if (Number.isFinite(camera.far)) {
-      this.camera.far = camera.far;
-      this.camera.updateProjectionMatrix();
-    }
-    if (Array.isArray(camera.position)) this.camera.position.fromArray(camera.position);
-    if (Array.isArray(camera.target)) this.controls.target.fromArray(camera.target);
-    this.controls.update();
-
-    this.baseLighting={ibl:rendering.ibl,background};
     this.refreshEnvironmentLighting();
     this.visualTask = environment.generated?.visual
       ? this.loadGeneratedVisual(environment, version)
@@ -426,6 +477,7 @@ export class RenderingSystem {
   async captureStill(longEdge=1920,{excludedRoot}={}){
     if(this.stillCapturePending)throw new Error('STILL_CAPTURE_BUSY');
     this.stillCapturePending=true;
+    try{await this.ensureRenderer();}catch(error){this.stillCapturePending=false;throw error;}
     const version=this.lightingVersion,environmentVersion=this.environmentVersion,renderer=this.renderer;
     const validate=()=>{
       if(!renderer||this.renderer!==renderer)throw new Error('RENDERER_UNAVAILABLE');
@@ -485,8 +537,8 @@ export class RenderingSystem {
   }
 
   viewport() {
-    if (!this.camera || !this.renderer || !this.controls) return null;
-    return { camera:this.camera, element:this.renderer.domElement, controls:this.controls };
+    if (!this.camera || !this.surfaceElement || !this.controls) return null;
+    return { camera:this.camera, element:this.surfaceElement, controls:this.controls };
   }
 
   viewPose() {
@@ -562,6 +614,7 @@ export class RenderingSystem {
   }
 
   render(timestamp = performance.now()) {
+    if(!this.rendererReady)return;
     const started=performance.now();
     this.renderer.info?.reset?.();
     // Moving between displays can change DPR without changing CSS dimensions.
@@ -661,7 +714,7 @@ export class RenderingSystem {
 
   diagnostics() {
     const base = this.probe?.snapshot?.() || this.info;
-    if (!base) return base;
+    if (!base) return this.deferRenderer&&!this.disposed ? {backend:'deferred',renderer:'DeferredRenderer',requestedMode:this.rendererMode} : base;
     return {
       ...base,
       resolution:{
@@ -695,7 +748,8 @@ export class RenderingSystem {
     this.disposed = true;
     const errors = [];
     const release = operation => { try { operation(); } catch (error) { errors.push(error); } };
-    const pendingInit = this.initializing;
+    const pendingInit = this.rendererInitializing || this.initializing;
+    const surfaceElement=this.surfaceElement;
     const renderer = this.renderer;
     // Invalidate async publication before invoking potentially reentrant disposers.
     this.environmentVersion += 1;
@@ -734,7 +788,10 @@ export class RenderingSystem {
     // keeping synchronous Runtime disposal safe from unhandled rejections.
     this.disposal.catch(error => notifyObserver('Renderer disposal notification failed', () =>
       this.onError ? this.onError(error) : console.error('Renderer disposal failed', error)));
-    release(() => renderer?.domElement?.remove?.());
+    release(() => surfaceElement?.remove?.());
+    this.surfaceElement=null;
+    this.pendingEnvironment=null;
+    this.rendererReady=false;
     this.renderer = null;
     this.camera = null;
     this.info = null;
