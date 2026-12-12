@@ -1,0 +1,78 @@
+[
+  {
+    "name": "studio_sessions_list",
+    "ms": 18
+  },
+  {
+    "name": "studio_project",
+    "operation": "read",
+    "ms": 436
+  },
+  {
+    "name": "studio_project",
+    "operation": "create",
+    "ms": 815
+  },
+  {
+    "name": "studio_files",
+    "operation": "write",
+    "ms": 460
+  },
+  {
+    "name": "studio_project",
+    "operation": "run",
+    "ms": 1029
+  },
+  {
+    "name": "scene_interact",
+    "ms": 499
+  },
+  {
+    "name": "scene_job",
+    "ms": 503
+  },
+  {
+    "name": "scene_interact",
+    "ms": 504
+  },
+  {
+    "name": "scene_job",
+    "ms": 491
+  },
+  {
+    "name": "scene_interact",
+    "ms": 470
+  },
+  {
+    "name": "scene_job",
+    "ms": 483
+  },
+  {
+    "name": "scene_verify",
+    "ms": 491
+  },
+  {
+    "name": "studio_project",
+    "operation": "save",
+    "ms": 971
+  },
+  {
+    "name": "studio_project",
+    "operation": "close",
+    "ms": 955
+  },
+  {
+    "name": "studio_project",
+    "operation": "open",
+    "ms": 504
+  },
+  {
+    "name": "studio_project",
+    "operation": "run",
+    "ms": 974
+  },
+  {
+    "name": "scene_verify",
+    "ms": 484
+  }
+]

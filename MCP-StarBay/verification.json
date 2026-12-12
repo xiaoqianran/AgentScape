@@ -1,0 +1,42 @@
+{
+  "schema": "agentscape.world-acceptance",
+  "schemaVersion": 1,
+  "status": "world-accepted",
+  "checks": [
+    {
+      "id": "dial",
+      "kind": "state-equals",
+      "targetId": "dial",
+      "stateKey": "enabled",
+      "expected": false,
+      "source": "project",
+      "verified": true,
+      "truth": "true",
+      "actual": false
+    },
+    {
+      "id": "lamps",
+      "kind": "state-equals",
+      "targetId": "lamps",
+      "stateKey": "enabled",
+      "expected": false,
+      "source": "project",
+      "verified": true,
+      "truth": "true",
+      "actual": false
+    },
+    {
+      "id": "sail",
+      "kind": "state-equals",
+      "targetId": "sail",
+      "stateKey": "enabled",
+      "expected": false,
+      "source": "project",
+      "verified": true,
+      "truth": "true",
+      "actual": false
+    }
+  ],
+  "verifiedCount": 3,
+  "failedCount": 0
+}

@@ -49,6 +49,8 @@
     "test:artifact": "vitest run tests/artifact",
     "test:browser": "playwright test",
     "mcp:serve": "node apps/mcp-server/main.mjs",
+    "mcp:studio": "node dev/mcp-studio.mjs",
+    "test:mcp:starbay": "node dev/test-mcp-starbay.mjs",
     "test:mcp": "vitest run tests/mcp",
     "sdk:verify": "node dev/verify-sdk-install.mjs",
     "sdk:verify:boundaries": "node dev/verify-sdk-packages.mjs",
