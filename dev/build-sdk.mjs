@@ -130,6 +130,10 @@ async function buildEngine() {
   await copyFile(new URL('package-lock.json', root), new URL('package-lock.json', runtime));
   await copyFile(new URL('package.json', root), new URL('package.json', runtime));
   await copyFile(new URL('src/node.mjs', enginePackage), new URL('node.js', dist));
+  await copyFile(new URL('dev/nativeScenePlugin.js', root), new URL('nativeScenePlugin.js', dist));
+  await bundleFile(new URL('dev/fiberSourceHints.js', root), new URL('fiberSourceHints.js', dist));
+  await copyFile(new URL('src/fiber-vite.mjs', enginePackage), new URL('fiber-vite.js', dist));
+  await copyFile(new URL('src/fiber-vite.d.ts', enginePackage), new URL('fiber-vite.d.ts', dist));
   await copyFile(new URL('src/runtime-host.d.ts', enginePackage), new URL('runtime-host.d.ts', dist));
   await writeFile(new URL('runtime-host.js', dist), "export { buildCodeProject } from './runtime/apps/shared/node/WorldCompiler.js';\nexport { createWorldRegistry, createWorldRuntimeHandler } from './runtime/apps/shared/node/WorldRuntimeRegistry.js';\nexport { runWorldRuntimeCli } from './runtime/apps/shared/node/WorldRuntimeCli.js';\n");
   await writeFile(new URL('mcp.js', dist), "export { startServer } from './runtime/apps/mcp-server/main.mjs';\n");

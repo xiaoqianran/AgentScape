@@ -257,7 +257,7 @@ export interface NativeArticulationPart {
 }
 export interface NativeSceneComponentInput {
   id: string; object: any; parent?: any;
-  semantic?: { label?: string; description?: string; read?: () => Record<string, unknown>; capabilities?: string[] } | null;
+  semantic?: { category?: string; label?: string; description?: string; read?: () => Record<string, unknown>; capabilities?: string[] } | null;
   audio?: boolean; audioOptions?: { bus?: AudioBus; refDistance?: number; rolloffFactor?: number };
   surfaces?:Array<{id:string;localPosition:Vec3;size:[number,number]}>;
   physics?: { body: 'fixed' | 'dynamic' | 'kinematic'; mass?: number; friction?: number; carryable?: boolean; manipulable?: boolean;
@@ -288,7 +288,17 @@ export interface NativeSceneNative {
   };
   scene: any; camera: any; renderer: any; root: any; audio: NativeAudioRuntime | null;
   addComponent(input: NativeSceneComponentInput): NativeSceneComponent;
+  probeJoint(input:{nodePath:string;objectUuid:string;proposedMass:number}):Promise<{
+    status:'joint-probed';successful:number;executable:false;physicsVerified:false;obstacleMeshes:number;movingColliders:number;
+    trials:Array<{origin:string;travel:number;passed:boolean;reversible:boolean;baselinePenetrations:number;baselineDepth:number;
+      initialContacts:Array<{movingCollider:number;depth:number;obstacle:{objectUuid:string;name:string;nodePath:string}}>;
+      joint:{type:'prismatic'|'revolute';axis:Vec3;childAnchor:Vec3;parentAnchor:Vec3;limits:[number,number]};
+      actions:Array<{target:number;coordinate:number;moved:boolean;settled:boolean;reached:boolean;failures:string[]}>}>;
+  }>;
+  bindProbedJoint(input:{id:string;partName?:string;fixedSiblingUuids?:string[];report:Awaited<ReturnType<NativeSceneSession['scene']['native']['probeJoint']>>;trialIndex:number}):NativeSceneComponent;
+  bindScannedCarryable(input:{id:string;nodePath:string;objectUuid:string;mass:number}):NativeSceneComponent;
   bindComponent(input: NativeSceneComponentInput): NativeSceneComponent;
+  semantics: {scan:NativeSceneObserver['semantics'];review:NativeSceneObserver['reviewSemantic']};
   analyzePhysics(object: any): {status:'physics-candidate';objectUuid:string;colliderSource:'mesh-bounds';colliders:Array<{shape:'box';halfExtents:Vec3;translation:Vec3;rotation:[number,number,number,number]}>;meshCount:number;vertexCount:number;physicsVerified:false;limitations:string[]};
 }
 export interface NativeOverlayPrepared {
@@ -312,7 +322,9 @@ export interface NativeSceneSession {
 }
 /** Bind a trusted native scene. Save/import/style takeover are explicitly unsupported. */
 export declare function attachNativeScene(options: NativeSceneOptions): Promise<NativeSceneSession>;
-export interface NativeSceneCandidate { id: string; scene: any; camera: any; renderer: any; renders: number }
+export interface NativeSceneCandidate { id: string; scene: any; camera: any; renderer: any; renders: number; source?:'fiber'; isActive?:()=>boolean }
+export declare function recordFiberSource(object:unknown,source:{entry:string;variable:string;line:number}):void;
+export declare function createFiberCanvas<C>(react:{createElement:Function;forwardRef:Function;useRef:Function;useLayoutEffect:Function},fiber:{Canvas:C;useThree:Function;useFrame:Function}):C;
 export declare function observeNativeRenderer(renderer: any): () => void;
 export declare function listNativeScenes(): NativeSceneCandidate[];
 export declare function subscribeNativeScenes(listener: (candidate: NativeSceneCandidate) => void): () => void;
@@ -373,12 +385,14 @@ export interface CodeProject {
   schema:'agentscape.code-project';schemaVersion:1;id:string;name:string;source:string;
   resources?:Record<string,{mime:string;base64:string}>;state?:unknown;runtime?:unknown;
   machines?:CodeProjectMachineSnapshot;integrity?:string;
+  semanticReviews?:{version:1;sourceHash:string;entries:Array<{key:string;geometry:string;label:string;category:string}>};
 }
 export interface NativePhysicsRestoreReport {
   restored:number;skipped:Array<{id:string;reason:'BINDING_CHANGED_OR_MISSING'|'NEW_BINDING'}>;
 }
 export interface CodeProjectSession {
   nativeRestore:NativePhysicsRestoreReport|null;
+  semanticRestore:{restored:number;skipped:Array<{label:string;reason:string}>}|null;
   scene:SceneHandle & {native:NativeSceneSession['scene']['native'];capabilities:Record<string,unknown>};world:any;
   frame(timestamp:number):void;save():Promise<SceneResult<CodeProject>>;close():void;
 }
@@ -437,7 +451,24 @@ export declare function openNativeOverlayCheckpoint(scene:NativeSceneHandle,stor
 export interface NativeObjectReference { nodePath: string; objectUuid: string }
 export interface NativeObservedObject extends NativeObjectReference { name: string; type: string; visible: boolean; childCount: number }
 export type NativeObserverView = {position:Vec3;target:Vec3;fov?:number} | {nodePath:string;objectUuid?:string;direction?:Vec3;fov?:number;padding?:number};
+export interface NativeSemanticItem {
+  code?:{entry:string;variable:string;line:number;actions:string[]};
+  geometryHint?:{category:'door';source:'vertical-panel-edge-pivot';edgeOffset:number;axis:Vec3;pivot:Vec3;executable:false;physicsVerified:false};
+  instanceCount?:number;type:string;visible:boolean;children:number;worldPosition:Vec3;materials:string[];
+  evidence:Array<{source:string;category:string;confidence:number}>;
+  bounds:null|{scope:'mesh'|'descendants';min:Vec3;max:Vec3;size:Vec3;flatHorizontal:boolean};
+  vision?:{model:string;category:string;label:string;confidence:number;actions:string[];views:number;eligible:boolean;
+    agreement?:number;alternatives:Array<{category:string;confidence:number}>};
+  nodePath:string;objectUuid:string;parentPath:string;name:string;label:string;category:string;source:string;confidence:number;
+  candidates:Array<{action:string;executable:false;physicsVerified:false}>;
+  relations:Array<{kind:string;nodePath:string;objectUuid:string;label:string;distance:number;physicsVerified:false}>;
+  [key:string]:unknown;
+}
 export interface NativeSceneObserver {
+  parts(options:{nodePath:string;objectUuid:string;proposedMass?:number}):{partCount:number;truncated:boolean;executable:false;physicsVerified:false;carryPreview:{eligible:boolean;reason:string|null};parts:Array<{id:number;triangles:number;min:Vec3;max:Vec3;jointCandidates:unknown[]}>};
+  semantics(options?:{query?:string;offset?:number;limit?:number;visibleOnly?:boolean;nodePath?:string;objectUuid?:string}):{items:NativeSemanticItem[];nextOffset:number|null;totalMatches:number;scannedNodes:number;truncated:boolean;missingBounds:number};
+  reviewSemantic(options:{nodePath:string;objectUuid:string;label?:string;category?:string;reset?:boolean}):boolean;
+  recognize(target:{nodePath:string;objectUuid:string},identify:(frames:ReturnType<NativeSceneObserver['capture']>[])=>Promise<{label?:string;category:string;confidence:number;actions?:string[];model?:string;agreement?:number;alternatives?:Array<{category:string;confidence:number}>}>):Promise<NativeSemanticItem>;
   inspect(options?:{nodePath?:string;objectUuid?:string;offset?:number;limit?:number;includeMaterials?:boolean;includeLights?:boolean;visibility?:boolean;view?:NativeObserverView}):{status:'inspected';node:NativeObservedObject;children:NativeObservedObject[];[key:string]:unknown};
   search(options:{query?:string;objectType?:string;material?:string;visibleOnly?:boolean;includeInternal?:boolean;offset?:number;limit?:number}):{status:'searched';items:NativeObservedObject[];nextOffset:number|null;[key:string]:unknown};
   inspectBatch(options:{nodePaths:string[];objectUuids?:string[];includeMaterials?:boolean;includeLights?:boolean;visibility?:boolean}):{status:'batch-inspected';results:Array<{nodePath:string;status:'inspected'|'error';code?:string;[key:string]:unknown}>;[key:string]:unknown};

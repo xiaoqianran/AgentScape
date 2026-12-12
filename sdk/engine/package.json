@@ -12,6 +12,10 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./fiber-vite": {
+      "types": "./dist/fiber-vite.d.ts",
+      "import": "./dist/fiber-vite.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "browser": "./dist/index.js",

@@ -11,6 +11,19 @@ await world.addModel({ id: 'cup', asset: 'builtin://cup' });
 world.close();
 ~~~
 
+### React Three Fiber with Vite
+
+Add the plugin to your existing Vite plugin list. It intercepts client imports of Canvas from `@react-three/fiber` in the selected source folders. The host supplies React, Fiber and Three.js.
+
+~~~js
+import {agentScapeFiber} from 'agentscape3d-engine/fiber-vite';
+export default {plugins:[agentScapeFiber({projectRoots:['src']})]};
+~~~
+
+The plugin adds source hints for direct mesh, group and instancedMesh roots returned by named top-level JSX or TSX components. It skips roots with a user-defined onUpdate or spread attributes. Use `sourceHints:false` to disable the transform. A component name supplies a classification hint only.
+
+After the first frame, use `listNativeScenes()` or subscribe to new roots with `subscribeNativeScenes(listener)`. Each Fiber candidate has a session-local ID and an `isActive()` check. Call `createSceneObserver(candidate).semantics()` to inspect current objects. Canvas unmount invalidates that observer. Explicit runtime sessions still require the host to call `close()` before unmounting.
+
 Supported entrypoints: agentscape3d-engine (browser and Node), agentscape3d-engine/node (Node helpers), agentscape3d-engine/mcp (MCP server, opt in).
 
 CLI: npx agentscape3d-engine starter my-world; npx agentscape3d-engine mcp. The web CLI forwards to the optional agentscape3d-studio package if installed.
