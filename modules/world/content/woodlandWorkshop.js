@@ -155,6 +155,7 @@ export function createWoodlandWorkshop(options = {}) {
   const env = {
     id:'woodland-workshop', root, floor, colliders,
     layout:{bounds:{min:[-12,-11],max:[12,11]},groundY:0,margin:1},
+    humanSpawn:{position:[3,0,9],target:[0,1.4,-4]},
     camera:{position:[12,11,17],target:[0,1,-2]},
     rendering:{background:0xe8e5d7,fog:{color:0xe8e5d7,near:32,far:65},exposure:1},
     views:[

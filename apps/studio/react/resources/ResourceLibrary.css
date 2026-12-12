@@ -332,3 +332,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+.resource-console .resource-asset-preview { background:radial-gradient(ellipse at center,var(--studio-surface-3),var(--studio-viewport)); }
+.resource-console .resource-card:is(:focus-within,:hover) { border-color:var(--studio-accent); }
+.resource-console .resource-kind-tabs button[aria-pressed=true] { background:var(--studio-accent-soft); color:var(--studio-accent); box-shadow:inset 0 -2px var(--studio-accent); }
+@media(min-width:1150px) {
+  .resource-console .resource-list[data-kind=asset],.resource-console .resource-list:has(.resource-asset-card) { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}

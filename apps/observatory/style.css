@@ -718,3 +718,22 @@ body{font-size:var(--ds-type-body);line-height:1.45;-webkit-font-smoothing:antia
   .obs-commandbar button,.obs-more summary,.obs-studio-link,.obs-top-action,.obs-health-trigger,.obs-top-icon{min-height:var(--ds-hit-touch);min-width:var(--ds-hit-touch)}
   .obs-right-tab{height:var(--ds-hit-touch)}
 }
+
+/* Long tool names need the full width of the inspector. */
+.obs-tool-list { grid-template-columns:minmax(0,1fr); gap:4px; }
+.obs-tool-list .obs-tool-item {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  min-height:36px; gap:8px; padding:7px 9px;
+}
+.obs-tool-list .obs-tool-item span { font-weight:500; }
+.obs-tool-list .obs-tool-item.is-active { box-shadow:inset 2px 0 var(--accent); }
+.obs-tool-list .obs-tool-item small { color:var(--violet); }
+@media(max-width:540px) {
+  .obs-topbar-left { gap:6px; }
+  .obs-brand-copy strong { font-size:13px; }
+  .obs-brand { gap:5px; }
+  .obs-topbar .obs-context-field { padding:0 4px; }
+  .obs-topbar .obs-context-field select { font-size:12px; min-width:0; width:100%; }
+  .obs-topbar .obs-context { min-width:0; gap:2px; }
+  .obs-topbar .obs-context-field:first-child select { max-width:94px; }
+}

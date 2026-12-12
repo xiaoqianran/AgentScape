@@ -31,24 +31,45 @@ function ConceptCard({concept,onOpen}) {
 }
 function WorldCard({world}) {
   return <article className="as-world-card"><a href={world.studioUrl} aria-label={'打开'+world.name}>
-    <Picture worldId={world.kind==='builtin'?null:world.id} src={world.local?null:world.thumbnailUrl}/><div className="as-card-body"><div className="as-kicker">{world.kind==='builtin'?'内置场景':world.local?'本机运行时':'原生代码世界'}</div><h3>{world.name}</h3><p>{world.description}</p><span className="as-more">进入 Studio ↗</span></div></a>
+    <div className="as-cover">
+      <Picture worldId={world.kind==='builtin'?null:world.id} src={world.local?null:world.thumbnailUrl}/>
+      <span className="as-world-type">{world.kind==='builtin'?'内置场景':world.local?'本机运行时':'原生代码世界'}</span>
+    </div>
+    <div className="as-card-body"><h3>{world.name}</h3><p>{world.description}</p><span className="as-more">进入 Studio ↗</span></div></a>
     {world.previewUrl&&<a className="as-secondary-link" href={world.previewUrl}>独立体验 ↗</a>}
   </article>;
+}
+function AtlasHeader({eyebrow,title,description}) {
+  return <div className="as-page-intro as-atlas">
+    <p className="as-kicker">{eyebrow}</p>
+    <h1>{title}<span>。</span></h1><p>{description}</p>
+    <svg className="as-orbits" viewBox="0 0 440 190" fill="none" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth=".8" transform="translate(246 95) rotate(-18)">
+        {[14,33,49,61,66].map(rx=><ellipse key={rx} rx={rx} ry="66" opacity=".55"/>)}
+        {[-45,-24,0,24,45].map(y=><ellipse key={y} cy={y} rx={Math.sqrt(4356-y*y)} ry="8" opacity=".4"/>)}
+        <ellipse rx="158" ry="28"/><ellipse rx="215" ry="41" opacity=".45"/>
+        <circle cx="-158" r="5" fill="var(--ds-secondary)" stroke="none"/>
+        <circle cx="112" cy="20" r="3" fill="currentColor"/>
+      </g>
+      <path stroke="var(--ds-secondary)" d="M110 42h14m-7-7v14M365 134h10m-5-5v10"/>
+    </svg>
+  </div>;
 }
 function SectionTitle({eyebrow,title,description,action}) {
   return <header className="as-section-title"><div><p className="as-kicker">{eyebrow}</p><h2>{title}</h2>{description&&<p>{description}</p>}</div>{action}</header>;
 }
 function Drafts({drafts,status,refresh,onCreate}) {
-  return <section className="as-section"><SectionTitle eyebrow="LOCAL LIBRARY" title="本机作品" description="来自当前浏览器的真实 Studio 草稿，不包含模拟文件。" action={<button className="as-button as-ghost" onClick={refresh}>刷新</button>}/>
+  return <section className="as-section"><SectionTitle eyebrow="LOCAL LIBRARY" title="本机作品" description="这里保存着当前浏览器中的场景草稿和代码世界。" action={<button className="as-button as-ghost" onClick={refresh}>刷新</button>}/>
     {status==='loading'?<p role="status" className="as-empty">正在读取本机作品…</p>:status==='error'?<p role="alert" className="as-empty">部分本机作品读取失败，已保留成功读取的记录。可刷新重试。</p>:null}
-    {drafts.length?<div className="as-drafts">{drafts.map(d=><a key={d.kind+':'+d.id} href={draftUrl(d)}>{d.kind==='code-project'?<Picture src={null} worldId={d.id} className="as-draft-picture"/>:<IconFile/>}<div><strong>{d.name||d.id}</strong><small>{d.kind==='code-project'?'代码世界':'创作草稿'} · {d.updatedAt?new Date(d.updatedAt).toLocaleString('zh-CN'):'本机保存'}</small></div><span>打开 ↗</span></a>)}</div>:status!=='loading'&&<div className="as-empty"><IconFile/><h3>还没有保存的作品</h3><p>创建第一个世界，它会在这里出现。</p><button className="as-button" onClick={onCreate}>创建世界</button></div>}
+    {drafts.length?<div className="as-drafts">{drafts.map(d=><a key={d.kind+':'+d.id} href={draftUrl(d)}>{d.kind==='code-project'?<Picture src={null} worldId={d.id} className="as-draft-picture"/>:<IconFile/>}<div><strong>{d.name||d.id}</strong><small>{d.kind==='code-project'?'代码世界':'创作草稿'} · {d.updatedAt?new Date(d.updatedAt).toLocaleString('zh-CN'):'本机保存'}</small></div><span>打开 ↗</span></a>)}</div>:status!=='loading'&&<div className="as-empty as-library-empty"><IconFile/><h3>还没有保存的作品</h3><p>从空白场景开始，或打开一个现成的世界。在 Studio 中保存后，就能在这里继续编辑。</p><div className="as-actions"><button className="as-button" onClick={onCreate}>创建世界</button><a className="as-button as-ghost" href={productUrl('worlds')}>浏览现有世界</a></div></div>}
   </section>;
 }
+const GUIDE_ICONS=[IconCube,IconOrbit,IconGrid,IconGenerate,IconMcp,IconSparkle];
 const GUIDES=[
   ['从第一个世界开始','创建草稿、移动视角、保存你的场景。',LINKS.create],
   ['体验世界交互','通过 Starter 学习真实对象交互。',LINKS.starter],
   ['编写 Three.js 世界','查看原生代码、多文件工程、Shader 示例。',LINKS.examples],
-  ['生成与资源管理','使用 Studio 的生成工作台和资源库；生成能力以实际服务状态为准。',LINKS.generate],
+  ['生成与资源管理','从图片开始生成模型，再把它放入场景。',LINKS.generate],
   ['智能体与 MCP','查看真实智能体任务与连接状态。',LINKS.agent],
   ['物理与渲染实验','进入 Observatory，探索已有技术实验。',LINKS.observatory]
 ];
@@ -165,22 +186,22 @@ export default function ProductApp(){
       <header className="as-topbar"><span className="as-breadcrumb">工作空间 <span>/</span> {NAV.find(row=>row[0]===view)?.[1]}</span><button className="as-mobile-search as-ghost as-button" onClick={()=>setSearchOpen(true)} aria-label="搜索"><IconSearch/></button><button className="as-button" onClick={()=>openCreate()}><IconPlus/> 创建世界</button></header>
       <div className="as-content" key={view}>
       {view==='home'&&<>
-        <section className="as-hero"><div className="as-hero-visual"><ConceptArt concept={CONCEPTS[0]} priority/></div><div className="as-hero-copy"><p className="as-kicker">AGENTSCAPE / WORLD CREATION</p><p className="as-hero-edition" lang="en">The quiet universe.</p><h1>创造一个世界。<br/><em>赋予它生命。</em></h1><p>从想象、构建到真实运行。一个属于创作者与智能体的世界工作空间。</p><div className="as-actions"><a className="as-button" href={LINKS.studio}>进入 Studio ↗</a><a className="as-button as-ghost" href={productUrl('imagination')} onClick={e=>navigate('imagination',e)}>探索灵感</a><a className="as-button as-ghost" href={LINKS.starter}>体验 Starter</a></div></div><div className="as-hero-caption">01 / 宇宙孤独 · 原创矢量概念插画（非运行截图）</div></section>
-        <section className="as-shortcuts"><button onClick={()=>openCreate()}><IconPlus/><strong>从空白开始</strong><small>新建真实世界草稿</small></button><a href={LINKS.examples}><IconCube/><strong>探索代码作品</strong><small>原生 Three.js 示例</small></a><a href={LINKS.generate} aria-label="生成" title="生成"><IconGenerate/><strong>生成与构建</strong><small>进入真实生成工作台</small></a></section>
-        <section className="as-section"><SectionTitle eyebrow="01 / RUNNABLE WORLDS" title="探索已经存在的世界" description="真实场景与作品截图。" action={<a className="as-button as-ghost" href={productUrl('worlds')} onClick={e=>navigate('worlds',e)}>全部世界 ↗</a>}/><div className="as-world-grid">{[...featuredBuiltin.slice(0,3),...catalog.slice(0,3)].map(w=><WorldCard key={w.id} world={w}/>)}</div></section>
-        <section className="as-section"><SectionTitle eyebrow="02 / IMAGINATION" title="想象尚不存在的世界" description="独立构思档案，不会启动任何运行时。" action={<a className="as-button as-ghost" href="/imagination/" onClick={e=>navigate('imagination',e)}>灵感宇宙 ↗</a>}/><div className="as-concept-grid">{CONCEPTS.slice(0,3).map(c=><ConceptCard key={c.id} concept={c} onOpen={setConcept}/>)}</div></section>
+        <section className="as-hero"><div className="as-hero-visual"><ConceptArt concept={CONCEPTS[0]} priority/></div><div className="as-hero-copy"><p className="as-kicker">AGENTSCAPE STUDIO</p><h1>创造一个世界。<br/><em>赋予它生命。</em></h1><p>搭建 3D 场景，让智能体在其中探索与互动。</p><div className="as-actions"><a className="as-button" href={LINKS.studio}>进入 Studio ↗</a><a className="as-button as-ghost" href={productUrl('imagination')} onClick={e=>navigate('imagination',e)}>探索灵感</a><a className="as-button as-ghost" href={LINKS.starter}>体验 Starter</a></div></div><div className="as-hero-caption">宇宙孤独　/　概念插画</div></section>
+        <section className="as-shortcuts"><button onClick={()=>openCreate()}><IconPlus/><strong>从空白开始</strong><small>新建世界草稿</small></button><a href={LINKS.examples}><IconCube/><strong>探索代码作品</strong><small>原生 Three.js 示例</small></a><a href={LINKS.generate} aria-label="生成" title="生成"><IconGenerate/><strong>生成与构建</strong><small>进入生成工作台</small></a></section>
+        <section className="as-section"><SectionTitle eyebrow="01 / RUNNABLE WORLDS" title="探索世界" description="选择场景，进入 Studio 体验或编辑。" action={<a className="as-button as-ghost" href={productUrl('worlds')} onClick={e=>navigate('worlds',e)}>全部世界 ↗</a>}/><div className="as-world-grid">{[...featuredBuiltin.slice(0,3),...catalog.slice(0,3)].map(w=><WorldCard key={w.id} world={w}/>)}</div></section>
+        <section className="as-section"><SectionTitle eyebrow="02 / IMAGINATION" title="想象尚不存在的世界" description="从一个故事出发，构思下一个场景。" action={<a className="as-button as-ghost" href="/imagination/" onClick={e=>navigate('imagination',e)}>灵感宇宙 ↗</a>}/><div className="as-concept-grid">{CONCEPTS.slice(0,3).map(c=><ConceptCard key={c.id} concept={c} onOpen={setConcept}/>)}</div></section>
         <Drafts drafts={drafts.slice(0,5)} status={draftStatus} refresh={()=>setRefreshKey(k=>k+1)} onCreate={()=>openCreate()}/>
       </>}
-      {view==='worlds'&&<><div className="as-page-intro"><p className="as-kicker">WORLD ATLAS / 01</p><h1>世界图鉴<span>。</span></h1><p>从真实场景出发，进入运行、交互与创作。</p></div>
+      {view==='worlds'&&<><AtlasHeader eyebrow="WORLD ATLAS / 01" title="世界图鉴" description="选择一个场景，在 Studio 中探索或改造它。"/>
         <GalleryFilters label="世界" options={['全部','内置场景','代码世界']} selected={worldType} onSelect={setWorldType}
           query={query} onQuery={setQuery} count={filtered.length} unit="个世界"/>
         {catalogError&&<p role="alert" className="as-empty">运行时目录读取失败，暂显示最近一次有效目录。<button onClick={()=>setRefreshKey(k=>k+1)}> 重试</button></p>}{filtered.length ? <div className="as-world-grid">{filtered.map(w=><WorldCard key={w.id} world={w}/>)}</div> : <p className="as-empty">没有符合条件的世界。</p>}<a className="as-button as-ghost" href={LINKS.shared}>打开共享世界目录 ↗</a></>}
-      {view==='imagination'&&<><div className="as-page-intro"><p className="as-kicker">THE ATLAS OF UNBUILT WORLDS</p><h1>想象力的边疆<span>。</span></h1><p>五个尚未建成的世界。艺术、叙事与未来的交互构思。</p></div>
+      {view==='imagination'&&<><AtlasHeader eyebrow="UNBUILT WORLDS / 02" title="想象力的边疆" description="从五个世界的故事、画面和交互构思中寻找灵感。"/>
         <GalleryFilters label="灵感" options={CONCEPT_CATEGORIES} selected={category} onSelect={setCategory}
           query={query} onQuery={setQuery} count={conceptResults.length} unit="个构思"/>
         {conceptResults.length ? <div className="as-concept-grid as-concept-gallery">{conceptResults.map(c=><ConceptCard key={c.id} concept={c} onOpen={setConcept}/>)}</div> : <p className="as-empty">没有符合条件的构思。</p>}<p className="as-note">所有插画为原创程序化概念构图，尚非真实可运行场景。</p></>}
       {view==='files'&&<Drafts drafts={drafts} status={draftStatus} refresh={()=>setRefreshKey(k=>k+1)} onCreate={()=>openCreate()}/>}
-      {view==='academy'&&<><div className="as-page-intro"><p className="as-kicker">LEARN / BUILD / EXPERIMENT</p><h1>学习与开发<span>。</span></h1><p>从实际可用的功能出发，逐步理解世界构建。</p></div><div className="as-guide-grid">{GUIDES.map(([name,description,href],i)=><a key={href} href={href}><p className="as-kicker">0{i+1} / GUIDE</p><h2>{name}</h2><p>{description}</p><span>开始 ↗</span></a>)}</div></>}
+      {view==='academy'&&<><div className="as-page-intro"><p className="as-kicker">LEARN / BUILD / EXPERIMENT</p><h1>学习与开发<span>。</span></h1><p>第一次使用？先创建场景，再尝试物体交互和代码开发。</p></div><div className="as-guide-grid">{GUIDES.map(([name,description,href],i)=>{const Icon=GUIDE_ICONS[i];return <a key={href} href={href}><p className="as-kicker"><Icon/> 0{i+1} / {i<2?'入门':i<4?'创作':'进阶'}</p><h2>{name}</h2><p>{description}</p><span>开始 ↗</span></a>})}</div></>}
       <footer className="as-footer"><span>AgentScape / Create · Simulate · Imagine</span><a href={LINKS.observatory}>技术实验室 ↗</a><a href="/?prototype=1">旧版界面原型 ↗</a></footer></div>
     </main>
     <dialog ref={detailRef} className="as-dialog" aria-labelledby="as-concept-title" onClose={()=>setConcept(null)}>{concept&&<><button className="as-dialog-close" aria-label="关闭构思" onClick={()=>setConcept(null)}><IconClose/></button><ConceptArt concept={concept}/><div className="as-detail"><p className="as-kicker">CONCEPT {concept.number} / {concept.english}</p><h2 id="as-concept-title">{concept.title}</h2><p className="as-detail-intro">{concept.summary}</p><h3>世界观</h3><p>{concept.story}</p><h3>交互构思</h3><p>{concept.interaction}</p><h3>实现方向</h3><p>{concept.implementation}</p><div className="as-actions"><a className="as-button" href={LINKS.create+'&draftName='+encodeURIComponent(concept.title)}>以此为灵感创建草稿 ↗</a><button className="as-button as-ghost" onClick={()=>setConcept(null)}>返回图鉴</button></div></div></>}</dialog>

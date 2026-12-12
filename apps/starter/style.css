@@ -1,7 +1,7 @@
 :root {
   font-family:Inter,system-ui,sans-serif;
-  color:#f4f5f7;
-  background:#111719;
+  color:#f0ede7;
+  background:#101117;
   font-synthesis:none;
   color-scheme:dark
 }
@@ -23,13 +23,13 @@ main {
 
 aside {
   padding:34px 28px;
-  background:#172124;
-  border-right:1px solid #344346;
+  background:#151720;
+  border-right:1px solid #303440;
   overflow:auto
 }
 
 a {
-  color:#b8ded4;
+  color:#d8c7a6;
   text-decoration:none
 }
 
@@ -44,7 +44,7 @@ a {
 .brand span {
   font-size:10px;
   letter-spacing:2px;
-  color:#9aafac
+  color:#a8aab9
 }
 
 h1 {
@@ -55,7 +55,7 @@ h1 {
 }
 
 p {
-  color:#b2c0c2;
+  color:#cbc9d1;
   line-height:1.65;
   font-size:14px
 }
@@ -67,11 +67,11 @@ p {
 }
 
 button {
-  border:1px solid #425654;
+  border:1px solid #484b59;
   border-radius:8px;
   padding:13px 15px;
-  background:#243331;
-  color:#eaf6f0;
+  background:#242734;
+  color:#f0ede7;
   font:inherit;
   font-size:14px;
   text-align:left;
@@ -79,11 +79,11 @@ button {
 }
 
 button:hover {
-  background:#365248
+  background:#484b59
 }
 
 button:focus-visible,a:focus-visible,summary:focus-visible {
-  outline:3px solid #d1ffb0;
+  outline:3px solid #d8d3f5;
   outline-offset:3px
 }
 
@@ -93,8 +93,8 @@ button:disabled {
 }
 
 .steps button:first-child {
-  background:#d1ffb0;
-  color:#173420;
+  background:#d8d3f5;
+  color:#242036;
   font-weight:700
 }
 
@@ -112,14 +112,14 @@ button:disabled {
 #status {
   min-height:76px;
   padding:14px;
-  border-left:3px solid #d1ffb0;
-  background:#111b1d;
-  color:#e5edeb
+  border-left:3px solid #d8d3f5;
+  background:#0b0c12;
+  color:#f0ede7
 }
 
 .hint {
   font-size:12px;
-  color:#849995
+  color:#a8aab9
 }
 
 .next-steps {
@@ -130,15 +130,15 @@ button:disabled {
 
 .next-steps a {
   display:block;
-  border:1px solid #425654;
+  border:1px solid #484b59;
   border-radius:8px;
   padding:10px 12px;
   font-size:13px;
-  background:#22322f
+  background:#242734
 }
 
 .next-steps a:hover {
-  background:#365248
+  background:#484b59
 }
 
 details {
@@ -172,8 +172,8 @@ code {
   top:24px;
   left:24px;
   z-index:1;
-  background:#172124dd;
-  border:1px solid #52645c;
+  background:#151720dd;
+  border:1px solid #625787;
   border-radius:30px;
   padding:9px 14px;
   letter-spacing:1px;
@@ -183,7 +183,7 @@ code {
 
 .badge span {
   margin-left:12px;
-  color:#b6c7bd
+  color:#cbc9d1
 }
 
 @media(max-width:760px) {
@@ -217,4 +217,17 @@ h1 {
 }
 
 
+}
+
+aside { background:linear-gradient(165deg,#242139,transparent 32%),#151720; }
+.steps button { display:flex; align-items:center; gap:12px; }
+.steps { counter-reset:step; }
+.steps button::before { counter-increment:step; content:counter(step,decimal-leading-zero); font:12px ui-monospace,monospace; opacity:.8; }
+@media(min-width:761px) {
+  main { grid-template-columns:clamp(300px,25vw,368px) minmax(0,1fr); }
+  aside { padding:24px; }
+}
+@media(max-width:540px) {
+  .steps { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .steps button { gap:7px; padding-inline:9px; }
 }

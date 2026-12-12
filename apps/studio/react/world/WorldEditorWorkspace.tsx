@@ -80,21 +80,25 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
   return (
     <div className="editor-toolbar" aria-label="场景编辑工具">
       <div role="group" aria-label="世界交互模式">
-        <button type="button" aria-pressed={exploring} title={worldFirst ? '进入第一/第三人称漫游' : '此世界不提供第一人称漫游，仅可查看'} onClick={()=>setInteractionMode('explore')}>{worldFirst ? '探索' : '只读'}</button>
-        <button type="button" aria-pressed={!exploring} onClick={()=>setInteractionMode('edit')}>编辑</button>
+        <button type="button" aria-pressed={exploring} title={worldFirst ? '进入第一/第三人称漫游' : '此世界不提供第一人称漫游，仅可查看'} onClick={()=>setInteractionMode('explore')}><StudioIcon name="compass" size={15}/>{worldFirst ? '探索' : '只读'}</button>
+        <button type="button" aria-pressed={!exploring} onClick={()=>setInteractionMode('edit')}><StudioIcon name="cursor" size={15}/>编辑</button>
       </div>
+      <div className="tool-cluster" role="group" aria-label="编辑历史">
       <button id="undo" title="撤销 (Ctrl+Z)" aria-label="撤销" type="button" disabled={exploring || !state.history?.canUndo} onClick={()=>guardAsync('撤销', () => controls.undo())}><StudioIcon name="undo" /></button>
       <button id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做" type="button" disabled={exploring || !state.history?.canRedo} onClick={()=>guardAsync('重做', () => controls.redo())}><StudioIcon name="redo" /></button>
-      <span className="toolbar-divider" />
-      <button disabled={exploring || state.creativeView} data-mode="translate" className={state.mode === 'translate' ? 'active' : ''} type="button" onClick={()=>controls.setMode('translate')}><StudioIcon name="move" size={16} />移动 <kbd>W</kbd></button>
-      <button disabled={exploring || state.creativeView} data-mode="rotate" className={state.mode === 'rotate' ? 'active' : ''} type="button" onClick={()=>controls.setMode('rotate')}><StudioIcon name="rotate" size={16} />旋转 <kbd>E</kbd></button>
-      <span className="toolbar-divider" />
-      <button id="duplicate" disabled={exploring || state.creativeView || selection?.source!=='runtime'} type="button" onClick={()=>guardAsync('复制对象', () => controls.duplicate())}>复制</button>
-      <button id="delete" className="danger" disabled={exploring || state.creativeView || selection?.source!=='runtime'} type="button" onClick={()=>guardAsync('删除对象', () => controls.deleteSelected())}>删除</button>
+      </div>
+      <div className="tool-cluster" role="group" aria-label="对象变换">
+      <button disabled={exploring || state.creativeView} title="移动 (W)" aria-label="移动 W" aria-pressed={state.mode==='translate'} data-mode="translate" className={state.mode === 'translate' ? 'active' : ''} type="button" onClick={()=>controls.setMode('translate')}><StudioIcon name="move" size={16} /><span>移动</span> <kbd>W</kbd></button>
+      <button disabled={exploring || state.creativeView} title="旋转 (E)" aria-label="旋转 E" aria-pressed={state.mode==='rotate'} data-mode="rotate" className={state.mode === 'rotate' ? 'active' : ''} type="button" onClick={()=>controls.setMode('rotate')}><StudioIcon name="rotate" size={16} /><span>旋转</span> <kbd>E</kbd></button>
+      </div>
+      <div className="tool-cluster" role="group" aria-label="对象操作">
+      <button id="duplicate" title="复制" aria-label="复制" disabled={exploring || state.creativeView || selection?.source!=='runtime'} type="button" onClick={()=>guardAsync('复制对象', () => controls.duplicate())}><StudioIcon name="copy" size={16}/><span>复制</span></button>
+      <button id="delete" title="删除" aria-label="删除" className="danger" disabled={exploring || state.creativeView || selection?.source!=='runtime'} type="button" onClick={()=>guardAsync('删除对象', () => controls.deleteSelected())}><StudioIcon name="trash" size={16}/><span>删除</span></button>
+      </div>
       <ScenePresentationEditor controls={controls} state={state} />
-      <label title="仅影响当前视口像素，不影响物理或导出分辨率">画质 <select aria-label="视口渲染比例" value={state.renderScale??1} onChange={e=>controls.setRenderScale(Number(e.target.value))}>{[...new Set([.5,.75,1,1.25,1.5,2,state.renderScale??1])].sort((a,b)=>a-b).map(scale=><option key={scale} value={scale}>{scale===1?'原生 100%':`${Math.round(scale*100)}%`}</option>)}</select></label>
+      <label className="render-scale" title="仅影响当前视口像素，不影响物理或导出分辨率">画质 <select aria-label="视口渲染比例" value={state.renderScale??1} onChange={e=>controls.setRenderScale(Number(e.target.value))}>{[...new Set([.5,.75,1,1.25,1.5,2,state.renderScale??1])].sort((a,b)=>a-b).map(scale=><option key={scale} value={scale}>{scale===1?'原生 100%':`${Math.round(scale*100)}%`}</option>)}</select></label>
       <details className="toolbar-more scene-menu">
-        <summary>保存与文件 <span aria-hidden="true">⌄</span></summary>
+        <summary><StudioIcon name="folder" size={15}/>保存与文件 <span aria-hidden="true">⌄</span></summary>
         <div className="toolbar-menu">
           {authoring ? <AuthoringMenu controller={authoring} /> : null}
           <div className="toolbar-menu-label">运行时场景</div>
@@ -117,7 +121,7 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
         </div>
       </details>
       <details className="toolbar-more debug-overlay-menu">
-        <summary>调试图层</summary>
+        <summary><StudioIcon name="settings" size={15}/>调试图层</summary>
         <div className="toolbar-menu debug-layer-menu" id="debug-layer-menu" />
       </details>
       <input
@@ -155,6 +159,38 @@ function SceneToolbar({ bridgeState }: { bridgeState:any }) {
   return <ConnectedSceneToolbar controls={bridgeState.sceneControls} authoring={bridgeState.authoring} />;
 }
 
+function PanelDivider({side,width,resize}:{
+  side:'left'|'right'; width:number; resize:(value:number)=>void;
+}) {
+  const left=side==='left';
+  const min=left?208:280, max=left?340:410, initial=left?244:320;
+  const start=useRef({x:0,width});
+  const adjust=(value:number)=>resize(Math.max(min,Math.min(max,Math.round(value))));
+  return <div role="separator" className={'panel-divider divider-'+side}
+    aria-label={left?'调整场景面板宽度':'调整属性面板宽度'} aria-orientation="vertical"
+    aria-valuemin={min} aria-valuemax={max} aria-valuenow={width} tabIndex={0}
+    title="拖动调整宽度，双击恢复默认"
+    onPointerDown={event=>{
+      if(event.button!==0)return;
+      start.current={x:event.clientX,width};
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={event=>{
+      if(event.currentTarget.hasPointerCapture(event.pointerId))
+        adjust(start.current.width+(event.clientX-start.current.x)*(left?1:-1));
+    }}
+    onDoubleClick={()=>resize(initial)}
+    onKeyDown={event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End','Enter'].includes(event.key))return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(event.key==='Enter')resize(initial);
+      else if(event.key==='Home')resize(min);
+      else if(event.key==='End')resize(max);
+      else adjust(width+((event.key==='ArrowRight')===left?12:-12));
+    }}/>;
+}
+
 export function WorldEditorWorkspace({
   bridgeState,
   presentation,
@@ -182,6 +218,12 @@ export function WorldEditorWorkspace({
   const [codeMode,setCodeMode]=useState<'code'|'visual'>('code');
   const [wideEditor,setWideEditor]=useState(true);
   const [codeSelection,setCodeSelection]=useState('');
+  const [sceneWidth,setSceneWidth]=useState(244);
+  const [panelWidth,setPanelWidth]=useState(320);
+  useEffect(()=>{
+    const frame=requestAnimationFrame(()=>notifyLayout());
+    return ()=>cancelAnimationFrame(frame);
+  },[sceneWidth,panelWidth,notifyLayout]);
   useEffect(()=>setCodeSelection(''),[projectState.runtimeId]);
 
   const commitLayoutChange = (change:()=>void) => {
@@ -197,8 +239,10 @@ export function WorldEditorWorkspace({
   };
 
   return (
-    <section className={'world-editor-workspace' + (active ? ' is-active' : ' is-background') + (projectState.visible ? ' code-project-mode' + (codeMode==='visual'?' code-project-visual':'') + (wideEditor && codeMode==='code' ? ' code-project-wide' : '') : '')} aria-label="World Editor" aria-hidden={!active}>
+    <section className={'world-editor-workspace' + (active ? ' is-active' : ' is-background') + (projectState.visible ? ' code-project-mode' + (codeMode==='visual'?' code-project-visual':'') + (wideEditor && codeMode==='code' ? ' code-project-wide' : '') : '')} style={{'--scene-width':sceneWidth+'px','--panel-width':panelWidth+'px'} as React.CSSProperties} aria-label="World Editor" aria-hidden={!active}>
       <section className="workspace">
+        {!projectState.visible && !sceneCollapsed && <PanelDivider side="left" width={sceneWidth} resize={setSceneWidth}/>}
+        {!projectState.visible && contextOpen && <PanelDivider side="right" width={panelWidth} resize={setPanelWidth}/>}
         <aside className="scene-panel" aria-hidden={sceneCollapsed}>
           {projectState.visible ? <>
             <div className="code-world-source-host">
@@ -206,7 +250,7 @@ export function WorldEditorWorkspace({
                 {codeMode==='visual' && projectState.active ? <CodeWorldVisualEditor controller={projects} selected={codeSelection} onSelect={setCodeSelection} /> : null}
               </CodeProjectEditor></Suspense>
             </div>
-          </> : content ? <SceneExplorerView {...content.sceneExplorer} /> : null}
+          </> : content ? <SceneExplorerView {...content.sceneExplorer} displayTitle={presentation.title} /> : null}
         </aside>
         {projectState.visible ? <div className="editor-toolbar code-world-toolbar" aria-label="代码世界项目栏">
           <strong title={projectState.project?.name}>{projectState.project?.name || '代码世界'}</strong>

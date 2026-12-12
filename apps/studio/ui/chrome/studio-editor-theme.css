@@ -129,7 +129,7 @@ input::placeholder,textarea::placeholder {
   background:var(--studio-bg);
   border-bottom-color:var(--studio-border);
 }
-.shell .brand-home strong { font-size:23px; }
+.shell .brand-home strong { font:700 21px/1 var(--studio-font-ui); letter-spacing:-.05em; }
 .shell .brand-home em { font-family:var(--studio-font-mono); letter-spacing:.08em; font-size:10px; }
 .shell .product-navigation button { border-radius:7px; }
 .shell .product-navigation button[aria-pressed=true] { box-shadow:inset 0 -2px var(--studio-accent); }
@@ -146,3 +146,66 @@ input::placeholder,textarea::placeholder {
 .shell[data-page=world] .code-world-mode-tabs button[aria-pressed=true] { background:var(--studio-accent-soft); color:var(--studio-accent); }
 .shell .screen-heading .eyebrow { color:var(--ds-secondary); font-family:var(--studio-font-mono); font-size:11px; }
 @media(max-width:1280px) { .shell .brand-home strong { font-size:20px; } }
+
+/* Editing surfaces share the workspace selection treatment. */
+.shell .product-navigation button[aria-pressed=true],
+.shell .scene-panel-tabs button.active,
+.shell .editor-toolbar button.active {
+  background:linear-gradient(110deg,rgba(var(--ds-accent-rgb),.21),var(--studio-accent-soft));
+  color:var(--studio-accent);
+  box-shadow:inset 0 0 0 1px rgba(var(--ds-accent-rgb),.24);
+}
+.shell .scene-panel,.shell .panel {
+  background:linear-gradient(180deg,rgba(var(--ds-accent-rgb),.045),transparent 190px),var(--studio-surface-1);
+}
+.shell .scene-section-heading { color:var(--studio-text-2); }
+.shell .editor-toolbar {
+  background:var(--studio-surface-1);
+  border-bottom-color:var(--studio-border-strong);
+  box-shadow:0 3px 12px #08091914;
+}
+.shell .editor-toolbar > [role="group"][aria-label="世界交互模式"] {
+  background:var(--studio-bg);
+  box-shadow:inset 0 0 0 1px var(--studio-border);
+}
+.shell .editor-toolbar > [role="group"][aria-label="世界交互模式"] button[aria-pressed=true] {
+  background:var(--studio-accent);
+  color:var(--ds-on-accent);
+}
+.shell .utility-rail button[aria-pressed=true] { color:var(--studio-accent); }
+@media(prefers-reduced-motion:no-preference) {
+  .shell :is(.editor-toolbar,.utility-rail,.scene-panel-tabs) button {
+    transition:background-color .16s,color .16s,box-shadow .16s;
+  }
+}
+
+/* Frappé editor chrome */
+.shell .brandbar { background:var(--studio-viewport); padding-inline:14px; }
+.shell .brand-symbol { background:var(--studio-accent-soft); color:var(--studio-accent); }
+.shell .brand-home em { color:var(--ds-secondary); }
+.shell .editor-toolbar { background:var(--studio-bg); border-bottom-color:var(--studio-viewport); }
+.shell .editor-toolbar .tool-cluster button { border-radius:5px; }
+.shell .editor-toolbar .tool-cluster button:disabled { color:var(--studio-text-3); opacity:.65; }
+.shell .editor-toolbar .tool-cluster button.active:not(:disabled) {
+  background:var(--studio-accent-soft); color:var(--studio-accent); border-color:var(--studio-accent);
+}
+.tool-cluster kbd { padding:1px 4px; font:11px var(--studio-font-mono); background:var(--studio-viewport); border-radius:4px; }
+.render-scale select {
+  font:12px var(--studio-font-ui); font-variant-numeric:tabular-nums;
+  padding:5px; border:1px solid var(--studio-border); border-radius:5px;
+  background:var(--studio-surface-1); color:var(--studio-text);
+}
+.shell .scene-panel,.shell .panel { background:var(--studio-surface-1); border-color:var(--studio-viewport); }
+.shell .scene-panel-heading,.shell .inspector-chrome { background:var(--studio-bg); border-bottom:1px solid var(--studio-border); }
+.shell .scene-panel-heading { padding:11px 14px; }
+.shell .scene-eyebrow { color:var(--ds-secondary); margin-bottom:4px; }
+.shell .scene-panel-tabs { margin-top:8px; }
+.shell .scene-object-glyph { color:var(--ds-info); background:var(--studio-surface-3); border-radius:5px; }
+.shell .scene-object-row.active { box-shadow:inset 2px 0 var(--studio-accent); background:var(--studio-accent-soft); }
+.shell .inspector-chrome button[aria-pressed=true] { color:var(--studio-accent); box-shadow:inset 0 -2px var(--studio-accent); }
+.shell .editor-statusbar { background:var(--studio-viewport); }
+.shell .editor-statusbar > span:first-child { color:var(--studio-accent); }
+.shell .editor-statusbar > span:first-child::before { content:""; display:inline-block; width:6px; height:6px; margin-right:7px; border-radius:50%; background:var(--studio-accent); }
+@media(pointer:fine) {
+  .shell .scene-object-row,.shell .scene-asset-row { min-height:36px; padding-block:4px; }
+}

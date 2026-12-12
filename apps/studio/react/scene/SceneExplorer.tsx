@@ -33,6 +33,7 @@ type AuthoringLike = {
 };
 
 type SceneExplorerProps = {
+  displayTitle?:string;
   world: WorldLike;
   editor: EditorLike;
   authoring?: AuthoringLike | null;
@@ -73,6 +74,7 @@ const SCENE_REFRESH_EVENTS = [
 ] as const;
 
 export function SceneExplorerView({
+  displayTitle,
   world,
   editor,
   authoring = null,
@@ -118,7 +120,7 @@ export function SceneExplorerView({
   useEffect(() => resources.onChange(() => setResourceRevision((value) => value + 1)), [resources]);
 
   const environment = world.environment;
-  const title = worldPresentation?.title || environment?.title || environment?.label || environmentDefinition.title || environment?.id || 'World';
+  const title = displayTitle || worldPresentation?.title || environment?.title || environment?.label || environmentDefinition.title || environment?.id || 'World';
   const environmentId = worldPresentation?.id || environment?.id || environmentDefinition.id || 'environment';
 
   // Keep scene structure independent from selection and inspector-only revisions.

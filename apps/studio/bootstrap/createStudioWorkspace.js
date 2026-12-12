@@ -25,7 +25,8 @@ export async function createStudioWorkspace({
   taskPanel,
   gateway,
   lifecycle,
-  codeProjects = null
+  codeProjects = null,
+  reopenCodeRoute = null
 }) {
   const enterEditor = (url,{ replace=false }={}) => {
     ui.setPage?.('world');
@@ -33,7 +34,24 @@ export async function createStudioWorkspace({
     globalThis.history?.[method]?.(globalThis.history.state,'',url);
   };
 
-  const openBuiltinWorld = async (id,{ historyMode='push' }={}) => {
+  // Closing a code project resumes the base scene before the destination is ready.
+  // Keep its canvas out of view across that handoff, including history navigation.
+  let switching=0;
+  const transition=(open)=>async (...args)=>{
+    const viewport=ui.viewport;
+    if(!viewport || !ui.isWorldVisible?.())return open(...args);
+    switching++;
+    viewport.setAttribute('aria-busy','true');
+    try {
+      return await open(...args);
+    } finally {
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(--switching===0)viewport.removeAttribute('aria-busy');
+      }));
+    }
+  };
+
+  const openBuiltinWorld = transition(async (id,{ historyMode='push' }={}) => {
     await codeProjects?.close();
     const definition = environments.find(item => item.id === id);
     // Classic WebGL shaders cannot run on the WebGPURenderer WebGL backend.
@@ -52,34 +70,34 @@ export async function createStudioWorkspace({
       enterEditor(builtInWorldUrl(currentHref(),id),{ replace:historyMode === 'replace' });
     }
     return result;
-  };
+  });
 
-  const openGeneratedWorld = async (artifactId,{ historyMode='push' }={}) => {
+  const openGeneratedWorld = transition(async (artifactId,{ historyMode='push' }={}) => {
     await codeProjects?.close();
     const result = await lifecycle.openGeneratedWorld(artifactId);
     if (historyMode !== 'none') {
       enterEditor(generatedArtifactWorldUrl(currentHref(),artifactId),{ replace:historyMode === 'replace' });
     }
     return result;
-  };
+  });
 
-  const openAuthoringWorld = async (id,{ historyMode='push' }={}) => {
+  const openAuthoringWorld = transition(async (id,{ historyMode='push' }={}) => {
     await codeProjects?.close();
     const result = await lifecycle.worldOpener.open({ kind:'authoring', id });
     if (historyMode !== 'none') {
       enterEditor(authoringWorldUrl(currentHref(),id),{ replace:historyMode === 'replace' });
     }
     return result;
-  };
+  });
 
-  const newAuthoringWorld = async (options,{ historyMode='push' }={}) => {
+  const newAuthoringWorld = transition(async (options,{ historyMode='push' }={}) => {
     await codeProjects?.close();
     const result = await lifecycle.worldOpener.open({ kind:'authoring-new', options });
     if (historyMode !== 'none') {
       enterEditor(authoringWorldUrl(currentHref(),null),{ replace:historyMode === 'replace' });
     }
     return result;
-  };
+  });
 
   ui.setWorldChangeHandler?.((id)=>openBuiltinWorld(id).catch((error)=>{
     taskPanel.log(`打开世界失败：${error.message}`,'error');
@@ -139,9 +157,20 @@ export async function createStudioWorkspace({
     throw error;
   }
 
-  const applyWorldRoute = async () => {
+  const initialQuery=new URL(currentHref()).searchParams;
+  const restoreCode=reopenCodeRoute && transition(reopenCodeRoute);
+  const applyWorldRoute = async (fromHistory=false) => {
     const route=parseStudioRoute(currentHref());
     if (route.page !== 'world') return;
+    const code=codeProjects?.snapshot?.();
+    if(fromHistory && restoreCode && !code?.visible && !code?.active){
+      const query=new URL(currentHref()).searchParams;
+      const keys=['codeWorld','codeProject','sharedCode'];
+      if(keys.every(key=>query.get(key)===initialQuery.get(key))){
+        await restoreCode();
+        return;
+      }
+    }
 
     if (route.worldArtifactId) {
       if (lifecycle.worldSession.current?.persistenceSource !== 'artifact:' + route.worldArtifactId) {
@@ -170,7 +199,8 @@ export async function createStudioWorkspace({
     }
 
     if (route.authoringId) {
-      if (authoringWorlds?.status?.().id !== route.authoringId) {
+      const draft=authoringWorlds?.status?.();
+      if (!draft?.active || draft.id !== route.authoringId) {
         await openAuthoringWorld(route.authoringId,{ historyMode:'none' });
         await activation.authoringControls?.refresh?.();
       }
@@ -184,21 +214,15 @@ export async function createStudioWorkspace({
       return;
     }
 
-    if (route.worldId && lifecycle.worldSession.current?.id !== route.worldId) {
+    if (route.worldId && (code?.visible || code?.active || authoringWorlds?.status?.().active || lifecycle.worldSession.current?.id !== route.worldId)) {
       await openBuiltinWorld(route.worldId,{ historyMode:'none' });
     }
   };
 
   const handlePopState = () => {
-    void applyWorldRoute().catch((error)=>taskPanel.log(`恢复世界路由失败：${error.message}`,'error'));
+    void applyWorldRoute(true).catch((error)=>taskPanel.log(`恢复世界路由失败：${error.message}`,'error'));
   };
-  globalThis.window?.addEventListener?.('popstate',handlePopState);
-
-  await applyWorldRoute().catch((error)=>{
-    taskPanel.log(`恢复初始世界路由失败：${error.message}`,'error');
-  });
-
-  return {
+  const workspace = {
     dispose() {
       globalThis.window?.removeEventListener?.('popstate',handlePopState);
       ui.setWorldChangeHandler?.(null);
@@ -207,4 +231,12 @@ export async function createStudioWorkspace({
       content.dispose();
     }
   };
+  globalThis.window?.addEventListener?.('popstate',handlePopState);
+  try {
+    await applyWorldRoute();
+    return workspace;
+  } catch(error) {
+    workspace.dispose();
+    throw error;
+  }
 }

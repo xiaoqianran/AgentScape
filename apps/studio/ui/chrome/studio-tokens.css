@@ -41,9 +41,9 @@
   --studio-shadow: 0 16px 42px rgba(0,0,0,.28);
   --studio-shadow-float: var(--ds-shadow-float);
 
-  --studio-header-h: 64px;
+  --studio-header-h: 54px;
   --studio-gap: 8px;
   --studio-pad: 8px;
-  --studio-scene-w: 256px;
+  --studio-scene-w: 244px;
   --studio-panel-w: 320px;
 }

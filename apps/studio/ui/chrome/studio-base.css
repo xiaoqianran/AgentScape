@@ -105,4 +105,21 @@ textarea:disabled {
     animation-iteration-count: 1 !important;
   }
 }
-.code-world-opening { position:fixed; inset:0; margin:0; display:grid; place-items:center; font:inherit; }
+.code-world-opening {
+  position:fixed; inset:0; margin:0; display:grid; place-content:center; justify-items:center; gap:20px;
+  color:var(--studio-text); background:radial-gradient(ellipse at center,#29283b,var(--studio-bg) 65%);
+  font:500 14px/1.5 var(--studio-font-ui);
+}
+.code-world-opening::before {
+  content:""; width:48px; height:48px; border-radius:50%;
+  border:2px solid var(--studio-border-strong); border-top-color:var(--studio-accent);
+  border-right-color:var(--ds-secondary);
+}
+@media(prefers-reduced-motion:no-preference) {
+  .code-world-opening::before { animation:studio-orbit 1.1s linear infinite; }
+}
+@keyframes studio-orbit { to { transform:rotate(360deg); } }
+#viewport[aria-busy=true]::after {
+  content:"正在切换世界…"; position:absolute; inset:0; z-index:100;
+  display:grid; place-items:center; color:var(--studio-text); background:var(--studio-bg);
+}
