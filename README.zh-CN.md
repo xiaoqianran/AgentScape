@@ -2,7 +2,7 @@
 
 ![AgentScape — A Shared 3D World for Humans & AI](docs/assets/agentscape-hero.png)
 
-> 当前工作区版本为 `2.0.0-dev.1`，Core、Engine 和 Studio 的包清单版本为 `1.0.0-beta.5`，发布状态需另行核验。参见 [Beta 4 发布候选说明](docs/releases/1.0.0-beta.4.md)、[Beta 2 发布记录](docs/releases/1.0.0-beta.2.md)和 [SDK 安装指南](docs/sdk-packages.md)。
+> 当前工作区版本为 `2.0.0-dev.1`，Core、Engine 和 Studio 的包清单版本为 `1.0.0-beta.6`，发布状态需另行核验。参见 [Beta 4 发布候选说明](docs/releases/1.0.0-beta.4.md)、[Beta 2 发布记录](docs/releases/1.0.0-beta.2.md)和 [SDK 安装指南](docs/sdk-packages.md)。
 
 [原生工程导入与物品语义](docs/modules/native-semantics.md) · [普通 Three.js 书桌示例](examples/code-project/native-reading-desk)
 

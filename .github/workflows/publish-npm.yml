@@ -33,6 +33,7 @@ jobs:
       contents: read
       actions: read
     outputs:
+      should_publish: ${{ steps.release.outputs.should_publish }}
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
       artifact_id: ${{ steps.reuse.outputs.artifact_id || steps.upload.outputs.artifact-id }}
@@ -51,36 +52,41 @@ jobs:
         id: release
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
+          PREVIOUS_SHA: ${{ github.event.before }}
         run: node dev/publish-npm.mjs plan
       - name: Find same-commit verified release artifact
         id: reuse
+        if: steps.release.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node dev/find-npm-release-artifact.mjs
+      - name: Reject occupied versions without original artifacts
+        if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
+        run: node dev/publish-npm.mjs preflight
       - uses: actions/setup-node@v6
-        if: steps.reuse.outputs.artifact_id == ''
+        if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org/
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Install dependencies from official registry
-        if: steps.reuse.outputs.artifact_id == ''
+        if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         run: npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=https://mirrors.cloud.tencent.com/npm/ --no-audit --no-fund
-      - if: steps.reuse.outputs.artifact_id == ''
+      - if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         run: npm run check
-      - if: steps.reuse.outputs.artifact_id == ''
+      - if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         run: npm audit --audit-level=moderate
-      - if: steps.reuse.outputs.artifact_id == ''
+      - if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         run: npm run sdk:verify
-      - if: steps.reuse.outputs.artifact_id == ''
+      - if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         run: npm run sdk:verify:boundaries
       - name: Pack verified SDKs
-        if: steps.reuse.outputs.artifact_id == ''
+        if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         run: node dev/publish-npm.mjs pack
       - uses: actions/upload-artifact@v7
         id: upload
-        if: steps.reuse.outputs.artifact_id == ''
+        if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         with:
           name: npm-release-${{ github.sha }}
           path: .tmp-npm-release/*.tgz
@@ -91,6 +97,7 @@ jobs:
 
   publish:
     needs: verify
+    if: needs.verify.outputs.should_publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

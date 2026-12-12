@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, createReadStream, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { confirmPublished } from './npm-release-confirmation.mjs';
+import { confirmPublished, lookupRegistry } from './npm-release-confirmation.mjs';
 import { publishPackages } from './npm-release-upload.mjs';
+import { shouldPublish } from './npm-release-plan.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const registry = 'https://registry.npmjs.org/';
@@ -58,8 +59,22 @@ if (mode === 'plan') {
       execFileSync('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], { cwd: root, stdio: 'inherit' });
     }
   }
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + version + '\ntag=' + tag + '\n');
+  const publish = shouldPublish({
+    event: process.env.GITHUB_EVENT_NAME, ref: process.env.GITHUB_REF, before: process.env.PREVIOUS_SHA,
+    version, readPrevious: sha => packages.map(p => JSON.parse(execFileSync('git',
+      ['show', sha + ':' + p.directory.slice(root.length + 1).replaceAll('\\', '/') + '/package.json'],
+      { cwd: root, encoding: 'utf8' })).version)
+  });
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
+    'version=' + version + '\ntag=' + tag + '\nshould_publish=' + publish + '\n');
+  if (!publish) console.log('SDK version unchanged; skipping npm release.');
   console.log('Release plan:', version, tag, packages.map(p => p.name).join(', '));
+} else if (mode === 'preflight') {
+  const records = await Promise.all(packages.map(p => lookupRegistry(p.name, p.version)));
+  const occupied = packages.filter((p, i) => records[i] !== null);
+  if (occupied.length) throw new Error('No verified original artifact available for published version: ' +
+    occupied.map(p => p.name + '@' + p.version).join(', ') + '; use the original artifact or a new version');
+  console.log('All release versions are available.');
 } else if (mode === 'pack') {
   mkdirSync(destination, { recursive: true });
   for (const p of packages) {
@@ -101,4 +116,4 @@ if (mode === 'plan') {
   for (const item of failures) summary('- Confirmation incomplete: ' + item.reason.message);
   if (failures.length) throw new AggregateError(failures.map(item => item.reason),
     'Public registry confirmation incomplete; rerun the failed confirm job only, without uploading again');
-} else throw new Error('Usage: node dev/publish-npm.mjs plan|pack|publish|confirm');
+} else throw new Error('Usage: node dev/publish-npm.mjs plan|preflight|pack|publish|confirm');

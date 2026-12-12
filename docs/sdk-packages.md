@@ -72,7 +72,7 @@ node dev/build-sdk.mjs
 ## GitHub Actions Trusted Publishing
 
 - npm 三个包分别绑定 GitHub Actions，账号 `xiaoqianran`，仓库 `AgentScape`，工作流文件名 `publish-npm.yml`，Environment 留空，授权 npm publish。
-- GitHub Actions 中选择 Publish npm packages，Run workflow，分支 main，version 输入三个 package.json 中一致的版本。也可推送 npm-v1.0.0-beta.5 标签触发。三个 SDK manifest 中统一提升版本后 push main 自动触发发布；实质功能或修复应同步提升 beta 序号。Beta 默认发布到 latest，普通文档提交不触发发布。
+- GitHub Actions 中选择 Publish npm packages，Run workflow，分支 main，version 输入三个 package.json 中一致的版本。也可推送 npm-v1.0.0-beta.6 标签触发。三个 SDK manifest 中统一提升版本后 push main 自动触发发布；实质功能或修复应同步提升 beta 序号。Beta 默认发布到 latest，普通文档提交不触发发布；仅修改依赖或工作流且 SDK 版本不变时自动跳过发布。没有可信原始产物时，构建前先检查三个版本均未占用。
 - 使用 GitHub 托管 Runner、Node 24、npm 11.5.1 或更新版本；仅发布阶段有 id-token: write 权限，不需要 NPM_TOKEN。依赖安装使用 npm 官方源并替换锁文件中的腾讯镜像 URL，不更改本地镜像配置。
 - 普通 main CI 在现有 SDK 构建上执行包边界验收并保存三个 tarball。发布优先复用同一 SHA 的既有发布工作流已通过 verify 的原始产物，其次复用同一 SHA 已通过独立 npm release gate 的 main CI 产物（Runtime、全部 Core/UI/World 测试、SDK 安装与包边界、安全检查）；完整浏览器验收继续独立运行，不再阻塞 SDK 发布产物复用；找不到可信、未过期产物时自动执行完整检查与打包。依赖缓存仅缓存 npm 下载内容，不复用 node_modules。
 - OIDC 发布任务按实际 tarball 的 SHA-512 核对已存在的不可变版本，完全一致才跳过；不一致必须使用原始产物或新版本，不覆盖既有版本。
