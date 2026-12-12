@@ -1,5 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
-import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields } from '../../apps/studio/react/world/ProjectActionArguments.js';
+import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, actionFieldsFromJson } from '../../apps/studio/react/world/ProjectActionArguments.js';
+
+it('preserves partial action inputs and rejects lossy JSON conversions',()=>{
+  const fields=formFieldsForAction(schema);
+  const args={count:0,enabled:false,mode:'walk'};
+  const values=actionFieldsFromJson(fields,JSON.stringify(args));
+  expect(actionArgumentsFromFields(fields,values,true)).toEqual(args);
+  expect(()=>actionArgumentsFromFields(fields,values)).toThrow();
+  for(const input of ['{"extra":1}','{"count":"1"}','{"destination":""}','{'])
+    expect(()=>actionFieldsFromJson(fields,input)).toThrow();
+});
 
 const schema = {
  type:'object', properties:{

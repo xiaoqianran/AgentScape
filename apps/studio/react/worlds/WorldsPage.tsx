@@ -208,6 +208,7 @@ export function WorldsPage({ environments, presentation, resources=null, authori
   const [query,setQuery] = useState('');
   const [busyKey,setBusyKey] = useState<string|null>(null);
   const [error,setError] = useState('');
+  const tokenPanel=useRef<HTMLDetailsElement>(null);
   const [publishToken,setPublishToken]=useState('');
   const [sharedWorlds,setSharedWorlds]=useState<SharedEntry[]>([]);
   const [sharedLoading,setSharedLoading]=useState(false);
@@ -294,7 +295,13 @@ export function WorldsPage({ environments, presentation, resources=null, authori
   };
   const publishDraft=async(id:string)=>{
     await run('publish:'+id,async()=>{
-      if(!publishToken.trim())throw new Error('请先填写服务器发布授权令牌');
+      if(!publishToken.trim()){
+        if(tokenPanel.current){
+          tokenPanel.current.open=true;
+          tokenPanel.current.querySelector('input')?.focus();
+        }
+        throw new Error('请填写发布授权令牌后再次点击发布');
+      }
       const record=await new AuthoringWorldStore().load(id);
       if(!record)throw new Error('请先保存创作草稿');
       const receipt=await sharedRepo.publish({kind:'authoring-draft',content:record,token:publishToken});
@@ -392,16 +399,19 @@ export function WorldsPage({ environments, presentation, resources=null, authori
 
     <div className="worlds-controls">
       <div className="worlds-filters" role="group" aria-label="世界分类">
-        {([['builtin','示例场景'],['drafts','我的草稿'],['generated','已生成'],['code','代码世界'],['shared','共享世界']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={collection===key} onClick={()=>{setCollection(key);setQuery('');setError('');onCollectionChange?.(key);}}>{label}<span>{counts[key]}</span></button>)}
+        {([['builtin','示例场景'],['drafts','我的草稿'],['generated','已生成'],['code','代码世界'],['shared','共享世界']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={collection===key} onClick={()=>{setCollection(key);setError('');onCollectionChange?.(key);}}>{label}<span>{counts[key]}</span></button>)}
       </div>
       <label className="worlds-search"><StudioIcon name="search" size={16} /><input type="search" aria-label="搜索世界" placeholder="搜索名称或场景…" value={query} onChange={e=>setQuery(e.target.value)} /></label>
     </div>
 
-    {['drafts','shared'].includes(collection) ? <label className="worlds-share-token">
+    {['drafts','shared'].includes(collection) ? <details ref={tokenPanel}>
+      <summary style={{cursor:'pointer'}}>共享发布与恢复授权{publishToken.trim()?'（已填写）':''}</summary>
+      <label className="worlds-share-token">
       发布授权令牌 <input type="password" aria-label="共享世界发布授权令牌"
         autoComplete="off" placeholder="只用于明确发布，不保存在本机"
         value={publishToken} onChange={event=>setPublishToken(event.target.value)} />
-    </label> : null}
+      </label>
+    </details> : null}
     {sharedError&&collection==='shared' ? <p role="status">共享目录暂时无法读取：{sharedError}</p> : null}
     {error ? <div className="worlds-error" role="alert"><span>操作未完成：{error}</span><button type="button" aria-label="关闭错误提示" onClick={()=>setError('')}><StudioIcon name="close" /></button></div> : null}
 

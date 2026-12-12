@@ -23,6 +23,8 @@ type WorldLike = {
 };
 
 type EditorLike = {
+  organization?:{flags:(id:string)=>{locked:boolean;hidden:boolean;grouped:boolean}};
+  toggleSelection?:(id:string)=>void;
   selectedId?: string | null;
   selectSelection: (selection:{source:'authoring'|'runtime'|'environment';id:string}|null)=>unknown;
   select: (id: string | null) => unknown;
@@ -116,7 +118,7 @@ export function SceneExplorerView({
 
   useLayoutEffect(() => subscribeSceneRefresh(
     world.events,
-    SCENE_REFRESH_EVENTS,
+    [...SCENE_REFRESH_EVENTS,'editor.organization'],
     () => setRevision((value) => value + 1)
   ), [world]);
 
@@ -171,10 +173,13 @@ export function SceneExplorerView({
     ));
   }, [assets, query]);
 
-  const selectRuntimeObject = (id: string) => {
-    editor.select(id);
-
+  const selectedIds=selection?.ids?new Set(selection.ids):null;
+  const runtimeSelected=(record:any)=>selectedIds?.has(record.id) ?? sceneRowIsSelected(record,selection);
+  const rowStatus=(id:string)=>{
+    const flags=editor.organization?.flags(id);
+    return [flags?.hidden&&'隐藏',flags?.locked&&'锁定',flags?.grouped&&'组',id].filter(Boolean).join(' · ');
   };
+  const editing=useStudioStore(state=>state.editor.interactionMode==='edit');
 
   const selectAuthoringObject = (id: string) => {
     editor.selectSelection({ source:'authoring', id });
@@ -329,19 +334,21 @@ export function SceneExplorerView({
                 <button
                   key={record.key}
                   type="button"
-                  className={'scene-object-row' + (sceneRowIsSelected(record,selection) ? ' active' : '')}
+                  className={'scene-object-row' + (runtimeSelected(record) ? ' active' : '')}
                   data-object-id={record.id}
                   data-scene-key={record.key}
                   data-source={record.source}
-                  aria-pressed={sceneRowIsSelected(record,selection)}
-                  onClick={() => selectRuntimeObject(record.id)}
+                  aria-pressed={runtimeSelected(record)}
+                  title="Ctrl / ⌘ 或 Shift 单击多选"
+                  onClick={event=>editing && editor.toggleSelection && (event.ctrlKey||event.metaKey||event.shiftKey)
+                    ? editor.toggleSelection(record.id) : editor.select(record.id)}
                 >
                   <span className="scene-object-glyph">
                     <StudioIcon name={record.assetId === 'agent' || record.type === 'agent' ? 'agent' : 'cube'} size={16} />
                   </span>
                   <span className="scene-object-copy">
                     <strong>{assetDisplayName(record.assetId || record.type,record.label)}</strong>
-                    <small>{record.id}</small>
+                    <small>{rowStatus(record.id)}</small>
                   </span>
                 </button>
               ))}

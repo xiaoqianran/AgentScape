@@ -27,6 +27,7 @@ export class AutosaveController {
     if (!this.enabled) return;
     this.retryCount = 0;
     this.editVersion++;
+    this.runtime.events.emit('scene.autosave.pending', {}, {isolateListeners:true});
     this.#setTimer(this.delayMs);
   }
 

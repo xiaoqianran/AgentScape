@@ -68,6 +68,62 @@ function RuntimeCopies({controls}:{controls:any}) {
   </details>;
 }
 
+type CanvasPoint={x:number;y:number;selection:{id:string;source:string}|null};
+
+function CanvasContextMenu({controls,inspect}:{controls:any;inspect:()=>void}) {
+  const [point,setPoint]=useState<CanvasPoint|null>(null);
+  const menu=useRef<HTMLDivElement>(null);
+  const selection=useStudioStore(state=>state.editor.selection);
+  const state:any=useSyncExternalStore(controls.subscribe,controls.snapshot,controls.snapshot);
+  useEffect(()=>controls.onContext?.(setPoint),[controls]);
+  useEffect(()=>{
+    if(!point)return;
+    const close=()=>setPoint(null);
+    const outside=(event:PointerEvent)=>{if(!menu.current?.contains(event.target as Node))close();};
+    const key=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close();}
+    };
+    const el=menu.current;
+    if(el){
+      el.style.left=Math.max(6,Math.min(point.x,innerWidth-el.offsetWidth-6))+'px';
+      el.style.top=Math.max(6,Math.min(point.y,innerHeight-el.offsetHeight-6))+'px';
+      el.querySelector<HTMLButtonElement>('button:enabled')?.focus({preventScroll:true});
+    }
+    document.addEventListener('pointerdown',outside,true);
+    document.addEventListener('keydown',key,true);
+    window.addEventListener('resize',close);
+    window.addEventListener('blur',close);
+    return ()=>{
+      document.removeEventListener('pointerdown',outside,true);
+      document.removeEventListener('keydown',key,true);
+      window.removeEventListener('resize',close);
+      window.removeEventListener('blur',close);
+    };
+  },[point]);
+  if(!point || state.creativeView || point.selection?.id!==selection?.id || point.selection?.source!==selection?.source)return null;
+  return <div ref={menu} className="canvas-context" role="group" aria-label="画布快捷操作"
+    onContextMenu={e=>e.preventDefault()} onClick={()=>setPoint(null)}
+    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setPoint(null);}}>
+    <strong>{selection?.ids?'已选 '+selection.ids.length+' 个对象':selection?.id || '场景'}</strong>
+    {selection && !selection.ids && <button type="button" onClick={inspect}>查看属性</button>}
+    {selection?.source==='runtime' && !selection.hidden && !selection.locked && <>
+      <button type="button" onClick={()=>controls.focusSelection()}>聚焦 <kbd>F</kbd></button>
+      {!selection.ids && <><button type="button" onClick={()=>controls.setMode('translate')}>移动 <kbd>W</kbd></button>
+      <button type="button" onClick={()=>controls.setMode('rotate')}>旋转 <kbd>E</kbd></button></>}
+      <button type="button" onClick={()=>guardAsync('复制对象',()=>controls.duplicate())}>{selection.ids?'批量复制':'复制对象'}</button>
+    </>}
+    <button type="button" disabled={!state.history?.canUndo} onClick={()=>guardAsync('撤销',()=>controls.undo())}>撤销</button>
+    <button type="button" disabled={!state.history?.canRedo} onClick={()=>guardAsync('重做',()=>controls.redo())}>重做</button>
+  </div>;
+}
+
+function SceneSaveFeedback({controls}:{controls:any}) {
+  const state:any=useSyncExternalStore(controls.subscribe,controls.snapshot,controls.snapshot);
+  const label=state.saveFeedback || '';
+  return <span role="status" className="scene-save-feedback" data-warning={/失败|受保护/.test(label)}
+    title="仅指运行时场景，创作草稿请在保存与文件中查看">{label}</span>;
+}
+
 function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authoring:any }) {
   const state:any = useSyncExternalStore(controls.subscribe,controls.snapshot,controls.snapshot);
   const importRef = useRef<HTMLInputElement|null>(null);
@@ -77,6 +133,8 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
   const interactionMode=useStudioStore(state=>state.editor.interactionMode);
   const setInteractionMode=useStudioStore(state=>state.setInteractionMode);
   const exploring=interactionMode!=='edit';
+  const editHint=selection?.hidden?'请先显示对象':selection?.locked?'请先解锁对象':exploring?'请切换到编辑模式':state.creativeView?'请切换到自由视角':'';
+  const objectHint=editHint || (selection?.source!=='runtime'?'请先选中可编辑的场景对象':'');
   const worldFirst=useStudioStore(state=>Boolean(state.view.worldPresentation?.worldFirst));
   return (
     <div className="editor-toolbar" aria-label="场景编辑工具">
@@ -89,12 +147,12 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
       <button id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做" type="button" disabled={exploring || !state.history?.canRedo} onClick={()=>guardAsync('重做', () => controls.redo())}><StudioIcon name="redo" /></button>
       </div>
       <div className="tool-cluster" role="group" aria-label="对象变换">
-      <button disabled={exploring || state.creativeView} title="移动 (W)" aria-label="移动 W" aria-pressed={state.mode==='translate'} data-mode="translate" className={state.mode === 'translate' ? 'active' : ''} type="button" onClick={()=>controls.setMode('translate')}><StudioIcon name="move" size={16} /><span>移动</span> <kbd>W</kbd></button>
-      <button disabled={exploring || state.creativeView} title="旋转 (E)" aria-label="旋转 E" aria-pressed={state.mode==='rotate'} data-mode="rotate" className={state.mode === 'rotate' ? 'active' : ''} type="button" onClick={()=>controls.setMode('rotate')}><StudioIcon name="rotate" size={16} /><span>旋转</span> <kbd>E</kbd></button>
+      <button disabled={Boolean(editHint)} title={editHint || '移动 (W)'} aria-label="移动 W" aria-pressed={Boolean(selection?.ids)||state.mode==='translate'} data-mode="translate" className={selection?.ids || state.mode === 'translate' ? 'active' : ''} type="button" onClick={()=>controls.setMode('translate')}><StudioIcon name="move" size={16} /><span>移动</span> <kbd>W</kbd></button>
+      <button disabled={Boolean(editHint||selection?.ids)} title={editHint || (selection?.ids?'多选仅支持整体移动':'旋转 (E)')} aria-label="旋转 E" aria-pressed={!selection?.ids&&state.mode==='rotate'} data-mode="rotate" className={!selection?.ids&&state.mode === 'rotate' ? 'active' : ''} type="button" onClick={()=>controls.setMode('rotate')}><StudioIcon name="rotate" size={16} /><span>旋转</span> <kbd>E</kbd></button>
       </div>
       <div className="tool-cluster" role="group" aria-label="对象操作">
-      <button id="duplicate" title="复制" aria-label="复制" disabled={exploring || state.creativeView || selection?.source!=='runtime'} type="button" onClick={()=>guardAsync('复制对象', () => controls.duplicate())}><StudioIcon name="copy" size={16}/><span>复制</span></button>
-      <button id="delete" title="删除" aria-label="删除" className="danger" disabled={exploring || state.creativeView || selection?.source!=='runtime'} type="button" onClick={()=>guardAsync('删除对象', () => controls.deleteSelected())}><StudioIcon name="trash" size={16}/><span>删除</span></button>
+      <button id="duplicate" title={objectHint || '复制'} aria-label="复制" disabled={Boolean(objectHint)} type="button" onClick={()=>guardAsync('复制对象', () => controls.duplicate())}><StudioIcon name="copy" size={16}/><span>复制</span></button>
+      <button id="delete" title={objectHint || '删除'} aria-label="删除" className="danger" disabled={Boolean(objectHint)} type="button" onClick={()=>guardAsync('删除对象', () => controls.deleteSelected())}><StudioIcon name="trash" size={16}/><span>删除</span></button>
       </div>
       <ScenePresentationEditor controls={controls} state={state} />
       <label className="render-scale" title="仅影响当前视口像素，不影响物理或导出分辨率">画质 <select aria-label="视口渲染比例" value={state.renderScale??1} onChange={e=>controls.setRenderScale(Number(e.target.value))}>{[...new Set([.5,.75,1,1.25,1.5,2,state.renderScale??1])].sort((a,b)=>a-b).map(scale=><option key={scale} value={scale}>{scale===1?'原生 100%':`${Math.round(scale*100)}%`}</option>)}</select></label>
@@ -297,10 +355,12 @@ export function WorldEditorWorkspace({
           <div ref={setCommandHost} className="code-world-commands" />
           {projectState.active ? <button type="button" aria-label="打开世界交互面板" onClick={()=>commitLayoutChange(()=>openView('inspect'))}>世界交互</button> : null}
         </div> : <SceneToolbar bridgeState={bridgeState} />}
+        {active && !projectState.visible && interactionMode==='edit' && bridgeState.sceneControls &&
+          <CanvasContextMenu controls={bridgeState.sceneControls} inspect={()=>commitLayoutChange(()=>openView('inspect'))}/>}
         <div id="viewport" className="viewport">
           {lessonScene && <FirstWorldLesson active={active} controller={drafts} scene={content.sceneExplorer} commands={content.inspector.commands} status={draft.status}/>}
           {active && bridgeState.sceneControls && !projectState.visible ? <CreativeViewOverlay controls={bridgeState.sceneControls}/> : null}
-          {active && content && !projectState.active ? <SelectionActionDock {...content.inspector} openInspect={()=>commitLayoutChange(()=>openView('inspect'))} /> : null}
+          {active && content && !projectState.active ? <SelectionActionDock controls={interactionMode==='edit'?bridgeState.sceneControls:null} {...content.inspector} openInspect={()=>commitLayoutChange(()=>openView('inspect'))} /> : null}
 
         </div>
 
@@ -317,7 +377,22 @@ export function WorldEditorWorkspace({
             {active && contextOpen && projectState.visible ? <Suspense fallback={null}><CodeProjectActions key={projectState.runtimeId||'idle'} controller={projects} selected={codeSelection} onSelect={setCodeSelection} /></Suspense> : active && contextOpen && content ? <><ObjectInspectorView key={selection?.source+':'+selection?.id} {...content.inspector} materialController={bridgeState.liveBridge} /><section className="inspector-world-tools" aria-label="世界工具"><h3>世界工具</h3><PortalPanel commands={content.inspector.commands}/><PrefabPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><KeyframePanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/><NpcPanel commands={content.inspector.commands} selectedId={selection?.source==='runtime'?selection.id:null}/></section></> : null}
           </section>}
         </aside>
-        <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '预览 r'+projectState.runningRevision+(projectState.revision!==projectState.runningRevision?' · 草稿 r'+projectState.revision:'') : selection ? '已选中 '+selection.id : interactionMode==='edit' ? '左键拖动旋转　右键平移　滚轮缩放　单击选中' : '点击「编辑」即可放置和移动物体'}</span></div>
+        <div className="editor-statusbar"><span>{projectState.active ? projectState.project?.name : presentation.title}</span><span>{projectState.active ? '预览 r'+projectState.runningRevision+(projectState.revision!==projectState.runningRevision?' · 草稿 r'+projectState.revision:'') : selection?.ids ? '已选中 '+selection.ids.length+' 个对象' : selection ? '已选中 '+selection.id : interactionMode==='edit' ? '左键拖动旋转　右键拖动平移　右击菜单　滚轮缩放' : '点击「编辑」即可放置和移动物体'}</span>
+          {!projectState.visible && bridgeState.sceneControls && <SceneSaveFeedback controls={bridgeState.sceneControls}/>}
+          {!projectState.visible && interactionMode==='edit' && <details className="scene-key-guide">
+            <summary>快捷键</summary>
+            <div>
+              <strong>场景编辑</strong>
+              <span>多选 <kbd>Ctrl / ⌘ + 单击</kbd></span>
+              <span>框选 <kbd>Shift + 拖动</kbd></span>
+              <span>聚焦 <kbd>F</kbd></span>
+              <span>移动 <kbd>W</kbd></span><span>旋转 <kbd>E</kbd></span>
+              <span>撤销 <kbd>Ctrl / ⌘ + Z</kbd></span>
+              <span>重做 <kbd>Ctrl / ⌘ + Shift + Z</kbd></span>
+              <span>删除选中对象 <kbd>Delete</kbd></span>
+            </div>
+          </details>}
+        </div>
       </section>
 
       <div className="artifact-tray-host world-artifact-tray">{mountWorldContent && content && !projectState.active ? <ArtifactTrayView {...content.artifactTray} /> : null}</div>

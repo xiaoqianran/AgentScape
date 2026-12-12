@@ -3,6 +3,7 @@ import { bindSceneControls } from '../../apps/studio/ui/bindSceneControls.js';
 
 function fixture({ undo = async () => {}, redo = async () => {}, worldSession = null, mutationOwner = null, save = vi.fn() } = {}) {
   const keydown = [];
+  const events=new Map();
   const removeWindowListener = vi.fn((name, handler) => {
     if (name !== 'keydown') return;
     const index = keydown.indexOf(handler);
@@ -18,7 +19,11 @@ function fixture({ undo = async () => {}, redo = async () => {}, worldSession = 
   const binding = bindSceneControls({
     world: {
       mutationOwner,
-      events:{ on:name=>name==='history.changed'?stopHistory:name==='scene.presentation.changed'?stopPresentation:stopLighting },
+      events:{ on:(name,fn)=>{
+        events.set(name,fn);
+        return name==='history.changed'?stopHistory:name==='scene.presentation.changed'?stopPresentation:
+          name==='renderer.environment-status'?stopLighting:()=>events.delete(name);
+      } },
       history:{ status:()=>({canUndo:true,canRedo:true}), undo:vi.fn(undo), redo:vi.fn(redo), clear:vi.fn() },
       clearObjects:async()=>{}, serialize:()=>({schemaVersion:1,objects:[]}), restore:async()=>{},
       queries:{listObjects:()=>[]}
@@ -29,7 +34,7 @@ function fixture({ undo = async () => {}, redo = async () => {}, worldSession = 
     tools:{}, environmentDefinition:{ id:'monument-hall', bootstrap:{} },
     log, setTaskState:vi.fn()
   });
-  return { keydown, log, binding, stopHistory, stopPresentation,stopLighting,removeWindowListener, select };
+  return { events, keydown, log, binding, stopHistory, stopPresentation,stopLighting,removeWindowListener, select };
 }
 
 const press = (handler, { key = 'z', shiftKey = false } = {}) => handler({ preventDefault(){}, ctrlKey:true, shiftKey, key, target:{ matches:() => false } });
@@ -37,6 +42,24 @@ const press = (handler, { key = 'z', shiftKey = false } = {}) => handler({ preve
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Studio history controls', () => {
+  it('keeps newer edits pending and exposes failed, recovered and forked saves',()=>{
+    const autosave={editVersion:2,savedVersion:1};
+    const {events,binding}=fixture({worldSession:{autosave}});
+    const check=(event,label)=>{
+      events.get(event)();
+      expect(binding.snapshot().saveFeedback).toBe(label);
+    };
+    check('scene.autosave.pending','待保存');
+    check('scene.autosaved','待保存');
+    check('scene.autosave.failed','本机保存失败');
+    check('scene.autosave.retry-exhausted','保存失败，请导出备份');
+    autosave.savedVersion=2;
+    check('scene.autosaved','已保存到本机');
+    autosave.lastReceipt={status:'conflict-copy-saved'};
+    check('scene.autosaved','已保存到副本');
+    binding.dispose();
+    expect(events.has('scene.autosaved')).toBe(false);
+  });
   it('reports a failed undo from the scene command controller', async () => {
     const f = fixture({ undo:async () => { throw new Error('restore failed'); } });
     await f.binding.undo();

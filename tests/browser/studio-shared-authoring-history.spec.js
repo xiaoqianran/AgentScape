@@ -34,6 +34,7 @@ test('a historical authoring document can be previewed, rolled back, and reopene
     await history.getByRole('button',{name:'查看 v1 内容'}).click();
     await expect(history.getByLabel('v1 只读预览')).toContainText('node_old_tree');
     await history.getByLabel('v1 只读预览').getByRole('button',{name:'关闭预览'}).click();
+    await a.getByText('共享发布与恢复授权',{exact:true}).click();
     await a.getByLabel('共享世界发布授权令牌').fill(token);
     a.once('dialog',dialog=>dialog.accept());
     await history.getByRole('button',{name:'回滚到 v1'}).click();

@@ -90,9 +90,10 @@ it('cancels the original drag before switching selection',()=>{
  editor.runtime.commands={endTransform:vi.fn(),transform:vi.fn()};
  editor.runtime.cancelEditorMutation=vi.fn();
  const pose={position:[0,0,1],quaternion:[0,0,0,1],scale:1};
- editor.drag={id:'cup',pose};
+ editor.drag={id:'cup',poses:new Map([['cup',pose],['plate',pose]])};
  editor.select('chair');
  expect(editor.runtime.commands.transform).toHaveBeenCalledWith('cup',pose,{source:'editor-cancel'});
+ expect(editor.runtime.commands.transform).toHaveBeenCalledWith('plate',pose,{source:'editor-cancel'});
  expect(editor.runtime.cancelEditorMutation).toHaveBeenCalledOnce();
  expect(editor.drag).toBeNull();
  expect(editor.controls.enabled).toBe(true);

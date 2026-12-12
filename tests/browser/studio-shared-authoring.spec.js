@@ -25,6 +25,7 @@ test('a visual authoring draft can be published and imported by a fresh browser'
   await a.locator('[aria-label="世界分类"] button').filter({hasText:'我的草稿'}).click();
   const local=a.locator('[data-world-id="'+id+'"]');
   await expect(local).toBeVisible({timeout:30000});
+  await a.getByText('共享发布与恢复授权',{exact:true}).click();
   await a.getByLabel('共享世界发布授权令牌').fill('test-browser-world-publish-token-for-isolated-e2e');
   await local.getByRole('button',{name:'发布共享版本'}).click();
   await expect(a.locator('.worlds-error')).toHaveCount(0);

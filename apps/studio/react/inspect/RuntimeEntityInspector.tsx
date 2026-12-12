@@ -11,6 +11,36 @@ const RELATION_LABELS: Record<string,string> = {
   INSIDE:'位于内部'
 };
 
+function VectorEditor({field,model,commands,onClose}:{field:'position'|'rotation';model:RuntimeInspectorModel;commands:EditorCommandsLike;onClose:()=>void}) {
+  const label=field==='position'?'位置':'旋转';
+  const [initial]=useState(()=>model.transform[field].slice());
+  const [values,setValues]=useState(()=>initial.map(String));
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const stale=initial.some((v,i)=>v!==model.transform[field][i]);
+  const apply=async()=>{
+    if(busy || stale)return;
+    if(values.some(v=>!v.trim() || !Number.isFinite(Number(v)))){setError('请填写三个有效数字');return;}
+    setBusy(true);
+    try {
+      await commands.runtimeAction(field==='position'?'moveObject':'rotateObject',model.id,{[field]:values.map(Number)});
+      onClose();
+    } catch(cause){setError(cause instanceof Error?cause.message:String(cause));}
+    finally{setBusy(false);}
+  };
+  return <form className="inspect-vector" onSubmit={event=>{event.preventDefault();void apply();}}
+    onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();if(!busy)onClose();}}}>
+    <strong>{label}{field==='rotation'?'（度）':'（世界坐标）'}</strong>
+    <div>{['X','Y','Z'].map((axis,i)=><label key={axis}>{axis}
+      <input type="number" step="any" required autoFocus={i===0} disabled={busy} aria-label={label+axis}
+        value={values[i]} onChange={event=>setValues(values.map((v,j)=>i===j?event.target.value:v))}/>
+    </label>)}</div>
+    {(stale||error)&&<small role="alert">{stale?'对象已变化，请取消后重新编辑':error}</small>}
+    <button type="button" disabled={busy} onClick={onClose}>取消</button>
+    <button type="submit" disabled={busy||stale}>{busy?'应用中…':'应用'+label}</button>
+  </form>;
+}
+
 export function RuntimeEntityInspector({
   model,
   relations,
@@ -28,8 +58,11 @@ export function RuntimeEntityInspector({
   materialOpened?:boolean;
   setMaterialOpened?:(opened:boolean)=>void;
 }) {
+  const [field,setField]=useState<'position'|'rotation'|null>(null);
   const [scaleInput,setScaleInput]=useState(String(model.transform.scale));
-  const editing=useStudioStore(state=>state.editor.interactionMode==='edit');
+  const selection=useStudioStore(state=>state.editor.selection);
+  const reason=selection?.hidden?'请先显示选中对象。':selection?.locked?'请先解锁选中对象。':selection?.ids?'多选时请使用画布手柄整体移动。':'';
+  const editing=useStudioStore(state=>state.editor.interactionMode==='edit') && !reason;
   const [busy,setBusy]=useState<string|null>(null);
   const [errorMessage,setErrorMessage]=useState('');
 
@@ -66,12 +99,18 @@ export function RuntimeEntityInspector({
         {errorMessage ? <div className="inspect-error" role="alert">{errorMessage}</div> : null}
 
         <section className="inspect-section">
-          <h3>变换</h3>{!editing ? <p>切换到编辑模式以修改对象。</p> : null}
+          <h3>变换</h3>{!editing ? <p>{reason||'切换到编辑模式以修改对象。'}</p> : null}
           <dl className="properties">
             <div><dt>位置</dt><dd id="position">{model.transform.position.join(', ')}</dd></div>
             <div><dt>旋转</dt><dd id="rotation">{model.transform.rotation.join(', ')}°</dd></div>
             <div><dt>缩放</dt><dd id="scale">{model.transform.scale}×</dd></div>
           </dl>
+          {editing && (field
+            ? <VectorEditor key={model.id+field} field={field} model={model} commands={commands} onClose={()=>setField(null)}/>
+            : <div className="inspect-vector-actions">
+                <button type="button" onClick={()=>setField('position')}>编辑位置</button>
+                <button type="button" onClick={()=>setField('rotation')}>编辑旋转</button>
+              </div>)}
           <div className="transform-scale-editor">
             <label htmlFor="object-scale">统一缩放</label>
             <div className="inline-input">

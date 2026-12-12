@@ -29,11 +29,18 @@ export function bindSceneControls({
   let resetWorldArmed=false;
   let resetWorldTimer=null;
   let resetBusy=false;
+  if(editor.organization){
+    editor.organization.sceneKey=()=>sceneStore.key;
+    editor.organization.restore();
+  }
   let mode='translate';
   let fileStatus='';
+  const autosave=worldSession?.autosave;
+  let saveFeedback=autosave?.state==='dirty'?'待保存':'';
   let history=world.history.status();
 
-  const snapshot=()=>Object.freeze({ renderScale:world.rendering?.pixelRatioScale??1, mode, history, resetWorldArmed, resetBusy, fileStatus, presentation:world.presentation?.snapshot()??null, creativeView:Boolean(world.rendering?.creativeView),lightingStatus:world.rendering?.lightingStatus??"none" });
+  const snapshot=()=>Object.freeze({ snap:editor.organization?.snap, renderScale:world.rendering?.pixelRatioScale??1, mode, history, resetWorldArmed, resetBusy, fileStatus, saveFeedback:sceneStore?.key && autosave?.blockedKey===sceneStore.key
+    ? '存档受保护' : saveFeedback, presentation:world.presentation?.snapshot()??null, creativeView:Boolean(world.rendering?.creativeView),lightingStatus:world.rendering?.lightingStatus??"none" });
   let viewSnapshot=snapshot();
   const emit=()=>{
     viewSnapshot=snapshot();
@@ -49,6 +56,23 @@ export function bindSceneControls({
     history=status;
     emit();
   };
+  if (autosave) {
+    const feedback = {
+      'scene.autosave.pending':()=> '待保存',
+      'scene.autosave.failed':()=> '本机保存失败',
+      'scene.autosave.retry-exhausted':()=> '保存失败，请导出备份',
+      'scene.autosaved':()=> autosave.savedVersion < autosave.editVersion ? '待保存'
+        : autosave.lastReceipt?.status==='conflict-copy-saved' ? '已保存到副本' : '已保存到本机',
+      'scene.restored':()=> autosave.state==='dirty'?'待保存':''
+    };
+    for (const [event,label] of Object.entries(feedback)) {
+      const stop=world.events.on(event,()=>{
+        saveFeedback=label();
+        emit();
+      });
+      if(typeof stop==='function')disposers.push(stop);
+    }
+  }
   const stopHistory=world.events.on('history.changed',updateHistoryButtons);
   if (typeof stopHistory === 'function') disposers.push(stopHistory);
 
@@ -92,6 +116,7 @@ export function bindSceneControls({
   const setMode=(next)=>{
     if (editor.interactionMode === 'explore') return;
     if (!['translate','rotate'].includes(next)) return;
+    if(editor.selection?.ids && next==='rotate')return;
     mode=next;
     editor.setMode(next);
     emit();
@@ -292,6 +317,7 @@ export function bindSceneControls({
       void runHistory('redo');
       return;
     }
+    if(!command && !event.altKey && event.key.toLowerCase()==='f' && editor.selectedId)editor.focusSelection?.();
     if (event.key.toLowerCase() === 'w') setMode('translate');
     if (event.key.toLowerCase() === 'e') setMode('rotate');
     if (event.key === 'Delete' || event.key === 'Backspace') remove();
@@ -301,6 +327,12 @@ export function bindSceneControls({
 
   return {
     subscribe,
+    organize:(action)=>editor.organization.change(action),
+    setSnap:(value)=>{editor.organization.setSnap(value);emit();},
+    focusSelection:()=>editor.focusSelection(),
+    alignSelection:(axis)=>editor.alignSelection(axis).catch(error=>log('对齐失败：'+error.message,'error')),
+    clearSelection:()=>editor.select(null),
+    onContext:(listener)=>world.events.on('editor.context',listener),
     snapshot:getSnapshot,
     setMode,
     setPresentation,cameraFromView,setCreativeView,captureStill,exportGLB,

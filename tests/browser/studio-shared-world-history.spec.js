@@ -72,6 +72,7 @@ test('published world versions are browseable in Studio and rollback creates a n
     await rowB.getByRole('button',{name:'历史版本'}).click();
     await expect(b.locator('[data-world-history="'+id+'"] [data-history-version]')).toHaveCount(3);
 
+    await a.getByText('共享发布与恢复授权',{exact:true}).click();
     await a.getByLabel('共享世界发布授权令牌').fill(token);
     a.once('dialog',async(dialog)=>{
       expect(dialog.message()).toContain('将创建 v4');

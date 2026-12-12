@@ -13,7 +13,7 @@ import { PrefabPanel } from './PrefabPanel';
 import { KeyframePanel } from './KeyframePanel';
 import { StudioIcon } from '../shared/StudioIcon';
 
-import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, parseActionJson, projectActionGroups, sampleProjectInspections } from './ProjectActionArguments.js';
+import { formFieldsForAction, initialActionFieldValues, actionArgumentsFromFields, actionFieldsFromJson, parseActionJson, projectActionGroups, sampleProjectInspections } from './ProjectActionArguments.js';
 import { ProjectBatchReview } from './ProjectBatchReview.js';
 import { subscribeSceneRefresh } from '../../scene/SceneRefreshScheduler.js';
 
@@ -444,10 +444,14 @@ function ProjectAction({ controller, entity, action, refresh, disabled, actor, a
     </label>}
     <div className="code-project-action-buttons">
       {fields ? <button type="button" disabled={busy} onClick={()=>{
-        if (!advanced) {
-          try { setRawArgs(JSON.stringify(actionArgumentsFromFields(fields,values),null,2)); } catch { setRawArgs('{}'); }
+        try {
+          if (advanced) setValues(actionFieldsFromJson(fields,rawArgs));
+          else setRawArgs(JSON.stringify(actionArgumentsFromFields(fields,values,true),null,2));
+          setAdvanced(!advanced);
+          setStatus('');
+        } catch (error) {
+          setStatus('无法切换参数模式，已保留输入。' + (error instanceof Error ? error.message : String(error)));
         }
-        setAdvanced(!advanced);
       }}>{advanced?'返回参数表单':'高级 JSON'}</button> : <small>复杂参数请使用 JSON</small>}
       <button type="button" disabled={busy || disabled || !action.available} onClick={()=>void invoke()}>执行 {action.name}</button>
       {jobId ? <button type="button" onClick={()=>{

@@ -27,12 +27,12 @@ export function initialActionFieldValues(fields) {
     .map(field => [field.name, String(field.defaultValue)]));
 }
 
-export function actionArgumentsFromFields(fields, values) {
+export function actionArgumentsFromFields(fields, values, partial = false) {
   const args = Object.create(null);
   for (const field of fields) {
     const raw = values[field.name] ?? '';
     if (raw === '') {
-      if (field.required) throw new Error('请填写动作参数：' + field.name);
+      if (field.required && !partial) throw new Error('请填写动作参数：' + field.name);
       continue;
     }
     let value = raw;
@@ -49,6 +49,17 @@ export function actionArgumentsFromFields(fields, values) {
     args[field.name] = value;
   }
   return Object.fromEntries(Object.entries(args));
+}
+
+export function actionFieldsFromJson(fields, text) {
+  const args = parseActionJson(text);
+  const values = Object.fromEntries(Object.entries(args).map(([key,value]) => [key,String(value)]));
+  const converted = actionArgumentsFromFields(fields, values, true);
+  for (const [key,value] of Object.entries(args)) {
+    if (!Object.hasOwn(converted,key) || converted[key] !== value)
+      throw new Error('表单无法保留参数「' + key + '」，请在 JSON 中继续编辑');
+  }
+  return values;
 }
 
 /** Advanced JSON is still subject to the authoritative Runtime schema validation. */

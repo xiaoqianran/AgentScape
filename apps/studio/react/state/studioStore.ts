@@ -10,6 +10,10 @@ export type StudioSelectionSource = 'runtime' | 'authoring' | 'environment';
 
 export type StudioSelection = {
   source: StudioSelectionSource;
+  ids?: string[];
+  locked?:boolean;
+  hidden?:boolean;
+  grouped?:boolean;
   id: string;
 } | null;
 
@@ -214,7 +218,7 @@ export const useStudioStore = create<StudioState>((set) => ({
   syncInspector: (id) => set((state) => ({
     editor:{
       ...state.editor,
-      selection:id ? { source:'runtime', id } : state.editor.selection,
+      selection:id && runtimeSelectionId(state.editor.selection)!==id ? { source:'runtime', id } : state.editor.selection,
       revision:state.editor.revision + 1
     }
   })),

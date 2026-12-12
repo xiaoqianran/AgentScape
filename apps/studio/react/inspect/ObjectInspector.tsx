@@ -35,7 +35,7 @@ export function ObjectInspectorView({ projection, commands, log, materialControl
   },[projection,revision,selection?.id,selection?.source]);
 
   if (model.source === 'runtime' && model.kind === 'entity') {
-    return <RuntimeEntityInspector model={model as RuntimeInspectorModel} relations={relations} commands={commands} log={log} materialController={materialController} materialOpened={materialOpened} setMaterialOpened={setMaterialOpened} />;
+    return <RuntimeEntityInspector key={model.id} model={model as RuntimeInspectorModel} relations={relations} commands={commands} log={log} materialController={materialController} materialOpened={materialOpened} setMaterialOpened={setMaterialOpened} />;
   }
 
   if (model.source === 'environment' && model.kind === 'environment' && 'affordances' in model && model.affordances?.source === 'environment' && model.id) {

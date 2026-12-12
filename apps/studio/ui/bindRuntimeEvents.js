@@ -48,14 +48,16 @@ export function bindRuntimeEvents({ world, editor, inspector, taskPanel, ui, aut
       if(editor.selectedId===id)editor.suspendSelectionBinding();
       return;
     }
-    if (editor.selectedId === id) editor.select(null);
+    if(editor.selection?.ids?.includes(id))editor.selectMany(editor.selectedIds.filter(value=>value!==id));
+    else if (editor.selectedId === id) editor.select(null);
     log(`已删除：${id}`,'tool');
   });
   listen('object.spawned',({id})=>{
     if(editor.selectedId===id)editor.rebindSelection();
   });
   listen('scene.restored',()=>{
-    if(editor.selectedId){
+    if(editor.selection?.ids)editor.selectMany(editor.selectedIds);
+    else if(editor.selectedId){
       if(world.queries.hasObject(editor.selectedId))editor.rebindSelection();
       else editor.select(null);
     }

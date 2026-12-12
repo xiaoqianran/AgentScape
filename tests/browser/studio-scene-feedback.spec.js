@@ -1,0 +1,151 @@
+import { test, expect } from '@playwright/test';
+
+test('scene editor keeps save feedback and keyboard help reachable across widths',async({page})=>{
+  await page.goto('/studio/?page=world&renderer=webgl&renderScale=.5');
+  await expect(page.locator('#runtime-status')).toHaveAttribute('data-state','ready',{timeout:60000});
+  const toolbar=page.getByLabel('场景编辑工具',{exact:true});
+  await toolbar.getByRole('button',{name:'编辑',exact:true}).click();
+  await toolbar.locator('.scene-menu > summary').click();
+  await toolbar.locator('#save-scene').click();
+  await expect(page.locator('.scene-save-feedback')).toHaveText('已保存到本机');
+  await toolbar.locator('.scene-menu > summary').click();
+  for(const width of [1440,1200,1024,900,390]){
+    await page.setViewportSize({width,height:860});
+    const guide=page.locator('.scene-key-guide');
+    await guide.locator('summary').click();
+    await expect(guide.getByText('删除选中对象')).toBeInViewport();
+    await expect(page.locator('.scene-save-feedback')).toBeInViewport();
+    await guide.locator('summary').click();
+    if(width>=1024)expect(await toolbar.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('right click opens canvas commands, pan stays free and numeric edits undo',async({page})=>{
+  await page.goto('/studio/?page=world&world=woodland-workshop&renderer=webgl&renderScale=.5');
+  await expect(page.locator('#runtime-status')).toHaveAttribute('data-state','ready',{timeout:60000});
+  await page.getByRole('button',{name:'编辑',exact:true}).click();
+  const canvas=page.locator('#viewport canvas');
+  const menu=page.locator('.canvas-context');
+  await canvas.click({button:'right',position:{x:180,y:180}});
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await page.mouse.down({button:'right'});
+  await page.mouse.move(640,400,{steps:5});
+  await page.mouse.up({button:'right'});
+  await expect(menu).toBeHidden();
+  await page.locator('[data-object-id="table_01"]').click();
+  await page.locator('.selection-action-dock').getByRole('button',{name:'属性',exact:true}).click();
+  for(const [label,id] of [['位置','position'],['旋转','rotation']]){
+    const value=page.locator('#'+id);
+    const original=await value.innerText();
+    await page.getByRole('button',{name:'编辑'+label,exact:true}).click();
+    const input=page.getByLabel(label+'X',{exact:true});
+    const next=String(Number((Number(await input.inputValue())+1).toFixed(3)));
+    await input.fill(next);
+    await input.press('Enter');
+    await expect(value).toHaveText(next+original.slice(original.indexOf(',')));
+    await page.locator('#undo').click();
+    await page.locator('[data-object-id="table_01"]').click();
+    await expect(value).toHaveText(original);
+  }
+
+  // Dynamic bodies can settle between the initial projection and the history snapshot.
+  const cup=page.locator('[data-object-id="cup_01"]');
+  await cup.click();
+  await expect(page.locator('#inspect-subheading')).toHaveText('cup_01');
+  const readPosition=async()=> (await page.locator('#position').innerText()).split(',').map(Number);
+  const before=await readPosition();
+  await page.getByRole('button',{name:'编辑位置',exact:true}).click();
+  const x=page.getByLabel('位置X',{exact:true});
+  const target=Number((before[0]+0.25).toFixed(3));
+  await x.fill(String(target));
+  await x.press('Enter');
+  await expect.poll(async()=> (await readPosition())[0]).toBeCloseTo(target,2);
+  await page.locator('#undo').click();
+  await cup.click();
+  await expect.poll(async()=>Math.max(...(await readPosition()).map((v,i)=>Math.abs(v-before[i])))).toBeLessThan(0.02);
+});
+
+test('multi-select, align, focus, duplicate, delete and marquee share one selection',async({page})=>{
+  await page.goto('/studio/?page=world&world=woodland-workshop&renderer=webgl&renderScale=.5');
+  await expect(page.locator('#runtime-status')).toHaveAttribute('data-state','ready',{timeout:60000});
+  await page.getByRole('button',{name:'编辑',exact:true}).click();
+  const rows=page.locator('#scene-object-list [data-object-id]');
+  const group=page.getByLabel('批量操作',{exact:true});
+  const cup=page.locator('[data-object-id="cup_01"]');
+  const table=page.locator('[data-object-id="table_01"]');
+  await cup.click();
+  await table.click({modifiers:['Control']});
+  await expect(group).toContainText('基准 · table_01');
+  await expect(page.locator('#scene-object-list [aria-pressed=true]')).toHaveCount(2);
+  await table.click({modifiers:['Control']});
+  await expect(group).toHaveCount(0);
+  await table.click({modifiers:['Shift']});
+  await group.getByText('聚焦').click();
+  await group.getByText('对齐 X').click();
+  await expect(page.locator('#undo')).toBeEnabled();
+  await page.locator('#undo').click();
+  await expect(page.locator('#redo')).toBeEnabled();
+  await cup.click();
+  await table.click({modifiers:['Control']});
+  const original=await rows.count();
+  await group.getByText('批量复制').click();
+  await expect(rows).toHaveCount(original+2);
+  await expect(group).not.toContainText('基准 · table_01');
+  await group.getByText('批量删除').click();
+  await expect(rows).toHaveCount(original);
+  await page.locator('#undo').click();
+  await expect(rows).toHaveCount(original+2);
+  await page.locator('#undo').click();
+  await expect(rows).toHaveCount(original);
+  const box=await page.locator('#viewport canvas').boundingBox();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(box.x+20,box.y+box.height*0.25);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width-20,box.y+box.height-20,{steps:6});
+  await expect(page.locator('.scene-marquee')).toBeVisible();
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(page.locator('.scene-marquee')).toHaveCount(0);
+  await expect(group).toBeVisible();
+  await group.getByText('取消选择').click();
+  await expect(group).toHaveCount(0);
+});
+
+test('group membership, visibility, lock and snap survive reselection',async({page})=>{
+  await page.goto('/studio/?page=world&world=woodland-workshop&renderer=webgl&renderScale=.5');
+  await expect(page.locator('#runtime-status')).toHaveAttribute('data-state','ready',{timeout:60000});
+  await page.getByRole('button',{name:'编辑',exact:true}).click();
+  const cup=page.locator('[data-object-id="cup_01"]');
+  const table=page.locator('[data-object-id="table_01"]');
+  const dock=page.locator('.selection-action-dock');
+  const action=name=>dock.getByRole('button',{name,exact:true}).click();
+  await cup.click();
+  await table.click({modifiers:['Control']});
+  await action('编组');
+  await page.getByLabel('移动网格吸附').selectOption('0.25');
+  await action('取消选择');
+  await cup.click();
+  await expect(dock).toContainText('已选 2 个');
+  await expect(page.getByLabel('移动网格吸附')).toHaveValue('0.25');
+  await action('锁定');
+  await expect(page.locator('#delete')).toBeDisabled();
+  await page.keyboard.press('Delete');
+  await expect(cup).toContainText('锁定');
+  await action('隐藏');
+  await action('取消选择');
+  await expect(table).toContainText('隐藏');
+  await table.click();
+  await action('显示');
+  await action('解锁');
+  await action('解组');
+  await cup.click();
+  await expect(dock).not.toContainText('已选 2 个');
+  await expect(page.locator('#delete')).toBeEnabled();
+  await action('锁定');
+  await action('属性');
+  await expect(page.locator('#object-scale')).toBeDisabled();
+  await action('解锁');
+  await expect(page.locator('#object-scale')).toBeEnabled();
+});
