@@ -23,9 +23,16 @@ test('Studio shares saved camera, lights and HDRI with MCP, switches views and d
   };
   try{
     await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+app.port+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+token}}}));
-    await page.goto('/studio/?page=world&authoring=new&renderer=webgl&mcpPort='+app.port+'&renderScale=.5');
+    await page.goto('/studio/?page=world&world=woodland-workshop&renderer=webgl&mcpPort='+app.port+'&renderScale=.5');
     await waitForRuntimeReady(page);
     await expect(page.locator('.studio-mcp-connection')).toHaveAttribute('data-bridge-state','connected',{timeout:30000});
+    // The static GLB contract deliberately rejects skinned meshes (including the default avatar).
+    // Use a managed scene with only the static assets whose export is being verified.
+    const initial=await call('scene_observe');
+    if(initial.objects.length){
+      const cleared=await call('scene_apply',{requestId:randomUUID(),operations:initial.objects.map(({id})=>({type:'remove',id}))});
+      expect(cleared.status).toBe('succeeded');
+    }
     const recipe={schema:'agentscape.asset-recipe',schemaVersion:1,id:'ui/scene-presentation-board',
       parts:[{id:'board',geometry:{type:'box',size:[1,.15,1]},material:{color:'#ffffff',texture:{pattern:'wood',seed:12}}}]};
     await call('scene_add_model',{requestId:randomUUID(),model:{id:'shot_board',asset:recipe,level:'visual',position:[0,1,0]}});
@@ -57,13 +64,16 @@ test('Studio shares saved camera, lights and HDRI with MCP, switches views and d
     expect(saved).toMatchObject({camera:{name:'Test Shot',position:[5,4,5],target:[0,1,0],fov:42},lights:[{type:'directional',intensity:3,castShadow:true},{type:'point'},{type:'spot'}],environment:{preset:'interior',intensity:1.4}});
     await menu.getByRole('button',{name:'创作相机',exact:true}).click();
     await expect(page.locator('.creative-view-shield')).toBeVisible();
+    await menu.locator(':scope > summary').click();
     await page.getByRole('button',{name:'退出创作相机'}).click();
+    await menu.locator(':scope > summary').click();
     await expect(page.locator('.creative-view-shield')).toHaveCount(0);
     const set=await call('scene_apply',{requestId:randomUUID(),operations:[{type:'setPresentation',presentation:{...saved,camera:{...saved.camera,fov:35}}}]});
     expect(set.status).toBe('succeeded');
     await expect(menu.getByLabel('视场角')).toHaveValue('35');
     await page.locator('#undo').click();
     await expect(menu.getByLabel('视场角')).toHaveValue('42',{timeout:45000});
+    if(!(await menu.evaluate(node=>node.open)))await menu.locator(':scope > summary').click();
     // Download and inspect a real native raster still.
     const pngWait=page.waitForEvent('download',{timeout:90000});
     await menu.getByRole('button',{name:'PNG 1920',exact:true}).click();
