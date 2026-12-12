@@ -139,19 +139,20 @@ export async function createStudioRuntime({
     }));
     if(!deferBaseDriver)runtimeDriver.start();
     if(deferRenderer){
-      let disposed=false;
+      let disposed=false,activation=null;
       scope.add(()=>{disposed=true;});
       const activate=()=>{
-        if(disposed||world.rendering.rendererReady)return;
+        if(disposed||activation||world.rendering.rendererReady)return;
         ui.setRuntimeStatus('loading','启动渲染器');
-        world.rendering.ensureRenderer().then(()=>{
+        activation=world.rendering.ensureRenderer().then(()=>{
           if(disposed)return;
           const backend=world.rendering.diagnostics()?.backend;
           ui.setRuntimeStatus('ready',backend==='webgpu'?'就绪 · WebGPU':'就绪 · WebGL2');
         }).catch(error=>{
           if(disposed)return;
           console.error('Studio GPU activation failed',error);
-          ui.setRuntimeStatus('error','渲染器启动失败');
+          ui.setRuntimeStatus('error','渲染器启动失败 · 点击恢复');
+          ui.setRuntimeRecoveryAction?.(()=>location.reload(),'渲染器启动失败 · 点击恢复');
         });
       };
       scope.add(ui.subscribeProductPage(page=>{if(page==='world')activate();}));
@@ -189,19 +190,6 @@ export async function createStudioRuntime({
       environmentMaterializer,
       worldSurface,
       editor,
-      // The opt-in startup experiment owns the renderer exclusively, while
-      // blocking world writes and pausing the simulation during compilation.
-      async prepareGpuWarmup(options){
-        if(world.disposed||world.mutationOwner||world.writesFrozen)return {status:'skipped'};
-        const release=world.freezeWrites();
-        const running=runtimeDriver.running;
-        if(running)runtimeDriver.stop();
-        try{return await world.rendering.warmupFirstFrame(options);}
-        finally{
-          release();
-          if(running&&!world.disposed)runtimeDriver.start();
-        }
-      },
       enablePresentation:()=>{presentationReady=true;},
       resumeBaseDriver:()=>runtimeDriver.start(),
       dispose:() => scope.dispose()

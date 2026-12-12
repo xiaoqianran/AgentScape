@@ -1,13 +1,16 @@
 import {test,expect} from '@playwright/test';
 
 test('first lesson follows editing, camera, placement, transform and durable save',async({page})=>{
-  const errors=[];
+  const errors=[],avatarRequests=[];
+  page.on('request',request=>{if(/\/assets\/player-(?:anime|motion-library)(?:-[A-Za-z0-9_-]+)?\.glb(?:\?|$)/.test(request.url()))avatarRequests.push(request.url());});
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/#/academy',{waitUntil:'domcontentloaded'});
   await page.getByText('从第一个世界开始',{exact:true}).click();
   const lesson=page.locator('.first-lesson');
   const button=name=>page.getByRole('button',{name,exact:true});
   await expect(lesson).toBeVisible({timeout:60000});
+  await expect.poll(()=>page.evaluate(()=>window.__agentScapeStartup.some(x=>x.stage==='workspace-ready'))).toBe(true);
+  expect(avatarRequests).toEqual([]);
   await button('开始观察').click();
   await expect(lesson).toContainText('换个角度');
   await button('正面').click();

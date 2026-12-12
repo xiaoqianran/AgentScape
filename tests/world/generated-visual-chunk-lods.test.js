@@ -39,7 +39,7 @@ it('budgets the first draw, preserves a drawn LOD until replacement and ignores 
   const {PerspectiveCamera}=await import('three');
   const renderer={},otherRenderer={},errors=vi.fn();
   const tile=(id,x)=>({id,source:{url:id,bytes:1},bounds:{min:[x-.5,-.5,-.5],max:[x+.5,.5,.5]}});
-  const create=prepareVisualChunks({loadRadius:30,retainRadius:35,maxFirstDrawsPerFrame:1,maxFirstDrawBytesPerFrame:1,maxInputBytes:16,
+  const create=prepareVisualChunks({loadRadius:30,retainRadius:35,maxFirstDrawsPerFrame:4,maxFirstDrawBytesPerFrame:1,maxInputBytes:16,
     maxEncodedBytes:32,maxChunkBytes:1024,maxResidentBytes:8192,maxTiles:4,tiles:[
       {...tile('a',0),lods:[{distance:8,source:{url:'low',bytes:1}}]},tile('b',2),tile('c',-2)
     ]},'y-up',1,{download:async source=>({source,data:new Uint8Array([1])}),decode:({source})=>{

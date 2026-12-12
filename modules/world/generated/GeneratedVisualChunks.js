@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { GpuMeshlets, MAX_MESHLET_EXTRA_BYTES } from '../../rendering/GpuMeshlets.js';
 import { VisualChunkStream } from '../../rendering/spatial/VisualChunkStream.js';
 import { VisualChunkPipeline } from '../../rendering/spatial/VisualChunkPipeline.js';
-import { FirstDrawBudget } from '../../rendering/spatial/FirstDrawBudget.js';
 import { createTileCutSelector, planTileTransitions, applyReadyTileTransitions, prioritizeTileNodes, tileScreenSpaceError } from './VisualTileCut.js';
 import { transformGeneratedWorldBounds } from './GeneratedWorldCoordinates.js';
 import { geometryPayloadBytes, validateVisualSource, VISUAL_INPUT_LIMIT } from './VisualChunkSource.js';
@@ -29,10 +28,9 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     maxTiles=Math.min(24,Math.floor(maxResidentBytes/(2*maxChunkBytes))),concurrency=2,
     downloadConcurrency=concurrency,decodeConcurrency=1,decodeWorker=true,contentCache=typeof globalThis.window!=='undefined',
     maxEncodedBytes=Math.min(256*MiB,maxInputBytes*(downloadConcurrency+decodeConcurrency)),
-    maxFirstDrawsPerFrame=2,maxFirstDrawBytesPerFrame=16*MiB,firstDrawTargetMs=null,gpuMeshletBytes=0,maxVisualBytes=maxResidentBytes+gpuMeshletBytes}=spec;
+    maxFirstDrawsPerFrame=2,maxFirstDrawBytesPerFrame=16*MiB,gpuMeshletBytes=0,maxVisualBytes=maxResidentBytes+gpuMeshletBytes}=spec;
   if(!Number.isFinite(loadRadius)||loadRadius<=0||!Number.isFinite(retainRadius)||retainRadius<loadRadius||
      !Array.isArray(tiles)||tiles.length>16384||!Number.isFinite(targetScreenSpaceError)||targetScreenSpaceError<1||targetScreenSpaceError>256)throw new TypeError('Invalid visual chunk range or tiles');
-  if(firstDrawTargetMs!==null&&(!Number.isFinite(firstDrawTargetMs)||firstDrawTargetMs<1||firstDrawTargetMs>100))throw new RangeError('Invalid first draw target');
   if(!positive(maxVisualBytes)||maxVisualBytes<maxResidentBytes||maxVisualBytes>512*MiB+MAX_MESHLET_EXTRA_BYTES)throw new RangeError('Invalid combined visual budget');
   if(!Number.isSafeInteger(gpuMeshletBytes)||gpuMeshletBytes<0||gpuMeshletBytes>MAX_MESHLET_EXTRA_BYTES)throw new RangeError('Invalid visual meshlet budget');
   if(typeof requireIntegrity!=='boolean'||typeof decodeWorker!=='boolean'||typeof contentCache!=='boolean'||![maxInputBytes,maxResidentBytes,maxChunkBytes,maxTiles,concurrency,
@@ -98,7 +96,6 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
       releaseDecoded:geometry=>geometry?.dispose()});
     const lastRequested=new WeakMap();
     const drawn=new WeakSet(),meshletAttempted=new WeakMap(),payloadBytes=new WeakMap();
-    const drawBudget=new FirstDrawBudget({maxDraws:maxFirstDrawsPerFrame,maxBytes:maxFirstDrawBytesPerFrame,targetMs:firstDrawTargetMs});
     // Reserve the full original-geometry ceiling; optional acceleration
     // can never consume the space needed by an atomic LOD transition.
     const meshletLimit=Math.min(gpuMeshletBytes,meshletBudget,maxVisualBytes-maxResidentBytes);
@@ -128,7 +125,18 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     const frustum=new THREE.Frustum(),projection=new THREE.Matrix4(),viewport=new THREE.Vector2();
     const cutSelector=tree?createTileCutSelector(tree):null;
     let activeCut=[],candidateCut=[],targetCut=[],publishedTransitions=0,visibleError=null,targetVisibleError=null,qualityPending=false;
-    let frameStats=drawBudget.frame,firstDraws=0,oversizeFrames=0,peakFirstDraws=0,peakFirstDrawBytes=0;
+    const newFrame=()=>({admitted:0,estimatedUploadBytes:0,oversize:false});
+    let frameStats=newFrame(),firstDraws=0,oversizeFrames=0,peakFirstDraws=0,peakFirstDrawBytes=0;
+    // Both LOD paths share one fixed first-draw budget. A single indivisible
+    // page may exceed the soft frame limit, never the hard residency cap.
+    function admitFirstDraw(bytes){
+      if(frameStats.admitted&&(frameStats.admitted>=maxFirstDrawsPerFrame||
+        frameStats.estimatedUploadBytes+bytes>maxFirstDrawBytesPerFrame))return false;
+      frameStats.admitted++;
+      frameStats.estimatedUploadBytes+=bytes;
+      frameStats.oversize=frameStats.estimatedUploadBytes>maxFirstDrawBytesPerFrame;
+      return true;
+    }
     const stream=new VisualChunkStream({parent:group,onError,concurrency:maxPending,maxStarts:maxPending,
       maxChunks:maxTiles*2,maxBytes:maxResidentBytes,estimateBytes:()=>maxChunkBytes,
       measureBytes:mesh=>payloadBytes.get(mesh),
@@ -187,7 +195,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
     // not a claim about GPU fences, driver memory or upload completion.
     let testedTiles=0;
     function update(position,{camera=null}={}){
-      frameStats=drawBudget.begin();
+      frameStats=newFrame();
       if(camera){
         camera.updateWorldMatrix(true,false);
         projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -232,7 +240,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
           const bytes=payloadBytes.get(selectedMesh)/2;
           // A valid large chunk cannot starve forever: allow one oversize
           // first draw, with no additional admissions that frame.
-          if(frustum.intersectsObject(selectedMesh)&&drawBudget.admit(bytes)){
+          if(frustum.intersectsObject(selectedMesh)&&admitFirstDraw(bytes)){
             if(fallback)staged=selected;else visible=selected;
           }
         }
@@ -299,7 +307,7 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
         const key=node.key,mesh=stream.resident.get(key);
         if(!mesh||activeKeys.has(key)||drawn.has(mesh)||blockedKeys.has(key))continue;
         const bytes=payloadBytes.get(mesh)/2;
-        if(drawBudget.admit(bytes)){
+        if(admitFirstDraw(bytes)){
           mesh.visible=true;mesh.frustumCulled=false;
         }
       }
@@ -324,17 +332,11 @@ export function prepareVisualChunks(spec, coordinateSystem, metersPerUnit, loade
           totalReservedBytes:current.reservedBytes+meshlets.reservedBytes}}:{}),
         residencyBudget:{maxBytes:maxVisualBytes,geometryLimit:maxResidentBytes,meshletLimit,geometryBytes:current.reservedBytes,meshletBytes:meshlets?.reservedBytes??0,totalBytes:current.reservedBytes+(meshlets?.reservedBytes??0)},
         pipeline:pipeline.status(),...(decoder.status?{decoder:decoder.status()}:{}),...(contentCache&&loader.cacheStatus?{contentCache:loader.cacheStatus()}:{}),presentation:{frameAdmission:Boolean(renderer),awaitingFirstDraw,firstDraws,
-          maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame,budget:drawBudget.status(),lastFrame:{...frameStats},oversizeFrames,peakFirstDraws,peakFirstDrawBytes}};
+          maxFirstDrawsPerFrame,maxFirstDrawBytesPerFrame,lastFrame:{...frameStats},oversizeFrames,peakFirstDraws,peakFirstDrawBytes}};
     }
     return {update,status,
       hasMeshletCandidates:()=>Boolean(meshlets?.batches.some(b=>!b.disposed)),
-      render(camera,draw,{hiz=null}={}){
-        const measure=Boolean(renderer&&frameStats.admitted&&!drawBudget.measured);
-        const before=firstDraws,start=measure?performance.now():0;
-        const result=meshlets?meshlets.render(camera,draw,{hizOverride:hiz}):draw();
-        if(measure&&firstDraws>before)drawBudget.observe(performance.now()-start);
-        return result;
-      },
+      render(camera,draw,{hiz=null}={}){return meshlets?meshlets.render(camera,draw,{hizOverride:hiz}):draw();},
       dispose(){activeCut=[];candidateCut=[];targetCut=[];visibleError=null;targetVisibleError=null;qualityPending=false;stream.dispose();meshlets?.dispose();pipeline.dispose();decoder.dispose?.();group.removeFromParent();}};
   };
 }

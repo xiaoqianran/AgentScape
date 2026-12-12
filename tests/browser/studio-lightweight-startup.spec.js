@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 const worlds = '/studio/?page=worlds';
 
-test('worlds workbench is ready without constructing the 3D Runtime', async ({ page }) => {
+test('world index starts without 3D Runtime and opens a world on demand', async ({ page }) => {
   const errors=[];
   page.on('pageerror', error=>errors.push(error.message));
   await page.goto(worlds);
@@ -12,14 +12,6 @@ test('worlds workbench is ready without constructing the 3D Runtime', async ({ p
   const metrics=await page.evaluate(()=>window.__agentScapeStartup);
   expect(metrics.map(entry=>entry.stage)).toContain('worlds-ready');
   expect(metrics.map(entry=>entry.stage)).not.toContain('runtime-ready');
-  expect(errors).toEqual([]);
-});
-
-test('opening a built-in world from the lightweight index starts the full Runtime',async({page})=>{
-  const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(worlds);
-  await expect(page.locator('[data-product-page="worlds"]')).toBeVisible();
   await page.locator('[data-world-card="woodland-workshop"] .world-card-open').click();
   await page.waitForURL(/page=world/);
   await expect(page.locator('#runtime-status')).toHaveAttribute('data-state','ready',{timeout:60000});
