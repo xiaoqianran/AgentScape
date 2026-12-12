@@ -9,6 +9,15 @@ const setup = (position = [0,0,0]) => {
 };
 
 describe('Interaction approach execution', () => {
+  it('uses the physical eye height even when an animated visual has oversized bounds', () => {
+    const record={manifest:{type:'agent',physics:{colliders:[{shape:'capsule',radius:.32,halfHeight:.53,translation:[0,.85,0]}]}}};
+    const physics={getPosition:()=>[0,0,0],raycast:vi.fn(()=>({id:'cup',distance:1}))};
+    const spatial={getBounds:id=>id==='agent'?{size:[1,21.6,1]}:{min:[0,0,-1],max:[.2,1,-.8],center:[.1,.8,-.9]}};
+    const system=new InteractionSystem({store:{get:()=>record},physics,spatial,events:{emit(){}}});
+    expect(system.actorMetrics('agent').eyeHeight).toBeCloseTo(1.636);
+    expect(system.interactionStatus('agent','cup').interactable).toBe(true);
+    expect(physics.raycast.mock.calls[0][0][1]).toBeCloseTo(1.636);
+  });
   it('does not invoke locomotion for the current pose', async() => {
     const { system, locomotion } = setup();
     await expect(system.navigateToPose('agent', { status:'current-pose', position:[0,0,0] })).resolves.toBeNull();

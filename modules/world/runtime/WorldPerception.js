@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { actorEyeHeight } from './interaction/ActorGeometry.js';
 
 const DEFAULTS=Object.freeze({radius:12,horizontalFov:120,verticalFov:90,maxResults:32,includeOccluded:false});
 const RAYCAST_CANDIDATE_LIMIT=256;
@@ -20,14 +21,7 @@ function readOptions(options){
   return result;
 }
 
-function eyeHeight(record,bounds){
-  const scale=record.physicsScale??record.object?.scale?.x??1;
-  const configured=record.manifest?.embodiment?.perception?.eyeHeight;
-  if(finite(configured)&&configured>=.5&&configured<=4)return configured*scale;
-  const capsule=record.manifest?.physics?.colliders?.find(c=>c.shape==='capsule');
-  if(capsule)return Math.max(.9,Math.min(3,(capsule.translation?.[1]||0)+capsule.halfHeight+capsule.radius*.8))*scale;
-  return Math.max(.9*scale,Math.min(3*scale,(bounds?.size?.[1]||1.7*scale)*.82));
-}
+
 
 function normalizeForward(rotation,norm){
   const quaternion=new THREE.Quaternion(...rotation.map(value=>value/norm));
@@ -52,7 +46,7 @@ export class WorldPerception {
     const norm=Math.hypot(...rotation);
     if(!finite(norm)||norm<1e-8)return {status:'actor-pose-unavailable'};
     const actorBounds=query?.getBounds(actorId)||runtime.spatial?.getBounds?.(actorId);
-    const height=eyeHeight(actor,actorBounds);
+    const height=actorEyeHeight(actor,actorBounds);
     const eye=[position[0],position[1]+height,position[2]];
     if(!finite(height)||height<=0||!finiteVec(eye,3))return {status:'actor-pose-unavailable'};
     const physics=runtime.physics;

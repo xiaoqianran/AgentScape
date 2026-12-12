@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Errors } from '../../errors.js';
+import { actorEyeHeight } from './ActorGeometry.js';
 
 export const DEFAULT_INTERACTION_DISTANCE = 1.5;
 export const INTERACTION_APPROACH_MARGIN = 0.18;
@@ -47,7 +48,7 @@ export class InteractionApproach {
     const capsule = record.manifest.physics?.colliders?.find((collider) => collider.shape === 'capsule');
     return {
       radius:capsule?.radius ?? Math.max(0.2, Math.min(bounds.size[0], bounds.size[2]) / 2),
-      eyeHeight:Math.max(0.9, bounds.size[1] * 0.82)
+      eyeHeight:actorEyeHeight(record,bounds)
     };
   }
 
