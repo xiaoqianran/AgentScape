@@ -18,6 +18,33 @@ it('serves modern per-request discovery and tools without a legacy handshake', a
    expect(result.error).toBeUndefined();
    if(method==='tools/list'){
      expect(result.result.tools).toHaveLength(56);
+     const catalog = new Map(result.result.tools.map(tool => [tool.name, tool]));
+     expect(catalog.has('scene_commerce')).toBe(true);
+
+     const operationItems = catalog.get('scene_apply').inputSchema.properties.operations.items;
+     expect(operationItems.anyOf).toHaveLength(6);
+     expect(operationItems.anyOf.map(branch => branch.properties.type.const)).toEqual([
+       'add', 'setTransform', 'remove', 'replaceAsset', 'setPresentation', 'editNative'
+     ]);
+     for (const branch of operationItems.anyOf) {
+       expect(branch.required).toContain('type');
+       expect(branch.additionalProperties).toBe(false);
+     }
+
+     const interactions = catalog.get('scene_interact').inputSchema.properties.interaction.anyOf;
+     expect(interactions).toHaveLength(14);
+     expect(interactions.flatMap(branch => {
+       const action = branch.properties.action;
+       return action.const ? [action.const] : action.enum;
+     })).toEqual([
+       'portal', 'invoke', 'custom', 'navigate', 'activate', 'pickup', 'drop', 'place',
+       'open', 'close', 'turn_on', 'turn_off', 'pull_out', 'return', 'write',
+       'push', 'drag', 'rotate', 'slide', 'rotateJoint'
+     ]);
+     for (const branch of interactions) {
+       expect(branch.required).toContain('action');
+       expect(branch.additionalProperties).toBe(false);
+     }
      expect(result.result.tools).toEqual(expect.arrayContaining([expect.objectContaining({name:'scene_export_glb'}),expect.objectContaining({name:'scene_keyframes',inputSchema:expect.objectContaining({required:expect.arrayContaining(['request'])})}),expect.objectContaining({name:'scene_prefab',inputSchema:expect.objectContaining({required:expect.arrayContaining(['request'])})}),expect.objectContaining({name:'scene_perception',inputSchema:expect.objectContaining({required:expect.arrayContaining(['actorIds'])})}),expect.objectContaining({name:'scene_navigation',inputSchema:expect.objectContaining({required:expect.arrayContaining(['actor','position'])})})]));
    }
   }
