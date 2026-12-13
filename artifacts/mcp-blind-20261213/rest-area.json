@@ -1,0 +1,991 @@
+{
+  "schema": "agentscape.project-bundle",
+  "schemaVersion": 1,
+  "project": {
+    "schema": "agentscape.scene-project",
+    "schemaVersion": 1,
+    "name": "Untitled World",
+    "environment": {
+      "type": "builtin",
+      "id": "woodland-workshop"
+    },
+    "objects": [
+      {
+        "id": "agent_01",
+        "asset": "builtin://agent",
+        "level": "physical",
+        "transform": {
+          "position": [
+            -2.986269474029541,
+            0.019984569400548935,
+            -0.557976484298706
+          ],
+          "quaternion": [
+            0,
+            0.9999902844429016,
+            0,
+            0.004406397230923176
+          ],
+          "scale": 1
+        }
+      },
+      {
+        "id": "cabinet_01",
+        "asset": "./assets/0/model.glb",
+        "level": "physical",
+        "transform": {
+          "position": [
+            -3,
+            0.01,
+            -5
+          ],
+          "quaternion": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": 1
+        }
+      },
+      {
+        "id": "cup_01",
+        "asset": "builtin://cup",
+        "level": "physical",
+        "transform": {
+          "position": [
+            -2.9997377395629883,
+            1.0899558067321777,
+            1.0003787279129028
+          ],
+          "quaternion": [
+            0.0000013691866342924186,
+            0.9999903440475464,
+            0.0000016281402395179612,
+            0.00440592784434557
+          ],
+          "scale": 1
+        }
+      },
+      {
+        "id": "table_01",
+        "asset": "builtin://table",
+        "level": "physical",
+        "transform": {
+          "position": [
+            2.5,
+            0.01,
+            -3
+          ],
+          "quaternion": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": 1
+        }
+      },
+      {
+        "id": "rest_table",
+        "asset": "builtin://table",
+        "level": "physical",
+        "transform": {
+          "position": [
+            -3,
+            0.01,
+            1
+          ],
+          "quaternion": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": 1
+        }
+      },
+      {
+        "id": "rest_bench",
+        "asset": "./assets/1/model.glb",
+        "level": "visual",
+        "transform": {
+          "position": [
+            -3,
+            0.01,
+            2.35
+          ],
+          "quaternion": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": 1
+        }
+      }
+    ]
+  },
+  "snapshot": {
+    "schema": "agentscape.scene",
+    "schemaVersion": 1,
+    "metadata": {
+      "name": "Untitled World",
+      "savedAt": "2026-12-12T21:43:47.343Z",
+      "generator": "AgentScape/2.0.0-dev.1",
+      "environment": "woodland-workshop",
+      "environmentState": {
+        "schemaVersion": 1,
+        "text": {
+          "board": "林间工坊\n点一下牌子就能改字",
+          "sign": "工坊入口"
+        }
+      },
+      "worldRevision": {
+        "revision": {
+          "id": "remote-task-r1",
+          "reason": "trusted offline template"
+        },
+        "provenance": {
+          "source": "remote-mcp",
+          "createdBy": "AgentScape",
+          "evidenceRefs": []
+        }
+      }
+    },
+    "assets": [],
+    "objects": [
+      {
+        "id": "agent_01",
+        "assetId": "agent",
+        "state": {
+          "navigation": {
+            "status": "arrived",
+            "target": [
+              -3,
+              0.1,
+              -0.515
+            ],
+            "speed": 2.2
+          }
+        },
+        "transform": {
+          "position": [
+            -2.986269474029541,
+            0.019984569400548935,
+            -0.557976484298706
+          ],
+          "quaternion": [
+            0,
+            0.9999902844429016,
+            0,
+            0.004406397230923176
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "cabinet_01",
+        "assetId": "cabinet",
+        "state": {
+          "parts": {
+            "door": "open"
+          }
+        },
+        "transform": {
+          "position": [
+            -3,
+            0.01,
+            -5
+          ],
+          "quaternion": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "articulation": [
+          {
+            "partName": "door",
+            "position": [
+              -0.8199999332427979,
+              0.9999999904632568,
+              0.3899998664855957
+            ],
+            "quaternion": [
+              -5.315565210217699e-10,
+              -0.6248973608016968,
+              4.3412395900332967e-10,
+              0.7807069420814514
+            ],
+            "motorTarget": -1.35
+          }
+        ]
+      },
+      {
+        "id": "cup_01",
+        "assetId": "cup",
+        "state": {},
+        "transform": {
+          "position": [
+            -2.9997377395629883,
+            1.0899558067321777,
+            1.0003787279129028
+          ],
+          "quaternion": [
+            0.0000013691866342924186,
+            0.9999903440475464,
+            0.0000016281402395179612,
+            0.00440592784434557
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "table_01",
+        "assetId": "table",
+        "state": {},
+        "transform": {
+          "position": [
+            2.5,
+            0.01,
+            -3
+          ],
+          "quaternion": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "rest_table",
+        "assetId": "table",
+        "state": {},
+        "transform": {
+          "position": [
+            -3,
+            0.01,
+            1
+          ],
+          "quaternion": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "rest_bench",
+        "assetId": "asset_bb5853f867b8433b4b64396313990825e23ddd529ce65176f05fa876aff83686",
+        "state": {},
+        "transform": {
+          "position": [
+            -3,
+            0.01,
+            2.35
+          ],
+          "quaternion": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "configuration": {
+      "timeline": {
+        "version": 1,
+        "environment": {
+          "weather": "clear",
+          "daylight": 1
+        },
+        "cues": [],
+        "sounds": []
+      },
+      "behaviorBundle": {
+        "schema": "agentscape.world-behavior-bundle",
+        "schemaVersion": 1,
+        "worldRevisionId": "remote-task-r1",
+        "capabilityIntents": [
+          {
+            "entityId": "cabinet_01",
+            "capabilities": [
+              "OPEN"
+            ]
+          },
+          {
+            "entityId": "cup_01",
+            "capabilities": [
+              "PICKUP"
+            ]
+          }
+        ],
+        "behaviorGraph": {
+          "schema": "agentscape.runtime-command",
+          "schemaVersion": 1,
+          "commands": []
+        },
+        "ruleGraph": {
+          "schema": "agentscape.rule-graph",
+          "schemaVersion": 1,
+          "rules": []
+        }
+      },
+      "physicsRequirements": {
+        "schema": "agentscape.world-physics-requirements",
+        "schemaVersion": 1,
+        "worldRevisionId": "remote-task-r1",
+        "policy": {
+          "fallbackPolicy": "deny"
+        },
+        "requirements": []
+      }
+    },
+    "relations": [
+      {
+        "subject": "agent_01",
+        "predicate": "NEAR",
+        "object": "cup_01",
+        "meta": {
+          "distance": 1.604
+        }
+      },
+      {
+        "subject": "cup_01",
+        "predicate": "NEAR",
+        "object": "agent_01",
+        "meta": {
+          "distance": 1.604
+        }
+      },
+      {
+        "subject": "agent_01",
+        "predicate": "NEAR",
+        "object": "rest_table",
+        "meta": {
+          "distance": 1.591
+        }
+      },
+      {
+        "subject": "rest_table",
+        "predicate": "NEAR",
+        "object": "agent_01",
+        "meta": {
+          "distance": 1.591
+        }
+      },
+      {
+        "subject": "cup_01",
+        "predicate": "NEAR",
+        "object": "rest_table",
+        "meta": {
+          "distance": 0.7
+        }
+      },
+      {
+        "subject": "rest_table",
+        "predicate": "NEAR",
+        "object": "cup_01",
+        "meta": {
+          "distance": 0.7
+        }
+      },
+      {
+        "subject": "rest_bench",
+        "predicate": "NEAR",
+        "object": "rest_table",
+        "meta": {
+          "distance": 1.351
+        }
+      },
+      {
+        "subject": "rest_table",
+        "predicate": "NEAR",
+        "object": "rest_bench",
+        "meta": {
+          "distance": 1.351
+        }
+      },
+      {
+        "subject": "rest_bench",
+        "predicate": "NEAR",
+        "object": "cup_01",
+        "meta": {
+          "distance": 1.543
+        }
+      },
+      {
+        "subject": "cup_01",
+        "predicate": "NEAR",
+        "object": "rest_bench",
+        "meta": {
+          "distance": 1.543
+        }
+      },
+      {
+        "subject": "cup_01",
+        "predicate": "ON",
+        "object": "rest_table",
+        "meta": {
+          "surfaceId": "top",
+          "gap": 0.02,
+          "evidence": "spatial-geometry"
+        }
+      },
+      {
+        "subject": "rest_table",
+        "predicate": "SUPPORTS",
+        "object": "cup_01",
+        "meta": {
+          "surfaceId": "top",
+          "gap": 0.02,
+          "evidence": "spatial-geometry"
+        }
+      }
+    ],
+    "verification": {
+      "acceptanceEvidence": {
+        "schema": "agentscape.acceptance-evidence",
+        "schemaVersion": 1,
+        "required": true,
+        "source": "agent-tool",
+        "worldRevisionId": "remote-task-r1",
+        "provenance": {
+          "source": "remote-mcp",
+          "createdBy": "AgentScape",
+          "evidenceRefs": []
+        },
+        "criteria": [
+          {
+            "id": "valid",
+            "kind": "world-valid"
+          },
+          {
+            "id": "bench",
+            "kind": "object-exists",
+            "targetId": "rest_bench"
+          },
+          {
+            "id": "table",
+            "kind": "object-exists",
+            "targetId": "rest_table"
+          },
+          {
+            "id": "cup",
+            "kind": "relation-exists",
+            "subject": "cup_01",
+            "predicate": "ON",
+            "object": "rest_table",
+            "surfaceId": "top"
+          },
+          {
+            "id": "open",
+            "kind": "interaction-verified",
+            "targetId": "cabinet_01",
+            "capability": "OPEN"
+          },
+          {
+            "id": "pickup",
+            "kind": "interaction-verified",
+            "targetId": "cup_01",
+            "capability": "PICKUP"
+          },
+          {
+            "id": "place",
+            "kind": "interaction-verified",
+            "targetId": "rest_table",
+            "capability": "PLACE"
+          }
+        ],
+        "result": {
+          "schema": "agentscape.world-acceptance",
+          "schemaVersion": 1,
+          "status": "world-accepted",
+          "checks": [
+            {
+              "id": "valid",
+              "kind": "world-valid",
+              "verified": true,
+              "evidence": {
+                "validation": {
+                  "schema": 1,
+                  "ok": true,
+                  "counts": {
+                    "hard": 0,
+                    "advisory": 0
+                  },
+                  "hard": [],
+                  "advisory": [],
+                  "coverage": {
+                    "objects": 6,
+                    "relations": 12
+                  },
+                  "findings": []
+                }
+              }
+            },
+            {
+              "id": "bench",
+              "kind": "object-exists",
+              "verified": true,
+              "targetId": "rest_bench",
+              "source": "runtime"
+            },
+            {
+              "id": "table",
+              "kind": "object-exists",
+              "verified": true,
+              "targetId": "rest_table",
+              "source": "runtime"
+            },
+            {
+              "id": "cup",
+              "kind": "relation-exists",
+              "verified": true,
+              "subject": "cup_01",
+              "predicate": "ON",
+              "object": "rest_table",
+              "surfaceId": "top",
+              "truth": "true",
+              "source": "scene-graph",
+              "evidenceKind": "spatial-geometry",
+              "evidence": {
+                "subject": "cup_01",
+                "predicate": "ON",
+                "object": "rest_table",
+                "meta": {
+                  "surfaceId": "top",
+                  "gap": 0.02,
+                  "evidence": "spatial-geometry"
+                }
+              }
+            },
+            {
+              "id": "open",
+              "kind": "interaction-verified",
+              "verified": true,
+              "targetId": "cabinet_01",
+              "expected": "OPEN",
+              "evidence": {
+                "schema": "agentscape.interaction-evidence",
+                "schemaVersion": 1,
+                "worldRevisionId": "remote-task-r1",
+                "targetId": "cabinet_01",
+                "capability": "OPEN",
+                "verified": true,
+                "source": "approachAndInteract",
+                "commandId": "interaction:direct-open",
+                "result": {
+                  "status": "action-completed",
+                  "action": "open",
+                  "targetId": "cabinet_01",
+                  "actorId": "agent_01",
+                  "partName": "door",
+                  "targetReached": true,
+                  "settled": true,
+                  "coordinate": -1.3500000801296355,
+                  "target": -1.35
+                }
+              }
+            },
+            {
+              "id": "pickup",
+              "kind": "interaction-verified",
+              "verified": true,
+              "targetId": "cup_01",
+              "expected": "PICKUP",
+              "evidence": {
+                "schema": "agentscape.interaction-evidence",
+                "schemaVersion": 1,
+                "worldRevisionId": "remote-task-r1",
+                "targetId": "cup_01",
+                "capability": "PICKUP",
+                "verified": true,
+                "source": "approachAndPickup",
+                "commandId": "interaction:direct-pickup",
+                "result": {
+                  "status": "held",
+                  "targetId": "cup_01",
+                  "actorId": "agent_01"
+                }
+              }
+            },
+            {
+              "id": "place",
+              "kind": "interaction-verified",
+              "verified": true,
+              "targetId": "rest_table",
+              "expected": "PLACE",
+              "evidence": {
+                "schema": "agentscape.interaction-evidence",
+                "schemaVersion": 1,
+                "worldRevisionId": "remote-task-r1",
+                "targetId": "rest_table",
+                "capability": "PLACE",
+                "verified": true,
+                "source": "approachAndPlace",
+                "commandId": "interaction:direct-place",
+                "result": {
+                  "status": "placed",
+                  "targetId": "rest_table",
+                  "actorId": "agent_01",
+                  "heldId": "cup_01",
+                  "settled": true,
+                  "supportVerified": true
+                }
+              }
+            }
+          ],
+          "verifiedCount": 7,
+          "failedCount": 0
+        },
+        "findings": []
+      }
+    }
+  },
+  "lock": {
+    "engine": "2.0.0-dev.1",
+    "builtins": "d3d9e41cfd084e1f250deb6a93a9c4b3cdabadd10330da59e2a635156aaa6a09",
+    "content": "1767d0bdd61c76ed724f8a97521c0b4b3ab2b3f06bcefe2d3d0457c5f5e3be80"
+  },
+  "assets": [
+    {
+      "id": "cabinet",
+      "sha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+      "bytes": "Z2xURgIAAADIBwAAJAUAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAiLCJnZW5lcmF0b3IiOiJBZ2VudFNjYXBlIGRlbW8gYXNzZXQgZ2VuZXJhdG9yIn0sInNjZW5lIjowLCJzY2VuZXMiOlt7Im5vZGVzIjpbMCwxXX1dLCJub2RlcyI6W3sibmFtZSI6IkJvZHkiLCJtZXNoIjowLCJ0cmFuc2xhdGlvbiI6WzAsMSwwXSwic2NhbGUiOlsxLjcsMi4wLDAuNzJdfSx7Im5hbWUiOiJkb29ySGluZ2UiLCJ0cmFuc2xhdGlvbiI6Wy0wLjgyLDEsMC4zOV0sImNoaWxkcmVuIjpbMl19LHsibmFtZSI6IkRvb3IiLCJtZXNoIjoxLCJ0cmFuc2xhdGlvbiI6WzAuODEsMCwwXSwic2NhbGUiOlsxLjYyLDEuOSwwLjA4XX1dLCJtZXNoZXMiOlt7Im5hbWUiOiJDYWJpbmV0Qm9keSIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjAsIk5PUk1BTCI6MX0sImluZGljZXMiOjIsIm1hdGVyaWFsIjowfV19LHsibmFtZSI6IkNhYmluZXREb29yIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJQT1NJVElPTiI6MCwiTk9STUFMIjoxfSwiaW5kaWNlcyI6MiwibWF0ZXJpYWwiOjF9XX1dLCJtYXRlcmlhbHMiOlt7Im5hbWUiOiJDYWJpbmV0Qm9keSIsInBick1ldGFsbGljUm91Z2huZXNzIjp7ImJhc2VDb2xvckZhY3RvciI6WzAuMDg2LDAuMTIsMC4xOCwxXSwicm91Z2huZXNzRmFjdG9yIjowLjYyLCJtZXRhbGxpY0ZhY3RvciI6MH19LHsibmFtZSI6IkNhYmluZXREb29yIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC4yNCwwLjM2LDAuNTUsMV0sInJvdWdobmVzc0ZhY3RvciI6MC40NiwibWV0YWxsaWNGYWN0b3IiOjB9fV0sImJ1ZmZlcnMiOlt7ImJ5dGVMZW5ndGgiOjY0OH1dLCJidWZmZXJWaWV3cyI6W3siYnVmZmVyIjowLCJieXRlT2Zmc2V0IjowLCJieXRlTGVuZ3RoIjoyODgsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoyODgsImJ5dGVMZW5ndGgiOjI4OCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVPZmZzZXQiOjU3NiwiYnl0ZUxlbmd0aCI6NzIsInRhcmdldCI6MzQ5NjN9XSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MjQsInR5cGUiOiJWRUMzIiwibWluIjpbLTAuNSwtMC41LC0wLjVdLCJtYXgiOlswLjUsMC41LDAuNV19LHsiYnVmZmVyVmlldyI6MSwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjI0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjM2LCJ0eXBlIjoiU0NBTEFSIiwibWluIjpbMF0sIm1heCI6WzIzXX1dfYgCAABCSU4AAAAAPwAAAL8AAAC/AAAAPwAAAD8AAAC/AAAAPwAAAD8AAAA/AAAAPwAAAL8AAAA/AAAAvwAAAL8AAAA/AAAAvwAAAD8AAAA/AAAAvwAAAD8AAAC/AAAAvwAAAL8AAAC/AAAAvwAAAD8AAAC/AAAAvwAAAD8AAAA/AAAAPwAAAD8AAAA/AAAAPwAAAD8AAAC/AAAAvwAAAL8AAAA/AAAAvwAAAL8AAAC/AAAAPwAAAL8AAAC/AAAAPwAAAL8AAAA/AAAAvwAAAL8AAAA/AAAAPwAAAL8AAAA/AAAAPwAAAD8AAAA/AAAAvwAAAD8AAAA/AAAAPwAAAL8AAAC/AAAAvwAAAL8AAAC/AAAAvwAAAD8AAAC/AAAAPwAAAD8AAAC/AACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAABAAIAAAACAAMABAAFAAYABAAGAAcACAAJAAoACAAKAAsADAANAA4ADAAOAA8AEAARABIAEAASABMAFAAVABYAFAAWABcA",
+      "definition": {
+        "type": "cabinet",
+        "label": "Cabinet",
+        "actions": [
+          "open",
+          "close",
+          "move"
+        ],
+        "physics": {
+          "body": "fixed",
+          "colliders": [
+            {
+              "shape": "box",
+              "halfExtents": [
+                0.05,
+                1,
+                0.36
+              ],
+              "translation": [
+                -0.8,
+                1,
+                0
+              ]
+            },
+            {
+              "shape": "box",
+              "halfExtents": [
+                0.05,
+                1,
+                0.36
+              ],
+              "translation": [
+                0.8,
+                1,
+                0
+              ]
+            },
+            {
+              "shape": "box",
+              "halfExtents": [
+                0.75,
+                0.05,
+                0.32
+              ],
+              "translation": [
+                0,
+                0.05,
+                0
+              ]
+            },
+            {
+              "shape": "box",
+              "halfExtents": [
+                0.75,
+                0.05,
+                0.32
+              ],
+              "translation": [
+                0,
+                1.95,
+                0
+              ]
+            },
+            {
+              "shape": "box",
+              "halfExtents": [
+                0.75,
+                0.9,
+                0.04
+              ],
+              "translation": [
+                0,
+                1,
+                -0.32
+              ]
+            }
+          ]
+        },
+        "parts": {
+          "door": {
+            "node": "doorHinge",
+            "semantic": "door",
+            "actions": [
+              "open",
+              "close"
+            ],
+            "targets": {
+              "open": -1.35,
+              "close": 0
+            },
+            "physics": {
+              "body": "dynamic",
+              "mass": 8,
+              "colliders": [
+                {
+                  "shape": "box",
+                  "halfExtents": [
+                    0.81,
+                    0.95,
+                    0.04
+                  ],
+                  "translation": [
+                    0.81,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            "joint": {
+              "type": "revolute",
+              "axis": [
+                0,
+                1,
+                0
+              ],
+              "limits": [
+                -1.35,
+                0
+              ],
+              "parentAnchor": [
+                -0.82,
+                1,
+                0.39
+              ],
+              "childAnchor": [
+                0,
+                0,
+                0
+              ],
+              "motor": {
+                "stiffness": 80,
+                "damping": 12
+              }
+            }
+          }
+        },
+        "receptacles": [
+          {
+            "id": "interior",
+            "localPosition": [
+              0,
+              0.95,
+              -0.01
+            ],
+            "size": [
+              1.4,
+              1.7,
+              0.46
+            ]
+          }
+        ],
+        "requiredNodes": [
+          "Body",
+          "doorHinge",
+          "Door"
+        ]
+      }
+    },
+    {
+      "id": "asset_bb5853f867b8433b4b64396313990825e23ddd529ce65176f05fa876aff83686",
+      "sha256": "b5413c4a0f6e2cb3eafb81f19bcdaaa4e713d22cfb0a843df8d61a9a0885edfe",
+      "bytes": "Z2xURgIAAABIEQAAlAkAAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6ImdsVEYtVHJhbnNmb3JtIHY0LjUuMSIsInZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJ0eXBlIjoiU0NBTEFSIiwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjM2LCJidWZmZXJWaWV3IjowLCJieXRlT2Zmc2V0IjowfSx7InR5cGUiOiJTQ0FMQVIiLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6MzYsImJ1ZmZlclZpZXciOjAsImJ5dGVPZmZzZXQiOjcyfSx7InR5cGUiOiJTQ0FMQVIiLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6MzYsImJ1ZmZlclZpZXciOjAsImJ5dGVPZmZzZXQiOjE0NH0seyJ0eXBlIjoiVkVDMyIsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyNCwibWF4IjpbMC44OTk5OTk5NzYxNTgxNDIxLDAuMDY0OTk5OTk3NjE1ODE0MjEsMC4zMDAwMDAwMTE5MjA5Mjg5Nl0sIm1pbiI6Wy0wLjg5OTk5OTk3NjE1ODE0MjEsLTAuMDY0OTk5OTk3NjE1ODE0MjEsLTAuMzAwMDAwMDExOTIwOTI4OTZdLCJidWZmZXJWaWV3IjoxLCJieXRlT2Zmc2V0IjowfSx7InR5cGUiOiJWRUMzIiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjI0LCJidWZmZXJWaWV3IjoxLCJieXRlT2Zmc2V0IjoxMn0seyJ0eXBlIjoiVkVDMyIsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyNCwibWF4IjpbMC44OTk5OTk5NzYxNTgxNDIxLDAuMjM5OTk5OTk0NjM1NTgxOTcsMC4wNTAwMDAwMDA3NDUwNTgwNl0sIm1pbiI6Wy0wLjg5OTk5OTk3NjE1ODE0MjEsLTAuMjM5OTk5OTk0NjM1NTgxOTcsLTAuMDUwMDAwMDAwNzQ1MDU4MDZdLCJidWZmZXJWaWV3IjoyLCJieXRlT2Zmc2V0IjowfSx7InR5cGUiOiJWRUMzIiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjI0LCJidWZmZXJWaWV3IjoyLCJieXRlT2Zmc2V0IjoxMn0seyJ0eXBlIjoiVkVDMyIsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyNCwibWF4IjpbMC4wNTQ5OTk5OTk3MDE5NzY3NzYsMC4xODc1LDAuMjU5OTk5OTkwNDYzMjU2ODRdLCJtaW4iOlstMC4wNTQ5OTk5OTk3MDE5NzY3NzYsLTAuMTg3NSwtMC4yNTk5OTk5OTA0NjMyNTY4NF0sImJ1ZmZlclZpZXciOjMsImJ5dGVPZmZzZXQiOjB9LHsidHlwZSI6IlZFQzMiLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MjQsImJ1ZmZlclZpZXciOjMsImJ5dGVPZmZzZXQiOjEyfV0sImJ1ZmZlclZpZXdzIjpbeyJidWZmZXIiOjAsImJ5dGVPZmZzZXQiOjAsImJ5dGVMZW5ndGgiOjIxNiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVPZmZzZXQiOjIxNiwiYnl0ZUxlbmd0aCI6NTc2LCJieXRlU3RyaWRlIjoyNCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVPZmZzZXQiOjc5MiwiYnl0ZUxlbmd0aCI6NTc2LCJieXRlU3RyaWRlIjoyNCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVPZmZzZXQiOjEzNjgsImJ5dGVMZW5ndGgiOjU3NiwiYnl0ZVN0cmlkZSI6MjQsInRhcmdldCI6MzQ5NjJ9XSwiYnVmZmVycyI6W3siYnl0ZUxlbmd0aCI6MTk0NH1dLCJtYXRlcmlhbHMiOlt7InBick1ldGFsbGljUm91Z2huZXNzIjp7ImJhc2VDb2xvckZhY3RvciI6WzAuMDgyMjgyNzA3MTIxNDk3OTIsMC4yMzQ1NTA1ODIxNTAyNjE2NywwLjE5MTIwMTY4MjczMDMxNzEsMV0sInJvdWdobmVzc0ZhY3RvciI6MC43LCJtZXRhbGxpY0ZhY3RvciI6MH19LHsicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC4yMjMyMjc5NTczMDYxMTM4NiwwLjA4MjI4MjcwNzEyMTQ5NzkyLDAuMDMzMTA0NzY2NTY1MTUyMDg2LDFdLCJyb3VnaG5lc3NGYWN0b3IiOjAuNywibWV0YWxsaWNGYWN0b3IiOjB9fV0sIm1lc2hlcyI6W3sibmFtZSI6InNlYXQiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7IlBPU0lUSU9OIjozLCJOT1JNQUwiOjR9LCJtb2RlIjo0LCJtYXRlcmlhbCI6MCwiaW5kaWNlcyI6MH1dfSx7Im5hbWUiOiJiYWNrIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJQT1NJVElPTiI6NSwiTk9STUFMIjo2fSwibW9kZSI6NCwibWF0ZXJpYWwiOjAsImluZGljZXMiOjF9XX0seyJuYW1lIjoibGVmdCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjcsIk5PUk1BTCI6OH0sIm1vZGUiOjQsIm1hdGVyaWFsIjoxLCJpbmRpY2VzIjoyfV19XSwibm9kZXMiOlt7Im5hbWUiOiJzZWF0IiwidHJhbnNsYXRpb24iOlswLDAuNDQsMF0sIm1lc2giOjB9LHsibmFtZSI6ImJhY2siLCJ0cmFuc2xhdGlvbiI6WzAsMC43NDUsMC4yNV0sIm1lc2giOjF9LHsibmFtZSI6ImxlZnQiLCJ0cmFuc2xhdGlvbiI6Wy0wLjcyLDAuMTg3NSwwXSwibWVzaCI6Mn0seyJuYW1lIjoicmlnaHQiLCJ0cmFuc2xhdGlvbiI6WzAuNzIsMC4xODc1LDBdLCJtZXNoIjoyfV0sInNjZW5lcyI6W3sibmFtZSI6IlJlY2lwZSIsIm5vZGVzIjpbMCwxLDIsM119XSwic2NlbmUiOjB9ICAgmAcAAEJJTgAAAAEAAgABAAMAAgAEAAUABgAFAAcABgAIAAkACgAJAAsACgAMAA0ADgANAA8ADgAQABEAEgARABMAEgAUABUAFgAVABcAFgAAAAEAAgABAAMAAgAEAAUABgAFAAcABgAIAAkACgAJAAsACgAMAA0ADgANAA8ADgAQABEAEgARABMAEgAUABUAFgAVABcAFgAAAAEAAgABAAMAAgAEAAUABgAFAAcABgAIAAkACgAJAAsACgAMAA0ADgANAA8ADgAQABEAEgARABMAEgAUABUAFgAVABcAFgBmZmY/uB6FPZqZmT4AAIA/AAAAAAAAAABmZmY/uB6FvZqZmT4AAIA/AAAAAAAAAABmZmY/uB6FPZqZmb4AAIA/AAAAAAAAAABmZmY/uB6FvZqZmb4AAIA/AAAAAAAAAABmZma/uB6FPZqZmb4AAIC/AAAAAAAAAABmZma/uB6FvZqZmb4AAIC/AAAAAAAAAABmZma/uB6FPZqZmT4AAIC/AAAAAAAAAABmZma/uB6FvZqZmT4AAIC/AAAAAAAAAABmZma/uB6FPZqZmb4AAAAAAACAPwAAAABmZma/uB6FPZqZmT4AAAAAAACAPwAAAABmZmY/uB6FPZqZmb4AAAAAAACAPwAAAABmZmY/uB6FPZqZmT4AAAAAAACAPwAAAABmZma/uB6FvZqZmT4AAAAAAACAvwAAAABmZma/uB6FvZqZmb4AAAAAAACAvwAAAABmZmY/uB6FvZqZmT4AAAAAAACAvwAAAABmZmY/uB6FvZqZmb4AAAAAAACAvwAAAABmZma/uB6FPZqZmT4AAAAAAAAAAAAAgD9mZma/uB6FvZqZmT4AAAAAAAAAAAAAgD9mZmY/uB6FPZqZmT4AAAAAAAAAAAAAgD9mZmY/uB6FvZqZmT4AAAAAAAAAAAAAgD9mZmY/uB6FPZqZmb4AAAAAAAAAAAAAgL9mZmY/uB6FvZqZmb4AAAAAAAAAAAAAgL9mZma/uB6FPZqZmb4AAAAAAAAAAAAAgL9mZma/uB6FvZqZmb4AAAAAAAAAAAAAgL9mZmY/j8J1Ps3MTD0AAIA/AAAAAAAAAABmZmY/j8J1vs3MTD0AAIA/AAAAAAAAAABmZmY/j8J1Ps3MTL0AAIA/AAAAAAAAAABmZmY/j8J1vs3MTL0AAIA/AAAAAAAAAABmZma/j8J1Ps3MTL0AAIC/AAAAAAAAAABmZma/j8J1vs3MTL0AAIC/AAAAAAAAAABmZma/j8J1Ps3MTD0AAIC/AAAAAAAAAABmZma/j8J1vs3MTD0AAIC/AAAAAAAAAABmZma/j8J1Ps3MTL0AAAAAAACAPwAAAABmZma/j8J1Ps3MTD0AAAAAAACAPwAAAABmZmY/j8J1Ps3MTL0AAAAAAACAPwAAAABmZmY/j8J1Ps3MTD0AAAAAAACAPwAAAABmZma/j8J1vs3MTD0AAAAAAACAvwAAAABmZma/j8J1vs3MTL0AAAAAAACAvwAAAABmZmY/j8J1vs3MTD0AAAAAAACAvwAAAABmZmY/j8J1vs3MTL0AAAAAAACAvwAAAABmZma/j8J1Ps3MTD0AAAAAAAAAAAAAgD9mZma/j8J1vs3MTD0AAAAAAAAAAAAAgD9mZmY/j8J1Ps3MTD0AAAAAAAAAAAAAgD9mZmY/j8J1vs3MTD0AAAAAAAAAAAAAgD9mZmY/j8J1Ps3MTL0AAAAAAAAAAAAAgL9mZmY/j8J1vs3MTL0AAAAAAAAAAAAAgL9mZma/j8J1Ps3MTL0AAAAAAAAAAAAAgL9mZma/j8J1vs3MTL0AAAAAAAAAAAAAgL+uR2E9AABAPrgehT4AAIA/AAAAAAAAAACuR2E9AABAvrgehT4AAIA/AAAAAAAAAACuR2E9AABAPrgehb4AAIA/AAAAAAAAAACuR2E9AABAvrgehb4AAIA/AAAAAAAAAACuR2G9AABAPrgehb4AAIC/AAAAAAAAAACuR2G9AABAvrgehb4AAIC/AAAAAAAAAACuR2G9AABAPrgehT4AAIC/AAAAAAAAAACuR2G9AABAvrgehT4AAIC/AAAAAAAAAACuR2G9AABAPrgehb4AAAAAAACAPwAAAACuR2G9AABAPrgehT4AAAAAAACAPwAAAACuR2E9AABAPrgehb4AAAAAAACAPwAAAACuR2E9AABAPrgehT4AAAAAAACAPwAAAACuR2G9AABAvrgehT4AAAAAAACAvwAAAACuR2G9AABAvrgehb4AAAAAAACAvwAAAACuR2E9AABAvrgehT4AAAAAAACAvwAAAACuR2E9AABAvrgehb4AAAAAAACAvwAAAACuR2G9AABAPrgehT4AAAAAAAAAAAAAgD+uR2G9AABAvrgehT4AAAAAAAAAAAAAgD+uR2E9AABAPrgehT4AAAAAAAAAAAAAgD+uR2E9AABAvrgehT4AAAAAAAAAAAAAgD+uR2E9AABAPrgehb4AAAAAAAAAAAAAgL+uR2E9AABAvrgehb4AAAAAAAAAAAAAgL+uR2G9AABAPrgehb4AAAAAAAAAAAAAgL+uR2G9AABAvrgehb4AAAAAAAAAAAAAgL8=",
+      "definition": {
+        "type": "visual",
+        "label": "cedar_bench",
+        "actions": [],
+        "capabilityLevel": "visual"
+      }
+    }
+  ],
+  "editable": [
+    {
+      "id": "rest_bench",
+      "assetId": "asset_bb5853f867b8433b4b64396313990825e23ddd529ce65176f05fa876aff83686",
+      "revision": 1,
+      "definition": {
+        "schema": "agentscape.asset-recipe",
+        "schemaVersion": 1,
+        "id": "cedar_bench",
+        "parts": [
+          {
+            "id": "seat",
+            "geometry": {
+              "type": "box",
+              "size": [
+                1.8,
+                0.13,
+                0.6
+              ]
+            },
+            "position": [
+              0,
+              0.44,
+              0
+            ],
+            "quaternion": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1,
+            "material": {
+              "color": "#518579",
+              "roughness": 0.7,
+              "metalness": 0
+            }
+          },
+          {
+            "id": "back",
+            "geometry": {
+              "type": "box",
+              "size": [
+                1.8,
+                0.48,
+                0.1
+              ]
+            },
+            "position": [
+              0,
+              0.745,
+              0.25
+            ],
+            "quaternion": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1,
+            "material": {
+              "color": "#518579",
+              "roughness": 0.7,
+              "metalness": 0
+            }
+          },
+          {
+            "id": "left",
+            "geometry": {
+              "type": "box",
+              "size": [
+                0.11,
+                0.375,
+                0.52
+              ]
+            },
+            "position": [
+              -0.72,
+              0.1875,
+              0
+            ],
+            "quaternion": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1,
+            "material": {
+              "color": "#825133",
+              "roughness": 0.7,
+              "metalness": 0
+            }
+          },
+          {
+            "id": "right",
+            "geometry": {
+              "type": "box",
+              "size": [
+                0.11,
+                0.375,
+                0.52
+              ]
+            },
+            "position": [
+              0.72,
+              0.1875,
+              0
+            ],
+            "quaternion": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1,
+            "material": {
+              "color": "#825133",
+              "roughness": 0.7,
+              "metalness": 0
+            }
+          }
+        ],
+        "capabilities": {
+          "level": "visual",
+          "actions": [],
+          "surfaces": []
+        }
+      }
+    }
+  ]
+}
