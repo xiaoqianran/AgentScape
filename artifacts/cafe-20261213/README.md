@@ -16,3 +16,7 @@
 营业动作和恢复均有证据。严格验收保留空手状态独立核验一项。两个 NPC 依次执行各自策略，外部 AI 安排先后和调整失败任务。未验证并发协作、真实渲染效果、座椅可坐性或重启恢复。本轮文件恢复成功不能证明上轮其他场景的导入故障已修复。
 
 本地副本与本轮服务导出文件 SHA-256 一致。961a52ea0c136cb9aca692a923b205206035ee8b15763d4592470f60900faf4d
+
+## 基线时间核对
+
+本目录的 tools.json 于 2026-12-13 05:47 生成，早于 06:44 的代码提交 22f3c30b。该历史工具目录只有 55 项，缺少 scene_commerce，scene_apply.operations.items 与 scene_interact.interaction 也没有 anyOf 分支。因此本轮盲测使用的是提交 22f3c30b 之前的 MCP 服务；其参数错误数据不能直接归因于当前 main 的工具 Schema。当前 main 的原始 tools/list 应包含 56 项、scene_commerce、6 个 Scene 编辑分支和 14 个交互分支。

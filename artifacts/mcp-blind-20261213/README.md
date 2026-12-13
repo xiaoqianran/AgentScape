@@ -19,3 +19,7 @@
 创建独立会话，调用 scene_import，传入该会话的 worldSessionId、新 UUID 作为 requestId，并将 rest-area.json 解析后的整个对象作为 bundle。用第 22 行 criteria 前四项检查状态。动作证明需在新会话中重新执行动作后检查。旧会话 ID 和文件 ID 属于已关闭的测试服务。
 
 补充对照见第 65–72 行。达到会话上限后释放会话，在未操作的新世界原地导入 world-file 成功。该测试同时改变了世界内容和导入目标，无法据此确定失败原因。测试服务随后关闭，未完成进一步隔离。
+
+## 基线时间核对
+
+本目录的 tools.json 于 2026-12-13 05:42 生成，早于 06:44 的代码提交 22f3c30b。该历史工具目录只有 55 项，缺少 scene_commerce，scene_apply.operations.items 与 scene_interact.interaction 也没有 anyOf 分支。因此它记录的是提交 22f3c30b 之前的 MCP 服务，不代表当前 main 的工具契约；不能据此判断当前版本仍有 Schema 暴露缺陷。当前 main 的原始 tools/list 应包含 56 项、scene_commerce、6 个 Scene 编辑分支和 14 个交互分支。
