@@ -1,0 +1,11 @@
+{"order":10,"budget":{"limit":256,"used":1,"remaining":255,"totalUsed":40,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":20,"budget":{"limit":256,"used":7,"remaining":249,"totalUsed":80,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":30,"budget":{"limit":256,"used":7,"remaining":249,"totalUsed":120,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":40,"budget":{"limit":256,"used":15,"remaining":241,"totalUsed":160,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":50,"budget":{"limit":256,"used":19,"remaining":237,"totalUsed":200,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":60,"budget":{"limit":256,"used":26,"remaining":230,"totalUsed":240,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":64,"budget":{"limit":256,"used":30,"remaining":226,"totalUsed":256,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":70,"budget":{"limit":256,"used":32,"remaining":224,"totalUsed":280,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":80,"budget":{"limit":256,"used":27,"remaining":229,"totalUsed":320,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":90,"budget":{"limit":256,"used":39,"remaining":217,"totalUsed":360,"mode":"renewable","refillMs":100,"waitCount":0}}
+{"order":100,"budget":{"limit":256,"used":40,"remaining":216,"totalUsed":400,"mode":"renewable","refillMs":100,"waitCount":0}}

@@ -1,0 +1,16 @@
+{"order":10,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":40,"totalUsed":40,"waitCount":0,"refillMs":0}}
+{"order":20,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":80,"totalUsed":80,"waitCount":0,"refillMs":0}}
+{"order":30,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":120,"totalUsed":120,"waitCount":0,"refillMs":0}}
+{"order":40,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":160,"totalUsed":160,"waitCount":0,"refillMs":0}}
+{"order":50,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":200,"totalUsed":200,"waitCount":0,"refillMs":0}}
+{"order":60,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":240,"totalUsed":240,"waitCount":0,"refillMs":0}}
+{"order":64,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":256,"totalUsed":256,"waitCount":0,"refillMs":0}}
+{"order":70,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":280,"totalUsed":280,"waitCount":0,"refillMs":0}}
+{"order":80,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":320,"totalUsed":320,"waitCount":0,"refillMs":0}}
+{"order":90,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":360,"totalUsed":360,"waitCount":0,"refillMs":0}}
+{"order":100,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":400,"totalUsed":400,"waitCount":0,"refillMs":0}}
+{"order":110,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":440,"totalUsed":440,"waitCount":0,"refillMs":0}}
+{"order":120,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":480,"totalUsed":480,"waitCount":0,"refillMs":0}}
+{"order":130,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":520,"totalUsed":520,"waitCount":0,"refillMs":0}}
+{"order":140,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":560,"totalUsed":560,"waitCount":0,"refillMs":0}}
+{"order":150,"budget":{"mode":"unlimited","limit":null,"remaining":null,"used":600,"totalUsed":600,"waitCount":0,"refillMs":0}}
