@@ -30,7 +30,7 @@
 - READY 中 P1 占 833 条、P0 20 条、P2 17 条。优先级已失去区分度，READY 记录的是"想到的事"，不是"排好的事"。
 - READY 来源集中：modules/world 494、apps/studio 113、modules/asset 76、sdk/python 61。
 - IN_PROGRESS 仅两条且都是对的：V2-PR-09 开源发布门槛、V2-EXP-BASE 扩展能力性能与兼容性基线。
-- 处置原则：READY 只保留一个季度内真实可排期的量，其余降级 DISCOVERY；P1 重新分档，P0 只给阻塞交接证据的事项。批量改状态前先定规则，不逐条拍脑袋。
+- 处置已执行（2026-12-15）：保留规则为 P0，或被至少 2 条未完成任务依赖的关键节点，共保留 READY 59 条；其余 811 条降级 DISCOVERY 并打 `triage: 2026-12-15-ready-downgrade` 标记，可按标记批量恢复。执行后 READY 59、DISCOVERY 836、依赖已满足可立即开工 35 条（原 667），`planning:validate` 通过。优先级字段保留原值供重新晋升时参考；新任务默认 DISCOVERY，晋升 READY 需能排进当前季度。
 
 ## 缺口排序
 
