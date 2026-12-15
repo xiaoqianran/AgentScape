@@ -15,7 +15,7 @@ try {
   page.on('console', msg => { if (['error','log'].includes(msg.type())) console.error(msg.text()); });
   await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
   await page.goto(server.resolvedUrls.local[0] + 'package.json');
-  console.log(await page.evaluate(async () => {
+  console.log(await page.evaluate(async optimized => {
     const { createSession } = await import('/application/createSession.js');
     const { createBlankWorld } = await import('/modules/world/content/blankWorld.js');
     const THREE = await import('/node_modules/three/build/three.module.js');
@@ -31,7 +31,7 @@ try {
     try {
       for (let i = 0; i < 4; i++) {
         const session = createSession(null, { environmentFactory: createBlankWorld,
-          partition: { radius: 10, focusId: 'npc_27' } });
+          partition: { crowd: optimized ? { distance: 24 } : null, radius: 10, focusId: 'npc_27' } });
         sessions.push(session);
         const { world } = session;
         await world.init();
@@ -67,7 +67,9 @@ try {
           const x = i%2*320, y = Math.floor(i/2)*320;
           renderer.setViewport(x,y,320,320);
           renderer.setScissor(x,y,320,320);
-          renderer.render(world.scene, camera);
+          const draw = () => renderer.render(world.scene, camera);
+          if (world.crowd) world.crowd.render(world.scene, camera, draw);
+          else draw();
           triangles += renderer.info.render.triangles;
         });
         gl.readPixels(160,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
@@ -84,13 +86,13 @@ try {
         values.sort((a,b) => a-b);
         return { medianMs: values[29], p95Ms: values[56] };
       };
-      return { renderer: debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL), worlds: 4, npcs: 256,
+      return { optimized, renderer: debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL), worlds: 4, npcs: 256,
         decisions, triangles, simulation: stats(sim), renderAndReadback: stats(draw), combined: stats(total) };
     } finally {
       for (const { scene, world } of sessions) { scene.close(); world.dispose(); }
       renderer.dispose();
     }
-  }));
+  }, !process.argv.includes('--baseline')));
 } finally {
   await browser?.close();
   await server.close();

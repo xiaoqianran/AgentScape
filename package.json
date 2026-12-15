@@ -59,6 +59,7 @@
     "bench:partition": "node dev/benchmarks/world-partition.mjs",
     "bench:partition-session": "node dev/benchmarks/partition-session.mjs",
     "bench:npc-render": "node dev/benchmarks/npc-render.mjs",
+    "bench:crowd-routes": "node dev/benchmarks/crowd-routes.mjs",
     "bench:replay": "node dev/benchmarks/replay-check.mjs"
   },
   "dependencies": {

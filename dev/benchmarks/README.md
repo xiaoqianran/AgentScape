@@ -119,3 +119,51 @@ This workload exercises perception and rendering, without patrol pathfinding.
   rebuild after 32 ms of inactivity. Set `partition.autoRebuildNavigation`
   to false for demand-only builds. Existing Recast worker thresholds apply.
   Small meshes and environments without Worker use local generation.
+
+### Crowd scaling
+
+Run `npm run bench:npc-render -- --baseline` for original models and
+`npm run bench:npc-render` for camera-based LOD on the same four viewports.
+Run `npm run bench:crowd-routes` separately for one headless session at each
+of 256, 512 and 1000 agents. This builds a Recast mesh, issues concurrent
+routes to paired destinations and steps Rapier 30 times. A slow leader in
+each row exercises braking. The queued count measures agent-ticks, so the
+same agent may contribute multiple times. This checks route admission and
+short-term steering. After that timed phase, the benchmark cancels the
+paired routes and requires every actor to arrive on a separate one-meter
+parallel route within 120 steps. Route timing excludes mesh generation
+and the completion check.
+
+Pass the following optional settings to createSession or openScene.
+
+```js
+const partition = {
+  radius: 60, focusId: 'agent_01', maxAgents: 256,
+  crowd: { distance: 24, occluders: [] },
+  residency: {
+    maxBytes: 8 * 1024 * 1024,
+    costs: new Map([['west_chair', 5000000], ['east_chair', 5000000]])
+  }
+};
+```
+
+The default limit remains 64, with up to 1000 agents per world when
+configured. Import activation budgets remain independent. RenderingSystem
+uses the crowd pass on world draws. A custom renderer can call
+`world.crowd.render(world.scene, camera, draw)`. The built-in agent keeps
+its full model nearby. From half the configured distance the animation
+mixer advances every second tick. At the threshold a static robot proxy
+joins an instanced batch and mixer updates run every fourth tick. Inactive
+mixers still sleep. Only supply solid, opaque world-space THREE.Box3 volumes
+as occluders. Update them when walls move. Occlusion runs on perspective
+views and skips a proxy only if a single volume covers all eight corners.
+
+Residency applies only to listed visual or fixed props. Estimate the
+incremental resident bytes per ID. The budget excludes shared caches,
+logical records and unmanaged objects. Start managed props inactive for a
+cold load. Otherwise eviction converges one transition per step. Protected
+objects such as held props, timeline targets and the focus can keep usage
+above budget. Streaming out fixed geometry removes its collider and
+invalidates navigation, so keep structural floors and walls unmanaged.
+Use `world.residency.usedBytes` for estimated usage and
+`world.residency.pending` for the current transition.
