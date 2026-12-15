@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import { createAssetModule } from '../../../modules/asset/AssetModule.js';
 import { assetManifests } from '../../../modules/asset/registry/manifests/index.js';
-import { WorldRuntime } from '../../../modules/world/runtime/WorldRuntime.js';
+import { createWorldRuntime } from '../../../application/createWorldRuntime.js';
 import { ObjectStore } from '../../../modules/world/runtime/ObjectStore.js';
 import { SpatialSystem } from '../../../modules/world/runtime/systems/SpatialSystem.js';
 import { NavigationSystem } from '../../../modules/world/runtime/systems/NavigationSystem.js';
@@ -133,7 +133,7 @@ async function createHeadlessMonumentRuntime() {
     kind:'glb',
     url:`data:model/gltf-binary;base64,${cabinetBytes.toString('base64')}`
   };
-  const runtime = new WorldRuntime({
+  const runtime = createWorldRuntime({
     environmentFactory:null,
     assetModule:createAssetModule({manifests})
   });
@@ -228,7 +228,7 @@ async function runEmbodiedWorldTask() {
 
     const build = await worldBuilder.run(worldIR);
     const pipeline = build.pipeline;
-    assert.notEqual(pipeline.state.reports.worldAdmission.status,'rejected',`World pipeline rejected: ${JSON.stringify(pipeline.state.reports.worldAdmission)}`);
+    assert.equal(pipeline.state.reports.worldAdmission.status,'ready',`World admission incomplete: ${JSON.stringify(pipeline.state.reports.worldAdmission)}`);
     assert.equal(pipeline.state.artifacts.behaviorBundle.behaviorGraph.commands.length,3,'WorldIR must compile all three interaction commands');
     assert.equal(runtime.store.list().length,4,'World pipeline must instantiate four runtime objects');
     runtime.sceneGraph.changed(); runtime.sceneGraph.update();
@@ -304,6 +304,7 @@ async function runEmbodiedWorldTask() {
     return {
       environment:runtime.environment.id,
       worldAdmission:pipeline.state.reports.worldAdmission.status,
+      motionChecks:pipeline.state.reports.layoutAdmission.placements.find(item => item.id === 'cabinet_01').motionChecks,
       worldAdmissionReasons:pipeline.state.reports.worldAdmission.reasons,
       behaviorCommands:pipeline.state.artifacts.behaviorBundle.behaviorGraph.commands.map((command) => command.capability),
       initialNavigation:{reachable:true,cost:round(initialPath.cost),points:initialPath.path.length},
@@ -358,7 +359,7 @@ report.scope = {
     'live external LLM/VLM planning'
   ],
   knownSemanticGap:[
-    'benchmark world admission remains provisional because current asset/layout evidence is provisional even though Runtime execution is verified'
+    'Door clearance uses sampled poses with other scene colliders held static.'
   ]
 };
 

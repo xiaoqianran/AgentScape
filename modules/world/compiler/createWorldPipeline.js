@@ -1,3 +1,4 @@
+import { verifyArticulatedLayout, verifyBuildAsset } from './ArticulatedLayout.js';
 import { PipelineEngine } from './PipelineEngine.js';
 import { compileWorldIR, compileWorldInput } from './WorldCompilation.js';
 import { assetAdmission } from '../../asset/model/admission.js';
@@ -110,11 +111,13 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
     const resolutions=state.artifacts.assetResolutions || [];
     const unresolved=resolutions.filter((item)=>!item.assetId);
     const provisional=[];
+    const checks = new Map();
     for (const item of assets) {
       const assetId=assetIdFromRef(item.assetRef);
       if (!assetId || !runtime.assetModule.hasAsset(assetId)) continue;
       const manifest=runtime.assetModule.getManifest(assetId);
-      const admission=assetAdmission(manifest);
+      const checkedManifest = await verifyBuildAsset(runtime.assetModule, assetId, manifest, checks);
+      const admission = assetAdmission(checkedManifest);
       if (admission.status==='provisional') provisional.push({ assetId, reasons:[...admission.reasons] });
       if (admission.status==='rejected') {
         const resolution=resolutions.find((entry)=>entry.id===item.id) || {id:item.id || null,query:'',status:'asset_rejected'};
@@ -124,7 +127,8 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
     state.reports.assetAdmission={
       status:unresolved.length?'rejected':provisional.length?'provisional':'ready',
       unresolved:unresolved.map((item)=>({ id:item.id || null, query:item.query, status:item.status })),
-      provisional
+      provisional,
+      ...(checks.size ? { articulationChecks:[...checks.values()] } : {})
     };
     return state;
   });
@@ -324,6 +328,10 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
     const relationAdmission=state.reports.relationAdmission || admissionNotEvaluated('RELATION_STAGE_NOT_RUN',{applied:[],issues:[]});
     const behaviorAdmission=state.reports.behaviorAdmission || {status:'ready',issues:[]};
     const physicsAdmission=state.reports.physicsAdmission || {status:'ready',backend:null,requirements:[],issues:[]};
+    if (!executionAdmissionRejected(state) && !validation.counts.hard) {
+      const reports = new Map((assetAdmission.articulationChecks || []).map(report => [report.assetId, report]));
+      verifyArticulatedLayout(runtime, layoutAdmission, reports);
+    }
     const worldIR=state.artifacts.worldIR;
     const acceptanceGraph=state.artifacts.compilation?.acceptanceGraph || null;
     const upstreamAdmissionRejected=[assetAdmission,layoutAdmission,behaviorAdmission,physicsAdmission,relationAdmission]

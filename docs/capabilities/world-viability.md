@@ -47,10 +47,10 @@ verdict = runtime-world-usable
 
 ```text
 Runtime execution verdict     runtime-world-usable
-Canonical world admission     provisional
+Canonical world admission     ready
 ```
 
-当前 flagship world admission 仍会报告 `ASSET_PROVISIONAL / LAYOUT_PROVISIONAL`。这意味着“世界能真实运行并通过任务验收”已经成立，但部分 Asset/Layout evidence 还没有达到 `ready` 级别，不能把两个结论混写。
+纪念大厅基准要求柜门通过独立物理开合验证。应用空间关系和修复后，流水线在当前场景中从关节当前位置向各声明目标采样，检查环境和其他实体是否阻挡运动。报告中的 `motionChecks` 记录动作、采样数和阻挡物。采样假定其他碰撞体静止，不能保证采样点之间或多物体同时移动时的连续无碰撞。缺少关节证据、碰撞体或路径受阻时保留暂定状态。
 
 ## Canonical INSIDE
 
