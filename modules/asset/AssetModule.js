@@ -1,3 +1,4 @@
+import { optionalStorage } from '../../foundation/browserStorage.js';
 import { compileRecipeGeometry } from './production/AssetRecipe.js';
 import { GltfAssetLoader } from './loading/GltfAssetLoader.js';
 import { AssetCatalog } from './registry/AssetCatalog.js';
@@ -70,9 +71,9 @@ export function createAssetModule({
   gltfLoader = undefined,
   now = () => Date.now()
 } = {}) {
-  const store = compiledStore || new CompiledAssetStore({ indexedDBImpl: volatile ? null : globalThis.indexedDB });
+  const store = compiledStore || new CompiledAssetStore({ indexedDBImpl: volatile ? null : optionalStorage('indexedDB') });
   const durableManifests = manifestStore === undefined
-    ? (globalThis.indexedDB ? new AssetManifestStore() : null)
+    ? (optionalStorage('indexedDB') ? new AssetManifestStore() : null)
     : manifestStore;
 
   const registry = new AssetRegistry({ manifests });
@@ -80,7 +81,7 @@ export function createAssetModule({
   const catalog = new AssetCatalog({ registry });
 
   const durableLibrary = libraryStore === undefined
-    ? new LocalAssetLibraryStore()
+    ? new LocalAssetLibraryStore({ indexedDBImpl:optionalStorage('indexedDB') })
     : (libraryStore || new LocalAssetLibraryStore({ indexedDBImpl:null }));
   const library = new LocalAssetLibrary({
     assetRegistry:registry,

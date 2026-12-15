@@ -1,3 +1,4 @@
+import { optionalStorage } from '../../foundation/browserStorage.js';
 import { ArtifactRegistry } from './ArtifactRegistry.js';
 import { ArtifactContractError } from './ArtifactDescriptor.js';
 import { sha256ArtifactHash } from './IncrementalSha256.js';
@@ -45,7 +46,7 @@ export function createArtifactModule({
   const artifactRegistry = registry || new ArtifactRegistry({ now });
   const artifactByteStore = byteStore || new MemoryArtifactByteStore();
   const durableStore = persistentStore === undefined
-    ? (globalThis.indexedDB ? new IndexedDbArtifactStore() : null)
+    ? (optionalStorage('indexedDB') ? new IndexedDbArtifactStore() : null)
     : persistentStore;
   let hydrated = false;
 

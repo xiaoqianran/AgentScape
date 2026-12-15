@@ -1,10 +1,11 @@
+import { optionalStorage } from '../../../foundation/browserStorage.js';
 import { AuthoringWorldStore } from './AuthoringWorldStore.js';
 import { LocalSceneStore } from './LocalSceneStore.js';
 
 export class RuntimeSceneStore {
   constructor({records=null,legacy=new LocalSceneStore()}={}) {
-    this.storageUnavailable=!records && !globalThis.indexedDB;
-    this.records=records ?? new AuthoringWorldStore({databaseName:'agentscape-runtime-scenes'});
+    this.storageUnavailable=!records && !optionalStorage('indexedDB');
+    this.records=records ?? new AuthoringWorldStore({indexedDBImpl:optionalStorage('indexedDB'),databaseName:'agentscape-runtime-scenes'});
     this.legacy=legacy;
     this.versions=new Map();
     this.queue=Promise.resolve();
@@ -69,8 +70,8 @@ export class RuntimeSceneStore {
     const key=this.key;
     const record=await this.records.load(key);
     if(record) return JSON.stringify(record.document,null,2);
-    return this.legacy.storage.getItem(key) ?? (key==='agentscape.scene.autosave.monument-hall'
-      ? this.legacy.storage.getItem('agentscape.scene.autosave') : null);
+    return this.legacy.storage?.getItem(key) ?? (key==='agentscape.scene.autosave.monument-hall'
+      ? this.legacy.storage?.getItem('agentscape.scene.autosave') : null);
   }
 
   async has() { return (await this.load())!=null; }

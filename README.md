@@ -37,6 +37,18 @@ npm run dev
 
 Vite 会打开根路径 `/` 的 AgentScape 首页；从首页侧栏可进入 `/studio/` 完整世界工作台。Starter 教学页面仍可通过 `npm run starter` 在 `/starter/` 打开。
 
+### 本地启动排查
+
+`npm run dev -- --host 0.0.0.0 --port 5174` 启动后，在本机打开
+`http://localhost:5174/`。直接进入三维工作台可访问
+`http://localhost:5174/studio/?page=world`。请沿用原来的主机名和端口，浏览器会按来源隔离草稿。
+
+- Vite 显示 `ready` 后，浏览器首次访问仍可能等待依赖预构建。首页无需启动三维引擎。
+- 若页面等待超过 15 秒，启动提示会显示当前进度和重新加载入口。可在 Studio 控制台运行
+  `console.table(window.__agentScapeStartup)` 查看已完成阶段和耗时。
+- 如果浏览器禁止站点存储，请先允许当前站点使用 IndexedDB 再保存草稿。清除站点数据可能删除本地作品。
+- 开发命令使用 Node 原生配置加载器。修改 Vite 配置所导入的插件后，请手动重启开发服务器。
+
 ## 学习 SDK Starter
 
 Starter 是独立的最小运行时示例，不包含 Studio 编辑器界面。它适合学习场景初始化、拾取、放置、保存与重开：

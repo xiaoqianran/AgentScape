@@ -1,3 +1,4 @@
+import { startupRead } from '../bootstrap/startupRead.js';
 const DB_NAME = 'agentscape-world-authoring';
 const DB_VERSION = 3;
 const STORE_NAME = 'worlds';
@@ -71,12 +72,14 @@ function transactionDone(transaction) {
 
 export class AuthoringWorldStore {
   constructor({
-    indexedDBImpl = globalThis.indexedDB,
+    indexedDBImpl,
     memory = new Map(),
     now = () => new Date().toISOString(),
     databaseName = DB_NAME
   } = {}) {
-    this.indexedDB = indexedDBImpl;
+    // Keep module evaluation safe without reporting blocked writes as saved.
+    try { this.indexedDB = indexedDBImpl === undefined ? globalThis.indexedDB : indexedDBImpl; }
+    catch (error) { this.storageError = error; }
     this.memory = memory;
     this.now = now;
     this.databaseName = databaseName;
@@ -84,6 +87,7 @@ export class AuthoringWorldStore {
   }
 
   async open() {
+    if (this.storageError) throw this.storageError;
     if (!this.indexedDB?.open) return null;
     if (this.dbPromise) return this.dbPromise;
 
@@ -205,6 +209,10 @@ export class AuthoringWorldStore {
   }
 
   async list({deleted=false}={}) {
+    return startupRead(() => this.listMetadata(deleted), 10000, 'PROJECT_LIST_TIMEOUT');
+  }
+
+  async listMetadata(deleted) {
     const db = await this.open();
     let records;
 

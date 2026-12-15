@@ -1,3 +1,4 @@
+import { startupRead } from '../bootstrap/startupRead.js';
 import {createExampleCatalog,parsePublishedWorldCatalog,WORLD_CATALOG_URL} from '../../../application/native-scene/ExampleWorldCatalog.js';
 const manifests=import.meta.glob('../../../examples/**/world.example.json',{eager:true,import:'default'});
 export const PUBLISHED_CODE_WORLDS=createExampleCatalog(Object.entries(manifests).map(([path,meta])=>[path.replace(/^\.\.\/\.\.\/\.\.\//,''),meta]));
@@ -9,6 +10,10 @@ export const PUBLISHED_CODE_WORLDS=createExampleCatalog(Object.entries(manifests
  */
 export async function loadPublishedCodeWorlds({fetchCatalog=globalThis.fetch,signal}={}){
   if(typeof fetchCatalog!=='function')return PUBLISHED_CODE_WORLDS;
+  return startupRead(requestSignal => readCatalog(fetchCatalog, requestSignal), 8000, 'WORLD_CATALOG_TIMEOUT', signal);
+}
+
+async function readCatalog(fetchCatalog, signal) {
   let response;
   try { response=await fetchCatalog(WORLD_CATALOG_URL,{cache:'no-cache',signal}); }
   catch(error){if(signal?.aborted)throw error;return PUBLISHED_CODE_WORLDS;}

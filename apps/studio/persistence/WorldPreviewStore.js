@@ -1,3 +1,4 @@
+import { optionalStorage } from '../../../foundation/browserStorage.js';
 // Small, independent browser cache. A preview is never part of the world
 // archive, execution authorization, or the authoritative project transaction.
 export const WORLD_PREVIEW_MAX_BYTES=1024*1024;
@@ -9,7 +10,7 @@ export function canReplaceWorldPreview(previous,next){
 }
 
 export class WorldPreviewStore {
-  constructor({indexedDBImpl=globalThis.indexedDB}={}){
+  constructor({indexedDBImpl=optionalStorage('indexedDB')}={}){
     this.indexedDB=indexedDBImpl;this.dbPromise=null;this.listeners=new Set();
   }
   open(){

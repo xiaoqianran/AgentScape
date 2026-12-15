@@ -82,3 +82,20 @@ describe('AuthoringWorldStore', () => {
     expect((await second.load('garden')).document).toEqual(loaded.document);
   });
 });
+
+it('keeps blocked browser storage distinct from an explicitly in-memory store', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const blocked = new DOMException('Access denied', 'SecurityError');
+  try {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable:true, get() { throw blocked; } });
+    const store = new AuthoringWorldStore();
+    await expect(store.list()).rejects.toBe(blocked);
+    await expect(store.save({ id:'draft', document:{} })).rejects.toBe(blocked);
+    expect(store.memory.size).toBe(0);
+    const volatile = new AuthoringWorldStore({ indexedDBImpl:null });
+    await expect(volatile.save({ id:'draft', document:{} })).resolves.toMatchObject({version:1});
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'indexedDB', previous);
+    else delete globalThis.indexedDB;
+  }
+});

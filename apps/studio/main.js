@@ -9,6 +9,11 @@ import { createStudioStartupScope } from './bootstrap/createStudioStartupScope.j
 
 const startup = createStudioStartupScope();
 
+function finishStartup() {
+  document.getElementById('startup-progress')?.remove();
+  window.dispatchEvent(new Event('agentscape-ready'));
+}
+
 async function main() {
   const metrics = createStudioStartupMetrics();
   metrics.mark('start');
@@ -47,6 +52,7 @@ async function main() {
     const lightweight=createStudioLightweightWorkspace({ui,environments:ENVIRONMENTS,
       onEnterRuntime:publishedCode || localCode || sharedCode ? null : enterRuntime});
     metrics.mark('worlds-ready');
+    finishStartup();
     const leave=event=>{if(!event.persisted){lightweight.dispose();startup.dispose();}};
     window.addEventListener('pagehide',leave);
     await requested;
@@ -168,10 +174,12 @@ async function main() {
     history.replaceState(history.state,'',url.href);
     runtime.codeProjects.show();
   }
+  finishStartup();
   window.addEventListener('pagehide',event=>{ if (!event.persisted) startup.dispose(); });
 }
 
 main().catch((error)=>{
+  finishStartup();
   console.error(error);
   startup.dispose();
   const panel = document.createElement('main');

@@ -1,3 +1,4 @@
+import { optionalStorage } from '../../../foundation/browserStorage.js';
 export const CAPABILITY_API = Object.freeze({
   status: '/api/capabilities',
   agent: '/api/capabilities/agent',
@@ -15,7 +16,7 @@ export const LEGACY_ENDPOINT_STORAGE_KEYS = Object.freeze([
   'agentscape.connectorEndpoint'
 ]);
 
-export function clearLegacyEndpointOverrides(storage = globalThis.localStorage) {
+export function clearLegacyEndpointOverrides(storage = optionalStorage('localStorage')) {
   for (const key of LEGACY_ENDPOINT_STORAGE_KEYS) {
     try { storage?.removeItem?.(key); } catch {}
   }

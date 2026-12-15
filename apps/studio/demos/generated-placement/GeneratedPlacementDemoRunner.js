@@ -1,3 +1,4 @@
+import { optionalStorage } from '../../../../foundation/browserStorage.js';
 const STORAGE_KEY = 'agentscape.demo.generated-placement.v1';
 const TERMINAL_FAILURES = new Set(['generation-failed', 'generation-cancelled', 'generation-expired']);
 
@@ -44,7 +45,7 @@ function defaultedInputs(capability, seed) {
 }
 
 export class GeneratedPlacementDemoRunner {
-  constructor({ world, storage = globalThis.localStorage, log = () => {}, pollIntervalMs = 1500 } = {}) {
+  constructor({ world, storage = optionalStorage('localStorage'), log = () => {}, pollIntervalMs = 1500 } = {}) {
     if (!world?.generation || !world?.commands) throw new Error('GeneratedPlacementDemoRunner requires generation and WorldCommands');
     this.world = world;
     this.storage = storage;

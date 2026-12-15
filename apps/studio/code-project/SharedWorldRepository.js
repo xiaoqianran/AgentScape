@@ -1,3 +1,4 @@
+import { optionalStorage } from '../../../foundation/browserStorage.js';
 import { isStandaloneHost } from '../config/capabilityEntry.js';
 
 const fail = code => Object.assign(new Error(code),{code});
@@ -11,7 +12,7 @@ const encodeId = id => {
  * Publication is always explicit and requires a bearer token entered by the user.
  */
 export class SharedWorldRepository {
-  constructor({base='/api/studio/worlds',fetchImpl=globalThis.fetch,storage=globalThis.localStorage}={}) {
+  constructor({base='/api/studio/worlds',fetchImpl=globalThis.fetch,storage=optionalStorage('localStorage')}={}) {
     this.base=base;
     this.fetch=fetchImpl.bind(globalThis);
     this.storage=storage;

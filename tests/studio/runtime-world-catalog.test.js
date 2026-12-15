@@ -45,3 +45,18 @@ describe('runtime world catalogue client',()=>{
       .rejects.toMatchObject({name:'AbortError'});
   });
 });
+
+it('expires a stalled catalogue response body and aborts the underlying request', async () => {
+  vi.useFakeTimers();
+  try {
+    let request;
+    const pending = loadPublishedCodeWorlds({fetchCatalog: async (_, {signal}) => {
+      request = signal;
+      return { ok:true, status:200, json:() => new Promise(() => {}) };
+    }});
+    const check = expect(pending).rejects.toMatchObject({code:'WORLD_CATALOG_TIMEOUT'});
+    await vi.advanceTimersByTimeAsync(8000);
+    await check;
+    expect(request.aborted).toBe(true);
+  } finally { vi.useRealTimers(); }
+});
