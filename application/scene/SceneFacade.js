@@ -321,7 +321,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
 }
 
 /** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
-export async function openScene({ project, container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
+export async function openScene({ project, partition = null, container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
   const definition = parseSceneProject(project);
   const environment = findProjectEnvironment(definition.environment.id);
   if (!environment) throw sceneError('ENVIRONMENT_UNAVAILABLE');
@@ -339,7 +339,7 @@ export async function openScene({ project, container = null, assetModule = null,
   }
   if (typeof factory !== 'function') throw sceneError('ENVIRONMENT_FACTORY_INVALID');
   const environmentFactory = (options) => factory({ loadAssets: false, ...options });
-  const world = createWorldRuntime({ assetModule: assets, environmentFactory });
+  const world = createWorldRuntime({ assetModule: assets, environmentFactory, partition });
   if (container) {
     const {RenderingSystem}=await import('../../modules/world/runtime/systems/RenderingSystem.js');
     world.attachRendering(new RenderingSystem({container,scene:world.scene,events:world.events,rendererMode,pixelRatioScale}));

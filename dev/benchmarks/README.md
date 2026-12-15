@@ -70,10 +70,17 @@ checked against exhaustive search outside the timed section. Timings exclude
 rendering, physics, NPC planning and asset I/O.
 
 Enable via `new WorldRuntime({ partition: { cellSize: 16, radius: 60, focusId: 'agent_01', stream } })`.
-The optional runtime-owned VisualChunkStream receives a 3×3 neighborhood of
-`x,z` cell keys, center first. Use a dedicated presentation parent and supply
+The same partition option is accepted by `createSession`, `openScene` and
+`attachNativeScene`. The runtime-owned optional VisualChunkStream receives
+`x,z` cell keys, center first, with ceil(radius / cellSize) rings clamped
+to 1–16 (9×9 cells at the defaults). Use a dedicated presentation parent and supply
 load and release callbacks. Removing visual chunks leaves simulation records
 and navigation obstacles intact. The tracker expects stable position vectors
-mutated in place. Remove and add the record when replacing its object.
+mutated in place. Runtime activation rebinds the tracker. For manual replacement remove and re-add the record.
 Distant idle NPCs enter decision scheduling every eighth tick. Pending routes
 and actions remain active. Physics continues to solve contacts everywhere.
+
+Run `npm run bench:partition-session` for the same sample counts through
+headless `scene.step()` with one physical cup, 10k or 100k lightweight
+position records and no renderer, NPCs or asset streaming. This measures
+fixed-step overhead with sparse physics, not a scene of 100k rigid bodies.

@@ -57,6 +57,7 @@
     "sdk:verify:packages": "node dev/build-sdk.mjs && npm run sdk:verify:boundaries",
     "first-use:rehearsal": "node dev/scripts/first-use-rehearsal.mjs",
     "bench:partition": "node dev/benchmarks/world-partition.mjs",
+    "bench:partition-session": "node dev/benchmarks/partition-session.mjs",
     "bench:replay": "node dev/benchmarks/replay-check.mjs"
   },
   "dependencies": {

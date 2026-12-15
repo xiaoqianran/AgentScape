@@ -25,7 +25,7 @@ import { captureWorldAuthority, restoreWorldAuthority } from './WorldAuthority.j
 import { WorldTimeline } from './simulation/WorldTimeline.js';
 import { SimulationSession } from './simulation/SimulationSession.js';
 import { ReplayJournal } from './simulation/ReplayJournal.js';
-import { PartitionTracker, neighborhood } from './spatial/PartitionTracker.js';
+import { PartitionTracker } from './spatial/PartitionTracker.js';
 import { WorldPartition } from './spatial/WorldPartition.js';
 import { ThermalSystem } from './simulation/ThermalSystem.js';
 import { WorldAffordances } from './affordance/WorldAffordances.js';
@@ -443,7 +443,9 @@ export class WorldRuntime {
       this.scene.remove(old);
       const placeholder = new THREE.Object3D();
       placeholder.position.copy(old.position); placeholder.quaternion.copy(old.quaternion); placeholder.scale.copy(old.scale);
+      this.animations?.drop?.(id);
       record.object = placeholder; record.active = false;
+      this.partitionTracker?.track(id, record);
       this.entities?.setObject(id, placeholder);
       disposeObject3D(old);
     } else {
@@ -459,13 +461,16 @@ export class WorldRuntime {
         object.userData.instanceId = id; ensureBoundsTrees(object); this.scene.add(object);
         if (record.manifest.capabilityLevel !== 'visual') this.physics.addObject(id, physicsManifestForUniformScale(record.manifest, old.scale.x), object);
         record.object = object; record.active = true;
+        this.partitionTracker?.track(id, record);
         this.entities?.setObject(id, object);
         this.restoreObjectState(id, record.state);
         if (record.dormantArticulation?.length) this.physics.restoreArticulationPose(id, record.dormantArticulation);
         this.scene.remove(old);
       } catch (error) {
         this.physics.removeObject(id); this.scene.remove(object); disposeObject3D(object);
-        record.object = old; record.active = false; this.entities?.setObject(id, old); throw error;
+        record.object = old; record.active = false;
+        this.partitionTracker?.track(id, record);
+        this.entities?.setObject(id, old); throw error;
       }
     }
     // Dynamic/kinematic bodies are synchronized by the query-time obstacle path.
@@ -890,9 +895,15 @@ export class WorldRuntime {
     if (!this.partition) return null;
     this.partitionTracker ??= new PartitionTracker(this.store, this.partition);
     const firstPosition = this.partitionTracker.flush();
-    const positionOf = id => this.store.has(id) ? this.store.get(id).object?.position : undefined;
+    const positionOf = id => {
+      if (this.store.has(id)) return this.store.get(id).object?.position;
+      // Host-owned components may be nested outside the runtime scene.
+      const entity = id && this.entities?.get(id);
+      if (entity?.source === 'native' && entity.object?.getWorldPosition)
+        return this.scene.worldToLocal(entity.object.getWorldPosition(new THREE.Vector3()));
+    };
     const p = positionOf(this.partitionFocusId) ?? positionOf('agent_01') ?? firstPosition;
-    this.partitionStream?.update(neighborhood(p, this.partition.cellSize));
+    this.partitionStream?.update(this.partitionTracker.streamKeys(p, this.partitionRadius));
     if (!p) return null;
     const active = new Set(this.partition.updateActivation([p.x, p.y, p.z], this.partitionRadius).active);
     // Never suspend an accepted route while crossing a partition boundary.

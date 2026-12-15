@@ -53,21 +53,36 @@ export class PartitionTracker {
     return this.positions.values().next().value?.p;
   }
 
+  streamKeys(p, radius) {
+    const size = this.partition.cellSize;
+    const x = Math.floor(p?.x / size), z = Math.floor(p?.z / size);
+    const cached = this.window;
+    if (cached && cached.x === x && cached.z === z && cached.radius === radius && cached.size === size)
+      return cached.keys;
+    const keys = neighborhood(p, size, radius);
+    this.window = { x, z, radius, size, keys };
+    return keys;
+  }
+
   dispose() {
     this.detach();
     for (const id of this.positions.keys()) this.track(id);
   }
 }
 
-// Center first so a constrained stream prioritizes the focus cell.
-export function neighborhood(p, size) {
+// Keep a one-cell prefetch margin for small radii. Limit the request window
+// even for extreme coordinates or radii. The stream owns the residency budget.
+export function neighborhood(p, size, radius = size) {
   if (!p) return [];
   const x = Math.floor(p.x / size), z = Math.floor(p.z / size);
   if (![x, z].every(Number.isSafeInteger)) return [];
-  const keys = [];
-  for (const [dx, dz] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
-    if (Number.isSafeInteger(x + dx) && Number.isSafeInteger(z + dz))
-      keys.push(`${x + dx},${z + dz}`);
+  const rings = Math.min(16, Math.max(1, Math.ceil(radius / size)));
+  const cells = [];
+  for (let dx = -rings; dx <= rings; dx++) {
+    for (let dz = -rings; dz <= rings; dz++) {
+      if (Number.isSafeInteger(x + dx) && Number.isSafeInteger(z + dz))
+        cells.push({ key: `${x + dx},${z + dz}`, distance: dx * dx + dz * dz });
+    }
   }
-  return keys;
+  return cells.sort((a, b) => a.distance - b.distance).map(cell => cell.key);
 }

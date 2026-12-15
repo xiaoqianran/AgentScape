@@ -294,3 +294,19 @@ it('quarantines an outstanding custom job promptly when the Runtime faults indep
     expect(scene.getJob(job.id)).toEqual(outcome);
   } finally {clearTimeout(timer);release();await waiter;scene.close();world.dispose();}
 });
+
+it('streams the activation radius from openScene and releases its stream on close', async () => {
+  const stream = { update: vi.fn(), dispose: vi.fn() };
+  const scene = await openScene({ project, partition: { stream, focusId: 'focus' } });
+  try {
+    await scene.addModel({ id: 'focus', asset: 'builtin://cup', position: [1, 1, 1] });
+    scene.step();
+    const [keys] = stream.update.mock.lastCall;
+    expect(keys).toHaveLength(81);
+    expect(keys[0]).toBe('0,0');
+    expect(keys).toContain('-4,0');
+    scene.step();
+    expect(stream.update.mock.lastCall[0]).toBe(keys);
+  } finally { scene.close(); }
+  expect(stream.dispose).toHaveBeenCalledTimes(1);
+});

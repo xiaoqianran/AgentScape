@@ -59,3 +59,34 @@ it('keeps dynamic activation on the live obstacle path and invalidates fixed geo
     expect(world.navigation.revision).toBe(revision+2);
   }finally{scene.close();world.dispose();}
 });
+
+it('tracks replacement objects through dormancy, failed activation and retry', async () => {
+  const { world, scene } = createSession(null, {
+    environmentFactory: () => createMonumentHall({ loadAssets: false }),
+    partition: { focusId: 'focus', radius: 5 },
+  });
+  try {
+    await world.init();
+    await scene.addModel({ id: 'focus', asset: 'builtin://cup', position: [0, 1, 0] });
+    await scene.addModel({ id: 'prop', asset: 'builtin://cup', position: [8, 1, 0] });
+    const record = world.store.get('prop');
+    const original = record.object;
+    expect(world.activeEntityIds().has('prop')).toBe(false);
+    await world.setObjectActive('prop', false);
+    expect(Object.getOwnPropertyDescriptor(original.position, 'x').value).toBe(8);
+    const placeholder = record.object;
+    const restore = world.restoreObjectState;
+    world.restoreObjectState = () => { throw new Error('restore failed'); };
+    await expect(world.setObjectActive('prop', true)).rejects.toThrow('restore failed');
+    world.restoreObjectState = restore;
+    expect(record.object).toBe(placeholder);
+    placeholder.position.x = 3;
+    world.activeEntityIds();
+    expect(world.partition.positions.get('prop')[0]).toBe(3);
+    await world.setObjectActive('prop', true);
+    record.object.position.x = 9;
+    expect(world.activeEntityIds().has('prop')).toBe(false);
+    record.object.position.x = 2;
+    expect(world.activeEntityIds().has('prop')).toBe(true);
+  } finally { scene.close(); world.dispose(); }
+});

@@ -572,3 +572,26 @@ it('accepts explicit native portal definitions without inventing editor teleport
     expect(host.world.physics.getPosition('traveller')[0]).toBeCloseTo(4,3);
   }finally{host.close();}
 },30000);
+
+it('follows a nested native focus even without managed scene models', async () => {
+  const scene = new THREE.Scene(), parent = new THREE.Group(), object = new THREE.Group();
+  scene.add(parent);
+  parent.add(object);
+  parent.position.x = 32;
+  object.position.x = 1;
+  const stream = { update: vi.fn(), dispose: vi.fn() };
+  const host = await attachNativeScene({ scene, camera: new THREE.PerspectiveCamera(),
+    renderer: { render() {}, extensions: { has: () => false } }, autoStart: false,
+    partition: { focusId: 'anchor', stream } });
+  try {
+    const binding = host.scene.native.bindComponent({ id: 'anchor', object });
+    host.scene.step();
+    expect(stream.update.mock.lastCall[0][0]).toBe('2,0');
+    parent.position.x = -17;
+    host.scene.step();
+    expect(stream.update.mock.lastCall[0][0]).toBe('-1,0');
+    binding.remove();
+    host.scene.step();
+    expect(stream.update.mock.lastCall[0]).toEqual([]);
+  } finally { host.close(); }
+});

@@ -57,7 +57,7 @@ export async function attachNativeScene({
   scene: nativeScene, camera, renderer, three = THREE, name = 'Native scene',
   environmentId = 'native-scene', colliders = [], navigationRoot = null, portals = [],
   staticMeshes = [], walkableMesh = null, hostProjectId = null, hostRevision = null,
-  assetModule = null, audioListener = null, audioThree = THREE, autoStart = true, codeExecutor = null, codeGLTFLoader,
+  partition = null, assetModule = null, audioListener = null, audioThree = THREE, autoStart = true, codeExecutor = null, codeGLTFLoader,
   assetBaseUrl = globalThis.location?.origin ? globalThis.location.origin + '/' : null,
   onAttach = null,
 } = {}) {
@@ -103,7 +103,7 @@ export async function attachNativeScene({
     assets = assetModule || createAssetModule({ manifests, volatile: true, manifestStore: null, libraryStore: null });
     const environmentRoot = new THREE.Group();
     environmentRoot.name = 'AgentScapeEnvironment';
-    world = createWorldRuntime({ assetModule: assets, audioListener, audioThree, environmentFactory: () => ({
+    world = createWorldRuntime({ assetModule: assets, partition, audioListener, audioThree, environmentFactory: () => ({
       id: environmentId, root: environmentRoot, colliders: environmentColliders, portals:environmentPortals,
       ...(environmentNavigation ? { navigationRoot: environmentNavigation } : {navigationColliders}), dispose() {},
     }) });
