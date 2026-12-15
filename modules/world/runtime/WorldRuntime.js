@@ -24,6 +24,7 @@ import { clearInteractionEvidenceForTarget } from '../verification/InteractionEv
 import { captureWorldAuthority, restoreWorldAuthority } from './WorldAuthority.js';
 import { WorldTimeline } from './simulation/WorldTimeline.js';
 import { SimulationSession } from './simulation/SimulationSession.js';
+import { ReplayJournal } from './simulation/ReplayJournal.js';
 import { ThermalSystem } from './simulation/ThermalSystem.js';
 import { WorldAffordances } from './affordance/WorldAffordances.js';
 import { physicsManifestForUniformScale, scalesEqual, uniformScaleValue } from './ObjectTransform.js';
@@ -101,7 +102,7 @@ async function rollbackMutation(runtime, before, authority, physics) {
 }
 
 export class WorldRuntime {
-  constructor({ environmentFactory, assetModule, audioListener = null, audioThree = THREE, physicsFactory = () => new PhysicsSystem({ backend:new RapierPhysicsBackend() }), navigationBackendFactory = () => new RecastNavigationBackend() } = {}) {
+  constructor({ environmentFactory, assetModule, audioListener = null, audioThree = THREE, physicsFactory = () => new PhysicsSystem({ backend:new RapierPhysicsBackend() }), navigationBackendFactory = () => new RecastNavigationBackend(), replay = null } = {}) {
     const assetMethods=['getManifest','hasAsset','assertCompatibleManifest','instantiate'];
     if (
       !assetModule?.registry || !assetModule?.loader || !assetModule?.catalog || !assetModule?.compiledStore ||
@@ -146,7 +147,9 @@ export class WorldRuntime {
     this.events.on('timeline.environment-state',({state,tick})=>this.environment?.applyTimelineEnvironment?.(state,tick));
     this.events.on('simulation.restored',({tick,previousTick})=>this.timeline.rebase(tick-previousTick));
     this.events.on('simulation.reset',()=>this.timeline.reset());
+    this.journal = replay ? new ReplayJournal(replay) : null;
     this.simulation = new SimulationSession({
+      journal:this.journal,
       fixedDt:1/60,
       executeStep:(dt,context)=>this.stepSimulation(dt,context),
       afterStep:({tick})=>{this.timeline.advance(tick);this.npcs?.captureReplay(tick);},

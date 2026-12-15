@@ -11,7 +11,8 @@ export class SimulationSession {
     afterStep = null,
     snapshotWorld = null,
     restoreWorld = null,
-    events = null
+    events = null,
+    journal = null
   } = {}) {
     if (typeof executeStep !== 'function') throw new TypeError('SimulationSession requires executeStep');
     if (snapshotWorld !== null && typeof snapshotWorld !== 'function') throw new TypeError('snapshotWorld must be a function');
@@ -22,6 +23,7 @@ export class SimulationSession {
     this.snapshotWorld = snapshotWorld;
     this.restoreWorld = restoreWorld;
     this.events = events;
+    this.journal = journal;
   }
 
   get fixedDt() { return this.clock.fixedDt; }
@@ -45,6 +47,8 @@ export class SimulationSession {
       return { tick:this.tick, time:this.time, dt:0, skipped:true };
     }
     this.clock.advance();
+    if (this.journal && this.snapshotWorld && tick % this.journal.checkpointEvery === 0)
+      this.journal.checkpoint(tick, this.snapshotWorld());
     this.afterStep?.({tick,time});
     return { tick:this.tick, time:this.time, dt:this.fixedDt };
   }
