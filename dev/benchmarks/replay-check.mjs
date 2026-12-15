@@ -1,0 +1,39 @@
+// Bench replay check: run each reference task twice in separate processes and
+// compare canonical hashes of the outcome (passed/score/checks) and the final
+// world snapshot objects. Reports max position delta so near-determinism is
+// visible even when bit-exact hashing fails.
+import { execFileSync } from 'node:child_process';
+import { stateHash } from '../../modules/world/runtime/simulation/ReplayJournal.js';
+
+const tasks = process.argv.slice(2).length ? process.argv.slice(2)
+  : ['AS-EMB-001', 'AS-EMB-002', 'AS-EMB-003'];
+const run = (taskId) => JSON.parse(execFileSync(process.execPath,
+  ['dev/benchmarks/benchmark.mjs', '--reference', taskId],
+  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024 }));
+const outcome = (r) => ({
+  passed: r.passed, score: r.score,
+  checks: r.checks.map(c => ({ id: c.id, verified: c.verified })),
+  objects: [...r.snapshot.objects]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map(o => ({ id: o.id, assetId: o.assetId, transform: o.transform }))
+});
+let allEqual = true;
+const report = [];
+for (const taskId of tasks) {
+  const a = run(taskId), b = run(taskId);
+  const hashA = stateHash(outcome(a)), hashB = stateHash(outcome(b));
+  let maxDelta = 0;
+  const byId = new Map(b.snapshot.objects.map(o => [o.id, o]));
+  for (const o of a.snapshot.objects) {
+    const other = byId.get(o.id);
+    if (!other) continue;
+    o.transform.position.forEach((v, i) =>
+      { maxDelta = Math.max(maxDelta, Math.abs(v - other.transform.position[i])); });
+  }
+  const equal = hashA === hashB;
+  allEqual &&= equal && a.passed && b.passed;
+  report.push({ taskId, passed: [a.passed, b.passed], hashA, hashB, equal,
+    maxPositionDelta: Number(maxDelta.toFixed(9)) });
+}
+console.log(JSON.stringify({ schema: 'agentscape.bench-replay-check', allEqual, report }, null, 2));
+if (!allEqual) process.exitCode = 1;

@@ -55,7 +55,8 @@
     "sdk:verify": "node dev/verify-sdk-install.mjs",
     "sdk:verify:boundaries": "node dev/verify-sdk-packages.mjs",
     "sdk:verify:packages": "node dev/build-sdk.mjs && npm run sdk:verify:boundaries",
-    "first-use:rehearsal": "node dev/scripts/first-use-rehearsal.mjs"
+    "first-use:rehearsal": "node dev/scripts/first-use-rehearsal.mjs",
+    "bench:replay": "node dev/benchmarks/replay-check.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh": "0.2.2-rc.5",
