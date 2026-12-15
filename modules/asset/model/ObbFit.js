@@ -61,6 +61,16 @@ export function fitObb(points) {
     const values = points.map(p => p[axis]);
     return acc * (Math.max(...values) - Math.min(...values));
   }, 1);
+  if (volume > aabbVolume) {
+    // Degenerate covariance (equal eigenvalues) can make PCA axes worse than
+    // axis-aligned; never return a collider looser than the AABB.
+    const mins = [0, 1, 2].map(axis => Math.min(...points.map(p => p[axis])));
+    const maxs = [0, 1, 2].map(axis => Math.max(...points.map(p => p[axis])));
+    return { center: mins.map((v, i) => (v + maxs[i]) / 2),
+      axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+      halfExtents: mins.map((v, i) => (maxs[i] - v) / 2),
+      volume: aabbVolume, aabbVolume, volumeRatio: 1, fallback: 'aabb' };
+  }
   return { center: obbCenter, axes, halfExtents, volume,
     aabbVolume, volumeRatio: aabbVolume > 0 ? volume / aabbVolume : 1 };
 }
