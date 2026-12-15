@@ -25,6 +25,7 @@ import { captureWorldAuthority, restoreWorldAuthority } from './WorldAuthority.j
 import { WorldTimeline } from './simulation/WorldTimeline.js';
 import { SimulationSession } from './simulation/SimulationSession.js';
 import { ReplayJournal } from './simulation/ReplayJournal.js';
+import { WorldPartition } from './spatial/WorldPartition.js';
 import { ThermalSystem } from './simulation/ThermalSystem.js';
 import { WorldAffordances } from './affordance/WorldAffordances.js';
 import { physicsManifestForUniformScale, scalesEqual, uniformScaleValue } from './ObjectTransform.js';
@@ -102,7 +103,7 @@ async function rollbackMutation(runtime, before, authority, physics) {
 }
 
 export class WorldRuntime {
-  constructor({ environmentFactory, assetModule, audioListener = null, audioThree = THREE, physicsFactory = () => new PhysicsSystem({ backend:new RapierPhysicsBackend() }), navigationBackendFactory = () => new RecastNavigationBackend(), replay = null } = {}) {
+  constructor({ environmentFactory, assetModule, audioListener = null, audioThree = THREE, physicsFactory = () => new PhysicsSystem({ backend:new RapierPhysicsBackend() }), navigationBackendFactory = () => new RecastNavigationBackend(), replay = null, partition = null } = {}) {
     const assetMethods=['getManifest','hasAsset','assertCompatibleManifest','instantiate'];
     if (
       !assetModule?.registry || !assetModule?.loader || !assetModule?.catalog || !assetModule?.compiledStore ||
@@ -148,6 +149,9 @@ export class WorldRuntime {
     this.events.on('simulation.restored',({tick,previousTick})=>this.timeline.rebase(tick-previousTick));
     this.events.on('simulation.reset',()=>this.timeline.reset());
     this.journal = replay ? new ReplayJournal(replay) : null;
+    this.partition = partition ? new WorldPartition(partition) : null;
+    this.partitionRadius = partition?.radius ?? 60;
+    this.partitionFocusId = partition?.focusId ?? null;
     this.simulation = new SimulationSession({
       journal:this.journal,
       fixedDt:1/60,
@@ -880,6 +884,19 @@ export class WorldRuntime {
     return duplicateId;
   }
 
+  activeEntityIds() {
+    if (!this.partition) return null;
+    for (const [id, record] of this.store.list()) {
+      const p = record?.object?.position;
+      if (p) this.partition.upsert(id, [p.x, p.y, p.z]);
+    }
+    const focus = (this.partitionFocusId && this.store.get(this.partitionFocusId))
+      || this.store.get('agent_01') || [...this.store.list()][0]?.[1];
+    if (!focus?.object?.position) return null;
+    const p = focus.object.position;
+    return new Set(this.partition.updateActivation([p.x, p.y, p.z], this.partitionRadius).active);
+  }
+
   stepSimulation(dt, { tick } = {}) {
     if (this.disposed || !this.ready || this.writesFrozen || switchOwners.has(this) || batchOwners.has(this) || this.restoring || this.faultCode) return false;
     this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation,tick});
@@ -887,7 +904,7 @@ export class WorldRuntime {
     this.npcs?.update();
     this.locomotion?.update(dt);
     if (this.physics.step(dt, this.store)) this.sceneGraph.invalidate();
-    this.animations?.update(dt);
+    this.animations?.update(dt, this.activeEntityIds());
     this.thermal?.step?.(dt);
     this.interactions?.update(dt);
   }

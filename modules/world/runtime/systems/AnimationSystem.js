@@ -57,10 +57,11 @@ export class AnimationSystem {
     entry.current = clip.name;
   }
 
-  update(dt) {
+  update(dt, activeIds = null) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     const seen = new Set();
     for (const [id, record] of this.store.list()) {
+      if (activeIds && !activeIds.has(id)) continue; // sleeping: skip mixer work
       if (!Array.isArray(record?.object?.animations) || !record.object.animations.length) continue;
       seen.add(id);
       const entry = this.ensure(id, record);
@@ -68,7 +69,7 @@ export class AnimationSystem {
       this.play(entry, this.stateFor(record));
       entry.mixer.update(dt);
     }
-    for (const id of [...this.entries.keys()]) if (!seen.has(id)) this.drop(id);
+    for (const id of [...this.entries.keys()]) if (!seen.has(id) && (!activeIds || activeIds.has(id))) this.drop(id);
   }
 
   drop(id) {
