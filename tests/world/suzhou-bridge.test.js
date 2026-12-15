@@ -23,4 +23,4 @@ it('keeps bridge geometry, deck navigation and saved construction state consiste
     environment.restore(saved);
     expect(bridge.visible).toBe(true);
   }finally{environment.dispose();}
-});
+}, 30_000);

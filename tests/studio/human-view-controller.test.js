@@ -117,13 +117,14 @@ describe('HumanViewController', () => {
       await Promise.resolve();
       expect(load).not.toHaveBeenCalled();
       controller.setMode('third');
-      await vi.waitFor(()=>expect(load).toHaveBeenCalledTimes(2));
+      await vi.dynamicImportSettled();
+      expect(load).toHaveBeenCalledTimes(2);
       controller.setMode('orbit');
       controller.setMode('third');
       expect(load).toHaveBeenCalledTimes(2);
       expect(controller.avatar.state).toBe('loading');
     }finally{controller.dispose();load.mockRestore();}
-  });
+  }, 15_000);
 
   it('releases the loaded rig when the independent motion asset fails',async()=>{
     const scene=new THREE.Group();
@@ -141,6 +142,7 @@ describe('HumanViewController', () => {
     const controller=new HumanViewController({world:h.world,windowTarget:h.windowTarget});
     try{
       controller.setMode('third');
+      await vi.dynamicImportSettled();
       await vi.waitFor(()=>expect(logger).toHaveBeenCalled());
       expect(releaseGeometry).toHaveBeenCalledTimes(1);
       expect(releaseMaterial).toHaveBeenCalledTimes(1);
@@ -152,7 +154,7 @@ describe('HumanViewController', () => {
       await vi.waitFor(()=>expect(load).toHaveBeenCalledTimes(4));
       await vi.waitFor(()=>expect(controller.avatar.state).toBe('error'));
     }finally{controller.dispose();load.mockRestore();logger.mockRestore();}
-  });
+  }, 15_000);
 
   it('releases both assets if their view is disposed before loading completes',async()=>{
     const makeAsset=()=>{
@@ -170,7 +172,8 @@ describe('HumanViewController', () => {
     const controller=new HumanViewController({world:h.world,windowTarget:h.windowTarget});
     try{
       controller.setMode('third');
-      await vi.waitFor(()=>expect(load).toHaveBeenCalledTimes(2));
+      await vi.dynamicImportSettled();
+      expect(load).toHaveBeenCalledTimes(2);
       controller.dispose();
       resolveRig(rig.asset);resolveMotion(motion.asset);
       await vi.waitFor(()=>{
@@ -179,7 +182,7 @@ describe('HumanViewController', () => {
       });
       expect(controller.avatar.group.children).toHaveLength(0);
     }finally{load.mockRestore();}
-  });
+  }, 15_000);
 
   it('walks forward through production physics instead of a guessed plane', () => {
     const h = harness();

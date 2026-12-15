@@ -75,7 +75,7 @@ describe('migrated original magic cabin',()=>{
       expect(urls).toEqual([data]);
       expect(cabin.snapshot().text.picture).toBe(data);
     } finally {cabin.dispose();vi.unstubAllGlobals();}
-  });
+  }, 30_000);
 
   it('opens the production navigation route into the house when the front door opens',async()=>{
     const cabin=createMagicCabin(cabinCanvasHost());

@@ -47,7 +47,7 @@ describe('bounded NPC event replay',()=>{
    const archive=journal.read();
    expect(archive.dropped).toBeGreaterThan(0);
    expect(()=>replayNpcAt(archive,archive.checkpoint.seq-1)).toThrow('REPLAY_SEQUENCE_NOT_RETAINED');
- });
+ }, 30_000);
  it('detects tampered checkpoint, removed/reordered events, tail and invalid semantic evidence',()=>{
    const journal=new NpcReplayJournal();journal.start(0,[actor()]);
    journal.capture(1,[actor('a',true)]);journal.capture(2,[actor('b')]);

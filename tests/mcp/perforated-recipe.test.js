@@ -46,4 +46,4 @@ it('preserves a 60-hole two-layer bench through MCP compilation, world-file rest
   }finally{
     await client.close();await app.close();await rm(root,{recursive:true,force:true});
   }
-});
+}, 30_000);

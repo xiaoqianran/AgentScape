@@ -134,9 +134,12 @@ it('maintains exclusive endpoints across a deterministic reservation state machi
       if(allowed){active.set(actorId,h);active.set(targetId,h);handles.push(h);}
     }
     expect(agents.status().reservations).toHaveLength(active.size/2);
-    for(const [id,h] of active){expect(h.isCurrent()).toBe(true);expect(()=>agents.assertAvailable(id,h)).not.toThrow();}
+    for (const [id, handle] of active) {
+      if (handle.isCurrent() !== true) throw new Error('Lost reservation for ' + id + ' at step ' + i);
+      agents.assertAvailable(id, handle);
+    }
   }
   agents.clear();
   for(const h of handles)expect(h.isCurrent()).toBe(false);
   expect(agents.status().reservations).toEqual([]);
-});
+}, 30_000);

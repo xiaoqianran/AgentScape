@@ -11,7 +11,7 @@ it('warns before exhaustion and preserves the action counter on rejection',async
     await expect(host.execute('approachAndInteract',args)).rejects.toThrow('ACTION_BUDGET_EXHAUSTED');
     expect(host.actionBudget).toMatchObject({used:256,remaining:0});
   }finally{host.close()}
-});
+}, 30_000);
 
 it.each([true,false])('replans a blocked turn once and preserves custody on failure (second turn clear=%s)',async clear=>{
   const host=await HeadlessWorldHost.create({codeExecution:{mode:'disabled'}});

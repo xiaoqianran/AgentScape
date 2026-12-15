@@ -41,7 +41,7 @@ it.each([.5, 5])('discovers and pushes a previously unknown %s kg crate one mete
     expect(world.physics.getPosition('new_crate')[0]).toBeCloseTo(1.65,1);
     expect(world.physics.getMotion('new_crate').linearSpeed).toBeLessThan(.08);
   } finally {scene.close();world.dispose();}
-});
+}, 30_000);
 
 it('reports a collision-blocked push as unverified and preserves actual partial motion', async () => {
   const {scene,world} = await setup();

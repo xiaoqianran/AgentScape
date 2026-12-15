@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 test('first world: real interaction, download, reload and restore', async ({ page }) => {
+  // Software WebGL can take several minutes across both scene loads.
+  test.slow();
   const errors = [];
   const wasmResponses=new Map();
   page.on('response',response=>{
