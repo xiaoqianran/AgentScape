@@ -136,7 +136,15 @@ export class LocomotionSystem {
 
   rebuildAgentIndex(){
     this.agentPositions.clear();
+    this.carriedBy = new Map();
+    this.agentBuckets = null;
+    this.crowdStats = { candidates: 0, moving: this.tasks.size, queued: 0 };
     for(const [id,record] of this.store?.entries?.()||this.store?.list?.()||[]){
+      const holder = record.state?.heldBy;
+      if (holder?.kind === 'agent') {
+        if (!this.carriedBy.has(holder.id)) this.carriedBy.set(holder.id, []);
+        this.carriedBy.get(holder.id).push([id,record]);
+      }
       if(record.manifest?.type!=='agent'||record.active===false)continue;
       const position=this.physics.getPosition(id);
       if(!finiteVec3(position))continue;
@@ -151,15 +159,43 @@ export class LocomotionSystem {
         heading:length>1e-5?[dx/length,dz/length]:null,speed:task?.measuredSpeed??task?.v??0,segmentLength:length,cruiseSpeed:task?.speed??task?.v??0});
 
     }
+    if (this.agentPositions.size <= 64) return;
+    // Both segments can extend 1.5 seconds to a crossing. Include scaled
+    // clearances and closing-speed braking before pruning any neighbors.
+    let span = 1;
+    for (const agent of this.agentPositions.values())
+      span = Math.max(span, 4 * (2 * agent.radius + .22), 3 * agent.cruiseSpeed, 3 * agent.speed);
+    this.agentSpan = span;
+    this.agentBuckets = new Map();
+    let order = 0;
+    for (const agent of this.agentPositions.values()) {
+      agent.order = order++;
+      agent.cx = Math.floor(agent.position[0] / span);
+      agent.cz = Math.floor(agent.position[2] / span);
+      if (![agent.cx, agent.cz].every(Number.isSafeInteger)) { this.agentBuckets = null; return; }
+      const key = agent.cx + ',' + agent.cz;
+      if (!this.agentBuckets.has(key)) this.agentBuckets.set(key, []);
+      this.agentBuckets.get(key).push(agent);
+    }
   }
+
+  nearbyAgents(own) {
+    if (!this.agentBuckets) return this.agentPositions.values();
+    const result = [];
+    for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) {
+      const bucket = this.agentBuckets.get((own.cx + x) + ',' + (own.cz + z));
+      if (bucket) result.push(...bucket);
+    }
+    return result.sort((a,b) => a.order - b.order);
+  }
+
   agentAvoidance(id,position,forward){
     const own=this.agentPositions.get(id);
     if(!own)return {x:forward[0],z:forward[1],neighbors:0};
-    // The world caps agents at 64. A bounded scan is cheaper and simpler than
-    // maintaining a second spatial index; it also handles scaled colliders.
     position=own.position;
     let pushX=0,pushZ=0,lateral=0,neighbors=0,speedLimit=Infinity,crossingYield=false,following=false;
-    for(const other of this.agentPositions.values()){
+    for(const other of this.nearbyAgents(own)){
+      if (this.crowdStats) this.crowdStats.candidates++;
       if(other.id===id||own.maxY<=other.minY||other.maxY<=own.minY)continue;
       const dx=position[0]-other.position[0],dz=position[2]-other.position[2],distance=Math.hypot(dx,dz);
       const minimum=own.radius+other.radius+.22,range=minimum*1.65;
@@ -258,7 +294,9 @@ export class LocomotionSystem {
     if(Number.isFinite(direction.speedLimit))task.v=Math.min(task.v,direction.speedLimit);
     const horizontalStep = Math.min(distance, task.v * dt);
     task.avoidanceCount=direction.neighbors;
-    const carried = this.store.list().filter(([,record]) => record.state?.heldBy?.kind === 'agent' && record.state.heldBy.id === task.id);
+    if ((direction.crossingYield || direction.following) && direction.speedLimit < .22)
+      this.crowdStats.queued++;
+    const carried = [...(this.carriedBy.get(task.id) ?? [])];
     const nativeHeld=this.nativeHeldBy?.(task.id);
     if(nativeHeld)carried.push([nativeHeld,null]);
     const priorRotation=nativeHeld?this.physics.getRotation(task.id):null;

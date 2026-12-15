@@ -569,6 +569,10 @@ export class RenderingSystem {
   }
 
   renderWorld(camera,draw,{occlusion=false}={}) {
+    if (this.crowd) {
+      const original = draw;
+      draw = () => this.crowd.render(this.scene, camera, original);
+    }
     const render=hiz=>{
       const renderChunks=()=>this.visualChunks?.render?this.visualChunks.render(camera,draw,{hiz}):draw();
       return this.gpuStaticInstances?this.gpuStaticInstances.render(camera,renderChunks,{hiz}):renderChunks();

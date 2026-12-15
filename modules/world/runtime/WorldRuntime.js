@@ -1,3 +1,5 @@
+import { EntityResidency } from './spatial/EntityResidency.js';
+import { CrowdRenderer } from '../../rendering/CrowdRenderer.js';
 import * as THREE from 'three';
 import { ensureBoundsTrees } from '../../rendering/spatial/ThreeBvhRuntime.js';
 import { EventBus } from '../../../foundation/EventBus.js';
@@ -55,6 +57,16 @@ const sameSnapshot = (left, right) => JSON.stringify(left) === JSON.stringify(ri
 
 const batchOwners = new WeakMap();
 const switchOwners = new WeakMap();
+
+function checkAgentCapacity(runtime, manifest) {
+  if (manifest?.type !== 'agent') return;
+  const limit = runtime.maxAgents ?? MAX_RUNTIME_AGENTS;
+  let count = 0;
+  for (const record of runtime.store.values()) {
+    if (record.manifest?.type === 'agent' && ++count >= limit)
+      throw Object.assign(new Error('Agent limit reached: ' + limit), { code: 'AGENT_LIMIT_REACHED' });
+  }
+}
 
 function assertWorldLive(runtime) {
   if (runtime.disposed) throw Object.assign(new Error('WORLD_RUNTIME_DISPOSED'),{code:'WORLD_RUNTIME_DISPOSED'});
@@ -126,6 +138,9 @@ export class WorldRuntime {
     this.queries = new WorldQueries(this);
     this.commands = new WorldCommands(this);
     this.recovery = new WorldRecovery(this);
+    this.maxAgents = partition?.maxAgents ?? MAX_RUNTIME_AGENTS;
+    if (!Number.isInteger(this.maxAgents) || this.maxAgents < 1 || this.maxAgents > 1000)
+      throw new RangeError('partition.maxAgents must be between 1 and 1000');
     this.agents = new WorldAgentSystem(this);
     this.npcs = new WorldNpcSystem(this);
     this.portals = new WorldPortalSystem(this);
@@ -151,6 +166,8 @@ export class WorldRuntime {
     this.events.on('simulation.reset',()=>this.timeline.reset());
     this.journal = replay ? new ReplayJournal(replay) : null;
     this.partition = partition ? new WorldPartition(partition) : null;
+    this.residency = partition?.residency ? new EntityResidency(partition.residency) : null;
+    this.crowd = partition?.crowd ? new CrowdRenderer(this.store, this.maxAgents, partition.crowd) : null;
     this.partitionStream = partition?.stream ?? null;
     this.autoRebuildNavigation = partition?.autoRebuildNavigation ?? Boolean(partition);
     this.partitionRadius = partition?.radius ?? 60;
@@ -186,6 +203,7 @@ export class WorldRuntime {
       throw error;
     }
     this.rendering = rendering;
+    if (this.crowd) rendering.crowd = this.crowd;
     return rendering;
   }
   init() {
@@ -364,8 +382,7 @@ export class WorldRuntime {
   }
   async spawn(assetId, { position = [0, 0, 0], quaternion = [0, 0, 0, 1], scale = 1, id = `${assetId}_${crypto.randomUUID()}`, initialState = null, active = true, signal } = {}) {
     assertWorldWritable(this);
-    if(this.assetModule.getManifest?.(assetId)?.type==='agent'&&this.store.list().filter(([,record])=>record.manifest?.type==='agent').length>=MAX_RUNTIME_AGENTS)
-      throw Object.assign(new Error('Agent limit reached: '+MAX_RUNTIME_AGENTS),{code:'AGENT_LIMIT_REACHED'});
+    checkAgentCapacity(this, this.assetModule.getManifest?.(assetId));
     if (this.store.has(id)) throw new Error('Duplicate object id: ' + id);
     const uniformScale = uniformScaleValue(scale);
     if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) {
@@ -392,8 +409,8 @@ export class WorldRuntime {
       ensureBoundsTrees(object);
       assertWorldWritable(this);
       // Asset instantiation yields: enforce the cap again at the synchronous publication boundary.
-      if(manifest?.type==='agent'&&this.store.list().filter(([,record])=>record.manifest?.type==='agent').length>=MAX_RUNTIME_AGENTS)
-        throw Object.assign(new Error('Agent limit reached: '+MAX_RUNTIME_AGENTS),{code:'AGENT_LIMIT_REACHED'});
+      // Another spawn can claim the last slot during instantiation.
+      checkAgentCapacity(this, manifest);
       if (this.store.has(id)) throw new Error('Duplicate object id: ' + id);
       this.scene.add(object);
       this.store.add(id, { id, assetId, object, manifest, state: {}, physicsScale:uniformScale, active });
@@ -427,7 +444,7 @@ export class WorldRuntime {
       throw error;
     }
   }
-  async setObjectActive(id, active, { signal } = {}) {
+  async setObjectActive(id, active, { signal, streaming = false } = {}) {
     assertWorldWritable(this);
     const record = this.store.get(id);
     if ((record.active !== false) === active) return;
@@ -457,6 +474,8 @@ export class WorldRuntime {
         throw Object.assign(new Error('WORLD_RUNTIME_CHANGED'),{code:'WORLD_RUNTIME_CHANGED'});
       }
       try {
+        if (streaming && (this.mutationOwner || this.restoring))
+          throw new Error('WORLD_MUTATION_BUSY');
         assertWorldWritable(this);
         if (signal?.aborted) throw new Error('ASSET_CANCELLED');
         object.position.copy(old.position); object.quaternion.copy(old.quaternion); object.scale.copy(old.scale);
@@ -905,6 +924,7 @@ export class WorldRuntime {
         return this.scene.worldToLocal(entity.object.getWorldPosition(new THREE.Vector3()));
     };
     const p = positionOf(this.partitionFocusId) ?? positionOf('agent_01') ?? firstPosition;
+    this.partitionFocus = p;
     this.partitionStream?.update(this.partitionTracker.streamKeys(p, this.partitionRadius));
     if (!p) return null;
     const active = new Set(this.partition.updateActivation([p.x, p.y, p.z], this.partitionRadius).active);
@@ -920,11 +940,12 @@ export class WorldRuntime {
     this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation,tick});
     this.affordances?.update(dt);
     const active = this.partition ? this.activeEntityIds() : null;
+    this.residency?.update(this, active, this.partitionFocus);
     this.npcs?.update(active, tick);
     this.locomotion?.update(dt);
     const changed = active ? this.physics.step(dt, this.store, active) : this.physics.step(dt, this.store);
     if (changed) this.sceneGraph.invalidate();
-    this.animations?.update(dt, active);
+    this.animations?.update(dt, active, this.crowd?.strides);
     this.thermal?.step?.(dt);
     this.interactions?.update(dt);
   }
@@ -942,6 +963,8 @@ export class WorldRuntime {
     const release=fn=>{try{fn();}catch(error){errors.push(error);}};
     this.ready=false;
     release(()=>this.simulation?.pause());
+    release(()=>this.residency?.dispose());
+    release(()=>this.crowd?.dispose());
     release(()=>this.partitionStream?.dispose());
     release(()=>this.partitionTracker?.dispose());
     release(()=>this.npcs?.clear());

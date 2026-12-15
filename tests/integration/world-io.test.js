@@ -134,3 +134,57 @@ it('reads individual logical cells, reuses unchanged pages and restores global o
     expect(world.store.get('b').state.custom).toBe('changed');
   } finally { scene.close(); world.dispose(); await rm(directory, { recursive: true, force: true }); }
 });
+
+it('evicts before loading a closer managed prop and retains logical state under a one-prop budget', async () => {
+  const { world, scene } = createSession(null, {
+    environmentFactory: () => createMonumentHall({loadAssets:false}),
+    partition: { focusId:'focus', radius:5, residency:{ costs:new Map([['left',100],['right',100]]), maxBytes:100 } },
+  });
+  try {
+    await world.init();
+    await world.spawn('agent',{id:'focus'});
+    await world.spawn('chair',{id:'left',position:[-2,0,0]});
+    await world.spawn('chair',{id:'right',position:[8,0,0]});
+    world.store.get('right').state.custom = 'persisted';
+    const step = async () => { scene.step(); await world.residency.pending; };
+    await step();
+    expect(world.store.get('right').active).toBe(false);
+    expect(world.residency.usedBytes).toBe(100);
+    world.applyObjectTransform('focus',{position:[7,0,0]});
+    await step();
+    expect(world.store.get('left').active).toBe(false);
+    expect(world.residency.usedBytes).toBe(0);
+    await step();
+    expect(world.store.get('right').active).toBe(true);
+    expect(world.store.get('right').state.custom).toBe('persisted');
+    expect(world.residency.usedBytes).toBe(100);
+  } finally { scene.close(); world.dispose(); }
+});
+
+it('discards an in-flight prop load when the focus leaves its partition', async () => {
+  const { world, scene } = createSession(null, {
+    environmentFactory: () => createMonumentHall({loadAssets:false}),
+    partition: { focusId:'focus', radius:4, residency:{ costs:new Map([['prop',80]]), maxBytes:100 } },
+  });
+  try {
+    await world.init();
+    await world.spawn('agent',{id:'focus'});
+    await world.spawn('chair',{id:'prop',position:[2,0,0],active:false});
+    const instantiate = world.assetModule.instantiate.bind(world.assetModule);
+    const gate = Promise.withResolvers();
+    world.assetModule.instantiate = async id => { await gate.promise; return instantiate(id); };
+    scene.step();
+    expect(world.residency.loading).toBe('prop');
+    world.applyObjectTransform('focus',{position:[10,0,0]});
+    scene.step();
+    gate.resolve();
+    await world.residency.pending;
+    expect(world.store.get('prop').active).toBe(false);
+    expect(world.physics.getPosition('prop')).toBeNull();
+    expect(world.residency.usedBytes).toBe(0);
+    world.applyObjectTransform('focus',{position:[0,0,0]});
+    scene.step();
+    await world.residency.pending;
+    expect(world.store.get('prop').active).toBe(true);
+  } finally { scene.close(); world.dispose(); }
+});

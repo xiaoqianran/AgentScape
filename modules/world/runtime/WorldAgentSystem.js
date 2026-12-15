@@ -34,7 +34,7 @@ export class WorldAgentSystem {
   }
   async spawn({id,position=[0,0,0],quaternion=[0,0,0,1],scale=1,signal}={}){
     if(this.runtime.ready!==true)throw fail('WORLD_RUNTIME_NOT_READY');
-    if(this.countAgents()>=MAX_RUNTIME_AGENTS)throw fail('AGENT_LIMIT_REACHED');
+    if(this.countAgents()>=(this.runtime.maxAgents ?? MAX_RUNTIME_AGENTS))throw fail('AGENT_LIMIT_REACHED');
     return this.runtime.commands.spawn('agent',{...(id?{id}:{}),position,quaternion,scale,signal});
   }
   remove(id){
@@ -100,7 +100,7 @@ export class WorldAgentSystem {
   clear(){this.reservations.clear();this.actorReservations.clear();}
   status(){
     for(const id of this.reservations.keys())this.liveLease(this.reservations,id);
-    return {maxAgents:MAX_RUNTIME_AGENTS,agents:this.countAgents(),
+    return {maxAgents:this.runtime.maxAgents ?? MAX_RUNTIME_AGENTS,agents:this.countAgents(),
       reservations:[...this.reservations.values()].map(({actorId,targetId,kind})=>({actorId,targetId,kind})).sort((a,b)=>a.targetId.localeCompare(b.targetId))};
   }
 }

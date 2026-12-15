@@ -60,7 +60,7 @@ export class AnimationSystem {
     entry.current = clip.name;
   }
 
-  update(dt, activeIds = null) {
+  update(dt, activeIds = null, strides = null) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     const seen = new Set();
     const records = activeIds && this.store.has
@@ -73,7 +73,13 @@ export class AnimationSystem {
       const entry = this.ensure(id, record);
       if (!entry) continue;
       this.play(entry, this.stateFor(record));
-      entry.mixer.update(dt);
+      entry.elapsed = (entry.elapsed ?? 0) + dt;
+      entry.frames = (entry.frames ?? 0) + 1;
+      if (entry.frames >= (strides?.get(id) ?? 1)) {
+        entry.mixer.update(entry.elapsed);
+        entry.frames = 0;
+        entry.elapsed = 0;
+      }
     }
     for (const id of activeIds ?? [...this.entries.keys()]) if (!seen.has(id)) this.drop(id);
   }

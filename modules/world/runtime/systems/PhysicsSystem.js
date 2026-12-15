@@ -1496,13 +1496,13 @@ export class PhysicsSystem {
       return {success:false,code:'CHARACTER_BODY_UNAVAILABLE',movement:[0,0,0],grounded:false,collisions:[]};
     }
     const ignored=new Set(ignoreIds);
-    const result=this.backend.moveCharacter(this.characterController,entry.body,desiredTranslation,{
+    const result=this.backend.moveCharacter(this.characterController,entry.body,desiredTranslation,ignored.size ? {
       predicate:(other)=>{
         const parent=this.backend.colliderParent(other);
         const owner=parent ? this.ownerOfBody(parent) : null;
         return !owner || !ignored.has(owner.id);
       }
-    });
+    } : {});
     if(!result.success) return result;
     return {
       ...result,
