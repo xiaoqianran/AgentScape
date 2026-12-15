@@ -1,8 +1,8 @@
 # AgentScape npm 拆包与迁移
 
-## Beta 2 发布状态
+## 发布状态
 
-三个 1.0.0-beta.2 包已经完成官方 npm 首次发布审核。轻量 Core 可使用 npm install agentscape3d@beta three；完整引擎可使用 npm install agentscape3d-engine@beta three；Studio 可使用 npm install agentscape3d-studio@beta。Core 的 latest 仍指向旧综合版 1.0.0-beta.1，新版请显式选择 beta。
+三个包已发布到 npm，公开 beta 直接发 latest 标签，裸装即最新版。轻量 Core 可使用 npm install agentscape3d three；完整引擎可使用 npm install agentscape3d-engine three；Studio 可使用 npm install agentscape3d-studio。不要使用 @beta 标签，它停在旧版 1.0.0-beta.3。
 
 - [Core](https://www.npmjs.com/package/agentscape3d)
 - [Engine](https://www.npmjs.com/package/agentscape3d-engine)
@@ -65,7 +65,7 @@ node dev/build-sdk.mjs --studio
 node dev/build-sdk.mjs
 ~~~
 
-对应发布目录：sdk/typescript、sdk/engine、sdk/studio。三个包使用统一版本；正式发布后应分别核对官方 npm Registry 的发布标签。因默认入口发生破坏性变化，原 beta.1 用户需改为显式安装 agentscape3d-engine@beta。
+对应发布目录：sdk/typescript、sdk/engine、sdk/studio。三个包使用统一版本；正式发布后应分别核对官方 npm Registry 的发布标签。因默认入口发生破坏性变化，原 beta.1 用户需改为安装 agentscape3d-engine。
 
 **现阶段范围：** Core / Engine / Studio 已拆为物理包。MCP 仍作为 Engine 的显式子入口，日后可进一步独立发包。Pi/DSH、权限和任务验收属于可选应用层，不需要运行在 Core 中。
 

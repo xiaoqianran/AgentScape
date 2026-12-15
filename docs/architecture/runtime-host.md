@@ -25,7 +25,7 @@ npm run runtime -- open my-world --port 4173
 安装版需同时安装 Engine 和 Studio（包含本阶段代码的版本发布后使用）：
 
 ```bash
-npm install -g agentscape3d-engine@beta agentscape3d-studio@beta
+npm install -g agentscape3d-engine agentscape3d-studio
 agentscape start --worlds ./worlds --port 4173
 agentscape list
 agentscape run ./planet.ts --worlds ./worlds

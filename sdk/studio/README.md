@@ -1,6 +1,6 @@
 # AgentScape Studio (optional)
 
-Install with npm install agentscape3d-studio@beta.
+Install with npm install agentscape3d-studio.
 
 **agentscape3d-studio** contains the bundled Studio and static website, independent of the lightweight semantic Core and its dependencies.
 
