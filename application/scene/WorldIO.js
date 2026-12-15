@@ -1,3 +1,4 @@
+import { entityPages } from './WorldEntityCells.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
 import { SceneSerializer } from '../../modules/world/runtime/SceneSerializer.js';
@@ -20,9 +21,12 @@ export function builtinEnvironmentPlugins() {
 
 /** Single data import lifecycle: inspect, prepare isolated resources/state, validate, commit. */
 export async function prepareWorld(storage, root, {
-  plugins = builtinEnvironmentPlugins(), signal, active = 'saved', maxActiveEntities = 256, gltfLoader,
+  plugins = builtinEnvironmentPlugins(), signal, activeCells, active = 'saved', maxActiveEntities = 256, gltfLoader,
   onStage = () => {}, templateAssets
 } = {}) {
+  if (activeCells !== undefined && !(activeCells instanceof Set))
+    throw worldStorageError('WORLD_CELL_INVALID');
+  if (activeCells) activeCells = new Set(activeCells);
   onStage('inspect');
   const document = await inspectWorldDocument(storage, root, { plugins, signal });
   if (!['saved', 'none', 'bounded'].includes(active) || !Number.isSafeInteger(maxActiveEntities) || maxActiveEntities < 0) throw worldStorageError('WORLD_ACTIVATION_BUDGET');
@@ -76,18 +80,18 @@ export async function prepareWorld(storage, root, {
       }
     }
     const objects = []; let activeCount = 0;
-    for await (const page of storage.pages(document.entities, 'entities', { signal })) {
+    for await (const page of entityPages(storage, document.entities, { signal, activeCells })) {
       for (const object of page) {
         if (!ids.has(object.assetId)) throw worldStorageError('WORLD_DEPENDENCY_MISSING');
         if (!Number.isSafeInteger(object.ordinal) || object.ordinal < 0) throw worldStorageError('WORLD_ENTITY_ORDINAL');
-        if (active === 'none' || (active === 'bounded' && activeCount >= maxActiveEntities)) object.active = false;
-        if (object.active !== false && ++activeCount > maxActiveEntities) throw worldStorageError('WORLD_ACTIVATION_BUDGET');
         objects.push(object);
       }
     }
     objects.sort((a, b) => a.ordinal - b.ordinal);
     const ordered = objects.map(({ ordinal, ...object }, index) => {
       if (ordinal !== index) throw worldStorageError('WORLD_ENTITY_ORDINAL');
+      if (active === 'none' || (active === 'bounded' && activeCount >= maxActiveEntities)) object.active = false;
+      if (object.active !== false && ++activeCount > maxActiveEntities) throw worldStorageError('WORLD_ACTIVATION_BUDGET');
       return object;
     });
     onStage('validate');

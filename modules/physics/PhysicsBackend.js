@@ -34,6 +34,8 @@ export class PhysicsBackend {
   setBodyPose() { missing(this.identity,'setBodyPose'); }
   translateBody() { missing(this.identity,'translateBody'); }
   clearBodyMotion() { missing(this.identity,'clearBodyMotion'); }
+  // Optional per-body precision tier. Return a restoration callback when supported.
+  boostSolver(_body) { return null; }
   bodyMotion() { missing(this.identity,'bodyMotion'); }
   setBodyMotion() { missing(this.identity,'setBodyMotion'); }
   applyImpulse() { missing(this.identity,'applyImpulse'); }

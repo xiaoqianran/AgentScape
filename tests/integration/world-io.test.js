@@ -1,3 +1,5 @@
+import { exportWorldArchive, importWorldArchive } from '../../application/scene/WorldArchive.js';
+import { entityPages } from '../../application/scene/WorldEntityCells.js';
 import { it, expect } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -89,4 +91,46 @@ it('tracks replacement objects through dormancy, failed activation and retry', a
     record.object.position.x = 2;
     expect(world.activeEntityIds().has('prop')).toBe(true);
   } finally { scene.close(); world.dispose(); }
+});
+
+it('reads individual logical cells, reuses unchanged pages and restores global order', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentscape-cells-'));
+  const create = () => createMonumentHall({ loadAssets: false });
+  const { scene, world } = createSession(null, { environmentFactory: create, partition: { cellSize: 4 } });
+  const plugins = new EnvironmentPlugins().register('monument-hall', { create });
+  try {
+    await world.init();
+    const storage = new WorldStorage(await new WorldDiskStorage(directory).initialize());
+    for (const [id,x] of [['a',-1],['b',4],['c',-3]])
+      await scene.addModel({ id, asset: 'builtin://cup', position: [x,1,0] });
+    async function save() {
+      const root = await exportWorld(world, storage);
+      const ref = (await storage.node(root)).data.entities;
+      const index = (await storage.node(ref)).data.pages;
+      const hashes = new Map();
+      for await (const page of storage.pages(index, 'entity-index'))
+        for (const cell of page) hashes.set(cell.key, cell.resource.hash);
+      return { root, ref, hashes };
+    }
+    const first = await save();
+    world.store.get('b').state.custom = 'changed';
+    const second = await save();
+    expect(second.hashes.get('-1,0')).toBe(first.hashes.get('-1,0'));
+    expect(second.hashes.get('1,0')).not.toBe(first.hashes.get('1,0'));
+    const records = [];
+    for await (const page of entityPages(storage, second.ref, { keys: new Set(['-1,0']) })) records.push(...page);
+    expect(records.map(item => item.id)).toEqual(['a','c']);
+    const chunks = [];
+    await exportWorldArchive(storage, second.root, { write: bytes => chunks.push(bytes) });
+    const destination = new WorldStorage(await new WorldDiskStorage(path.join(directory, 'copy')).initialize());
+    async function* source() { yield* chunks; }
+    const imported = await importWorldArchive(destination, source());
+    const prepared = await prepareWorld(destination, imported.root, { plugins, activeCells: new Set(['1,0']) });
+    expect(prepared.summary.activeEntities).toBe(1);
+    await prepared.commit(world);
+    expect(world.store.list().map(([id]) => id)).toEqual(['a','b','c']);
+    expect(world.store.get('a').active).toBe(false);
+    expect(world.store.get('b').active).toBe(true);
+    expect(world.store.get('b').state.custom).toBe('changed');
+  } finally { scene.close(); world.dispose(); await rm(directory, { recursive: true, force: true }); }
 });

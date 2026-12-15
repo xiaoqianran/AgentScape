@@ -1,15 +1,16 @@
+import { writeEntityCells } from './WorldEntityCells.js';
 import { WORLD_BLOCK_BYTES, checkCancelled, worldStorageError } from './WorldStorage.js';
 
 export const WORLD_SCHEMA = 'agentscape.world';
 export const WORLD_VERSION = 1;
 
 /** Only small metadata is in the root. Entity and asset pages are content-addressed chains. */
-export async function writeWorldDocument(runtime, storage, { name = 'Untitled World', signal, includeCamera = true, includeStyle = true, includeEnvironmentState = true } = {}) {
+export async function writeWorldDocument(runtime, storage, { name = 'Untitled World', cellSize = runtime.partition?.cellSize, signal, includeCamera = true, includeStyle = true, includeEnvironmentState = true } = {}) {
   if (runtime.mutationOwner) throw worldStorageError('WORLD_BUSY');
-  return runtime.exclusiveMutation('world:save', () => writeLocked(runtime, storage, { name, signal, includeCamera, includeStyle, includeEnvironmentState }));
+  return runtime.exclusiveMutation('world:save', () => writeLocked(runtime, storage, { name, cellSize, signal, includeCamera, includeStyle, includeEnvironmentState }));
 }
 
-async function writeLocked(runtime, storage, { name, signal, includeCamera, includeStyle, includeEnvironmentState }) {
+async function writeLocked(runtime, storage, { name, cellSize, signal, includeCamera, includeStyle, includeEnvironmentState }) {
   const header = structuredClone(runtime.serializer.serialize(runtime, { name, includeRelations: false, includeObjects: false }));
   delete header.objects; delete header.assets;
   if (!includeCamera) delete header.camera;
@@ -25,7 +26,9 @@ async function writeLocked(runtime, storage, { name, signal, includeCamera, incl
       yield { ...entity, ordinal: ordinal++ };
     }
   }
-  const entitiesRef = await storage.writePages('entities', entities(), { signal });
+  const entitiesRef = cellSize == null
+    ? await storage.writePages('entities', entities(), { signal })
+    : await writeEntityCells(storage, entities(), cellSize, signal);
   async function* assetEntries() {
     for (const id of assets) {
       checkCancelled(signal);

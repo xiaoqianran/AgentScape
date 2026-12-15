@@ -80,7 +80,7 @@ const articulationEligibility = (record, partName, action) => {
 };
 
 export class NavigationSystem {
-  constructor({ store, physics = null, environmentRoots = [], nativeEnvironmentColliders = null, config = {}, backend } = {}) {
+  constructor({ store, physics = null, environmentRoots = [], nativeEnvironmentColliders = null, config = {}, backend, autoRebuild = false } = {}) {
     if (!backend) throw new TypeError('NavigationSystem requires a navigation backend');
     this.store = store;
     this.physics = physics;
@@ -94,6 +94,7 @@ export class NavigationSystem {
     this.dirty = true;
     this.revision = 0;
     this.buildVersion = 0;
+    this.autoRebuild = autoRebuild;
     this.buildPromise = null;
     this.lastInvalidation = 'initial';
     this.lastBuild = null;
@@ -107,6 +108,11 @@ export class NavigationSystem {
     this.revision += 1;
     this.backend.cancelPendingBuild?.();
     this.lastInvalidation = reason;
+    if (this.autoRebuild && !this.disposed) {
+      clearTimeout(this.rebuildTimer);
+      const revision = this.revision;
+      this.rebuildTimer = setTimeout(() => this.rebuildWhenIdle(revision), 32);
+    }
   }
 
   invalidateIfStatic(record, reason) {
@@ -199,6 +205,18 @@ export class NavigationSystem {
       collect(record.object, id, excludedPartNodes);
     }
     return { meshes, skipped };
+  }
+
+  async rebuildWhenIdle(revision) {
+    // A cancelled worker still owns the build slot until its promise settles.
+    if (this.buildPromise) await this.buildPromise.catch(() => {});
+    if (this.disposed || revision !== this.revision || !this.dirty) return;
+    try {
+      await this.rebuild();
+    } catch (error) {
+      if (!this.disposed && revision === this.revision)
+        this.lastBuild = { success: false, code: 'NAVMESH_BUILD_FAILED', error: String(error) };
+    }
   }
 
   rebuild() {
@@ -576,6 +594,7 @@ export class NavigationSystem {
   dispose() {
     if(this.disposed)return;
     this.disposed = true;
+    clearTimeout(this.rebuildTimer);
     this.revision += 1;
     this.backend.dispose?.();
     this.obstacles.clear();

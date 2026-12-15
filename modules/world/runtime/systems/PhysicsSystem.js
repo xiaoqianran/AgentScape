@@ -118,6 +118,7 @@ export class PhysicsSystem {
   resetWorld() {
     const previousWorld=this.world;
     const previousController=this.characterController;
+    this.solverBoosts?.clear();
     this.entries.clear();
     this.colliderProvenance.clear();
     this.colliderHandles.clear();
@@ -592,6 +593,7 @@ export class PhysicsSystem {
   }
 
   removeObject(id) {
+    this.solverBoosts?.delete(id);
     const entry = this.entries.get(id);
     if (!entry) return false;
     if (!entry.body) { this.entries.delete(id); return true; }
@@ -1654,6 +1656,7 @@ export class PhysicsSystem {
   }
 
   dispose() {
+    this.solverBoosts?.clear();
     this.entries.clear();
     this.colliderProvenance.clear();
     this.colliderHandles.clear();
@@ -1667,7 +1670,25 @@ export class PhysicsSystem {
     this.world = null;
   }
 
+  updateSolverTiers(active) {
+    if (!this.solverEnabled || !this.backend.boostSolver || (!active && !this.solverBoosts)) return;
+    const boosts = this.solverBoosts ??= new Map();
+    for (const [id, restore] of boosts) {
+      if (active?.has(id)) continue;
+      restore();
+      boosts.delete(id);
+    }
+    if (!active) return;
+    for (const id of active) {
+      const entry = this.entries.get(id);
+      if (!entry?.body || entry.parts.size || boosts.has(id)) continue;
+      const restore = this.backend.boostSolver(entry.body);
+      if (restore) boosts.set(id, restore);
+    }
+  }
+
   step(dt, store, active = null) {
+    this.updateSolverTiers(active);
     this.backend.step(this.world, dt);
     this.updateCollisionEvents();
     return this.writeback(store, active);

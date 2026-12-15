@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ObjectStore } from '../../modules/world/runtime/ObjectStore.js';
 import { EventBus } from '../../foundation/EventBus.js';
 import { createRecastNavigationSystem } from '../helpers/createRecastNavigationSystem.js';
@@ -145,4 +145,26 @@ describe('NavigationSystem', () => {
     expect((await navigation.canReach([0,0,0],[1,0,0])).reason).toBe('NAVIGATION_DISPOSED');
   },15000);
 
+});
+
+it('coalesces invalidations, retries after stale work and cancels queued builds on disposal', async () => {
+  const nav = createRecastNavigationSystem({ store: new ObjectStore(), environmentRoots: [floor()], autoRebuild: true });
+  const build = nav.backend.build.bind(nav.backend);
+  const gate = Promise.withResolvers();
+  const spy = vi.spyOn(nav.backend, 'build').mockImplementationOnce(() => gate.promise).mockImplementation(build);
+  try {
+    nav.invalidate();
+    nav.invalidate();
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    nav.invalidate();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    gate.resolve({ success: true });
+    await vi.waitFor(() => expect(nav.dirty).toBe(false), { timeout: 5000 });
+    expect(nav.buildVersion).toBe(1);
+    expect(spy).toHaveBeenCalledTimes(2);
+    nav.invalidate();
+    nav.dispose();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(spy).toHaveBeenCalledTimes(2);
+  } finally { nav.dispose(); }
 });

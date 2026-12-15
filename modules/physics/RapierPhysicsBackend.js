@@ -196,6 +196,15 @@ export class RapierPhysicsBackend extends PhysicsBackend {
     if(wake) body.wakeUp?.();
     return true;
   }
+  // Preserve authored settings. Returning to the baseline never disables
+  // contacts, gravity, continuous collision detection or wake-up events.
+  boostSolver(body) {
+    if (this.bodyType(body) !== 'dynamic') return null;
+    const baseline = body.additionalSolverIterations();
+    body.setAdditionalSolverIterations(baseline + 2);
+    return () => body.setAdditionalSolverIterations(baseline);
+  }
+
   bodyMotion(body) {
     if(!body) return null;
     const linear=body.linvel(),angular=body.angvel();

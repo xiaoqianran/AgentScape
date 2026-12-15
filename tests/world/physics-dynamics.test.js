@@ -60,3 +60,26 @@ describe.each([['rapier',createRapierPhysicsSystem],['jolt',createJoltPhysicsSys
     } finally { physics.dispose(); }
   });
 });
+
+it('restores authored solver precision outside the partition without freezing motion', async () => {
+  const physics = createRapierPhysicsSystem();
+  await physics.init();
+  try {
+    const object = new THREE.Object3D();
+    const store = new Map([['ball', { object }]]);
+    physics.addObject('ball', manifest, object);
+    const body = physics.entries.get('ball').body;
+    body.setAdditionalSolverIterations(1);
+    physics.setMotion('ball', { linearVelocity: [1,0,0] });
+    for (const inside of [true, true, false, true, false]) {
+      const before = object.position.x;
+      physics.step(1/60, store, new Set(inside ? ['ball'] : []));
+      expect(body.additionalSolverIterations()).toBe(inside ? 3 : 1);
+      expect(object.position.x).toBeGreaterThan(before);
+    }
+    physics.updateSolverTiers(new Set(['ball']));
+    physics.removeObject('ball');
+    physics.updateSolverTiers(null);
+    expect(physics.solverBoosts.size).toBe(0);
+  } finally { physics.dispose(); }
+});

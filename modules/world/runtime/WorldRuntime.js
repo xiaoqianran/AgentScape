@@ -152,6 +152,7 @@ export class WorldRuntime {
     this.journal = replay ? new ReplayJournal(replay) : null;
     this.partition = partition ? new WorldPartition(partition) : null;
     this.partitionStream = partition?.stream ?? null;
+    this.autoRebuildNavigation = partition?.autoRebuildNavigation ?? Boolean(partition);
     this.partitionRadius = partition?.radius ?? 60;
     this.partitionFocusId = partition?.focusId ?? null;
     this.simulation = new SimulationSession({
@@ -282,6 +283,7 @@ export class WorldRuntime {
       store:this.store,physics:this.physics,environmentRoots:this.environment.navigationColliders!=null?[]:[this.environment.navigationRoot || this.environment.root],
       nativeEnvironmentColliders:this.environment.navigationColliders??null,
       backend:this.navigationBackendFactory(),
+      autoRebuild:this.autoRebuildNavigation,
       config: environmentNavConfig
     });
     this.locomotion = new LocomotionSystem({ store:this.store, physics:this.physics, navigation:this.navigation, events:this.events,
