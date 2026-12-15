@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Errors } from '../../errors.js';
 import { actorEyeHeight } from './ActorGeometry.js';
+import { solveTwoBoneIk } from '../animation/TwoBoneIk.js';
 
 export const DEFAULT_INTERACTION_DISTANCE = 1.5;
 export const INTERACTION_APPROACH_MARGIN = 0.18;
@@ -83,8 +84,26 @@ export class InteractionApproach {
       inRange:distance <= maxDistance,
       visible,
       interactable:distance <= maxDistance && visible,
+      reach:this.reachStatus(actorId, aim, position),
       lineOfSight:{ eye, aim, hit:hit ? { id:hit.id, part:hit.part, environment:hit.environment, distance:Number(hit.distance.toFixed(3)) } : null }
     };
+  }
+
+  /** Arm reach evidence via two-bone IK from the shoulder at a candidate pose. */
+  reachStatus(actorId, targetPoint, position) {
+    const record = this.store.get(actorId);
+    const arm = record.manifest.embodiment?.arm || {};
+    const metrics = this.actorMetrics(actorId);
+    const shoulder = [position[0], position[1] + (arm.shoulderHeight ?? metrics.eyeHeight * 0.85), position[2]];
+    const solved = solveTwoBoneIk({
+      root: shoulder,
+      upperLength: arm.upperLength ?? 0.3,
+      lowerLength: arm.lowerLength ?? 0.28,
+      target: targetPoint,
+      pole: [0, -1, 0]
+    });
+    return { reachable: solved.reachable, distance: Number(solved.distance.toFixed(3)),
+      maxReach: solved.maxReach, elbow: solved.joint.map(v => Number(v.toFixed(3))) };
   }
 
   interactionStatus(actorId, targetId, options = {}) {
