@@ -102,7 +102,7 @@ function runtimeGeometry(object) {
  * Source entries are private to the session, never treated as physics truth.
  */
 export class SceneObjectForge {
-  constructor({correctionTemplates=new CorrectionTemplateStore()}={}){this.entries=new Map();this.correctionTemplates=correctionTemplates;}
+  constructor({correctionTemplates=new CorrectionTemplateStore(),learnedSemanticRules=null}={}){this.entries=new Map();this.correctionTemplates=correctionTemplates;this.learnedSemanticRules=learnedSemanticRules;}
   record(id,source,assetId,world,{originAssetId=null}={}){
     if(!['agentscape.mechanical-draft','agentscape.asset-recipe'].includes(source?.schema)
       && source?.kind!=='three-code') return;
@@ -208,6 +208,9 @@ export class SceneObjectForge {
       if(replaced.status!=='succeeded'||world.store.get(id)?.assetId!==assetId)
         throw fail(replaced.diagnostics?.[0]?.code||'OBJECT_PATCH_REPLACE_FAILED');
       this.correctionTemplates.record(e.definition,pending.changes);
+      this.learnedSemanticRules?.record(
+        (next.components||next.parts||[]).map(node=>node.id),
+        {type:next.type,tags:next.tags||[],actions:(next.motions||[]).map(motion=>motion.id)});
       e.definition=clone(next);
       e.assetId=assetId;
       e.revision++;

@@ -49,7 +49,7 @@ export class AssetCompiler {
     if (persist) await this.store.put(assetId, context.optimizedBytes, { manifestId: assetId, quality: quality.status });
     return { manifest, quality, resources: context.resources, optimizedBytes: context.optimizedBytes };
   }
-  constructor({ store, provider = null, events = null, version = 'dev' } = {}) {
+  constructor({ store, provider = null, events = null, version = 'dev', learnedSemanticRules = null } = {}) {
     this.store = store; this.provider = provider; this.events = events; this.version = version;
     this.io = createAssetGLTFIO();
     this.passes = [
@@ -58,7 +58,7 @@ export class AssetCompiler {
       new NormalizeTransformPass(),
       new GeometryPass(),
       new KinematicEvidencePass(),
-      new SemanticHeuristicPass(),
+      new SemanticHeuristicPass({ learnedRules: learnedSemanticRules }),
       new AuthoringIntentPass(),
       new ArticulationCandidatePass(),
       new ColliderFallbackPass(),

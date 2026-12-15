@@ -10,7 +10,20 @@ const RULES = [
 ];
 
 export class SemanticHeuristicPass {
+  constructor({ learnedRules = null } = {}) { this.learnedRules = learnedRules; }
   async run(context) {
+    const learned = this.learnedRules?.lookup(context.geometry.namedNodes);
+    if (learned) {
+      return { ...context, semantics: {
+        type: learned.type,
+        label: context.label || context.sourceName.replace(/\.(glb|gltf)$/i, ''),
+        tags: learned.tags,
+        actions: learned.actions.length ? learned.actions : ['move'],
+        confidence: 0.9,
+        source: 'correction-template',
+        correctionCount: learned.count
+      } };
+    }
     const text = [context.label, context.sourceName, ...context.geometry.namedNodes].filter(Boolean).join(' ').toLowerCase();
     const hits = RULES
       .map((rule) => ({ rule, score: rule.words.filter((word) => text.includes(word)).length }))
