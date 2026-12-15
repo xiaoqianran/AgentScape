@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { WorldRepository } from '../apps/server/WorldRepository.js';
 import { handleWorldRepositoryHttp } from '../apps/server/WorldRepositoryHttp.js';
 
 /** Raw unpublished CAS blocks and pointer files must never bypass the
@@ -46,9 +45,16 @@ export function isRepositoryDataPath(requestUrl,directory,{root=process.cwd()}={
 export function worldRepositoryPlugin(env={}) {
   const directory=env.AGENTSCAPE_WORLD_REPOSITORY_DIR || path.resolve('.studio-world-repository');
   const publishToken=env.AGENTSCAPE_WORLD_REPOSITORY_TOKEN||'';
-  const repository=new WorldRepository({directory});
+  // Mount the private-file guard synchronously. Only API calls need SQLite
+  // and the authoring validation graph. Concurrent reads share one open.
+  let pending;
+  async function openRepository() {
+    const { WorldRepository } = await import('../apps/server/WorldRepository.js');
+    const repository = new WorldRepository({directory});
+    await repository.initialize();
+    return repository;
+  }
   const configure=server=>{
-    const initialize=repository.initialize();
     server.middlewares.use((req,res,next)=>{
       if(!isRepositoryDataPath(req.url,directory))return next();
       res.writeHead(404,{'cache-control':'no-store','x-content-type-options':'nosniff'});
@@ -57,7 +63,10 @@ export function worldRepositoryPlugin(env={}) {
     server.middlewares.use(async(req,res,next)=>{
       const pathname=(req.url||'').split('?',1)[0];
       if(pathname!=='/api/studio/worlds'&&!pathname.startsWith('/api/studio/worlds/'))return next();
-      try{await initialize;await handleWorldRepositoryHttp(req,res,repository,{publishToken});}
+      try {
+        pending ??= openRepository().catch(error => { pending = null; throw error; });
+        await handleWorldRepositoryHttp(req,res,await pending,{publishToken});
+      }
       catch(error){
         if(res.headersSent)return;
         res.writeHead(500,{'content-type':'application/json'}).end(JSON.stringify({code:'WORLD_REPOSITORY_UNAVAILABLE'}));

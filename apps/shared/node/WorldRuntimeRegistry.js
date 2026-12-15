@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve, relative, sep, isAbsolute } from 'node:path';
 import { createExampleCatalog, WORLD_CATALOG_URL } from '../../../application/native-scene/ExampleWorldCatalog.js';
-import { buildCodeProject } from './WorldCompiler.js';
 
 export { WORLD_CATALOG_URL };
 export const WORLD_ROOT_HEADER = 'X-AgentScape-World-Root';
@@ -65,6 +64,7 @@ export async function packageWorld(directory, world) {
   const root = realpathSync(directory);
   const file = path => checkedFile(root, path.slice('examples/'.length));
   if (world.entry) {
+    const { buildCodeProject } = await import('./WorldCompiler.js');
     const resources = world.resourcesFile ? JSON.parse(await readFile(file(world.resourcesFile), 'utf8')) : {};
     return buildCodeProject({ entry: file(world.entry), id: world.id, name: world.name, resources });
   }
