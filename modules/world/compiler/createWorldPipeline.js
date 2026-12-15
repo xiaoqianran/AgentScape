@@ -1,3 +1,4 @@
+import { repairArticulatedLayout } from './RepairArticulatedLayout.js';
 import { verifyArticulatedLayout, verifyBuildAsset } from './ArticulatedLayout.js';
 import { PipelineEngine } from './PipelineEngine.js';
 import { compileWorldIR, compileWorldInput } from './WorldCompilation.js';
@@ -322,15 +323,23 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
 
   pipeline.register('finalize', async (state) => {
     runtime.sceneGraph.update();
-    const validation=state.reports.validationAfterRepair || state.reports.validation || (executionAdmissionRejected(state)?validationNotEvaluated():runtime.validator.run({worldRevisionId:state.artifacts.worldIR?.revision?.id || null}));
+    let validation=state.reports.validationAfterRepair || state.reports.validation || (executionAdmissionRejected(state)?validationNotEvaluated():runtime.validator.run({worldRevisionId:state.artifacts.worldIR?.revision?.id || null}));
     const assetAdmission=state.reports.assetAdmission || { status:'ready', unresolved:[], provisional:[] };
-    const layoutAdmission=state.reports.layoutAdmission || {status:'ready',placements:[],issues:[]};
+    let layoutAdmission=state.reports.layoutAdmission || {status:'ready',placements:[],issues:[]};
     const relationAdmission=state.reports.relationAdmission || admissionNotEvaluated('RELATION_STAGE_NOT_RUN',{applied:[],issues:[]});
     const behaviorAdmission=state.reports.behaviorAdmission || {status:'ready',issues:[]};
     const physicsAdmission=state.reports.physicsAdmission || {status:'ready',backend:null,requirements:[],issues:[]};
     if (!executionAdmissionRejected(state) && !validation.counts.hard) {
       const reports = new Map((assetAdmission.articulationChecks || []).map(report => [report.assetId, report]));
+      const original = layoutAdmission.status === 'provisional' ? structuredClone(layoutAdmission) : null;
       verifyArticulatedLayout(runtime, layoutAdmission, reports);
+      if (original && layoutAdmission.status === 'provisional' && assetAdmission.status === 'ready') {
+        const repaired = await repairArticulatedLayout(runtime, state, original, reports);
+        if (repaired) {
+          validation = state.reports.validationAfterRepair = repaired;
+          layoutAdmission = state.reports.layoutAdmission;
+        }
+      }
     }
     const worldIR=state.artifacts.worldIR;
     const acceptanceGraph=state.artifacts.compilation?.acceptanceGraph || null;

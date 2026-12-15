@@ -226,6 +226,50 @@ async function runEmbodiedWorldTask() {
       rules:[],acceptance:[]
     };
 
+    const blocked = structuredClone(worldIR);
+    blocked.revision.id = 'door-clearance';
+    blocked.entities = blocked.entities.slice(0, 2);
+    blocked.entities[1].transform.position = [.45, 0, -2.21];
+    blocked.entities.push({ id:'chair_01', asset:{ assetId:'chair' }, capabilityIntent:[], initialState:{} });
+    blocked.spatial.relations = [];
+    blocked.interactions = [];
+    const pinned = structuredClone(blocked);
+    pinned.revision.id = 'door-clearance-pinned';
+    pinned.entities[2].transform = { position:[0, .01, 0] };
+    const pinnedBuild = await worldBuilder.run(pinned);
+    assert.equal(pinnedBuild.admission.layout.status, 'provisional');
+    assert.equal(pinnedBuild.admission.layout.motionRepair, undefined);
+    assert.equal(runtime.physics.getPosition('chair_01')[0], 0);
+
+    // Inject only a route failure. Placement, collision and restoration still use Rapier.
+    const findPath = runtime.navigation.findPath;
+    let routeAttempts = 0;
+    try {
+      runtime.navigation.findPath = async () => {
+        routeAttempts++;
+        return { reachable:false };
+      };
+      const failed = await worldBuilder.run(structuredClone(blocked));
+      const exhausted = failed.admission.layout.motionRepair;
+      assert.ok(routeAttempts > 0);
+      assert.equal(exhausted.status, 'exhausted');
+      assert.equal(failed.admission.layout.status, 'provisional');
+      assert.deepEqual(runtime.store.get('chair_01').object.position.toArray(), exhausted.from);
+      assert.ok(new THREE.Vector3(...runtime.physics.getPosition('chair_01')).distanceTo(new THREE.Vector3(...exhausted.from)) < 1e-5);
+    } finally {
+      runtime.navigation.findPath = findPath;
+    }
+
+    const trial = await worldBuilder.run(blocked);
+    const motionRepair = trial.admission.layout.motionRepair;
+    assert.equal(motionRepair?.status, 'applied');
+    assert.equal(motionRepair.id, 'chair_01');
+    assert.equal(trial.admission.status, 'ready');
+    assert.notDeepEqual(motionRepair.from, motionRepair.to);
+    assert.ok(runtime.store.get('chair_01').object.position.distanceTo(new THREE.Vector3(...motionRepair.to)) < 1e-5);
+    assert.ok(new THREE.Vector3(...runtime.physics.getPosition('chair_01')).distanceTo(new THREE.Vector3(...motionRepair.to)) < 1e-5);
+    assert.ok(trial.admission.layout.placements.find(item => item.id === 'cabinet_01').motionChecks.every(check => check.passed));
+
     const build = await worldBuilder.run(worldIR);
     const pipeline = build.pipeline;
     assert.equal(pipeline.state.reports.worldAdmission.status,'ready',`World admission incomplete: ${JSON.stringify(pipeline.state.reports.worldAdmission)}`);
@@ -303,6 +347,7 @@ async function runEmbodiedWorldTask() {
 
     return {
       environment:runtime.environment.id,
+      motionRepair,
       worldAdmission:pipeline.state.reports.worldAdmission.status,
       motionChecks:pipeline.state.reports.layoutAdmission.placements.find(item => item.id === 'cabinet_01').motionChecks,
       worldAdmissionReasons:pipeline.state.reports.worldAdmission.reasons,
