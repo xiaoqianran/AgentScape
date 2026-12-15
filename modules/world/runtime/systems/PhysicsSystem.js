@@ -1667,10 +1667,10 @@ export class PhysicsSystem {
     this.world = null;
   }
 
-  step(dt, store) {
+  step(dt, store, active = null) {
     this.backend.step(this.world, dt);
     this.updateCollisionEvents();
-    return this.writeback(store);
+    return this.writeback(store, active);
   }
 
   getCollisionEvents({ clear = true } = {}) {
@@ -1720,7 +1720,7 @@ export class PhysicsSystem {
     this.collisionPairs=current;
   }
 
-  writeback(store) {
+  writeback(store, active = null) {
     let changed = false;
     if (!this.solverEnabled) {
       for (const [id, entry] of this.entries) {
@@ -1758,6 +1758,11 @@ export class PhysicsSystem {
           entry.lastRotation.x*q.x+entry.lastRotation.y*q.y+
           entry.lastRotation.z*q.z+entry.lastRotation.w*q.w
         );
+        // Keep the solver and collision events live. Only skip redundant
+        // scene writes after the final sleeping pose has been published.
+        if (active && !active.has(id) && !entry.parts.size && !dx && !dy && !dz &&
+            entry.lastRotation.x===q.x && entry.lastRotation.y===q.y &&
+            entry.lastRotation.z===q.z && entry.lastRotation.w===q.w && this.backend.bodyMotion(entry.body)?.sleeping) continue;
         if(dx*dx+dy*dy+dz*dz>1e-10 || 1-rotationDot>1e-10) changed=true;
         const object = record.object;
         this.rootWorldPosition.set(p.x, p.y, p.z);

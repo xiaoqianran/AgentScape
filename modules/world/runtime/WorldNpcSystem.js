@@ -407,11 +407,12 @@ export class WorldNpcSystem {
     try{this.replay.capture(tick,this.replayActors());}
     catch{this.replay.stop('capture-error');}
   }
-  update(){
+  update(active=null,tick=this.world.simulation?.tick ?? 0){
     const world=this.world;
     if(!this.configured.size||!world.ready||world.restoring||world.mutationOwner||world.history?.pending||world.history?.suspended||world.history?.applying||!world.locomotion)return;
     this.teams.update();
     const entries=this.entries(),assessments=new Map();
+    const due=id=>!active||active.has(id)||this.pending.has(id)||tick%8===0;
     for(const [actorId,record] of entries){
       const state=this.stateFor(actorId,record);
       if(state.config.goal.kind==='team')continue;
@@ -424,7 +425,9 @@ export class WorldNpcSystem {
       if(state.delay>0)state.delay--;
       const action=this.pending.get(actorId);
       if(!action){
-        if(state.config.goal.kind==='mission'&&(!state.delay||state.missionProgress.some(p=>p.resourceWait&&!resourceFailure(p.lastFailure))))
+        // Existing resource waits must still advance on every simulation tick.
+        if(state.config.goal.kind==='mission'&&((due(actorId)&&!state.delay)||
+            state.missionProgress.some(p=>p.resourceWait&&!resourceFailure(p.lastFailure))))
           assessments.set(actorId,this.assessMission(actorId,state));
         continue;
       }
@@ -461,7 +464,8 @@ export class WorldNpcSystem {
     }
     this.resolveResourceWaits(assessments);
     const positions=new Map();
-    this.scheduler.run(entries,(actorId,record)=>this.effectiveTier(actorId,record,positions),(actorId,record)=>{
+    this.scheduler.run(active?entries.filter(([id])=>due(id)):entries,
+      (actorId,record)=>active&&!active.has(actorId)?'background':this.effectiveTier(actorId,record,positions),(actorId,record)=>{
       const state=this.stateFor(actorId,record),action=this.pending.get(actorId);
       if(state.config.goal.kind==='team')return false;
       if(record.active===false||!state.config.enabled||state.delay||this.reserved(actorId))return false;

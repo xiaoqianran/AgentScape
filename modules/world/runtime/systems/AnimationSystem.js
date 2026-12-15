@@ -17,6 +17,9 @@ export class AnimationSystem {
     if (!store?.list || !store?.get) throw new TypeError('AnimationSystem requires an ObjectStore');
     this.store = store;
     this.entries = new Map();
+    this.detach = store.observe?.((id, record) => {
+      if (!record) this.drop(id);
+    });
   }
 
   stateFor(record) {
@@ -60,8 +63,11 @@ export class AnimationSystem {
   update(dt, activeIds = null) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     const seen = new Set();
-    for (const [id, record] of this.store.list()) {
-      if (activeIds && !activeIds.has(id)) continue; // sleeping: skip mixer work
+    const records = activeIds && this.store.has
+      ? Array.from(activeIds, id => [id, this.store.has(id) ? this.store.get(id) : null])
+      : this.store.list();
+    for (const [id, record] of records) {
+      if (activeIds && !activeIds.has(id)) continue;
       if (!Array.isArray(record?.object?.animations) || !record.object.animations.length) continue;
       seen.add(id);
       const entry = this.ensure(id, record);
@@ -69,7 +75,7 @@ export class AnimationSystem {
       this.play(entry, this.stateFor(record));
       entry.mixer.update(dt);
     }
-    for (const id of [...this.entries.keys()]) if (!seen.has(id) && (!activeIds || activeIds.has(id))) this.drop(id);
+    for (const id of activeIds ?? [...this.entries.keys()]) if (!seen.has(id)) this.drop(id);
   }
 
   drop(id) {
@@ -81,6 +87,7 @@ export class AnimationSystem {
   }
 
   dispose() {
+    this.detach?.();
     for (const id of [...this.entries.keys()]) this.drop(id);
   }
 }

@@ -25,6 +25,7 @@ import { captureWorldAuthority, restoreWorldAuthority } from './WorldAuthority.j
 import { WorldTimeline } from './simulation/WorldTimeline.js';
 import { SimulationSession } from './simulation/SimulationSession.js';
 import { ReplayJournal } from './simulation/ReplayJournal.js';
+import { PartitionTracker, neighborhood } from './spatial/PartitionTracker.js';
 import { WorldPartition } from './spatial/WorldPartition.js';
 import { ThermalSystem } from './simulation/ThermalSystem.js';
 import { WorldAffordances } from './affordance/WorldAffordances.js';
@@ -150,6 +151,7 @@ export class WorldRuntime {
     this.events.on('simulation.reset',()=>this.timeline.reset());
     this.journal = replay ? new ReplayJournal(replay) : null;
     this.partition = partition ? new WorldPartition(partition) : null;
+    this.partitionStream = partition?.stream ?? null;
     this.partitionRadius = partition?.radius ?? 60;
     this.partitionFocusId = partition?.focusId ?? null;
     this.simulation = new SimulationSession({
@@ -886,33 +888,30 @@ export class WorldRuntime {
 
   activeEntityIds() {
     if (!this.partition) return null;
-    for (const id of this.partition.positions.keys()) {
-      if (!this.store.has(id)) this.partition.remove(id);
-    }
-    let firstPosition;
-    for (const [id, record] of this.store.entries()) {
-      const p = record?.object?.position;
-      if (!p) {
-        this.partition.remove(id);
-        continue;
-      }
-      firstPosition ??= p;
-      this.partition.upsert(id, [p.x, p.y, p.z]);
-    }
+    this.partitionTracker ??= new PartitionTracker(this.store, this.partition);
+    const firstPosition = this.partitionTracker.flush();
     const positionOf = id => this.store.has(id) ? this.store.get(id).object?.position : undefined;
     const p = positionOf(this.partitionFocusId) ?? positionOf('agent_01') ?? firstPosition;
+    this.partitionStream?.update(neighborhood(p, this.partition.cellSize));
     if (!p) return null;
-    return new Set(this.partition.updateActivation([p.x, p.y, p.z], this.partitionRadius).active);
+    const active = new Set(this.partition.updateActivation([p.x, p.y, p.z], this.partitionRadius).active);
+    // Never suspend an accepted route while crossing a partition boundary.
+    for (const requests of [this.locomotion?.tasks, this.locomotion?.pendingRoutes, this.npcs?.pending]) {
+      if (requests) for (const id of requests.keys()) active.add(id);
+    }
+    return active;
   }
 
   stepSimulation(dt, { tick } = {}) {
     if (this.disposed || !this.ready || this.writesFrozen || switchOwners.has(this) || batchOwners.has(this) || this.restoring || this.faultCode) return false;
     this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation,tick});
     this.affordances?.update(dt);
-    this.npcs?.update();
+    const active = this.partition ? this.activeEntityIds() : null;
+    this.npcs?.update(active, tick);
     this.locomotion?.update(dt);
-    if (this.physics.step(dt, this.store)) this.sceneGraph.invalidate();
-    this.animations?.update(dt, this.activeEntityIds());
+    const changed = active ? this.physics.step(dt, this.store, active) : this.physics.step(dt, this.store);
+    if (changed) this.sceneGraph.invalidate();
+    this.animations?.update(dt, active);
     this.thermal?.step?.(dt);
     this.interactions?.update(dt);
   }
@@ -930,6 +929,8 @@ export class WorldRuntime {
     const release=fn=>{try{fn();}catch(error){errors.push(error);}};
     this.ready=false;
     release(()=>this.simulation?.pause());
+    release(()=>this.partitionStream?.dispose());
+    release(()=>this.partitionTracker?.dispose());
     release(()=>this.npcs?.clear());
     release(()=>this.npcs?.reset());
     release(()=>this.agents?.clear());

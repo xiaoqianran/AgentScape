@@ -2,14 +2,24 @@ import { Errors } from '../errors.js';
 
 export class ObjectStore {
   constructor() { this.items = new Map(); }
+  observe(listener) {
+    (this.listeners ??= new Set()).add(listener);
+    return () => this.listeners.delete(listener);
+  }
   get size() { return this.items.size; }
   add(id, value) {
     if (this.items.has(id)) throw new Error(`Duplicate object id: ${id}`);
-    this.items.set(id, value); return value;
+    this.items.set(id, value);
+    this.listeners?.forEach(listener => listener(id, value));
+    return value;
   }
   get(id) { const value = this.items.get(id); if (!value) throw Errors.objectNotFound(id); return value; }
   has(id) { return this.items.has(id); }
-  delete(id) { return this.items.delete(id); }
+  delete(id) {
+    if (!this.items.delete(id)) return false;
+    this.listeners?.forEach(listener => listener(id));
+    return true;
+  }
   values() { return this.items.values(); }
   entries() { return this.items.entries(); }
   list() { return [...this.items.entries()]; }
@@ -27,5 +37,8 @@ export class ObjectStore {
     }
     return { entries, nextOffset: offset + entries.length < this.size ? offset + entries.length : null };
   }
-  clear() { this.items.clear(); }
+  clear() {
+    if (!this.listeners?.size) return this.items.clear();
+    for (const id of this.items.keys()) this.delete(id);
+  }
 }

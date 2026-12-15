@@ -60,3 +60,20 @@ AS-EMB-003 使用 `--reference AS-EMB-003` 或 `--stdio AS-EMB-003`。该固定�
 
 
 AS-EMB-002 / AS-EMB-003 v2 将历史开门动作回执与终态关节坐标分开判分；先开再关属于明确负例。新版分数不可直接与 v1 横向比较。
+
+### World partition
+
+Run `npm run bench:partition` to measure initial indexing and 200 timed frames
+after 20 warmup frames with 10,000 and 100,000 objects. Each frame moves 100
+positions and queries a moving focus with radius 60. Six samples per size are
+checked against exhaustive search outside the timed section. Timings exclude
+rendering, physics, NPC planning and asset I/O.
+
+Enable via `new WorldRuntime({ partition: { cellSize: 16, radius: 60, focusId: 'agent_01', stream } })`.
+The optional runtime-owned VisualChunkStream receives a 3×3 neighborhood of
+`x,z` cell keys, center first. Use a dedicated presentation parent and supply
+load and release callbacks. Removing visual chunks leaves simulation records
+and navigation obstacles intact. The tracker expects stable position vectors
+mutated in place. Remove and add the record when replacing its object.
+Distant idle NPCs enter decision scheduling every eighth tick. Pending routes
+and actions remain active. Physics continues to solve contacts everywhere.
