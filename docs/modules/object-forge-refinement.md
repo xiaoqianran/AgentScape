@@ -42,6 +42,10 @@
 - tests/studio/studio-object-forge.test.js：Studio Bridge 同样能够 inspect、preview、apply。
 - tests/world/world-collision-signature.test.js：材质/质量变更允许复用同一碰撞空间，碰撞体或关节变化仍重新检查。
 
+## 修正模板（阶段二，2026-12-15）
+
+apply 成功后，修正按定义的结构指纹（schema + 部件/关节命名结构，忽略具体数值）沉淀为修正模板（`application/object-forge/CorrectionTemplates.js`）。同结构实例 inspect 时返回 `correctionTemplates` 建议（路径可解析且当前值不同才建议，已修正实例不再建议）；建议不自动套用，必须经既有 preview/apply 显式执行，证据边界不变。同路径多次修正以最新值为准，模板可 export/restore。测试：tests/world/correction-templates.test.js 与 tests/mcp/object-definition.test.js 的跨实例闭环用例。
+
 ## 下一阶段
 
 目前已保存可编辑对象定义和 revision；下一阶段保存完整修改历史并与 Studio Code Project 统一关联，增加 GLB 部件原始来源绑定，并利用现有 KinematicEvidencePass、KinematicHypothesisScreen 自动生成更丰富的候选动作，仍以 Runtime 验证为最终事实。

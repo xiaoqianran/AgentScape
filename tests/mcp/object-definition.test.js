@@ -47,6 +47,19 @@ it('edits one object draft by field, rejects invalid changes and preserves other
     expect((await call('scene_object_definition',{...base,operation:'inspect',objectId:'door_a'})).definition.components[2].color).toBe('#dd8844');
     expect(afterB).toBe(beforeB);
     expect((await call('scene_object_definition',{...base,operation:'inspect',objectId:'door_a'})).assetId).not.toBe(info.assetId);
+    // Correction loop: the same-structure instance is offered the remembered
+    // change, but nothing applies until preview/apply is explicitly run.
+    const suggestion=(await call('scene_object_definition',{...base,operation:'inspect',objectId:'door_b'})).correctionTemplates;
+    expect(suggestion).toMatchObject([{count:1,verification:'not-run',application:'preview-then-apply',
+      changes:[{path:'/components/@Panel/color',value:'#dd8844'}]}]);
+    const previewB=await call('scene_object_definition',{...base,operation:'preview',objectId:'door_b',expectedRevision:1,
+      requestId:randomUUID(),changes:suggestion[0].changes});
+    const appliedB=await call('scene_object_definition',{...base,operation:'apply',objectId:'door_b',
+      expectedRevision:1,previewId:previewB.previewId,requestId:randomUUID()});
+    expect(appliedB).toMatchObject({status:'object-patch-applied',revision:2});
+    const inspectB=await call('scene_object_definition',{...base,operation:'inspect',objectId:'door_b'});
+    expect(inspectB.definition.components[2].color).toBe('#dd8844');
+    expect(inspectB.correctionTemplates).toEqual([]);
     expect((await raw('scene_object_definition',{...base,operation:'preview',objectId:'door_a',expectedRevision:1,
       requestId:randomUUID(),changes:[{path:'/motions/@door/open',value:1.1}]})).body.code).toBe('OBJECT_REVISION_CONFLICT');
     expect((await raw('scene_object_definition',{...base,operation:'preview',objectId:'door_a',expectedRevision:2,

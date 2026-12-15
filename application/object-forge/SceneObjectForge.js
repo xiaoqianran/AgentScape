@@ -1,6 +1,7 @@
 import { mechanicalDraftSchema } from '../../modules/asset/model/MechanicalAssetDraft.js';
 import { recipeSchema, threeCodeInputSchema } from '../../modules/asset/model/AssetInputContracts.js';
 import { prepareThreeCodeAsset } from '../programmatic-assets/ThreeCodeAsset.js';
+import { CorrectionTemplateStore } from './CorrectionTemplates.js';
 
 const fail = code => Object.assign(new Error(code), { code });
 const clone = value => structuredClone(value);
@@ -101,7 +102,7 @@ function runtimeGeometry(object) {
  * Source entries are private to the session, never treated as physics truth.
  */
 export class SceneObjectForge {
-  constructor(){this.entries=new Map();}
+  constructor({correctionTemplates=new CorrectionTemplateStore()}={}){this.entries=new Map();this.correctionTemplates=correctionTemplates;}
   record(id,source,assetId,world,{originAssetId=null}={}){
     if(!['agentscape.mechanical-draft','agentscape.asset-recipe'].includes(source?.schema)
       && source?.kind!=='three-code') return;
@@ -156,6 +157,7 @@ export class SceneObjectForge {
       schema:'agentscape.object-definition',schemaVersion:1,id,
       revision:e.revision,assetId:e.assetId,originAssetId:e.originAssetId||null,
       definition:clone(e.definition),analysis:this.analyze(world,id,e.definition),
+      correctionTemplates:this.correctionTemplates.suggest(e.definition),
       provenance:{definition:'ai-declared',geometry:'runtime-observed',
         motions:'candidate-unless-verified-by-runtime'}
     };
@@ -205,6 +207,7 @@ export class SceneObjectForge {
       }
       if(replaced.status!=='succeeded'||world.store.get(id)?.assetId!==assetId)
         throw fail(replaced.diagnostics?.[0]?.code||'OBJECT_PATCH_REPLACE_FAILED');
+      this.correctionTemplates.record(e.definition,pending.changes);
       e.definition=clone(next);
       e.assetId=assetId;
       e.revision++;
