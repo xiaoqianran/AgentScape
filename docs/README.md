@@ -22,6 +22,7 @@ AgentScape 文档按“当前真相”与“历史背景”分层。阅读和开
 - [`architecture.md`](architecture.md) — 当前系统总架构。
 - [`repository-layout.md`](repository-layout.md) — 当前仓库边界与目录 ownership。
 - [`status.md`](status.md) — 当前文档与系统状态入口。
+- [`engine-gap-analysis.md`](engine-gap-analysis.md) — 2026-12-15 引擎缺口分析：实查基线、台账审计、缺口排序与三层原则。
 - 本文件 — 文档导航和 authority policy。
 
 L0 只描述“现在是什么”，不保存演进故事。

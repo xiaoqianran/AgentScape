@@ -42,7 +42,7 @@ Interaction
 
 Rendering ────────> shared Scene / presentation resources
 
-Spatial            no dependency on the other five systems
+Spatial            no dependency on the other five systems（构造器注入 physics 仅供 native 实体记录查询，不持有物理真相）
 Physics            no dependency on the other five systems
 ```
 
@@ -472,11 +472,17 @@ Environment.step
       ↓
 Affordances.update
       ↓
+NPCs.update
+      ↓
 Locomotion.update
       ↓
 Physics.step
       ↓
 SceneGraph.invalidate when physical pose changed
+      ↓
+Animations.update
+      ↓
+Thermal.step
       ↓
 Interaction.update
 ```
