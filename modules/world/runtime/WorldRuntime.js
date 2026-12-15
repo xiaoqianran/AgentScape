@@ -886,14 +886,22 @@ export class WorldRuntime {
 
   activeEntityIds() {
     if (!this.partition) return null;
-    for (const [id, record] of this.store.list()) {
-      const p = record?.object?.position;
-      if (p) this.partition.upsert(id, [p.x, p.y, p.z]);
+    for (const id of this.partition.positions.keys()) {
+      if (!this.store.has(id)) this.partition.remove(id);
     }
-    const focus = (this.partitionFocusId && this.store.get(this.partitionFocusId))
-      || this.store.get('agent_01') || [...this.store.list()][0]?.[1];
-    if (!focus?.object?.position) return null;
-    const p = focus.object.position;
+    let firstPosition;
+    for (const [id, record] of this.store.entries()) {
+      const p = record?.object?.position;
+      if (!p) {
+        this.partition.remove(id);
+        continue;
+      }
+      firstPosition ??= p;
+      this.partition.upsert(id, [p.x, p.y, p.z]);
+    }
+    const positionOf = id => this.store.has(id) ? this.store.get(id).object?.position : undefined;
+    const p = positionOf(this.partitionFocusId) ?? positionOf('agent_01') ?? firstPosition;
+    if (!p) return null;
     return new Set(this.partition.updateActivation([p.x, p.y, p.z], this.partitionRadius).active);
   }
 

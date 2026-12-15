@@ -1,7 +1,45 @@
 import { describe, it, expect } from 'vitest';
 import { WorldPartition } from '../../modules/world/runtime/spatial/WorldPartition.js';
+import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
+import { ObjectStore } from '../../modules/world/runtime/ObjectStore.js';
 
 describe('world partition', () => {
+  it('falls back after focus deletion and removes stale entries even when the store empties', () => {
+    const runtime = {
+      store: new ObjectStore(),
+      partition: new WorldPartition(),
+      partitionFocusId: 'camera',
+      partitionRadius: 5,
+    };
+    const active = () => WorldRuntime.prototype.activeEntityIds.call(runtime);
+    const record = x => ({ object: { position: { x, y: 0, z: 0 } } });
+    runtime.store.add('prop', record(100));
+    runtime.store.add('agent_01', record(0));
+    runtime.store.add('camera', record(100));
+    expect(active()).toEqual(new Set(['prop', 'camera']));
+    runtime.store.delete('camera');
+    expect(active()).toEqual(new Set(['agent_01']));
+    runtime.store.delete('agent_01');
+    expect(active()).toEqual(new Set(['prop']));
+    runtime.store.clear();
+    expect(active()).toBeNull();
+    expect(runtime.partition.size).toBe(0);
+    expect(runtime.partition.cellCount).toBe(0);
+  });
+
+  it('activates distant entities without iterating unsafe indices or empty space', () => {
+    const partition = new WorldPartition();
+    partition.upsert('origin', [0, 0, 0]);
+    partition.upsert('distant', [1e20, 0, 0]);
+    partition.upsert('outside', [1e20, 0, 1e20]);
+    expect(partition.updateActivation([1e20, 0, 0], 0))
+      .toEqual({ active: ['distant'], wake: ['distant'], sleep: [] });
+    expect(partition.updateActivation([0, 0, 0], 1e20))
+      .toEqual({ active: ['distant', 'origin'], wake: ['origin'], sleep: [] });
+    expect(partition.updateActivation([0, 0, 0], 0))
+      .toEqual({ active: ['origin'], wake: [], sleep: ['distant'] });
+  });
+
   it('queries by radius across cells and tracks movement between cells', () => {
     const partition = new WorldPartition({ cellSize: 10 });
     partition.upsert('a', [1, 0, 1]);

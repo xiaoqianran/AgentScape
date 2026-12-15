@@ -47,13 +47,23 @@ export class WorldPartition {
     const maxCellX = Math.floor((center[0] + radius) / this.cellSize);
     const minCellZ = Math.floor((center[2] - radius) / this.cellSize);
     const maxCellZ = Math.floor((center[2] + radius) / this.cellSize);
+    // Unsafe cell indices can stop advancing at index + 1. A sparse query
+    // should also never visit more empty cells than there are entities.
+    const cellCount = (maxCellX - minCellX + 1) * (maxCellZ - minCellZ + 1);
+    const inRange = p => Math.hypot(p[0] - center[0], p[2] - center[2]) <= radius;
+    if (cellCount > this.size || ![minCellX, maxCellX, minCellZ, maxCellZ].every(Number.isSafeInteger)) {
+      for (const [id, position] of this.positions) {
+        if (inRange(position)) found.push(id);
+      }
+      return found.sort();
+    }
     for (let cx = minCellX; cx <= maxCellX; cx++)
       for (let cz = minCellZ; cz <= maxCellZ; cz++) {
         const cell = this.cells.get(cx + ',' + cz);
         if (!cell) continue;
         for (const id of cell) {
           const p = this.positions.get(id);
-          if (Math.hypot(p[0] - center[0], p[2] - center[2]) <= radius) found.push(id);
+          if (inRange(p)) found.push(id);
         }
       }
     return found.sort();
