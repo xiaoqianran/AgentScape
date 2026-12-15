@@ -54,7 +54,8 @@
     "test:mcp": "vitest run tests/mcp",
     "sdk:verify": "node dev/verify-sdk-install.mjs",
     "sdk:verify:boundaries": "node dev/verify-sdk-packages.mjs",
-    "sdk:verify:packages": "node dev/build-sdk.mjs && npm run sdk:verify:boundaries"
+    "sdk:verify:packages": "node dev/build-sdk.mjs && npm run sdk:verify:boundaries",
+    "first-use:rehearsal": "node dev/scripts/first-use-rehearsal.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh": "0.2.2-rc.5",
