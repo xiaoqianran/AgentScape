@@ -84,3 +84,38 @@ Run `npm run bench:partition-session` for the same sample counts through
 headless `scene.step()` with one physical cup, 10k or 100k lightweight
 position records and no renderer, NPCs or asset streaming. This measures
 fixed-step overhead with sparse physics, not a scene of 100k rigid bodies.
+
+### NPC and WebGL stress test
+
+Run `npm run bench:npc-render` with Chromium installed via Playwright,
+at /usr/bin/chromium or at CHROMIUM_PATH. The command starts a temporary
+loopback Vite server. Four independent sessions each run the supported
+64 agents. Each agent watches a neighbor using the production NPC scheduler.
+One 640×640 WebGL canvas renders all four worlds in separate viewports.
+The report includes 10 warmup and 60 measured frames for decision counts,
+and only the 60 measured frames for time percentiles. Render time includes
+synchronous pixel readback. Times exclude setup, teardown and waiting for
+requestAnimationFrame. Record the GPU string when comparing runs. Software
+rendering is sensitive to CPU contention, so run separately from builds.
+This workload exercises perception and rendering, without patrol pathfinding.
+
+### Partitioned saves and simulation
+
+- `exportWorld(world, storage)` groups logical records by XZ cell in a
+  partitioned world. Pass `{ cellSize: 16 }` as the fourth argument to opt
+  in elsewhere, or `{ cellSize: null }` for the legacy flat page chain.
+  Cell pages are content-addressed and preserve original entity ordinals.
+- For selective reads use `entityPages(storage, document.entities, { keys:
+  new Set(['-1,0']) })` from application/scene/WorldEntityCells.js. This
+  scans the cell index and reads only matching entity pages. For full
+  restoration use `prepareWorld(storage, root, { activeCells: new Set(['-1,0']) })`
+  followed by commit. This validates all records and preserves references,
+  with other cells dormant. Saved inactive entities remain inactive.
+- In partitioned sessions Rapier adds two solver iterations to active
+  dynamic roots without articulated parts and restores authored precision
+  on exit. Distant motion and contacts continue at the normal tick rate.
+  Other backends retain their existing precision.
+- Static navigation invalidations in partitioned sessions schedule a
+  rebuild after 32 ms of inactivity. Set `partition.autoRebuildNavigation`
+  to false for demand-only builds. Existing Recast worker thresholds apply.
+  Small meshes and environments without Worker use local generation.
