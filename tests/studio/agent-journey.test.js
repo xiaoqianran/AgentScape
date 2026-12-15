@@ -100,3 +100,17 @@ describe('AgentJourney presentation model', () => {
     ]);
   });
 });
+
+it('shows each applied furniture move in the completed world journey', () => {
+  const entry = {
+    tool:'runWorldPipeline', executed:true, mutates:true, outcome:{ state:'verified' },
+    motionRepair:{ status:'applied', moves:[
+      { id:'chair_01', from:[0, 0, 0], to:[-.5, 0, 0] },
+      { id:'chair_02', from:[2, 0, 0], to:[2, 0, 1] }
+    ] }
+  };
+  const finish = () => finalizeAgentJourney(createAgentJourney(), { result:{ execution:[entry] } });
+  expect(finish().changes[0].detail).toContain('chair_01 移动 0.5 米 · chair_02 移动 1.0 米');
+  entry.motionRepair.status = 'exhausted';
+  expect(finish().changes[0].detail).toContain('已保留原位');
+});

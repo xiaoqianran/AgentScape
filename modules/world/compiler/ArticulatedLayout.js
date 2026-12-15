@@ -43,10 +43,11 @@ export function verifyArticulatedLayout(runtime, layout, reports) {
     const parts = Object.entries(record.manifest.parts || {}).filter(([, part]) => part.physics?.colliders?.length);
     const checks = [];
     placement.motionChecks = checks;
-    const clear = parts.length > 0 && parts.every(([name, part]) => {
+    // Collect every blocker before planning a joint move.
+    const results = parts.map(([name, part]) => {
       const targets = Object.entries(part.targets || {});
       if (!targets.length || !coversActions(report, name, part)) return false;
-      return targets.every(([action, target]) => {
+      return targets.map(([action, target]) => {
         const pose = runtime.physics.articulationColliderPoses?.(id, name, target);
         if (!pose?.checked || pose.colliders.filter(c => !c.partName || c.partName === name).length !== part.physics.colliders.length) return false;
         const sweep = runtime.physics.articulationWorldCounterfactual(id, name, target);
@@ -55,9 +56,9 @@ export function verifyArticulatedLayout(runtime, layout, reports) {
           Array.isArray(blockers) && blockers.length === 0;
         checks.push({ part:name, action, target, samples:sweep.samples?.count, blockers, passed, reason:sweep.reason });
         return passed;
-      });
+      }).every(Boolean);
     });
-    if (!clear) continue;
+    if (!results.length || !results.every(Boolean)) continue;
     placement.coverage = 'root-and-sampled-motion';
     layout.issues = layout.issues.filter(issue =>
       issue.id !== id || issue.reason !== 'ARTICULATED_LAYOUT_ROOT_ONLY');

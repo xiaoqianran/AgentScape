@@ -201,6 +201,16 @@ function executionActions(execution = []) {
   }));
 }
 
+function changeDetail(entry) {
+  const label = outcomeLabel(entry.outcome);
+  const repair = entry.motionRepair;
+  if (!repair) return label;
+  if (repair.status !== 'applied') return label + ' · 未找到可行布局，已保留原位';
+  const moves = repair.moves.map(({ id, from, to }) =>
+    id + ' 移动 ' + Math.hypot(to[0] - from[0], to[2] - from[2]).toFixed(1) + ' 米');
+  return [label, ...moves].join(' · ');
+}
+
 function executionChanges(execution = []) {
   return execution
     .filter((entry) => entry.executed !== false && entry.mutates)
@@ -210,7 +220,7 @@ function executionChanges(execution = []) {
       label:actionLabel(entry.tool, entry.args),
       state:changeState(entry),
       outcome:entry.outcome ? structuredClone(entry.outcome) : null,
-      detail:outcomeLabel(entry.outcome)
+      detail:changeDetail(entry)
     }));
 }
 

@@ -233,6 +233,26 @@ async function runEmbodiedWorldTask() {
     blocked.entities.push({ id:'chair_01', asset:{ assetId:'chair' }, capabilityIntent:[], initialState:{} });
     blocked.spatial.relations = [];
     blocked.interactions = [];
+    const joint = structuredClone(blocked);
+    joint.revision.id = 'joint-door-clearance';
+    joint.entities.push({ ...joint.entities[1], id:'cabinet_02', transform:{ position:[-2.4, 0, -2.21] } });
+    for (const [i, position] of [[2, [-1.43, .01, 1.7]], [3, [1.43, .01, 1.7]], [4, [2.6, .01, -.71]]]) {
+      joint.entities.push({ ...joint.entities[2], id:'chair_0' + i, transform:{ position } });
+    }
+    joint.entities.push({ ...joint.entities[2], id:'chair_05' });
+    const jointBuild = await worldBuilder.run(joint);
+    const jointRepair = jointBuild.admission.layout.motionRepair;
+    assert.equal(jointBuild.admission.status, 'ready');
+    assert.equal(jointRepair.status, 'applied');
+    assert.deepEqual(jointRepair.moves.map(move => move.id), ['chair_01', 'chair_05']);
+    assert.equal(jointRepair.totalDistance, 1);
+    for (const { id, to } of jointRepair.moves) {
+      assert.deepEqual(runtime.store.get(id).object.position.toArray(), to);
+      assert.deepEqual(jointBuild.pipeline.state.artifacts.assets.find(asset => asset.id === id).position, to);
+    }
+    for (const entity of joint.entities.filter(item => item.id.startsWith('chair') && item.transform)) {
+      assert.deepEqual(runtime.store.get(entity.id).object.position.toArray(), entity.transform.position);
+    }
     const pinned = structuredClone(blocked);
     pinned.revision.id = 'door-clearance-pinned';
     pinned.entities[2].transform = { position:[0, .01, 0] };
@@ -249,6 +269,16 @@ async function runEmbodiedWorldTask() {
         routeAttempts++;
         return { reachable:false };
       };
+      const jointFailure = await worldBuilder.run(structuredClone(joint));
+      const rollback = jointFailure.admission.layout.motionRepair;
+      assert.ok(routeAttempts > 0);
+      assert.equal(jointFailure.admission.status, 'provisional');
+      assert.equal(rollback.moves.length, 2);
+      for (const { id, from } of rollback.moves) {
+        assert.deepEqual(runtime.store.get(id).object.position.toArray(), from);
+        assert.ok(new THREE.Vector3(...runtime.physics.getPosition(id)).distanceTo(new THREE.Vector3(...from)) < 1e-5);
+      }
+      routeAttempts = 0;
       const failed = await worldBuilder.run(structuredClone(blocked));
       const exhausted = failed.admission.layout.motionRepair;
       assert.ok(routeAttempts > 0);
@@ -347,7 +377,7 @@ async function runEmbodiedWorldTask() {
 
     return {
       environment:runtime.environment.id,
-      motionRepair,
+      motionRepair, jointRepair,
       worldAdmission:pipeline.state.reports.worldAdmission.status,
       motionChecks:pipeline.state.reports.layoutAdmission.placements.find(item => item.id === 'cabinet_01').motionChecks,
       worldAdmissionReasons:pipeline.state.reports.worldAdmission.reasons,

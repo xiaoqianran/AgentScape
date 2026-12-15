@@ -284,6 +284,10 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
         outcome:structuredClone(policy.outcome), mutates:Boolean(policy.mutates), auxiliary:Boolean(policy.auxiliary),
         ...(recoveryOf ? { recoveryOf } : {})
       };
+      if (call.name === 'runWorldPipeline' && ['world-ready', 'world-provisional'].includes(safeResult?.status)) {
+        const repair = safeResult.admission?.layout?.motionRepair;
+        if (repair) entry.motionRepair = structuredClone(repair);
+      }
       execution.push(entry);
       log(`result: ${call.name} ${JSON.stringify(safeResult)}`, safeResult?.error ? 'error' : 'tool');
       if (planIdentity) attemptedWorldPlans.add(planIdentity);
