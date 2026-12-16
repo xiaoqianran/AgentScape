@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+
+const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+assert.match(packageJson.scripts.dev, /^vite\s/);
+assert.doesNotMatch(packageJson.scripts.dev, /--configLoader\s+native/);
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
@@ -16,7 +20,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('response', response => {
-    if (response.status() >= 400 && response.request().resourceType() === 'script') {
+    if (response.status() >= 400) {
       errors.push(response.status() + ' ' + response.url());
     }
   });
@@ -26,7 +30,7 @@ try {
 
   const start = performance.now();
   server = await createServer({
-    configLoader: 'native', cacheDir,
+    cacheDir,
     server: { host: '127.0.0.1', port: 5174, open: false }
   });
   await server.listen();
@@ -34,6 +38,7 @@ try {
   const url = server.resolvedUrls.local[0];
   for (const run of ['cold', 'warm']) {
     await page.goto(url, { waitUntil: 'commit' });
+    await page.waitForFunction(() => !document.getElementById('startup-progress'), null, { timeout: 30000 });
     await page.getByText('探索世界', { exact: true }).first().click({ timeout: 60000 });
     await page.waitForURL('**/#/worlds');
     const metrics = await page.evaluate(() => ({
