@@ -147,6 +147,18 @@ export default defineConfig(({ mode, command }) => {
   const examples = discoverExampleWorlds(exampleRoot);
   return {
     base: "/",
+    // Scanning all build inputs blocks React on every example and Studio.
+    // Keep the graph stable when Studio opens (late optimization can invalidate
+    // in-flight imports). Add new CommonJS browser dependencies here.
+    optimizeDeps: command === "serve" && !process.env.VITEST ? {
+      noDiscovery: true,
+      include: [
+        "react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime",
+        "zustand", "sucrase", "semver/functions/satisfies.js", "es-module-lexer", "@babel/parser",
+        "@tonejs/midi", "@gltf-transform/core", "@gltf-transform/extensions", "@gltf-transform/functions",
+        "three", "three/webgpu", "three/tsl", "zod", "zod/v4"
+      ]
+    } : undefined,
     // Use the official external-WASM Recast entry in browser builds. Node
     // tests and SDKs continue using the published compatibility entry.
     resolve: { alias: command === "build" ? [{find:/^@recast-navigation\/wasm$/,replacement:"@recast-navigation/wasm/wasm"}] : [] },
@@ -159,6 +171,7 @@ export default defineConfig(({ mode, command }) => {
     },
     server: {
       host: devHost,
+      warmup: { clientFiles: ["./apps/spline-home/src/main.jsx"] },
       allowedHosts: true,
       watch: {
         ignored: ["**/.venv/**", "**/__pycache__/**", "**/.git/**", "**/dist/**"]
