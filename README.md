@@ -39,9 +39,10 @@ Vite 会打开根路径 `/` 的 AgentScape 首页；从首页侧栏可进入 `/s
 
 ### 本地启动排查
 
-`npm run dev -- --host 0.0.0.0 --port 5174` 启动后，在本机打开
-`http://localhost:5174/`。直接进入三维工作台可访问
-`http://localhost:5174/studio/?page=world`。请沿用原来的主机名和端口，浏览器会按来源隔离草稿。
+开发服务器端口已固定为 5174（`strictPort`，可用环境变量 `AGENTSCAPE_DEV_PORT` 覆盖），
+`npm run dev` 启动后在本机打开 `http://localhost:5174/`。直接进入三维工作台可访问
+`http://localhost:5174/studio/?page=world`。请沿用原来的主机名和端口，浏览器会按来源隔离草稿；
+若提示端口被占用，先关掉占用 5174 的旧进程，不要换端口启动。
 
 - Vite 显示 `ready` 后，浏览器首次访问仍可能等待依赖预构建。首页无需启动三维引擎。
 - 若页面等待超过 15 秒，启动提示会显示当前进度和重新加载入口。可在 Studio 控制台运行

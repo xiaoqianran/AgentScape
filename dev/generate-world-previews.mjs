@@ -10,7 +10,7 @@ const outputDir = resolve(code ? 'public/previews/code-worlds' : 'public/preview
 const args = process.argv.slice(2);
 const force = args.includes('--force');
 const selected = args.filter(arg => !arg.startsWith('--'));
-const baseURL = process.env.AGENTSCAPE_PREVIEW_URL || 'http://127.0.0.1:5173';
+const baseURL = process.env.AGENTSCAPE_PREVIEW_URL || 'http://127.0.0.1:5174';
 const known = new Map(code ? discoverExampleWorlds(process.cwd()).map(world => [world.slug, world]) : ENVIRONMENTS.map(world => [world.id, world]));
 const ids = selected.length ? selected : [...known.keys()];
 for (const id of ids) {

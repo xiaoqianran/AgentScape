@@ -143,6 +143,9 @@ export default defineConfig(({ mode, command }) => {
   const env = { ...process.env, ...loadEnv(mode, process.cwd(), "") };
   Object.assign(process.env, env);
   const devHost = String(env.AGENTSCAPE_DEV_HOST || "127.0.0.1").trim() || "127.0.0.1";
+  // Pin the dev origin: browser drafts are isolated per origin, so Vite
+  // silently drifting to another port strands them and breaks open tabs.
+  const devPort = Number(env.AGENTSCAPE_DEV_PORT) || 5174;
   const exampleRoot = fromRoot("./");
   const examples = discoverExampleWorlds(exampleRoot);
   return {
@@ -171,10 +174,14 @@ export default defineConfig(({ mode, command }) => {
     },
     server: {
       host: devHost,
+      port: devPort,
+      strictPort: true,
       warmup: { clientFiles: ["./apps/spline-home/src/main.jsx"] },
       allowedHosts: true,
       watch: {
-        ignored: ["**/.venv/**", "**/__pycache__/**", "**/.git/**", "**/dist/**"]
+        // .tmp holds whole checkouts (77k files); scanning it stalls every
+        // dev request for tens of seconds on Windows. Never watch scratch.
+        ignored: ["**/.venv/**", "**/__pycache__/**", "**/.git/**", "**/dist/**", "**/.tmp/**", "**/.tmp-*/**", "**/.studio-world-repository/**"]
       }
     },
     preview: {

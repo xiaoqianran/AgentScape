@@ -1,6 +1,7 @@
 import { MCP_MESSAGE_BYTES } from './TransferLimits.js';
 const DEFAULT_ORIGINS=[
   'http://127.0.0.1:5173','http://localhost:5173',
+  'http://127.0.0.1:5174','http://localhost:5174',
   'http://127.0.0.1:4178','http://localhost:4178',
   'http://127.0.0.1:4189','http://localhost:4189'
 ];
