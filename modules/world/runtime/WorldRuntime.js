@@ -164,7 +164,11 @@ export class WorldRuntime {
     this.events.on('timeline.environment-state',({state,tick})=>this.environment?.applyTimelineEnvironment?.(state,tick));
     this.events.on('simulation.restored',({tick,previousTick})=>this.timeline.rebase(tick-previousTick));
     this.events.on('simulation.reset',()=>this.timeline.reset());
-    this.journal = replay ? new ReplayJournal(replay) : null;
+    const replayOptions = replay && typeof replay === 'object' ? replay : {};
+    this.journal = replay ? new ReplayJournal({ ...replayOptions,
+      runtime: { ...(replayOptions.runtime || {}),
+        physicsBackend: this.physics?.backend?.identity || replayOptions.runtime?.physicsBackend || null }
+    }) : null;
     this.partition = partition ? new WorldPartition(partition) : null;
     this.residency = partition?.residency ? new EntityResidency(partition.residency) : null;
     this.crowd = partition?.crowd ? new CrowdRenderer(this.store, this.maxAgents, partition.crowd) : null;

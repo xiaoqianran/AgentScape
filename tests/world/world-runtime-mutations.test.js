@@ -8,11 +8,12 @@ const MANIFEST = {
   physics:{ body:'dynamic', mass:0.3, colliders:[{shape:'box',halfExtents:[0.1,0.1,0.1]}] }
 };
 
-async function createRuntime() {
+async function createRuntime({ replay = null } = {}) {
   const physics = createRapierPhysicsSystem();
   await physics.init();
   const runtime = new WorldRuntime({
     environmentFactory: null,
+    replay,
     assetModule: {
       registry: { getManifest: () => structuredClone(MANIFEST), has: () => true },
       loader: { instantiate: async () => ({ object:new THREE.Group(), manifest:structuredClone(MANIFEST) }) },
@@ -31,6 +32,12 @@ async function createRuntime() {
 }
 
 describe('WorldRuntime mutation boundaries', () => {
+  it('binds replay journal metadata to the active physics backend', async () => {
+    const runtime = await createRuntime({ replay: { seed: 3, checkpointEvery: 2, runtime: { platform: 'linux-x64' } } });
+    expect(runtime.journal.export().runtime).toEqual({ physicsBackend: 'rapier', physicsVersion: null, platform: 'linux-x64' });
+    runtime.physics.dispose();
+  });
+
   it('leaves the existing object and its physics untouched when a duplicate id is rejected', async () => {
     const runtime = await createRuntime();
     await runtime.spawn('cup', { id:'cup_01' });

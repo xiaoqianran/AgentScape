@@ -5,6 +5,16 @@
 // rounded to 1e-6) so it runs identically in browser and Node.
 export const REPLAY_JOURNAL_SCHEMA = 'agentscape.replay-journal';
 export const REPLAY_JOURNAL_VERSION = 1;
+const RUNTIME_FIELDS = Object.freeze(['physicsBackend','physicsVersion','platform']);
+const metadataValue = (value) => value == null ? null
+  : typeof value === 'string' || typeof value === 'number'
+    ? (String(value).trim().slice(0,200) || null) : null;
+
+function normalizeRuntime(runtime = {}) {
+  if (!runtime || typeof runtime !== 'object' || Array.isArray(runtime))
+    throw new TypeError('runtime metadata must be an object');
+  return Object.fromEntries(RUNTIME_FIELDS.map(key => [key, metadataValue(runtime[key])]));
+}
 
 export function canonicalize(value) {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
@@ -35,12 +45,13 @@ export function stateHash(value) {
 }
 
 export class ReplayJournal {
-  constructor({ seed = 0, checkpointEvery = 60 } = {}) {
+  constructor({ seed = 0, checkpointEvery = 60, runtime = {} } = {}) {
     if (!Number.isSafeInteger(seed)) throw new TypeError('seed must be an integer');
     if (!Number.isInteger(checkpointEvery) || checkpointEvery < 1)
       throw new TypeError('checkpointEvery must be a positive integer');
     this.seed = seed;
     this.checkpointEvery = checkpointEvery;
+    this.runtime = normalizeRuntime(runtime);
     this.entries = [];
     this.checkpoints = [];
   }
@@ -61,6 +72,7 @@ export class ReplayJournal {
     return {
       schema: REPLAY_JOURNAL_SCHEMA, schemaVersion: REPLAY_JOURNAL_VERSION,
       seed: this.seed, checkpointEvery: this.checkpointEvery,
+      runtime: structuredClone(this.runtime),
       entries: structuredClone(this.entries),
       checkpoints: structuredClone(this.checkpoints)
     };
@@ -72,21 +84,27 @@ export class ReplayJournal {
       || !Number.isSafeInteger(input.seed)
       || !Array.isArray(input.entries) || !Array.isArray(input.checkpoints)
       || input.entries.some(e => !Number.isSafeInteger(e?.tick) || e.tick < 0 || !('command' in e))
-      || input.checkpoints.some(c => !Number.isSafeInteger(c?.tick) || !/^[0-9a-f]{16}$/.test(c?.hash || '')))
+      || input.checkpoints.some(c => !Number.isSafeInteger(c?.tick) || !/^[0-9a-f]{16}$/.test(c?.hash || ''))
+      || (input.runtime !== undefined && (!input.runtime || typeof input.runtime !== 'object' || Array.isArray(input.runtime)
+        || RUNTIME_FIELDS.some(key => input.runtime[key] != null && typeof input.runtime[key] !== 'string'))))
       throw new Error('REPLAY_JOURNAL_INVALID');
     return input;
   }
 
   static fromExport(input) {
     ReplayJournal.validate(input);
-    const journal = new ReplayJournal({ seed: input.seed, checkpointEvery: input.checkpointEvery });
+    const journal = new ReplayJournal({ seed: input.seed, checkpointEvery: input.checkpointEvery, runtime: input.runtime || {} });
     journal.entries = structuredClone(input.entries);
     journal.checkpoints = structuredClone(input.checkpoints);
     return journal;
   }
 
-  /** Compare checkpoint hashes; returns first divergence or null when identical. */
+  /** Compare runtime metadata first, then checkpoint hashes. */
   compare(other) {
+    const otherRuntime = normalizeRuntime(other?.runtime || {});
+    if (JSON.stringify(this.runtime) !== JSON.stringify(otherRuntime))
+      return { tick: null, reason: 'runtime-mismatch',
+        expected: structuredClone(this.runtime), actual: structuredClone(otherRuntime) };
     const theirs = new Map(other.checkpoints.map(c => [c.tick, c.hash]));
     for (const mine of this.checkpoints) {
       const hash = theirs.get(mine.tick);

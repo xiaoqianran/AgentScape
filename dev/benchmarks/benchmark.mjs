@@ -43,7 +43,7 @@ function revision() {
 
 // One episode = one ephemeral MCP server and one isolated world.
 // The model sees only describe() and call(); finish() belongs to the evaluator.
-export async function createBenchmark(taskId=cabinetTask.id) {
+export async function createBenchmark(taskId=cabinetTask.id, { setup = null } = {}) {
   const task = tasks.get(taskId);
   if (!task) throw new Error('BENCHMARK_UNKNOWN_TASK');
   const directory = await mkdtemp(path.join(tmpdir(), 'agentscape-bench-'));
@@ -87,6 +87,7 @@ export async function createBenchmark(taskId=cabinetTask.id) {
     }));
     ({worldSessionId} = await checked('session_create',{template:task.template}));
     const session = {worldSessionId};
+    if (setup) await setup({ app, worldSessionId, session, host:app.manager.get('benchmark',worldSessionId).host });
     const hearing=task===hearingTask;
     if (hearing) {
       const world=app.manager.get('benchmark',worldSessionId).host.world;
@@ -233,6 +234,27 @@ async function selfTest() {
   assert.equal(shortcut.checks.find(check => check.id === 'pickup').verified,false);
   assert.equal(shortcut.checks.find(check => check.id === 'place').verified,false);
   assert.ok(shortcut.score <= 0.25);
+  let targetRemoved = false;
+  const removing = await createBenchmark(cabinetTask.id, { setup: ({ host }) => {
+    const afterStep = host.world.simulation.afterStep;
+    host.world.simulation.afterStep = (state) => {
+      afterStep?.(state);
+      if (!targetRemoved && state.tick >= 3) {
+        targetRemoved = true;
+        host.world.remove('cup_01');
+      }
+    };
+  }});
+  let removed;
+  try {
+    const pickup = await removing.call('approachAndPickup',{actorId:'agent_01',targetId:'cup_01'});
+    assert.equal(pickup.error,true);
+    removed = await removing.finish();
+    assert.equal(targetRemoved,true);
+    assert.equal(removed.passed,false);
+    assert.equal(removed.checks.find(check => check.id === 'pickup').verified,false);
+    assert.equal(removed.checks.find(check => check.id === 'place').verified,false);
+  } finally { await removing.close(); }
   const isolated = await createBenchmark();
   try {
     const forbidden = await isolated.call('world_verify',{});
@@ -248,6 +270,7 @@ async function selfTest() {
       {name:'empty',passed:empty.passed,score:empty.score,calls:empty.toolCalls},
       {name:'shortcut',passed:shortcut.passed,score:shortcut.score,calls:shortcut.toolCalls},
       {name:'reclosed-cabinet',passed:reclosed.passed,score:reclosed.score,calls:reclosed.toolCalls},
+      {name:'target-removed-during-execution',passed:removed.passed,score:removed.score,calls:removed.toolCalls},
       {name:'scope-and-freeze',passed:true},
       {name:'hearing',passed:heard.passed,score:heard.score},{name:'guess-without-listening',passed:guessed.passed,score:guessed.score}
     ]};

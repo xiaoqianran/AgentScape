@@ -1,7 +1,8 @@
 // Bench replay check: run each reference task twice in separate processes and
 // compare canonical hashes of the outcome (passed/score/checks) and the final
-// world snapshot objects. Reports max position delta so near-determinism is
-// visible even when bit-exact hashing fails.
+// world snapshot objects. This is an outcome-snapshot repeat check, not a full
+// state replay and not proof of cross-backend/cross-platform determinism.
+// Reports max position delta so near-determinism is visible even when hashing fails.
 import { execFileSync } from 'node:child_process';
 import { stateHash } from '../../modules/world/runtime/simulation/ReplayJournal.js';
 
@@ -35,5 +36,15 @@ for (const taskId of tasks) {
   report.push({ taskId, passed: [a.passed, b.passed], hashA, hashB, equal,
     maxPositionDelta: Number(maxDelta.toFixed(9)) });
 }
-console.log(JSON.stringify({ schema: 'agentscape.bench-replay-check', allEqual, report }, null, 2));
+console.log(JSON.stringify({
+  schema: 'agentscape.bench-replay-check',
+  scope: 'outcome-snapshot-repeat-not-full-state-replay',
+  runtime: {
+    platform: process.platform,
+    arch: process.arch,
+    node: process.version
+  },
+  allEqual,
+  report
+}, null, 2));
 if (!allEqual) process.exitCode = 1;

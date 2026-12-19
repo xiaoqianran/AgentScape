@@ -43,4 +43,27 @@ describe('replay journal', () => {
     expect(restored.compare(journal)).toBeNull();
     expect(() => ReplayJournal.fromExport({ schema: 'x' })).toThrow('REPLAY_JOURNAL_INVALID');
   });
+
+  it('records physics backend/version/platform and rejects cross-runtime comparison', () => {
+    const runtime = { physicsBackend: 'rapier', physicsVersion: '0.21.0', platform: 'linux-x64' };
+    const journal = new ReplayJournal({ seed: 9, checkpointEvery: 5, runtime });
+    journal.checkpoint(5, { door: 'open' });
+    const exported = journal.export();
+    expect(exported.runtime).toEqual(runtime);
+    const restored = ReplayJournal.fromExport(exported);
+    expect(restored.runtime).toEqual(runtime);
+    expect(restored.compare(journal)).toBeNull();
+
+    const jolt = new ReplayJournal({ seed: 9, checkpointEvery: 5, runtime: { ...runtime, physicsBackend: 'jolt' } });
+    jolt.checkpoints = structuredClone(journal.checkpoints);
+    expect(journal.compare(jolt)).toEqual({ tick: null, reason: 'runtime-mismatch', expected: runtime,
+      actual: { ...runtime, physicsBackend: 'jolt' } });
+
+    const legacy = structuredClone(exported);
+    delete legacy.runtime;
+    const old = ReplayJournal.fromExport(legacy);
+    expect(old.runtime).toEqual({ physicsBackend: null, physicsVersion: null, platform: null });
+    expect(() => ReplayJournal.fromExport({ ...exported, runtime: { physicsBackend: 5 } })).toThrow('REPLAY_JOURNAL_INVALID');
+    expect(() => new ReplayJournal({ runtime: 'rapier' })).toThrow('runtime metadata must be an object');
+  });
 });
