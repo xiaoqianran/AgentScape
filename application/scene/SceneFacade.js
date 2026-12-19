@@ -300,13 +300,14 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       if(execution.context.signal?.aborted)cancel();
       try{return (await facade.waitJob(job.id)).result;}finally{execution.context.signal?.removeEventListener('abort',cancel);}
     }});
-  world.skills?.register({name:'planSceneTask',description:'Declare immutable verifiable task goals, not an action script. Each criterion is a live relation-exists or state-equals check; objectAnyOf allows equivalent observed supports. Optional dependencies order subgoals. Every action is replanned from fresh Scene observation.',permissions:['world.read'],required:['criteria'],properties:{criteria:{type:'array',minItems:1,maxItems:32,items:{type:'object'}},dependencies:{type:'object'}},
+  world.skills?.register({name:'planSceneTask',description:'Declare immutable verifiable task goals, not an action script. Criteria are live relation-exists, state-equals, object-exists or interaction-verified checks; objectAnyOf allows equivalent observed supports. Targets may be observed entities or declared object-exists goals in the same plan. Optional dependencies order subgoals. Every action is replanned from fresh Scene observation.',permissions:['world.read'],required:['criteria'],properties:{criteria:{type:'array',minItems:1,maxItems:32,items:{type:'object'}},dependencies:{type:'object'}},
     handler:({criteria,dependencies={}})=>{
       if(!Array.isArray(criteria)||!criteria.length||criteria.length>32)throw sceneError('TASK_GOALS_INVALID');
       const graph=compileWorldAcceptance(criteria),ids=new Set(graph.checks.map(check=>check.id));
+      const declared=new Set(graph.checks.filter(check=>check.kind==='object-exists'&&check.targetId).map(check=>check.targetId));
       for(const check of graph.checks) {
-        if(!['relation-exists','state-equals'].includes(check.kind))throw sceneError('TASK_GOAL_KIND_UNSUPPORTED');
-        for(const ref of [check.targetId,check.subject,check.object,...(check.objectAnyOf || [])].filter(Boolean))if(!world.store.has(ref)&&!world.affordances.get(ref)&&!world.projectCapabilities.has(ref))throw sceneError('TASK_GOAL_TARGET_UNKNOWN');
+        if(!['relation-exists','state-equals','object-exists','interaction-verified'].includes(check.kind))throw sceneError('TASK_GOAL_KIND_UNSUPPORTED');
+        for(const ref of [check.targetId,check.subject,check.object,...(check.objectAnyOf || [])].filter(Boolean))if(!declared.has(ref)&&!world.store.has(ref)&&!world.affordances.get(ref)&&!world.projectCapabilities.has(ref))throw sceneError('TASK_GOAL_TARGET_UNKNOWN');
       }
       if(!dependencies || typeof dependencies!=='object' || Array.isArray(dependencies))throw sceneError('TASK_DEPENDENCIES_INVALID');
       const visiting=new Set(),done=new Set();

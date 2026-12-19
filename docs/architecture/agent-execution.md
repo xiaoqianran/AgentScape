@@ -1,6 +1,6 @@
 # Agent 任务执行：分阶段的单任务上下文
 
-`ToolCallingAgent` 对外保留现有构造参数、`mode` 与 `run(text, {signal, actor})`。
+`ToolCallingAgent` 对外保留现有构造参数、`mode` 与 `run(text, {signal, actor})`，并支持可选的 `taskSpec`（构造参数或 `run` 参数覆盖）。
 每次 `run()` 创建独立闭包状态；不会把任务的消息、重试计数、世界修订或未解决操作保存为 Agent 实例的跨任务共享属性。
 
 ## 执行职责
@@ -10,6 +10,7 @@
 | `ToolCallingAgent.js` | 公开入口、配置与模式判断 |
 | `execution/AgentRunSession.js` | 单次运行的观察 → 规划 → 执行 → 重新规划循环；当前世界和场景观测每轮重新读取 |
 | `execution/AgentExecutionRules.js` | 工具调用归一化、语义操作身份、世界修订血缘与辅助恢复身份等纯规则 |
+| `execution/TaskSpecBinding.js` | 将 Host 拥有的 `agentscape.task-spec` v1 绑定为不可变 Scene 任务计划；非 `ready`、空/重复/不支持的条件直接返回 `unresolved-user-requirements` |
 | `execution/AgentToolInvoker.js` | 单次工具调用、可信内部上下文、异常归一化、结果策略及世界验收证据读取 |
 | `execution/AgentRunResults.js` | 成功、未完成、无变更与规划预算结束时的证据判定 |
 

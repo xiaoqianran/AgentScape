@@ -68,6 +68,14 @@ describe('task evidence dimensions and independently bound admission',()=>{
     const fail=collectSceneChecks(envelope([passedCheck(tree),{...extra,verified:false}],false),[tree],{allowScopedExtras:true});
     expect(fail.records.at(-1).status).toBe('failed');
   });
+  it('never degrades TaskSpec coverage to agent-selected postconditions',()=>{
+    const ready=buildTaskEvidence({world,records:[],taskSpecStatus:'ready'});
+    expect(ready).toMatchObject({scope:'task-criteria',coverage:'user-derived-checks'});
+    const review=buildTaskEvidence({world,scope:'world-state',records:[],taskSpecStatus:'review-required'});
+    expect(review).toMatchObject({scope:'task-criteria',coverage:'unresolved-user-requirements'});
+    const missing=buildTaskEvidence({world,scope:'task-criteria',records:[]});
+    expect(missing).toMatchObject({scope:'task-criteria',coverage:'unresolved-user-requirements'});
+  });
   it('does not claim behavior evidence for a static world, nor missing required checks as passed',()=>{
     const records=collectSceneChecks(envelope([passedCheck(tree)]),[tree]).records;
     const evidence=buildTaskEvidence({world,scope:'world-state',records,bound:true,worldReady:true});

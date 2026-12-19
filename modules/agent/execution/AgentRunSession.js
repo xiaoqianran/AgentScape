@@ -1,6 +1,7 @@
 import { buildAgentSystemPrompt } from '../prompt/index.js';
 import { invokeAgentTool } from './AgentToolInvoker.js';
 import { finalizeModelResponse, finalizePlanningLimit } from './AgentRunResults.js';
+import { bindTaskSpec } from './TaskSpecBinding.js';
 import {
   COMPLETE_OUTCOMES, stableValue, mutationIdentity,
   worldMutationRevisionId, worldPlanIdentity, worldProposalLineageFromExecution,
@@ -9,10 +10,22 @@ import {
 } from './AgentExecutionRules.js';
 
 /** One execution context per run. Tool and world authority remain in the injected AgentTools. */
-export async function executeAgentRun(agent, text, { signal, actor = agent.tools.actor, requestDecision } = {}) {
+export async function executeAgentRun(agent, text, { signal, actor = agent.tools.actor, requestDecision, taskSpec = null } = {}) {
   const { tools, gateway:configuredGateway, maxSteps, maxRecoveryReadRounds, maxUnchangedFailures } = agent;
   // Preserve the public logger callback's original Agent receiver.
   const log = (...args) => agent.log(...args);
+  const taskSpecBinding = taskSpec == null ? null : bindTaskSpec(taskSpec);
+  if (taskSpecBinding && taskSpecBinding.status !== 'ready') {
+    const reason = taskSpecBinding.reason;
+    log(`sequence: task unresolved · ${reason}`, 'error');
+    return {
+      message: `任务未完成：用户需求尚未解析（${reason}）。`,
+      steps: 0, taskStatus: 'incomplete', termination: 'unresolved-user-requirements',
+      reason, coverage: taskSpecBinding.coverage, taskSpec,
+      lastMutation: null, unresolvedMutations: [], execution: []
+    };
+  }
+  const resultContext = taskSpec ? { taskSpec, coverage: taskSpecBinding.coverage } : {};
   tools.beginTask?.(text);
   log(`goal: ${text}`, 'goal');
   let toolDefinitions=tools.definitions();
@@ -38,7 +51,8 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
   let pendingWorldRevisionRepair=null;
   let lastMutation = null;
   let recoveryReadRounds = 0;
-  let sceneTaskPlan=null,sceneGoalEvidence=null;
+  let sceneTaskPlan=taskSpecBinding ? {criteria:structuredClone(taskSpecBinding.criteria),dependencies:structuredClone(taskSpecBinding.dependencies),source:'task-spec',...(taskSpecBinding.specId?{specId:taskSpecBinding.specId}:{})} : null;
+  let sceneGoalEvidence=null;
   const failedSceneAttempts=new Map();
   const hasSceneObservation=toolDefinitions.some(tool=>tool.name==='observeScene');
   const refreshSceneGoals=async()=>{
@@ -53,6 +67,7 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
     lastMutation:lastMutation ? structuredClone(lastMutation) : null,
     unresolvedMutations:[...unresolvedMutations.values()].map((entry)=>structuredClone(entry)),
     execution:structuredClone(execution),
+    ...resultContext,
     ...(taskAcceptanceBundle ? { acceptanceBundle:structuredClone(taskAcceptanceBundle) } : {})
   });
 
@@ -97,7 +112,8 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
     if (signal?.aborted) return cancelled(step + 1);
     return finalizeModelResponse({
       response, step, taskAcceptanceBundle, lastMutation, sceneTaskPlan,
-      sceneGoalEvidence, unresolvedMutations, execution, log
+      sceneGoalEvidence, unresolvedMutations, execution, log,
+      visualRequired: Boolean(taskSpecBinding?.visualRequired), taskSpec, coverage: taskSpecBinding?.coverage
     });
   }
 
@@ -339,7 +355,8 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
     return finalizePlanningLimit({
       maxSteps, taskAcceptanceBundle, lastMutation, sceneTaskPlan,
       sceneGoalEvidence, unresolvedMutations, execution, log,
-      recordSequence:tools.recordSequence?.bind(tools)
+      recordSequence:tools.recordSequence?.bind(tools),
+      visualRequired: Boolean(taskSpecBinding?.visualRequired), taskSpec, coverage: taskSpecBinding?.coverage
     });
   }
 
@@ -383,7 +400,7 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
         return {
           message,steps:step+1,taskStatus:'incomplete',termination:'recovery-observation-limit',
           lastMutation:lastMutation ? structuredClone(lastMutation) : null,
-          unresolvedMutations:unresolved,execution:structuredClone(execution)
+          unresolvedMutations:unresolved,execution:structuredClone(execution),...resultContext
         };
       }
       messages.push({ role:'assistant', content:response.message || '', toolCalls:response.toolCalls });

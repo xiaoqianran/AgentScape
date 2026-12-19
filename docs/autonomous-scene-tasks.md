@@ -5,7 +5,8 @@
 ## 执行流程
 
 1. 从 `context.scene` 发现物体 ID、空间关系、可操作能力与所选 Agent。
-2. 调用 `planSceneTask` 声明 1–32 个结果条件。支持现有 `state-equals`、`relation-exists` 验证；可声明无环目标依赖。
+2. 调用 `planSceneTask` 声明 1–32 个结果条件。支持 `state-equals`、`relation-exists`、`object-exists` 与 `interaction-verified`；可声明无环目标依赖。目标可以是已观察实体，也可以是同一计划中声明的 `object-exists` 目标。
+   若调用方提供 `taskSpec`（`agentscape.task-spec` v1），计划直接绑定为该用户的不可变条件；模型不能再次调用 `planSceneTask` 改写。非 `ready` 的 TaskSpec 不执行任何工具，直接以 `unresolved-user-requirements` 结束。`TaskEvidence.coverage` 同样固定为 `user-derived-checks` 或 `unresolved-user-requirements`，不会退化为 `agent-selected-postconditions`。
 3. 调用 `interactScene({goalId, interaction})`。它使用现有 `scene.interact()` Job、碰撞和导航检查，并等待动作验证。
 4. 每次动作后重新观察世界和验证目标，再选择下一步。一次响应中的后续动作被原有执行屏障拦截，防止复用过时的动作批次。
 5. 最终答复前重新验证全部目标。模型文字不能覆盖未满足条件、未解决的动作失败或世界验收失败。

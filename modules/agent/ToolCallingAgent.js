@@ -34,24 +34,25 @@ export const normalizeModelToolCall = (call) => {
 };
 
 export class ToolCallingAgent {
-  constructor({ tools, gateway, log = () => {}, maxSteps = 8, maxRecoveryReadRounds = 4, maxUnchangedFailures = 2 }) {
+  constructor({ tools, gateway, log = () => {}, maxSteps = 8, maxRecoveryReadRounds = 4, maxUnchangedFailures = 2, taskSpec = null }) {
     this.tools = tools;
     this.gateway = gateway;
     this.log = log;
     this.maxSteps = maxSteps;
     this.maxRecoveryReadRounds = maxRecoveryReadRounds;
     this.maxUnchangedFailures = maxUnchangedFailures;
+    this.taskSpec = taskSpec;
   }
 
   get mode() { return this.gateway?.isConfigured() ? 'llm' : 'unconfigured'; }
 
-  async run(text, { signal, actor = this.tools.actor } = {}) {
+  async run(text, { signal, actor = this.tools.actor, taskSpec = this.taskSpec } = {}) {
     const gateway=this.gateway;
     const requestDecision=async(request)=>{
       const response=await gateway.complete(request,{signal});
       if(signal?.aborted) return response;
       return {...response,toolCalls:response.toolCalls.map(normalizeModelToolCall)};
     };
-    return executeAgentRun(this, text, { signal, actor, requestDecision });
+    return executeAgentRun(this, text, { signal, actor, requestDecision, taskSpec });
   }
 }

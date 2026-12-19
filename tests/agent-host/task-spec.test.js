@@ -106,6 +106,7 @@ describe('TaskSpec user-owned acceptance and golden tasks',()=>{
       expect(spec.status).toBe('review-required');
       expect(result.taskStatus).toBe('incomplete');
       expect(result.verification.reason).toBe(spec.reason);
+      expect(result.evidence).toMatchObject({scope:'task-criteria',coverage:'unresolved-user-requirements'});
       expect(invocations).toHaveLength(0);
     }
   });

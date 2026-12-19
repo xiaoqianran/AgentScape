@@ -132,13 +132,14 @@ function category(records,bound){
 
 export function buildTaskEvidence({world,scope,records=[],bound=false,native=null,visualRequired=false,worldReady=false,reason=null,persistenceRequired=false,savedCheckpoint=null,taskSpecStatus,readOnly=false,snapshot=null}={}){
   const binding=worldBinding(world);
+  const effectiveScope=taskSpecStatus?'task-criteria':scope;
   const structure=category(records.filter(item=>item.dimension==='structure'),bound);
   if(native)structure.native=bound?native:{status:'unavailable',reason:'WORLD_BINDING_UNCONFIRMED'};
   const behavior=category(records.filter(item=>item.dimension==='behavior'),bound);
   const visual={required:visualRequired,status:visualRequired?'pending':'not-required',reviews:[]};
-  return {schema:'agentscape.task-evidence',schemaVersion:1,binding,scope,
+  return {schema:'agentscape.task-evidence',schemaVersion:1,binding,scope:effectiveScope,
     ...(bound&&snapshot?{snapshot:{...snapshot,scope:'sampled-runtime-state'}}:{}),
-    coverage:readOnly?'read-only':scope==='task-criteria'?(taskSpecStatus==='ready'?'user-derived-checks':'unresolved-user-requirements'):'agent-selected-postconditions',
+    coverage:readOnly?'read-only':effectiveScope==='task-criteria'?(taskSpecStatus==='ready'?'user-derived-checks':'unresolved-user-requirements'):'agent-selected-postconditions',
     worldStatus:readOnly?'not-required':worldReady?'verified':bound?'unverified':'unconfirmed',
     reason:boundedCode(reason)??null,
     dimensions:{structure,behavior,visual},

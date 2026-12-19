@@ -178,3 +178,57 @@ it('revalidates the live world after model latency before accepting a final succ
     expect(result).toMatchObject({taskStatus:'incomplete',goalVerification:{failedCount:1}});
   }finally{scene.close();world.dispose();}
 });
+
+const lampTaskSpec=(over={})=>({schema:'agentscape.task-spec',schemaVersion:1,id:'task-lamp',source:'test',
+  template:'general',status:'ready',requiredChecks:[{...lampGoal}],visual:{required:false,status:'not-evaluated'},...over});
+
+it('binds a ready TaskSpec as an immutable Scene plan and verifies completion through the live Runtime',async()=>{
+  const {scene,world,isOn}=await lampFixture();
+  try {
+    let round=0;
+    const gateway={isConfigured:()=>true,complete:async request=>{
+      round++;
+      expect(request.context.task.plan).toMatchObject({source:'task-spec',
+        criteria:[{id:'light',kind:'state-equals',targetId:'room:light',stateKey:'on',value:true}]});
+      if(round===1)return response('planSceneTask',{criteria:[{...lampGoal,value:false}]});
+      if(round===2)return response('interactScene',{goalId:'light',interaction:{actor:'worker',target:'room:light',action:'turn_on'}});
+      return {message:'开灯完成',toolCalls:[]};
+    }};
+    const result=await pump(scene,new ToolCallingAgent({tools:new AgentTools(world,{actor:'worker'}),gateway,maxSteps:8})
+      .run('打开房间灯',{taskSpec:lampTaskSpec()}));
+    expect(result).toMatchObject({taskStatus:'completed',coverage:'user-derived-checks',taskSpec:{id:'task-lamp'},
+      goalVerification:{status:'world-accepted'},unresolvedMutations:[]});
+    expect(result.execution.some(entry=>entry.tool==='planSceneTask'&&entry.reason==='TASK_PLAN_IMMUTABLE')).toBe(true);
+    expect(result.execution.some(entry=>entry.tool==='interactScene'&&entry.executed&&entry.outcome.verified)).toBe(true);
+    expect(isOn()).toBe(true);
+  }finally{scene.close();world.dispose();}
+});
+
+it('returns unresolved-user-requirements and runs no tools when a TaskSpec is not ready',async()=>{
+  const {scene,world,isOn}=await lampFixture();
+  try {
+    let calls=0;
+    const gateway={isConfigured:()=>true,complete:async()=>{calls++;throw new Error('gateway must not run');}};
+    const result=await pump(scene,new ToolCallingAgent({tools:new AgentTools(world,{actor:'worker'}),gateway})
+      .run('创建一辆跑车',{taskSpec:lampTaskSpec({status:'review-required',reason:'TASK_SPEC_REVIEW_REQUIRED',requiredChecks:[]})}));
+    expect(result).toMatchObject({taskStatus:'incomplete',termination:'unresolved-user-requirements',
+      reason:'TASK_SPEC_REVIEW_REQUIRED',coverage:'unresolved-user-requirements',steps:0,execution:[]});
+    expect(calls).toBe(0);expect(isOn()).toBe(false);
+  }finally{scene.close();world.dispose();}
+});
+
+it('accepts object-exists and interaction-verified goals whose target is declared in the same plan',async()=>{
+  const {scene,world}=await lampFixture();
+  try {
+    const tools=new AgentTools(world,{actor:'worker'});
+    const plan=await tools.call('planSceneTask',{criteria:[
+      {id:'goal-tree',kind:'object-exists',targetId:'new_tree'},
+      {id:'goal-pluck',kind:'interaction-verified',targetId:'new_tree',capability:'PLUCK',source:'asset'}
+    ]});
+    expect(plan).toMatchObject({status:'scene-task-plan'});
+    expect(plan.criteria.map(check=>check.kind)).toEqual(['object-exists','interaction-verified']);
+    await expect(tools.call('planSceneTask',{criteria:[
+      {id:'ghost',kind:'interaction-verified',targetId:'ghost',capability:'OPEN',source:'project'}
+    ]})).rejects.toThrow('TASK_GOAL_TARGET_UNKNOWN');
+  }finally{scene.close();world.dispose();}
+});
