@@ -6,13 +6,23 @@
 import { execFileSync } from 'node:child_process';
 import { stateHash } from '../../modules/world/runtime/simulation/ReplayJournal.js';
 
-const tasks = process.argv.slice(2).length ? process.argv.slice(2)
-  : ['AS-EMB-001', 'AS-EMB-002', 'AS-EMB-003'];
-const run = (taskId) => JSON.parse(execFileSync(process.execPath,
-  ['dev/benchmarks/benchmark.mjs', '--reference', taskId],
+const args = process.argv.slice(2);
+const tasks = [];
+let layouts = ['a', 'b'];
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--layout') {
+    layouts = (args[++i] || '').split(',').filter(Boolean);
+    continue;
+  }
+  tasks.push(args[i]);
+}
+if (!tasks.length) tasks.push('AS-EMB-001', 'AS-EMB-002', 'AS-EMB-003');
+if (!layouts.length) { console.error('BENCH_REPLAY_LAYOUT_REQUIRED'); process.exit(1); }
+const run = (taskId, layout) => JSON.parse(execFileSync(process.execPath,
+  ['dev/benchmarks/benchmark.mjs', '--reference', taskId, '--layout', layout],
   { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024 }));
 const outcome = (r) => ({
-  passed: r.passed, score: r.score,
+  layout: r.layout, passed: r.passed, score: r.score,
   checks: r.checks.map(c => ({ id: c.id, verified: c.verified })),
   objects: [...r.snapshot.objects]
     .sort((a, b) => a.id.localeCompare(b.id))
@@ -20,21 +30,23 @@ const outcome = (r) => ({
 });
 let allEqual = true;
 const report = [];
-for (const taskId of tasks) {
-  const a = run(taskId), b = run(taskId);
-  const hashA = stateHash(outcome(a)), hashB = stateHash(outcome(b));
-  let maxDelta = 0;
-  const byId = new Map(b.snapshot.objects.map(o => [o.id, o]));
-  for (const o of a.snapshot.objects) {
-    const other = byId.get(o.id);
-    if (!other) continue;
-    o.transform.position.forEach((v, i) =>
-      { maxDelta = Math.max(maxDelta, Math.abs(v - other.transform.position[i])); });
+for (const layout of layouts) {
+  for (const taskId of tasks) {
+    const a = run(taskId, layout), b = run(taskId, layout);
+    const hashA = stateHash(outcome(a)), hashB = stateHash(outcome(b));
+    let maxDelta = 0;
+    const byId = new Map(b.snapshot.objects.map(o => [o.id, o]));
+    for (const o of a.snapshot.objects) {
+      const other = byId.get(o.id);
+      if (!other) continue;
+      o.transform.position.forEach((v, i) =>
+        { maxDelta = Math.max(maxDelta, Math.abs(v - other.transform.position[i])); });
+    }
+    const equal = hashA === hashB;
+    allEqual &&= equal && a.passed && b.passed;
+    report.push({ layout, taskId, passed: [a.passed, b.passed], hashA, hashB, equal,
+      maxPositionDelta: Number(maxDelta.toFixed(9)) });
   }
-  const equal = hashA === hashB;
-  allEqual &&= equal && a.passed && b.passed;
-  report.push({ taskId, passed: [a.passed, b.passed], hashA, hashB, equal,
-    maxPositionDelta: Number(maxDelta.toFixed(9)) });
 }
 console.log(JSON.stringify({
   schema: 'agentscape.bench-replay-check',

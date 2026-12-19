@@ -7,20 +7,25 @@ import { AgentTools } from '../../application/AgentTools.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
 import { createWoodlandWorkshop } from '../../modules/world/content/woodlandWorkshop.js';
+import { getBenchmarkLayout } from '../../application/tasks/BenchmarkLayouts.js';
 import { WorldBuilder } from '../../modules/world/build/WorldBuilder.js';
 import { createCodeExecutor } from './CodeExecutor.js';
 import { installHeadlessAssetIO } from './HeadlessAssetIO.js';
 import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 export const authoringSkills = ['runAuthoringCode','listAuthoringNodes','prepareAuthoringAsset','promoteAuthoringNode','updateAuthoringEntity','verifyAuthoringEntity'];
 export const allowedSkills = ['spawnAsset','moveObject','approachAndInteract','approachAndPickup','approachAndPlace','navigateTo','replaceAsset'];
-export const criteria = [
- {id:'valid',kind:'world-valid'},
- {id:'open',kind:'interaction-verified',targetId:'cabinet_01',capability:'OPEN'},
- {id:'pickup',kind:'interaction-verified',targetId:'cup_01',capability:'PICKUP'},
- {id:'place',kind:'interaction-verified',targetId:'table_01',capability:'PLACE'},
- {id:'support',kind:'relation-exists',subject:'cup_01',predicate:'ON',object:'table_01',surfaceId:'top'},
- {id:'unresolved',kind:'no-unresolved'}
-];
+export function criteriaForLayout(layout = 'a') {
+ const refs = getBenchmarkLayout(layout).refs;
+ return [
+  {id:'valid',kind:'world-valid'},
+  {id:'open',kind:'interaction-verified',targetId:refs.cabinetId,capability:'OPEN'},
+  {id:'pickup',kind:'interaction-verified',targetId:refs.cupId,capability:'PICKUP'},
+  {id:'place',kind:'interaction-verified',targetId:refs.tableId,capability:'PLACE'},
+  {id:'support',kind:'relation-exists',subject:refs.cupId,predicate:'ON',object:refs.tableId,surfaceId:'top'},
+  {id:'unresolved',kind:'no-unresolved'}
+ ];
+}
+export const criteria = criteriaForLayout('a');
 export class HeadlessWorldHost {
  static async create(options = {}) {
   installHeadlessAssetIO();
@@ -36,29 +41,35 @@ export class HeadlessWorldHost {
   const executor=options.executorFactory ? options.executorFactory() : createCodeExecutor({...options.codeExecution,configPath:options.sandboxConfig ?? options.codeExecution?.configPath});
   const session=createSession(null,{codeExecutor:executor,codeGLTFLoader:createHeadlessGLTFLoader(),authoringOptions:{executeCode:request=>executor.execute(request)},assetModule:createAssetModule({manifests:local,compiledStore:options.repository?.compiledStore(options.owner),manifestStore:null,libraryStore:null,gltfLoader:createHeadlessGLTFLoader()}),environmentFactory:createWoodlandWorkshop});
   const {world}=session;
-  const host=new HeadlessWorldHost(world,{...options,session,executor});
+  const layout=getBenchmarkLayout(options.layout ?? 'a');
+  const host=new HeadlessWorldHost(world,{...options,session,executor,layout});
   host.templateAssets=new Map([['cabinet',{sha256:createHash('sha256').update(bytes).digest('hex'),manifest:structuredClone(local.cabinet)}]]);
   try { if(options.repository&&options.assetIds?.length)await options.repository.attach(options.owner,world.assetModule,options.assetIds);await world.init(); await host.prepare(); return host; }
   catch(error) { host.close(); throw error; }
  }
- constructor(world,{maxSteps=12000,timeoutMs=30000,maxObjects=64,session,executor,renewableActions=false,unlimitedActions=false}={}) {
+ constructor(world,{maxSteps=12000,timeoutMs=30000,maxObjects=64,session,executor,renewableActions=false,unlimitedActions=false,layout='a'}={}) {
   this.world=world; this.maxSteps=maxSteps; this.timeoutMs=timeoutMs; this.maxObjects=maxObjects;
   this.session=session; this.executor=executor;
+  this.layout=getBenchmarkLayout(layout ?? 'a');
+  this.actorId=this.layout.refs.actorId;
+  this.defaultCriteria=criteriaForLayout(this.layout);
   this.authoringSources=[];
   world.policy.profiles.set('remote',new Set(['world.read','world.write','spatial.read','physics.read','asset.read','asset.write']));
   this.budget=new ActionBudget({renewable:renewableActions,unlimited:unlimitedActions});
   this.shutdown=new AbortController();
   this.unresolved=new Map();
   world.lastTaskObservation={unresolvedMutations:[]};
-  this.tools=new AgentTools(world,{scene:session.scene,profile:'remote',actor:'agent_01',source:'remote-mcp'});
+  this.tools=new AgentTools(world,{scene:session.scene,profile:'remote',actor:this.actorId,source:'remote-mcp'});
  }
  async prepare() {
+  const { refs, poses, occluders = [] } = this.layout;
   const ir={schema:'agentscape.world-ir',schemaVersion:1,revision:{id:'remote-task-r1',reason:'trusted offline template'},provenance:{source:'remote-mcp',createdBy:'AgentScape',evidenceRefs:[]},intent:{name:'Remote Task Arena',description:'Open cabinet, pick up cup, place on table'},policy:{generation:{generate:false},physics:{fallbackPolicy:'deny'}},entities:[
-   {id:'agent_01',asset:{assetId:'agent'},transform:{position:[2,0,2]},capabilityIntent:[],initialState:{}},
-   {id:'cabinet_01',asset:{assetId:'cabinet'},transform:{position:[-3,0,-5]},capabilityIntent:['OPEN'],initialState:{}},
-   {id:'cup_01',asset:{assetId:'cup'},capabilityIntent:['PICKUP'],initialState:{}},
-   {id:'table_01',asset:{assetId:'table'},transform:{position:[2.5,0,-3]},capabilityIntent:[],initialState:{}}
-  ],spatial:{relations:[{subject:'cup_01',predicate:'INSIDE',object:'cabinet_01',receptacleId:'interior'}],constraints:[]},interactions:[],rules:[],acceptance:[]};
+   {id:refs.actorId,asset:{assetId:'agent'},transform:{position:[...poses.actor]},capabilityIntent:[],initialState:{}},
+   {id:refs.cabinetId,asset:{assetId:'cabinet'},transform:{position:[...poses.cabinet]},capabilityIntent:['OPEN'],initialState:{}},
+   {id:refs.cupId,asset:{assetId:'cup'},capabilityIntent:['PICKUP'],initialState:{}},
+   {id:refs.tableId,asset:{assetId:'table'},transform:{position:[...poses.table]},capabilityIntent:[],initialState:{}},
+   ...occluders.map(item=>({id:item.id,asset:{assetId:item.assetId},transform:{position:[...item.position]},capabilityIntent:[],initialState:{}}))
+  ],spatial:{relations:[{subject:refs.cupId,predicate:'INSIDE',object:refs.cabinetId,receptacleId:'interior'}],constraints:[]},interactions:[],rules:[],acceptance:[]};
   const result=await new WorldBuilder(this.world).run(ir);
   if(result.pipeline.state.reports.worldAdmission.status==='rejected') throw new Error('TEMPLATE_REJECTED');
  }
@@ -140,13 +151,13 @@ export class HeadlessWorldHost {
  }
  observe(offset=0,limit=25) {
   const ids=this.scene.observe().objects.map(object=>object.id),page=ids.slice(offset,offset+limit);
-  return {environmentId:this.world.environment.id,tick:this.world.simulation.tick,objects:page.map(id=>this.world.queries.getObjectInfo(id)),agent:this.world.observation.actor('agent_01'),relations:this.world.observation.relations(page,{limit:100}),total:ids.length,nextOffset:offset+limit<ids.length?offset+limit:null};
+  return {environmentId:this.world.environment.id,tick:this.world.simulation.tick,objects:page.map(id=>this.world.queries.getObjectInfo(id)),agent:this.world.observation.actor(this.actorId),relations:this.world.observation.relations(page,{limit:100}),total:ids.length,nextOffset:offset+limit<ids.length?offset+limit:null};
  }
  inspect(id) { if(!this.world.queries.hasObject(id)) throw new Error('OBJECT_NOT_FOUND'); return {object:this.world.queries.getObjectInfo(id),articulation:this.world.observation.articulation(id),relations:this.world.observation.relations([id],{limit:100})}; }
- async verify(checks=criteria) {
+ async verify(checks=this.defaultCriteria) {
   const evidence=await this.tools.call('evaluateWorldAcceptance',{criteria:checks});
-  const carry=this.world.queries.carryStatus('agent_01');
-  return {state:evidence.status==='world-accepted' && (checks!==criteria || carry.status==='empty')?'verified':'unverified',evidence,carry};
+  const carry=this.world.queries.carryStatus(this.actorId);
+  return {state:evidence.status==='world-accepted' && (checks!==this.defaultCriteria || carry.status==='empty')?'verified':'unverified',evidence,carry};
  }
  close() {
   if(this.closed)return;

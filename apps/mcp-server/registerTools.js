@@ -139,7 +139,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
  add('authoring_verify','Check entity physics and navigation. Unexercised interaction remains unverified; use action_execute to exercise it.',{...session,nodeId:id},(a,e)=>run(a,s=>s.host.tools.call('verifyAuthoringEntity',{nodeId:a.nodeId}),e));
  add('authoring_export','Save original successful code revisions, editable draft and promotion links. Does not bundle compiled assets or import a world.',session,(a,e)=>run(a,s=>manager.exportAuthoring(s),e));
  add('agent_hear','Hear nearby active sounds from the session actor perspective.',session,(a,e)=>run(a,s=>({
-   tick:s.host.world.simulation.tick,sounds:s.host.world.timeline.observeSounds('agent_01')
+   tick:s.host.world.simulation.tick,sounds:s.host.world.timeline.observeSounds(s.host.actorId)
  }),e));
  add('world_observe','Observe bounded objects and physical relations.',{...session,offset:z.number().int().min(0).max(64).default(0),limit:z.number().int().min(1).max(50).default(25)},(a,e)=>run(a,s=>({worldSessionId:s.id,execution:s.host.world.mutationOwner?'running':'idle',...s.host.observe(a.offset,a.limit)}),e));
  add('object_inspect','Inspect a real object and articulation evidence.',{...session,id},(a,e)=>run(a,s=>s.host.inspect(a.id),e));

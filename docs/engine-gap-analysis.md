@@ -11,7 +11,7 @@
 | `npm run architecture:validate` | 通过（exit=0） |
 | `npm run typecheck` | 通过（exit=0） |
 | `npm run test:runtime` | 8 文件 61 项全过 |
-| `node dev/benchmarks/benchmark.mjs --self-test` | passed；负例（empty/shortcut/reclosed/target-removed/guess）均正确判失败 |
+| `node dev/benchmarks/benchmark.mjs --self-test` | passed；布局 a/b 两个布局的正例通过，负例（empty/shortcut/reclosed/target-removed/guess）均正确判失败 |
 | Bench 参考任务 AS-EMB-001/002/003 | 逐项 passed，score 均为 1 |
 
 仅代表本地固定脚本与证据逻辑。独立作者、真实模型、干净发布包、GPU 长测仍待取证，与长期计划的自述一致。
@@ -85,7 +85,7 @@ UE 没有、AgentScape 独有的三样：affordance 能力发现（对象自报�
 真正需要补的（按为什么排序）：
 
 1. 语义理解深度——一切可交互的前提；修正闭环已补"改一次、下次建议"，纠正数据回流已落地（2026-12-15）：LearnedSemanticRules 按命名节点结构记住确认语义，SemanticHeuristicPass 优先查学习规则（confidence 0.9、source=correction-template），AssetCompiler 与 SceneObjectForge 均可注入同一规则库。
-2. 确定性重放 + 性能门禁——没有这两样，Bench 对照与"引擎变快了"都只是感觉。（2026-12-15 已落地 ReplayJournal：规范化状态哈希、命令日志、检查点比对，WorldRuntime 以 `replay:{seed,checkpointEvery}` opt-in，导出记录 `runtime.{physicsBackend,physicsVersion,platform}`，`compare()` 先报告运行时不一致；2026-12-15 Bench 三参考任务跨进程双跑哈希全等、最大位置差 0，`npm run bench:replay` 可复验（该脚本只是参考任务 outcome 快照复跑，不等于全状态重放）；2026-12-15 cnb-chutianqiuer（Linux/Node 26）复跑哈希与 PC2（Windows/Node 24）逐项相同，跨机器逐位一致已证。）
+2. 确定性重放 + 性能门禁——没有这两样，Bench 对照与"引擎变快了"都只是感觉。（2026-12-15 已落地 ReplayJournal：规范化状态哈希、命令日志、检查点比对，WorldRuntime 以 `replay:{seed,checkpointEvery}` opt-in，导出记录 `runtime.{physicsBackend,physicsVersion,platform}`，`compare()` 先报告运行时不一致；Bench 三参考任务在 a/b 两布局跨进程双跑哈希全等、最大位置差 0，`npm run bench:replay` 可复验（该脚本只是参考任务 outcome 快照复跑，不等于全状态重放）；2026-12-15 cnb-chutianqiuer（Linux/Node 26）复跑哈希与 PC2（Windows/Node 24）逐项相同，跨机器逐位一致已证。）
 3. 几何处理补强（碰撞体/凸包质量、部件分割）——决定任意 GLB 能否变成可交互资产，是资产规模瓶颈；CSG/减面建模编辑不做。
 4. 约束式 PCG——LLM 出高层意图、PCG 出精确可重复布局；约束放置已落地（2026-12-15）：modules/generation/pcg/ConstraintPlacer 种子确定性保证间距/禁区/边界/可达合法性，放不下明确报告 unplaced；支撑面放置待接表面查询。
 5. 动画 IK/retarget——具身通用抓取绕不过去。双骨 IK 解析解已落地（2026-12-15，modules/world/runtime/animation/TwoBoneIk，极向量弯曲、不可达钳制并标记）；骨骼绑定与 retarget 待接 AnimationSystem。

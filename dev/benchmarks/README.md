@@ -41,7 +41,7 @@ node dev/benchmarks/benchmark.mjs --self-test
 node dev/benchmarks/benchmark.mjs --reference
 ```
 
-自测覆盖真实具身交互、空操作、编辑位置捷径、过期开门回执、执行中目标被取走，以及工具范围和终态冻结。参考执行是固定脚本，不代表任何 LLM 的成绩。报告记录 Git 基线/工作区是否有修改、逐项验收、工具调用轨迹和最终场景快照；score 仅计算 scoreCriteria 中明确声明的任务目标的完成比例，passed 要求全部目标及完整性检查通过。运行环境错误应独立报告，不能当作模型答错。
+自测覆盖真实具身交互、空操作、编辑位置捷径、过期开门回执、执行中目标被取走，以及工具范围和终态冻结，并在默认布局 `a` 与第二个布局 `b` 上分别执行全部正负例。第二布局改变了 actor/cabinet/cup/table 的对象 ID 与位置，桌子位于角色和柜子之间形成绕行。参考执行是固定脚本，不代表任何 LLM 的成绩。报告记录 Git 基线/工作区是否有修改、逐项验收、工具调用轨迹和最终场景快照；score 仅计算 scoreCriteria 中明确声明的任务目标的完成比例，passed 要求全部目标及完整性检查通过。运行环境错误应独立报告，不能当作模型答错。
 
 ## 模型接入
 
@@ -64,6 +64,16 @@ AS-EMB-003 使用 `--reference AS-EMB-003` 或 `--stdio AS-EMB-003`。该固定�
 
 
 AS-EMB-002 / AS-EMB-003 v2 将历史开门动作回执与终态关节坐标分开判分；先开再关属于明确负例。新版分数不可直接与 v1 横向比较。
+
+所有参考任务默认使用布局 `a`，传 `--layout b` 可切换到第二布局，例如：
+
+```sh
+node dev/benchmarks/benchmark.mjs --reference --layout b
+node dev/benchmarks/benchmark.mjs --reference AS-EMB-002 --layout b
+node dev/benchmarks/benchmark.mjs --self-test
+```
+
+`describe()` 与结果 JSON 会带 `layout` 字段。`npm run bench:replay` 默认复跑 `a`、`b` 两个布局的全部参考任务，也可用 `--layout a` 或 `--layout b` 限定。
 
 ### World partition
 
