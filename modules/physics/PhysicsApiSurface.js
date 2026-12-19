@@ -101,6 +101,7 @@ export const PHYSICS_API_EXCLUDED = Object.freeze({
   step:'Lab host owns the fixed-step loop via workbench.step',
   writeback:'Runtime internal, invoked by step()',
   updateCollisionEvents:'Runtime internal, invoked by step()',
+  updateSolverTiers:'Runtime internal active-body solver tier update, invoked by step()',
   resetWorld:'Destroys the observed world; the Lab re-creates the scenario instead',
   addEnvironment:'Host-owned environment topology',
   addFloor:'Host-owned environment topology',

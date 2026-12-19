@@ -2,10 +2,16 @@ import {test, expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
 test('two tabs recover a blocked schema upgrade and reject stale writes', async ({context}) => {
-  const source = await readFile(new URL('../../apps/studio/persistence/AuthoringWorldStore.js',import.meta.url),'utf8');
-  await context.route('http://storage.test/**', route => route.request().url().endsWith('.js')
-    ? route.fulfill({contentType:'application/javascript',body:source})
-    : route.fulfill({contentType:'text/html',body:'<title>storage</title>'}));
+  const modules = new Map([
+    ['/store.js', await readFile(new URL('../../apps/studio/persistence/AuthoringWorldStore.js',import.meta.url),'utf8')],
+    ['/bootstrap/startupRead.js', await readFile(new URL('../../apps/studio/bootstrap/startupRead.js',import.meta.url),'utf8')]
+  ]);
+  await context.route('http://storage.test/**', route => {
+    const source = modules.get(new URL(route.request().url()).pathname);
+    return source
+      ? route.fulfill({contentType:'application/javascript',body:source})
+      : route.fulfill({contentType:'text/html',body:'<title>storage</title>'});
+  });
   const first=await context.newPage(), second=await context.newPage();
   for(const page of [first,second]) {
     await page.goto('http://storage.test/');

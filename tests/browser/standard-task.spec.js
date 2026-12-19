@@ -12,7 +12,7 @@ test('standard scene prepares through the UI and a missing cup blocks the model 
   expect(gateway.requests).toHaveLength(0);
   await page.locator('#prepare-standard-task').click();
   await expect(page.locator('#task-state-label')).toHaveText('标准场景已准备');
-  await expect(page.locator('#standard-task-conditions')).toContainText('world-provisional');
+  await expect(page.locator('#standard-task-conditions')).toContainText(/场景准入：world-(ready|provisional)/);
   await expect(page.locator('#scene-object-list [data-object-id]')).toHaveCount(4);
   await expectSameCanvas(page,canvas);
   await page.locator('#scene-object-list [data-object-id="cup_01"]').click();

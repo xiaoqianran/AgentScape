@@ -88,6 +88,9 @@ export class HeadlessWorldHost {
   if(!this.closed) {
    this.world.quarantine('SESSION_RETIRED');
    this.close();
+   // Pending route/action promises can settle after isolation. The world is
+   // retired and rejects writes, so release the stale mutation lease now.
+   if(this.world.mutationOwner)this.world.mutationOwner=null;
   }
  }
  recordOutcome(skill,args,state,reason) {

@@ -6,6 +6,8 @@ test('conflicting Runtime saves from two tabs retain both documents',async({cont
   for(const name of ['RuntimeSceneStore','LocalSceneStore','AuthoringWorldStore']){
     modules.set('/'+name+'.js',await readFile(new URL('../../apps/studio/persistence/'+name+'.js',import.meta.url),'utf8'));
   }
+  modules.set('/foundation/browserStorage.js',await readFile(new URL('../../foundation/browserStorage.js',import.meta.url),'utf8'));
+  modules.set('/bootstrap/startupRead.js',await readFile(new URL('../../apps/studio/bootstrap/startupRead.js',import.meta.url),'utf8'));
   await context.route('http://storage.test/**',route=>{
     const source=modules.get(new URL(route.request().url()).pathname);
     return route.fulfill({contentType:source?'application/javascript':'text/html',body:source || '<title>Runtime storage</title>'});
