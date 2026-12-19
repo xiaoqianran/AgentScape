@@ -1,0 +1,8 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>WebGPU vs WebGL2 comparison</title><link rel="icon" href="data:,">
+<body style="margin:0;font:14px system-ui"><div id="viewport" style="display:flex;gap:12px;flex-wrap:wrap"></div><pre id="result"></pre>
+<script type="module">
+import {runWebGpuWebGlComparison} from './002-webgpu-webgl-compare.mjs';
+window.runWebGpuWebGlComparison=(options={})=>runWebGpuWebGlComparison({container:document.querySelector('#viewport'),...options});
+document.querySelector('#viewport').insertAdjacentHTML('beforebegin','<button id="run">运行 WebGPU / WebGL2 对照</button>');
+document.querySelector('#run').onclick=async()=>{try{document.querySelector('#result').textContent=JSON.stringify(await window.runWebGpuWebGlComparison(),null,2);}catch(error){document.querySelector('#result').textContent=error.stack||String(error);}};
+</script></body></html>
