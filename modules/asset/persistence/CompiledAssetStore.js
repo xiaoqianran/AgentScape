@@ -1,4 +1,4 @@
-import { openAssetDatabase } from './AssetRecordStore.js';
+import { openAssetDatabase, readAssetDatabase, writeAssetDatabase } from './AssetRecordStore.js';
 
 const DB_NAME = 'agentscape-assets';
 const STORE_NAME = 'compiled-glb';
@@ -20,16 +20,10 @@ export class CompiledAssetStore {
 
   async put(key, bytes, metadata = {}) {
     const value = { bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), metadata, savedAt: new Date().toISOString() };
-    const db = await this.open();
-    if (!db) { this.memory.set(key, value); return key; }
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(value, key);
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
+    return writeAssetDatabase(() => this.open(), STORE_NAME, store => store.put(value, key), key, () => {
+      this.memory.set(key, value);
+      return key;
     });
-    db.close();
-    return key;
   }
 
   async get(key) {
@@ -44,31 +38,14 @@ export class CompiledAssetStore {
       if (offset !== bytes.length) throw new Error('ASSET_RESOURCE_SIZE_MISMATCH');
       return { bytes, metadata: { contentAddressed: true } };
     }
-    const db = await this.open();
-    if (!db) return this.memory.get(key) || null;
-    const value = await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const request = tx.objectStore(STORE_NAME).get(key);
-      request.onsuccess = () => resolve(request.result || null);
-      request.onerror = () => reject(request.error);
-    });
-    db.close();
-    return value;
+    const value = await readAssetDatabase(() => this.open(), STORE_NAME, store => store.get(key), () => this.memory.get(key));
+    return value || null;
   }
 
   async has(key) { return Boolean(await this.get(key)); }
 
   async delete(key) {
     if (this.sources.delete(key)) return true;
-    const db = await this.open();
-    if (!db) return this.memory.delete(key);
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(key);
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-    return true;
+    return writeAssetDatabase(() => this.open(), STORE_NAME, store => store.delete(key), true, () => this.memory.delete(key));
   }
 }

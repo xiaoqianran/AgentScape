@@ -54,6 +54,8 @@ World Object
 
 配置 Manifest 持久化时，同一资产的写入按 ID 串行，先持久化再更新 Registry。失败不发布新清单，也不覆盖上一个已注册版本；生产请求可重试。无持久化的运行时仍只注册到内存。
 
+Manifest、资产库和编译字节共用 IndexedDB 的事务和连接关闭逻辑，仍保留各自的 v1 数据库与外部键。连接阻塞或事务失败时明确报错，不回退到内存；编译资源的流式读取与解码预算保持独立。
+
 验证：`npm run test:asset`、`npm run assets:validate`、`npm run architecture:validate`。
 
 ### Recipe 程序化纹理
