@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>山地观测站 · 世界联合评测</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#201c27;color:#eedfeb}
+*{box-sizing:border-box}body{margin:0}main{max-width:1440px;margin:auto;padding:22px}
+h1{font-size:24px;letter-spacing:.04em;margin:0 0 6px}p{margin:0;color:#bdafc5;line-height:1.5}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:17px 0}
+button,a,select{font:inherit;color:#eadcf1}button,select{border:1px solid #5d506a;background:#352c40;border-radius:7px;padding:8px 12px}button:hover:not(:disabled){background:#51405d}button:disabled{opacity:.45}a{color:#d8b7ed}
+#stage{aspect-ratio:16/9;min-height:250px;background:#171720;border:1px solid #453b51;border-radius:10px;overflow:hidden;position:relative}
+canvas{width:100%;height:100%;display:block}#status{padding:12px 4px}#status[data-state=error]{color:#ffb9b1}#status[data-state=done]{color:#b8e8bb}
+details{margin-top:12px;border-top:1px solid #453b51;padding:12px 4px}summary{cursor:pointer;color:#cdb4dc}pre{overflow:auto;background:#292330;padding:12px;border-radius:8px;font-size:12px;max-height:360px}
+.control{display:flex;align-items:center;gap:5px;padding:4px 7px}small{color:#bbadc7}
+</style></head>
+<body><main>
+<h1>山地观测站</h1>
+<p>穿过林地与狭窄栈桥，到达东侧观测站。远景、区域 GLB 与真实物理分别管理；验收结果从实际运行状态读取。</p>
+<nav><button id="mission" disabled>前往观测站</button><button id="return" disabled>返回西区</button><label class="control"><input type="checkbox" id="blocked" disabled>封闭栈桥</label><button id="close" disabled>关闭世界</button><button id="open" disabled>重新打开</button><label class="control">模拟速率 <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="8">8×（验收）</option></select></label><small id="backend"></small></nav>
+<div id="stage" aria-label="山地观测站三维世界"></div><div id="status" role="status">正在准备世界…</div>
+<details><summary>实时证据与资源计数</summary><pre id="report"></pre></details>
+<p><a href="../music-estate/">上一轮庄园视觉实验</a></p>
+</main><script type="module" src="./main.js"></script></body></html>
