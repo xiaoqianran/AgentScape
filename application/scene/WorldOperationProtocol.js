@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { modelSchema, operations, sceneInteractionSchema } from './SceneContracts.js';
+import { modelSchema, operations, applySchema, sceneInteractionSchema, sceneAcceptanceCheckSchema } from './SceneContracts.js';
 
 const empty = z.strictObject({});
 const uuid = z.uuid();
@@ -7,7 +7,9 @@ const revision = z.int().nonnegative();
 export const worldOperationInputs = {
   job: z.strictObject({ jobId: z.string().regex(/^job_[a-f0-9-]+$/) }),
   sceneSave: z.strictObject({ format: z.enum(['inline', 'world-file']).default('inline') }),
-  restore: z.strictObject({ saveId: uuid })
+  restore: z.strictObject({ saveId: uuid }),
+  assetList: z.strictObject({ offset: z.int().min(0).max(128).default(0), limit: z.int().min(1).max(20).default(20) }),
+  assetInspect: z.strictObject({ assetId: z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/) })
 };
 export const worldOperationRequestSchema = z.strictObject({
   version: z.literal(1), operation: z.string().min(1).max(64),
@@ -21,11 +23,20 @@ const edit = (input, make) => ({
   input, tool: 'scene_apply', mode: 'edit', requestId: true, revision: true, args: params => ({ operations: [make(params)] })
 });
 const read = (input, tool, args = params => params) => ({ input, tool, mode: 'read', args });
+const history = operation => ({
+  ...read(empty, 'scene_history', () => ({ operation })),
+  mode: operation === 'status' ? 'read' : 'history',
+  requestId: operation !== 'status', revision: operation !== 'status'
+});
 const shapeOf = type => operations.options.find(schema => schema.shape.type.value === type).omit({ type: true });
 const catalog = new Map(Object.entries({
   'object.create': edit(modelSchema, model => ({ type: 'add', model })),
   'object.setTransform': edit(shapeOf('setTransform'), params => ({ type: 'setTransform', ...params })),
   'object.remove': edit(shapeOf('remove'), params => ({ type: 'remove', ...params })),
+  'scene.batch': { ...read(applySchema.pick({ operations: true }), 'scene_apply'), mode: 'edit', requestId: true, revision: true },
+  'history.status': history('status'),
+  'history.undo': history('undo'),
+  'history.redo': history('redo'),
   'object.inspect': read(z.strictObject({ id: z.string().min(1).max(256) }), 'scene_observe', ({ id }) => ({ target: id })),
   'query.objects': read(z.strictObject({
     offset: z.int().min(0).max(1000000).default(0), limit: z.int().min(1).max(1000).default(50)
@@ -36,10 +47,15 @@ const catalog = new Map(Object.entries({
   'world.close': { input: empty, tool: 'session_close', mode: 'lifecycle', session: 'required', args: () => ({}) },
   'world.save': { ...read(empty, 'world_save'), mode: 'persistence', session: 'required' },
   'world.restore': { ...read(worldOperationInputs.restore, 'world_restore'), mode: 'persistence', session: 'none', requestId: true },
+  'scene.verify': read(z.strictObject({
+    criteria: z.array(sceneAcceptanceCheckSchema).min(1).max(32), snapshot:z.enum(['inspect','visual']).optional()
+  }), 'scene_verify'),
   'scene.save': { ...read(worldOperationInputs.sceneSave, 'scene_save'), mode: 'export' },
   'scene.interact': { ...read(z.strictObject({ interaction: sceneInteractionSchema }), 'scene_interact'), mode: 'action', requestId: true },
   'task.status': read(worldOperationInputs.job, 'scene_job'),
-  'task.cancel': { ...read(worldOperationInputs.job, 'scene_cancel'), mode: 'action' }
+  'task.cancel': { ...read(worldOperationInputs.job, 'scene_cancel'), mode: 'action' },
+  'asset.list': { ...read(worldOperationInputs.assetList, 'asset_list'), session: 'none' },
+  'asset.inspect': { ...read(worldOperationInputs.assetInspect, 'asset_inspect'), session: 'none' }
 }));
 
 export function listWorldOperations(isAvailable = () => true) {

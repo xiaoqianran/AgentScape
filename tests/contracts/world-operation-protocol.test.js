@@ -20,7 +20,10 @@ it('only advertises operations whose underlying tool is available and rejects in
     [request('world.create', {}, { requestId: randomUUID() }), 'REQUEST_ID_UNSUPPORTED'],
     [request('object.remove', { id: 'cup' }), 'REQUEST_ID_REQUIRED'],
     [request('query.objects', {}, { expectedRevision: 0 }), 'EXPECTED_REVISION_UNSUPPORTED'],
-    [request('query.objects', { worldSessionId: randomUUID() }), 'INVALID_ARGUMENTS']
+    [request('query.objects', { worldSessionId: randomUUID() }), 'INVALID_ARGUMENTS'],
+    [request('scene.batch', { operations: [{type:'remove',id:'cup'}], atomic:true }, {requestId:randomUUID()}), 'INVALID_ARGUMENTS'],
+    [request('history.undo'), 'REQUEST_ID_REQUIRED'],
+    [request('asset.inspect', {assetId:'asset',includeSource:true}), 'INVALID_ARGUMENTS']
   ]) expect(await dispatchWorldOperation(input, invoke)).toMatchObject({ ok: false, error: { code } });
   expect(invoke).not.toHaveBeenCalled();
 });
@@ -113,6 +116,39 @@ it('reuses owner-scoped headless execution, real scene revision, bounded replay,
     expect(await run(request('task.status', { jobId: 'job_000' }, context))).toMatchObject({ ok: false, error: { code: 'JOB_NOT_FOUND' } });
     expect(await run(request('object.remove', { id: 'protocolCup' }, { ...context, requestId: randomUUID() }))).toMatchObject({ ok: true });
     expect(await run(request('object.inspect', { id: 'protocolCup' }, context))).toMatchObject({ ok: false, error: { code: 'OBJECT_NOT_FOUND' } });
+    const beforeBatch = await run(request('query.objects', {}, context));
+    const batchContext = {...context, requestId:randomUUID(),expectedRevision:beforeBatch.revision};
+    const batch = request('scene.batch',{operations:[
+      {type:'add',model:{id:'batchCup',asset:'builtin://cup',position:[6,1,6]}},
+      {type:'add',model:{id:'batchCup',asset:'builtin://cup'}},
+      {type:'remove',id:'cup_01'}
+    ]},batchContext);
+    expect(await other(batch)).toMatchObject({ok:false,error:{code:'SESSION_NOT_FOUND'}});
+    const partial = await run(batch);
+    expect(partial).toMatchObject({ok:false,mutation:'partial',data:{appliedCount:1,failedIndex:1,
+      value:{applied:[expect.any(Object)],failed:{index:1},notRun:[2]}},error:{code:'DUPLICATE_ID'}});
+    expect(partial.revision).toBeGreaterThan(beforeBatch.revision);
+    expect(await run(batch)).toEqual(partial);
+    expect(await run(request('object.inspect',{id:'cup_01'},context))).toMatchObject({ok:true});
+    const history = await run(request('history.status',{},context));
+    expect(history).toMatchObject({ok:true,revision:partial.revision});
+    expect(await other(request('history.status',{},context))).toMatchObject({ok:false,error:{code:'SESSION_NOT_FOUND'}});
+    expect(await run(request('history.undo',{}, {...batchContext,requestId:randomUUID()}))).toMatchObject({ok:false,error:{code:'REVISION_CONFLICT'}});
+    const undo = request('history.undo',{}, {...context, requestId:randomUUID(),expectedRevision:partial.revision});
+    const undone = await run(undo);
+    expect(undone).toMatchObject({ok:true,data:{value:{applied:true}}});
+    expect(undone.revision).toBeGreaterThan(partial.revision);
+    expect(await run(undo)).toEqual(undone);
+    expect(await run(request('object.inspect',{id:'batchCup'},context))).toMatchObject({ok:false,error:{code:'OBJECT_NOT_FOUND'}});
+    const redo = await run(request('history.redo',{}, {...context,requestId:randomUUID(),expectedRevision:undone.revision}));
+    expect(redo).toMatchObject({ok:true,data:{value:{applied:true}}});
+    expect(redo.revision).toBeGreaterThan(undone.revision);
+    const criteria = [{id:'batch',kind:'object-exists',targetId:'batchCup'}];
+    expect(await run(request('scene.verify',{criteria},context))).toMatchObject({ok:true,verification:{status:'verified',evidence:{status:'world-accepted'}}});
+    expect(await run(request('scene.verify',{criteria:[{...criteria[0],targetId:'missing'}]},context)))
+      .toMatchObject({ok:true,verification:{status:'unverified',evidence:{status:'world-incomplete'}}});
+    expect(await run(request('asset.list'))).toMatchObject({ok:true,data:{assets:[],total:0}});
+    expect(await run(request('asset.inspect',{assetId:'missing'}))).toMatchObject({ok:false});
     expect(await run(request('world.close', {}, context))).toMatchObject({ ok: true, data: { state: 'closed' } });
     expect((await run(request('world.list'))).data.sessions).toEqual([]);
   } finally {
