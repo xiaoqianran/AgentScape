@@ -1,11 +1,6 @@
 import * as THREE from "three";
-import { SimulationClock } from "../../core/SimulationClock.js";
 import { ScenarioRunner } from "../../core/ScenarioRunner.js";
-import { FrameCadence } from "../../core/FrameCadence.js";
-import { createObservatoryGrid, disposeObservatoryGrid } from "../../visual/ObservatoryGrid.js";
-import { resizeObservatoryRenderer } from "../../visual/RendererQuality.js";
-import { createObservatoryRenderSurface } from "../../visual/ObservatoryRenderSurface.js";
-import { WorldLabelLayer, worldLabelsForPhysics } from "../../visual/WorldLabelLayer.js";
+import { worldLabelsForPhysics } from "../../visual/WorldLabelLayer.js";
 import { PhysicsScenarioContext } from "./PhysicsScenarioContext.js";
 import { compareManifestToPhysics } from "./ManifestColliderSnapshot.js";
 import { PhysicsDebugRenderer } from "./visualizers/PhysicsDebugRenderer.js";
@@ -14,35 +9,22 @@ import { ManifestColliderRenderer } from "./visualizers/ManifestColliderRenderer
 import { ColliderDifferenceRenderer } from "./visualizers/ColliderDifferenceRenderer.js";
 import { PhysicsVectorRenderer } from "./visualizers/PhysicsVectorRenderer.js";
 import { createPhysicsBackend } from "./backends.js";
+import { ScenarioLab } from '../ScenarioLab.js';
 
-export class PhysicsLab {
-  constructor({ viewport, onTelemetry, backendId = "rapier", autoAnimate = true, rendererMode = "auto", rendererTiming = false, onRendererFailure = null, characterControllerOptions = null }) {
-    this.viewport = viewport;
+export class PhysicsLab extends ScenarioLab {
+  constructor(options) {
+    super(options, { cameraPosition: [7.5, 5.5, 8.5], controlsTarget: [0, 1.4, 0], shadowType: THREE.PCFShadowMap });
+    const { backendId = 'rapier', autoAnimate = true, characterControllerOptions = null } = options;
     this.backendId = backendId;
-    this.onTelemetry = onTelemetry;
-    this.rendererMode = rendererMode;
-    this.rendererTiming = Boolean(rendererTiming);
-    this.onRendererFailure = onRendererFailure;
-    this.characterControllerOptions = characterControllerOptions;
     this.autoAnimate = autoAnimate;
-    this.cadence = new FrameCadence({ debugHz: 15, telemetryHz: 5 });
-    this.clock = new SimulationClock({ fixedDt: 1 / 60, maxSubSteps: 8 });
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(48, 1, 0.05, 200);
-    this.camera.position.set(7.5, 5.5, 8.5);
-
-    this.worldLabels = new WorldLabelLayer({ scene: this.scene, camera: this.camera, viewport });
-
-    this.grid = createObservatoryGrid({ size: 24 });
+    this.characterControllerOptions = characterControllerOptions;
     this.scene.add(this.grid);
-
 
     this.debugRenderer = new PhysicsDebugRenderer(this.scene);
     this.normalizedColliderRenderer = new NormalizedColliderRenderer(this.scene);
     this.manifestColliderRenderer = new ManifestColliderRenderer(this.scene);
     this.colliderDifferenceRenderer = new ColliderDifferenceRenderer(this.scene);
     this.vectorRenderer = new PhysicsVectorRenderer(this.scene);
-    this.checkpointFrame = null;
     this.nativeDebugVisible = true;
     this.normalizedDebugVisible = true;
     this.manifestDebugVisible = true;
@@ -50,6 +32,7 @@ export class PhysicsLab {
     this.velocityDebugVisible = true;
     this.jointDebugVisible = true;
     this.contactDebugVisible = true;
+    this.extraDebugRenderers = [this.normalizedColliderRenderer, this.manifestColliderRenderer, this.colliderDifferenceRenderer, this.vectorRenderer];
     this.runner = new ScenarioRunner({
       clock: this.clock,
       createContext: async () => {
@@ -57,34 +40,6 @@ export class PhysicsLab {
         return new PhysicsScenarioContext({ scene: this.scene, backend, characterControllerOptions: this.characterControllerOptions }).init();
       }
     });
-
-  }
-
-  async init() {
-    Object.assign(this, await createObservatoryRenderSurface({
-      viewport: this.viewport,
-      scene: this.scene,
-      camera: this.camera,
-      rendererMode: this.rendererMode,
-      rendererTiming: this.rendererTiming,
-      onRendererFailure: this.onRendererFailure,
-      controlsTarget: [0, 1.4, 0],
-      shadowType: THREE.PCFShadowMap,
-    }));
-    this.resizeObserver = new ResizeObserver(() => this.resize());
-    this.resizeObserver.observe(this.viewport);
-    this.resize();
-    this.animation = this.autoAnimate ? requestAnimationFrame((timestamp) => this.frame(timestamp)) : null;
-    return this;
-  }
-
-  async load(scenario) {
-    this.checkpointFrame = null;
-    this.clock.pause();
-    await this.runner.load(scenario);
-    this.fitScenario(scenario);
-    this.refreshDebug();
-    this.emitTelemetry();
   }
 
   fitScenario(scenario) {
@@ -103,47 +58,10 @@ export class PhysicsLab {
     this.cameraRig.moveTo(position, target);
   }
 
-  focusScenario() {
-    if (this.runner.scenario) this.fitScenario(this.runner.scenario);
-  }
-
-  setWorldLabelsVisible(visible) {
-    this.worldLabels.setVisible(visible);
-  }
-
-
-  toggleRunning() {
-    this.clock.toggle();
-    this.emitTelemetry();
-    return this.clock.running;
-  }
-
   step(count = 1) {
     this.clock.pause();
     this.runner.step(count);
     this.emitTelemetry();
-  }
-
-  async reset() {
-    await this.runner.reset();
-    this.refreshDebug();
-    this.emitTelemetry();
-  }
-
-  captureCheckpoint() {
-    this.checkpointFrame = this.clock.frame;
-    this.emitTelemetry();
-    return this.checkpointFrame;
-  }
-
-  async restoreCheckpoint() {
-    if (!Number.isInteger(this.checkpointFrame) || this.checkpointFrame < 0) return null;
-    const frame = this.checkpointFrame;
-    this.clock.pause();
-    await this.runner.replayTo(frame);
-    this.refreshDebug();
-    this.emitTelemetry();
-    return frame;
   }
 
   setNativeDebug(visible) {
@@ -186,10 +104,6 @@ export class PhysicsLab {
     this.contactDebugVisible = Boolean(visible);
     this.vectorRenderer.setContactVisible(visible);
     this.refreshDebug();
-  }
-
-  setGridVisible(visible) {
-    this.grid.visible = Boolean(visible);
   }
 
   refreshDebug() {
@@ -237,52 +151,5 @@ export class PhysicsLab {
         "fixed dt": `${(this.clock.fixedDt * 1000).toFixed(3)} ms`
       }
     };
-  }
-
-  emitTelemetry() {
-    const data = this.telemetry();
-    if (data) this.onTelemetry?.(data);
-  }
-
-  renderFrame(timestamp = performance.now()) {
-    const cameraMoving = this.cameraRig.update(timestamp);
-    if (!cameraMoving) this.controls.update();
-    this.renderer.render(this.scene, this.camera);
-    this.rendererProbe?.afterRender(timestamp);
-    this.worldLabels.render();
-  }
-
-  frame(timestamp) {
-    if (this.rendererState?.failed) return;
-    const stepped = this.runner.tick(timestamp);
-    if (stepped && this.cadence.shouldDebug(timestamp)) this.refreshDebug();
-    if ((stepped || this.rendererTiming) && this.cadence.shouldTelemetry(timestamp)) this.emitTelemetry();
-    this.renderFrame(timestamp);
-    if (this.autoAnimate) this.animation = requestAnimationFrame((next) => this.frame(next));
-  }
-
-  resize() {
-    this.renderQuality = resizeObservatoryRenderer({
-      renderer: this.renderer,
-      camera: this.camera,
-      viewport: this.viewport
-    });
-    this.worldLabels.resize();
-  }
-
-  async dispose() {
-    if (this.animation != null) cancelAnimationFrame(this.animation);
-    this.resizeObserver?.disconnect?.();
-    await this.runner.dispose();
-    this.debugRenderer.dispose();
-    this.normalizedColliderRenderer.dispose();
-    this.manifestColliderRenderer.dispose();
-    this.colliderDifferenceRenderer.dispose();
-    this.vectorRenderer.dispose();
-    this.worldLabels.dispose();
-    this.controls?.dispose?.();
-    disposeObservatoryGrid(this.grid);
-    this.renderer?.dispose?.();
-    this.renderer?.domElement?.remove?.();
   }
 }

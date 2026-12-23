@@ -113,5 +113,6 @@ runtime.skills = registry;
     };
   }
 
+  step() { this.world.advance(1); }
   dispose() { this.world.dispose(); }
 }

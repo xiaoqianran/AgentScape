@@ -1,7 +1,10 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AgentToolsScenarioContext } from "../../apps/observatory/labs/agent/AgentToolsScenarioContext.js";
 import { agentToolsScenarios } from "../../apps/observatory/labs/agent/scenarios/index.js";
+
+import { SimulationClock } from '../../apps/observatory/core/SimulationClock.js';
+import { ScenarioRunner } from '../../apps/observatory/core/ScenarioRunner.js';
 
 const createContext = async () => new AgentToolsScenarioContext({ scene: new THREE.Scene() }).init();
 
@@ -19,6 +22,21 @@ describe("Observatory AgentTools scenarios", () => {
       ctx.dispose();
     });
   }
+
+  it("advances physical and interaction state once per runner tick", async () => {
+    const runner = new ScenarioRunner({ clock: new SimulationClock(), createContext });
+    try {
+      await runner.load(agentToolsScenarios.find(item => item.id === 'agent.tool.raycast'));
+      const world = runner.context.world;
+      const physics = vi.spyOn(world.physics, 'step');
+      const interaction = vi.spyOn(world.interaction, 'update');
+      runner.step(10);
+      expect(runner.clock.frame).toBe(10);
+      expect(physics).toHaveBeenCalledTimes(10);
+      expect(physics).toHaveBeenCalledWith(1 / 60, world.store);
+      expect(interaction).toHaveBeenCalledTimes(10);
+    } finally { await runner.dispose(); }
+  });
 
   it("keeps read-only spatial tools non-mutating", async () => {
     const ctx = await createContext();
