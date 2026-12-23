@@ -517,7 +517,15 @@ export class StudioCodeProjects {
       await this.persist(result.value);
       this.draft = result.value; this.emit();
       this.schedulePreview();
-      return {...result,projectId:result.value.id,projectRevision:this.revision,runtimeId:this.runtimeId};
+      // Read back the committed storage version without reloading the resource archive.
+      const version=this.storageVersions.get(this.draft.id);
+      let storageEvidence=null;
+      try {
+        const record=(await this.store.list()).find(row=>row.id===this.draft.id);
+        if(record?.version===version && Number.isSafeInteger(version))
+          storageEvidence={id:record.id,version,revision:this.revision};
+      } catch { /* The commit happened; its independent readback is unavailable. */ }
+      return {...result,projectId:result.value.id,projectRevision:this.revision,runtimeId:this.runtimeId,storageEvidence};
     });
   }
   async load(id) {
@@ -634,7 +642,26 @@ export class StudioCodeProjects {
       get actor() { return controller.scene.actors().selected; },
       definitions:() => [...active().definitions(), ...definitions],
       executionPolicy(name, result) {
-        if (names.has(name)) { const mutates=!['readStudioProject','readStudioFile'].includes(name); return { mutates, history:false, barrier:mutates, batchable:false, tracksUnresolved:false, outcome:{ state:result?.error?'failed':'accepted', verified:false } }; }
+        if (names.has(name)) {
+          const mutates=!['readStudioProject','readStudioFile'].includes(name);
+          let outcome={state:result?.error?'failed':'accepted',verified:false};
+          if(!result?.error && result && ['runStudioProject','saveStudioProject'].includes(name)){
+            const current=controller.snapshot(), live=current.active && !current.error &&
+              current.revision===current.runningRevision && Boolean(current.runtimeId) && result.runtimeId===current.runtimeId;
+            const running=name==='runStudioProject';
+            const committedSave=result.schema==='agentscape.scene-result' && result.status==='succeeded' && result.operation==='save';
+            const verified=Boolean(live && (running
+              ? result.status==='project-running' && result.id===current.project?.id && result.revision===current.runningRevision &&
+                result.observation?.schema==='agentscape.scene-observation' && Number.isSafeInteger(result.observation.revision)
+              : committedSave && result.projectId===current.project?.id &&
+                result.projectRevision===current.runningRevision && result.storageEvidence?.id===result.projectId &&
+                result.storageEvidence?.version===controller.storageVersions.get(result.projectId) &&
+                result.storageEvidence?.revision===result.projectRevision));
+            outcome={state:verified?'verified':!running && committedSave?'committed':'unverified',verified,
+              evidenceKind:running?'project-runtime-observation':'project-storage-readback'};
+          }
+          return {mutates,history:false,barrier:mutates,batchable:false,tracksUnresolved:false,outcome};
+        }
         return active().executionPolicy(name,result);
       },
       taskObservation:state => active().taskObservation(state),
