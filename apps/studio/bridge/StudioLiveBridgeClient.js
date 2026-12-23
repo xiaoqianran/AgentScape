@@ -282,7 +282,7 @@ export class StudioLiveBridgeClient {
         const command=args.interaction;
         if(command.target&&!this.world.agents?.canSee(command.actor,command.target,{view:'actor'})?.visible)
           throw failure('ROLE_TARGET_UNAVAILABLE');
-        return this.scene.interact(command);
+        return this.scene.interactActor(command);
       }
       case 'interact':
         if(this.codeProjects?.session?.playback?.status().paused)throw failure('PROJECT_PLAYBACK_PAUSED');

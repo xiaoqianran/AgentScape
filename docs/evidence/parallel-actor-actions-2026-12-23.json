@@ -1,0 +1,43 @@
+{
+  "schema": "agentscape.parallel-actor-actions.v1",
+  "date": "2026-12-23",
+  "base": "9bbb9ccbb349c68d3164074e8d33c795a4b532dd",
+  "environment": "PC2 Windows; real Rapier/LocomotionSystem fixed-step integration and production Chromium via actual HTTP actor MCP; distinct scoped bearer clients, deterministic policies, not independent LLM benchmark.",
+  "fixedStep": {
+    "verifiedCount": 8,
+    "overlapTicks": 221,
+    "minDistanceM": 5.6983749911689205,
+    "sampleCount": 430,
+    "perTickThresholdM": 0.004,
+    "sharedParcelDisplacementLimitM": 0.05,
+    "bEndpointDeltaVsSoloM": 0,
+    "undoRedo": "one history entry per cohort; undo both place actions, redo and 120 ticks settle restores both destinations/shared support, continuous proof invalidated on restore",
+    "fatalInjection": "both jobs failed before successful receipt; B motion restored to start; no history entry",
+    "staleCompletionInjection": "early pickup invalidated before group commit, A failed, B succeeded"
+  },
+  "browser": {
+    "verifiedCount": 8,
+    "overlapTicks": 155,
+    "minDistanceM": 2.576752072274766,
+    "sampleCount": 926,
+    "cancelledActorDisplacementM": 0,
+    "otherActorDisplacementM": 1.3566729475143926,
+    "measurement": "two physical position samples across a post-cancellation browser interval; not exact wall latency or speed",
+    "passed": 3,
+    "includes": "legacy authenticated hearing handoff; parallel two distinct parcels; same shared part conflict and cancel"
+  },
+  "tests": {
+    "targeted": 43,
+    "focusedFinal": 4,
+    "typecheck": "pass",
+    "architecture": "pass",
+    "productionBrowser": "3 passed (1.1m)",
+    "commands": [
+      "npx vitest run tests/integration/parallel-actor-actions.test.js tests/integration/native-carry.test.js tests/integration/hearing-handoff.test.js tests/mcp/actor-role-registry.test.js tests/mcp/studio-live-bridge.test.js tests/world/agent-locomotion-avoidance.test.js --maxWorkers=2",
+      "npx playwright test tests/browser/parallel-actor-actions.spec.js tests/browser/actor-role-handoff.spec.js --reporter=line",
+      "npm run typecheck",
+      "npm run architecture:validate"
+    ]
+  },
+  "limits": "Bounded role cohort, one shared commit barrier. Parallel separated native pickup/place/navigation only. Legacy edit/undo/save and arbitrary project actions remain exclusive. Fatal whole cohort rollback; terminal receipts wait for cohort commit. No claim of crowded corridor safety or arbitrary independent action chain concurrency."
+}
