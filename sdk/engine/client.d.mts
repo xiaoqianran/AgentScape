@@ -31,6 +31,7 @@ export interface OperationResult<T> {
   data: T;
   operation?: string;
   requestId?: string;
+  worldSessionId?: string;
   revision?: number;
   mutation?: string;
   verification?: unknown;

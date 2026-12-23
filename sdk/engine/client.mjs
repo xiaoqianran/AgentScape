@@ -99,12 +99,19 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     // Status tools can report a failed job without making the status read fail.
     if (result.isError || (versioned && !data.ok) ||
         (['scene_apply', 'scene_add_model'].includes(name) && (data?.status === 'failed' || data?.state === 'failed'))) {
-      const details = redact({ ...(isObject(data) && data), ...(typeof args.requestId === 'string' && { requestId: args.requestId }) });
+      const details = redact({ ...(isObject(data) && data),
+        ...(name !== 'world_operation_execute' && typeof args.requestId === 'string' && { requestId: args.requestId }) });
       throw new AgentScapeClientError(safeCode(details.error?.code) ?? safeCode(details.diagnostics?.[0]?.code) ??
         safeCode(details.code) ?? 'MCP_TOOL_FAILED', 'MCP operation failed.', { details });
     }
     if (name === 'world_operation_execute' && !versioned) throw new AgentScapeClientError('INVALID_OPERATION_RESULT');
-    if (versioned) return { ...data, ...(args.requestId && { requestId: args.requestId }) };
+    if (versioned) {
+      // Scope and correlation fields belong to the server response. Creating or
+      // restoring a world returns its new ID in data, not in the request echo.
+      if (data.operation !== args.operation || data.requestId !== args.requestId ||
+          data.worldSessionId !== args.worldSessionId) throw new AgentScapeClientError('INVALID_OPERATION_RESULT');
+      return data;
+    }
     const attachments = chunks.filter((_, i) => i !== index);
     return { version: 1, ok: true, data: data ?? null, ...(args.requestId && { requestId: args.requestId }),
       ...(Number.isSafeInteger(data?.revision) && { revision: data.revision }),

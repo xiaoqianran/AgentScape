@@ -301,8 +301,10 @@ published. Use `scene save` for an export or resolve the dependency explicitly.
   same snapshot revision. They can scan an entire world; use the full
   `object.setTransform` operation for an exact payload.
 - Scene edits, supported action submissions and restore accept `--request-id`.
-  Reuse it only with the **exact same request**, including world, explicit object
-  ID and revision when applicable. Shorthand updates read current state again,
+  Reuse it only through the **same entrypoint with the exact same payload**,
+  including world, explicit object ID and revision when applicable. Do not
+  assume replay is interchangeable between legacy tools and V1 operations.
+  Shorthand updates read current state again,
   so use the full operation for an exact retry. A timeout is not a rollback.
   Inspect state before repeating writes; there is no automatic reconnect or retry.
 
