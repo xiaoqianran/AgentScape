@@ -38,7 +38,7 @@ const sceneRecord=schema=>z.record(z.string(),z.unknown()).meta({
 });
 const sceneSessionTools=new Set(['session_create','session_status','session_close']);
 
-export function registerTools(server,manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope,toolProfile='full'}={}) {
+export function registerTools(server,manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope,toolProfile='full',actorRoles}={}) {
  const session={worldSessionId:z.uuid()};
  const sceneSession={worldSessionId:z.uuid().optional()};
  const add=(name,description,shape,fn)=>{
@@ -61,6 +61,10 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   catch(e) { return {isError:true,content:[{type:'text',text:JSON.stringify(publicMcpError(e))}]}; }
   });
  };
+ if(actorRoles){
+  add('studio_actor_grant','Grant a short-lived bearer capability for one actor in one explicitly selected live Studio world. The returned token is secret and cannot use owner MCP.',{worldSessionId:z.uuid(),actorId:id,ttlSeconds:z.number().int().min(30).max(900).default(600)},a=>actorRoles.grant(owner,a));
+  add('studio_actor_revoke','Revoke an owned actor capability. Previously accepted physical actions may still finish; no new role commands are admitted.',{grantId:z.uuid()},a=>actorRoles.revoke(owner,a.grantId));
+ }
  add('studio_pair_create','Create a short-lived one-time pairing code for an explicitly approved local Studio world. The bearer token is never delivered to the browser.',{},()=>studioBridge.pair(owner));
  add('studio_sessions_list','List connected Studio worlds visible to this MCP identity. Use a worldSessionId from this list when multiple worlds are open.',{},()=>({worlds:studioBridge.listSessions(owner)}));
  add('studio_session_status','Check a Studio connection, or inspect the automatically connected local world without passing an ID.',sceneSession,a=>a.worldSessionId?studioBridge.status(owner,a.worldSessionId):studioBridge.currentSession(owner));

@@ -234,11 +234,11 @@ export class WorldPerception {
   }
 
   canSee(actorId,targetId,options={}){
-    const settings=readOptions(options),pose=this.actorPose(actorId,settings);
+    const settings=readOptions(options),query=settings.view==='actor'?this.captureQuery(settings):null,pose=this.actorPose(actorId,settings,query);
     const base={actorId,targetId};
     if(pose.status!=='observed')return {...base,visible:false,visibility:'unknown',reason:pose.status};
-    const record=this.runtime.store.has(targetId)?this.runtime.store.get(targetId):null;
-    const candidate=this.candidate(actorId,targetId,record,pose,settings);
+    const record=this.candidateRecord(targetId,settings);
+    const candidate=this.candidate(actorId,targetId,record,pose,settings,query?.getBounds(targetId));
     if(candidate.reason)return {...base,visible:false,
       visibility:['OUT_OF_RANGE','OUT_OF_FOV','SELF','TARGET_INACTIVE'].includes(candidate.reason)?'not-visible':'unknown',
       reason:candidate.reason};
