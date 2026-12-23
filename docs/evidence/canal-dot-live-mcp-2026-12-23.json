@@ -1,0 +1,2164 @@
+{
+  "date": "2026-12-23",
+  "host": "PC2",
+  "transport": "AgentDock dynamic agentscape-world MCP -> authenticated HTTP loopback service -> StudioLiveBridge -> separate production Chromium canal world",
+  "serverBaseCommit": "6717b417efed8c1e506f2ae49f7d9ceb9923c222",
+  "discoveryToolCount": 56,
+  "intervention": {
+    "at": "2026-12-23T06:39:06.829Z",
+    "description": "Independent browser harness set the selected initial west shuttle's maintenance checkbox after the first verified walking job and before the next route query. The Dot did not invoke a maintenance action; it re-observed the world and selected the changed route. This is a known-fixture intervention, not a blinded unfamiliar-world trial."
+  },
+  "sceneCalls": 31,
+  "verifiedJobs": 7,
+  "afterCloseWorlds": [],
+  "calls": [
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66"
+      },
+      "response": {
+        "revision": 9,
+        "actors": {
+          "agents": [
+            {
+              "id": "surveyor",
+              "position": [
+                -2,
+                0,
+                -3.299999952316284
+              ]
+            }
+          ],
+          "selected": "surveyor"
+        },
+        "entities": [
+          {
+            "id": "north-shuttle",
+            "label": "西区近侧渡台",
+            "state": {
+              "position": [
+                -2,
+                -0.07999999821186066,
+                -0.03999999910593033
+              ],
+              "entry": [
+                -2,
+                0,
+                -1.8
+              ],
+              "exit": [
+                -2,
+                0,
+                2.8
+              ],
+              "revision": 0,
+              "blocked": false,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": false
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "south-shuttle",
+            "label": "西区远侧渡台",
+            "state": {
+              "position": [
+                2,
+                -0.07999999821186066,
+                -0.03999999910593033
+              ],
+              "entry": [
+                2,
+                0,
+                -1.8
+              ],
+              "exit": [
+                2,
+                0,
+                2.8
+              ],
+              "revision": 0,
+              "blocked": false,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": false
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "east-shuttle",
+            "label": "东区接驳渡台",
+            "state": {
+              "position": [
+                0,
+                -0.07999999821186066,
+                6.960000038146973
+              ],
+              "entry": [
+                0,
+                0,
+                5.2
+              ],
+              "exit": [
+                0,
+                0,
+                9.8
+              ],
+              "revision": 0,
+              "blocked": false,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": false
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "sample-button",
+            "label": "水质取样键",
+            "state": {
+              "approach": [
+                1.5,
+                0,
+                12
+              ],
+              "measured": false,
+              "travel": -1.907348634588857e-8
+            },
+            "actions": [
+              {
+                "name": "sample",
+                "available": false
+              }
+            ]
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T06:38:55.204Z"
+    },
+    {
+      "name": "scene_navigation",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "actor": "surveyor",
+        "position": [
+          1.5,
+          0,
+          12
+        ]
+      },
+      "response": {
+        "ordinary": {
+          "reachable": false,
+          "reason": "PARTIAL_PATH"
+        },
+        "actionRoute": {
+          "schema": "agentscape.project-action-route",
+          "schemaVersion": 1,
+          "actor": "surveyor",
+          "executionVerified": false,
+          "reachable": true,
+          "reason": null,
+          "score": 11.287,
+          "legs": [
+            {
+              "kind": "walk",
+              "from": [
+                -2,
+                0,
+                -3.299999952316284
+              ],
+              "to": [
+                -2,
+                0,
+                -1.8
+              ],
+              "cost": 1.5,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  -2,
+                  0,
+                  -1.8
+                ]
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "action",
+              "target": "north-shuttle",
+              "name": "cross",
+              "from": [
+                -2,
+                0,
+                -1.8
+              ],
+              "to": [
+                -2,
+                0,
+                2.8
+              ],
+              "cost": 2,
+              "interaction": {
+                "action": "invoke",
+                "actor": "surveyor",
+                "target": "north-shuttle",
+                "name": "cross",
+                "source": "project",
+                "args": {
+                  "revision": 0
+                }
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "walk",
+              "from": [
+                -2,
+                0,
+                2.8
+              ],
+              "to": [
+                0,
+                0,
+                5.2
+              ],
+              "cost": 3.124,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  0,
+                  0,
+                  5.2
+                ]
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "action",
+              "target": "east-shuttle",
+              "name": "cross",
+              "from": [
+                0,
+                0,
+                5.2
+              ],
+              "to": [
+                0,
+                0,
+                9.8
+              ],
+              "cost": 2,
+              "interaction": {
+                "action": "invoke",
+                "actor": "surveyor",
+                "target": "east-shuttle",
+                "name": "cross",
+                "source": "project",
+                "args": {
+                  "revision": 0
+                }
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "walk",
+              "from": [
+                0,
+                0,
+                9.8
+              ],
+              "to": [
+                1.5,
+                0,
+                12
+              ],
+              "cost": 2.663,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  1.5,
+                  0,
+                  12
+                ]
+              },
+              "requiresLiveVerification": true
+            }
+          ],
+          "queryCount": 13,
+          "optimalWithinSnapshot": true,
+          "availableLinks": 3,
+          "buildVersion": 1,
+          "recommendation": {
+            "action": "navigate",
+            "actor": "surveyor",
+            "position": [
+              -2,
+              0,
+              -1.8
+            ]
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:38:58.145Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "requestId": "78487899-0d08-4c7b-ad90-aeb2cdd148f4",
+        "interaction": {
+          "action": "navigate",
+          "actor": "surveyor",
+          "position": [
+            -2,
+            0,
+            -1.8
+          ]
+        }
+      },
+      "response": {
+        "id": "job_021a8636-ea05-4e3e-a2af-4e3441ef9a4f",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:01.887Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_021a8636-ea05-4e3e-a2af-4e3441ef9a4f"
+      },
+      "response": {
+        "id": "job_021a8636-ea05-4e3e-a2af-4e3441ef9a4f",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 10,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "surveyor",
+              "target": [
+                -2,
+                0,
+                -1.8
+              ],
+              "position": [
+                -2.0007,
+                0.0201,
+                -1.9763
+              ],
+              "time": 0.8333,
+              "pathCost": 1.5,
+              "waypointCount": 2
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "arrived",
+            "id": "surveyor",
+            "target": [
+              -2,
+              0,
+              -1.8
+            ],
+            "position": [
+              -2.0007,
+              0.0201,
+              -1.9763
+            ],
+            "time": 0.8333,
+            "pathCost": 1.5,
+            "waypointCount": 2
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:03.894Z"
+    },
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "actor": "surveyor"
+      },
+      "response": {
+        "revision": 10,
+        "actors": {
+          "agents": [
+            {
+              "id": "surveyor",
+              "position": [
+                -2.0007402896881104,
+                0.020098909735679626,
+                -1.9762563705444336
+              ]
+            }
+          ],
+          "selected": "surveyor"
+        },
+        "entities": [
+          {
+            "id": "north-shuttle",
+            "label": "西区近侧渡台",
+            "state": {
+              "position": [
+                -2,
+                -0.07999999821186066,
+                -0.03999999910593033
+              ],
+              "entry": [
+                -2,
+                0,
+                -1.8
+              ],
+              "exit": [
+                -2,
+                0,
+                2.8
+              ],
+              "revision": 1,
+              "blocked": true,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": false
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "south-shuttle",
+            "label": "西区远侧渡台",
+            "state": {
+              "position": [
+                2,
+                -0.07999999821186066,
+                -0.03999999910593033
+              ],
+              "entry": [
+                2,
+                0,
+                -1.8
+              ],
+              "exit": [
+                2,
+                0,
+                2.8
+              ],
+              "revision": 0,
+              "blocked": false,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": true
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "east-shuttle",
+            "label": "东区接驳渡台",
+            "state": {
+              "position": [
+                0,
+                -0.07999999821186066,
+                6.960000038146973
+              ],
+              "entry": [
+                0,
+                0,
+                5.2
+              ],
+              "exit": [
+                0,
+                0,
+                9.8
+              ],
+              "revision": 0,
+              "blocked": false,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": true
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "sample-button",
+            "label": "水质取样键",
+            "state": {
+              "approach": [
+                1.5,
+                0,
+                12
+              ],
+              "measured": false,
+              "travel": -1.907348634588857e-8
+            },
+            "actions": [
+              {
+                "name": "sample",
+                "available": false
+              }
+            ]
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:12.172Z"
+    },
+    {
+      "name": "scene_navigation",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "actor": "surveyor",
+        "position": [
+          1.5,
+          0,
+          12
+        ]
+      },
+      "response": {
+        "ordinary": {
+          "reachable": false,
+          "reason": "PARTIAL_PATH"
+        },
+        "actionRoute": {
+          "schema": "agentscape.project-action-route",
+          "schemaVersion": 1,
+          "actor": "surveyor",
+          "executionVerified": false,
+          "reachable": true,
+          "reason": null,
+          "score": 13.792,
+          "legs": [
+            {
+              "kind": "walk",
+              "from": [
+                -2.0007402896881104,
+                0.020098909735679626,
+                -1.9762563705444336
+              ],
+              "to": [
+                2,
+                0,
+                -1.8
+              ],
+              "cost": 4.005,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  2,
+                  0,
+                  -1.8
+                ]
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "action",
+              "target": "south-shuttle",
+              "name": "cross",
+              "from": [
+                2,
+                0,
+                -1.8
+              ],
+              "to": [
+                2,
+                0,
+                2.8
+              ],
+              "cost": 2,
+              "interaction": {
+                "action": "invoke",
+                "actor": "surveyor",
+                "target": "south-shuttle",
+                "name": "cross",
+                "source": "project",
+                "args": {
+                  "revision": 0
+                }
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "walk",
+              "from": [
+                2,
+                0,
+                2.8
+              ],
+              "to": [
+                0,
+                0,
+                5.2
+              ],
+              "cost": 3.124,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  0,
+                  0,
+                  5.2
+                ]
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "action",
+              "target": "east-shuttle",
+              "name": "cross",
+              "from": [
+                0,
+                0,
+                5.2
+              ],
+              "to": [
+                0,
+                0,
+                9.8
+              ],
+              "cost": 2,
+              "interaction": {
+                "action": "invoke",
+                "actor": "surveyor",
+                "target": "east-shuttle",
+                "name": "cross",
+                "source": "project",
+                "args": {
+                  "revision": 0
+                }
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "walk",
+              "from": [
+                0,
+                0,
+                9.8
+              ],
+              "to": [
+                1.5,
+                0,
+                12
+              ],
+              "cost": 2.663,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  1.5,
+                  0,
+                  12
+                ]
+              },
+              "requiresLiveVerification": true
+            }
+          ],
+          "queryCount": 8,
+          "optimalWithinSnapshot": true,
+          "availableLinks": 2,
+          "buildVersion": 1,
+          "recommendation": {
+            "action": "navigate",
+            "actor": "surveyor",
+            "position": [
+              2,
+              0,
+              -1.8
+            ]
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:14.108Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "requestId": "c5bc6f9f-0536-45f8-b5a8-024294dc6944",
+        "interaction": {
+          "action": "navigate",
+          "actor": "surveyor",
+          "position": [
+            2,
+            0,
+            -1.8
+          ]
+        }
+      },
+      "response": {
+        "id": "job_5046850e-8bcb-46e4-bb9f-e5bb23a2ebca",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:17.147Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_5046850e-8bcb-46e4-bb9f-e5bb23a2ebca"
+      },
+      "response": {
+        "id": "job_5046850e-8bcb-46e4-bb9f-e5bb23a2ebca",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:18.584Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_5046850e-8bcb-46e4-bb9f-e5bb23a2ebca"
+      },
+      "response": {
+        "id": "job_5046850e-8bcb-46e4-bb9f-e5bb23a2ebca",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 11,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "surveyor",
+              "target": [
+                2,
+                0,
+                -1.8
+              ],
+              "position": [
+                1.8224,
+                0.0199,
+                -1.8078
+              ],
+              "time": 2,
+              "pathCost": 4.005,
+              "waypointCount": 2
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "arrived",
+            "id": "surveyor",
+            "target": [
+              2,
+              0,
+              -1.8
+            ],
+            "position": [
+              1.8224,
+              0.0199,
+              -1.8078
+            ],
+            "time": 2,
+            "pathCost": 4.005,
+            "waypointCount": 2
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:20.054Z"
+    },
+    {
+      "name": "scene_navigation",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "actor": "surveyor",
+        "position": [
+          1.5,
+          0,
+          12
+        ]
+      },
+      "response": {
+        "ordinary": {
+          "reachable": false,
+          "reason": "PARTIAL_PATH"
+        },
+        "actionRoute": {
+          "schema": "agentscape.project-action-route",
+          "schemaVersion": 1,
+          "actor": "surveyor",
+          "executionVerified": false,
+          "reachable": true,
+          "reason": null,
+          "score": 9.965,
+          "legs": [
+            {
+              "kind": "action",
+              "target": "south-shuttle",
+              "name": "cross",
+              "from": [
+                2,
+                0,
+                -1.8
+              ],
+              "to": [
+                2,
+                0,
+                2.8
+              ],
+              "cost": 2,
+              "interaction": {
+                "action": "invoke",
+                "actor": "surveyor",
+                "target": "south-shuttle",
+                "name": "cross",
+                "source": "project",
+                "args": {
+                  "revision": 0
+                }
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "walk",
+              "from": [
+                2,
+                0,
+                2.8
+              ],
+              "to": [
+                0,
+                0,
+                5.2
+              ],
+              "cost": 3.124,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  0,
+                  0,
+                  5.2
+                ]
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "action",
+              "target": "east-shuttle",
+              "name": "cross",
+              "from": [
+                0,
+                0,
+                5.2
+              ],
+              "to": [
+                0,
+                0,
+                9.8
+              ],
+              "cost": 2,
+              "interaction": {
+                "action": "invoke",
+                "actor": "surveyor",
+                "target": "east-shuttle",
+                "name": "cross",
+                "source": "project",
+                "args": {
+                  "revision": 0
+                }
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "walk",
+              "from": [
+                0,
+                0,
+                9.8
+              ],
+              "to": [
+                1.5,
+                0,
+                12
+              ],
+              "cost": 2.663,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  1.5,
+                  0,
+                  12
+                ]
+              },
+              "requiresLiveVerification": true
+            }
+          ],
+          "queryCount": 8,
+          "optimalWithinSnapshot": true,
+          "availableLinks": 2,
+          "buildVersion": 1,
+          "recommendation": {
+            "action": "invoke",
+            "actor": "surveyor",
+            "target": "south-shuttle",
+            "name": "cross",
+            "source": "project",
+            "args": {
+              "revision": 0
+            }
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:21.989Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "requestId": "8e6172d5-6927-4ecc-a02a-2893cf3b172d",
+        "interaction": {
+          "action": "invoke",
+          "actor": "surveyor",
+          "target": "south-shuttle",
+          "name": "cross",
+          "source": "project",
+          "args": {
+            "revision": 0
+          }
+        }
+      },
+      "response": {
+        "id": "job_c8dbec62-531f-40da-8041-b76dcca8fadb",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:23.910Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_c8dbec62-531f-40da-8041-b76dcca8fadb"
+      },
+      "response": {
+        "id": "job_c8dbec62-531f-40da-8041-b76dcca8fadb",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:25.405Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_c8dbec62-531f-40da-8041-b76dcca8fadb"
+      },
+      "response": {
+        "id": "job_c8dbec62-531f-40da-8041-b76dcca8fadb",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:26.884Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_c8dbec62-531f-40da-8041-b76dcca8fadb"
+      },
+      "response": {
+        "id": "job_c8dbec62-531f-40da-8041-b76dcca8fadb",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:28.496Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_c8dbec62-531f-40da-8041-b76dcca8fadb"
+      },
+      "response": {
+        "id": "job_c8dbec62-531f-40da-8041-b76dcca8fadb",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 12,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "verified": true,
+              "kind": "shuttle-solver-support-and-arrival",
+              "physicsVerified": false
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "project-action-completed",
+            "targetId": "south-shuttle",
+            "action": "cross",
+            "executed": true,
+            "verified": true,
+            "physicsVerified": false,
+            "evidenceKind": "project-defined",
+            "verificationRequested": true,
+            "before": {
+              "position": [
+                2,
+                -0.07999999821186066,
+                -0.03999999910593033
+              ],
+              "entry": [
+                2,
+                0,
+                -1.8
+              ],
+              "exit": [
+                2,
+                0,
+                2.8
+              ],
+              "revision": 0,
+              "blocked": false,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "after": {
+              "position": [
+                2,
+                -0.07999999821186066,
+                1.0399999618530273
+              ],
+              "entry": [
+                2,
+                0,
+                -1.8
+              ],
+              "exit": [
+                2,
+                0,
+                2.8
+              ],
+              "revision": 1,
+              "blocked": false,
+              "owner": null,
+              "state": "arrived",
+              "last": {
+                "ok": true,
+                "actor": "surveyor",
+                "recovered": false,
+                "code": null,
+                "position": [
+                  2,
+                  0.040999993681907654,
+                  2.672196626663208
+                ],
+                "deck": [
+                  2,
+                  -0.07999999821186066,
+                  1.0399999618530273
+                ],
+                "rideTicks": 93,
+                "supportSamples": 94,
+                "needsRecovery": false
+              }
+            },
+            "value": {
+              "ok": true,
+              "actor": "surveyor",
+              "recovered": false,
+              "code": null,
+              "position": [
+                2,
+                0.040999993681907654,
+                2.672196626663208
+              ],
+              "deck": [
+                2,
+                -0.07999999821186066,
+                1.0399999618530273
+              ],
+              "rideTicks": 93,
+              "supportSamples": 94,
+              "needsRecovery": false
+            },
+            "evidence": {
+              "verified": true,
+              "kind": "shuttle-solver-support-and-arrival",
+              "physicsVerified": false
+            }
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:29.899Z"
+    },
+    {
+      "name": "scene_navigation",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "actor": "surveyor",
+        "position": [
+          1.5,
+          0,
+          12
+        ]
+      },
+      "response": {
+        "ordinary": {
+          "reachable": false,
+          "reason": "PARTIAL_PATH"
+        },
+        "actionRoute": {
+          "schema": "agentscape.project-action-route",
+          "schemaVersion": 1,
+          "actor": "surveyor",
+          "executionVerified": false,
+          "reachable": true,
+          "reason": null,
+          "score": 7.885999999999999,
+          "legs": [
+            {
+              "kind": "walk",
+              "from": [
+                2,
+                0.040999993681907654,
+                2.672196626663208
+              ],
+              "to": [
+                0,
+                0,
+                5.2
+              ],
+              "cost": 3.223,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  0,
+                  0,
+                  5.2
+                ]
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "action",
+              "target": "east-shuttle",
+              "name": "cross",
+              "from": [
+                0,
+                0,
+                5.2
+              ],
+              "to": [
+                0,
+                0,
+                9.8
+              ],
+              "cost": 2,
+              "interaction": {
+                "action": "invoke",
+                "actor": "surveyor",
+                "target": "east-shuttle",
+                "name": "cross",
+                "source": "project",
+                "args": {
+                  "revision": 0
+                }
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "walk",
+              "from": [
+                0,
+                0,
+                9.8
+              ],
+              "to": [
+                1.5,
+                0,
+                12
+              ],
+              "cost": 2.663,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  1.5,
+                  0,
+                  12
+                ]
+              },
+              "requiresLiveVerification": true
+            }
+          ],
+          "queryCount": 4,
+          "optimalWithinSnapshot": true,
+          "availableLinks": 1,
+          "buildVersion": 1,
+          "recommendation": {
+            "action": "navigate",
+            "actor": "surveyor",
+            "position": [
+              0,
+              0,
+              5.2
+            ]
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:32.621Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "requestId": "aacf9a3b-f30e-4727-af10-1765b7cb73cc",
+        "interaction": {
+          "action": "navigate",
+          "actor": "surveyor",
+          "position": [
+            0,
+            0,
+            5.2
+          ]
+        }
+      },
+      "response": {
+        "id": "job_1a4851c0-a772-461c-bb1e-8c42a7cadf77",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:34.548Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_1a4851c0-a772-461c-bb1e-8c42a7cadf77"
+      },
+      "response": {
+        "id": "job_1a4851c0-a772-461c-bb1e-8c42a7cadf77",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 13,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "surveyor",
+              "target": [
+                0,
+                0,
+                5.2
+              ],
+              "position": [
+                0.1095,
+                0.02,
+                5.0617
+              ],
+              "time": 1.6167,
+              "pathCost": 3.223,
+              "waypointCount": 2
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "arrived",
+            "id": "surveyor",
+            "target": [
+              0,
+              0,
+              5.2
+            ],
+            "position": [
+              0.1095,
+              0.02,
+              5.0617
+            ],
+            "time": 1.6167,
+            "pathCost": 3.223,
+            "waypointCount": 2
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:36.393Z"
+    },
+    {
+      "name": "scene_navigation",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "actor": "surveyor",
+        "position": [
+          1.5,
+          0,
+          12
+        ]
+      },
+      "response": {
+        "ordinary": {
+          "reachable": false,
+          "reason": "PARTIAL_PATH"
+        },
+        "actionRoute": {
+          "schema": "agentscape.project-action-route",
+          "schemaVersion": 1,
+          "actor": "surveyor",
+          "executionVerified": false,
+          "reachable": true,
+          "reason": null,
+          "score": 4.839,
+          "legs": [
+            {
+              "kind": "action",
+              "target": "east-shuttle",
+              "name": "cross",
+              "from": [
+                0,
+                0,
+                5.2
+              ],
+              "to": [
+                0,
+                0,
+                9.8
+              ],
+              "cost": 2,
+              "interaction": {
+                "action": "invoke",
+                "actor": "surveyor",
+                "target": "east-shuttle",
+                "name": "cross",
+                "source": "project",
+                "args": {
+                  "revision": 0
+                }
+              },
+              "requiresLiveVerification": true
+            },
+            {
+              "kind": "walk",
+              "from": [
+                0,
+                0,
+                9.8
+              ],
+              "to": [
+                1.5,
+                0,
+                12
+              ],
+              "cost": 2.663,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  1.5,
+                  0,
+                  12
+                ]
+              },
+              "requiresLiveVerification": true
+            }
+          ],
+          "queryCount": 4,
+          "optimalWithinSnapshot": true,
+          "availableLinks": 1,
+          "buildVersion": 1,
+          "recommendation": {
+            "action": "invoke",
+            "actor": "surveyor",
+            "target": "east-shuttle",
+            "name": "cross",
+            "source": "project",
+            "args": {
+              "revision": 0
+            }
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:38.608Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "requestId": "cb7d4397-f3fd-48db-8b9d-f1f3a901f829",
+        "interaction": {
+          "action": "invoke",
+          "actor": "surveyor",
+          "target": "east-shuttle",
+          "name": "cross",
+          "source": "project",
+          "args": {
+            "revision": 0
+          }
+        }
+      },
+      "response": {
+        "id": "job_98d5fab0-5dae-4c26-8b88-44808f29a778",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:40.404Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_98d5fab0-5dae-4c26-8b88-44808f29a778"
+      },
+      "response": {
+        "id": "job_98d5fab0-5dae-4c26-8b88-44808f29a778",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:41.964Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_98d5fab0-5dae-4c26-8b88-44808f29a778"
+      },
+      "response": {
+        "id": "job_98d5fab0-5dae-4c26-8b88-44808f29a778",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:43.504Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_98d5fab0-5dae-4c26-8b88-44808f29a778"
+      },
+      "response": {
+        "id": "job_98d5fab0-5dae-4c26-8b88-44808f29a778",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:44.855Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_98d5fab0-5dae-4c26-8b88-44808f29a778"
+      },
+      "response": {
+        "id": "job_98d5fab0-5dae-4c26-8b88-44808f29a778",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 14,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "verified": true,
+              "kind": "shuttle-solver-support-and-arrival",
+              "physicsVerified": false
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "project-action-completed",
+            "targetId": "east-shuttle",
+            "action": "cross",
+            "executed": true,
+            "verified": true,
+            "physicsVerified": false,
+            "evidenceKind": "project-defined",
+            "verificationRequested": true,
+            "before": {
+              "position": [
+                0,
+                -0.07999999821186066,
+                6.960000038146973
+              ],
+              "entry": [
+                0,
+                0,
+                5.2
+              ],
+              "exit": [
+                0,
+                0,
+                9.8
+              ],
+              "revision": 0,
+              "blocked": false,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "after": {
+              "position": [
+                0,
+                -0.07999999821186066,
+                8.039999961853027
+              ],
+              "entry": [
+                0,
+                0,
+                5.2
+              ],
+              "exit": [
+                0,
+                0,
+                9.8
+              ],
+              "revision": 1,
+              "blocked": false,
+              "owner": null,
+              "state": "arrived",
+              "last": {
+                "ok": true,
+                "actor": "surveyor",
+                "recovered": false,
+                "code": null,
+                "position": [
+                  0,
+                  0.04100000113248825,
+                  9.658353805541992
+                ],
+                "deck": [
+                  0,
+                  -0.07999999821186066,
+                  8.039999961853027
+                ],
+                "rideTicks": 93,
+                "supportSamples": 94,
+                "needsRecovery": false
+              }
+            },
+            "value": {
+              "ok": true,
+              "actor": "surveyor",
+              "recovered": false,
+              "code": null,
+              "position": [
+                0,
+                0.04100000113248825,
+                9.658353805541992
+              ],
+              "deck": [
+                0,
+                -0.07999999821186066,
+                8.039999961853027
+              ],
+              "rideTicks": 93,
+              "supportSamples": 94,
+              "needsRecovery": false
+            },
+            "evidence": {
+              "verified": true,
+              "kind": "shuttle-solver-support-and-arrival",
+              "physicsVerified": false
+            }
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:46.687Z"
+    },
+    {
+      "name": "scene_navigation",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "actor": "surveyor",
+        "position": [
+          1.5,
+          0,
+          12
+        ]
+      },
+      "response": {
+        "ordinary": {
+          "reachable": true,
+          "reason": null
+        },
+        "actionRoute": {
+          "schema": "agentscape.project-action-route",
+          "schemaVersion": 1,
+          "actor": "surveyor",
+          "executionVerified": false,
+          "reachable": true,
+          "reason": null,
+          "score": 2.781,
+          "legs": [
+            {
+              "kind": "walk",
+              "from": [
+                0,
+                0.04100000113248825,
+                9.658353805541992
+              ],
+              "to": [
+                1.5,
+                0,
+                12
+              ],
+              "cost": 2.781,
+              "interaction": {
+                "action": "navigate",
+                "actor": "surveyor",
+                "position": [
+                  1.5,
+                  0,
+                  12
+                ]
+              },
+              "requiresLiveVerification": true
+            }
+          ],
+          "queryCount": 1,
+          "optimalWithinSnapshot": true,
+          "availableLinks": 0,
+          "buildVersion": 1,
+          "recommendation": {
+            "action": "navigate",
+            "actor": "surveyor",
+            "position": [
+              1.5,
+              0,
+              12
+            ]
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:48.899Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "requestId": "d60337e5-2a96-45a3-9951-e7c5fb01864d",
+        "interaction": {
+          "action": "navigate",
+          "actor": "surveyor",
+          "position": [
+            1.5,
+            0,
+            12
+          ]
+        }
+      },
+      "response": {
+        "id": "job_3aee3379-a232-4c18-b061-2ff9def882f7",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:51.526Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_3aee3379-a232-4c18-b061-2ff9def882f7"
+      },
+      "response": {
+        "id": "job_3aee3379-a232-4c18-b061-2ff9def882f7",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 15,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "surveyor",
+              "target": [
+                1.5,
+                0,
+                12
+              ],
+              "position": [
+                1.4048,
+                0.0197,
+                11.8515
+              ],
+              "time": 1.4167,
+              "pathCost": 2.781,
+              "waypointCount": 2
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "arrived",
+            "id": "surveyor",
+            "target": [
+              1.5,
+              0,
+              12
+            ],
+            "position": [
+              1.4048,
+              0.0197,
+              11.8515
+            ],
+            "time": 1.4167,
+            "pathCost": 2.781,
+            "waypointCount": 2
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:53.023Z"
+    },
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "target": "sample-button",
+        "actor": "surveyor"
+      },
+      "response": {
+        "state": {
+          "approach": [
+            1.5,
+            0,
+            12
+          ],
+          "measured": false,
+          "travel": -1.907348634588857e-8
+        },
+        "capabilities": [
+          {
+            "id": "sample-button:$root:sample",
+            "target": "sample-button",
+            "name": "sample",
+            "action": "invoke",
+            "source": "project",
+            "executor": "project-action",
+            "description": "在水质站操作实体键，读回75mm行程",
+            "parameters": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "available": true,
+            "verification": "project-defined"
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:55.461Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "requestId": "3ec8df14-9baf-42be-acd2-3ffa4a7b733c",
+        "interaction": {
+          "action": "invoke",
+          "actor": "surveyor",
+          "target": "sample-button",
+          "name": "sample",
+          "source": "project",
+          "args": {}
+        }
+      },
+      "response": {
+        "id": "job_f4d4b09e-f3cc-486a-ac26-76b865254e5d",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:57.253Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "jobId": "job_f4d4b09e-f3cc-486a-ac26-76b865254e5d"
+      },
+      "response": {
+        "id": "job_f4d4b09e-f3cc-486a-ac26-76b865254e5d",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 16,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "verified": true,
+              "kind": "solver-sampling-key-travel",
+              "physicsVerified": false
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "project-action-completed",
+            "targetId": "sample-button",
+            "action": "sample",
+            "executed": true,
+            "verified": true,
+            "physicsVerified": false,
+            "evidenceKind": "project-defined",
+            "verificationRequested": true,
+            "before": {
+              "approach": [
+                1.5,
+                0,
+                12
+              ],
+              "measured": false,
+              "travel": -1.907348634588857e-8
+            },
+            "after": {
+              "approach": [
+                1.5,
+                0,
+                12
+              ],
+              "measured": true,
+              "travel": 0.07499990940093992
+            },
+            "value": {
+              "travel": 0.07499990940093992
+            },
+            "evidence": {
+              "verified": true,
+              "kind": "solver-sampling-key-travel",
+              "physicsVerified": false
+            }
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T06:39:58.821Z"
+    },
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "64657aa4-7a4e-4bd5-bb3d-3a04289e8b66",
+        "actor": "surveyor"
+      },
+      "response": {
+        "revision": 16,
+        "actors": {
+          "agents": [
+            {
+              "id": "surveyor",
+              "position": [
+                1.404822587966919,
+                0.01965029165148735,
+                11.85151481628418
+              ]
+            }
+          ],
+          "selected": "surveyor"
+        },
+        "entities": [
+          {
+            "id": "north-shuttle",
+            "label": "西区近侧渡台",
+            "state": {
+              "position": [
+                -2,
+                -0.07999999821186066,
+                -0.03999999910593033
+              ],
+              "entry": [
+                -2,
+                0,
+                -1.8
+              ],
+              "exit": [
+                -2,
+                0,
+                2.8
+              ],
+              "revision": 1,
+              "blocked": true,
+              "owner": null,
+              "state": "ready",
+              "last": null
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": false
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "south-shuttle",
+            "label": "西区远侧渡台",
+            "state": {
+              "position": [
+                2,
+                -0.07999999821186066,
+                1.0399999618530273
+              ],
+              "entry": [
+                2,
+                0,
+                -1.8
+              ],
+              "exit": [
+                2,
+                0,
+                2.8
+              ],
+              "revision": 1,
+              "blocked": false,
+              "owner": null,
+              "state": "arrived",
+              "last": {
+                "ok": true,
+                "actor": "surveyor",
+                "recovered": false,
+                "code": null,
+                "position": [
+                  2,
+                  0.040999993681907654,
+                  2.672196626663208
+                ],
+                "deck": [
+                  2,
+                  -0.07999999821186066,
+                  1.0399999618530273
+                ],
+                "rideTicks": 93,
+                "supportSamples": 94,
+                "needsRecovery": false
+              }
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": false
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "east-shuttle",
+            "label": "东区接驳渡台",
+            "state": {
+              "position": [
+                0,
+                -0.07999999821186066,
+                8.039999961853027
+              ],
+              "entry": [
+                0,
+                0,
+                5.2
+              ],
+              "exit": [
+                0,
+                0,
+                9.8
+              ],
+              "revision": 1,
+              "blocked": false,
+              "owner": null,
+              "state": "arrived",
+              "last": {
+                "ok": true,
+                "actor": "surveyor",
+                "recovered": false,
+                "code": null,
+                "position": [
+                  0,
+                  0.04100000113248825,
+                  9.658353805541992
+                ],
+                "deck": [
+                  0,
+                  -0.07999999821186066,
+                  8.039999961853027
+                ],
+                "rideTicks": 93,
+                "supportSamples": 94,
+                "needsRecovery": false
+              }
+            },
+            "actions": [
+              {
+                "name": "cross",
+                "available": false
+              },
+              {
+                "name": "recover",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "sample-button",
+            "label": "水质取样键",
+            "state": {
+              "approach": [
+                1.5,
+                0,
+                12
+              ],
+              "measured": true,
+              "travel": 0.07499990940093992
+            },
+            "actions": [
+              {
+                "name": "sample",
+                "available": false
+              }
+            ]
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T06:40:01.390Z"
+    }
+  ]
+}
