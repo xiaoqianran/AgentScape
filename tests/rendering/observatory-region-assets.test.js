@@ -50,6 +50,9 @@ describe('observatory regional visual assets',()=>{
       await flush();
       expect(api.status().ready).toBe(true);
       expect(api.status().residentIds).toEqual(['west','bridge']);
+      expect(api.status().residentSources).toEqual({cabinet:2,cheese:1});
+      expect(api.status().residentVisualIds).toEqual(['bridge.cabinet','west.cabinet','west.cheese']);
+      expect(Object.keys(api.status().residentSources)).toHaveLength(api.status().asset.resources);
       expect(api.status().asset.references).toBe(3);
       expect(records.get('cabinet')).toHaveLength(1);
       expect(records.get('cabinet')[0].textureDispose).not.toHaveBeenCalled();
@@ -62,8 +65,12 @@ describe('observatory regional visual assets',()=>{
       expect(records.get('cabinet')).toHaveLength(1);
       expect(records.get('cabinet')[0].textureDispose).not.toHaveBeenCalled();
       expect(api.status().residentIds).toEqual(['east']);
+      expect(api.status().residentSources).toEqual({cabinet:1,robot:1});
+      expect(api.status().residentVisualIds).toEqual(['east.cabinet','east.robot']);
     }finally{await api.close();}
     expect(parent.children).toEqual([nonVisual]);
+    expect(api.status().residentSources).toEqual({});
+    expect(api.status().residentVisualIds).toEqual([]);
     expect(records.get('cabinet')[0].geometryDispose).toHaveBeenCalledTimes(1);
     expect(records.get('cabinet')[0].textureDispose).toHaveBeenCalledTimes(1);
     expect(api.status().asset).toMatchObject({resources:0,references:0,estimatedResidentBytes:0});
@@ -81,6 +88,8 @@ describe('observatory regional visual assets',()=>{
     expect(api.close()).toBe(close);
     await flush();
     expect(gl.finish).not.toHaveBeenCalled();
+    expect(api.status().residentSources).toEqual({});
+    expect(api.status().residentVisualIds).toEqual([]);
     expect(api.root.parent).toBeNull();
     const object=new Group();object[RELEASE_RESOURCE]=dispose;
     resolve({object});

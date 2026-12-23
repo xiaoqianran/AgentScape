@@ -111,7 +111,15 @@ export function createRegionAssets({parent,regions,renderer,assetLoader}={}) {
     objectOf:region=>region.object,release:region=>region.dispose()
   });
   parent.add(root);
-  const status=()=>({...stream.status(),asset:loader.stats()});
+  const status=()=>{
+    const state=stream.status(), counts=new Map(), residentVisualIds=[];
+    for(const id of state.residentIds)for(const {asset,visualId} of byId.get(id)){
+      counts.set(asset,(counts.get(asset)??0)+1);
+      residentVisualIds.push(visualId);
+    }
+    return {...state,asset:loader.stats(),residentSources:Object.fromEntries([...counts].sort()),
+      residentVisualIds:residentVisualIds.sort()};
+  };
   const verifyIds=ids=>{
     if(!Array.isArray(ids)||ids.some(id=>!byId.has(id)))throw new RangeError('Unknown observatory region');
     return ids;
