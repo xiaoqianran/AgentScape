@@ -1,0 +1,907 @@
+{
+  "date": "2026-12-23",
+  "device": "PC2 RTX 4060",
+  "driver": "621.24",
+  "baseCommit": "85f44950a064adedf725d43fc627a629d4623b90",
+  "benchmarkBlobs": {
+    "dev/benchmarks/region-asset-residency.mjs": "b759f942322164eed4e9d12f8b9f73b4d2b94c7d",
+    "dev/experiments/world/region-asset-residency.mjs": "b64d504d199744a06745098e2e21b2d14f0a66b5"
+  },
+  "cases": [
+    {
+      "node": "v24.24.0",
+      "browserVersion": "159.0.8154.6",
+      "schema": 1,
+      "scope": "AssetLoader references and renderer accounting, not device VRAM or JS heap",
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "three": "187",
+      "backend": "webgl2",
+      "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "resolution": [
+        640,
+        360
+      ],
+      "eager": {
+        "mode": "eager",
+        "stops": [
+          {
+            "regions": [
+              "west",
+              "bridge"
+            ],
+            "readyAndFirstDrawMs": 113.4,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19538845,
+              "totalBytes": 19596849,
+              "textures": 6,
+              "geometries": 4,
+              "calls": 7
+            },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "bc5ef860bc0962653eb9a22d752bc655d0768c5fb7c8bf4c481c092bdf9dd546"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "bridge",
+              "east"
+            ],
+            "readyAndFirstDrawMs": 420.6,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19622461,
+              "totalBytes": 19939998,
+              "textures": 9,
+              "geometries": 23,
+              "calls": 24
+            },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "east"
+            ],
+            "readyAndFirstDrawMs": 2.2,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19622461,
+              "totalBytes": 19939998,
+              "textures": 9,
+              "geometries": 23,
+              "calls": 22
+            },
+            "pixels": {
+              "foreground": 797,
+              "sha256": "f463c3796dc4d9215a64acaa6eb95e78ea1cbca3c69ebeb82f13ce6a957ad0da"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "bridge",
+              "east"
+            ],
+            "readyAndFirstDrawMs": 1.3,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19622461,
+              "totalBytes": 19939998,
+              "textures": 9,
+              "geometries": 23,
+              "calls": 24
+            },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "west",
+              "bridge"
+            ],
+            "readyAndFirstDrawMs": 2.1,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19622461,
+              "totalBytes": 19939998,
+              "textures": 9,
+              "geometries": 23,
+              "calls": 7
+            },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "bc5ef860bc0962653eb9a22d752bc655d0768c5fb7c8bf4c481c092bdf9dd546"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          }
+        ],
+        "loads": [
+          {
+            "id": "cabinet",
+            "decodeAndFetchMs": 10.4,
+            "geometries": 1,
+            "textures": 0,
+            "disposedGeometries": 1,
+            "disposedTextures": 0,
+            "encodedBodyBytes": 1992,
+            "transferBytes": 2292
+          },
+          {
+            "id": "robot",
+            "decodeAndFetchMs": 24,
+            "geometries": 19,
+            "textures": 0,
+            "disposedGeometries": 19,
+            "disposedTextures": 0,
+            "encodedBodyBytes": 464216,
+            "transferBytes": 464516
+          },
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 40.9,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 492580
+          }
+        ],
+        "closed": {
+          "asset": {
+            "resources": 0,
+            "references": 0,
+            "estimatedResidentBytes": 0,
+            "maxResidentBytes": 67108864
+          },
+          "renderer": {
+            "textureBytes": 2765824,
+            "totalBytes": 2769537,
+            "textures": 3,
+            "geometries": 1,
+            "calls": 8
+          },
+          "stream": null
+        }
+      },
+      "stream": {
+        "mode": "stream",
+        "stops": [
+          {
+            "regions": [
+              "west",
+              "bridge"
+            ],
+            "readyAndFirstDrawMs": 39.5,
+            "asset": {
+              "resources": 2,
+              "references": 3,
+              "estimatedResidentBytes": 12615520,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19538845,
+              "totalBytes": 19596849,
+              "textures": 6,
+              "geometries": 4,
+              "calls": 7
+            },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "bc5ef860bc0962653eb9a22d752bc655d0768c5fb7c8bf4c481c092bdf9dd546"
+            },
+            "decodedSoFar": 2,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "bridge",
+              "east"
+            ],
+            "readyAndFirstDrawMs": 33.4,
+            "asset": {
+              "resources": 2,
+              "references": 3,
+              "estimatedResidentBytes": 219798,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 2849440,
+              "totalBytes": 3122086,
+              "textures": 6,
+              "geometries": 21,
+              "calls": 24
+            },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 3,
+            "geometryDisposals": 2
+          },
+          {
+            "regions": [
+              "east"
+            ],
+            "readyAndFirstDrawMs": 0.8,
+            "asset": {
+              "resources": 2,
+              "references": 2,
+              "estimatedResidentBytes": 219798,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 2849440,
+              "totalBytes": 3121734,
+              "textures": 6,
+              "geometries": 21,
+              "calls": 22
+            },
+            "pixels": {
+              "foreground": 797,
+              "sha256": "f463c3796dc4d9215a64acaa6eb95e78ea1cbca3c69ebeb82f13ce6a957ad0da"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 3,
+            "geometryDisposals": 2
+          },
+          {
+            "regions": [
+              "bridge",
+              "east"
+            ],
+            "readyAndFirstDrawMs": 4.5,
+            "asset": {
+              "resources": 2,
+              "references": 3,
+              "estimatedResidentBytes": 219798,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 2849440,
+              "totalBytes": 3122086,
+              "textures": 6,
+              "geometries": 21,
+              "calls": 24
+            },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 3,
+            "geometryDisposals": 2
+          },
+          {
+            "regions": [
+              "west",
+              "bridge"
+            ],
+            "readyAndFirstDrawMs": 35.1,
+            "asset": {
+              "resources": 2,
+              "references": 3,
+              "estimatedResidentBytes": 12615520,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19538845,
+              "totalBytes": 19596849,
+              "textures": 6,
+              "geometries": 4,
+              "calls": 7
+            },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "bc5ef860bc0962653eb9a22d752bc655d0768c5fb7c8bf4c481c092bdf9dd546"
+            },
+            "decodedSoFar": 4,
+            "textureDisposals": 3,
+            "geometryDisposals": 21
+          }
+        ],
+        "loads": [
+          {
+            "id": "cabinet",
+            "decodeAndFetchMs": 6.1,
+            "geometries": 1,
+            "textures": 0,
+            "disposedGeometries": 1,
+            "disposedTextures": 0,
+            "encodedBodyBytes": 1992,
+            "transferBytes": 300
+          },
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 14.7,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 300
+          },
+          {
+            "id": "robot",
+            "decodeAndFetchMs": 7.3,
+            "geometries": 19,
+            "textures": 0,
+            "disposedGeometries": 19,
+            "disposedTextures": 0,
+            "encodedBodyBytes": 464216,
+            "transferBytes": 300
+          },
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 13.7,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 300
+          }
+        ],
+        "closed": {
+          "asset": {
+            "resources": 0,
+            "references": 0,
+            "estimatedResidentBytes": 0,
+            "maxResidentBytes": 67108864
+          },
+          "renderer": {
+            "textureBytes": 2765824,
+            "totalBytes": 2769537,
+            "textures": 3,
+            "geometries": 1,
+            "calls": 8
+          },
+          "stream": {
+            "closed": true,
+            "faulted": false,
+            "unreleasedBytes": 0,
+            "desired": 0,
+            "resident": 0,
+            "pending": 0,
+            "residentIds": [],
+            "pendingIds": [],
+            "failed": [],
+            "ready": false,
+            "reservedBytes": 0,
+            "maxBytes": null,
+            "maxChunks": 2,
+            "loaded": 5,
+            "evicted": 5,
+            "canceled": 0,
+            "discarded": 0,
+            "errors": 0,
+            "disposeErrors": 0
+          }
+        }
+      },
+      "cancelled": {
+        "sharedLoads": [
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 14.5,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 300
+          }
+        ],
+        "onlyCancelledLoad": [
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 13.3,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 300
+          }
+        ],
+        "code": "ASSET_CANCELLED"
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "browserVersion": "159.0.8154.6",
+      "schema": 1,
+      "scope": "AssetLoader references and renderer accounting, not device VRAM or JS heap",
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "three": "187",
+      "backend": "webgpu",
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "fallback": false
+      },
+      "resolution": [
+        640,
+        360
+      ],
+      "eager": {
+        "mode": "eager",
+        "stops": [
+          {
+            "regions": [
+              "west",
+              "bridge"
+            ],
+            "readyAndFirstDrawMs": 195.8,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19538845,
+              "totalBytes": 19596812,
+              "textures": 6,
+              "geometries": 4,
+              "calls": 7
+            },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "1268185b1d33fbaec0866a8ca7e866a24d4548cf7fa9294e91ced7b006a0593f"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "bridge",
+              "east"
+            ],
+            "readyAndFirstDrawMs": 174,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19622461,
+              "totalBytes": 19949257,
+              "textures": 9,
+              "geometries": 23,
+              "calls": 24
+            },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "east"
+            ],
+            "readyAndFirstDrawMs": 6.7,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19622461,
+              "totalBytes": 19949257,
+              "textures": 9,
+              "geometries": 23,
+              "calls": 22
+            },
+            "pixels": {
+              "foreground": 797,
+              "sha256": "f463c3796dc4d9215a64acaa6eb95e78ea1cbca3c69ebeb82f13ce6a957ad0da"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "bridge",
+              "east"
+            ],
+            "readyAndFirstDrawMs": 7,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19622461,
+              "totalBytes": 19949257,
+              "textures": 9,
+              "geometries": 23,
+              "calls": 24
+            },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "west",
+              "bridge"
+            ],
+            "readyAndFirstDrawMs": 7.2,
+            "asset": {
+              "resources": 3,
+              "references": 5,
+              "estimatedResidentBytes": 12834670,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19622461,
+              "totalBytes": 19949257,
+              "textures": 9,
+              "geometries": 23,
+              "calls": 7
+            },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "1268185b1d33fbaec0866a8ca7e866a24d4548cf7fa9294e91ced7b006a0593f"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          }
+        ],
+        "loads": [
+          {
+            "id": "cabinet",
+            "decodeAndFetchMs": 13.6,
+            "geometries": 1,
+            "textures": 0,
+            "disposedGeometries": 1,
+            "disposedTextures": 0,
+            "encodedBodyBytes": 1992,
+            "transferBytes": 2292
+          },
+          {
+            "id": "robot",
+            "decodeAndFetchMs": 21.5,
+            "geometries": 19,
+            "textures": 0,
+            "disposedGeometries": 19,
+            "disposedTextures": 0,
+            "encodedBodyBytes": 464216,
+            "transferBytes": 464516
+          },
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 42.9,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 492580
+          }
+        ],
+        "closed": {
+          "asset": {
+            "resources": 0,
+            "references": 0,
+            "estimatedResidentBytes": 0,
+            "maxResidentBytes": 67108864
+          },
+          "renderer": {
+            "textureBytes": 2765824,
+            "totalBytes": 2768939,
+            "textures": 3,
+            "geometries": 1,
+            "calls": 8
+          },
+          "stream": null
+        }
+      },
+      "stream": {
+        "mode": "stream",
+        "stops": [
+          {
+            "regions": [
+              "west",
+              "bridge"
+            ],
+            "readyAndFirstDrawMs": 32.4,
+            "asset": {
+              "resources": 2,
+              "references": 3,
+              "estimatedResidentBytes": 12615520,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19538845,
+              "totalBytes": 19596812,
+              "textures": 6,
+              "geometries": 4,
+              "calls": 7
+            },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "1268185b1d33fbaec0866a8ca7e866a24d4548cf7fa9294e91ced7b006a0593f"
+            },
+            "decodedSoFar": 2,
+            "textureDisposals": 0,
+            "geometryDisposals": 0
+          },
+          {
+            "regions": [
+              "bridge",
+              "east"
+            ],
+            "readyAndFirstDrawMs": 30,
+            "asset": {
+              "resources": 2,
+              "references": 3,
+              "estimatedResidentBytes": 219798,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 2849440,
+              "totalBytes": 3131261,
+              "textures": 6,
+              "geometries": 21,
+              "calls": 24
+            },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 3,
+            "geometryDisposals": 2
+          },
+          {
+            "regions": [
+              "east"
+            ],
+            "readyAndFirstDrawMs": 1.8,
+            "asset": {
+              "resources": 2,
+              "references": 2,
+              "estimatedResidentBytes": 219798,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 2849440,
+              "totalBytes": 3130941,
+              "textures": 6,
+              "geometries": 21,
+              "calls": 22
+            },
+            "pixels": {
+              "foreground": 797,
+              "sha256": "f463c3796dc4d9215a64acaa6eb95e78ea1cbca3c69ebeb82f13ce6a957ad0da"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 3,
+            "geometryDisposals": 2
+          },
+          {
+            "regions": [
+              "bridge",
+              "east"
+            ],
+            "readyAndFirstDrawMs": 7.7,
+            "asset": {
+              "resources": 2,
+              "references": 3,
+              "estimatedResidentBytes": 219798,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 2849440,
+              "totalBytes": 3131261,
+              "textures": 6,
+              "geometries": 21,
+              "calls": 24
+            },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
+            "decodedSoFar": 3,
+            "textureDisposals": 3,
+            "geometryDisposals": 2
+          },
+          {
+            "regions": [
+              "west",
+              "bridge"
+            ],
+            "readyAndFirstDrawMs": 40.6,
+            "asset": {
+              "resources": 2,
+              "references": 3,
+              "estimatedResidentBytes": 12615520,
+              "maxResidentBytes": 67108864
+            },
+            "renderer": {
+              "textureBytes": 19538845,
+              "totalBytes": 19596812,
+              "textures": 6,
+              "geometries": 4,
+              "calls": 7
+            },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "1268185b1d33fbaec0866a8ca7e866a24d4548cf7fa9294e91ced7b006a0593f"
+            },
+            "decodedSoFar": 4,
+            "textureDisposals": 3,
+            "geometryDisposals": 21
+          }
+        ],
+        "loads": [
+          {
+            "id": "cabinet",
+            "decodeAndFetchMs": 7.9,
+            "geometries": 1,
+            "textures": 0,
+            "disposedGeometries": 1,
+            "disposedTextures": 0,
+            "encodedBodyBytes": 1992,
+            "transferBytes": 300
+          },
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 16.9,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 300
+          },
+          {
+            "id": "robot",
+            "decodeAndFetchMs": 6.9,
+            "geometries": 19,
+            "textures": 0,
+            "disposedGeometries": 19,
+            "disposedTextures": 0,
+            "encodedBodyBytes": 464216,
+            "transferBytes": 300
+          },
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 20.1,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 300
+          }
+        ],
+        "closed": {
+          "asset": {
+            "resources": 0,
+            "references": 0,
+            "estimatedResidentBytes": 0,
+            "maxResidentBytes": 67108864
+          },
+          "renderer": {
+            "textureBytes": 2765824,
+            "totalBytes": 2768939,
+            "textures": 3,
+            "geometries": 1,
+            "calls": 1
+          },
+          "stream": {
+            "closed": true,
+            "faulted": false,
+            "unreleasedBytes": 0,
+            "desired": 0,
+            "resident": 0,
+            "pending": 0,
+            "residentIds": [],
+            "pendingIds": [],
+            "failed": [],
+            "ready": false,
+            "reservedBytes": 0,
+            "maxBytes": null,
+            "maxChunks": 2,
+            "loaded": 5,
+            "evicted": 5,
+            "canceled": 0,
+            "discarded": 0,
+            "errors": 0,
+            "disposeErrors": 0
+          }
+        }
+      },
+      "cancelled": {
+        "sharedLoads": [
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 15,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 300
+          }
+        ],
+        "onlyCancelledLoad": [
+          {
+            "id": "cheese",
+            "decodeAndFetchMs": 14.2,
+            "geometries": 2,
+            "textures": 3,
+            "disposedGeometries": 2,
+            "disposedTextures": 3,
+            "encodedBodyBytes": 492280,
+            "transferBytes": 300
+          }
+        ],
+        "code": "ASSET_CANCELLED"
+      }
+    }
+  ]
+}
