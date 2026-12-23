@@ -122,3 +122,90 @@ it('does not treat an aim sample at the observer eye as a clear ray',()=>{
   const result=f.perception.canSee('agent_a','visible',{verticalFov:180});
   expect(result).toMatchObject({visible:false,visibility:'occluded',reason:'OCCLUDED'});
 });
+
+it('actor view leaks neither hidden identities nor hidden counts and does not seed memory from diagnostics',()=>{
+  const f=fixture();
+  f.perception.observe('agent_a',{includeOccluded:true});
+  const r=f.perception.observe('agent_a',{view:'actor'});
+  expect(r).toMatchObject({view:'actor',observations:[{id:'visible',actionHints:[{name:'pickup',source:'asset'}]}],lastSeen:[]});
+  for(const key of ['candidateCount','checkedCount','raycastCount','occludedCount','truncated'])expect(r).not.toHaveProperty(key);
+  for(const id of ['occluded','behind','far','wall'])expect(JSON.stringify(r)).not.toContain(id);
+  for(const options of [{includeOccluded:true},{horizontalFov:360},{verticalFov:180},{radius:13}])
+    expect(()=>f.perception.observe('agent_a',{view:'actor',...options})).toThrow('PERCEPTION_ACTOR_OPTIONS_INVALID');
+});
+
+it('memory is actor-local, bounded historical evidence, not an oracle about unseen movement or deletion',()=>{
+  const f=fixture();
+  f.runtime.simulation={tick:10};
+  const first=f.perception.observe('agent_a',{view:'actor'});
+  const old=first.observations[0].position;
+  f.store.get('visible').object.position.set(0,.5,5);
+  f.runtime.simulation.tick=23;
+  const second=f.perception.observe('agent_a',{view:'actor'});
+  expect(second.observations).toHaveLength(0);
+  expect(second.lastSeen).toEqual([{id:'visible',label:'visible',type:'cup',lastSeenPosition:old,lastSeenTick:10,ageTicks:13,locationStatus:'unconfirmed'}]);
+  second.lastSeen[0].lastSeenPosition[0]=999;
+  f.store.delete('visible');
+  const third=f.perception.observe('agent_a',{view:'actor'});
+  expect(third.lastSeen[0].lastSeenPosition).toEqual(old);
+  const original=f.store.get('agent_a');
+  f.store.delete('agent_a');
+  f.store.add('agent_a',{...original});
+  expect(f.perception.observe('agent_a',{view:'actor'}).lastSeen).toEqual([]);
+});
+
+it('actor memories refresh on re-observation and are capped at 64 records',()=>{
+  const f=fixture();
+  f.physics.raycast.mockReturnValue(null);
+  f.runtime.simulation={tick:1};
+  for(let i=0;i<80;i++){
+    const object=new THREE.Mesh(new THREE.BoxGeometry(.1,.1,.1));
+    object.position.set((i%8)*.1,1.6,-2-Math.floor(i/8)*.2);
+    f.store.add('marker_'+i,{id:'marker_'+i,object,active:true,state:{},manifest:{type:'prop'}});
+  }
+  expect(f.perception.observe('agent_a',{view:'actor',maxResults:128}).observations.length).toBeGreaterThan(64);
+  f.physics.getRotation=()=>[0,1,0,0];
+  f.runtime.simulation.tick=8;
+  const old=f.perception.observe('agent_a',{view:'actor',maxResults:128});
+  expect(old.lastSeen).toHaveLength(63);
+  f.physics.getRotation=()=>[0,0,0,1];
+  f.store.get('visible').object.position.set(.5,.5,-4);
+  f.runtime.simulation.tick=9;
+  const again=f.perception.observe('agent_a',{view:'actor',maxResults:128});
+  expect(again.observations.find(x=>x.id==='visible').position[0]).toBe(.5);
+  expect(again.lastSeen.some(x=>x.id==='visible')).toBe(false);
+});
+
+it('own inventory invalidates the remembered location without reading another actor or the hidden world',()=>{
+  const f=fixture();
+  let carrying=null;
+  f.runtime.interactions={heldByAgent:id=>id==='agent_a'?carrying:null};
+  f.perception.observe('agent_a',{view:'actor'});
+  f.store.get('visible').object.position.z=5;
+  expect(f.perception.observe('agent_a',{view:'actor'}).lastSeen.some(v=>v.id==='visible')).toBe(true);
+  carrying='visible';
+  const held=f.perception.observe('agent_a',{view:'actor'});
+  expect(held.heldObject).toBe('visible');
+  expect(held.lastSeen.some(v=>v.id==='visible')).toBe(false);
+  carrying=null;
+  expect(f.perception.observe('agent_a',{view:'actor'}).lastSeen.some(v=>v.id==='visible')).toBe(false);
+});
+
+it('two actors do not share memory, and a restored simulation starts a new perception history',()=>{
+  const f=fixture(),listeners=new Map();
+  f.runtime.events={on:(type,handler)=>listeners.set(type,handler)};
+  f.perception=new WorldPerception(f.runtime);
+  const object=new THREE.Mesh(new THREE.BoxGeometry(.7,1.7,.7));
+  object.position.set(0,0,10);
+  f.store.add('agent_b',{id:'agent_b',object,active:true,state:{},manifest:{type:'agent'}});
+  f.positions.set('agent_b',[0,0,10]);
+  f.runtime.simulation={tick:5};
+  f.perception.observe('agent_a',{view:'actor'});
+  f.store.get('visible').object.position.z=5;
+  f.runtime.simulation.tick=8;
+  const batch=f.perception.observeMany(['agent_a','agent_b'],{view:'actor'});
+  expect(batch.observations[0].lastSeen.some(x=>x.id==='visible')).toBe(true);
+  expect(batch.observations[1].lastSeen).toEqual([]);
+  listeners.get('simulation.restored')();
+  expect(f.perception.observe('agent_a',{view:'actor'}).lastSeen).toEqual([]);
+});
