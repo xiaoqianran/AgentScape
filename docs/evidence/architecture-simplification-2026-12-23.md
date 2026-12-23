@@ -21,16 +21,18 @@ Use `git ls-files` on each commit (not directory sizes); sum `bool(line.strip())
 | --- | ---: | ---: | ---: |
 | Three v1 asset stores including their new shared code | 224 | 141 | 83 (37.1%) |
 | Five Observatory lab controllers including their new shared code | 972 | 570 | 402 (41.4%) |
-| **Whole product** | **117,867** | **117,382** | **485 (0.41%)** |
+| Refactor subtotal | 117,867 | 117,382 | 485 |
+| Repair existing AgentTools fixed-step adapter | 117,382 | 117,383 | −1 |
+| **Whole product (final)** | **117,867** | **117,383** | **484 (0.41%)** |
 
-A literal 50% reduction requires 58,934 lines, leaving 58,449 after these two changes. We found no evidence for deleting that much without withdrawing capabilities. No runtime speedup is inferred from this count.
+A literal 50% reduction requires 58,934 lines, leaving 58,450 after the refactors and repair. We found no evidence for deleting that much without withdrawing capabilities. No runtime speedup is inferred from this count.
 
 ## What actually converged
 
 - Manifest and library stores share v1 database opening, out-of-line record keys, cloned records, commit/abort handling and per-operation connection lifetime. The compiled-bytes store reuses only database opening: its lazy streams, registered sources, byte budget and metadata keep separate ownership. No IndexedDB version, key, table name, persistence format or caller import changed.
 - Five live labs share viewport setup, rendering cadence, loop, checkpoint/replay and disposal. They still own distinct scenario contexts, debug overlays and telemetry; PhysicsCompare manually drives PhysicsLab frames. The `legacy` flag is not proof of dead code: WorkspaceRegistry / direct lab URLs still activate these labs.
 - The new store unit test distinguishes transaction completion from queuing a request, abort from memory fallback and copy from alias. The Chromium compatibility test creates three v1 databases with raw IndexedDB APIs **before** using the actual persistence modules. Existing production asset import/workbench tests cover integrated behavior. The lab browser test checks the old canvas detaches, exactly one new canvas exists, ten steps advance and a checkpoint can restore the frame.
-- Validation in a fresh Linux clone: 347 asset/Observatory unit tests in 75 files, architecture boundaries, and all three TypeScript builds passed. The production-browser checks are separate and must be green before merge. Earlier Windows PC2 terminal results for the browser suite were not recovered; do not treat them as a pass.
+- Validation in a fresh Linux clone: 348 asset/Observatory unit tests in 75 files, architecture boundaries, and all three TypeScript builds passed. A regression test on the exact #51 baseline first reproduced `this.context.step is not a function` in AgentToolsLab. The fix delegates one runner tick to the existing interaction context’s `advance(1)`; the same test now checks ten physical and interaction updates, not just a clock increment. The production-browser checks are separate and must be green before merge. Earlier Windows PC2 terminal results for the browser suite were not recovered; do not treat them as a pass.
 
 ## Next candidates and stop conditions
 
