@@ -141,7 +141,7 @@ const run = (id, perform, label) => {
 };
 try {
   host=await attachNativeScene({ scene, camera, renderer, autoStart:false, audioListener:listener, staticMeshes:loft.staticMeshes,
-    name:'排练阁楼' });
+    name:'排练阁楼', onFixedStep:(dt,tick)=>posture?.update(dt,tick) });
   const added=await host.scene.addModel({ id:actorId, asset:'builtin://agent', position:loft.start });
   if (!host.world.store.has(actorId)) throw new Error(added.error?.code || '角色加载失败');
   const seat = { anchor:piano.seatAnchor, depth:.30, width:.68, floorOffset:.29 };
@@ -182,7 +182,7 @@ try {
     if (stopped) return;
     const dt=lastFrame==null?0:Math.min(.1,Math.max(0,(timestamp-lastFrame)/1000));
     lastFrame=timestamp;
-    try { host.scene.frame(timestamp); posture.update(dt); piano.update(dt);
+    try { host.scene.frame(timestamp); piano.update(dt);
       if (handTask) {
         const point=posture.reach(piano.keyPoint(handTask.midi));
         const note=piano.read().lastPress;
