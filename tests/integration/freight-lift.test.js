@@ -53,7 +53,17 @@ async function exercise({blocked=false,fps=null,cancel=false}={}) {
       expect(result.result.verification.status).not.toBe('verified');
       expect(report).toMatchObject({ok:false,code:blocked?'LIFT_EXIT_BLOCKED':'LIFT_CANCELLED'});
       expect(await host.world.locomotion.navigate('porter',lift.start)).toMatchObject({reason:'LOCOMOTION_RESERVED'});
-      const recovery=await invoke('recover');
+      expect(()=>lift.begin('assistant',{recovering:true})).toThrowError(expect.objectContaining({code:'LIFT_NOT_READY'}));
+      let staleCancel=false;
+      const recovery=await invoke('recover',()=>{
+        if(staleCancel||lift.read().phase!=='down')return;
+        staleCancel=true;
+        // A completion/cancel belonging to the transport cannot free or
+        // finish the new task now using the same retained actor lease.
+        host.scene.cancelJob(result.id);
+        expect(lift.read()).toMatchObject({owner:'porter',phase:'down'});
+      });
+      expect(staleCancel).toBe(true);
       expect(recovery.status,JSON.stringify(lift.read())).toBe('succeeded');
       expect(recovery.result.verification.status).toBe('verified');
       expect(lift.read()).toMatchObject({state:'lower',owner:null,last:{recovered:true}});
