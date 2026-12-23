@@ -196,6 +196,7 @@ export default defineConfig(({ mode, command }) => {
           musicHall: fromRoot('./examples/music-hall/index.html'),
           rehearsalLoft: fromRoot('./examples/rehearsal-loft/index.html'),
           rehearsalLadder: fromRoot('./examples/rehearsal-loft/ladder.html'),
+          freightLift: fromRoot('./examples/freight-lift/index.html'),
           nativeScene: fromRoot('./examples/native-scene/index.html'),
           codeExample: fromRoot('./examples/three-code/index.html'),
           starter: fromRoot('./apps/starter/index.html'),

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜班货运 · 载货升降台</title>
+<style>
+:root{font:15px/1.65 system-ui,sans-serif;color:#f1e6ed;background:#201a25;color-scheme:dark}*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:minmax(260px,320px) 1fr}aside{padding:29px 23px;background:#281f2d;border-right:1px solid #59475e;z-index:1}main{min-height:100dvh;position:relative}canvas{position:absolute;display:block;width:100%;height:100%;inset:0}h1{font:400 2.35rem/1.25 Georgia,serif;margin:.5rem 0}small{color:#ddbfe7;letter-spacing:.13em}p,label,a{color:#e2cfe3}.controls{display:flex;gap:7px;flex-wrap:wrap}button{padding:.54rem .75rem;border:1px solid #735b78;border-radius:7px;background:#412d49;color:inherit;font:inherit;cursor:pointer}button:disabled{opacity:.42;cursor:default}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #efcef7}.primary{background:#e8c9ed;color:#251c2a;font-weight:650}#status{min-height:3.2em;border-top:1px solid #59475e;padding-top:14px}#status[data-state=error]{color:#f6c6b8}
+@media(max-width:740px){body{display:flex;flex-direction:column-reverse}main{min-height:53dvh}aside{padding:16px}}
+</style></head>
+<body><aside><small>AGENTSCAPE / WORLD BENCH</small><h1>夜班货运</h1>
+<p>把箱子推上升降台，随实体平台到二层，再送到卸货区。</p>
+<div class="controls"><button id="deliver" class="primary" disabled>推箱上楼</button><button id="walk" disabled>只试步行</button><button id="cancel" disabled>取消</button><button id="recover" disabled>随台下撤</button></div>
+<p id="status" role="status" data-state="loading">正在准备装载区…</p>
+<label><input id="block" type="checkbox" disabled>用挡板堵住二层出口</label>
+<p><a href="../rehearsal-loft/">返回排练阁楼</a></p></aside>
+<main id="stage" aria-label="夜班货运升降台场景"></main><script type="module" src="./main.js"></script></body></html>
