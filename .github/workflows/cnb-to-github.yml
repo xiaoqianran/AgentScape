@@ -26,6 +26,7 @@ jobs:
           fetch-depth: 0
 
       - name: Reconcile main safely
+        id: sync
         env:
           CNB1_TOKEN: ${{ secrets.CNB1_TOKEN }}
           CNB2_TOKEN: ${{ secrets.CNB2_TOKEN }}
@@ -76,6 +77,7 @@ jobs:
           if [ "$winner_sha" != "$github_sha" ]; then
             echo "Fast-forwarding GitHub main from $github_sha to $winner_sha ($winner)"
             git push origin "$winner_sha:refs/heads/main"
+            echo "advanced_sha=$winner_sha" >> "$GITHUB_OUTPUT"
           else
             echo "GitHub main is already at the newest common tip."
           fi
@@ -91,3 +93,12 @@ jobs:
           fi
 
           echo "All main branches converged at $winner_sha."
+
+      # The token-created push does not trigger normal push workflows. This
+      # distinct event starts checks only, even if a later mirror push failed.
+      - name: Request CI for changed GitHub main
+        if: ${{ !cancelled() && steps.sync.outputs.advanced_sha != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECONCILED_SHA: ${{ steps.sync.outputs.advanced_sha }}
+        run: bash dev/request-reconciled-ci.sh
