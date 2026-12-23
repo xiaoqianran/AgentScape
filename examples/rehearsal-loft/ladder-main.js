@@ -39,7 +39,7 @@ const verified=x=>x?.result?.verification?.status==='verified';
 const physicalPosition=()=>host.world.physics.getPosition(actorId);
 const fail=code=>Object.assign(new Error(code),{code});
 const placement=()=>fixture.readPlacement();
-const resumeSafe=()=>climber.read().state!=='needs-recovery';
+const resumeSafe=()=>climber.read().state==='idle';
 function releaseIfSafe(release){
   if(!resumeSafe())return;
   release?.();
@@ -99,13 +99,13 @@ const wrap=(id,work,done)=>{
     if(busy)return;
     busy=true;errorState=null;status('正在执行…','busy');controls();
     try {await work();status(done,'done');}
-    catch(error){errorState=error.code||error.message;status(messages[errorState]||error.message,'error');}
+    catch(error){errorState=error.code||error.message;status(climber?.read().state==='needs-reset'?'原动作无法安全恢复，请重新载入场景。':messages[errorState]||error.message,'error');}
     finally{busy=false;controls();}
   };
 };
 try {
   host=await attachNativeScene({scene,camera,renderer,autoStart:false,
-    onFixedStep:dt=>{fixture.update(dt);climber?.update(dt);},
+    onFixedStep:(dt,tick)=>{fixture.update(dt);climber?.update(dt,tick);},
     staticMeshes:[...loft.staticMeshes,...fixture.staticMeshes],name:'排练阁楼 · 移动梯'});
   // Start in the service aisle, clear of the moving ladder and its parked footprint.
   const aisle=[ladder.approach[0],ladder.approach[1],ladder.approach[2]-.34];
@@ -136,7 +136,7 @@ try {
         kind:'solver-route-and-rung-evidence',physicsVerified:false})
     },
     {name:'recover',description:'取消或受阻后，沿原梯下撤到地面',
-      available:({actor})=>actor===actorId&&!resumeSafe(),
+      available:({actor})=>actor===actorId&&climber.read().state==='needs-recovery',
       execute:async(_,{signal})=>{
         const release=releaseClaim;
         try {return await climber.recover({signal});}

@@ -22,7 +22,7 @@ export function createLadderClimb({ world, actorId, ladderId, readPlacement, pos
     onCancel:(job,error)=>stop(job,error)
   });
   const read = () => structuredClone({
-    revision, state:runner.active?.recovering ? 'recovering' : runner.active ? 'climbing' : suspended ? (runner.retained?'needs-recovery':'needs-reset') : 'idle',
+    revision, state:runner.active?.recovering ? 'recovering' : runner.active ? 'climbing' : suspended ? (runner.retained?'needs-recovery':'needs-reset') : runner.retained ? 'needs-reset' : 'idle',
     position:current(), rungCount:runner.active?.rungs.length ?? last?.rungs.length ?? 0, last
   });
 
@@ -62,7 +62,7 @@ export function createLadderClimb({ world, actorId, ladderId, readPlacement, pos
   const phase = (p,point) => Math.max(0,Math.min(1,(point[1]-p.bottom[1])/(p.top[1]-p.bottom[1])));
   function available() {
     const p=placement(), point=current();
-    return Boolean(!runner.disposed && !runner.active && !suspended && !world.locomotion.isBusy(actorId) && p && finite(point)
+    return Boolean(!runner.disposed && !runner.active && !runner.retained && !suspended && !world.locomotion.isBusy(actorId) && p && finite(point)
       && Math.abs(point[1]-p.bottom[1])<.14 && xz(point,p.approach??p.bottom)<.25 && groundAt(point));
   }
 
