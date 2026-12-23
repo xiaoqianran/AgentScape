@@ -41,7 +41,8 @@ export function createProject({THREE,container,state,resource,signal}) {
     scene,camera,renderer,
     // 可选：colliders、navigationRoot
     setup({scene:api,world,signal}) { /* 注册能力，可异步 */ },
-    update({timestamp,dt}) { /* 持续游戏逻辑、Shader 和动画 */ },
+    update({timestamp,dt}) { /* 每帧视觉逻辑、Shader 和动画 */ },
+    onFixedStep(dt,tick) { /* 可选：每个实际模拟子步，先于物理求解，不要执行异步操作 */ },
     render({timestamp,dt}) { /* 可选，自定义后处理 */ },
     serialize() { return { /* JSON 状态 */ }; },
     restore(saved) { /* 恢复显式状态，可异步 */ },

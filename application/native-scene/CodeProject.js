@@ -95,12 +95,13 @@ export async function openCodeProject({ project: input, container = null, author
     instance = await projectModule.createProject({ THREE, container: mount, state: project.state === undefined ? undefined : projectJson(project.state), resource, rendering:rendering.api, signal: controller.signal, onDispose },engines);
     if (!instance || typeof instance !== 'object') throw fail('CODE_PROJECT_INSTANCE_INVALID');
     if (instance.update != null && typeof instance.update !== 'function') throw fail('CODE_PROJECT_UPDATE_INVALID');
+    if(instance.onFixedStep!=null&&typeof instance.onFixedStep!=='function')throw fail('CODE_PROJECT_FIXED_STEP_INVALID');
     if(instance.renderer?.isWebGPURenderer)await instance.renderer.init();
     session = await attachNativeScene({ scene: instance.scene, camera: instance.camera, renderer: instance.renderer,
       sourceHints:instance.sourceHints instanceof WeakMap?instance.sourceHints:undefined,
       environmentId: `code-project:${project.id}`, name: project.name,
       colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes, portals:instance.portals,
-      walkableMesh:instance.walkableMesh, autoStart: false, assetBaseUrl, assetModule });
+      walkableMesh:instance.walkableMesh, onFixedStep:instance.onFixedStep?.bind(instance), autoStart: false, assetBaseUrl, assetModule });
     const nativePhysics=project.runtime?await restoreRuntimeState(session.world,project.runtime,{deferNativePhysics:true}):null;
     await instance.setup?.({ scene: session.scene, world: session.world, signal: controller.signal, onDispose });
     if (instance.sourceHints instanceof WeakMap && project.source.startsWith('// AgentScape adapter for ')) {
