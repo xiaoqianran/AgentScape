@@ -1,0 +1,49 @@
+# World Operation Protocol v1
+
+目标：多种调用方式编辑同一个世界，而不是为 CLI、MCP 或 SDK 再建一个世界。
+此页描述已落地的远程操作切面，不承诺 AgentScape 3.0 已完整发布。
+
+## 使用约定
+
+```json
+{"version":1,"operation":"object.create","params":{"id":"demoCup","asset":"builtin://cup","position":[2,1,2]},"worldSessionId":"d68f3852-f95e-447d-a723-77ca10054975","requestId":"ee8b8443-f04d-4f11-bc2c-b7cb83d17b61","expectedRevision":4}
+```
+
+`worldSessionId` 从自己的会话取得；`expectedRevision` 从同一世界的新鲜查询取得，不要写死。操作列表由 `application/scene/WorldOperationProtocol.js` 按调用者可见的底层工具生成。协议不会自己选择身份、建立会话或绕过原始输入校验。底层会话、权限、项目绑定、取消信号、预算及重放窗口仍由宿主执行。
+
+| 操作 | 底层入口 | 注意 |
+|---|---|---|
+| object.create / setTransform / remove | scene_apply | 每次一项；UUID requestId 必填，支持 expectedRevision。create 使用内置或已发布引用；setTransform 是完整姿态替换，不是部分更新。|
+| object.inspect / query.objects | scene_observe | 单目标或分页。分页默认 50 个，查询总版本与该页数据来自同一次读取。不要把跨页读当快照。|
+| world.list / status / create / close | session_status / create / close | 管理自己的离线世界。list/create 不带会话 ID，status/close 要求显式 ID；create 没有重放保护，断线后不能盲重试。|
+| world.save / restore | world_save / world_restore | 存档 ID 受所有者隔离。恢复要新 requestId，不带旧会话 ID；恢复为新世界，不搬运历史动作证明。|
+| scene.save | scene_save | inline 返回小型包；world-file 返回受权限保护的文件引用，仅显式离线会话可用。两者都不是 world.save 的存档 ID。|
+| scene.interact / task.status / task.cancel | scene_interact / scene_job / scene_cancel | 动作用原有交互 schema 和 requestId；按 jobId 查终态。取消请求不表示任务已经停止。|
+
+结果为 `{version, operation, ok, data?, error?}`，回显通过校验的请求 ID；世界修订、mutation、verification **仅在底层返回时**提到外层。错误码保持有界，不返回内部异常堆栈。成功读取和受理任务均不意味着验证通过；必须查看终态、验证状态及证据对象。编辑返回业务失败时仍保留原始部分执行信息。只在支持重放的操作上用同一个 requestId、相同参数重试；窗口受时间、容量和会话生命周期限制。
+
+## 为什么没有新增一个 Runtime
+
+- `WorldRuntime` 管理互斥、修订、历史与场景命令；`SceneFacade` 和 `SceneEditService` 已将编辑与核验集中在 Runtime 上。适配层只翻译请求，不再次修改对象。
+- `SkillRegistry` 仍负责已有 Skill 的输入校验和执行结果；`AgentTools` 仍是它的入口。不是每个内部 Skill 都适合向远程身份公开。
+- 原生 SDK 的 Three.js 每帧更新走本地引用。此协议用于跨进程的命令和读回，不会把每帧渲染变成网络往返。
+- `scene_apply` 的多项写入有可能部分完成，不是通用原子批处理；`withEditBatch` 的互斥和合并更新也不等于任意命令可回滚。原 prefab 的事务、历史和存档机制各自保留。
+
+## 3.0 的 12 项验收（此切面）
+
+| 阶段 | 仓库已有 / 本次覆盖 | 不应据此宣称 |
+|---|---|---|
+| 0 审计 | 已区分原生对象、Runtime、Skill、Scene 与传输适配的职责 | 所有历史接口已去重 |
+| 1 操作协议 | 共享请求、15 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
+| 2 Runtime | 真实编辑、交互与保存仍走同一现有处理器 | 原生帧循环也必须走协议 |
+| 3 SDK | 既有 NativeObjectScene 和 native-object-sdk 回归 | 新 SDK 发布或所有原生对象均可远程编辑 |
+| 4 Client | 连接与调用属于客户端适配验收 | 已有断线事件补发或任意写入安全重试 |
+| 5 CLI | 可由命令行复用相同协议，CLI 行为单独验收 | 参数和帮助文案本身即代表端到端通过 |
+| 6 MCP | 可复用原 session / scene 路径与权限；动作受理与最终验证分开 | 所有 agent/profile 都能使用 owner 操作 |
+| 7 性能 | 复用分页查询与已有 scene-scale / native-object-sdk 测试 | 本切面重新测得万级对象帧率 |
+| 8 事务与持久化 | 场景编辑修订冲突、幂等、存档恢复、inline/world-file | 任意批处理原子性、跨重启永久幂等 |
+| 9 Headless | 无 UI 启动真实服务和世界，经过 HTTP 读写 | 无头结果等于浏览器画面或硬件 GPU 性能 |
+| 10 插件和资产 | 复用现有资产引用、注册和权限边界 | 通用第三方插件热卸载或任意代码可信 |
+| 11 文档与发布 | 本页和回归覆盖该切面，可从源码复验 | 已发布 npm、部署到生产或全流程已毕业 |
+
+复验：`node node_modules/vitest/vitest.mjs run tests/contracts/world-operation-protocol.test.js`。该测试使用临时私有目录与两种真实身份，经过已认证的 MCP 工具及无头 Runtime；另需运行 CLI/新 MCP 入口的集成验收。
