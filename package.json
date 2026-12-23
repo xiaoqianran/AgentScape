@@ -98,6 +98,7 @@
     "es-module-lexer": "^2.3.2",
     "jolt-physics": "1.1.1",
     "meshline": "3.3.1",
+    "midi-file": "^1.2.4",
     "postprocessing": "6.39.6",
     "quickjs-emscripten": "0.32.0",
     "react": "^19.3.1",

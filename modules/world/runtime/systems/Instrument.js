@@ -35,5 +35,6 @@ export class Instrument {
     this.disposed = true;
     this.audio.releaseInstrument(this);
     this.sample = null;
+    this.sampleBank = null;
   }
 }

@@ -2,6 +2,32 @@ import * as THREE from 'three';
 import { Instrument } from './Instrument.js';
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
+const midiFrequency = midi => 440 * 2 ** ((midi - 69) / 12);
+const isMidiByte = value => Number.isInteger(value) && value >= 0 && value <= 127;
+
+function sampleRange(value) {
+  if (value === undefined) return [0, 127];
+  if (!Array.isArray(value) || value.length !== 2 || (!isMidiByte(value[0]) || !isMidiByte(value[1])) || value[0] > value[1]) {
+    throw fail('AUDIO_SAMPLE_ZONE_INVALID', 'Invalid MIDI sample range');
+  }
+  return [...value];
+}
+
+function selectSample(bank, key, velocity) {
+  let selected;
+  let distance = Infinity;
+  for (const zone of bank) {
+    if (key < zone.keyRange[0] || key > zone.keyRange[1] ||
+        velocity < zone.velocityRange[0] || velocity > zone.velocityRange[1]) continue;
+    const offset = Math.abs(key - zone.rootMidi);
+    if (offset < distance) {
+      distance = offset;
+      selected = zone;
+    }
+  }
+  if (!selected) throw fail('AUDIO_SAMPLE_ZONE_NOT_FOUND', 'No sample for this note and velocity');
+  return selected;
+}
 
 /** Spatial one-shot tones attached to host-owned Three.js entities. */
 export class AudioSystem {
@@ -222,7 +248,24 @@ export class AudioSystem {
     const buffer = await this.context.decodeAudioData(bytes.slice(0));
     if (this.emitters.get(id)!==emitter) throw fail('AUDIO_SLOT_RELEASED','Emitter removed during decode');
     const instrument = this.createInstrument(id);
-    instrument.sample = {buffer, rootFrequency:440 * 2 ** ((rootMidi-69)/12)};
+    instrument.sample = {buffer, rootFrequency:midiFrequency(rootMidi)};
+    return instrument;
+  }
+
+  /** Registers already decoded zones; fetching and decoding stay in the host loader. */
+  createSampleBankInstrument(id, zones) {
+    this.assertAvailable();
+    if (!this.emitters.has(id)) throw fail('AUDIO_EMITTER_NOT_FOUND', 'Missing sample emitter');
+    if (!Array.isArray(zones) || !zones.length) throw fail('AUDIO_SAMPLE_ZONE_INVALID', 'Missing sample zones');
+    const bank = Array.from(zones, zone => {
+      if (!zone || !isMidiByte(zone.rootMidi) || !Number.isFinite(zone.buffer?.duration) || zone.buffer.duration <= 0) {
+        throw fail('AUDIO_SAMPLE_ZONE_INVALID', 'A zone requires a decoded sample and a MIDI root note');
+      }
+      return { buffer:zone.buffer, rootMidi:zone.rootMidi, rootFrequency:midiFrequency(zone.rootMidi),
+        keyRange:sampleRange(zone.keyRange), velocityRange:sampleRange(zone.velocityRange) };
+    });
+    const instrument = this.createInstrument(id);
+    instrument.sampleBank = bank;
     return instrument;
   }
 
@@ -231,16 +274,21 @@ export class AudioSystem {
     this.instruments.delete(instrument);
   }
 
-  scheduleNote(id, { frequency, duration = 0.25, gain = 0.2, startAt = this.context.currentTime, waveform = 'sine' } = {}, instrument) {
+  scheduleNote(id, { midi, frequency, velocity = 1, duration = 0.25, gain = 0.2,
+      startAt = this.context.currentTime, waveform = 'sine' } = {}, instrument) {
     this.assertAvailable();
     const emitter = this.emitters.get(id);
     if (!emitter) throw fail('AUDIO_EMITTER_NOT_FOUND', `Audio emitter not registered: ${id}`);
-    if (!Number.isFinite(frequency) || frequency <= 0 || !Number.isFinite(duration) || duration <= 0 ||
+    if (frequency === undefined && isMidiByte(midi)) frequency = midiFrequency(midi);
+    if ((midi !== undefined && !isMidiByte(midi)) || !Number.isFinite(velocity) || velocity < 0 || velocity > 1 ||
+        !Number.isFinite(frequency) || frequency <= 0 || !Number.isFinite(duration) || duration <= 0 ||
         !Number.isFinite(gain) || gain < 0 || gain > 1 || !Number.isFinite(startAt) || startAt < 0 ||
         !['sine', 'square', 'sawtooth', 'triangle'].includes(waveform)) {
-      throw fail('AUDIO_NOTE_INVALID', 'Note requires a positive frequency and duration, gain from 0 to 1, valid start time, and supported waveform');
+      throw fail('AUDIO_NOTE_INVALID', 'Note requires a valid MIDI key or frequency, positive duration, velocity and gain from 0 to 1, valid start time, and supported waveform');
     }
-    const sample = instrument?.sample;
+    const sample = instrument?.sampleBank
+      ? selectSample(instrument.sampleBank, midi ?? Math.round(69 + 12 * Math.log2(frequency / 440)), Math.round(velocity * 127))
+      : instrument?.sample;
     const source = sample ? this.context.createBufferSource() : this.context.createOscillator();
     const envelope = this.context.createGain();
     const note = { id, source, envelope, instrument };

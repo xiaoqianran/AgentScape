@@ -67,4 +67,21 @@ instrument.dispose();
 
 宿主调用 `await audio.createSampleInstrument(entityId, bytes, {rootMidi:60})` 加载单音采样。每个音符独立移调、设置力度和时长，可同时发声。采样播放到文件末尾时自然结束。调用乐器的 `dispose()` 会停止其已调度的声部。
 
-音乐厅默认使用本地合成的中央 C 单音 WAV。选择「钢琴单音采样」可换入自己的中央 C 录音。选择 MIDI 文件后点击「播放 MIDI」，各轨的音符按文件中的速度变化和力度，由当前采样乐器演奏。「停止配乐」同时停止乐段和 MIDI。首版将各轨映射为同一音色，仅处理音符事件。
+音乐厅默认使用本地合成的中央 C 单音 WAV。选择「钢琴单音采样」可换入自己的中央 C 录音。选择 MIDI 文件后点击「播放 MIDI」，各轨的音符按文件中的速度、力度和音轨音色设置演奏。「停止配乐」同时停止乐段和 MIDI。
+
+
+## 音乐厅多乐器与实录音色试验
+
+在浏览器打开 /examples/music-hall/，点「启用声音」后，可以直接点「四轨试听」，也可以载入自己的 MIDI。会列出文件的每一组音轨/端口/通道/Program，可以对单轨指定钢琴、大提琴、长笛或鼓组。鼓键按 MIDI 通道 10 与键号匹配，踏板按端口与通道处理。无音色包时，页面明确显示后备音色。传统中央 C 文件选取、世界音量及配乐播放仍保留。
+
+选择「实录音色包目录」需要一个根目录 manifest.json（version 1）。它包含 name、attribution 和 instruments；每个乐器指定 id（piano/cello/flute/drums）、label、zones；每个采样区指定 WAV 相对路径 file、rootMidi、keyRange 和 velocityRange。音高、力度区间含边界（0–127）。只解码当前曲目使用的采样，解码缓存上限 96 MiB。超出预算会提示而不是静默降级；局部缺音则显示实录覆盖率，并使用明确的后备音色或静音。音色文件留在用户本地，刷新后重新选择目录，不会打入世界存档。
+
+PC2 实验中的音色原始清单放在 .tmp/music-hall-audio/，不是 Git 发布资产。若已有这两份经核验的原始清单及相邻素材，可以运行：
+
+~~~sh
+node examples/music-hall/prepare-local-pack.mjs
+~~~
+
+脚本校验原文件哈希、用本机 FFmpeg 将钢琴 Ogg 解码成 PCM WAV，同时保留其他 WAV 原字节。默认输出 .tmp/music-hall-audio/concert-pack/，带 SOURCES.json 记录授权、署名、裁选/转码和哈希。验收版的 bitKlavier Steinway D 仅取 Piano Bar 的 C4、D♯4、F♯4 三个根音、原 v4/v12 两层；只覆盖 MIDI 59–67 的示范音域，不是全键盘采样。原录音 [bitKlavier Grand](https://bitklavier.com/the-bitklavier-grand/) 和 Notefall 转制衍生源按 CC BY 4.0 署名；大提琴和长笛来自 [VSCO 2 CE](https://versilian-studios.com/vsco-community/)，三个鼓来自 [VCSL](https://versilian-studios.com/vcsl/)，均 CC0。品牌型号说明录音来源，不表示厂商背书。
+
+浏览器回归默认仅执行内置后备音色用例；将 AGENTSCAPE_MUSIC_PACK 指向已准备的目录，可另外验证四轨全部使用实录采样的解码与播放调度。无头测试不代表通过人工听感验收。

@@ -229,10 +229,27 @@ export interface NativeAudioInstrument {
   trigger(note: string | AudioNoteOptions, options?: Partial<AudioNoteOptions>): NativeAudioNote;
   dispose(): void;
 }
+export interface NativeSampleBankNote extends Omit<AudioNoteOptions,'frequency'> {
+  midi: number;
+  velocity?: number;
+  frequency?: number;
+}
+export interface NativeSampleBankInstrument {
+  play(note: NativeSampleBankNote | AudioNoteOptions, options?: Partial<NativeSampleBankNote>): NativeAudioNote;
+  trigger(note: NativeSampleBankNote | AudioNoteOptions, options?: Partial<NativeSampleBankNote>): NativeAudioNote;
+  dispose(): void;
+}
+export interface NativeSampleZone {
+  buffer: AudioBuffer;
+  rootMidi: number;
+  keyRange?: [number,number];
+  velocityRange?: [number,number];
+}
 export type AudioBus = 'music' | 'ambience' | 'sfx' | 'voice';
 export interface NativeSoundSlot { play(options?:{at?:number;fade?:number}):void; fadeOut(at:number,duration:number):void; pause():void; stop():void }
 export interface NativeAudioRuntime {
   createSampleInstrument(entityId:string, bytes:ArrayBuffer, options?:{rootMidi?:number}):Promise<NativeAudioInstrument>;
+  createSampleBankInstrument(entityId:string, zones:ReadonlyArray<NativeSampleZone>):NativeSampleBankInstrument;
   createMusicDirector(states:Record<string,NativeSoundSlot>, options?:{bpm?:number;fade?:number}):{transition(name:string):void;stop():void};
   setBusVolume(bus:AudioBus, volume:number):void;
   loadSlot(entityId:string, name:string, bytes:ArrayBuffer, options?:{loop?:boolean}):Promise<NativeSoundSlot>;

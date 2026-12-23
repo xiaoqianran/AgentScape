@@ -17,7 +17,15 @@ function createAudioFixture() {
   const context = { currentTime: 10, createOscillator: oscillator, createGain: () => ({ gain: { setValueAtTime() {}, linearRampToValueAtTime() {} }, connect(target) { calls.push(['gain-connect', target]); }, disconnect() { calls.push(['gain-disconnect']); } }) };
   const listener = { context, getInput: () => node() };
   context.createPanner = () => ({ ...node(), setPosition(...xyz) { calls.push(['position', ...xyz]); }, setOrientation() {} });
-  return { listener, calls };
+  const sampleSources = [];
+  context.createBufferSource = () => {
+    const source = { ...node(), playbackRate:{ setValueAtTime(rate, at) { calls.push(['rate', rate, at]); } },
+      start(time) { calls.push(['sample-start', time]); }, stop(time) { calls.push(['sample-stop', time]); },
+      disconnect() { calls.push(['sample-disconnect']); } };
+    sampleSources.push(source);
+    return source;
+  };
+  return { listener, calls, sampleSources };
 }
 
 describe('AudioSystem', () => {
@@ -87,4 +95,78 @@ it('reclaims the oldest scheduled voice and releases the remaining budget on clo
   expect(audio.voices.size).toBe(2);
   audio.dispose();
   expect(audio.voices.size).toBe(0);
+});
+
+it('selects the nearest root and matching velocity layer for decoded samples', () => {
+  const entities = new EntityCapabilityRegistry();
+  entities.register({ id:'keys', object:new THREE.Group() });
+  const fixture = createAudioFixture();
+  const audio = new AudioSystem({ entities, ...fixture, maxVoices:2 });
+  audio.registerEmitter('keys');
+  const soft = { duration:1 }, hard = { duration:1 }, high = { duration:1 };
+  const bank = audio.createSampleBankInstrument('keys', [
+    { buffer:soft, rootMidi:60, velocityRange:[0,63] },
+    { buffer:hard, rootMidi:60, velocityRange:[64,127] },
+    { buffer:high, rootMidi:72, keyRange:[66,84], velocityRange:[64,127] },
+  ]);
+
+  const first = bank.play({ midi:60, velocity:0.3 });
+  bank.play({ midi:65, velocity:0.5, startAt:10.6 });
+  const last = bank.trigger({ midi:67, velocity:0.8 });
+  expect(fixture.sampleSources.map(source => source.buffer)).toEqual([soft, hard, high]);
+  const rates = fixture.calls.filter(([kind]) => kind === 'rate');
+  expect(rates[0]).toEqual(['rate', 1, 10]);
+  expect(rates[1][1]).toBeCloseTo(2 ** (5 / 12));
+  expect(rates[1][2]).toBe(10.6);
+  expect(rates[2][1]).toBeCloseTo(2 ** (-5 / 12));
+  expect(first.stop()).toBe(false);
+  expect(audio.voices.size).toBe(2);
+  bank.dispose();
+  expect(last.stop()).toBe(false);
+  expect(audio.voices.size).toBe(0);
+  expect(fixture.calls.filter(([kind]) => kind === 'sample-disconnect')).toHaveLength(3);
+  audio.dispose();
+});
+
+it('rejects invalid zones and missing notes without allocating voices', () => {
+  const entities = new EntityCapabilityRegistry();
+  entities.register({ id:'keys', object:new THREE.Group() });
+  const fixture = createAudioFixture();
+  const audio = new AudioSystem({ entities, ...fixture });
+  audio.registerEmitter('keys');
+  const buffer = { duration:1 };
+  expect(() => audio.createSampleBankInstrument('keys', [{ buffer, rootMidi:128 }]))
+    .toThrow(expect.objectContaining({ code:'AUDIO_SAMPLE_ZONE_INVALID' }));
+  expect(() => audio.createSampleBankInstrument('keys', [{ buffer, rootMidi:60, keyRange:[62,60] }]))
+    .toThrow(expect.objectContaining({ code:'AUDIO_SAMPLE_ZONE_INVALID' }));
+  expect(() => audio.createSampleBankInstrument('keys', new Array(1)))
+    .toThrow(expect.objectContaining({ code:'AUDIO_SAMPLE_ZONE_INVALID' }));
+  expect(() => audio.createSampleBankInstrument('keys', [{ buffer, rootMidi:60, velocityRange:new Array(2) }]))
+    .toThrow(expect.objectContaining({ code:'AUDIO_SAMPLE_ZONE_INVALID' }));
+  expect(audio.instruments.size).toBe(0);
+
+  const bank = audio.createSampleBankInstrument('keys', [{ buffer, rootMidi:60, keyRange:[60,60] }]);
+  expect(() => bank.play({ midi:61 })).toThrow(expect.objectContaining({ code:'AUDIO_SAMPLE_ZONE_NOT_FOUND' }));
+  expect(() => bank.play({ midi:60, velocity:1.1 })).toThrow(expect.objectContaining({ code:'AUDIO_NOTE_INVALID' }));
+  expect(fixture.sampleSources).toHaveLength(0);
+  expect(bank.play({ frequency:440 * 2 ** ((60 - 69) / 12) }).entityId).toBe('keys');
+  audio.unregisterEmitter('keys');
+  expect(() => bank.play({ midi:60 })).toThrow(expect.objectContaining({ code:'AUDIO_INSTRUMENT_DISPOSED' }));
+  expect(audio.voices.size).toBe(0);
+  audio.dispose();
+});
+
+it('continues decoding and transposing a legacy single-root sample', async () => {
+  const entities = new EntityCapabilityRegistry();
+  entities.register({ id:'keys', object:new THREE.Group() });
+  const fixture = createAudioFixture();
+  const decoded = { duration:2 };
+  fixture.listener.context.decodeAudioData = async () => decoded;
+  const audio = new AudioSystem({ entities, ...fixture });
+  audio.registerEmitter('keys');
+  const instrument = await audio.createSampleInstrument('keys', new ArrayBuffer(1), { rootMidi:69 });
+  instrument.play({ frequency:880 });
+  expect(fixture.sampleSources[0].buffer).toBe(decoded);
+  expect(fixture.calls).toContainEqual(['rate', 2, 10]);
+  audio.dispose();
 });
