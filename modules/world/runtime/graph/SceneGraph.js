@@ -135,7 +135,7 @@ export class SceneGraph {
 
   rebuild(snapshot = null) {
     const partial = !snapshot && this.index && this.dirtyObjects.size > 0 &&
-      [...this.dirtyObjects].every(id => this.store.has(id) && this.store.get(id).active !== false);
+      [...this.dirtyObjects].every(id => this.index.cells.has(id) && this.store.has(id) && this.store.get(id).active !== false);
     const previous = new Map();
     for (const key of this.rebuiltKeys) {
       const edge = this.edges.get(key);
