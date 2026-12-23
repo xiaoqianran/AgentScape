@@ -47,6 +47,8 @@ test('browser live MCP actor view reveals only visible archive landmarks and kee
     await run({action:'invoke',target:chosen.id,source:'native-physics',name:'pickup',args:{}});
     observed=await observe();
     const memory=observed.lastSeen.find(o=>o.label==='大厅交接台');
+    expect(observed.heldObject).toBe(chosen.id);
+    expect(observed.lastSeen.some(item=>item.id===chosen.id)).toBe(false);
     expect(memory.locationStatus).toBe('unconfirmed');expect(memory.ageTicks).toBeGreaterThan(0);
     const [x,,z]=memory.lastSeenPosition;
     await nav([x,0,z+2.1]);await nav([x,0,z+1.25]);

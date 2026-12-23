@@ -34,6 +34,7 @@ test.each([1,2,701,702])('physical archive exploration returns correct piece, se
     await run(f,{action:'invoke',target:chosen.id,source:'native-physics',name:'pickup',args:{}});
     seen=observe(f);
     expect(seen.heldObject).toBe(chosen.id);
+    expect(seen.lastSeen.some(item=>item.id===chosen.id)).toBe(false);
     const destination=seen.lastSeen.find(o=>o.label==='大厅交接台');
     expect(destination.locationStatus).toBe('unconfirmed');
     const [x,,z]=destination.lastSeenPosition;

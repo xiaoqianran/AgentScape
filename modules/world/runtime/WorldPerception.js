@@ -89,10 +89,15 @@ export class WorldPerception {
     const tick=this.runtime.simulation?.tick??0;
     let memory=this.memory.get(actor);
     if(!memory){memory=new Map();this.memory.set(actor,memory);}
+    const heldObject=this.runtime.interactions?.heldByAgent?.(base.actorId)??null;
+    // Own inventory is direct evidence that its previous floor location is stale.
+    // Do not infer the position of any other object from hidden simulation state.
+    if(heldObject)memory.delete(heldObject);
     const current=new Set();
     for(const item of observations){
       current.add(item.id);
       memory.delete(item.id);
+      if(item.id===heldObject)continue;
       memory.set(item.id,{id:item.id,label:item.label,type:item.type,lastSeenPosition:[...item.position],lastSeenTick:tick});
     }
     while(memory.size>MEMORY_LIMIT)memory.delete(memory.keys().next().value);
@@ -101,7 +106,7 @@ export class WorldPerception {
     }));
     return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec(pose.forward.toArray()),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
-      heldObject:this.runtime.interactions?.heldByAgent?.(base.actorId)??null,
+      heldObject,
       observations,lastSeen};
   }
 

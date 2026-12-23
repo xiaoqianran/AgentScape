@@ -175,3 +175,37 @@ it('actor memories refresh on re-observation and are capped at 64 records',()=>{
   expect(again.observations.find(x=>x.id==='visible').position[0]).toBe(.5);
   expect(again.lastSeen.some(x=>x.id==='visible')).toBe(false);
 });
+
+it('own inventory invalidates the remembered location without reading another actor or the hidden world',()=>{
+  const f=fixture();
+  let carrying=null;
+  f.runtime.interactions={heldByAgent:id=>id==='agent_a'?carrying:null};
+  f.perception.observe('agent_a',{view:'actor'});
+  f.store.get('visible').object.position.z=5;
+  expect(f.perception.observe('agent_a',{view:'actor'}).lastSeen.some(v=>v.id==='visible')).toBe(true);
+  carrying='visible';
+  const held=f.perception.observe('agent_a',{view:'actor'});
+  expect(held.heldObject).toBe('visible');
+  expect(held.lastSeen.some(v=>v.id==='visible')).toBe(false);
+  carrying=null;
+  expect(f.perception.observe('agent_a',{view:'actor'}).lastSeen.some(v=>v.id==='visible')).toBe(false);
+});
+
+it('two actors do not share memory, and a restored simulation starts a new perception history',()=>{
+  const f=fixture(),listeners=new Map();
+  f.runtime.events={on:(type,handler)=>listeners.set(type,handler)};
+  f.perception=new WorldPerception(f.runtime);
+  const object=new THREE.Mesh(new THREE.BoxGeometry(.7,1.7,.7));
+  object.position.set(0,0,10);
+  f.store.add('agent_b',{id:'agent_b',object,active:true,state:{},manifest:{type:'agent'}});
+  f.positions.set('agent_b',[0,0,10]);
+  f.runtime.simulation={tick:5};
+  f.perception.observe('agent_a',{view:'actor'});
+  f.store.get('visible').object.position.z=5;
+  f.runtime.simulation.tick=8;
+  const batch=f.perception.observeMany(['agent_a','agent_b'],{view:'actor'});
+  expect(batch.observations[0].lastSeen.some(x=>x.id==='visible')).toBe(true);
+  expect(batch.observations[1].lastSeen).toEqual([]);
+  listeners.get('simulation.restored')();
+  expect(f.perception.observe('agent_a',{view:'actor'}).lastSeen).toEqual([]);
+});
