@@ -1,3 +1,4 @@
+import {setImmediate} from 'node:timers/promises';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
@@ -34,7 +35,7 @@ async function fixture(run,{designs=seatDesigns}={}) {
       return control;
     }
     let tick=0;
-    const step=(n=1)=>{for(let i=0;i<n;i++){scene.step();for(const c of controllers)c.update(1/60,++tick);}};
+    const step=(n=1)=>{for(let i=0;i<n;i++){scene.step();tick++;for(const c of controllers)c.update(1/60,tick);}};
     const drive=promise=>{promise.catch(()=>{});step(50);return promise;};
     await run({world,scene,visitor,step,drive,controllers});
   } finally {controllers.forEach(c=>c.dispose());scene.close();world.dispose();}
@@ -54,6 +55,39 @@ describe('planetarium lounge: geometry-parameterized seat posture',()=>{
         expect(await drive(c.stand())).toMatchObject({posture:'standing',seatId:null,evidence:null});
         const lease=world.locomotion.reserveMovement(spec.id,Symbol());expect(lease).toBeTypeOf('function');lease();
       }
+    });
+  });
+  it('physically refines the real navigation arrival tolerance instead of extending the hip beyond its reach',async()=>{
+    await fixture(async({world,visitor,step})=>{
+      // Replayed from the first production browser failure: default
+      // navigation stopped 17.4 cm short of the authored approach.
+      for (const [i,start] of [[0,[-2,.006,-.734]],[1,[1.154,.006,0]]]) {
+        const spec=visitors[i],a=await visitor(spec,seatDesigns[i],start);
+        const initial=world.physics.getPosition(spec.id);
+        let settled=false;
+        const p=a.sit().finally(()=>{settled=true;});p.catch(()=>{});
+        for(let j=0;j<480&&!settled;j++){step();await setImmediate();}
+        const value=await p;
+        expect(value).toMatchObject({posture:'seated',evidence:{supported:true}});
+        const final=world.physics.getPosition(spec.id);
+        expect(Math.hypot(final[0]-initial[0],final[2]-initial[2])).toBeGreaterThan(.10);
+        const target=a.approachPosition();
+        expect(Math.hypot(final[0]-target[0],final[2]-target[2])).toBeLessThan(.055);
+      }
+    });
+  });
+  it('cancels a refining approach and releases its precise seat and movement reservation',async()=>{
+    await fixture(async({world,visitor,step})=>{
+      const a=await visitor(visitors[0],seatDesigns[0],[-2,.006,-.734]);
+      const abort=new AbortController();
+      let settled=false;
+      const p=a.sit({signal:abort.signal}).finally(()=>{settled=true;});p.catch(()=>{});
+      step();await setImmediate();abort.abort();
+      for(let i=0;i<60&&!settled;i++){step();await setImmediate();}
+      await expect(p).rejects.toMatchObject({code:'LOFT_POSTURE_CANCELLED'});
+      expect(a.read().posture).toBe('standing');
+      const lease=world.locomotion.reserveMovement(visitors[0].id,Symbol());
+      expect(lease).toBeTypeOf('function');lease();
     });
   });
   it('keeps seat reserved through seated state, releases on stand, and clears on seat removal',async()=>{

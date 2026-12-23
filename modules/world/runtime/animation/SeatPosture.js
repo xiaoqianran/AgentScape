@@ -25,20 +25,22 @@ export function createPosture({ THREE, world, actorId, benchId, seat, signal: li
   if (!Number.isFinite(scale)||scale<=0) throw fail('LOFT_SEAT_RIG_UNAVAILABLE');
   let seats=reservations.get(world);
   if (!seats) reservations.set(world,seats=new Map());
-  let lease=null, seatIdentity=null, initialSeat=null;
+  let lease=null, movementOwner=null, seatIdentity=null, initialSeat=null;
   const identity=()=>physics.entries.get(benchId);
   const actorCurrent=()=>world.store.has(actorId)&&world.store.get(actorId)===actorRecord;
   const currentLease=()=>actorCurrent()&&lease?.isCurrent?.()===true;
   function releaseReservation() {
     if (seatIdentity&&seats.get(seatIdentity)===lease) seats.delete(seatIdentity);
-    lease?.(); lease=null; seatIdentity=null; initialSeat=null;
+    if (state==='approaching'&&currentLease()) world.locomotion.cancel(actorId,'SEAT_APPROACH_CANCELLED');
+    lease?.(); lease=null; movementOwner=null;seatIdentity=null; initialSeat=null;
   }
   function claim() {
     seatIdentity=identity();
     if (!seatIdentity) throw fail('LOFT_SEAT_SUPPORT_MISSING');
     const occupied=seats.get(seatIdentity);
     if (occupied?.isCurrent?.()) throw fail('LOFT_SEAT_OCCUPIED');
-    lease=world.locomotion.reserveMovement(actorId,Symbol('seat-posture'));
+    movementOwner=Symbol('seat-posture');
+    lease=world.locomotion.reserveMovement(actorId,movementOwner);
     if (!lease) throw fail('LOFT_POSTURE_BUSY');
     seats.set(seatIdentity,lease);
     initialSeat={point:seatPoint(),rotation:quaternion()};
@@ -233,10 +235,32 @@ export function createPosture({ THREE, world, actorId, benchId, seat, signal: li
     if (state!=='standing') throw fail('LOFT_POSTURE_BUSY');
     if (!actorCurrent()) throw fail('LOFT_POSTURE_CANCELLED');
     if (seats.get(identity())?.isCurrent?.()) throw fail('LOFT_SEAT_OCCUPIED');
-    const position=expectStance();
-    const hit=checkSeat();
+    let position=expectStance();
+    checkSeat();
     try {
       claim();
+      const goal=approachPosition();
+      // Normal navigation intentionally stops within about 18 cm. The
+      // seated hip offset has a stricter reach constraint. Walk the final
+      // short segment through the same collision/nav solver under our lease.
+      if (!anchor && Math.hypot(position[0]-goal[0],position[2]-goal[2])>.045) {
+        state='approaching';
+        const cancel=()=>{if(currentLease())world.locomotion.cancel(actorId,'SEAT_APPROACH_CANCELLED');};
+        signal?.addEventListener('abort',cancel,{once:true});
+        lifetime?.addEventListener('abort',cancel,{once:true});
+        try {
+          const result=await world.locomotion.navigate(actorId,goal,{owner:movementOwner,speed:.7,stop:.025,timeout:6});
+          if (disposed||lifetime?.aborted||signal?.aborted||!currentLease()) throw fail('LOFT_POSTURE_CANCELLED');
+          position=expectStance();
+          if(result.status!=='arrived'||Math.hypot(position[0]-goal[0],position[2]-goal[2])>.055)
+            throw fail('LOFT_SEAT_APPROACH_UNVERIFIED');
+          checkSeat();
+        } finally {
+          signal?.removeEventListener('abort',cancel);
+          lifetime?.removeEventListener('abort',cancel);
+        }
+      }
+      const hit=checkSeat();
       const direction=new THREE.Vector3(0,0,-1).applyQuaternion(quaternion());
       if (!physics.setCharacterYaw(actorId,Math.atan2(-direction.x,-direction.z))) throw fail('LOFT_SEAT_FACING_FAILED');
       rig=armature();
@@ -249,7 +273,7 @@ export function createPosture({ THREE, world, actorId, benchId, seat, signal: li
       if (Math.hypot(rig.offset.x,rig.offset.z)>.43) throw fail('LOFT_SEAT_ALIGNMENT_OUT_OF_RANGE');
       frame(0,0);
       return start('sitting-down',signal);
-    } catch(error) { release(); throw error; }
+    } catch(error) { release();state='standing';throw error; }
   }
 
   async function stand({signal}={}) {
