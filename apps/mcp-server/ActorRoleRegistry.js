@@ -120,7 +120,10 @@ export function registerActorTools(server,registry,role){
     try{return {content:[{type:'text',text:JSON.stringify(await fn(a))}]};}
     catch(error){
       // Only policy errors are exposed, not world diagnostic IDs, paths or arbitrary exceptions.
-      const code=/^(ROLE_[A-Z_]+|IDEMPOTENCY_CONFLICT)$/.test(error?.code??'')?error.code:'ROLE_ACTION_FAILED';
+      const raw=error?.code;
+      const code=['STUDIO_BUSY','SCENE_BUSY','PROJECT_BUSY'].includes(raw)?'ROLE_BUSY'
+        :raw==='STUDIO_RESULT_UNKNOWN'?'ROLE_RESULT_UNKNOWN'
+        :/^(ROLE_[A-Z_]+|IDEMPOTENCY_CONFLICT)$/.test(raw??'')?raw:'ROLE_ACTION_FAILED';
       return {isError:true,content:[{type:'text',text:JSON.stringify({code})}]};
     }
   });

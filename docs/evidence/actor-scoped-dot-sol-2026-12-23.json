@@ -1,0 +1,5813 @@
+{
+  "schema": "agentscape.scoped-actor-mcp-trial.v1",
+  "date": "2026-12-23",
+  "source": {
+    "base": "08234f3f1f94b788412a29aa205210afc37fe043",
+    "feature": "8932207fbbbb524e0276f7993beb4c2e10a43d5c",
+    "caveat": "Live server loaded the pre-commit working tree before actionHint filtering was added. All admitted commands, runtime binding, per-grant memory, ownership, physical visibility checks and evaluator matched the feature. The later hint-filtered feature separately passed both production browser regressions. ActorRoleRegistry pre-filter source reconstructed from feature (LF normalization).",
+    "reconstructedRegistrySHA256": "609c747a85ceba120333fc8a038475861657ef6e3911f9a0b1ad24db3e00a02d"
+  },
+  "goal": "西室操作员 west-operator：找到青玉样品，放到西室交接台，放稳后回到初始位置附近等待。东室操作员 east-operator：先在东室等待；只有亲自听到 handoff.ready 后才出发，绕过隔墙找到交接台，重新观察并把该样品搬到东室接收台。另一个样品不得搬动。两个角色分别调用 actor 感知；不要查看全局对象表或编辑坐标。",
+  "protocol": "Live PC2 production Chromium and isolated actual HTTP MCP server at random seed. Dot controlled west using only west role bearer client; independent GPT-6.2-Sol subagent forked with no conversation history, given only east goal and role-specific CLI. No prior west observations or scenario source/rubric/seed supplied to east; no global owner observation or editing during agent play. Role credentials never included in traces. Orchestrator obtained evaluator result and both traces only after terminal completion. OS/AgentDock access is not sandboxed by role bearer. West knew fixture family; east independently explored. Tool error and unsuccessful navigation receipts are retained; no fabricated success.",
+  "summary": {
+    "west": {
+      "calls": 29,
+      "observations": 8,
+      "interactRequests": 6,
+      "jobPolls": 15,
+      "toolErrors": 1,
+      "verifiedJobs": 5,
+      "unverifiedJobs": 0,
+      "unverifiedActions": [],
+      "finalObservation": {
+        "actorId": "west-operator",
+        "view": "actor",
+        "status": "observed",
+        "tick": 24027,
+        "origin": [
+          -3.743,
+          0.02,
+          1.719
+        ],
+        "eye": [
+          -3.743,
+          1.656,
+          1.719
+        ],
+        "forward": [
+          -0.89,
+          0,
+          0.457
+        ],
+        "heldObject": null,
+        "fieldOfView": {
+          "horizontalDegrees": 120,
+          "verticalDegrees": 90
+        },
+        "radius": 12,
+        "observations": [],
+        "lastSeen": [
+          {
+            "id": "item-2fd8af31",
+            "label": "样品架",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -4.5,
+              0.4,
+              -3.5
+            ],
+            "lastSeenTick": 22933,
+            "ageTicks": 1094,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "item-5cadb89a",
+            "label": "赤陶样品",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -4.501,
+              0.92,
+              -3.12
+            ],
+            "lastSeenTick": 22933,
+            "ageTicks": 1094,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "item-81ba0e67",
+            "label": "样品架",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -2.6,
+              0.4,
+              -3.5
+            ],
+            "lastSeenTick": 22933,
+            "ageTicks": 1094,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "item-76096c8b",
+            "label": "西室交接台",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -1.6,
+              0.4,
+              -0.8
+            ],
+            "lastSeenTick": 22933,
+            "ageTicks": 1094,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "item-bb168d28",
+            "label": "青玉样品",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -1.602,
+              0.92,
+              -0.801
+            ],
+            "lastSeenTick": 22933,
+            "ageTicks": 1094,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "item-d1f2c4f5",
+            "label": "交接提示铃",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -0.77,
+              1.22,
+              -0.8
+            ],
+            "lastSeenTick": 20191,
+            "ageTicks": 3836,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "west-passage",
+            "label": "西室南端标记",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -1.5,
+              0.625,
+              3.2
+            ],
+            "lastSeenTick": 2499,
+            "ageTicks": 21528,
+            "locationStatus": "unconfirmed"
+          }
+        ],
+        "sounds": []
+      }
+    },
+    "east": {
+      "calls": 81,
+      "observations": 21,
+      "interactRequests": 17,
+      "jobPolls": 43,
+      "toolErrors": 0,
+      "verifiedJobs": 15,
+      "unverifiedJobs": 2,
+      "unverifiedActions": [
+        {
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -2.35,
+              0,
+              0.8
+            ]
+          },
+          "status": "failed"
+        },
+        {
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.5,
+              0,
+              3.2
+            ]
+          },
+          "status": "failed"
+        }
+      ],
+      "finalObservation": {
+        "actorId": "east-operator",
+        "view": "actor",
+        "status": "observed",
+        "tick": 31640,
+        "origin": [
+          4.614,
+          0.02,
+          2.397
+        ],
+        "eye": [
+          4.614,
+          1.656,
+          2.397
+        ],
+        "forward": [
+          -0.607,
+          0,
+          -0.795
+        ],
+        "heldObject": null,
+        "fieldOfView": {
+          "horizontalDegrees": 120,
+          "verticalDegrees": 90
+        },
+        "radius": 12,
+        "observations": [
+          {
+            "id": "item-bb168d28",
+            "label": "青玉样品",
+            "type": "native-component",
+            "position": [
+              3.699,
+              0.92,
+              1.202
+            ],
+            "distance": 1.676,
+            "bearingDegrees": -0.076,
+            "elevationDegrees": -26.061,
+            "visibility": "visible",
+            "actionHints": [
+              {
+                "name": "pickup",
+                "source": "native-physics"
+              },
+              {
+                "name": "push",
+                "source": "native-physics"
+              },
+              {
+                "name": "drag",
+                "source": "native-physics"
+              },
+              {
+                "name": "rotate",
+                "source": "native-physics"
+              }
+            ]
+          },
+          {
+            "id": "item-95bbd86e",
+            "label": "东室接收台",
+            "type": "native-component",
+            "position": [
+              3.7,
+              0.4,
+              1.2
+            ],
+            "distance": 1.961,
+            "bearingDegrees": 0,
+            "elevationDegrees": -39.826,
+            "visibility": "visible",
+            "actionHints": [
+              {
+                "name": "place",
+                "source": "native-physics",
+                "surfaceIds": [
+                  "top"
+                ]
+              }
+            ]
+          }
+        ],
+        "lastSeen": [
+          {
+            "id": "item-2fd8af31",
+            "label": "样品架",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -4.5,
+              0.4,
+              -3.5
+            ],
+            "lastSeenTick": 25186,
+            "ageTicks": 6454,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "item-5cadb89a",
+            "label": "赤陶样品",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -4.501,
+              0.92,
+              -3.12
+            ],
+            "lastSeenTick": 25186,
+            "ageTicks": 6454,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "item-81ba0e67",
+            "label": "样品架",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -2.6,
+              0.4,
+              -3.5
+            ],
+            "lastSeenTick": 25186,
+            "ageTicks": 6454,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "item-d1f2c4f5",
+            "label": "交接提示铃",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -0.77,
+              1.22,
+              -0.8
+            ],
+            "lastSeenTick": 25186,
+            "ageTicks": 6454,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "west-passage",
+            "label": "西室南端标记",
+            "type": "native-component",
+            "lastSeenPosition": [
+              -1.5,
+              0.625,
+              3.2
+            ],
+            "lastSeenTick": 23935,
+            "ageTicks": 7705,
+            "locationStatus": "unconfirmed"
+          },
+          {
+            "id": "east-passage",
+            "label": "南端通道标记",
+            "type": "native-component",
+            "lastSeenPosition": [
+              1.5,
+              0.625,
+              3.2
+            ],
+            "lastSeenTick": 19427,
+            "ageTicks": 12213,
+            "locationStatus": "unconfirmed"
+          }
+        ],
+        "sounds": []
+      }
+    }
+  },
+  "firstEastSound": {
+    "occluded": true,
+    "source": "item-d1f2c4f5",
+    "category": "handoff.ready",
+    "distance": 7.240024703024247,
+    "direction": [
+      -0.6312133093147236,
+      -0.05745836748681695,
+      -0.7734780502055021
+    ],
+    "audibility": 0.13883261282845946,
+    "emittedTick": 19274,
+    "heardAtTick": 19427
+  },
+  "independentEvaluation": {
+    "seed": 3674044422,
+    "criteria": [
+      {
+        "id": "final-delivery",
+        "kind": "relation-exists",
+        "subject": "item-bb168d28",
+        "predicate": "ON",
+        "object": "item-95bbd86e",
+        "surfaceId": "top"
+      },
+      {
+        "id": "other-at-home",
+        "kind": "relation-exists",
+        "subject": "item-5cadb89a",
+        "predicate": "ON",
+        "object": "item-2fd8af31",
+        "surfaceId": "top"
+      },
+      {
+        "id": "released",
+        "kind": "state-equals",
+        "targetId": "item-bb168d28",
+        "stateKey": "held",
+        "source": "native-physics",
+        "value": false
+      }
+    ],
+    "report": {
+      "value": {
+        "status": "world-accepted",
+        "checks": [
+          {
+            "id": "final-delivery",
+            "kind": "relation-exists",
+            "verified": true,
+            "subject": "item-bb168d28",
+            "predicate": "ON",
+            "object": "item-95bbd86e",
+            "surfaceId": "top",
+            "truth": "true",
+            "source": "physics-support",
+            "evidenceKind": "solver-contact+spatial-geometry",
+            "evidence": {
+              "geometry": {
+                "supported": true,
+                "subjectId": "item-bb168d28",
+                "targetId": "item-95bbd86e",
+                "surfaceId": "top",
+                "withinX": true,
+                "withinZ": true,
+                "aboveSurface": true,
+                "verticalGap": -0.0001,
+                "gap": 0.0001,
+                "tolerance": 0.03,
+                "evidence": "spatial-geometry"
+              },
+              "contacts": [
+                {
+                  "source": {
+                    "kind": "object",
+                    "objectId": "item-bb168d28",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "target": {
+                    "kind": "object",
+                    "objectId": "item-95bbd86e",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "external": true,
+                  "manifoldCount": 1,
+                  "contactCount": 4,
+                  "activeContactCount": 4,
+                  "minDistance": 0.0068374574184417725,
+                  "totalImpulse": 0.09810005873441696,
+                  "evidenceKind": "solver-contact",
+                  "impulseAvailable": true,
+                  "normal": [
+                    0,
+                    -1,
+                    0
+                  ]
+                }
+              ],
+              "motion": {
+                "sleeping": true,
+                "linearVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "linearSpeed": 0,
+                "angularSpeed": 0
+              }
+            }
+          },
+          {
+            "id": "other-at-home",
+            "kind": "relation-exists",
+            "verified": true,
+            "subject": "item-5cadb89a",
+            "predicate": "ON",
+            "object": "item-2fd8af31",
+            "surfaceId": "top",
+            "truth": "true",
+            "source": "physics-support",
+            "evidenceKind": "solver-contact+spatial-geometry",
+            "evidence": {
+              "geometry": {
+                "supported": true,
+                "subjectId": "item-5cadb89a",
+                "targetId": "item-2fd8af31",
+                "surfaceId": "top",
+                "withinX": true,
+                "withinZ": true,
+                "aboveSurface": true,
+                "verticalGap": -0.0001,
+                "gap": 0.0001,
+                "tolerance": 0.03,
+                "evidence": "spatial-geometry"
+              },
+              "contacts": [
+                {
+                  "source": {
+                    "kind": "object",
+                    "objectId": "item-5cadb89a",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "target": {
+                    "kind": "object",
+                    "objectId": "item-2fd8af31",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "external": true,
+                  "manifoldCount": 1,
+                  "contactCount": 4,
+                  "activeContactCount": 4,
+                  "minDistance": 0.011999934911727905,
+                  "totalImpulse": 0.09809999726712704,
+                  "evidenceKind": "solver-contact",
+                  "impulseAvailable": true,
+                  "normal": [
+                    0,
+                    -1,
+                    0
+                  ]
+                }
+              ],
+              "motion": {
+                "sleeping": true,
+                "linearVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "linearSpeed": 0,
+                "angularSpeed": 0
+              }
+            }
+          },
+          {
+            "id": "released",
+            "kind": "state-equals",
+            "targetId": "item-bb168d28",
+            "stateKey": "held",
+            "expected": false,
+            "source": "native-physics",
+            "verified": true,
+            "truth": "true",
+            "actual": false
+          },
+          {
+            "id": "producer-physical-handoff",
+            "kind": "temporal-sequence",
+            "verified": true,
+            "ticks": {
+              "producerPickup": 1364,
+              "handoff": 19273
+            }
+          },
+          {
+            "id": "receiver-heard-before-departure-and-pickup",
+            "kind": "temporal-sequence",
+            "verified": true,
+            "ticks": {
+              "producerPickup": 1364,
+              "handoff": 19273,
+              "emitted": 19274,
+              "receiverHeard": 19427,
+              "receiverDeparted": 19768,
+              "receiverPickup": 24899
+            }
+          },
+          {
+            "id": "no-wrong-pickup-or-return-to-producer",
+            "kind": "temporal-never",
+            "verified": true,
+            "ticks": {
+              "wrongPickup": null,
+              "otherMoved": null,
+              "wrongActor": null
+            }
+          }
+        ],
+        "verifiedCount": 6,
+        "failedCount": 0,
+        "audit": {
+          "producerPickup": 1364,
+          "handoff": 19273,
+          "emitted": 19274,
+          "receiverHeard": 19427,
+          "receiverDeparted": 19768,
+          "receiverPickup": 24899,
+          "wrongPickup": false,
+          "otherMoved": false,
+          "wrongActor": false
+        },
+        "temporalCoverage": {
+          "startTick": 120,
+          "endTick": 32191,
+          "lastSampledTick": 32191,
+          "complete": true,
+          "first": {
+            "producerPickup": 1364,
+            "handoff": 19273,
+            "emitted": 19274,
+            "receiverHeard": 19427,
+            "receiverDeparted": 19768,
+            "receiverPickup": 24899,
+            "wrongPickup": null,
+            "otherMoved": null,
+            "wrongActor": null
+          }
+        }
+      }
+    }
+  },
+  "cleanup": {
+    "worlds": [],
+    "revoked": 2
+  },
+  "traces": {
+    "west": [
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "west-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 1008,
+          "origin": [
+            -3.9,
+            0,
+            1.8
+          ],
+          "eye": [
+            -3.9,
+            1.636,
+            1.8
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-76096c8b",
+              "label": "西室交接台",
+              "type": "native-component",
+              "position": [
+                -1.6,
+                0.4,
+                -0.8
+              ],
+              "distance": 3.685,
+              "bearingDegrees": 41.496,
+              "elevationDegrees": -19.599,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "position": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "distance": 4.09,
+              "bearingDegrees": 50.285,
+              "elevationDegrees": -5.837,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 5.008,
+              "bearingDegrees": -6.964,
+              "elevationDegrees": -8.22,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "position": [
+                -2.601,
+                0.92,
+                -3.12
+              ],
+              "distance": 5.139,
+              "bearingDegrees": 14.79,
+              "elevationDegrees": -8.009,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.475,
+              "bearingDegrees": -6.459,
+              "elevationDegrees": -13.047,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.595,
+              "bearingDegrees": 13.782,
+              "elevationDegrees": -12.762,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "539c83d7-6205-488d-a4a3-52eed1cb4f5f",
+          "interaction": {
+            "action": "pickup",
+            "target": "item-bb168d28"
+          }
+        },
+        "result": {
+          "id": "job_b07c3e25-0f0e-4cde-b491-3561686172e5",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_b07c3e25-0f0e-4cde-b491-3561686172e5"
+        },
+        "result": {
+          "id": "job_b07c3e25-0f0e-4cde-b491-3561686172e5",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_b07c3e25-0f0e-4cde-b491-3561686172e5"
+        },
+        "result": {
+          "id": "job_b07c3e25-0f0e-4cde-b491-3561686172e5",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_b07c3e25-0f0e-4cde-b491-3561686172e5"
+        },
+        "result": {
+          "id": "job_b07c3e25-0f0e-4cde-b491-3561686172e5",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_b07c3e25-0f0e-4cde-b491-3561686172e5"
+        },
+        "result": {
+          "id": "job_b07c3e25-0f0e-4cde-b491-3561686172e5",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_b07c3e25-0f0e-4cde-b491-3561686172e5"
+        },
+        "result": {
+          "id": "job_b07c3e25-0f0e-4cde-b491-3561686172e5",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "west-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 1680,
+          "origin": [
+            -2.615,
+            0.013,
+            -1.985
+          ],
+          "eye": [
+            -2.615,
+            1.649,
+            -1.985
+          ],
+          "forward": [
+            0.012,
+            0,
+            -1
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 1.964,
+              "bearingDegrees": -0.144,
+              "elevationDegrees": -39.508,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 2.319,
+              "bearingDegrees": -59.66,
+              "elevationDegrees": -18.331,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 2.722,
+              "bearingDegrees": -51.912,
+              "elevationDegrees": -27.319,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 1008,
+              "ageTicks": 672,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-76096c8b",
+              "label": "西室交接台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.6,
+                0.4,
+                -0.8
+              ],
+              "lastSeenTick": 1008,
+              "ageTicks": 672,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "ef3c24d7-7237-41bc-8424-26286202bb25",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.6,
+              0,
+              1.4
+            ]
+          }
+        },
+        "result": {
+          "id": "job_0eafc76b-29e6-4759-852d-e7e00707795f",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_0eafc76b-29e6-4759-852d-e7e00707795f"
+        },
+        "result": {
+          "id": "job_0eafc76b-29e6-4759-852d-e7e00707795f",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_0eafc76b-29e6-4759-852d-e7e00707795f"
+        },
+        "result": {
+          "id": "job_0eafc76b-29e6-4759-852d-e7e00707795f",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_0eafc76b-29e6-4759-852d-e7e00707795f"
+        },
+        "result": {
+          "id": "job_0eafc76b-29e6-4759-852d-e7e00707795f",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_0eafc76b-29e6-4759-852d-e7e00707795f"
+        },
+        "result": {
+          "id": "job_0eafc76b-29e6-4759-852d-e7e00707795f",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "west-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 2499,
+          "origin": [
+            -1.696,
+            0.02,
+            1.253
+          ],
+          "eye": [
+            -1.696,
+            1.656,
+            1.253
+          ],
+          "forward": [
+            0.548,
+            0,
+            0.836
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "position": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "distance": 2.211,
+              "bearingDegrees": 27.491,
+              "elevationDegrees": -27.788,
+              "visibility": "visible",
+              "actionHints": []
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 1680,
+              "ageTicks": 819,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 1680,
+              "ageTicks": 819,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 1680,
+              "ageTicks": 819,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 1008,
+              "ageTicks": 1491,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-76096c8b",
+              "label": "西室交接台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.6,
+                0.4,
+                -0.8
+              ],
+              "lastSeenTick": 1008,
+              "ageTicks": 1491,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "98481b90-f8f1-4067-9c91-a3c53a14414b",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.6,
+              0,
+              0.45
+            ]
+          }
+        },
+        "result": {
+          "id": "job_2bfe2627-a870-4e71-b6be-bdf6247ee307",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_2bfe2627-a870-4e71-b6be-bdf6247ee307"
+        },
+        "result": {
+          "id": "job_2bfe2627-a870-4e71-b6be-bdf6247ee307",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_2bfe2627-a870-4e71-b6be-bdf6247ee307"
+        },
+        "result": {
+          "id": "job_2bfe2627-a870-4e71-b6be-bdf6247ee307",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "west-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 3864,
+          "origin": [
+            -1.621,
+            0.02,
+            0.626
+          ],
+          "eye": [
+            -1.621,
+            1.656,
+            0.626
+          ],
+          "forward": [
+            0.119,
+            0,
+            -0.993
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "position": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "distance": 1.717,
+              "bearingDegrees": 23.995,
+              "elevationDegrees": -14.721,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-76096c8b",
+              "label": "西室交接台",
+              "type": "native-component",
+              "position": [
+                -1.6,
+                0.4,
+                -0.8
+              ],
+              "distance": 1.901,
+              "bearingDegrees": -5.979,
+              "elevationDegrees": -41.371,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 4.423,
+              "bearingDegrees": -20.173,
+              "elevationDegrees": -16.503,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.782,
+              "bearingDegrees": -44.378,
+              "elevationDegrees": -8.858,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.186,
+              "bearingDegrees": -41.73,
+              "elevationDegrees": -14.021,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 2499,
+              "ageTicks": 1365,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "west-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 19041,
+          "origin": [
+            -1.621,
+            0.02,
+            0.626
+          ],
+          "eye": [
+            -1.621,
+            1.656,
+            0.626
+          ],
+          "forward": [
+            0.119,
+            0,
+            -0.993
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "position": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "distance": 1.717,
+              "bearingDegrees": 23.995,
+              "elevationDegrees": -14.721,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-76096c8b",
+              "label": "西室交接台",
+              "type": "native-component",
+              "position": [
+                -1.6,
+                0.4,
+                -0.8
+              ],
+              "distance": 1.901,
+              "bearingDegrees": -5.979,
+              "elevationDegrees": -41.371,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 4.423,
+              "bearingDegrees": -20.173,
+              "elevationDegrees": -16.503,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.782,
+              "bearingDegrees": -44.378,
+              "elevationDegrees": -8.858,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.186,
+              "bearingDegrees": -41.73,
+              "elevationDegrees": -14.021,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 2499,
+              "ageTicks": 16542,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "67478cd7-d19e-47ca-9f43-5f6843bdb7a6",
+          "interaction": {
+            "action": "place",
+            "target": "item-76096c8b",
+            "surfaceId": "top"
+          }
+        },
+        "result": {
+          "id": "job_d3ada133-e26f-40ad-b8d6-a6794285953b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_d3ada133-e26f-40ad-b8d6-a6794285953b"
+        },
+        "result": {
+          "id": "job_d3ada133-e26f-40ad-b8d6-a6794285953b",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "west-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 20191,
+          "origin": [
+            -1.621,
+            0.02,
+            0.626
+          ],
+          "eye": [
+            -1.621,
+            1.656,
+            0.626
+          ],
+          "forward": [
+            0.015,
+            0,
+            -1
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "position": [
+                -1.602,
+                0.92,
+                -0.801
+              ],
+              "distance": 1.606,
+              "bearingDegrees": -0.081,
+              "elevationDegrees": -27.288,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "position": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "distance": 1.717,
+              "bearingDegrees": 29.975,
+              "elevationDegrees": -14.721,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-76096c8b",
+              "label": "西室交接台",
+              "type": "native-component",
+              "position": [
+                -1.6,
+                0.4,
+                -0.8
+              ],
+              "distance": 1.901,
+              "bearingDegrees": 0,
+              "elevationDegrees": -41.371,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 4.423,
+              "bearingDegrees": -14.194,
+              "elevationDegrees": -16.503,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.782,
+              "bearingDegrees": -38.398,
+              "elevationDegrees": -8.858,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.186,
+              "bearingDegrees": -35.751,
+              "elevationDegrees": -14.021,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 2499,
+              "ageTicks": 17692,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": [
+            {
+              "occluded": false,
+              "source": "item-d1f2c4f5",
+              "category": "handoff.ready",
+              "distance": 1.7174682550733693,
+              "direction": [
+                0.48321644073503056,
+                -0.2541187205157858,
+                -0.837809970868567
+              ],
+              "audibility": 0.8568776454105526,
+              "emittedTick": 19274,
+              "heardAtTick": 20191
+            }
+          ]
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "6fd7c8d5-65d8-4ce1-84c3-77732d53e611",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -3.9,
+              0,
+              1.8
+            ]
+          }
+        },
+        "result": {
+          "code": "ROLE_ACTION_FAILED"
+        },
+        "isError": true
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "west-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 22933,
+          "origin": [
+            -1.621,
+            0.02,
+            0.626
+          ],
+          "eye": [
+            -1.621,
+            1.656,
+            0.626
+          ],
+          "forward": [
+            0.015,
+            0,
+            -1
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "position": [
+                -1.602,
+                0.92,
+                -0.801
+              ],
+              "distance": 1.606,
+              "bearingDegrees": -0.081,
+              "elevationDegrees": -27.288,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-76096c8b",
+              "label": "西室交接台",
+              "type": "native-component",
+              "position": [
+                -1.6,
+                0.4,
+                -0.8
+              ],
+              "distance": 1.901,
+              "bearingDegrees": 0,
+              "elevationDegrees": -41.371,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 4.423,
+              "bearingDegrees": -14.194,
+              "elevationDegrees": -16.503,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.782,
+              "bearingDegrees": -38.398,
+              "elevationDegrees": -8.858,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.186,
+              "bearingDegrees": -35.751,
+              "elevationDegrees": -14.021,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 20191,
+              "ageTicks": 2742,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 2499,
+              "ageTicks": 20434,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "e006aa92-5d55-40a2-8bdf-2cca01c20720",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -3.9,
+              0,
+              1.8
+            ]
+          }
+        },
+        "result": {
+          "id": "job_ea08e9e9-c237-4e9e-b032-c11369186ad4",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_ea08e9e9-c237-4e9e-b032-c11369186ad4"
+        },
+        "result": {
+          "id": "job_ea08e9e9-c237-4e9e-b032-c11369186ad4",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_ea08e9e9-c237-4e9e-b032-c11369186ad4"
+        },
+        "result": {
+          "id": "job_ea08e9e9-c237-4e9e-b032-c11369186ad4",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_ea08e9e9-c237-4e9e-b032-c11369186ad4"
+        },
+        "result": {
+          "id": "job_ea08e9e9-c237-4e9e-b032-c11369186ad4",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "west-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 24027,
+          "origin": [
+            -3.743,
+            0.02,
+            1.719
+          ],
+          "eye": [
+            -3.743,
+            1.656,
+            1.719
+          ],
+          "forward": [
+            -0.89,
+            0,
+            0.457
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [],
+          "lastSeen": [
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 22933,
+              "ageTicks": 1094,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 22933,
+              "ageTicks": 1094,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 22933,
+              "ageTicks": 1094,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-76096c8b",
+              "label": "西室交接台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.6,
+                0.4,
+                -0.8
+              ],
+              "lastSeenTick": 22933,
+              "ageTicks": 1094,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.602,
+                0.92,
+                -0.801
+              ],
+              "lastSeenTick": 22933,
+              "ageTicks": 1094,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 20191,
+              "ageTicks": 3836,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 2499,
+              "ageTicks": 21528,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      }
+    ],
+    "east": [
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 18634,
+          "origin": [
+            3.8,
+            0,
+            4.8
+          ],
+          "eye": [
+            3.8,
+            1.636,
+            4.8
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "position": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "distance": 2.979,
+              "bearingDegrees": -55.176,
+              "elevationDegrees": -19.842,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "position": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "distance": 3.808,
+              "bearingDegrees": -1.591,
+              "elevationDegrees": -18.942,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 18913,
+          "origin": [
+            3.8,
+            0,
+            4.8
+          ],
+          "eye": [
+            3.8,
+            1.636,
+            4.8
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "position": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "distance": 2.979,
+              "bearingDegrees": -55.176,
+              "elevationDegrees": -19.842,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "position": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "distance": 3.808,
+              "bearingDegrees": -1.591,
+              "elevationDegrees": -18.942,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 19173,
+          "origin": [
+            3.8,
+            0,
+            4.8
+          ],
+          "eye": [
+            3.8,
+            1.636,
+            4.8
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "position": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "distance": 2.979,
+              "bearingDegrees": -55.176,
+              "elevationDegrees": -19.842,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "position": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "distance": 3.808,
+              "bearingDegrees": -1.591,
+              "elevationDegrees": -18.942,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 19427,
+          "origin": [
+            3.8,
+            0,
+            4.8
+          ],
+          "eye": [
+            3.8,
+            1.636,
+            4.8
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "position": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "distance": 2.979,
+              "bearingDegrees": -55.176,
+              "elevationDegrees": -19.842,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "position": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "distance": 3.808,
+              "bearingDegrees": -1.591,
+              "elevationDegrees": -18.942,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [],
+          "sounds": [
+            {
+              "occluded": true,
+              "source": "item-d1f2c4f5",
+              "category": "handoff.ready",
+              "distance": 7.240024703024247,
+              "direction": [
+                -0.6312133093147236,
+                -0.05745836748681695,
+                -0.7734780502055021
+              ],
+              "audibility": 0.13883261282845946,
+              "emittedTick": 19274,
+              "heardAtTick": 19427
+            }
+          ]
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "e1cbd45e-3cb9-4a73-8bda-90d53be17a11",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              1.5,
+              0,
+              3.2
+            ]
+          }
+        },
+        "result": {
+          "id": "job_09327f6c-71ff-4bc7-8fac-3201b7253737",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_09327f6c-71ff-4bc7-8fac-3201b7253737"
+        },
+        "result": {
+          "id": "job_09327f6c-71ff-4bc7-8fac-3201b7253737",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_09327f6c-71ff-4bc7-8fac-3201b7253737"
+        },
+        "result": {
+          "id": "job_09327f6c-71ff-4bc7-8fac-3201b7253737",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_09327f6c-71ff-4bc7-8fac-3201b7253737"
+        },
+        "result": {
+          "id": "job_09327f6c-71ff-4bc7-8fac-3201b7253737",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 20046,
+          "origin": [
+            1.655,
+            0.008,
+            3.681
+          ],
+          "eye": [
+            1.655,
+            1.644,
+            3.681
+          ],
+          "forward": [
+            -0.887,
+            0,
+            -0.463
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "position": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "distance": 3.35,
+              "bearingDegrees": -18.894,
+              "elevationDegrees": -17.707,
+              "visibility": "visible",
+              "actionHints": []
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 619,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 619,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": [
+            {
+              "occluded": true,
+              "source": "item-d1f2c4f5",
+              "category": "handoff.ready",
+              "distance": 5.1122866132119595,
+              "direction": [
+                0.5575850447624866,
+                -0.08290176731690098,
+                -0.8259698631505574
+              ],
+              "audibility": 0.20089164044798447,
+              "emittedTick": 19274,
+              "heardAtTick": 20046
+            }
+          ]
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "e17c79e0-7b65-4124-8a94-c70362462359",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.5,
+              0,
+              3.2
+            ]
+          }
+        },
+        "result": {
+          "id": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7"
+        },
+        "result": {
+          "id": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7"
+        },
+        "result": {
+          "id": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7"
+        },
+        "result": {
+          "id": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7"
+        },
+        "result": {
+          "id": "job_4194e966-d0ea-451f-a2f4-bd61acc8b5d7",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 20872,
+          "origin": [
+            -1.237,
+            0.019,
+            2.794
+          ],
+          "eye": [
+            -1.237,
+            1.655,
+            2.794
+          ],
+          "forward": [
+            -0.978,
+            0,
+            -0.208
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 6.794,
+              "bearingDegrees": 49.101,
+              "elevationDegrees": -6.213,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 7.199,
+              "bearingDegrees": 50.592,
+              "elevationDegrees": -10.042,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 20046,
+              "ageTicks": 826,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 1445,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 1445,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": [
+            {
+              "occluded": false,
+              "source": "item-d1f2c4f5",
+              "category": "handoff.ready",
+              "distance": 3.6498843288754164,
+              "direction": [
+                0.9896707947116423,
+                -0.11926985057700631,
+                -0.07953880083434473
+              ],
+              "audibility": 0.6958429725937153,
+              "emittedTick": 19274,
+              "heardAtTick": 20872
+            }
+          ]
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "1aac34ed-a7a8-444e-be46-c8120b17bff3",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.25,
+              0,
+              0.1
+            ]
+          }
+        },
+        "result": {
+          "id": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b"
+        },
+        "result": {
+          "id": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b"
+        },
+        "result": {
+          "id": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b"
+        },
+        "result": {
+          "id": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b"
+        },
+        "result": {
+          "id": "job_0dff8a61-7632-4c02-bd3b-dea1fd7f8f8b",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 21630,
+          "origin": [
+            -1.073,
+            0.02,
+            0.177
+          ],
+          "eye": [
+            -1.073,
+            1.656,
+            0.177
+          ],
+          "forward": [
+            -0.809,
+            0,
+            -0.588
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "position": [
+                -1.602,
+                0.92,
+                -0.801
+              ],
+              "distance": 1.334,
+              "bearingDegrees": 25.554,
+              "elevationDegrees": -33.499,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 4.175,
+              "bearingDegrees": 31.421,
+              "elevationDegrees": -17.509,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.813,
+              "bearingDegrees": 7.859,
+              "elevationDegrees": -8.797,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.181,
+              "bearingDegrees": 10.99,
+              "elevationDegrees": -14.03,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 20046,
+              "ageTicks": 1584,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 2203,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 2203,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": [
+            {
+              "occluded": false,
+              "source": "item-d1f2c4f5",
+              "category": "handoff.ready",
+              "distance": 1.1119670907957715,
+              "direction": [
+                0.8707434923415417,
+                -0.39217542083929496,
+                -0.29665503507336144
+              ],
+              "audibility": 0.907336075767019,
+              "emittedTick": 19274,
+              "heardAtTick": 21630
+            }
+          ]
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "598a8b5a-9055-4e0d-8e79-b0e63d0da29a",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.15,
+              0,
+              -0.35
+            ]
+          }
+        },
+        "result": {
+          "id": "job_baa737d1-7b26-48f9-b8a5-7689b6b089f8",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_baa737d1-7b26-48f9-b8a5-7689b6b089f8"
+        },
+        "result": {
+          "id": "job_baa737d1-7b26-48f9-b8a5-7689b6b089f8",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 22427,
+          "origin": [
+            -1.073,
+            0.02,
+            0.177
+          ],
+          "eye": [
+            -1.073,
+            1.656,
+            0.177
+          ],
+          "forward": [
+            -0.809,
+            0,
+            -0.588
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "position": [
+                -1.602,
+                0.92,
+                -0.801
+              ],
+              "distance": 1.334,
+              "bearingDegrees": 25.554,
+              "elevationDegrees": -33.499,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 4.175,
+              "bearingDegrees": 31.421,
+              "elevationDegrees": -17.509,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.813,
+              "bearingDegrees": 7.859,
+              "elevationDegrees": -8.797,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.181,
+              "bearingDegrees": 10.99,
+              "elevationDegrees": -14.03,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 20046,
+              "ageTicks": 2381,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 3000,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 3000,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "24e00de4-1fe1-47cc-932e-0d6841c60510",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -2.35,
+              0,
+              0.8
+            ]
+          }
+        },
+        "result": {
+          "id": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b"
+        },
+        "result": {
+          "id": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b"
+        },
+        "result": {
+          "id": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b"
+        },
+        "result": {
+          "id": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b"
+        },
+        "result": {
+          "id": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b"
+        },
+        "result": {
+          "id": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b"
+        },
+        "result": {
+          "id": "job_7a574c87-48eb-48b2-83e2-da1c50e8554b",
+          "status": "failed",
+          "verification": "unverified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 23247,
+          "origin": [
+            -1.083,
+            0.019,
+            0.165
+          ],
+          "eye": [
+            -1.083,
+            1.655,
+            0.165
+          ],
+          "forward": [
+            -1,
+            0,
+            -0.006
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.797,
+              "bearingDegrees": 43.507,
+              "elevationDegrees": -8.815,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.165,
+              "bearingDegrees": 46.649,
+              "elevationDegrees": -14.063,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 22427,
+              "ageTicks": 820,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.602,
+                0.92,
+                -0.801
+              ],
+              "lastSeenTick": 22427,
+              "ageTicks": 820,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 20046,
+              "ageTicks": 3201,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 3820,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 3820,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "afcc35e5-dcc1-4ed7-b237-cf8d6c436ebf",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.25,
+              0,
+              1.45
+            ]
+          }
+        },
+        "result": {
+          "id": "job_b85faec2-6a17-4d22-b64d-1fcf3e2b777b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_b85faec2-6a17-4d22-b64d-1fcf3e2b777b"
+        },
+        "result": {
+          "id": "job_b85faec2-6a17-4d22-b64d-1fcf3e2b777b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_b85faec2-6a17-4d22-b64d-1fcf3e2b777b"
+        },
+        "result": {
+          "id": "job_b85faec2-6a17-4d22-b64d-1fcf3e2b777b",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 23935,
+          "origin": [
+            -1.227,
+            0.02,
+            1.277
+          ],
+          "eye": [
+            -1.227,
+            1.656,
+            1.277
+          ],
+          "forward": [
+            -0.129,
+            0,
+            0.992
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "position": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "distance": 2.199,
+              "bearingDegrees": 0.63,
+              "elevationDegrees": -27.963,
+              "visibility": "visible",
+              "actionHints": []
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 23247,
+              "ageTicks": 688,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 23247,
+              "ageTicks": 688,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 22427,
+              "ageTicks": 1508,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.602,
+                0.92,
+                -0.801
+              ],
+              "lastSeenTick": 22427,
+              "ageTicks": 1508,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 4508,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 4508,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "1c583174-b325-4060-beff-43b3bee62f79",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.19,
+              0,
+              0.15
+            ]
+          }
+        },
+        "result": {
+          "id": "job_a184ff25-9023-4523-ab37-a90ca5d77927",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_a184ff25-9023-4523-ab37-a90ca5d77927"
+        },
+        "result": {
+          "id": "job_a184ff25-9023-4523-ab37-a90ca5d77927",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_a184ff25-9023-4523-ab37-a90ca5d77927"
+        },
+        "result": {
+          "id": "job_a184ff25-9023-4523-ab37-a90ca5d77927",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 24537,
+          "origin": [
+            -1.196,
+            0.02,
+            0.324
+          ],
+          "eye": [
+            -1.196,
+            1.656,
+            0.324
+          ],
+          "forward": [
+            0.033,
+            0,
+            -0.999
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "position": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "distance": 1.279,
+              "bearingDegrees": 18.834,
+              "elevationDegrees": -19.93,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "position": [
+                -1.602,
+                0.92,
+                -0.801
+              ],
+              "distance": 1.405,
+              "bearingDegrees": -21.754,
+              "elevationDegrees": -31.596,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 4.263,
+              "bearingDegrees": -22.07,
+              "elevationDegrees": -17.134,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.83,
+              "bearingDegrees": -45.727,
+              "elevationDegrees": -8.764,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.208,
+              "bearingDegrees": -42.734,
+              "elevationDegrees": -13.956,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 602,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 5110,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 5110,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "c6dc00cb-428e-42db-b6cf-e9bf373f24b9",
+          "interaction": {
+            "action": "pickup",
+            "target": "item-bb168d28"
+          }
+        },
+        "result": {
+          "id": "job_3bd8a044-31dd-4ecf-a2e9-86d6091b252b",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_3bd8a044-31dd-4ecf-a2e9-86d6091b252b"
+        },
+        "result": {
+          "id": "job_3bd8a044-31dd-4ecf-a2e9-86d6091b252b",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 25186,
+          "origin": [
+            -1.196,
+            0.02,
+            0.324
+          ],
+          "eye": [
+            -1.196,
+            1.656,
+            0.324
+          ],
+          "forward": [
+            -0.339,
+            0,
+            -0.941
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "position": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "distance": 1.279,
+              "bearingDegrees": 40.575,
+              "elevationDegrees": -19.93,
+              "visibility": "visible",
+              "actionHints": []
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "distance": 4.263,
+              "bearingDegrees": -0.328,
+              "elevationDegrees": -17.134,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "position": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "distance": 4.83,
+              "bearingDegrees": -23.985,
+              "elevationDegrees": -8.764,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "position": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "distance": 5.208,
+              "bearingDegrees": -20.993,
+              "elevationDegrees": -13.956,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 1251,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 5759,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 5759,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "9311be38-a034-41bf-a18b-619eb946fe17",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -1.5,
+              0,
+              3.2
+            ]
+          }
+        },
+        "result": {
+          "id": "job_567a784d-3f5c-4a6a-91a6-d1f960e2bda5",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_567a784d-3f5c-4a6a-91a6-d1f960e2bda5"
+        },
+        "result": {
+          "id": "job_567a784d-3f5c-4a6a-91a6-d1f960e2bda5",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_567a784d-3f5c-4a6a-91a6-d1f960e2bda5"
+        },
+        "result": {
+          "id": "job_567a784d-3f5c-4a6a-91a6-d1f960e2bda5",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_567a784d-3f5c-4a6a-91a6-d1f960e2bda5"
+        },
+        "result": {
+          "id": "job_567a784d-3f5c-4a6a-91a6-d1f960e2bda5",
+          "status": "failed",
+          "verification": "unverified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 25866,
+          "origin": [
+            -1.375,
+            0.02,
+            2.345
+          ],
+          "eye": [
+            -1.375,
+            1.656,
+            2.345
+          ],
+          "forward": [
+            -0.088,
+            0,
+            0.996
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [],
+          "lastSeen": [
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 680,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 680,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 680,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 680,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 1931,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 6439,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 6439,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "8b33ebbe-05bf-4598-bae5-5820a6106cf5",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              -0.65,
+              0,
+              3.8
+            ]
+          }
+        },
+        "result": {
+          "id": "job_254fb0e1-1fa2-409c-9666-d082b709e622",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_254fb0e1-1fa2-409c-9666-d082b709e622"
+        },
+        "result": {
+          "id": "job_254fb0e1-1fa2-409c-9666-d082b709e622",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_254fb0e1-1fa2-409c-9666-d082b709e622"
+        },
+        "result": {
+          "id": "job_254fb0e1-1fa2-409c-9666-d082b709e622",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 26501,
+          "origin": [
+            -0.713,
+            0.02,
+            3.633
+          ],
+          "eye": [
+            -0.713,
+            1.656,
+            3.633
+          ],
+          "forward": [
+            0.352,
+            0,
+            0.936
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [],
+          "lastSeen": [
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 1315,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 1315,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 1315,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 1315,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 2566,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 7074,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 7074,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "db6b0946-92e7-4bee-8c77-6053edc23c32",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              2.15,
+              0,
+              3.75
+            ]
+          }
+        },
+        "result": {
+          "id": "job_2cd133a8-42c5-4040-8126-8ef6eb235379",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_2cd133a8-42c5-4040-8126-8ef6eb235379"
+        },
+        "result": {
+          "id": "job_2cd133a8-42c5-4040-8126-8ef6eb235379",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_2cd133a8-42c5-4040-8126-8ef6eb235379"
+        },
+        "result": {
+          "id": "job_2cd133a8-42c5-4040-8126-8ef6eb235379",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_2cd133a8-42c5-4040-8126-8ef6eb235379"
+        },
+        "result": {
+          "id": "job_2cd133a8-42c5-4040-8126-8ef6eb235379",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 27099,
+          "origin": [
+            1.975,
+            0.02,
+            3.743
+          ],
+          "eye": [
+            1.975,
+            1.656,
+            3.743
+          ],
+          "forward": [
+            0.999,
+            0,
+            0.041
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "position": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "distance": 3.319,
+              "bearingDegrees": -58.185,
+              "elevationDegrees": -22.234,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 1913,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 1913,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 1913,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 1913,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 3164,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 7672,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "cb108799-9d4e-4b2e-b667-c2bc7dc71e56",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              3.5,
+              0,
+              2.2
+            ]
+          }
+        },
+        "result": {
+          "id": "job_f367b83a-e82b-4a13-9702-9218a5211c7e",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_f367b83a-e82b-4a13-9702-9218a5211c7e"
+        },
+        "result": {
+          "id": "job_f367b83a-e82b-4a13-9702-9218a5211c7e",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_f367b83a-e82b-4a13-9702-9218a5211c7e"
+        },
+        "result": {
+          "id": "job_f367b83a-e82b-4a13-9702-9218a5211c7e",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_f367b83a-e82b-4a13-9702-9218a5211c7e"
+        },
+        "result": {
+          "id": "job_f367b83a-e82b-4a13-9702-9218a5211c7e",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 27865,
+          "origin": [
+            3.377,
+            0.02,
+            2.338
+          ],
+          "eye": [
+            3.377,
+            1.656,
+            2.338
+          ],
+          "forward": [
+            0.706,
+            0,
+            -0.708
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [],
+          "lastSeen": [
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 27099,
+              "ageTicks": 766,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 2679,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 2679,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 2679,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 2679,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 3930,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 8438,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "eefaba9c-d864-4c53-a1e2-e097e667f2fb",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              3.7,
+              0,
+              3.65
+            ]
+          }
+        },
+        "result": {
+          "id": "job_1a2ed8d6-46a1-4447-9b82-c424b503f304",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_1a2ed8d6-46a1-4447-9b82-c424b503f304"
+        },
+        "result": {
+          "id": "job_1a2ed8d6-46a1-4447-9b82-c424b503f304",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_1a2ed8d6-46a1-4447-9b82-c424b503f304"
+        },
+        "result": {
+          "id": "job_1a2ed8d6-46a1-4447-9b82-c424b503f304",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 28749,
+          "origin": [
+            3.657,
+            0.02,
+            3.476
+          ],
+          "eye": [
+            3.657,
+            1.656,
+            3.476
+          ],
+          "forward": [
+            0.239,
+            0,
+            0.971
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [],
+          "lastSeen": [
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 27099,
+              "ageTicks": 1650,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 3563,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 3563,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 3563,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 3563,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 4814,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 9322,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "d285dd3e-7e51-4fe5-abcf-5a5185159b21",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              3.7,
+              0,
+              2.34
+            ]
+          }
+        },
+        "result": {
+          "id": "job_d83288de-9ccd-4e32-be71-475ca4417661",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_d83288de-9ccd-4e32-be71-475ca4417661"
+        },
+        "result": {
+          "id": "job_d83288de-9ccd-4e32-be71-475ca4417661",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_d83288de-9ccd-4e32-be71-475ca4417661"
+        },
+        "result": {
+          "id": "job_d83288de-9ccd-4e32-be71-475ca4417661",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 29346,
+          "origin": [
+            3.694,
+            0.02,
+            2.516
+          ],
+          "eye": [
+            3.694,
+            1.656,
+            2.516
+          ],
+          "forward": [
+            0.037,
+            0,
+            -0.999
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [],
+          "lastSeen": [
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 27099,
+              "ageTicks": 2247,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 4160,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 4160,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 4160,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 4160,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 5411,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 9919,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "3988b111-7107-4cea-b02a-3e36868cddc7",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              4.65,
+              0,
+              3.5
+            ]
+          }
+        },
+        "result": {
+          "id": "job_7595c180-ce19-43f5-9f59-7a8c2dca1868",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_7595c180-ce19-43f5-9f59-7a8c2dca1868"
+        },
+        "result": {
+          "id": "job_7595c180-ce19-43f5-9f59-7a8c2dca1868",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_7595c180-ce19-43f5-9f59-7a8c2dca1868"
+        },
+        "result": {
+          "id": "job_7595c180-ce19-43f5-9f59-7a8c2dca1868",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 30323,
+          "origin": [
+            4.527,
+            0.02,
+            3.374
+          ],
+          "eye": [
+            4.527,
+            1.656,
+            3.374
+          ],
+          "forward": [
+            0.697,
+            0,
+            0.717
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [],
+          "lastSeen": [
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "lastSeenPosition": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "lastSeenTick": 27099,
+              "ageTicks": 3224,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 5137,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 5137,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 5137,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 5137,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 6388,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 10896,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "005ea7a5-8c51-4953-81dc-49d575bfe603",
+          "interaction": {
+            "action": "navigate",
+            "position": [
+              4.63,
+              0,
+              2.22
+            ]
+          }
+        },
+        "result": {
+          "id": "job_52eb0d2b-fe70-4f48-910b-e9a06e940628",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_52eb0d2b-fe70-4f48-910b-e9a06e940628"
+        },
+        "result": {
+          "id": "job_52eb0d2b-fe70-4f48-910b-e9a06e940628",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_52eb0d2b-fe70-4f48-910b-e9a06e940628"
+        },
+        "result": {
+          "id": "job_52eb0d2b-fe70-4f48-910b-e9a06e940628",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 30940,
+          "origin": [
+            4.614,
+            0.02,
+            2.397
+          ],
+          "eye": [
+            4.614,
+            1.656,
+            2.397
+          ],
+          "forward": [
+            0.088,
+            0,
+            -0.996
+          ],
+          "heldObject": "item-bb168d28",
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "position": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "distance": 1.961,
+              "bearingDegrees": -42.403,
+              "elevationDegrees": -39.826,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 5754,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 5754,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 5754,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 5754,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 7005,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 11513,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_interact",
+        "args": {
+          "requestId": "4a621f72-10da-4e5a-aea4-828bb487b737",
+          "interaction": {
+            "action": "place",
+            "target": "item-95bbd86e",
+            "surfaceId": "top"
+          }
+        },
+        "result": {
+          "id": "job_61089c3f-d995-44da-99b2-7aeedeec56f4",
+          "status": "running"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_job",
+        "args": {
+          "jobId": "job_61089c3f-d995-44da-99b2-7aeedeec56f4"
+        },
+        "result": {
+          "id": "job_61089c3f-d995-44da-99b2-7aeedeec56f4",
+          "status": "succeeded",
+          "verification": "verified"
+        },
+        "isError": false
+      },
+      {
+        "name": "scene_perception",
+        "args": {},
+        "result": {
+          "actorId": "east-operator",
+          "view": "actor",
+          "status": "observed",
+          "tick": 31640,
+          "origin": [
+            4.614,
+            0.02,
+            2.397
+          ],
+          "eye": [
+            4.614,
+            1.656,
+            2.397
+          ],
+          "forward": [
+            -0.607,
+            0,
+            -0.795
+          ],
+          "heldObject": null,
+          "fieldOfView": {
+            "horizontalDegrees": 120,
+            "verticalDegrees": 90
+          },
+          "radius": 12,
+          "observations": [
+            {
+              "id": "item-bb168d28",
+              "label": "青玉样品",
+              "type": "native-component",
+              "position": [
+                3.699,
+                0.92,
+                1.202
+              ],
+              "distance": 1.676,
+              "bearingDegrees": -0.076,
+              "elevationDegrees": -26.061,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "pickup",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "push",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "drag",
+                  "source": "native-physics"
+                },
+                {
+                  "name": "rotate",
+                  "source": "native-physics"
+                }
+              ]
+            },
+            {
+              "id": "item-95bbd86e",
+              "label": "东室接收台",
+              "type": "native-component",
+              "position": [
+                3.7,
+                0.4,
+                1.2
+              ],
+              "distance": 1.961,
+              "bearingDegrees": 0,
+              "elevationDegrees": -39.826,
+              "visibility": "visible",
+              "actionHints": [
+                {
+                  "name": "place",
+                  "source": "native-physics",
+                  "surfaceIds": [
+                    "top"
+                  ]
+                }
+              ]
+            }
+          ],
+          "lastSeen": [
+            {
+              "id": "item-2fd8af31",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.5,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 6454,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-5cadb89a",
+              "label": "赤陶样品",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -4.501,
+                0.92,
+                -3.12
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 6454,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-81ba0e67",
+              "label": "样品架",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -2.6,
+                0.4,
+                -3.5
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 6454,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "item-d1f2c4f5",
+              "label": "交接提示铃",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -0.77,
+                1.22,
+                -0.8
+              ],
+              "lastSeenTick": 25186,
+              "ageTicks": 6454,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "west-passage",
+              "label": "西室南端标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                -1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 23935,
+              "ageTicks": 7705,
+              "locationStatus": "unconfirmed"
+            },
+            {
+              "id": "east-passage",
+              "label": "南端通道标记",
+              "type": "native-component",
+              "lastSeenPosition": [
+                1.5,
+                0.625,
+                3.2
+              ],
+              "lastSeenTick": 19427,
+              "ageTicks": 12213,
+              "locationStatus": "unconfirmed"
+            }
+          ],
+          "sounds": []
+        },
+        "isError": false
+      }
+    ]
+  }
+}

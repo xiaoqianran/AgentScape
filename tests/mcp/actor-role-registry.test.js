@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {StudioLiveBridge} from '../../apps/mcp-server/StudioLiveBridge.js';
-import {ActorRoleRegistry} from '../../apps/mcp-server/ActorRoleRegistry.js';
+import {ActorRoleRegistry,registerActorTools} from '../../apps/mcp-server/ActorRoleRegistry.js';
 const object={id:'known',label:'Known',type:'native-component',position:[1,0,1],visibility:'visible',actionHints:[{name:'pickup',source:'native-physics'}]};
 function fixture(){
   let now=0,tick=1,obs=[object],heldObject=null;
@@ -57,5 +57,17 @@ describe('server-issued actor roles',()=>{
     expect(await f.roles.job(a,started.id,'job')).toEqual({id:started.id,status:'succeeded',verification:'verified'});
     await expect(f.roles.interact(a,randomUUID(),action)).rejects.toThrow('ROLE_OBSERVE_FIRST');
     f.report([],4,'known');expect((await f.roles.observe(a)).lastSeen).toEqual([]);
+  });
+
+  it('distinguishes rejected busy requests from unknown results without revealing diagnostic details',async()=>{
+    const f=fixture(),role=f.roles.authenticate(f.grant().token),defs=new Map();
+    registerActorTools({registerTool(name,options,handler){defs.set(name,handler);}},f.roles,role);
+    const handler=defs.get('scene_perception');
+    for(const [raw,expected] of [['SCENE_BUSY','ROLE_BUSY'],['STUDIO_BUSY','ROLE_BUSY'],['PROJECT_BUSY','ROLE_BUSY'],['STUDIO_RESULT_UNKNOWN','ROLE_RESULT_UNKNOWN'],['HIDDEN_OBJECT_ID','ROLE_ACTION_FAILED']]){
+      f.bridge.call.mockRejectedValueOnce(Object.assign(new Error('secret diagnostics'),{code:raw}));
+      const response=await handler({});
+      expect(response.isError).toBe(true);
+      expect(JSON.parse(response.content[0].text)).toEqual({code:expected});
+    }
   });
 });
