@@ -1,0 +1,162 @@
+import { Vector3 } from 'three';
+import { attachNativeScene } from './NativeSceneHost.js';
+import { nativeAgents, point } from './NativeAgents.js';
+
+// Keep loaders, credentials and remote generation policies in the host.
+const nativeAssets = {
+  async load(loader, url) {
+    const result = await loader.loadAsync(url);
+    if (!result?.scene?.isObject3D && !result?.isObject3D) throw new Error('INVALID_ASSET');
+    return result;
+  },
+  async generate(provider, prompt, {loader, signal} = {}) {
+    signal?.throwIfAborted();
+    const result = await provider(prompt, {signal});
+    signal?.throwIfAborted();
+    if (typeof result === 'string') {
+      if (!loader) throw new Error('ASSET_LOADER_REQUIRED');
+      const asset = await nativeAssets.load(loader,result);
+      signal?.throwIfAborted();
+      return asset;
+    }
+    if (!result?.scene?.isObject3D && !result?.isObject3D) throw new Error('INVALID_ASSET');
+    return result;
+  }
+};
+
+export async function attachObjectScene(scene, {semanticWorld:core, ...options}) {
+  const bindings = new Map(), listeners = new Map();
+  let agents, closed = false, previous = new Set(), elapsed = 0;
+  const {scene:api, world} = await attachNativeScene({autoStart:false, ...options, scene,
+    afterWriteback() { agents?.sync(); if (listeners.size) contacts(); }
+  });
+  const system = world.physics;
+  const get = id => closed ? null : agents.visual(id) ?? world.entities.get(id)?.object ?? null;
+  agents = nativeAgents(api, world, get);
+
+  function register(object, {id, label, semantic, physics, tags = [], ...rest} = {}) {
+    if (closed) throw new Error('SCENE_CLOSED');
+    const existing = core?.inspect(object);
+    id ??= existing?.id ?? object.uuid;
+    if (existing && existing.id !== id) throw new Error('SEMANTIC_ENTITY_CONFLICT');
+    if (!Array.isArray(tags) || tags.some(t => typeof t !== 'string')) throw new Error('INVALID_TAGS');
+    label ??= semantic?.label ?? existing?.label;
+    let spec;
+    if (physics) {
+      const {type, body = type, ...props} = physics;
+      if (type && type !== body) throw new Error('CONFLICTING_BODY_TYPE');
+      spec = {colliders:'mesh-bounds', ...props, body};
+    }
+    const handle = api.native.bindComponent({...rest, object, id,
+      semantic:label == null ? semantic : {...semantic,label}, physics:spec});
+    let release;
+    try {
+      if (core && !existing) release = core.register(object, {id,label,description:semantic?.description,
+        read:semantic?.read, properties:{tags:[...tags]}});
+    } catch (error) { handle.remove(); throw error; }
+    const entry = {object, id, tags:new Set(tags), release, remove() {
+      if (bindings.get(id) !== entry || !handle.remove()) return false;
+      bindings.delete(id);
+      listeners.delete(id);
+      if (!listeners.size) previous.clear();
+      release?.();
+      return true;
+    }};
+    bindings.set(id, entry);
+    return {id, object, remove:entry.remove};
+  }
+  function binding(value) {
+    const entry = bindings.get(typeof value === 'string' ? value : world.entities.bindings.get(value));
+    if (!entry) throw new Error('NATIVE_OBJECT_NOT_BOUND');
+    return entry;
+  }
+  function bodyId(value, dynamic = false) {
+    const {id} = binding(value);
+    const entry = system.entries.get(id);
+    if (!entry?.body) throw new Error('BODY_NOT_FOUND');
+    if (dynamic) {
+      world.assertWritable();
+      if (entry.held || system.backend.bodyType(entry.body) !== 'dynamic') throw new Error('BODY_NOT_DYNAMIC');
+    }
+    return id;
+  }
+  function contacts() {
+    const before = previous;
+    previous = new Set(system.collisionPairs.keys());
+    for (const [key,{a,b}] of system.collisionPairs) {
+      if (before.has(key)) continue;
+      for (const [self,other] of [[a,b],[b,a]]) {
+        const callbacks = listeners.get(self.objectId);
+        if (callbacks) for (const fn of [...callbacks]) fn(other.objectId ? get(other.objectId) : null, other);
+      }
+    }
+  }
+  const physics = {
+    add(object, {id, label, tags, surfaces, ...spec}) {
+      return register(object, {id,label,tags,surfaces,physics:spec});
+    },
+    remove:value => binding(value).remove(),
+    getBody:value => system.entries.get(bodyId(value)).body,
+    teleport(value, position) { system.setPosition(bodyId(value,true),point(position)); },
+    setVelocity(value, velocity) { system.setMotion(bodyId(value,true), {linearVelocity:point(velocity)}); },
+    applyImpulse(value, impulse) { system.applyImpulse(bodyId(value,true),point(impulse)); },
+    onCollision(value, fn) {
+      if (typeof fn !== 'function') throw new TypeError('EXPECTED_LISTENER');
+      const id = bodyId(value);
+      const callbacks = listeners.get(id) ?? new Set();
+      if (!callbacks.size) system.watchContacts(id,true);
+      callbacks.add(fn);
+      listeners.set(id,callbacks);
+      return () => {
+        if (listeners.get(id) !== callbacks || !callbacks.delete(fn)) return false;
+        if (!callbacks.size) { system.watchContacts(id,false); listeners.delete(id); if (!listeners.size) previous.clear(); }
+        return true;
+      };
+    }
+  };
+  function query({tag} = {}, origin, radius = Infinity, nearest = false) {
+    if (!(radius >= 0)) throw new RangeError('INVALID_RADIUS');
+    const center = origin == null ? null : new Vector3(...point(origin));
+    const result = [], temp = new Vector3();
+    let best = radius * radius, match = null;
+    for (const {object,tags} of bindings.values()) {
+      if (object === origin || (tag != null && !tags.has(tag))) continue;
+      const d = center ? center.distanceToSquared(object.getWorldPosition(temp)) : 0;
+      if (d > best) continue;
+      if (nearest) { best = d; match = object; }
+      else result.push(object);
+    }
+    return nearest ? match : result;
+  }
+  function close() {
+    if (closed) return;
+    api.close();
+    closed = true;
+    agents.dispose();
+    listeners.clear();
+    for (const entry of bindings.values()) entry.release?.();
+    bindings.clear();
+  }
+  return {...api, register, get, physics, actor:agents.actor, agents:{add:agents.add},
+    unregister:value => binding(value).remove(),
+    find:filter => query(filter),
+    within:(origin,radius,filter) => query(filter,origin,radius),
+    nearest:(origin,filter) => query(filter,origin,Infinity,true),
+    distance:(a,b) => new Vector3(...point(a)).distanceTo(new Vector3(...point(b))),
+    raycast:(from,to) => system.raycast(point(from),point(to)),
+    assetIO: nativeAssets,
+    async restoreOverlay(...args) {
+      const report = await api.restoreOverlay(...args);
+      agents.sync();
+      return report;
+    },
+    update:api.frame,
+    advance(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('INVALID_DELTA');
+      if (elapsed === 0 && seconds > 0) api.frame(0);
+      elapsed += seconds * 1000;
+      api.frame(elapsed);
+    },
+    close, dispose:close
+  };
+}

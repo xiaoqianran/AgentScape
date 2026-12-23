@@ -8,7 +8,10 @@ export { openCodeProject, parseCodeProject } from '../../../application/native-s
 export { listProjectLibraries } from '../../../application/native-scene/ProjectLibraries.js';
 export { attachNativeScene };
 export { createSceneObserver } from '../../../application/native-scene/SceneObserver.js';
-export { attach } from '../../typescript/src/core.js';
+import { attachObjectScene } from '../../../application/native-scene/NativeObjectScene.js';
+export function attach(scene: Parameters<typeof extendSemanticScene>[0], options?: Parameters<typeof attachObjectScene>[1]) {
+  return options === undefined ? extendSemanticScene(scene) : attachObjectScene(scene, options);
+}
 export { createFiberCanvas, recordFiberSource, observeNativeRenderer, listNativeScenes, subscribeNativeScenes } from '../../../application/native-scene/NativeRenderDiscovery.js';
 export { parseSceneProject } from '../../../application/scene/SceneProject.js';
 export { recipeSchema, assetPackageSchema } from '../../../modules/asset/model/AssetInputContracts.js';
