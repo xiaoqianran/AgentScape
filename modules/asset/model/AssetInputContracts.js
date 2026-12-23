@@ -40,6 +40,7 @@ const reviewedPhysics = z.object({ body:z.enum(['fixed','dynamic']), mass:size, 
 export const interactionReviewSchema = z.object({
   proposalId:z.string().regex(/^[a-f0-9]{64}$/), confirmed:z.literal(true), physics:reviewedPhysics,
   parts:z.array(z.object({ id, node:z.string().min(1).max(128), parent:z.string().min(1).max(64).default('$root'),
+    motionHypothesisId:z.string().regex(/^kh_[1-9][0-9]*$/).optional(),
     physics:reviewedPhysics.refine(value=>value.body==='dynamic','Moving parts require dynamic bodies'),
     joint:z.object({ type:z.enum(['prismatic','revolute']), axis:vector.refine(value=>Math.hypot(...value)>1e-6),
       parentAnchor:vector, childAnchor:vector, limits:z.tuple([number,number]).refine(([a,b])=>a<b && a<=0 && b>=0,'Limits must contain the GLB rest-zero pose'),

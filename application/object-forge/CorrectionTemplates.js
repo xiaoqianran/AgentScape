@@ -1,3 +1,5 @@
+import { canonicalAssetJson } from '../../modules/asset/model/AssetInputContracts.js';
+
 // Correction templates: a successful object-forge correction is remembered
 // against the definition's structure, so the next same-structure instance can
 // be offered the same changes. Suggestions are never auto-applied; they go
@@ -13,22 +15,21 @@ function fnv1a(text) {
   return hash.toString(16).padStart(8, '0');
 }
 
-/** Structure identity: schema + named nodes/motions, ignoring values/sizes. */
+/** Bind reusable corrections to actual geometry, rest frames and joint definitions.
+ * Cosmetic values and desired open targets are excluded; differing geometry is
+ * not the same structure even when all names happen to match.
+ */
 export function structureFingerprint(definition) {
   const nodes = (definition.components || definition.parts || [])
-    .map(node => [node.id, node.parent || null, node.shape || node.geometry?.type || 'group'].join(':'))
-    .sort();
+    .map(({color,material,...node})=>node).sort((a,b)=>a.id.localeCompare(b.id));
   const motions = (definition.motions || [])
-    .map(motion => [motion.id, motion.node, motion.type].join(':'))
-    .sort();
-  const parts = definition.definition?.parts
-    ? Object.entries(definition.definition.parts)
-        .map(([id, part]) => [id, part.node || null, part.joint?.type || ''].join(':')).sort()
-    : [];
-  const identity = JSON.stringify({
-    schema: definition.schema || definition.kind || 'unknown', nodes, motions, parts
+    .map(({open,...motion})=>motion).sort((a,b)=>a.id.localeCompare(b.id));
+  const identity = canonicalAssetJson({
+    schema: definition.schema || definition.kind || 'unknown', nodes, motions,
+    body:definition.body || null, capabilities:definition.capabilities || null,
+    source:definition.source || null, definition:definition.definition || null
   });
-  return { key: identity, hash: fnv1a(identity) };
+  return {key:identity,hash:fnv1a(identity)};
 }
 
 function valueAt(document, path) {

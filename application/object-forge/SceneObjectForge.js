@@ -1,5 +1,5 @@
 import { mechanicalDraftSchema } from '../../modules/asset/model/MechanicalAssetDraft.js';
-import { recipeSchema, threeCodeInputSchema } from '../../modules/asset/model/AssetInputContracts.js';
+import { assetDigest, recipeSchema, threeCodeInputSchema } from '../../modules/asset/model/AssetInputContracts.js';
 import { prepareThreeCodeAsset } from '../programmatic-assets/ThreeCodeAsset.js';
 import { CorrectionTemplateStore } from './CorrectionTemplates.js';
 
@@ -208,9 +208,14 @@ export class SceneObjectForge {
       if(replaced.status!=='succeeded'||world.store.get(id)?.assetId!==assetId)
         throw fail(replaced.diagnostics?.[0]?.code||'OBJECT_PATCH_REPLACE_FAILED');
       this.correctionTemplates.record(e.definition,pending.changes);
-      this.learnedSemanticRules?.record(
-        (next.components||next.parts||[]).map(node=>node.id),
-        {type:next.type,tags:next.tags||[],actions:(next.motions||[]).map(motion=>motion.id)});
+      if(this.learnedSemanticRules) {
+        // Reuse only on the exact exported compiled bytes. A failed advisory
+        // cache write cannot turn an already committed replacement into failure.
+        const sourceHash=await module.readAssetBytes(assetId).then(assetDigest).catch(()=>null);
+        this.learnedSemanticRules.record(
+          (next.components||next.parts||[]).map(node=>node.id),
+          {type:next.type,tags:next.tags||[],actions:(next.motions||[]).map(motion=>motion.id)},sourceHash);
+      }
       e.definition=clone(next);
       e.assetId=assetId;
       e.revision++;
