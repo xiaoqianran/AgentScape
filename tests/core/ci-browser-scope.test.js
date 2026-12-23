@@ -66,7 +66,8 @@ it('wires distinct reconcile and check events, a push-only release gate, and fai
   expect(check).toContain("types: [cnb-main-ci]");expect(sync).not.toContain('types: [cnb-main-ci]');
   expect(sync).toContain('types: [cnb-main-updated]');expect(check).not.toContain('types: [cnb-main-updated]');
   expect(sync).toContain("!cancelled() && steps.sync.outputs.advanced_sha != ''");
-  expect(sync).not.toContain('actions: write');expect(check).toContain("&& '-cnb-ci' || ''");
+  expect(sync).not.toContain('actions: write');expect(check).toContain("github.event_name == 'repository_dispatch' && '-cnb-ci' || github.event_name == 'workflow_dispatch' && '-manual' || ''");
+  expect(check).toContain('cancel-in-progress: true');
   expect(check.match(/release-gate:[\s\S]*?needs:/)[0]).toContain("github.event_name == 'push'");
   expect(check).toContain('node dev/request-reconciled-ci.mjs verify');expect(sync).toContain('node dev/request-reconciled-ci.mjs send');
   expect(check).toContain('git show "$BASE_SHA:dev/ci-browser-scope.mjs"');expect(check).not.toContain('run: node dev/ci-browser-scope.mjs');
