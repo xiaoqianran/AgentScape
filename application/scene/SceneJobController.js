@@ -1,5 +1,5 @@
 import { recordInteractionEvidence,clearInteractionEvidenceForTarget } from '../../modules/world/verification/InteractionEvidence.js';
-import { sceneError, sceneInteractionSchema, diagnostic } from './SceneContracts.js';
+import { sceneError, sceneInteractionSchema,sceneActorRouteSchema, diagnostic } from './SceneContracts.js';
 import { resolveCapability } from './CapabilityResolver.js';
 import { legacyPhysicalRequest } from './SceneInteractionAdapters.js';
 import { verifyInteractionResult } from '../../modules/world/runtime/interaction/InteractionContract.js';
@@ -33,26 +33,27 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       return startLegacyAction(args);
     },
     interactActor(input) {
-      const request=sceneInteractionSchema.parse(input);
+      const request=input?.action==='navigate_route'?sceneActorRouteSchema.parse(input):sceneInteractionSchema.parse(input);
       let args=request;
       if(request.action==='invoke'&&request.source==='native-physics'&&['pickup','place'].includes(request.name)){
         const {capability}=resolveCapability(world,request);
         if(capability.source!=='native-physics')throw sceneError('ACTION_UNSUPPORTED');
         args=legacyPhysicalRequest(request);
       }
-      if(!['navigate','pickup','place'].includes(args.action)||!args.actor)throw sceneError('ACTION_UNSUPPORTED');
+      if(!['navigate','navigate_route','pickup','place'].includes(args.action)||!args.actor)throw sceneError('ACTION_UNSUPPORTED');
       if(args.target&&world.entities?.get(args.target)?.source!=='native')throw sceneError('ACTION_UNSUPPORTED');
       const heldId=world.interactions.heldByAgent(args.actor);
       if(heldId&&world.entities?.get(heldId)?.source!=='native')throw sceneError('ACTION_UNSUPPORTED');
+      const route=args.action==='navigate_route',navigation=route||args.action==='navigate';
       const admission=actorBatch.admit(args);
       try{return startJob({immediate:true,cooperativeCancel:true,cancelAction:admission.cancel,
-        execute:job=>admission.run(options=>args.action==='navigate'&&!heldId
-          ?world.locomotion.navigate(args.actor,args.position,options)
-          :executeNativeCarry(args,heldId,job,{...options,deferEvidence:true}),value=>recheckActorBatch(args,heldId,job,value)),
+        execute:job=>admission.run(options=>route?executeNavigationRoute(args,heldId,job,options)
+          :navigation&&!heldId?world.locomotion.navigate(args.actor,args.position,options)
+          :executeNativeCarry(args,heldId,job,{...options,deferEvidence:true}),value=>recheckActorBatch(route?{...args,action:'navigate'}:args,heldId,job,value)),
         settle:(value,job)=>{
-          const verified=!job.cancelled&&(args.action==='navigate'&&!heldId?value.status==='arrived':value.verified===true);
-          if(verified&&(args.target||heldId))recordInteractionEvidence(world,{targetId:args.action==='navigate'?heldId:args.target,
-            capability:args.action==='navigate'?'CARRY':args.action.toUpperCase(),verified,source:'native-physics',commandId:job.id,result:value});
+          const verified=!job.cancelled&&(navigation&&!heldId?value.status==='arrived':value.verified===true);
+          if(verified&&(args.target||heldId))recordInteractionEvidence(world,{targetId:navigation?heldId:args.target,
+            capability:navigation?'CARRY':args.action.toUpperCase(),verified,source:'native-physics',commandId:job.id,result:value});
           return {status:verified?'succeeded':'failed',verification:{status:verified?'verified':'unverified',evidence:value},
             outcome:{state:verified?'verified':'failed',verified,physicsVerified:verified&&value.physicsVerified===true}};
         }});}catch(error){admission.release();throw error;}
@@ -241,6 +242,26 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     if(verified&&!options.deferEvidence)recordInteractionEvidence(world,{targetId:receiptTarget,capability:receiptCapability,
       verified,source:'native-physics',commandId:job.id,result});
     return result;
+  }
+
+  // A sequence is one bounded job and one movement owner, not early success
+  // receipts. Every leg is replanned from the measured current pose.
+  async function executeNavigationRoute(args,heldId,job,options){
+    const legs=[],deadline=world.simulation.tick+2700;
+    const stop=(reason,last={})=>({...last,status:'blocked',verified:false,physicsVerified:false,reason,legs,completedLegs:legs.filter(l=>l.verified).length,requestedLegs:args.positions.length});
+    for(const position of args.positions){
+      if(job.cancelled||options.signal.aborted)return stop('ACTION_CANCELLED');
+      const remaining=(deadline-world.simulation.tick)/60;
+      if(remaining<=0)return stop('ROUTE_TIMEOUT');
+      const opts={...options,timeout:remaining,deferEvidence:true};
+      const value=heldId?await executeNativeCarry({action:'navigate',actor:args.actor,position},heldId,job,opts)
+        :await world.locomotion.navigate(args.actor,position,opts);
+      const verified=!job.cancelled&&(heldId?value.verified===true:value.status==='arrived');
+      legs.push({target:position,status:value.status,verified,position:value.position??null,...(value.reason?{reason:value.reason}:{})});
+      if(!verified)return stop(value.reason||'ROUTE_LEG_FAILED',value);
+    }
+    return {status:'arrived',verified:true,physicsVerified:false,position:legs.at(-1).position,actorId:args.actor,heldId,
+      ...(heldId?{evidenceKind:'kinematic-anchor',graspVerified:false}:{}),legs,completedLegs:legs.length,requestedLegs:args.positions.length};
   }
 
   // A peer may still be moving after this member finished. Validate the

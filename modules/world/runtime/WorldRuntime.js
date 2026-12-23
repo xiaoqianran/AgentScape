@@ -310,6 +310,7 @@ export class WorldRuntime {
     });
     this.locomotion = new LocomotionSystem({ store:this.store, physics:this.physics, navigation:this.navigation, events:this.events,
       nativeHeldBy:actor=>{const id=this.interactions?.heldByAgent(actor);return this.entities.get(id)?.source==='native'?id:null;} });
+    for(const definition of this.environment.trafficPassages??[])this.locomotion.registerPassage(definition);
     this.interactions = new InteractionSystem({
       store:this.store,entities:this.entities,physics:this.physics,spatial:this.spatial,navigation:this.navigation,locomotion:this.locomotion,events:this.events,agentCoordinator:this.agents,
       onObjectTransform:(id,reason)=>this.invalidateNavigationForObject(id,reason)

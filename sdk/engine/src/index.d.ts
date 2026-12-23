@@ -211,6 +211,8 @@ export interface NativeSceneOptions {
   scene: any; camera: any; renderer: any; three?: any; name?: string;
   environmentId?: string; colliders?: Record<string, unknown>[]; navigationRoot?: any;
   portals?:Array<Omit<PortalLink,'label'|'entryRadius'> & {label?:string;entryRadius?:number}>;
+  /** Authored single-lane world-space bounds and off-lane waiting areas. */
+  trafficPassages?: Array<{id:string;min:Vec3;max:Vec3;waitingAreas:Array<{min:Vec3;max:Vec3}>;margin?:number}>;
   /** Static mesh or group roots; share collision triangles with native navigation. */
   staticMeshes?: any[]; walkableMesh?: any; hostProjectId?: string; hostRevision?: string;
   assetModule?: any; audioListener?: any; audioThree?: any; autoStart?: boolean; codeExecutor?: any; codeGLTFLoader?: any; assetBaseUrl?: string | null;

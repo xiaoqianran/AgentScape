@@ -108,7 +108,7 @@ export class WorldPerception {
     if(sounds.length)this.runtime.events?.emit?.('perception.sound',{actorId:base.actorId,tick,sounds:structuredClone(sounds)},{isolateListeners:true});
     return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec(pose.forward.toArray()),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
-      heldObject,
+      heldObject,...(this.runtime.locomotion?.status?.(base.actorId)?.phase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
       observations,lastSeen,sounds};
   }
 

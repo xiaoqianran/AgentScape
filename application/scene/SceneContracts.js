@@ -22,6 +22,8 @@ export const applySchema = z.object({ requestId: z.union([id,z.uuid()]).optional
 const operationVector = sceneVector3Schema.refine(value => Math.hypot(...value) > 1e-6, 'Direction must be nonzero');
 const affordanceTarget = z.string().regex(/^[A-Za-z][A-Za-z0-9_:-]{0,255}$/);
 export const scenePerceptionSchema = z.object({actorIds:z.array(id).min(1).max(16),radius:z.number().min(.25).max(50).optional(),horizontalFov:z.number().min(1).max(360).optional(),verticalFov:z.number().min(1).max(180).optional(),maxResults:z.number().int().min(1).max(128).optional(),includeOccluded:z.boolean().optional(),view:z.enum(["diagnostic","actor"]).optional()}).strict().refine(v=>new Set(v.actorIds).size===v.actorIds.length&&v.actorIds.length*(v.maxResults??32)<=512&&(v.view!=="actor"||(!v.includeOccluded&&(v.horizontalFov??120)<=120&&(v.verticalFov??90)<=90&&(v.radius??12)<=12)),'Invalid perception batch budget');
+// Role-only bounded waypoint chain; legacy owner interaction schema remains unchanged.
+export const sceneActorRouteSchema=z.object({action:z.literal('navigate_route'),actor:id,positions:z.array(sceneVector3Schema).min(2).max(8)}).strict();
 export const sceneInteractionSchema = z.discriminatedUnion('action', [
   z.object({action:z.literal('portal'),actor:id,portalId:z.string().min(1).max(128)}).strict(),
   z.object({ action:z.literal('invoke'), target:z.string().min(1).max(256), name:z.string().min(1).max(256), actor:id.optional(), partName:id.optional(), source:z.enum(['asset','environment','project','native-physics']).optional(), args:z.record(z.string(),z.unknown()).default({}) }).strict(),

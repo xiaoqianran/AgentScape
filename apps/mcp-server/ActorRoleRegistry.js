@@ -1,20 +1,30 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import * as z from 'zod/v4';
 import {sceneVector3Schema} from '../../application/scene/SceneProject.js';
+import {sceneActorRouteSchema} from '../../application/scene/SceneContracts.js';
 
 const fail=code=>Object.assign(new Error(code),{code});
 const hash=token=>createHash('sha256').update(token).digest('hex');
 const target=z.string().min(1).max(256);
 const intent=z.discriminatedUnion('action',[
   z.object({action:z.literal('navigate'),position:sceneVector3Schema}).strict(),
+  sceneActorRouteSchema.omit({actor:true}),
   z.object({action:z.literal('pickup'),target}).strict(),
   z.object({action:z.literal('place'),target,surfaceId:z.string().min(1).max(100)}).strict()
 ]);
 const jobId=z.string().regex(/^job_[a-f0-9-]+$/);
 const MAX_GRANTS=32,MAX_ACTIONS=128,MEMORY_LIMIT=64;
-const jobSummary=job=>({id:job.id,status:job.status,
-  ...(job.result?{verification:job.result.verification?.status==='verified'?'verified':'unverified'}:{}),
-  ...(typeof job.cancellationRequested==='boolean'?{cancellationRequested:job.cancellationRequested}:{})});
+const safeReasons=new Set(['PASSAGE_OCCUPIED','PASSAGE_WAIT_POSE_REQUIRED','PASSAGE_UNCLAIMED','ROUTE_TIMEOUT','ROUTE_LEG_FAILED','ACTION_CANCELLED']);
+const jobSummary=job=>{
+  const value=job.result?.value;
+  const count=Number.isSafeInteger(value?.requestedLegs)&&value.requestedLegs>=2&&value.requestedLegs<=8&&
+    Number.isSafeInteger(value.completedLegs)&&value.completedLegs>=0&&value.completedLegs<=value.requestedLegs;
+  return {id:job.id,status:job.status,
+    ...(job.result?{verification:job.result.verification?.status==='verified'?'verified':'unverified'}:{}),
+    ...(count?{requestedLegs:value.requestedLegs,completedLegs:value.completedLegs}:{}),
+    ...(safeReasons.has(value?.reason)?{reason:value.reason}:{}),
+    ...(typeof job.cancellationRequested==='boolean'?{cancellationRequested:job.cancellationRequested}:{})};
+};
 
 /** Ephemeral, server-issued actor capabilities. Never accept owner/actor/world from a role payload. */
 export class ActorRoleRegistry {
@@ -36,7 +46,7 @@ export class ActorRoleRegistry {
     const token=randomBytes(32).toString('hex'),digest=hash(token);
     const role={identity:randomUUID(),digest,owner,actorId,worldSessionId,session,
       runtimeId:session.runtimeId,worldId:session.worldId,generation:session.generation??0,
-      expiresAt:this.now()+ttlSeconds*1000,visible:new Map(),memory:new Map(),jobs:new Set(),requests:new Map(),tick:null,observedAt:0};
+      expiresAt:this.now()+ttlSeconds*1000,visible:new Map(),memory:new Map(),jobs:new Set(),requests:new Map(),actionCount:0,tick:null,observedAt:0};
     this.grants.set(digest,role);
     return {grantId:role.identity,actorId,worldSessionId,token,endpoint:'/actor-mcp',expiresAt:role.expiresAt};
   }
@@ -79,6 +89,7 @@ export class ActorRoleRegistry {
       .map(item=>({...item,ageTicks:Math.max(0,report.tick-item.lastSeenTick),locationStatus:'unconfirmed'}));
     return {actorId:report.actorId,view:'actor',status:report.status,tick:report.tick,origin:report.origin,eye:report.eye,
       forward:report.forward,heldObject:report.heldObject,fieldOfView:report.fieldOfView,radius:report.radius,
+      ...(report.motionPhase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
       observations:[...role.visible.values()],lastSeen,sounds:report.sounds??[]};
   }
   async interact(role,requestId,interaction){
@@ -89,17 +100,18 @@ export class ActorRoleRegistry {
       if(previous.fingerprint!==fingerprint)throw fail('IDEMPOTENCY_CONFLICT');
       return previous.promise;
     }
-    if(role.requests.size>=MAX_ACTIONS)throw fail('ROLE_ACTION_LIMIT');
+    const cost=parsed.action==='navigate_route'?parsed.positions.length:1;
+    if(role.actionCount+cost>MAX_ACTIONS)throw fail('ROLE_ACTION_LIMIT');
     if(role.tick===null||this.now()-role.observedAt>60_000)throw fail('ROLE_OBSERVE_FIRST');
     let command;
-    if(parsed.action==='navigate')command={...parsed,actor:role.actorId};
+    if(['navigate','navigate_route'].includes(parsed.action))command={...parsed,actor:role.actorId};
     else{
       const hint=role.visible.get(parsed.target)?.actionHints?.find(h=>h.source==='native-physics'&&h.name===parsed.action);
       if(!hint||(parsed.action==='place'&&!hint.surfaceIds?.includes(parsed.surfaceId)))throw fail('ROLE_TARGET_UNAVAILABLE');
       command={action:'invoke',actor:role.actorId,target:parsed.target,name:parsed.action,source:'native-physics',
         args:parsed.action==='place'?{surfaceId:parsed.surfaceId}:{}};
     }
-    role.visible.clear();role.observedAt=-Infinity;
+    role.visible.clear();role.observedAt=-Infinity;role.actionCount+=cost;
     // Internal receipt id is unrelated to any other role's or owner's supplied id.
     const promise=this.call(role,'actorRoleInteract',{interaction:command},randomUUID()).then(job=>{
       if(!jobId.safeParse(job?.id).success)throw fail('ROLE_JOB_UNAVAILABLE');
@@ -128,7 +140,7 @@ export function registerActorTools(server,registry,role){
     }
   });
   add('scene_perception','Observe only your assigned actor. Returns current visible targets, sounds and your grant-local unconfirmed memory.',z.object({}).strict(),()=>registry.observe(role));
-  add('scene_interact','Act only as your assigned actor: navigate, pickup a visible native object, or place on a visible native support. Observe before each new action; poll your own job before continuing.',z.object({requestId:z.uuid(),interaction:intent}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
+  add('scene_interact','Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, or place on a visible native support. Observe before each new action; poll your own job before continuing.',z.object({requestId:z.uuid(),interaction:intent}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
   add('scene_job','Read your own job status and verification (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
   add('scene_cancel','Cancel your own job.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'cancel'));
 }

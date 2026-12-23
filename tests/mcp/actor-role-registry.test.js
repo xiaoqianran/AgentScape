@@ -70,4 +70,27 @@ describe('server-issued actor roles',()=>{
       expect(JSON.parse(response.content[0].text)).toEqual({code:expected});
     }
   });
+
+  it('validates bounded route chains without accepting an actor override, idempotent owner binding',async()=>{
+    const f=fixture(),role=f.roles.authenticate(f.grant().token),rid=randomUUID();
+    await f.roles.observe(role);
+    await expect(f.roles.interact(role,randomUUID(),{action:'navigate_route',actor:'b',positions:[[0,0,0],[1,0,1]]})).rejects.toThrow();
+    await expect(f.roles.interact(role,randomUUID(),{action:'navigate_route',positions:Array.from({length:9},()=>[0,0,0])})).rejects.toThrow();
+    await expect(f.roles.interact(role,randomUUID(),{action:'navigate_route',positions:[[0,0,0]]})).rejects.toThrow();
+    const intent={action:'navigate_route',positions:[[0,0,0],[1,0,1]]};
+    const started=await f.roles.interact(role,rid,intent);expect(await f.roles.interact(role,rid,intent)).toEqual(started);
+    expect(role.actionCount).toBe(2);role.actionCount=127;await f.roles.observe(role);
+    await expect(f.roles.interact(role,randomUUID(),intent)).rejects.toThrow('ROLE_ACTION_LIMIT');
+    expect(f.bridge.call.mock.calls.filter(c=>c[2]==='actorRoleInteract').map(c=>c[3].interaction)).toEqual([{...intent,actor:'a'}]);
+  });
+
+  it('returns only role-local safe route counts and failure codes',async()=>{
+    const f=fixture(),role=f.roles.authenticate(f.grant().token);
+    await f.roles.observe(role);
+    const started=await f.roles.interact(role,randomUUID(),{action:'navigate_route',positions:[[0,0,0],[1,0,1]]});
+    f.bridge.call.mockResolvedValueOnce({id:started.id,status:'failed',result:{verification:{status:'unverified'},value:{requestedLegs:2,completedLegs:1,reason:'PASSAGE_OCCUPIED',legs:[{position:[9,8,7],hidden:'secret'}]}}});
+    expect(await f.roles.job(role,started.id,'job')).toEqual({id:started.id,status:'failed',verification:'unverified',requestedLegs:2,completedLegs:1,reason:'PASSAGE_OCCUPIED'});
+    f.bridge.call.mockResolvedValueOnce({id:started.id,status:'failed',result:{verification:{status:'unverified'},value:{requestedLegs:99,completedLegs:98,reason:'SECRET_OBJECT_ID'}}});
+    expect(await f.roles.job(role,started.id,'job')).toEqual({id:started.id,status:'failed',verification:'unverified'});
+  });
 });

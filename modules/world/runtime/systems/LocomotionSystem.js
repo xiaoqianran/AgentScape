@@ -1,3 +1,5 @@
+import {PassageTraffic} from './PassageTraffic.js';
+
 export const DEFAULT_WAYPOINT_TOLERANCE = 0.18;
 
 const finiteVec3 = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
@@ -45,6 +47,7 @@ export class LocomotionSystem {
     this.agentPositions=new Map();
     this.requestVersions=new WeakMap();
     this.movementOwners=new WeakMap();
+    this.traffic=new PassageTraffic();
   }
 
   async navigate(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45, owner = null } = {}) {
@@ -99,13 +102,20 @@ export class LocomotionSystem {
     this.events?.emit('locomotion.started', { id, target:[...target], pathCost:route.cost, waypoints:path.length });
 
     return new Promise((resolve) => {
-      this.tasks.set(id, {
+      const task={
         id, target:[...target], speed, accel, turn, replans, stop, waypointTolerance, timeout, owner,
         path, route, step:1, v:0, time:0, stuck:0, vy:-0.5,
         grounded:null, hits:[], avoidanceCount:0, replanning:false, replanCount:0, replanWait:0,
         resolve
-      });
+      };
+      this.tasks.set(id,task);
+      this.traffic.prepare(task,path);
     });
+  }
+
+  registerPassage(definition){
+    if(this.tasks.size||this.pendingRoutes.size)throw Error('PASSAGE_REGISTRATION_BUSY');
+    return this.traffic.register(definition);
   }
 
   isBusy(id){return this.tasks.has(id)||this.pendingRoutes.has(id);}
@@ -128,6 +138,7 @@ export class LocomotionSystem {
       const task = this.tasks.get(id);
       return {
         status:'moving', id, target:[...task.target], step:task.step,
+        ...(this.traffic.isWaiting(task)?{phase:'waiting-passage'}:{}),
         waypointCount:task.path.length, time:round(task.time), speed:task.speed, v:round(task.v),
         stuck:round(task.stuck), grounded:task.grounded, avoidanceCount:task.avoidanceCount, replanCount:task.replanCount,
         hits:structuredClone(task.hits)
@@ -167,7 +178,7 @@ export class LocomotionSystem {
       const radius=(capsule?.radius??.32)*scale;
       const extent=(capsule?.halfHeight??.53)*scale+radius;
       const y=position[1]+(capsule?.translation?.[1]??.85)*scale;
-      const task=this.tasks.get(id),next=task&&!task.replanning?task.path[task.step]:null;
+      const task=this.tasks.get(id),next=task&&!task.replanning&&!this.traffic.isWaiting(task)?task.path[task.step]:null;
       const dx=next?next[0]-position[0]:0,dz=next?next[2]-position[2]:0,length=Math.hypot(dx,dz);
       this.agentPositions.set(id,{id,position:[...position],radius,minY:y-extent,maxY:y+extent,
         heading:length>1e-5?[dx/length,dz/length]:null,speed:task?.measuredSpeed??task?.v??0,segmentLength:length,cruiseSpeed:task?.speed??task?.v??0});
@@ -277,6 +288,9 @@ export class LocomotionSystem {
       else this.finish(task,'blocked',{reason:'NAVIGATION_ROUTE_STALE',position:current});
       return;
     }
+    const traffic=this.traffic.waitOrAcquire(task,this.agentPositions,id=>this.tasks.has(id)||this.pendingRoutes.has(id),dt);
+    if(traffic.status==='blocked'){this.finish(task,'blocked',{reason:traffic.reason,position:current});return;}
+    if(traffic.status==='waiting'){this.physics.cancelCharacterMovement?.(task.id);task.v=0;task.measuredSpeed=0;task.stuck=0;return;}
     this.advanceStep(task, current);
 
     if (task.step >= task.path.length) {
@@ -363,6 +377,11 @@ export class LocomotionSystem {
   }
 
   applyMove(task, desired, current, carried,priorRotation=null) {
+    const predicted=current.map((v,i)=>v+desired[i]);
+    if(!this.traffic.permits(task,current,predicted)){
+      if(priorRotation)this.physics.setCharacterYaw(task.id,yawFromQuat(priorRotation));
+      this.finish(task,'blocked',{reason:'PASSAGE_UNCLAIMED',position:current});return null;
+    }
     const movement = this.physics.moveCharacter(task.id, desired, { ignoreIds:carried.map(([id]) => id) });
     if (!movement.success) {
       if(priorRotation)this.physics.setCharacterYaw(task.id,yawFromQuat(priorRotation));
@@ -407,6 +426,7 @@ export class LocomotionSystem {
       }
       task.route = route;
       task.path = route.path;
+      this.traffic.prepare(task,task.path);
       task.step = 1;
       task.v = 0;
       task.measuredSpeed = 0;
@@ -432,6 +452,7 @@ export class LocomotionSystem {
     if (this.tasks.get(task.id)!==task) return;
     this.physics.cancelCharacterMovement?.(task.id);
     this.tasks.delete(task.id);
+    this.traffic.release(task);
     const position = this.physics.getPosition(task.id) || details.position || null;
     if (this.store.has(task.id)) {
       const record = this.store.get(task.id);

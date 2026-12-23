@@ -1,0 +1,86 @@
+{
+  "schema": "agentscape.service-passage-traffic.v1",
+  "date": "2026-12-23",
+  "base": "762c5922117ada67dfeea2e9d0ca9732ca28a173",
+  "environment": "PC2 actual fixed-step Rapier/Recast and production Chromium via two isolated role MCP bearer clients (scripted policies, not LLM decision benchmark)",
+  "geometry": {
+    "widthM": 1.14,
+    "lengthM": 5.6,
+    "explicitWaitingBays": true
+  },
+  "baseline": {
+    "traffic": false,
+    "verifiedCount": 1,
+    "jobStatuses": [
+      "failed",
+      "failed"
+    ],
+    "reasons": [
+      "PHYSICS_BLOCKED",
+      "PHYSICS_BLOCKED"
+    ],
+    "simultaneousInLaneTicks": 610,
+    "minHorizontalSeparationM": 0.6269669600748543,
+    "description": "Same separated starting bays and end goals; original local avoidance without declared passage gate."
+  },
+  "gated": {
+    "verifiedCount": 4,
+    "jobStatuses": [
+      "succeeded",
+      "succeeded"
+    ],
+    "simultaneousInLaneTicks": 0,
+    "waitingTicks": 346,
+    "minHorizontalSeparationM": 3.1616548549980616,
+    "entries": {
+      "north": 220,
+      "south": 565
+    },
+    "exits": {
+      "north": 376,
+      "south": 719
+    }
+  },
+  "waypointChains": {
+    "verifiedCount": 4,
+    "completedLegs": [
+      2,
+      2
+    ],
+    "simultaneousInLaneTicks": 0,
+    "minHorizontalSeparationM": 3.167345004308132
+  },
+  "browser": {
+    "verifiedCount": 4,
+    "simultaneousInLaneTicks": 0,
+    "minHorizontalSeparationM": 3.167345004308132,
+    "entries": {
+      "north": 309,
+      "south": 676
+    },
+    "exits": {
+      "north": 488,
+      "south": 848
+    },
+    "queuedCancelWaiterDisplacementM": 0,
+    "queuedCancelOtherChainSucceeded": true,
+    "passed": 4,
+    "parallelDepotRegression": {
+      "verifiedCount": 8,
+      "overlapTicks": 155
+    }
+  },
+  "scope": "Author-declared gate and off-transit bays; no automatic discovery. Sampled physics not continuous substep proof; 2–8 segment navigation job only, no arbitrary mixed action chain. Shared cohort commit barrier remains.",
+  "tests": {
+    "targetedUnique": 74,
+    "wideRegression": 72,
+    "finalServicePassage": 7,
+    "typecheck": "pass",
+    "architecture": "pass",
+    "browser": 4,
+    "carryChain": "two native carried legs, verified final anchor",
+    "thirdActor": "unrelated room navigation advanced while one inspector waited, all three succeeded",
+    "occupantCancel": "peer blocked on stationary occupant, evacuation and retry succeeded",
+    "queuedCancel": "peer stayed in bay, owner completed both legs"
+  }
+}

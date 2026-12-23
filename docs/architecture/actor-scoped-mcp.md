@@ -29,3 +29,6 @@ Actual independent-model trial: [PC2 evidence](../evidence/actor-scoped-dot-sol-
 
 
 Follow-up: [parallel depot](../../examples/parallel-depot/README.md) now admits disjoint scoped actor navigation/native pickup/place into one bounded shared history cohort. The earlier independent-model trial above used serialized physical commands. New role actions move concurrently, but terminal receipts wait for common commit; owner editing and arbitrary callbacks remain exclusive. See the fixed-step/production HTTP evidence.
+
+
+Role waypoint chains are now available as `navigate_route` (2–8 world-coordinate positions), counted per leg against the grant's 128 action budget. Each leg replans from actual position and stops on failure/cancel. Results expose only bounded completed/requested counts and safe passage/route failure categories; `motionPhase: waiting-passage` is own proprioception. See [service passage](../../examples/service-passage/README.md) for limits and physical evidence. The shared cohort terminal commit barrier remains.
