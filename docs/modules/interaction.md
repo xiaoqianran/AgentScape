@@ -132,3 +132,5 @@ recovery     -> release + action sweep/contact clear
 ```
 
 只有现有 contract 无法表达真实需求时才扩展接口。
+
+自定义物理装置的共享固定步执行生命周期见 [固定步装置动作执行](fixed-step-actions.md)。
