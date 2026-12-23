@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
+import { AssetManifestStore } from '../../modules/asset/persistence/AssetManifestStore.js';
 
 const manifest = {
   id:'fixture_asset', type:'object', source:{kind:'builtin'}, actions:['move'],
@@ -58,6 +59,51 @@ describe('createAssetModule', () => {
     const module=createAssetModule({manifests:{},manifestStore});
     await module.registerManifest(manifest);
     expect(manifestStore.put).not.toHaveBeenCalled();
+  });
+
+  it('preserves the last readable revision when a durable replacement fails', async () => {
+    const store = new AssetManifestStore({ indexedDBImpl: null });
+    const assets = createAssetModule({ manifests: {}, manifestStore: store });
+    await assets.registerManifest(compiledManifest);
+    const replacement = { ...compiledManifest, label: 'New revision' };
+    vi.spyOn(store, 'put').mockRejectedValueOnce(new Error('offline'));
+    await expect(assets.registerManifest(replacement, { replace: true })).rejects.toThrow('offline');
+    expect(assets.getManifest(compiledManifest.id)).toEqual(compiledManifest);
+    expect(await store.list()).toEqual([compiledManifest]);
+    await expect(assets.registerManifest(replacement, { replace: true })).resolves.toBe(true);
+    expect(assets.getManifest(compiledManifest.id)).toEqual(replacement);
+    expect(await store.list()).toEqual([replacement]);
+  });
+
+  it('holds only the pending asset ID and checks queued conflicts before persisting', async () => {
+    const store = new AssetManifestStore({ indexedDBImpl: null });
+    const assets = createAssetModule({ manifests: {}, manifestStore: store });
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const put = store.put.bind(store);
+    const write = vi.spyOn(store, 'put').mockImplementationOnce(async (value) => {
+      entered.resolve();
+      await release.promise;
+      return put(value);
+    });
+    const first = assets.registerManifest(compiledManifest);
+    await entered.promise;
+    try {
+      expect(assets.hasAsset(compiledManifest.id)).toBe(false);
+      expect(() => assets.registry.removeManifest(compiledManifest.id)).toThrow(expect.objectContaining({ code: 'ASSET_MANIFEST_BUSY' }));
+      expect(() => assets.registry.registerManifest(compiledManifest, { replace: true })).toThrow(expect.objectContaining({ code: 'ASSET_MANIFEST_BUSY' }));
+      const otherAsset = { ...compiledManifest, id: 'other_asset', source: { kind: 'compiled', key: 'other_asset' } };
+      await expect(assets.registerManifest(otherAsset)).resolves.toBe(true);
+      const identical = assets.registerManifest(compiledManifest);
+      const conflict = expect(assets.registerManifest({ ...compiledManifest, label: 'Conflict' })).rejects.toMatchObject({ code: 'INVALID_MANIFEST' });
+      release.resolve();
+      await expect(first).resolves.toBe(true);
+      await expect(identical).resolves.toBe(false);
+      await conflict;
+      expect(write.mock.calls.map(([value]) => value.id)).toEqual([compiledManifest.id, 'other_asset', compiledManifest.id]);
+      expect(assets.getManifest(compiledManifest.id)).toEqual(compiledManifest);
+      expect(assets.registry.removeManifest(compiledManifest.id)).toBe(true);
+    } finally { release.resolve(); }
   });
 });
 

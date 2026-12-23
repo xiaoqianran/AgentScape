@@ -41,8 +41,9 @@ production
    ↓
 model validation / admission
    ↓
-registry
-   ├─→ persistence
+manifest persistence (if configured)
+   ↓
+registry publication
    ↓
 loading
    ↓
@@ -50,6 +51,8 @@ World Object
 ```
 
 `AssetModule` 是 composition root，拥有 `AssetRegistry`、`AssetLoader`、persistence stores 与 Asset 生产配置。重型几何服务仍在 `services/asset-compiler`。
+
+配置 Manifest 持久化时，同一资产的写入按 ID 串行，先持久化再更新 Registry。失败不发布新清单，也不覆盖上一个已注册版本；生产请求可重试。无持久化的运行时仍只注册到内存。
 
 验证：`npm run test:asset`、`npm run assets:validate`、`npm run architecture:validate`。
 
