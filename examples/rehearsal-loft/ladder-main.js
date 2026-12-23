@@ -126,6 +126,11 @@ try {
     moveAction('dock'),moveAction('park'),
     {name:'climb',description:'从已停靠的梯脚逐档攀登到夹层',
       available:({actor})=>actor===actorId&&climber.available(),
+      route:({actor})=>{
+        const dock=placement();
+        return actor===actorId&&dock&&resumeSafe()&&!fixture.read().occupied?
+          {entry:dock.approach,exit:dock.exit,cost:3,args:{dockRevision:dock.revision}}:null;
+      },
       parameters:{type:'object',properties:{dockRevision:{type:'integer',minimum:0}},additionalProperties:false},
       execute:async({dockRevision},{signal})=>{
         const release=releaseClaim=fixture.lockForClimb(dockRevision);
@@ -168,7 +173,7 @@ try {
   for(const kind of ['dock','exit'])el('block-'+kind).onchange=event=>{
     if(!busy)fixture.setBlocked(kind,event.target.checked);
   };
-  window.rehearsalLadder=Object.freeze({read:()=>structuredClone({
+  window.rehearsalLadder=Object.freeze({previewRoute:()=>host.scene.diagnoseNavigation({actor:actorId,position:ladder.exit}),read:()=>structuredClone({
     ladder:fixture.read(), climb:climber.read(), position:physicalPosition(), error:errorState,
     lastJob,lastPlan,noWalk,active:activeJob,navigationSource:host.scene.capabilities.navigationSource
   })});

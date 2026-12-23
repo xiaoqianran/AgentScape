@@ -172,7 +172,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   const query=scenePerceptionSchema.parse(input);
   return sceneRun(a,'perception',query,s=>s.host.scene.observeAgents(query),e);
  });
- add('scene_navigation','Read-only live route and actor-eligible provisional articulation recovery. Partial-route-progress may advance a blocked route without making the destination reachable. Hypothetical target-pose routing does not move the actor or joint. After executing a justified recommended interaction, query again before navigating.',{
+ add('scene_navigation','Read-only live route and actor-eligible provisional articulation recovery. If declared project traversal links exist, actionRoute contains a provisional multi-leg route; execute one recommendation, require a verified job and re-query. Partial-route-progress may advance a blocked route without making the destination reachable. Hypothetical target-pose routing does not move the actor or joint. After executing a justified recommended interaction, query again before navigating.',{
   ...sceneSession,actor:id,position:vec
  },(a,e)=>sceneRun(a,'navigation',{actor:a.actor,position:a.position},s=>s.host.scene.diagnoseNavigation({actor:a.actor,position:a.position}),e));
  add('scene_thermal','Read or run real thermal simulation in the active Scene: list entities, inspect per-part temperatures, get measured time-series, set heat power or advance up to 10 seconds of WorldRuntime. Write operations require requestId; thermal simulation is a declared model, not real-world proof.',{

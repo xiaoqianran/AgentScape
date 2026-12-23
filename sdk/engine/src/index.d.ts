@@ -167,7 +167,7 @@ export interface SceneHandle {
   listPortals():PortalLink[];
   observeAgents(input:AgentPerceptionInput):AgentPerceptionBatch;
   previewNavigation(input:{actor:string;position:Vec3}):Promise<{reachable:boolean;reason?:string|null;path:Vec3[];cost:number|null;buildVersion?:number}>;
-  diagnoseNavigation(input:{actor:string;position:Vec3}):Promise<{status:string;actor:string;position:Vec3;current:{reachable:boolean;reason?:string|null;path:Vec3[]};candidates:Array<{objectId:string;partName:string;source?:string;action:string;target?:number;eligibility:{eligible:boolean;reason?:string};actorEligibility:{eligible:boolean;reason?:string|null;approachChecked?:boolean;pose?:{position:Vec3;routeCost:number|null}};counterfactual:{provisional:true;assumption:string;reachable:boolean;finalDistance?:number|null;progress?:NavigationRecoveryProgress}}>;recommendation:{interaction:Interaction;provisional:true;then:{actor:string;position:Vec3};progress?:NavigationRecoveryProgress;instruction:string}|null}>;
+  diagnoseNavigation(input:{actor:string;position:Vec3}):Promise<{status:string;actor:string;position:Vec3;current:{reachable:boolean;reason?:string|null;path:Vec3[]};candidates:Array<{objectId:string;partName:string;source?:string;action:string;target?:number;eligibility:{eligible:boolean;reason?:string};actorEligibility:{eligible:boolean;reason?:string|null;approachChecked?:boolean;pose?:{position:Vec3;routeCost:number|null}};counterfactual:{provisional:true;assumption:string;reachable:boolean;finalDistance?:number|null;progress?:NavigationRecoveryProgress}}>;recommendation:{interaction:Interaction;provisional:true;then:{actor:string;position:Vec3};progress?:NavigationRecoveryProgress;instruction:string}|null;actionRoute?:ProjectActionRoute}>;
   selectActor(actor:string):{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
   prepareAsset(input:Omit<GLBInput,'review'>):Promise<CapabilityProposal>;
   /** Temporary Rapier tests of source-bound hypotheses; never authorizes actions. */
@@ -351,12 +351,21 @@ export declare const AgentScape: { attach: typeof attachNativeScene; extend: typ
 
 export interface ProjectEntityDefinition { id: string; label?: string; description?: string; object?: any; attachTo?:'runtime'; read?: () => Record<string, unknown> }
 export interface ProjectActionContext { actor?: string; target: string; object: any; signal?: AbortSignal }
+export interface ProjectNavigationLink { entry:Vec3; exit:Vec3; cost:number; args?:Record<string,unknown> }
+export interface ProjectActionRoute {
+  schema:'agentscape.project-action-route';schemaVersion:1;actor:string;reachable:boolean;reason:string|null;
+  executionVerified:false;queryCount:number;optimalWithinSnapshot:boolean;score?:number;availableLinks?:number;buildVersion?:number;
+  legs:Array<{kind:'walk'|'action';from:Vec3;to:Vec3;cost:number;interaction:Interaction;requiresLiveVerification:true;target?:string;name?:string}>;
+  recommendation?:Interaction|null;
+}
 export interface ProjectActionDefinition {
   target: string; name: string; description?: string; parameters?: Record<string, unknown>;
   /** Default 60s; null disables automatic cancellation for long-running project actions. */
   timeoutMs?:number|null;
   execute(args: any, context: ProjectActionContext): unknown | Promise<unknown>;
   available?(context: ProjectActionContext): boolean;
+  /** Synchronous, read-only directed navigation link. Requires an action verifier; null means unavailable. */
+  route?(context: ProjectActionContext): ProjectNavigationLink|null;
   verify?(evidence: {args:any;before:Record<string,unknown>;after:Record<string,unknown>;value:unknown}, context:ProjectActionContext): boolean | {verified:boolean;[key:string]:unknown} | Promise<boolean | {verified:boolean;[key:string]:unknown}>;
 }
 export type MachineValue = string | number | boolean | null;

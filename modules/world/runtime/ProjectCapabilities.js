@@ -68,17 +68,18 @@ export class ProjectCapabilities {
       this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-unregistered'});
     };
   }
-  registerAction({ target, name, description = '', parameters = { type: 'object', properties: {}, additionalProperties: false }, execute, verify, available, timeoutMs = 60_000 }) {
+  registerAction({ target, name, description = '', parameters = { type: 'object', properties: {}, additionalProperties: false }, execute, verify, available, route, timeoutMs = 60_000 }) {
     this.assertOpen(); identifier.parse(name);
     const entry = this.entities.get(target);
     if (!entry) throw fail('PROJECT_ENTITY_NOT_FOUND');
     if (entry.actions.has(name)) throw fail('PROJECT_ACTION_CONFLICT');
     if (typeof execute !== 'function' || (verify != null && typeof verify !== 'function') || (available != null && typeof available !== 'function')) throw fail('PROJECT_ACTION_INVALID');
+    if (route != null && (typeof route !== 'function' || typeof verify !== 'function')) throw fail('PROJECT_ACTION_ROUTE_INVALID');
     if (timeoutMs !== null && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) throw fail('PROJECT_ACTION_TIMEOUT_INVALID');
     const schema = projectJson(parameters);
     if (schema.type !== 'object') throw fail('PROJECT_ACTION_SCHEMA_INVALID');
     const action = { name, description: z.string().parse(description), parameters: schema,
-      validate: z.fromJSONSchema(schema), execute, verify, available, timeoutMs };
+      validate: z.fromJSONSchema(schema), execute, verify, available, route, timeoutMs };
     entry.actions.set(name, action);
     this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-registered'});
     return () => {
@@ -181,6 +182,32 @@ export class ProjectCapabilities {
         ...(!attached ? { reason:'PROJECT_ATTACHMENT_TARGET_MISSING' } : {}),
         verification: action.verify ? 'project-defined' : 'unverified' })), physicsVerified: false };
   }
+  // Only trusted actions with an explicit verifier can supply navigation links.
+  hasNavigationLinks() { return [...this.entities.values()].some(e=>[...e.actions.values()].some(a=>a.route)); }
+  navigationLinks(actor) {
+    this.assertOpen();
+    const coordinate=z.number().min(-10000).max(10000).finite();
+    const point=z.tuple([coordinate,coordinate,coordinate]);
+    const schema=z.object({entry:point,exit:point,cost:z.number().positive().max(10000).finite(),args:z.record(z.string(),z.unknown()).default({})}).strict();
+    const links=[];
+    let declared=0;
+    for(const entry of this.entities.values())for(const action of entry.actions.values()){
+      if(!action.route)continue;
+      if(++declared>16)throw fail('ACTION_ROUTE_LINK_BUDGET');
+      if(entry.attachedTo&&!this.attachmentRecord(entry))continue;
+      const context={actor,target:entry.id,object:this.actionObject(entry)};
+      // A link can be planned from a distance even when invoke is not yet in range. The provider guards its own resource and live placement.
+      const offered=action.route(context);
+      if(offered==null)continue;
+      const parsed=schema.safeParse(projectJson(offered));
+      if(!parsed.success||!action.validate.safeParse(parsed.data.args).success||
+        Math.hypot(...parsed.data.entry.map((v,i)=>v-parsed.data.exit[i]))<=.5)
+        throw fail('ACTION_ROUTE_INVALID_LINK');
+      links.push({key:JSON.stringify([entry.id,action.name]),target:entry.id,name:action.name,...parsed.data});
+    }
+    return links.sort((a,b)=>a.key.localeCompare(b.key,'en'));
+  }
+
   /** Structural discovery only; never execute project state or availability callbacks. */
   catalog() {
     this.assertOpen();
