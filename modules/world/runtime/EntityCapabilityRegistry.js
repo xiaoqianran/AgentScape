@@ -14,6 +14,7 @@ const VALID_PHASES = Object.freeze([
   'removed',
 ]);
 
+const recordsOnly=Symbol('entityRecords');
 const clone = value => value == null ? value : structuredClone(value);
 
 const normalizeCapabilities = capabilities => [...new Set(
@@ -75,12 +76,10 @@ export class EntityCapabilityRegistry {
 
   get(id) { return this.items.get(id) || null; }
   has(id) { return this.items.has(id); }
-  list({ capability = null, source = null, phase = null } = {}) {
-    return [...this.items.values()]
-      .filter(entity => !capability || entity.capabilities.includes(capability))
-      .filter(entity => !source || entity.source === source)
-      .filter(entity => !phase || entity.phase === phase)
-      .map(entity => this.describe(entity.id));
+  list({ capability = null, source = null, phase = null } = {}, view) {
+    const matches=[...this.items.values()]
+      .filter(entity=>(!capability||entity.capabilities.includes(capability))&&(!source||entity.source===source)&&(!phase||entity.phase===phase));
+    return view===recordsOnly?matches:matches.map(entity=>this.describe(entity.id));
   }
 
   checkBinding(id,object) {
@@ -163,3 +162,9 @@ export class EntityCapabilityRegistry {
 }
 
 export { VALID_PHASES };
+
+// Avoid public metadata clones for runtime consumers that already need the live record.
+// Registry adapters that only implement list/get keep their existing behavior.
+export function matchingEntityRecords(registry,filter) {
+  return Array.from(registry?.list?.(filter,recordsOnly)||[],item=>registry.get(item.id));
+}

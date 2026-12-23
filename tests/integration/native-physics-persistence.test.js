@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {describe,it,expect,vi} from 'vitest';
 import {openCodeProject} from '../../application/native-scene/CodeProject.js';
 import {attachNativeScene} from '../../application/native-scene/NativeSceneHost.js';
+import {nativePhysicsPreflight} from '../../modules/world/runtime/NativePhysicsSnapshot.js';
 import {WorldStorage} from '../../application/scene/WorldStorage.js';
 
 const project={schema:'agentscape.code-project',schemaVersion:1,id:'native_state',name:'Native state',resources:{},source:"export function createProject({THREE}){\n  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();\n  const make=(size)=>new THREE.Mesh(new THREE.BoxGeometry(...size),new THREE.MeshBasicMaterial());\n  const floor=make([20,.2,20]);floor.position.y=-.1;scene.add(floor);\n  const parent=new THREE.Group();parent.position.set(.2,0,.1);parent.rotation.y=.3;scene.add(parent);\n  const load=make([.26,.26,.26]);load.name='NativeLoad';parent.add(load);\n  load.position.copy(parent.worldToLocal(new THREE.Vector3(.72,.13,0)));\n  const support=make([1.1,.8,1.1]);support.position.set(3.1,.4,0);scene.add(support);\n  const mover=make([.2,.2,.2]);mover.position.set(7,.8,0);scene.add(mover);\n  return {scene,camera,renderer:{render(){},extensions:{has:()=>false}},walkableMesh:floor,\n    async setup({scene:api}){\n      api.native.bindComponent({id:'load',object:load,physics:{body:'dynamic',mass:1,carryable:true,manipulable:true,colliders:'mesh-bounds'}});\n      api.native.bindComponent({id:'support',object:support,physics:{body:'fixed',colliders:'mesh-bounds'},surfaces:[{id:'top',localPosition:[0,.4,0],size:[1.1,1.1]}]});\n      api.native.bindComponent({id:'mover',object:mover,physics:{body:'kinematic',colliders:'mesh-bounds'}});\n      if(!api.actors().agents.some(a=>a.id==='actor'))await api.addModel({id:'actor',asset:'builtin://agent',position:[0,0,0]});\n    },\n    serialize(){return {mover:mover.position.toArray()};},\n    restore(state){mover.position.fromArray(state.mover);}\n  };\n}"};
@@ -131,6 +132,67 @@ describe('Native physics persistence and shared history',()=>{
       expect(world.mutationOwner).toBeNull();expect(receipt(scene,'load','PICKUP')).toBe('verified');
       expect((await finish(scene,invoke(scene,'drop'))).status).toBe('succeeded');
     }finally{host.close();}
+  });
+  it('detaches parsed rows, consumes once and detects replaced live bindings between preflights',async()=>{
+    const {scene,world,close}=await open();
+    try{
+      const extra=new THREE.Mesh(new THREE.BoxGeometry(.2,.2,.2),new THREE.MeshBasicMaterial());
+      extra.position.set(-2,.1,-2);scene.native.scene.add(extra);
+      const options={id:'extra',object:extra,physics:{body:'fixed',colliders:'mesh-bounds'}};
+      const first=scene.native.bindComponent(options);
+      const snapshot=world.snapshot();
+      const check=nativePhysicsPreflight(snapshot.nativePhysics,snapshot.objects);
+      const forRebind=nativePhysicsPreflight(snapshot.nativePhysics,snapshot.objects);
+      const position=[...snapshot.nativePhysics.bodies.find(b=>b.id==='extra').pose.position];
+      expect(check(world,{checkOnly:true})).toBeUndefined();
+      snapshot.nativePhysics.bodies.find(b=>b.id==='extra').pose.position[0]+=100;
+      const prepared=check(world);
+      const row=prepared.snapshot.bodies.find(b=>b.id==='extra');
+      expect(row.pose.position).toEqual(position);
+      row.pose.position[2]+=1;
+      expect(()=>check(world)).toThrow('NATIVE_PHYSICS_PREFLIGHT_CONSUMED');
+      forRebind(world,{checkOnly:true});
+      expect(first.remove()).toBe(true);scene.native.bindComponent(options);
+      expect(()=>forRebind(world)).toThrow('NATIVE_PHYSICS_BINDING_MISMATCH');
+    }finally{close();}
+  });
+  it('retains both the wire row limit and the combined articulated body budget',()=>{
+    const pose={position:[0,0,0],rotation:[0,0,0,1]};
+    const snapshot={schema:'agentscape.native-physics-state',schemaVersion:1,bodies:Array.from({length:1024},(_,i)=>({
+      id:'shelf-'+i,signature:'a'.repeat(64),body:'fixed',pose
+    }))};
+    expect(typeof nativePhysicsPreflight(snapshot)).toBe('function');
+    expect(()=>nativePhysicsPreflight({...snapshot,bodies:[...snapshot.bodies,snapshot.bodies[0]]})).toThrow('NATIVE_PHYSICS_SNAPSHOT_INVALID');
+    snapshot.bodies[0].parts=[{name:'pivot',pose,motion:{linearVelocity:[0,0,0],angularVelocity:[0,0,0],sleeping:false},motorTarget:null}];
+    expect(()=>nativePhysicsPreflight(snapshot)).toThrow('NATIVE_PHYSICS_SNAPSHOT_LIMIT');
+  });
+  it('rechecks custom apply hook edits and preserves the previous world on rejection',async()=>{
+    const {world,close}=await open();
+    try{
+      const before=world.snapshot(),apply=world.serializer.applyScene.bind(world.serializer);
+      let injected=false;
+      world.serializer.applyScene=(runtime,scene,options)=>{
+        if(!injected){injected=true;scene.nativePhysics.schemaVersion=99;}
+        return apply(runtime,scene,options);
+      };
+      await expect(world.restore(before)).rejects.toMatchObject({code:'NATIVE_PHYSICS_SNAPSHOT_INVALID'});
+      expect(world.snapshot()).toEqual(before);expect(world.faultCode).toBeFalsy();
+    }finally{close();}
+  });
+  it('rolls back undeclared native and managed side effects without losing a held body or history',async()=>{
+    const {scene,world,close}=await open();
+    try{
+      settle(scene);expect((await finish(scene,invoke(scene,'pickup'))).status).toBe('succeeded');
+      const support=world.physics.getPosition('support'),depth=world.history.status(),identity=world.entities.get('load').object;
+      await expect(world.mutate('unknown-side-effects',()=>{
+        world.store.get('actor').state.extra='not-declared';
+        world.physics.setPosition('support',[9,4,2]);throw new Error('INJECTED_FAILURE');
+      })).rejects.toThrow('INJECTED_FAILURE');
+      expect(world.store.get('actor').state.extra).toBeUndefined();
+      vectorClose(world.physics.getPosition('support'),support);
+      expect(world.interactions.heldByAgent('actor')).toBe('load');expect(world.entities.get('load').object).toBe(identity);
+      expect(world.history.status()).toEqual(depth);expect(world.faultCode).toBeFalsy();
+    }finally{close();}
   });
   it('rejects changed native physics for an identical source, and reports deliberate source-edit migration',async()=>{
     const host=await open();let fresh;
