@@ -116,7 +116,7 @@ export class LocomotionSystem {
     const lease={owner};
     this.movementOwners.set(record,lease);
     const release=()=>{if(this.movementOwners.get(record)===lease)this.movementOwners.delete(record);};
-    release.isCurrent=()=>this.store?.get(id)===record&&this.movementOwners.get(record)===lease;
+    release.isCurrent=()=>Boolean(this.store?.has(id)&&this.store.get(id)===record&&this.movementOwners.get(record)===lease);
     return release;
   }
   requestVersion(id){

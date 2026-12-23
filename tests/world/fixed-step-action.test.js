@@ -174,4 +174,29 @@ describe('fixed-step physical action lifecycle',()=>{
     expect(runner.retained).toBeNull();
     expect(release).toHaveBeenCalledTimes(1);
   });
+  it('handles deleted actors when the store throws on get of a missing ID',async()=>{
+    let actor={};
+    const store={has:()=>Boolean(actor),get:()=>{
+      if(!actor)throw new Error('Object not found');
+      return actor;
+    }};
+    const locomotion=new LocomotionSystem({store});
+    const runner=createFixedStepAction({reserveMovement:locomotion.reserveMovement.bind(locomotion)});
+    const promise=runner.begin('actor',{}),update=vi.fn();
+    actor=null;
+    expect(runner.step(.02,1,update)).toBe(false);
+    await expect(promise).rejects.toMatchObject({code:'FIXED_ACTION_MOVEMENT'});
+    expect(update).not.toHaveBeenCalled();
+    expect(runner.active).toBeNull();
+  });
+
+  it('fails closed and settles if an optional lease validity probe throws',async()=>{
+    const release=Object.assign(vi.fn(),{isCurrent:()=>{throw new Error('Probe unavailable');}});
+    const runner=createFixedStepAction({reserveMovement:()=>release}),onStep=vi.fn();
+    const promise=runner.begin('actor',{});
+    expect(runner.step(.02,1,onStep)).toBe(false);
+    await expect(promise).rejects.toMatchObject({code:'FIXED_ACTION_MOVEMENT'});
+    expect(onStep).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
 });

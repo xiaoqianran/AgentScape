@@ -3,7 +3,9 @@ const defaultError=kind=> {
   return Object.assign(new Error(code),{code});
 };
 const noop=()=>{};
-const leaseIsCurrent=release=>release.isCurrent?.()!==false;
+const leaseIsCurrent=release=>{
+  try{return release.isCurrent?.()!==false;}catch{return false;}
+};
 
 // Owns execution, not verification. Solver code remains in the caller and
 // must explicitly finish the exact job; a tick or a completed lease proves
