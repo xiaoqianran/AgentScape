@@ -153,8 +153,14 @@ export class HeadlessWorldHost {
   return {state:outcome.state,result,steps,tick:this.world.simulation.tick};
  }
  observe(offset=0,limit=25) {
-  const ids=this.scene.observe().objects.map(object=>object.id),page=ids.slice(offset,offset+limit);
-  return {environmentId:this.world.environment.id,tick:this.world.simulation.tick,objects:page.map(id=>this.world.queries.getObjectInfo(id)),agent:this.world.observation.actor(this.actorId),relations:this.world.observation.relations(page,{limit:100}),total:ids.length,nextOffset:offset+limit<ids.length?offset+limit:null};
+  // Preserve the scene lifecycle check and graph refresh (even for an empty page)
+  // before enumerating IDs; project readouts and full scene state aren't part of this contract.
+  this.scene.getRevision();
+  const world=this.world;
+  world.sceneGraph.update();
+  const {entries,nextOffset}=world.store.page({offset,limit}),ids=entries.map(([id])=>id),total=world.store.size;
+  return {environmentId:world.environment.id,tick:world.simulation.tick,objects:ids.map(id=>world.queries.getObjectInfo(id)),
+    agent:world.observation.actor(this.actorId),relations:world.observation.relations(ids,{limit:100}),total,nextOffset};
  }
  inspect(id) { if(!this.world.queries.hasObject(id)) throw new Error('OBJECT_NOT_FOUND'); return {object:this.world.queries.getObjectInfo(id),articulation:this.world.observation.articulation(id),relations:this.world.observation.relations([id],{limit:100})}; }
  async verify(checks=this.defaultCriteria) {

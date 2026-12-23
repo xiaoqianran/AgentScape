@@ -93,12 +93,15 @@ export class SceneGraph {
     this.nearCenters.delete(id);
   }
 
-  list({ subject, predicate, object } = {}) {
-    return [...this.edges.values()].filter((edge) =>
-      (!subject || edge.subject === subject) &&
-      (!predicate || edge.predicate === predicate) &&
-      (!object || edge.object === object)
-    ).map((edge) => ({ ...edge, meta: { ...edge.meta } }));
+  list({ subject, predicate, object } = {}, { touching, limit = Infinity } = {}) {
+    const result = [];
+    for (const edge of this.edges.values()) {
+      if ((subject && edge.subject !== subject) || (predicate && edge.predicate !== predicate) ||
+          (object && edge.object !== object) || (touching && !touching.has(edge.subject) && !touching.has(edge.object))) continue;
+      result.push({ ...edge, meta: { ...edge.meta } });
+      if (result.length >= limit) break;
+    }
+    return result;
   }
 
   invalidate(id) {

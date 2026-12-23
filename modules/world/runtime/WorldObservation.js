@@ -26,7 +26,7 @@ export class WorldObservation {
     this.runtime.sceneGraph.update();
     const relevant = new Set(ids);
     const edges = [];
-    for (const edge of this.runtime.sceneGraph.list()) {
+    for (const edge of this.runtime.sceneGraph.list({}, { touching:relevant, limit })) {
       if (!relevant.has(edge.subject) && !relevant.has(edge.object)) continue;
       edges.push(clone(edge));
       if (edges.length >= limit) break;

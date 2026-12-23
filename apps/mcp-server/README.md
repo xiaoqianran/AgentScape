@@ -114,7 +114,7 @@ npm run mcp:serve
 | session_status | worldSessionId | 世界与执行状态、闲置到期时间 |
 | session_close | worldSessionId | 取消执行并释放 Runtime |
 | agent_hear | worldSessionId | 当前角色 agent_01 的活跃声音、方向、距离、遮挡及可听度 |
-| world_observe | worldSessionId、offset=0、limit=25（最多50） | 有界对象、Agent、空间关系和分页游标 |
+| world_observe | worldSessionId、offset=0、limit=25（最多50） | 有界对象、Agent、空间关系和分页游标；不执行无关项目的 read 回调。完整项目读回请用 scene_observe |
 | object_inspect | worldSessionId、id | 对象与关节、空间证据 |
 | skills_list | worldSessionId | 六个审核动作及各自 JSON Schema |
 | action_execute | worldSessionId、skill、args、requestId（UUID） | state、真实 Runtime result、steps、tick |

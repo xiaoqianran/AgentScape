@@ -39,7 +39,7 @@
 | 关系图 | SceneGraph.rebuild 两两检查；每次编辑可触发 | 新分页避开；编辑与兼容全量 observe 尚存在瓶颈 |
 | 运行资源 | 活跃物理、导航重建、环境自有几何和纹理 | 未实现独立常驻预算，不能用逻辑记录测试代替 |
 | artifact 管线 | 已有 IncrementalSha256；MemoryArtifactByteStore.commit 拼接全部字节；IndexedDbArtifactStore.load getAll | 可复用哈希算法，不可把现有存储直接称为流式持久化 |
-| MCP | world_observe offset 最高 64，HeadlessWorldHost 先全量 observe 再切片 | 后续需独立迁移，现有工具兼容性本次保留 |
+| MCP | world_observe 的 offset 最高 64、每页最多 50，均未放宽 | 已按页读取对象与相关边；仍按需刷新脏图。[实测与适用范围](../dev/benchmarks/headless-observe-page.md) |
 
 圆明园自身的植被数量/纹理分辨率质量控制是活跃视觉预算，不是世界对象业务限制。本次没有添加任何世界内容专用存储判断，没有更改魔女小屋、城市街区、空白世界或物理注册语义。
 
