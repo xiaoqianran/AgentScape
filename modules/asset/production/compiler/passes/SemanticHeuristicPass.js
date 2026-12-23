@@ -1,3 +1,5 @@
+import { assetDigest } from '../../../model/AssetInputContracts.js';
+
 const RULES = [
   { type: 'cabinet', words: ['cabinet','cupboard','wardrobe','柜','橱'], tags: ['storage','furniture'] },
   { type: 'drawer', words: ['drawer','抽屉'], tags: ['storage'] },
@@ -12,13 +14,15 @@ const RULES = [
 export class SemanticHeuristicPass {
   constructor({ learnedRules = null } = {}) { this.learnedRules = learnedRules; }
   async run(context) {
-    const learned = this.learnedRules?.lookup(context.geometry.namedNodes);
+    // Legacy name-only records remain inspectable, never automatic predictions.
+    const learned = this.learnedRules && context.bytes
+      ? this.learnedRules.lookup(context.geometry.namedNodes,await assetDigest(context.bytes)) : null;
     if (learned) {
       return { ...context, semantics: {
         type: learned.type,
         label: context.label || context.sourceName.replace(/\.(glb|gltf)$/i, ''),
         tags: learned.tags,
-        actions: learned.actions.length ? learned.actions : ['move'],
+        actions: ['move'], // Cached classification is not capability authorization.
         confidence: 0.9,
         source: 'correction-template',
         correctionCount: learned.count

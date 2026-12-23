@@ -249,6 +249,10 @@ export function createAssetModule({
       bytes=bytes.slice();urdfBytes=urdfBytes?.slice();
       const proposal=await module.prepareInteraction({bytes,urdfBytes,name});
       if(review.proposalId!==proposal.proposalId) throw Object.assign(new Error('Review does not match the imported source'),{code:'PROPOSAL_MISMATCH'});
+      // Observed-motion reviews are distinct from explicitly authored mechanisms.
+      // Recompute source evidence; neither a stale screen receipt nor node names suffice.
+      const {assertObservedMotionReview}=await import('./production/verification/ObservedMotionReview.js');
+      assertObservedMotionReview(proposal,review);
       const hash=await assetDigest(new TextEncoder().encode(canonicalAssetJson({source:proposal.sourceHash,review,compiler:'interaction-v1'}))),assetId=`asset_${hash}`;
       if(registry.has(assetId)) return {asset:`asset://sha256/${hash}`,manifest:registry.getManifest(assetId),admission:assetAdmission(registry.getManifest(assetId))};
       if(!articulationVerifier) throw Object.assign(new Error('Runtime verification unavailable'),{code:'RUNTIME_VERIFICATION_UNAVAILABLE'});

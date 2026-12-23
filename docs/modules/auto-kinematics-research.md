@@ -147,3 +147,15 @@ Source GLB / optional motion / optional URDF / optional multiview
 **生产 Runtime、正式 Asset Admission、Manifest Action、InteractionSystem/PhysicsSystem 算法及原有审核授权流程均未更改。**
 没有引入云 GPU、外部模型或受限数据；来源、动作范围、碰撞代理等不确定性持续保留。
 未经重验证，不应把隔离机械结果保存为正式 Asset 验证证据。
+
+## 台灯工作台：来源约束审核（P0 增量，2026-12-24）
+
+新增可选的 `review.parts[].motionHypothesisId`，用于依照**已有动画证据**审核一个机械部件，而非显式设计新的机关。prepare 返回具有 `reviewFrame` 的候选时，可把候选 ID、节点、关节类型、父子锚点、轴和限位交给现有 add/review 入口。现阶段只支持根级、单位缩放、零初始旋转的刚性节点。审核会重新计算 source-bound proposal，拒绝不存在的动画、错误节点/轴/锚点、超出已观察范围的限位以及不支持的坐标框架。screen 仍是可独立调用的隔离物理试验，不授权动作；正式导入仍经独立 ArticulationVerifier。旧有明确作者审核不要求动画，可构造新机关；**不能把这一途径称为恢复了原模型真实机关**。
+
+新增台灯验收 `tests/integration/heldout-lamp-glb.test.js`：独立创建、匿名节点、自包含 GLB，具有实际灯罩网格、运动轨道和固定底座。在真实 Rapier/SceneFacade 中准备、隔离筛选、审核后由同一角色操控；另立实际桌面目标，从灯罩局部坐标与运行世界变换计算轴线交点，不用 action 回执反推成功。包括同款两个实例、无动画的固定假灯、错误轴、重复节点名、旧 proposal、真实障碍、关节越界及场景保存重开。此测试验证的是**灯头指向几何**，没有模拟电源、真实照度或手指施力。自制样本不代表未知资产泛化，真实扫描资产仍需另测。试验中偏心灯罩隔离电机无法在重力下回位，按既有失败条件拒绝，正例采用质心平衡的灯罩，而非放宽 verifier。
+
+修正模板不再把名称相同、但尺度/碰撞几何/关节轴不同的定义视为相同模板；保留同一物理结构的材质、目标值修正建议。学习规则的旧节点名集合仅可查询，不能再覆盖 GLB 自动分类；有精确 source SHA-256 才可复用分类，仍不授予操作，也不是校准概率。已存旧模板因指纹不匹配不会自动重新应用。
+
+```sh
+node node_modules/vitest/vitest.mjs run tests/integration/heldout-lamp-glb.test.js tests/integration/kinematic-prepare-screen.test.js tests/integration/asset-interaction-pipeline.test.js tests/world/correction-templates.test.js tests/asset/learned-semantic-rules.test.js --maxWorkers=1
+```

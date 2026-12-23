@@ -17,6 +17,12 @@ describe('correction templates', () => {
       .toBe(structureFingerprint(draft('#dd8844', 1.2)).hash);
     const renamed = draft(); renamed.components[1].id = 'Leaf';
     expect(structureFingerprint(renamed).hash).not.toBe(structureFingerprint(draft()).hash);
+    const wrongAxis=draft();wrongAxis.motions[0].axis=[1,0,0];
+    expect(structureFingerprint(wrongAxis).key).not.toBe(structureFingerprint(draft()).key);
+    const welded=draft();welded.components[1].collision=false;
+    expect(structureFingerprint(welded).key).not.toBe(structureFingerprint(draft()).key);
+    const resized=draft();resized.components[1].size=[1,1,.06];
+    expect(structureFingerprint(resized).key).not.toBe(structureFingerprint(draft()).key);
   });
 
   it('suggests remembered changes only when values still differ', () => {
