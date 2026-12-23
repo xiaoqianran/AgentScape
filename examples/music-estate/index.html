@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>山间音乐庄园 · 联合渲染基线</title>
+<style>body{margin:0;background:#252130;color:#e9deef;font:15px system-ui}main{max-width:1080px;margin:auto;padding:16px}a{color:#d8bcff}canvas{width:100%;height:auto;display:block}#view{min-height:18px;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{padding:8px 14px}</style></head>
+<body><main><h1>山间音乐庄园 · 联合渲染基线</h1>
+<p>固定 1080p。同一台设备、同一条路线，单独对照后端和分区。<span id="assets"></span></p>
+<nav><a href="?backend=webgl2&residency=all">WebGL2 全量</a> · <a href="?backend=webgl2&residency=stream">WebGL2 流送</a> ·
+<a href="?backend=webgpu&residency=all">WebGPU 全量</a> · <a href="?backend=webgpu&residency=stream">WebGPU 流送</a></nav>
+<button id="run">运行基线</button><div id="view"></div><pre id="report" aria-live="polite"></pre>
+<script type="module" src="./main.js"></script></main></body></html>

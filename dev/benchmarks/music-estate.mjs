@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {createServer} from 'vite';
+
+const server=await createServer({configFile:false,server:{watch:null,hmr:false,host:'127.0.0.1',port:0},
+  optimizeDeps:{include:['three','three/webgpu']},logLevel:'error'});
+const backend=process.env.ESTATE_BACKEND;
+const residency=process.env.ESTATE_RESIDENCY;
+if(backend&&!['webgl2','webgpu'].includes(backend)||residency&&!['all','stream'].includes(residency))
+  throw new RangeError('Invalid ESTATE_BACKEND or ESTATE_RESIDENCY');
+let browser;
+try{
+  await server.listen();
+  const channel=process.env.AGENTSCAPE_GPU_BROWSER||'chromium';
+  browser=await chromium.launch({headless:process.env.HEADLESS!=='0',channel,
+    args:['--enable-unsafe-webgpu','--enable-features=WebGPUDeveloperFeatures',
+      '--disable-background-timer-throttling','--disable-renderer-backgrounding',
+      ...(process.platform==='win32'?['--use-angle=d3d11']:[])]});
+  const cases=[];
+  for(const mode of backend?[backend]:['webgl2','webgpu'])for(const resident of residency?[residency]:['all','stream']){
+    const context=await browser.newContext({viewport:{width:1280,height:840}});
+    try{
+      const page=await context.newPage(), errors=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      const origin=server.resolvedUrls.local[0];
+      await page.goto(origin+'examples/music-estate/?backend='+mode+'&residency='+resident);
+      await page.getByRole('button',{name:'运行基线'}).click();
+      await page.waitForFunction(()=>window.estateBaseline,{},{timeout:120000});
+      const result=await page.evaluate(()=>window.estateBaseline);
+      assert.deepEqual(errors,[]);
+      if(result.error) {
+        if(mode!=='webgpu'||result.code!=='RENDERER_WEBGPU_REQUIRED')throw Error(mode+' '+result.error);
+        cases.push({mode,residency:resident,unavailable:result.error,code:result.code});
+        continue;
+      }
+      assert.equal(result.backend,mode);
+      assert.deepEqual(result.resolution,[1920,1080]);
+      assert.equal(result.runs.length,2);
+      for (const run of result.runs){
+        assert.equal(run.frameIntervalMs.samples,result.routeSamples);
+        assert.equal(run.assets.length,3);
+        assert.equal(run.closed.loaded,run.closed.released);
+        assert.equal(run.closed.resident,0);
+      }
+      cases.push(result);
+    }finally{await context.close();}
+  }
+  console.log(JSON.stringify({node:process.version,browser:browser.version(),platform:process.platform,channel,cases},null,2));
+  if(cases.every(item=>item.unavailable))process.exitCode=2;
+}finally{try{await browser?.close();}finally{await server.close();}}
