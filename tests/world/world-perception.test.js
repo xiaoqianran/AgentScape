@@ -225,3 +225,24 @@ it('absence caused by the observation budget is not evidence of movement',()=>{
   expect(restored.observations.find(x=>x.id==='visible').position).toEqual(lastPosition);
   expect(restored.lastSeen.some(x=>x.id==='visible')).toBe(false);
 });
+
+it('checks a single live actor target without enumerating the world or native registry',()=>{
+  const f=fixture(),options={view:'actor'},scene=new THREE.Scene();
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1));
+  mesh.position.set(0,1,-4);scene.add(mesh);
+  f.entities.register({id:'native',object:mesh,source:'native',capabilities:['physics'],phase:'active',metadata:{label:'part',hostSceneUuid:scene.uuid}});
+  f.physics.entries=new Map([['native',{root:mesh}]]);
+  const snapshot=vi.spyOn(f.runtime.spatial,'snapshot'),listed=vi.spyOn(f.entities,'list');
+  const check=id=>f.perception.canSee('agent_a',id,options);
+  expect(check('visible')).toMatchObject({visible:true});
+  expect(check('native')).toMatchObject({visible:true,position:[0,1,-4]});
+  mesh.position.z=-3;
+  expect(check('native')).toMatchObject({visible:false,reason:'OCCLUDED',occluder:{id:'wall'}});
+  mesh.position.z=4;
+  expect(check('native')).toMatchObject({visible:false,reason:'OUT_OF_FOV'});
+  f.entities.setPhase('native','inactive');
+  expect(check('native')).toMatchObject({visible:false,reason:'TARGET_NOT_FOUND'});
+  f.entities.setPhase('native','active');scene.remove(mesh);
+  expect(check('native')).toMatchObject({visible:false,reason:'TARGET_NOT_FOUND'});
+  expect(snapshot).not.toHaveBeenCalled();expect(listed).not.toHaveBeenCalled();
+});
