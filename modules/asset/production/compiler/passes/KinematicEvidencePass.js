@@ -49,6 +49,12 @@ export class KinematicEvidencePass {
         axisWorld:axis,
         pivotWorld:node.getWorldTranslation().map(round),
         limits:[...motion.hypothesis.limits],
+        // Only simple root-level unit rigid frames can be matched exactly to
+        // the reviewed-manifest coordinates today. Other frames remain candidates.
+        ...(!node.getParentNode() && node.getScale().every(v=>Math.abs(v-1)<1e-6)
+          && Math.abs(Math.abs(node.getRotation()[3])-1)<1e-6
+          && node.getRotation().slice(0,3).every(v=>Math.abs(v)<1e-6)
+          ? {reviewFrame:{parent:'$root',parentAnchor:node.getTranslation().map(round),childAnchor:[0,0,0]}} : {}),
         evidence:motion.evidence,
         missing:[...motion.missing, 'joint-frame-and-collider-review']
       });

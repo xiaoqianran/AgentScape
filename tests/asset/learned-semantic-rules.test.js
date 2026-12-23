@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { assetDigest } from '../../modules/asset/model/AssetInputContracts.js';
 import { LearnedSemanticRules } from '../../modules/asset/model/LearnedSemanticRules.js';
 import { SemanticHeuristicPass }
   from '../../modules/asset/production/compiler/passes/SemanticHeuristicPass.js';
 
-const context = (namedNodes, label = 'mystery.glb') => ({
-  label, sourceName: 'mystery.glb', geometry: { namedNodes }
+const context = (namedNodes, bytes = new Uint8Array([1])) => ({
+  label:'mystery.glb', sourceName:'mystery.glb', geometry:{namedNodes},bytes
 });
 
 describe('learned semantic rules', () => {
@@ -13,12 +14,18 @@ describe('learned semantic rules', () => {
     const pass = new SemanticHeuristicPass({ learnedRules: learned });
     const before = await pass.run(context(['Frame', 'Panel']));
     expect(before.semantics).toMatchObject({ type: 'object', confidence: 0.2, source: 'heuristic' });
-    learned.record(['Panel', 'Frame'], { type: 'school_hinge', tags: ['door'], actions: ['door'] });
+    const semantic={type:'school_hinge',tags:['door'],actions:['door']};
+    learned.record(['Panel','Frame'],semantic);
+    expect((await pass.run(context(['Panel','Frame']))).semantics.source).toBe('heuristic');
+    learned.record(['Panel','Frame'],semantic,await assetDigest(new Uint8Array([1])));
     const after = await pass.run(context(['Frame', 'Panel']));
     expect(after.semantics).toMatchObject({ type: 'school_hinge', tags: ['door'],
-      actions: ['door'], confidence: 0.9, source: 'correction-template', correctionCount: 1 });
+      actions: ['move'], confidence: 0.9, source: 'correction-template', correctionCount: 1 });
     // Different structure still falls back to heuristics.
-    const other = await pass.run(context(['Frame']));
+    const restored=new LearnedSemanticRules();
+    restored.restore(learned.export());
+    expect((await new SemanticHeuristicPass({learnedRules:restored}).run(context(['Node_renamed']))).semantics.source).toBe('correction-template');
+    const other = await pass.run(context(['Panel','Frame'],new Uint8Array([2])));
     expect(other.semantics.source).toBe('heuristic');
   });
 
