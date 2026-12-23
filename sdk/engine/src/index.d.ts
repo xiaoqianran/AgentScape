@@ -1,4 +1,58 @@
-export { attach } from './core.js';
+export declare function attach(scene: Parameters<typeof import('./core.js').attach>[0]): ReturnType<typeof import('./core.js').attach>;
+export declare function attach(scene: NativeSceneOptions['scene'], options: Omit<NativeSceneOptions, 'scene'>): Promise<ObjectScene>;
+type BodyKind = 'dynamic' | 'fixed' | 'kinematic';
+type ObjectPhysics = Omit<NonNullable<NativeSceneComponentInput['physics']>, 'colliders' | 'body'> &
+  ({body:BodyKind; type?:never} | {type:BodyKind; body?:never}) & {
+  colliders?: NonNullable<NativeSceneComponentInput['physics']>['colliders'];
+};
+type ObjectOptions = Omit<NativeSceneComponentInput, 'object' | 'id' | 'physics' | 'parent'> & {
+  id?: string; label?: string; tags?: string[]; physics?: ObjectPhysics;
+};
+type NativeTarget = string | {readonly isObject3D:boolean};
+type NativePoint = Vec3 | {readonly isVector3:boolean; toArray():number[]} | Exclude<NativeTarget,string>;
+type ObjectJob = ReturnType<SceneHandle['waitJob']>;
+export interface ObjectActor {
+  id:string;
+  navigateTo(position:NativePoint|string, options?:{distance?:number}):ObjectJob;
+  pickup(target:NativeTarget):ObjectJob;
+  place(target:NativeTarget,surfaceId?:string):ObjectJob;
+  drop(target:NativeTarget):ObjectJob;
+  cancel():boolean;
+  observe(options?:Omit<AgentPerceptionInput,'actorIds'|'view'>):AgentPerceptionBatch;
+  tools():string[];
+  execute(name:string,args?:unknown):unknown;
+  actions:{define(name:string, fn:(args:any)=>unknown):()=>boolean};
+}
+export interface ObjectScene extends NativeSceneHandle {
+  native: NativeSceneNative;
+  register(object: NativeSceneComponentInput['object'], options?: ObjectOptions): NativeSceneComponent;
+  physics: {
+    add(object:NativeSceneComponentInput['object'],options:ObjectPhysics & Pick<ObjectOptions,'id'|'label'|'surfaces'|'tags'>):NativeSceneComponent;
+    remove(target:NativeTarget):boolean;
+    getBody(target:NativeTarget):unknown;
+    teleport(target:NativeTarget,position:NativePoint):void;
+    setVelocity(target:NativeTarget,velocity:NativePoint):void;
+    applyImpulse(target:NativeTarget,impulse:NativePoint):void;
+    onCollision(target:NativeTarget,fn:(other:any|null,info:unknown)=>void):()=>boolean;
+  };
+  actor(id:string):ObjectActor;
+  agents:{add<T extends {readonly isObject3D:boolean}>(object:T,options?:{id?:string;animations?:readonly unknown[];position?:NativePoint}):
+    Promise<ObjectActor & {object:T;play(name:string):unknown;remove():Promise<SceneResult>}>};
+  assetIO:{
+    load<T>(loader:{loadAsync(url:string):Promise<T>},url:string):Promise<T>;
+    generate(provider:(prompt:string,options:{signal?:AbortSignal})=>unknown,prompt:string,options?:{loader?:{loadAsync(url:string):Promise<unknown>};signal?:AbortSignal}):Promise<unknown>;
+  };
+  unregister(target:NativeTarget):boolean;
+  get(id:string):any|null;
+  find(filter?:{tag?:string}):any[];
+  within(origin:NativePoint,radius:number,filter?:{tag?:string}):any[];
+  nearest(origin:NativePoint,filter?:{tag?:string}):any|null;
+  distance(a:NativePoint,b:NativePoint):number;
+  raycast(from:NativePoint,to:NativePoint):unknown;
+  advance(seconds:number):void;
+  update(timestamp: number): void;
+  dispose(): void;
+}
 export type { SemanticWorld, SemanticScene, SemanticObject3D, SemanticTarget, SemanticAction, SemanticDefinition, SemanticEntity, SemanticEvent, SemanticPlugin } from './core.js';
 export type Vec3 = [number, number, number];
 export type NavigationRecoveryProgress={kind:'partial-route-progress';endpointBefore:Vec3;endpointAfter:Vec3;remainingBefore:number;remainingAfter:number;gain:number;minimumGain:number};

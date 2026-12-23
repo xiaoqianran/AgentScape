@@ -1704,11 +1704,18 @@ export class PhysicsSystem {
     return events;
   }
 
+  watchContacts(id, enabled) {
+    for (const [key, source] of this.colliderProvenance) {
+      if (source?.objectId === id) this.colliderRuntime.get(key).watched = enabled;
+    }
+    this.#watchedColliders = null;
+  }
+
   updateCollisionEvents() {
     if(!this.world || !this.backend.hasCapability('collision')) return;
     // Membership changes only when collider configuration changes. Poses and
     // contact/intersection queries below still use the current physics frame.
-    const watched=this.#watchedColliders ??= [...this.colliderRuntime.entries()].filter(([,runtime])=>runtime.sensor || runtime.collisionEvents);
+    const watched=this.#watchedColliders ??= [...this.colliderRuntime.entries()].filter(([,runtime])=>runtime.sensor || runtime.collisionEvents || runtime.watched);
     if(!watched.length) { this.collisionPairs.clear(); return; }
     this.backend.syncSceneQueries(this.world);
     const current=new Map();
@@ -1724,7 +1731,7 @@ export class PhysicsSystem {
       if(current.has(key)) return;
       const ar=this.colliderRuntime.get(a),br=this.colliderRuntime.get(b);
       if(!this._collisionPairAllowed(ar,br)) return;
-      current.set(key,{key,sensor:Boolean(ar?.sensor || br?.sensor),a:descriptor(a),b:descriptor(b)});
+      current.set(key,{key,queued:Boolean(ar?.collisionEvents || br?.collisionEvents || ar?.sensor || br?.sensor),sensor:Boolean(ar?.sensor || br?.sensor),a:descriptor(a),b:descriptor(b)});
     };
     for(const [sourceKey,sourceRuntime] of watched) {
       const source=this.colliderHandles.get(sourceKey);
@@ -1742,8 +1749,8 @@ export class PhysicsSystem {
         for(const pair of this.backend.contactPairs(this.world,source)) addPair(sourceKey,this.backend.colliderKey(pair.other));
       }
     }
-    for(const [key,pair] of current) if(!this.collisionPairs.has(key)) this.collisionEvents.push({type:pair.sensor?'sensor-entered':'collision-started',a:pair.a,b:pair.b});
-    for(const [key,pair] of this.collisionPairs) if(!current.has(key)) this.collisionEvents.push({type:pair.sensor?'sensor-exited':'collision-ended',a:pair.a,b:pair.b});
+    for(const [key,pair] of current) if(pair.queued && !this.collisionPairs.has(key)) this.collisionEvents.push({type:pair.sensor?'sensor-entered':'collision-started',a:pair.a,b:pair.b});
+    for(const [key,pair] of this.collisionPairs) if(!current.has(key) && pair.queued) this.collisionEvents.push({type:pair.sensor?'sensor-exited':'collision-ended',a:pair.a,b:pair.b});
     this.collisionPairs=current;
   }
 

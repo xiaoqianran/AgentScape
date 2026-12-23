@@ -137,6 +137,8 @@ async function buildEngine() {
   await copyFile(new URL('package-lock.json', root), new URL('package-lock.json', runtime));
   await copyFile(new URL('package.json', root), new URL('package.json', runtime));
   await copyFile(new URL('src/node.mjs', enginePackage), new URL('node.js', dist));
+  await copyFile(new URL('src/physics.mjs', enginePackage), new URL('physics.js', dist));
+  await copyFile(new URL('src/physics.d.ts', enginePackage), new URL('physics.d.ts', dist));
   await copyFile(new URL('dev/nativeScenePlugin.js', root), new URL('nativeScenePlugin.js', dist));
   await bundleFile(new URL('dev/fiberSourceHints.js', root), new URL('fiberSourceHints.js', dist));
   await copyFile(new URL('src/fiber-vite.mjs', enginePackage), new URL('fiber-vite.js', dist));
