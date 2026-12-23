@@ -1,0 +1,1442 @@
+{
+  "schema": "agentscape.engine-scoreboard.v1",
+  "recordedAt": "2026-12-23T13:46:03.135Z",
+  "revision": "d3de2ebd88bf8bcf6e83fec6a50996180b619982",
+  "dirty": false,
+  "host": {
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "node": "v24.24.0",
+    "platform": "win32",
+    "arch": "x64",
+    "os": "10.0.26300",
+    "gpu": {
+      "value": "NVIDIA GeForce RTX 4060, 621.24",
+      "scope": "OS NVIDIA inventory, not renderer selection"
+    }
+  },
+  "workloads": {
+    "depot": "Two fresh Node processes; native-scene persistence identity, scripted fixed-step physical acceptance; no renderer, network or model",
+    "estate": "Production Chromium, fixed authored route/forest seeds, stream policy; separate from physics and no cross-workload score"
+  },
+  "fingerprints": {
+    "examples/music-estate/world.js": "8b3253367f3d8260e2df3575950b5767827c05bd4f38bda4bf416697922cb6d5",
+    "examples/music-estate/main.js": "c9414bf1c850a6526aef7734bf8f2345df4f3165fc718d31ad3b7760545f4ac5",
+    "examples/music-estate/far-forest.js": "f7520e8782ba02d5677c44989e57dd864fbef56acacbd5cd2ce662f5381c318a",
+    "examples/rehearsal-loft/loft.js": "705915681c90dd761f5bc0da7d7b323bb0653bbed24ae29d207ef72ce81509b7",
+    "examples/rehearsal-loft/piano.js": "de89130c7d75e17ef6a360134b467cf008146a2765e6f531c1407ed8108cc3ed",
+    "examples/parallel-depot/world.js": "3f00fb782ff70b112c51e63a8cf0036bdb94d79d8d8d594ab62de4ef21e5317e",
+    "public/assets/agent-robot.glb": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+    "public/assets/cabinet.glb": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+    "public/assets/freight/cheesebox-01-1k.glb": "0f6f780dc125c6fbe39991da49f7a435a5a91fc5e656a3808a204ea3258dea53"
+  },
+  "depotGate": {
+    "checksMatch": true,
+    "poseToleranceM": 0.005,
+    "tickCountsMatch": true
+  },
+  "depot": [
+    {
+      "startupMs": 171.06079999999997,
+      "perception": {
+        "firstPairMs": 6.996299999999962,
+        "warmPairMs": {
+          "samples": 24,
+          "p50": 0.682700000000068,
+          "p95": 2.0640000000000214,
+          "max": 5.319700000000012
+        }
+      },
+      "navigation": {
+        "admitMs": 2.0086000000000013,
+        "completedMs": 93.46950000000004,
+        "ticks": 49,
+        "stepCpuMs": {
+          "samples": 49,
+          "p50": 0.2038000000000011,
+          "p95": 0.5964000000000169,
+          "max": 7.476499999999987
+        },
+        "verified": 2
+      },
+      "pickup": {
+        "admitMs": 6.0516999999999825,
+        "completedMs": 40.95820000000003,
+        "ticks": 145,
+        "stepCpuMs": {
+          "samples": 145,
+          "p50": 0.12540000000001328,
+          "p95": 0.23929999999995744,
+          "max": 0.49310000000002674
+        },
+        "verified": 2
+      },
+      "placement": {
+        "admitMs": 1.7212000000000671,
+        "completedMs": 52.02060000000006,
+        "ticks": 109,
+        "stepCpuMs": {
+          "samples": 109,
+          "p50": 0.33140000000003056,
+          "p95": 0.7143000000000939,
+          "max": 0.9111000000000331
+        },
+        "verified": 2
+      },
+      "resources": {
+        "managed": 2,
+        "nativeBodies": 8,
+        "colliders": 12,
+        "physics": "rapier"
+      },
+      "proof": {
+        "verified": 8,
+        "overlapTicks": 238,
+        "minActorDistance": 5.698178773657073,
+        "sampledTicks": 423,
+        "checks": [
+          "west-delivery",
+          "west-released",
+          "east-delivery",
+          "east-released",
+          "shared-unchanged",
+          "simultaneous-physical-motion",
+          "actor-separation",
+          "shared-never-moved"
+        ],
+        "finalPose": {
+          "west-loader": [
+            -2.8491039276123047,
+            0.020003683865070343,
+            -3.2574636936187744
+          ],
+          "east-loader": [
+            2.8490748405456543,
+            0.019993850961327553,
+            -3.2572133541107178
+          ],
+          "west-parcel": [
+            -1.2507025003433228,
+            0.9199252724647522,
+            -3.3016505241394043
+          ],
+          "east-parcel": [
+            1.2506133317947388,
+            0.9199253916740417,
+            -3.298313856124878
+          ],
+          "shared-parcel": [
+            -0.0007108293939381838,
+            0.9199293255805969,
+            -0.4503704309463501
+          ]
+        }
+      },
+      "persistence": {
+        "archiveBytes": 5200,
+        "blocks": 4,
+        "root": "7da8e9c1c6d06e1bac30fd50f0eaa31e50447c34161fc04b79f4b12ef9d4ce29",
+        "saveBlocksMs": 11.432099999999991,
+        "writeArchiveMs": 8.548400000000015,
+        "openFreshHostMs": 16.130300000000034,
+        "readArchiveMs": 14.444700000000012,
+        "restoreMs": 13.49879999999996,
+        "settle120TicksMs": 4.918999999999983,
+        "restoredChecks": [
+          "west-delivery",
+          "west-released",
+          "east-delivery",
+          "east-released",
+          "shared-unchanged"
+        ]
+      }
+    },
+    {
+      "startupMs": 174.623,
+      "perception": {
+        "firstPairMs": 6.796299999999974,
+        "warmPairMs": {
+          "samples": 24,
+          "p50": 0.8618000000000166,
+          "p95": 2.160199999999975,
+          "max": 5.661499999999933
+        }
+      },
+      "navigation": {
+        "admitMs": 1.51400000000001,
+        "completedMs": 105.10379999999998,
+        "ticks": 49,
+        "stepCpuMs": {
+          "samples": 49,
+          "p50": 0.1896000000000413,
+          "p95": 0.5860999999999876,
+          "max": 7.60450000000003
+        },
+        "verified": 2
+      },
+      "pickup": {
+        "admitMs": 7.656000000000063,
+        "completedMs": 50.63729999999998,
+        "ticks": 145,
+        "stepCpuMs": {
+          "samples": 145,
+          "p50": 0.15369999999995798,
+          "p95": 0.3121999999999616,
+          "max": 0.5869999999999891
+        },
+        "verified": 2
+      },
+      "placement": {
+        "admitMs": 2.0371000000000095,
+        "completedMs": 51.1875,
+        "ticks": 109,
+        "stepCpuMs": {
+          "samples": 109,
+          "p50": 0.31920000000002346,
+          "p95": 0.693300000000022,
+          "max": 1.3289999999999509
+        },
+        "verified": 2
+      },
+      "resources": {
+        "managed": 2,
+        "nativeBodies": 8,
+        "colliders": 12,
+        "physics": "rapier"
+      },
+      "proof": {
+        "verified": 8,
+        "overlapTicks": 238,
+        "minActorDistance": 5.698178773657073,
+        "sampledTicks": 423,
+        "checks": [
+          "west-delivery",
+          "west-released",
+          "east-delivery",
+          "east-released",
+          "shared-unchanged",
+          "simultaneous-physical-motion",
+          "actor-separation",
+          "shared-never-moved"
+        ],
+        "finalPose": {
+          "west-loader": [
+            -2.8491039276123047,
+            0.020003683865070343,
+            -3.2574636936187744
+          ],
+          "east-loader": [
+            2.8490748405456543,
+            0.019993850961327553,
+            -3.2572133541107178
+          ],
+          "west-parcel": [
+            -1.2507025003433228,
+            0.9199252724647522,
+            -3.3016505241394043
+          ],
+          "east-parcel": [
+            1.2506133317947388,
+            0.9199253916740417,
+            -3.298313856124878
+          ],
+          "shared-parcel": [
+            -0.0007108293939381838,
+            0.9199293255805969,
+            -0.4503704309463501
+          ]
+        }
+      },
+      "persistence": {
+        "archiveBytes": 5200,
+        "blocks": 4,
+        "root": "37fe8c98aa5389967bb523c63a653869c4730a81166d9f4f780255a36cfa5318",
+        "saveBlocksMs": 13.190600000000018,
+        "writeArchiveMs": 9.966400000000021,
+        "openFreshHostMs": 20.84809999999993,
+        "readArchiveMs": 15.696399999999926,
+        "restoreMs": 15.663900000000012,
+        "settle120TicksMs": 5.622099999999932,
+        "restoredChecks": [
+          "west-delivery",
+          "west-released",
+          "east-delivery",
+          "east-released",
+          "shared-unchanged"
+        ]
+      }
+    }
+  ],
+  "visual": {
+    "node": "v24.24.0",
+    "browser": "159.0.8154.6",
+    "platform": "win32",
+    "channel": "chromium",
+    "served": "production",
+    "cases": [
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgl2",
+        "adapter": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "description": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        },
+        "residency": "stream",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 225.5,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 62.7,
+            "firstDrawMs": 1087.7,
+            "settledFirstDrawMs": 1095,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 11,
+              "max": 16.7
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.4,
+              "p95": 7.2,
+              "max": 16.4
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.7,
+              "max": 4.7
+            },
+            "drawCalls": [
+              249,
+              677
+            ],
+            "triangles": [
+              4977,
+              88290
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": null,
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 43977156,
+              "textureBytes": 41740861,
+              "attributeBytes": 431908,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1649680
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 2.345984,
+              "p95": 12.256256
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 30.4,
+            "firstDrawMs": 154.7,
+            "settledFirstDrawMs": 158.1,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 5.7,
+              "max": 11.2
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.3,
+              "p95": 5.8,
+              "max": 7.6
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.3,
+              "max": 1.9
+            },
+            "drawCalls": [
+              249,
+              677
+            ],
+            "triangles": [
+              4977,
+              88290
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": null,
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 43977156,
+              "textureBytes": 41740861,
+              "attributeBytes": 431908,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1649680
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 1.9619840000000002,
+              "p95": 9.419776
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      },
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgpu",
+        "adapter": {
+          "vendor": "nvidia",
+          "architecture": "lovelace",
+          "device": "",
+          "description": "",
+          "fallback": false
+        },
+        "residency": "stream",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 114.7,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 50.5,
+            "firstDrawMs": 805.1,
+            "settledFirstDrawMs": 818.6,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 11,
+              "max": 11.2
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.4,
+              "p95": 7.1,
+              "max": 13.8
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.5,
+              "max": 2.6
+            },
+            "drawCalls": [
+              249,
+              677
+            ],
+            "triangles": [
+              4977,
+              88290
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": null,
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 43948863,
+              "textureBytes": 41740861,
+              "attributeBytes": 440772,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1606288
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887339,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 208
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 0.41062400000000004,
+              "p95": 0.47308799999999995
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 30.2,
+            "firstDrawMs": 131,
+            "settledFirstDrawMs": 142.2,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 5.6,
+              "max": 5.7
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.2,
+              "p95": 5.9,
+              "max": 7
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.2,
+              "max": 1.9
+            },
+            "drawCalls": [
+              249,
+              677
+            ],
+            "triangles": [
+              4977,
+              88290
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": null,
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 43948863,
+              "textureBytes": 41740861,
+              "attributeBytes": 440772,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1606288
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887339,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 208
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 0.882688,
+              "p95": 0.958464
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      },
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgl2",
+        "adapter": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "description": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        },
+        "residency": "all",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 204.5,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 112.1,
+            "firstDrawMs": 1304.6,
+            "settledFirstDrawMs": 1304.6,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 16.7,
+              "max": 1255.6
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 6.3,
+              "p95": 15.3,
+              "max": 26.8
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0,
+              "p95": 0,
+              "max": 0.1
+            },
+            "drawCalls": [
+              249,
+              2821
+            ],
+            "triangles": [
+              4977,
+              495824
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              64,
+              64
+            ],
+            "residentGlbInstances": [
+              384,
+              384
+            ],
+            "end": {
+              "far": null,
+              "resident": 64,
+              "activeProps": 384,
+              "loaded": 64,
+              "released": 0,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 196608
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 64,
+              "released": 64,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44282644,
+              "textureBytes": 41740861,
+              "attributeBytes": 585508,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1801568
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 5,
+              "p50": 6.061056,
+              "p95": 17.144832
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 64,
+            "firstDrawMs": 328.6,
+            "settledFirstDrawMs": 328.6,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 16.7,
+              "max": 300
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 5.9,
+              "p95": 14.3,
+              "max": 21.4
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "drawCalls": [
+              249,
+              2821
+            ],
+            "triangles": [
+              4977,
+              495824
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              64,
+              64
+            ],
+            "residentGlbInstances": [
+              384,
+              384
+            ],
+            "end": {
+              "far": null,
+              "resident": 64,
+              "activeProps": 384,
+              "loaded": 64,
+              "released": 0,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 196608
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 64,
+              "released": 64,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44282644,
+              "textureBytes": 41740861,
+              "attributeBytes": 585508,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1801568
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 5,
+              "p50": 4.89472,
+              "p95": 8.30464
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      }
+    ]
+  }
+}

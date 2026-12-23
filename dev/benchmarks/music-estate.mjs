@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {createServer} from 'vite';
+import {createServer,preview} from 'vite';
 
 const backend=process.env.ESTATE_BACKEND;
 const quality=process.env.ESTATE_QUALITY==='1';
 const residency=process.env.ESTATE_RESIDENCY;
 if(backend&&!['webgl2','webgpu'].includes(backend)||residency&&!['all','stream','hlod'].includes(residency))
   throw new RangeError('Invalid ESTATE_BACKEND or ESTATE_RESIDENCY');
-const server=await createServer({configFile:false,server:{watch:null,hmr:false,host:'127.0.0.1',port:0},
-  optimizeDeps:{include:['three','three/webgpu']},logLevel:'error'});
+const dist=process.env.ESTATE_DIST;
+const server=dist
+  ? await preview({configFile:false,build:{outDir:dist},preview:{host:'127.0.0.1',port:0,strictPort:true},logLevel:'error'})
+  : await createServer({configFile:false,server:{watch:null,hmr:false,host:'127.0.0.1',port:0},
+      optimizeDeps:{include:['three','three/webgpu']},logLevel:'error'});
+const origin=()=>{
+  const address=server.httpServer.address();
+  if(!address||typeof address==='string')throw new Error('ESTATE_SERVER_UNAVAILABLE');
+  return 'http://127.0.0.1:'+address.port+'/';
+};
 let browser;
 try{
-  await server.listen();
+  if(!dist)await server.listen();
   const channel=process.env.AGENTSCAPE_GPU_BROWSER||'chromium';
   browser=await chromium.launch({headless:process.env.HEADLESS!=='0',channel,
     args:['--enable-unsafe-webgpu','--enable-features=WebGPUDeveloperFeatures',
@@ -23,8 +31,7 @@ try{
     try{
       const page=await context.newPage(), errors=[];
       page.on('pageerror',error=>errors.push(error.message));
-      const origin=server.resolvedUrls.local[0];
-      await page.goto(origin+'examples/music-estate/?backend='+mode+'&residency='+resident+(quality?'&quality=1':''));
+      await page.goto(origin()+'examples/music-estate/?backend='+mode+'&residency='+resident+(quality?'&quality=1':''));
       await page.getByRole('button',{name:'运行基线'}).click();
       await page.waitForFunction(()=>window.estateBaseline,{},{timeout:120000});
       const result=await page.evaluate(()=>window.estateBaseline);
@@ -52,7 +59,7 @@ try{
       cases.push(result);
     }finally{await context.close();}
   }
-  console.log(JSON.stringify({node:process.version,browser:browser.version(),platform:process.platform,channel,cases},null,2));
+  console.log(JSON.stringify({node:process.version,browser:browser.version(),platform:process.platform,channel,served:dist?'production':'vite-dev',cases},null,2));
   if(cases.every(item=>item.unavailable))process.exitCode=2;
   else if(quality&&cases.some(item=>!item.unavailable&&!item.qualified))process.exitCode=1;
-}finally{try{await browser?.close();}finally{await server.close();}}
+}finally{try{await browser?.close();}finally{if(dist)await new Promise((resolve,reject)=>server.httpServer.close(error=>error?reject(error):resolve()));else await server.close();}}

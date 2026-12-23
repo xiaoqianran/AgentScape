@@ -6,7 +6,7 @@ function mesh(parent,label,size,position,color){
   const object=new THREE.Mesh(new THREE.BoxGeometry(...size),new THREE.MeshStandardMaterial({color,roughness:.65}));
   object.name=label;object.position.fromArray(position);parent.add(object);return object;
 }
-export async function createParallelDepot({scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,.05,60),renderer}={}){
+export async function createParallelDepot({scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,.05,60),renderer,hostProjectId,hostRevision,environmentId='parallel-depot'}={}){
   const fixed=new THREE.Group();scene.add(fixed);
   mesh(fixed,'配送站混凝土地面',[14,.2,13],[0,-.1,0],0xb4a9a1);
   mesh(fixed,'后墙',[14,2.4,.2],[0,1.2,-6.4],0x82778a);
@@ -23,7 +23,7 @@ export async function createParallelDepot({scene=new THREE.Scene(),camera=new TH
     }
   };
   host=await attachNativeScene({scene,camera,renderer:renderer??{render(){},extensions:{has:()=>false}},autoStart:false,
-    staticMeshes:[fixed],name:'Parallel parcel depot',environmentId:'parallel-depot',onFixedStep:sample});
+    staticMeshes:[fixed],hostProjectId,hostRevision,name:'Parallel parcel depot',environmentId,onFixedStep:sample});
   function bind(id,label,size,pos,color,{carry=false,support=false}={}){
     const object=mesh(scene,label,size,pos,color);
     host.scene.native.bindComponent({id,object,semantic:{label},physics:{body:carry?'dynamic':'fixed',
