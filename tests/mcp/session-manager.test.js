@@ -9,12 +9,16 @@ import { createSecurity } from '../../apps/mcp-server/security.js';
 describe('Session limits and cleanup with real Runtime',()=>{
  it('enforces mutual exclusion, idempotency binding, TTL, cancellation, timeout and cleanup',async()=>{
   const root=await mkdtemp(path.join(tmpdir(),'mcp-limits-'));
-  const manager=new SessionManager({root,maxSessions:1,ttlMs:10});
+  // Keep this real-runtime test independent of scheduler jitter. Age the session explicitly below to exercise TTL.
+  const ttlMs=900000;
+  const manager=new SessionManager({root,maxSessions:1,ttlMs});
   try {
    const {worldSessionId:id}=await manager.create('a'); const s=manager.get('a',id);
    await expect(manager.create('a')).rejects.toThrow('SESSION_LIMIT');
    let release; const active=manager.run('a',id,()=>new Promise(r=>{release=r;}),{requestId:'one',fingerprint:'a'});
    await Promise.resolve();
+   s.lastUsed=Date.now()-ttlMs-1; await manager.reap();
+   expect(manager.sessions.get(id)).toBe(s); // active work is never expired by the idle reaper
    await expect(manager.run('a',id,()=>{})).rejects.toThrow('SESSION_BUSY');
    await expect(manager.run('a',id,()=>{},{requestId:'one',fingerprint:'b'})).rejects.toThrow('IDEMPOTENCY_CONFLICT');
    release('ok');await active;
@@ -25,11 +29,12 @@ describe('Session limits and cleanup with real Runtime',()=>{
    s.host.maxSteps=1;
    await expect(manager.run('a',id,s=>s.host.execute('navigateTo',{id:'agent_01',end:[4,0,4]}))).rejects.toThrow('ACTION_TIMEOUT');
    expect(s.host.world.mutationOwner).toBe(null);
+   await manager.reap(); expect(manager.sessions.get(id)).toBe(s); expect(s.host.world.ready).toBe(true);
    await expect(manager.run('a',id,()=>{throw new Error('runtime failure');})).rejects.toThrow('runtime failure');
    expect(s.active).toBe(null);
    manager.maxExportBytes=1; await expect(manager.export(s)).rejects.toThrow('EXPORT_LIMIT');
    const sessionDirectory=s.directory;
-   s.lastUsed=0; await manager.reap();await expect(access(sessionDirectory)).rejects.toMatchObject({code:'ENOENT'});expect(manager.sessions.size).toBe(0);expect(s.host.world.ready).toBe(false);
+   s.lastUsed=Date.now()-ttlMs-1; await manager.reap();await expect(access(sessionDirectory)).rejects.toMatchObject({code:'ENOENT'});expect(manager.sessions.size).toBe(0);expect(s.host.world.ready).toBe(false);
    const next=await manager.create('a'); const live=manager.get('a',next.worldSessionId);
    const action=manager.run('a',next.worldSessionId,(s,signal)=>s.host.execute('navigateTo',{id:'agent_01',end:[4,0,4]},signal));
    await Promise.resolve();const closing=manager.close('a',next.worldSessionId);
