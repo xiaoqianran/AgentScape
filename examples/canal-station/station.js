@@ -172,7 +172,7 @@ export async function createCanalStation({renderer,scene=new THREE.Scene(),camer
   }
   try{
     host=await attachNativeScene({scene,camera,renderer:renderer??{render(){},extensions:{has:()=>false}},
-      autoStart:false,staticMeshes:[architecture],name:'Canal water monitoring station',onFixedStep:update});
+      autoStart:false,staticMeshes:[architecture],name:'Canal water monitoring station',environmentId:'canal-station',onFixedStep:update});
     for(const shuttle of shuttles)shuttle.bind(host);
     host.scene.native.bindComponent(sensor);
     host.scene.native.bindComponent({...button,semantic:{label:'水质取样键',description:'抵达东岸后按下实体取样键',read:()=>({approach:station,measured,travel:buttonPose()?buttonY-buttonPose()[1]:null})},actions:[

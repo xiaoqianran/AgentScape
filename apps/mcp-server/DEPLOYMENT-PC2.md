@@ -40,3 +40,17 @@ Use `mcp_manage inspect/refresh` for connection health and `mcp_tool_search`,
 To stop maintenance, stop the Windows task and its Node child; stopping only Node
 causes the supervisor to restart it. Future Node installations may require updating
 the explicit executable path in `start.ps1`.
+
+## 2026-12-23 PC2 recovery and verification
+
+The registered endpoint and authorization reference were correct, but the logon task had stopped: its supervisor named the old nvm Node executable, which no longer existed. The task reported Ready / last result 1, port 39015 refused connections, and AgentDock reported `MCP_TRANSPORT_REJECTED`.
+
+Recovery deliberately preserved the original project checkout and private data:
+
+- Backed up the private supervisor and task settings before editing. The supervisor now resolves the installed Node 24 executable (tested v24.24.0), with an fnm v24 discovery fallback and PATH fallback if the pinned binary is removed.
+- The service runs from a separate detached worktree `AgentScape-mcp-runtime` at merge 6717b417. Its existing dependency, asset and session directories are junctions to the original checkout, so the service does not replace user files or silently create a new asset store. Offline project libraries were prepared.
+- The existing user-logon task was started and verified Running. Its settings' implicit 72-hour execution limit was changed to PT0S because the supervisor is intended to stay up; the existing listener PID did not change during the settings update.
+- The service still binds only `127.0.0.1:39015`; unauthenticated MCP returned HTTP 401. The existing credential and AgentDock authorization reference were retained. No credentials are in this repo.
+- AgentDock discovered 56 real tools, status ready. The Dot used its actual dynamic MCP tool calls through the authenticated service and Studio Live Bridge into a separate Chromium canal world. It walked to the initially chosen near platform; a separate browser harness then injected a physical maintenance change. The Dot observed that the route was now invalid, chose the far platform, crossed the second gap and sampled the 75 mm key. Seven terminal jobs were verified across 31 scene calls. See [actual MCP trace](../../docs/evidence/canal-dot-live-mcp-2026-12-23.json). Browser session was explicitly disconnected/closed; afterward Studio sessions list was empty. No user world was edited.
+
+The detached runtime version is the deployed service source (not necessarily the current development head). Future service upgrades should first build/validate a new detached revision and check existing active sessions before restarting; the supervisor and scheduler backups provide rollback without changing the original checkout. Do not expose the loopback listener or copy the protected credentials into project files.
