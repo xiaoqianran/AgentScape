@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>排练阁楼 · AgentScape</title>
+<style>
+:root{font:15px/1.65 system-ui,sans-serif;color:#f2e9e3;background:#181619;color-scheme:dark}*{box-sizing:border-box}body{min-height:100dvh;margin:0;display:grid;grid-template-columns:minmax(265px,330px) 1fr}aside{padding:30px 24px;background:#201b23;border-right:1px solid #514456;z-index:1}main{min-width:0;min-height:100dvh;position:relative;overflow:hidden}canvas{display:block;width:100%;height:100%;position:absolute;inset:0}.mark{font-size:.75rem;letter-spacing:.15em;color:#d7bfe9}h1{font:400 2.4rem/1.12 Georgia,serif;margin:.4em 0}p,small{color:#cec2cd}button,input::file-selector-button{padding:.55rem .75rem;border-radius:7px;border:1px solid #66546e;color:inherit;background:#322736;font:inherit}button:not(:disabled):hover,input::file-selector-button:hover{background:#513e60;cursor:pointer}button:disabled,input:disabled{opacity:.45}button:focus-visible,input:focus-visible{outline:2px solid #d7bfe9;outline-offset:2px}.controls{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.primary{background:#e4ccea;color:#27202c;border-color:transparent;font-weight:650}.primary:not(:disabled):hover{background:#f6def9}.detail{margin-top:18px;border-top:1px solid #514456;padding-top:14px}#status{min-height:3.2em;color:#f3e2f5}label{display:block;font-size:.83rem}input{font:inherit;max-width:100%}#view{position:absolute;bottom:16px;right:16px}
+@media(max-width:760px){body{display:flex;flex-direction:column-reverse}main{min-height:53dvh}aside{padding:15px}}
+</style>
+</head>
+<body>
+<aside>
+<div class="mark">AGENTSCAPE / WORLD BENCH</div>
+<h1>排练阁楼</h1>
+<p>走上二楼，在琴凳上坐稳，弹一个黑键。</p>
+<button class="primary" id="run" disabled>完整跑一遍</button>
+<div class="controls"><button id="up" disabled>上楼</button><button id="sit" disabled>坐琴凳</button><button id="press" disabled>弹 F♯4</button><button id="stand" disabled>起身</button></div>
+<p id="status" role="status" data-state="loading">正在加载场景…</p>
+<div class="detail">
+<button id="audio" disabled>启用声音</button>
+<p><small id="sound">声音关闭。</small></p>
+<label>加载本地音色包目录 <input id="pack" type="file" webkitdirectory multiple disabled></label>
+</div>
+</aside>
+<main id="stage" aria-label="双层排练馆三维视图"><button id="view" type="button">切换琴键近景</button></main>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
