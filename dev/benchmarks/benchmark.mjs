@@ -363,6 +363,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const layoutDefinition = getBenchmarkLayout(layout);
     if (mode === '--stdio') await serve(taskId, layoutDefinition.id);
     else if (mode === '--native-handoff') await import('./native-handoff.mjs');
+    else if (mode === '--service-passage') {
+      if (taskId !== null || layout !== 'a') throw new Error('BENCHMARK_SERVICE_PASSAGE_USES_FIXED_LAYOUT');
+      const { runServicePassageBenchmark } = await import('./service-passage-report.mjs');
+      const result = await runServicePassageBenchmark(revision());
+      process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+      if (!result.passed) process.exitCode = 1;
+    }
     else if (mode === '--reference') {
       const task = taskId || cabinetTask.id;
       const reference = referenceFor(layoutDefinition);
@@ -371,7 +378,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       if (!result.passed) process.exitCode = 1;
     } else if (mode === '--self-test') {
       process.stdout.write(JSON.stringify(await selfTest(),null,2)+'\n');
-    } else throw new Error('Usage: node dev/benchmarks/benchmark.mjs [--reference [taskId]|--self-test|--stdio [taskId]|--native-handoff] [--layout a|b]');
+    } else throw new Error('Usage: node dev/benchmarks/benchmark.mjs [--reference [taskId]|--self-test|--stdio [taskId]|--native-handoff|--service-passage] [--layout a|b]');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

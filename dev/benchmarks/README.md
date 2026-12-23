@@ -64,6 +64,16 @@ node dev/benchmarks/benchmark.mjs --reference
 
 自测覆盖真实具身交互、空操作、编辑位置捷径、过期开门回执、执行中目标被取走，以及工具范围和终态冻结，并在默认布局 `a` 与第二个布局 `b` 上分别执行全部正负例。第二布局改变了 actor/cabinet/cup/table 的对象 ID 与位置，桌子位于角色和柜子之间形成绕行。参考执行是固定脚本，不代表任何 LLM 的成绩。报告记录 Git 基线/工作区是否有修改、逐项验收、工具调用轨迹和最终场景快照；score 仅计算 scoreCriteria 中明确声明的任务目标的完成比例，passed 要求全部目标及完整性检查通过。运行环境错误应独立报告，不能当作模型答错。
 
+### 双角色让行：离线参考执行
+
+```sh
+node dev/benchmarks/benchmark.mjs --service-passage > service-passage.json
+```
+
+复用[检修站单车道](../../examples/service-passage/world.js)的真实固定步世界。固定布置与指令顺序（seed 0，不使用随机采样），两个角色同时提交各两段路线。评分不读取模型文字或信任动作自报：以物理位置、通道的进出 tick、同时占道 tick、实际最小距离及两条路线回执验证，且操作前的世界不能通过。每个角色记录动作状态、已验证路段及未通过原因。输出另记源提交、运行版本、模拟步数、工具/操作计数和分阶段墙钟耗时；非通过用退出码 1，基础设施异常由 stderr 单独报告。
+
+这是独立的 SceneFacade 脚本参考，不是 MCP 调用或 LLM 成绩，也不和 AS-EMB 任务合分。费用只确认外部模型调用为 0、本地机器成本未知；不会启动任何模型服务。模型对比需另行授权，并冻结模型版本、预算、输入和工具协议后由独立评测宿主打分。
+
 ## 模型接入
 
 Node.js 调用者可 import createBenchmark()，执行 describe() 获取任务描述与实际工具 schema，循环调用 call(name, args)，由可信评测宿主调用 finish()；finally 中调用 close()。
