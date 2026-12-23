@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { attachNativeScene } from '../../application/native-scene/NativeSceneHost.js';
 import { createLoft } from '../../examples/rehearsal-loft/loft.js';
 import { createLadderFixture } from '../../examples/rehearsal-loft/ladder-fixture.js';
+import { planLadderRoute } from '../../examples/rehearsal-loft/ladder-route.js';
 import { createLadderClimb } from '../../examples/rehearsal-loft/ladder-climb.js';
 
-async function exercise({blocked=false,cancelled=false,fps=null}={}) {
+async function exercise({blocked=false,cancelled=false,fps=null,routed=false}={}) {
   const scene=new THREE.Scene();
   const loft=createLoft({THREE,scene});
   const fixture=createLadderFixture({THREE,scene}), ladder=fixture.ladder;
-  let climb;
+  let climb,release;
   const ticks=[];
   let frames=0;
   const host=await attachNativeScene({
@@ -50,6 +51,12 @@ async function exercise({blocked=false,cancelled=false,fps=null}={}) {
     for(let frame=0;frame<30;frame+=1)await step(frame);
     expect((await route()).reachable).toBe(false);
     expect(climb.available()).toBe(false);
+    const second='understudy';
+    if(routed){
+      await host.scene.addModel({id:second,asset:'builtin://agent',position:[1.75,0,.75]});
+      expect(await planLadderRoute(host.world,fixture,actorId,ladder.exit,{allowClimb:true}))
+        .toMatchObject({reachable:false,legs:[]});
+    }
     const docking=fixture.move('dock');
     if(fps){
       host.world.simulation.pause();
@@ -62,7 +69,29 @@ async function exercise({blocked=false,cancelled=false,fps=null}={}) {
     expect(dock.value).toMatchObject({physicsVerified:true,locked:true});
     expect((await route()).reachable).toBe(false);
     if(blocked)fixture.setBlocked('exit',true);
-    fixture.lockForClimb();
+    let revision;
+    let secondInitial;
+    if(routed){
+      expect(await planLadderRoute(host.world,fixture,actorId,ladder.exit))
+        .toMatchObject({reachable:false,legs:[],executionVerified:false});
+      const old=await planLadderRoute(host.world,fixture,actorId,ladder.exit,{allowClimb:true});
+      expect(old).toMatchObject({reachable:true,executionVerified:false,legs:[{kind:'walk'},{kind:'climb'}]});
+      await drive(fixture.move('park'));
+      expect(()=>fixture.lockForClimb(old.legs[1].dockRevision)).toThrowError(expect.objectContaining({code:'LADDER_ROUTE_STALE'}));
+      await drive(fixture.move('dock'));
+      expect(()=>fixture.lockForClimb(old.legs[1].dockRevision)).toThrowError(expect.objectContaining({code:'LADDER_ROUTE_STALE'}));
+      const plan=await planLadderRoute(host.world,fixture,actorId,[.60,1.92,3.73],{allowClimb:true});
+      const rival=await planLadderRoute(host.world,fixture,second,ladder.exit,{allowClimb:true});
+      expect(plan).toMatchObject({reachable:true,legs:[{kind:'walk'},{kind:'climb'},{kind:'walk'}]});
+      expect(rival).toMatchObject({reachable:true,legs:[{kind:'walk'},{kind:'climb'}]});
+      revision=plan.legs[1].dockRevision;
+      const previous=fixture.lockForClimb(revision);
+      previous();
+      release=fixture.lockForClimb(revision);
+      previous(); // a duplicate completion must not free the new claim
+      expect(()=>fixture.lockForClimb(rival.legs[1].dockRevision)).toThrowError(expect.objectContaining({code:'LADDER_BUSY'}));
+      secondInitial=host.world.physics.getPosition(second);
+    }else release=fixture.lockForClimb();
     expect(climb.available()).toBe(true);
     const abort=new AbortController();
     const climbing=climb.climb({signal:abort.signal});
@@ -95,6 +124,10 @@ async function exercise({blocked=false,cancelled=false,fps=null}={}) {
       expect(result.value.maxStep).toBeLessThan(.095);
       expect(result.value.trajectory.length).toBeGreaterThan(20);
     }
+    if(routed){
+      expect(host.world.physics.getPosition(second)).toEqual(secondInitial);
+      expect(fixture.read()).toMatchObject({occupied:true,revision});
+    }
     expect(ticks.length).toBe(host.scene.native.timeline.tick);
     expect(ticks.every(([tick,dt],i)=>tick===i+1&&dt===1/60)).toBe(true);
     const settled=climb.read().position;
@@ -102,7 +135,7 @@ async function exercise({blocked=false,cancelled=false,fps=null}={}) {
     return { dockSteps:dock.value.steps,rungs:state.last.rungs.map(({id,actorPoint})=>({id,actorPoint})),
       landing:state.last.landing,position:settled.map(v=>Math.round(v*1000)/1000) };
   } finally {
-    climb.dispose(); fixture.releaseClimb(); host.close();
+    climb.dispose(); release?.(); fixture.dispose(); host.close();
   }
 }
 
@@ -111,6 +144,7 @@ describe('moving ladder to the disconnected rehearsal balcony',()=>{
     const manual=await exercise();
     for(const fps of [30,60,120])expect(await exercise({fps})).toEqual(manual);
   },30000);
+  it('plans a directed edge, rejects a stale re-docked route and admits only one of two agents',()=>exercise({routed:true}),20000);
   it('rejects an obstructed top despite all rung checks, then recovers',()=>exercise({blocked:true,fps:30}),20000);
   it('cancels promptly at a partial height and can descend using the reversal path',()=>exercise({cancelled:true,fps:120}),20000);
 });

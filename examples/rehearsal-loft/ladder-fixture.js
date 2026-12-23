@@ -87,7 +87,7 @@ export function createLadderFixture({THREE,scene}) {
     exit:blocker('ladder_exit_crate',[.80,1.08,.65],[1.47,2.47,3.61],[.55,2.47,2.97]),
     dock:blocker('ladder_dock_crate',[.65,.86,.72],[2.32,.44,.71],[-.48,.44,1.91]),
   };
-  let physics, motion=null, occupied=false, revision=0, frame=0, lastMove=null;
+  let physics, motion=null, claim=null, revision=0, frame=0, lastMove=null;
   let destination='park', blocked={exit:false,dock:false};
   const distance=(a,b)=>Array.isArray(a)?Math.hypot(...a.map((x,i)=>x-b[i])):Infinity;
   const aligned=()=>{
@@ -121,7 +121,7 @@ export function createLadderFixture({THREE,scene}) {
   async function move(place,{signal}={}) {
     if (!physics) throw failure('LADDER_PHYSICS_UNAVAILABLE','梯子未绑定物理解算器。');
     if (place!=='dock'&&place!=='park') throw failure('LADDER_TARGET_INVALID','只能移动到停车位或梯口锁定位。');
-    if (motion||occupied) throw failure('LADDER_BUSY','梯子正在移动或有人在使用。');
+    if (motion||claim) throw failure('LADDER_BUSY','梯子正在移动或有人在使用。');
     if (signal?.aborted) throw failure('LADDER_MOVE_CANCELLED','放置梯子已取消。');
     return new Promise((resolve,reject)=>{
       const cancel=()=>settle(failure('LADDER_MOVE_CANCELLED','放置梯子已取消。'));
@@ -151,7 +151,7 @@ export function createLadderFixture({THREE,scene}) {
   }
   function read() {
     const locked=isLocked();
-    return {position:pose(),destination,moving:Boolean(motion),occupied,locked,docked:locked,revision,frame,
+    return {position:pose(),destination,moving:Boolean(motion),occupied:Boolean(claim),locked,docked:locked,revision,frame,
       lastMove:lastMove?{...lastMove,position:[...lastMove.position]}:null,
       blockers:{...blocked}};
   }
@@ -163,14 +163,18 @@ export function createLadderFixture({THREE,scene}) {
       rungs:rungs.map(rung=>({id:rung.id,halfWidth:.44,
         center:new THREE.Vector3(...rung.localPoint).applyQuaternion(rotation).add(offset).toArray()}))};
   }
-  function lockForClimb() {
-    if (!isLocked()||occupied) throw failure('LADDER_NOT_DOCKED','梯子需要先到位锁定且未被占用。');
-    occupied=true;return read();
+  function lockForClimb(expectedRevision) {
+    if(expectedRevision!=null && (expectedRevision!==revision || !isLocked()))
+      throw failure('LADDER_ROUTE_STALE','梯子的泊位已变化，请重新规划路线。');
+    if(claim)throw failure('LADDER_BUSY','已有角色在使用这把梯子。');
+    if(!isLocked())throw failure('LADDER_NOT_DOCKED','梯子需要先到位锁定。');
+    const token=Symbol('ladder-claim');
+    claim=token;
+    return ()=>{if(claim===token)claim=null;};
   }
-  function releaseClimb() {occupied=false;}
   function setBlocked(kind,enabled) {
     const fixture=blockers[kind];
-    if(!fixture||typeof enabled!=='boolean'||occupied||motion)
+    if(!fixture||typeof enabled!=='boolean'||claim||motion)
       throw failure('LADDER_FIXTURE_BUSY','不能切换当前梯子验收夹具。');
     blocked={...blocked,[kind]:enabled};
     fixture.object.position.fromArray(enabled?fixture.on:fixture.off);
@@ -178,7 +182,8 @@ export function createLadderFixture({THREE,scene}) {
   }
   root.updateMatrixWorld(true);
   return {root,staticMeshes:[architecture],ladder,blockers,bind,move,update,read,
-    readPlacement,lockForClimb,releaseClimb,setBlocked,dispose(){
+    readPlacement,lockForClimb,setBlocked,dispose(){
+      claim=null;
       if(motion)settle(failure('LADDER_MOVE_CANCELLED','放置梯子已取消。'));
     }};
 }

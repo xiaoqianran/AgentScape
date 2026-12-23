@@ -33,6 +33,9 @@ test('kinematically docks the ladder, verifies each physical rung and walks out 
   expect(proof.noWalk.status).toBe('failed');
   proof=await run('攀登','done');
   expect(proof.lastJob.verification.status).toBe('verified');
+  expect(proof.lastPlan).toMatchObject({reachable:true,executionVerified:false,legs:[
+    {kind:'walk'},{kind:'climb',dockRevision:proof.ladder.revision}
+  ]});
   const climb=proof.climb.last;
   expect(climb).toMatchObject({ok:true,grounded:true,walkOut:true,graspVerified:false,pose:{sample:{physicsContact:false}}});
   expect(climb.rungs.length).toBe(7);
