@@ -206,6 +206,8 @@ export interface SceneHandle {
   frame(timestamp: number): void; step(): unknown; close(): void;
 }
 export interface NativeSceneOptions {
+  /** Synchronous fixed simulation tick, before native kinematic sync and the physics solver. */
+  onFixedStep?: (dt: number, tick: number) => void;
   scene: any; camera: any; renderer: any; three?: any; name?: string;
   environmentId?: string; colliders?: Record<string, unknown>[]; navigationRoot?: any;
   portals?:Array<Omit<PortalLink,'label'|'entryRadius'> & {label?:string;entryRadius?:number}>;

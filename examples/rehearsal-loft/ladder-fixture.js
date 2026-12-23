@@ -178,5 +178,7 @@ export function createLadderFixture({THREE,scene}) {
   }
   root.updateMatrixWorld(true);
   return {root,staticMeshes:[architecture],ladder,blockers,bind,move,update,read,
-    readPlacement,lockForClimb,releaseClimb,setBlocked};
+    readPlacement,lockForClimb,releaseClimb,setBlocked,dispose(){
+      if(motion)settle(failure('LADDER_MOVE_CANCELLED','放置梯子已取消。'));
+    }};
 }

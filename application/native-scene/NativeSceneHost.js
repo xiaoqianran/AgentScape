@@ -59,7 +59,7 @@ export async function attachNativeScene({
   staticMeshes = [], walkableMesh = null, hostProjectId = null, hostRevision = null,
   partition = null, assetModule = null, audioListener = null, audioThree = THREE, autoStart = true, codeExecutor = null, codeGLTFLoader,
   assetBaseUrl = globalThis.location?.origin ? globalThis.location.origin + '/' : null,
-  onAttach = null,
+  onAttach = null, onFixedStep = null,
 } = {}) {
   if (three.Object3D !== THREE.Object3D || three.REVISION !== THREE.REVISION) throw fail('NATIVE_THREE_INSTANCE_MISMATCH');
   if (!nativeScene?.isScene || !camera?.isCamera || typeof renderer?.render !== 'function') throw fail('NATIVE_BINDING_INVALID');
@@ -72,6 +72,7 @@ export async function attachNativeScene({
   if (hostRevision != null && (typeof hostRevision !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(hostRevision))) throw fail('NATIVE_HOST_IDENTITY_INVALID');
   if (navigationRoot && !navigationRoot.isObject3D) throw fail('NATIVE_NAVIGATION_ROOT_INVALID');
   if (onAttach != null && typeof onAttach !== 'function') throw fail('NATIVE_ATTACH_HOOK_INVALID');
+  if (onFixedStep != null && typeof onFixedStep !== 'function') throw fail('NATIVE_FIXED_STEP_HOOK_INVALID');
   const extractedColliders = extractNativeStaticColliders(nativeScene, { staticMeshes, walkableMesh });
   const environmentColliders = [...structuredClone(colliders), ...extractedColliders];
   const environmentPortals = portalDefinitions({portals});
@@ -105,7 +106,12 @@ export async function attachNativeScene({
     environmentRoot.name = 'AgentScapeEnvironment';
     world = createWorldRuntime({ assetModule: assets, partition, audioListener, audioThree, environmentFactory: () => ({
       id: environmentId, root: environmentRoot, colliders: environmentColliders, portals:environmentPortals,
-      ...(environmentNavigation ? { navigationRoot: environmentNavigation } : {navigationColliders}), dispose() {},
+      ...(environmentNavigation ? { navigationRoot: environmentNavigation } : {navigationColliders}),
+      ...(onFixedStep && {step(dt,{tick}) {
+        onFixedStep(dt,tick);
+        syncKinematicComponents();
+      }}),
+      dispose() {},
     }) });
     world.scene.name = 'AgentScapeRoot';
     // The runtime owns only this subtree. Host environment/materials stay untouched.
@@ -119,14 +125,14 @@ export async function attachNativeScene({
     const nativeEditables = new NativeEditableRegistry(nativeScene,world);
     facade = createSceneFacade(world, { name, codeExecutor, codeGLTFLoader, lifecycle, nativeEditables });
     nativeScene.add(world.scene);
-    const syncKinematicComponents = () => {
+    function syncKinematicComponents() {
       for (const component of injectedComponents.values()) {
         if (component.bodyType !== 'kinematic') continue;
         const position = component.object.getWorldPosition(new THREE.Vector3());
         const rotation = component.object.getWorldQuaternion(new THREE.Quaternion());
         world.physics.setHeldTarget(component.id, position.toArray(), rotation.toArray());
       }
-    };
+    }
     const writebackPhysicsComponents = () => world.physics.writeback({
       has: id => Boolean(injectedComponents.get(id)?.physics) && injectedComponents.get(id)?.bodyType !== 'kinematic',
       get: id => injectedComponents.get(id),
@@ -134,13 +140,13 @@ export async function attachNativeScene({
     const frame = timestamp => {
       if (closed) throw fail('SCENE_CLOSED');
       // Do not call renderer.render: the original project owns every render pass.
-      syncKinematicComponents();
+      if(!onFixedStep)syncKinematicComponents();
       facade.frame(timestamp);
       writebackPhysicsComponents();
     };
     const step = () => {
       if (closed) throw fail('SCENE_CLOSED');
-      syncKinematicComponents();
+      if(!onFixedStep)syncKinematicComponents();
       const result = facade.step();
       writebackPhysicsComponents();
       return result;

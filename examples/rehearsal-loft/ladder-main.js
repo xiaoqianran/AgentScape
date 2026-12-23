@@ -28,7 +28,7 @@ const piano=createRehearsalPiano(THREE,{position:loft.piano});
 scene.add(piano.object);
 const fixture=createLadderFixture({THREE,scene});
 const ladder=fixture.ladder;
-let host, climber, pose, busy=false, activeJob=null, errorState=null, lastJob=null, noWalk=null, lastFrame, stopped=false;
+let host, climber, pose, busy=false, activeJob=null, errorState=null, lastJob=null, noWalk=null, stopped=false;
 const buttons=['run','walk','dock','park','climb','cancel','recover','block-dock','block-exit'];
 function controls() {
   for(const id of buttons) el(id).disabled=!climber || busy;
@@ -89,6 +89,7 @@ const wrap=(id,work,done)=>{
 };
 try {
   host=await attachNativeScene({scene,camera,renderer,autoStart:false,
+    onFixedStep:dt=>{fixture.update(dt);climber?.update(dt);},
     staticMeshes:[...loft.staticMeshes,...fixture.staticMeshes],name:'排练阁楼 · 移动梯'});
   // Start in the service aisle, clear of the moving ladder and its parked footprint.
   const aisle=[ladder.approach[0],ladder.approach[1],ladder.approach[2]-.34];
@@ -131,12 +132,8 @@ try {
   fixture.bind(world.physics);
   renderer.setAnimationLoop(timestamp=>{
     if(stopped)return;
-    const dt=lastFrame==null?0:Math.min(.075,Math.max(0,(timestamp-lastFrame)/1000));
-    lastFrame=timestamp;
     try{
       host.scene.frame(timestamp);
-      fixture.update(dt);
-      climber.update(dt);
       renderer.render(scene,camera);
     }catch(error){stopped=true;status(error.message,'error');}
   });
