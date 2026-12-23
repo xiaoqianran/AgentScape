@@ -9,12 +9,13 @@
 从干净提交和同一台机器运行（已安装项目依赖和 Playwright Chromium）。命令自行构建临时生产包、串行运行工作负载、关闭浏览器和临时服务，再删除临时目录；运行前停止其他压测。不要把两种负载相加为一个延时或分数。
 
 ~~~sh
+npm run libraries:build
 node dev/benchmarks/engine-scoreboard.mjs --out .tmp/engine-scoreboard.json
 node dev/benchmarks/engine-scoreboard.mjs --backend webgl2
 node dev/benchmarks/engine-scoreboard.mjs --depot-only
 ~~~
 
-输出路径不得已存在。默认测试 WebGL2、WebGPU 的流送模式，并在首个成功的后端运行同路线的全驻留对照。明确缺失的 WebGPU 后端单独标为 unavailable；GPU 时间戳不支持、错误或无样本时使用报告的状态和空统计，不从 CPU 提交时间推测 GPU。CPU-only 模式不测试渲染。记录提交、工作区状态、设备、Node/浏览器版本及实际渲染适配器；源代码及 GLB 的 SHA-256 用于确认输入未变。全驻留/流送不代表截图等价或设备显存测量。
+[PC2 RTX4060 基线及原始记分板](../../docs/evidence/engine-scoreboard-rtx4060-2026-12-23.md)。输出路径不得已存在。默认测试 WebGL2、WebGPU 的流送模式，并在首个成功的后端运行同路线的全驻留对照。明确缺失的 WebGPU 后端单独标为 unavailable；GPU 时间戳不支持、错误或无样本时使用报告的状态和空统计，不从 CPU 提交时间推测 GPU。CPU-only 模式不测试渲染。记录提交、工作区状态、设备、Node/浏览器版本及实际渲染适配器；源代码及 GLB 的 SHA-256 用于确认输入未变。全驻留/流送不代表截图等价或设备显存测量。
 
 | 工作负载 | 计时 | 验收 |
 | --- | --- | --- |
