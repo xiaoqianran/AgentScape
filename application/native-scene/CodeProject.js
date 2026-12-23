@@ -100,7 +100,7 @@ export async function openCodeProject({ project: input, container = null, author
     session = await attachNativeScene({ scene: instance.scene, camera: instance.camera, renderer: instance.renderer,
       sourceHints:instance.sourceHints instanceof WeakMap?instance.sourceHints:undefined,
       environmentId: `code-project:${project.id}`, name: project.name,
-      colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes, portals:instance.portals,
+      colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes, portals:instance.portals,trafficPassages:instance.trafficPassages,
       walkableMesh:instance.walkableMesh, onFixedStep:instance.onFixedStep?.bind(instance), autoStart: false, assetBaseUrl, assetModule });
     const nativePhysics=project.runtime?await restoreRuntimeState(session.world,project.runtime,{deferNativePhysics:true}):null;
     await instance.setup?.({ scene: session.scene, world: session.world, signal: controller.signal, onDispose });

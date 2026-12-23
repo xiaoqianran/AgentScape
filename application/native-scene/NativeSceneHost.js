@@ -55,7 +55,7 @@ const nativePhysicsSchema = assetPhysicsSchema.extend({
 export async function attachNativeScene({
   sourceHints,
   scene: nativeScene, camera, renderer, three = THREE, name = 'Native scene',
-  environmentId = 'native-scene', colliders = [], navigationRoot = null, portals = [],
+  environmentId = 'native-scene', colliders = [], navigationRoot = null, portals = [], trafficPassages = [],
   staticMeshes = [], walkableMesh = null, hostProjectId = null, hostRevision = null,
   partition = null, assetModule = null, audioListener = null, audioThree = THREE, autoStart = true, codeExecutor = null, codeGLTFLoader,
   assetBaseUrl = globalThis.location?.origin ? globalThis.location.origin + '/' : null,
@@ -76,6 +76,8 @@ export async function attachNativeScene({
   const extractedColliders = extractNativeStaticColliders(nativeScene, { staticMeshes, walkableMesh });
   const environmentColliders = [...structuredClone(colliders), ...extractedColliders];
   const environmentPortals = portalDefinitions({portals});
+  if(!Array.isArray(trafficPassages)||trafficPassages.length>64)throw fail('INVALID_PASSAGE');
+  const environmentTraffic=structuredClone(trafficPassages);
   // Explicit navigationRoot is a caller-authored proxy. Otherwise derive
   // navigation from the very same frozen physical environment inputs.
   const environmentNavigation = navigationRoot;
@@ -105,7 +107,7 @@ export async function attachNativeScene({
     const environmentRoot = new THREE.Group();
     environmentRoot.name = 'AgentScapeEnvironment';
     world = createWorldRuntime({ assetModule: assets, partition, audioListener, audioThree, environmentFactory: () => ({
-      id: environmentId, root: environmentRoot, colliders: environmentColliders, portals:environmentPortals,
+      id: environmentId, root: environmentRoot, colliders: environmentColliders, portals:environmentPortals, trafficPassages:environmentTraffic,
       ...(environmentNavigation ? { navigationRoot: environmentNavigation } : {navigationColliders}),
       ...(onFixedStep && {step(dt,{tick}) {
         onFixedStep(dt,tick);
