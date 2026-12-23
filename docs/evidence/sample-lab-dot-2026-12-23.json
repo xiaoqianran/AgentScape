@@ -1,0 +1,3190 @@
+{
+  "date": "2026-12-23",
+  "device": "PC2",
+  "transport": "AgentDock dynamic agentscape-world MCP -> authenticated loopback HTTP -> StudioLiveBridge -> independent production Chromium sample lab",
+  "serverBaseCommit": "1c3fc150316eedd807805b1ecdc22c2a29dcde3f",
+  "goal": "请把金标样品从原来的存放架搬到光学登记台，在该台完成实体登记确认。另一个样品必须留在原架，另一个登记台不要操作。请使用实际拾取、搬运和放置，不使用编辑坐标。",
+  "sceneCalls": 17,
+  "verifiedJobs": 4,
+  "decisionSummary": [
+    "Read current labels to identify the requested gold specimen, optical bench and its registration key; identify distractor specimen and unused bench.",
+    "Inspect pickup capability, use native auto-approach and pickup, inspect target support and execute physical place.",
+    "Inspect loaded specimen and registration capability; use the discovered approach coordinate and Recast route, then invoke actual registration.",
+    "Translate the goal into six explicit live postconditions and verify via MCP before reading the independent page-local rubric."
+  ],
+  "afterCloseWorlds": [],
+  "calls": [
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e"
+      },
+      "response": {
+        "revision": 11,
+        "actors": {
+          "agents": [
+            {
+              "id": "lab-operator",
+              "position": [
+                -2.5,
+                0,
+                0
+              ]
+            }
+          ],
+          "selected": "lab-operator"
+        },
+        "project": [
+          {
+            "id": "rack-aaebbe-2",
+            "label": "紫标样品存放架",
+            "state": {
+              "surface": "top"
+            },
+            "physics": [
+              -3.4000000953674316,
+              0.4000000059604645,
+              -1.7999999523162842
+            ],
+            "actions": [
+              {
+                "name": "place",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              }
+            ]
+          },
+          {
+            "id": "rack-bb4a2a-4",
+            "label": "金标样品存放架",
+            "state": {
+              "surface": "top"
+            },
+            "physics": [
+              -3.4000000953674316,
+              0.4000000059604645,
+              1.7999999523162842
+            ],
+            "actions": [
+              {
+                "name": "place",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              }
+            ]
+          },
+          {
+            "id": "bench-e126c9-5",
+            "label": "光学登记台",
+            "state": {
+              "surface": "top"
+            },
+            "physics": [
+              3,
+              0.4000000059604645,
+              1.7999999523162842
+            ],
+            "actions": [
+              {
+                "name": "place",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              }
+            ]
+          },
+          {
+            "id": "bench-240655-7",
+            "label": "计量登记台",
+            "state": {
+              "surface": "top"
+            },
+            "physics": [
+              3,
+              0.4000000059604645,
+              -1.7999999523162842
+            ],
+            "actions": [
+              {
+                "name": "place",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              }
+            ]
+          },
+          {
+            "id": "specimen-66a1a8-1",
+            "label": "紫标样品",
+            "state": {
+              "originalRack": "rack-aaebbe-2"
+            },
+            "physics": [
+              -3.020810127258301,
+              0.9199293851852417,
+              -1.800427794456482
+            ],
+            "actions": [
+              {
+                "name": "push",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              },
+              {
+                "name": "drag",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              },
+              {
+                "name": "rotate",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              },
+              {
+                "name": "pickup",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              },
+              {
+                "name": "drop",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              }
+            ]
+          },
+          {
+            "id": "specimen-70fa13-3",
+            "label": "金标样品",
+            "state": {
+              "originalRack": "rack-bb4a2a-4"
+            },
+            "physics": [
+              -3.020810127258301,
+              0.9199293851852417,
+              1.7995721101760864
+            ],
+            "actions": [
+              {
+                "name": "push",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              },
+              {
+                "name": "drag",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              },
+              {
+                "name": "rotate",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              },
+              {
+                "name": "pickup",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              },
+              {
+                "name": "drop",
+                "available": null,
+                "reason": "ACTOR_REQUIRED_FOR_REACH_CHECK"
+              }
+            ]
+          },
+          {
+            "id": "key-5c11bd-6-base",
+            "label": "key-5c11bd-6-base",
+            "state": {},
+            "physics": [
+              3.9800000190734863,
+              0.4000000059604645,
+              1.7999999523162842
+            ],
+            "actions": []
+          },
+          {
+            "id": "key-5c11bd-6",
+            "label": "光学登记台确认键",
+            "state": {
+              "stationId": "bench-e126c9-5",
+              "approach": [
+                3.98,
+                0,
+                2.66
+              ],
+              "loadedSpecimen": null,
+              "registeredSpecimen": null,
+              "travel": -1.907348634588857e-8
+            },
+            "physics": [
+              3.9800000190734863,
+              0.9800000190734863,
+              1.7999999523162842
+            ],
+            "actions": [
+              {
+                "name": "register",
+                "available": false
+              }
+            ]
+          },
+          {
+            "id": "key-af6307-8-base",
+            "label": "key-af6307-8-base",
+            "state": {},
+            "physics": [
+              3.9800000190734863,
+              0.4000000059604645,
+              -1.7999999523162842
+            ],
+            "actions": []
+          },
+          {
+            "id": "key-af6307-8",
+            "label": "计量登记台确认键",
+            "state": {
+              "stationId": "bench-240655-7",
+              "approach": [
+                3.98,
+                0,
+                -0.9400000000000001
+              ],
+              "loadedSpecimen": null,
+              "registeredSpecimen": null,
+              "travel": -1.907348634588857e-8
+            },
+            "physics": [
+              3.9800000190734863,
+              0.9800000190734863,
+              -1.7999999523162842
+            ],
+            "actions": [
+              {
+                "name": "register",
+                "available": false
+              }
+            ]
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T07:08:51.100Z"
+    },
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "actor": "lab-operator",
+        "target": "specimen-70fa13-3"
+      },
+      "response": {
+        "id": "specimen-70fa13-3",
+        "label": "金标样品",
+        "state": {
+          "originalRack": "rack-bb4a2a-4"
+        },
+        "physics": {
+          "source": "native-physics",
+          "colliderSource": "declared",
+          "joints": [],
+          "transformAuthority": "physics",
+          "state": {
+            "registered": true,
+            "manipulable": true,
+            "carryable": true,
+            "held": false,
+            "heldById": null,
+            "body": "dynamic",
+            "mass": 0.7,
+            "colliderCount": 1,
+            "positionX": -3.020810127258301,
+            "positionY": 0.9199293851852417,
+            "positionZ": 1.7995721101760864,
+            "linearSpeed": 0,
+            "angularSpeed": 0,
+            "sleeping": true
+          },
+          "position": [
+            -3.020810127258301,
+            0.9199293851852417,
+            1.7995721101760864
+          ],
+          "rotation": [
+            2.530991878302302e-7,
+            -4.9402437696244306e-8,
+            -3.3944945698749507e-7,
+            1
+          ],
+          "surfaces": [],
+          "physicsVerified": false
+        },
+        "capabilities": [
+          {
+            "id": "specimen-70fa13-3:$root:push",
+            "target": "specimen-70fa13-3",
+            "name": "push",
+            "action": "invoke",
+            "source": "native-physics",
+            "executor": "interaction",
+            "graspVerified": false,
+            "description": "",
+            "parameters": {
+              "direction": {
+                "type": "array",
+                "length": 3,
+                "nonzero": true,
+                "horizontal": true,
+                "required": true
+              },
+              "distance": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMinimum": true,
+                "maximum": 5,
+                "unit": "meter",
+                "required": true
+              },
+              "maxForce": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMinimum": true,
+                "maximum": 1000,
+                "default": 100,
+                "unit": "newton"
+              }
+            },
+            "available": false,
+            "reason": "OUT_OF_REACH",
+            "canApproach": true,
+            "verification": "rigid-body-force"
+          },
+          {
+            "id": "specimen-70fa13-3:$root:drag",
+            "target": "specimen-70fa13-3",
+            "name": "drag",
+            "action": "invoke",
+            "source": "native-physics",
+            "executor": "interaction",
+            "graspVerified": false,
+            "description": "",
+            "parameters": {
+              "direction": {
+                "type": "array",
+                "length": 3,
+                "nonzero": true,
+                "horizontal": true,
+                "required": true
+              },
+              "distance": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMinimum": true,
+                "maximum": 5,
+                "unit": "meter",
+                "required": true
+              },
+              "maxForce": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMinimum": true,
+                "maximum": 1000,
+                "default": 100,
+                "unit": "newton"
+              }
+            },
+            "available": false,
+            "reason": "OUT_OF_REACH",
+            "canApproach": true,
+            "verification": "rigid-body-force"
+          },
+          {
+            "id": "specimen-70fa13-3:$root:rotate",
+            "target": "specimen-70fa13-3",
+            "name": "rotate",
+            "action": "invoke",
+            "source": "native-physics",
+            "executor": "interaction",
+            "graspVerified": false,
+            "description": "",
+            "parameters": {
+              "axis": {
+                "type": "array",
+                "length": 3,
+                "nonzero": true,
+                "required": true
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -3.141592653589793,
+                "maximum": 3.141592653589793,
+                "unit": "radian",
+                "required": true
+              },
+              "maxTorque": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMinimum": true,
+                "maximum": 1000,
+                "default": 100,
+                "unit": "newton-meter"
+              }
+            },
+            "available": false,
+            "reason": "OUT_OF_REACH",
+            "canApproach": true,
+            "verification": "rigid-body-torque"
+          },
+          {
+            "id": "specimen-70fa13-3:$root:pickup",
+            "target": "specimen-70fa13-3",
+            "name": "pickup",
+            "action": "invoke",
+            "source": "native-physics",
+            "executor": "interaction",
+            "graspVerified": false,
+            "description": "",
+            "parameters": {},
+            "available": false,
+            "reason": "OUT_OF_REACH",
+            "canApproach": true,
+            "verification": "kinematic-anchor"
+          },
+          {
+            "id": "specimen-70fa13-3:$root:drop",
+            "target": "specimen-70fa13-3",
+            "name": "drop",
+            "action": "invoke",
+            "source": "native-physics",
+            "executor": "interaction",
+            "graspVerified": false,
+            "description": "",
+            "parameters": {},
+            "available": false,
+            "reason": "NOT_HOLDING_OBJECT",
+            "verification": "dynamic-settle"
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T07:08:54.547Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "requestId": "db4f4788-7a64-4b1c-89bc-59e85d4dbb90",
+        "interaction": {
+          "action": "invoke",
+          "actor": "lab-operator",
+          "target": "specimen-70fa13-3",
+          "name": "pickup",
+          "source": "native-physics",
+          "args": {}
+        }
+      },
+      "response": {
+        "id": "job_10c321ee-99b7-4bc7-a26a-d1da6aebf33d",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T07:08:58.262Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "jobId": "job_10c321ee-99b7-4bc7-a26a-d1da6aebf33d"
+      },
+      "response": {
+        "id": "job_10c321ee-99b7-4bc7-a26a-d1da6aebf33d",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 12,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "held",
+              "actorId": "lab-operator",
+              "targetId": "specimen-70fa13-3",
+              "attachment": "kinematic-anchor",
+              "graspVerified": false,
+              "pose": {
+                "status": "approach-pose",
+                "position": [
+                  -1.928,
+                  0.1,
+                  1.8
+                ],
+                "routeCost": 1.889,
+                "distance": 0.963,
+                "waypointCount": 2,
+                "lineOfSight": {
+                  "eye": [
+                    -1.928,
+                    1.736,
+                    1.8
+                  ],
+                  "aim": [
+                    -3.020810127258301,
+                    0.9199293851852417,
+                    1.7995721101760864
+                  ],
+                  "hit": {
+                    "id": "specimen-70fa13-3",
+                    "part": "$root",
+                    "environment": false,
+                    "distance": 1.202
+                  }
+                }
+              },
+              "locomotion": {
+                "status": "arrived",
+                "id": "lab-operator",
+                "target": [
+                  -1.928,
+                  0.1,
+                  1.8
+                ],
+                "position": [
+                  -1.9825,
+                  0.02,
+                  1.6299
+                ],
+                "time": 1.0667,
+                "pathCost": 1.889,
+                "waypointCount": 2
+              },
+              "arrivalCorrection": {
+                "status": "arrived",
+                "id": "lab-operator",
+                "target": [
+                  -1.928,
+                  0.1,
+                  1.8
+                ],
+                "position": [
+                  -1.9422,
+                  0.02,
+                  1.7556
+                ],
+                "time": 0.2333,
+                "pathCost": 0.179,
+                "waypointCount": 2
+              },
+              "reach": {
+                "actorId": "lab-operator",
+                "targetId": "specimen-70fa13-3",
+                "position": [
+                  -1.9422332048416138,
+                  0.01999863237142563,
+                  1.7556246519088745
+                ],
+                "distance": 0.949,
+                "maxDistance": 1.5,
+                "inRange": true,
+                "visible": true,
+                "interactable": true,
+                "reach": {
+                  "reachable": false,
+                  "distance": 1.186,
+                  "maxReach": 0.5800000000000001,
+                  "elbow": [
+                    -2.215,
+                    1.286,
+                    1.767
+                  ]
+                },
+                "lineOfSight": {
+                  "eye": [
+                    -1.9422332048416138,
+                    1.6559986323714255,
+                    1.7556246519088745
+                  ],
+                  "aim": [
+                    -3.020810127258301,
+                    0.9199293851852417,
+                    1.7995721101760864
+                  ],
+                  "hit": {
+                    "id": "specimen-70fa13-3",
+                    "part": "$root",
+                    "environment": false,
+                    "distance": 1.149
+                  }
+                }
+              },
+              "transfer": {
+                "clear": true,
+                "mode": "lift-horizontal-anchor",
+                "supportIds": [
+                  "rack-bb4a2a-4"
+                ],
+                "phases": [
+                  {
+                    "phase": "lift",
+                    "point": [
+                      -3.020810127258301,
+                      1.0519295490859237,
+                      1.7995721101760864
+                    ],
+                    "clear": true,
+                    "sweep": {
+                      "clear": true
+                    },
+                    "pose": {
+                      "clear": true
+                    }
+                  },
+                  {
+                    "phase": "horizontal",
+                    "point": [
+                      -2.561719171505744,
+                      1.0519295490859237,
+                      1.7808660795849494
+                    ],
+                    "clear": true
+                  },
+                  {
+                    "phase": "anchor",
+                    "point": [
+                      -2.561719171505744,
+                      0.9699986323714256,
+                      1.7808660795849494
+                    ],
+                    "clear": true
+                  }
+                ]
+              },
+              "facingYaw": 1.6115195805159233,
+              "anchor": {
+                "name": "hold",
+                "position": [
+                  -2.561719171505744,
+                  0.9699986323714256,
+                  1.7808660795849494
+                ]
+              },
+              "supportIds": [
+                "rack-bb4a2a-4"
+              ],
+              "evidenceKind": "kinematic-anchor",
+              "verified": true,
+              "physicsVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "held",
+            "actorId": "lab-operator",
+            "targetId": "specimen-70fa13-3",
+            "attachment": "kinematic-anchor",
+            "graspVerified": false,
+            "pose": {
+              "status": "approach-pose",
+              "position": [
+                -1.928,
+                0.1,
+                1.8
+              ],
+              "routeCost": 1.889,
+              "distance": 0.963,
+              "waypointCount": 2,
+              "lineOfSight": {
+                "eye": [
+                  -1.928,
+                  1.736,
+                  1.8
+                ],
+                "aim": [
+                  -3.020810127258301,
+                  0.9199293851852417,
+                  1.7995721101760864
+                ],
+                "hit": {
+                  "id": "specimen-70fa13-3",
+                  "part": "$root",
+                  "environment": false,
+                  "distance": 1.202
+                }
+              }
+            },
+            "locomotion": {
+              "status": "arrived",
+              "id": "lab-operator",
+              "target": [
+                -1.928,
+                0.1,
+                1.8
+              ],
+              "position": [
+                -1.9825,
+                0.02,
+                1.6299
+              ],
+              "time": 1.0667,
+              "pathCost": 1.889,
+              "waypointCount": 2
+            },
+            "arrivalCorrection": {
+              "status": "arrived",
+              "id": "lab-operator",
+              "target": [
+                -1.928,
+                0.1,
+                1.8
+              ],
+              "position": [
+                -1.9422,
+                0.02,
+                1.7556
+              ],
+              "time": 0.2333,
+              "pathCost": 0.179,
+              "waypointCount": 2
+            },
+            "reach": {
+              "actorId": "lab-operator",
+              "targetId": "specimen-70fa13-3",
+              "position": [
+                -1.9422332048416138,
+                0.01999863237142563,
+                1.7556246519088745
+              ],
+              "distance": 0.949,
+              "maxDistance": 1.5,
+              "inRange": true,
+              "visible": true,
+              "interactable": true,
+              "reach": {
+                "reachable": false,
+                "distance": 1.186,
+                "maxReach": 0.5800000000000001,
+                "elbow": [
+                  -2.215,
+                  1.286,
+                  1.767
+                ]
+              },
+              "lineOfSight": {
+                "eye": [
+                  -1.9422332048416138,
+                  1.6559986323714255,
+                  1.7556246519088745
+                ],
+                "aim": [
+                  -3.020810127258301,
+                  0.9199293851852417,
+                  1.7995721101760864
+                ],
+                "hit": {
+                  "id": "specimen-70fa13-3",
+                  "part": "$root",
+                  "environment": false,
+                  "distance": 1.149
+                }
+              }
+            },
+            "transfer": {
+              "clear": true,
+              "mode": "lift-horizontal-anchor",
+              "supportIds": [
+                "rack-bb4a2a-4"
+              ],
+              "phases": [
+                {
+                  "phase": "lift",
+                  "point": [
+                    -3.020810127258301,
+                    1.0519295490859237,
+                    1.7995721101760864
+                  ],
+                  "clear": true,
+                  "sweep": {
+                    "clear": true
+                  },
+                  "pose": {
+                    "clear": true
+                  }
+                },
+                {
+                  "phase": "horizontal",
+                  "point": [
+                    -2.561719171505744,
+                    1.0519295490859237,
+                    1.7808660795849494
+                  ],
+                  "clear": true
+                },
+                {
+                  "phase": "anchor",
+                  "point": [
+                    -2.561719171505744,
+                    0.9699986323714256,
+                    1.7808660795849494
+                  ],
+                  "clear": true
+                }
+              ]
+            },
+            "facingYaw": 1.6115195805159233,
+            "anchor": {
+              "name": "hold",
+              "position": [
+                -2.561719171505744,
+                0.9699986323714256,
+                1.7808660795849494
+              ]
+            },
+            "supportIds": [
+              "rack-bb4a2a-4"
+            ],
+            "evidenceKind": "kinematic-anchor",
+            "verified": true,
+            "physicsVerified": false,
+            "source": "native-physics",
+            "historyRecorded": true
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T07:08:59.639Z"
+    },
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "actor": "lab-operator",
+        "target": "bench-e126c9-5"
+      },
+      "response": {
+        "id": "bench-e126c9-5",
+        "label": "光学登记台",
+        "state": {
+          "surface": "top"
+        },
+        "physics": {
+          "source": "native-physics",
+          "colliderSource": "declared",
+          "joints": [],
+          "transformAuthority": "physics",
+          "state": {
+            "registered": true,
+            "manipulable": false,
+            "carryable": false,
+            "held": false,
+            "heldById": null,
+            "body": "fixed",
+            "mass": 1,
+            "colliderCount": 1,
+            "positionX": 3,
+            "positionY": 0.4000000059604645,
+            "positionZ": 1.7999999523162842,
+            "linearSpeed": 0,
+            "angularSpeed": 0,
+            "sleeping": false
+          },
+          "position": [
+            3,
+            0.4000000059604645,
+            1.7999999523162842
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "surfaces": [
+            {
+              "id": "top",
+              "localPosition": [
+                0,
+                0.4,
+                0
+              ],
+              "size": [
+                1.25,
+                1.25
+              ]
+            }
+          ],
+          "physicsVerified": false
+        },
+        "capabilities": [
+          {
+            "id": "bench-e126c9-5:$root:place",
+            "target": "bench-e126c9-5",
+            "name": "place",
+            "action": "invoke",
+            "source": "native-physics",
+            "executor": "interaction",
+            "graspVerified": false,
+            "description": "",
+            "parameters": {
+              "surfaceId": {
+                "type": "string",
+                "enum": [
+                  "top"
+                ],
+                "required": false
+              }
+            },
+            "available": false,
+            "reason": "OUT_OF_REACH",
+            "canApproach": true,
+            "verification": "solver-contact+spatial-geometry"
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:01.877Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "requestId": "9fc44ff0-8d22-4ad7-8f72-f47929e15bb1",
+        "interaction": {
+          "action": "invoke",
+          "actor": "lab-operator",
+          "target": "bench-e126c9-5",
+          "name": "place",
+          "source": "native-physics",
+          "args": {
+            "surfaceId": "top"
+          }
+        }
+      },
+      "response": {
+        "id": "job_9f2ad369-cd33-4e67-9a0e-d8d0dc90c8b2",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:04.621Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "jobId": "job_9f2ad369-cd33-4e67-9a0e-d8d0dc90c8b2"
+      },
+      "response": {
+        "id": "job_9f2ad369-cd33-4e67-9a0e-d8d0dc90c8b2",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:06.005Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "jobId": "job_9f2ad369-cd33-4e67-9a0e-d8d0dc90c8b2"
+      },
+      "response": {
+        "id": "job_9f2ad369-cd33-4e67-9a0e-d8d0dc90c8b2",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 13,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "placed",
+              "supportVerified": true,
+              "support": {
+                "supported": true,
+                "subjectId": "specimen-70fa13-3",
+                "targetId": "bench-e126c9-5",
+                "surfaceId": "top",
+                "withinX": true,
+                "withinZ": true,
+                "aboveSurface": true,
+                "verticalGap": -0.0001,
+                "gap": 0.0001,
+                "tolerance": 0.12,
+                "evidence": "solver-contact+spatial-geometry",
+                "geometrySupported": true,
+                "contactVerified": true,
+                "contacts": [
+                  {
+                    "source": {
+                      "kind": "object",
+                      "objectId": "specimen-70fa13-3",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "target": {
+                      "kind": "object",
+                      "objectId": "bench-e126c9-5",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "external": true,
+                    "manifoldCount": 1,
+                    "contactCount": 4,
+                    "activeContactCount": 4,
+                    "minDistance": 0.0068374574184417725,
+                    "totalImpulse": 0.11444996297359467,
+                    "evidenceKind": "solver-contact",
+                    "impulseAvailable": true,
+                    "normal": [
+                      0,
+                      -1,
+                      0
+                    ]
+                  }
+                ]
+              },
+              "settled": true,
+              "elapsed": 0.433,
+              "motion": {
+                "sleeping": false,
+                "linearSpeed": 0,
+                "angularSpeed": 0
+              },
+              "actorId": "lab-operator",
+              "targetId": "bench-e126c9-5",
+              "heldId": "specimen-70fa13-3",
+              "pose": {
+                "status": "approach-pose",
+                "position": [
+                  1.458,
+                  0.1,
+                  1.8
+                ],
+                "routeCost": 3.401,
+                "distance": 0.917,
+                "waypointCount": 2,
+                "lineOfSight": {
+                  "eye": [
+                    1.458,
+                    1.736,
+                    1.8
+                  ],
+                  "aim": [
+                    3,
+                    0.9500000059604645,
+                    1.7999999523162842
+                  ],
+                  "hit": null
+                }
+              },
+              "locomotion": {
+                "status": "arrived",
+                "id": "lab-operator",
+                "target": [
+                  1.458,
+                  0.1,
+                  1.8
+                ],
+                "position": [
+                  1.2838,
+                  0.0201,
+                  1.7977
+                ],
+                "time": 1.7167,
+                "pathCost": 3.401,
+                "waypointCount": 2
+              },
+              "arrivalCorrection": {
+                "status": "arrived",
+                "id": "lab-operator",
+                "target": [
+                  1.458,
+                  0.1,
+                  1.8
+                ],
+                "position": [
+                  1.4122,
+                  0.02,
+                  1.7994
+                ],
+                "time": 0.2333,
+                "pathCost": 0.174,
+                "waypointCount": 2
+              },
+              "reach": {
+                "actorId": "lab-operator",
+                "targetId": "bench-e126c9-5",
+                "position": [
+                  1.4122055768966675,
+                  0.020006200298666954,
+                  1.7994036674499512
+                ],
+                "distance": 0.963,
+                "maxDistance": 1.5,
+                "inRange": true,
+                "visible": true,
+                "interactable": true,
+                "reach": {
+                  "reachable": false,
+                  "distance": 1.653,
+                  "maxReach": 0.5800000000000001,
+                  "elbow": [
+                    1.7,
+                    1.327,
+                    1.8
+                  ]
+                },
+                "lineOfSight": {
+                  "eye": [
+                    1.4122055768966675,
+                    1.6560062002986669,
+                    1.7994036674499512
+                  ],
+                  "aim": [
+                    3,
+                    0.9500000059604645,
+                    1.7999999523162842
+                  ],
+                  "hit": null
+                }
+              },
+              "reorientation": {
+                "clear": true,
+                "steps": 1,
+                "yaw": -1.5711718696420214,
+                "checks": [
+                  {
+                    "yaw": -1.5711718696420214,
+                    "clear": true
+                  }
+                ]
+              },
+              "release": [
+                3,
+                0.95,
+                1.8
+              ],
+              "transfer": [
+                {
+                  "point": [
+                    2.032205581665039,
+                    1.2700000059604646,
+                    1.7996364831924438
+                  ],
+                  "clear": true
+                },
+                {
+                  "point": [
+                    3,
+                    1.2700000059604646,
+                    1.7999999523162842
+                  ],
+                  "clear": true
+                },
+                {
+                  "point": [
+                    3,
+                    0.9500000059604645,
+                    1.7999999523162842
+                  ],
+                  "clear": true
+                }
+              ],
+              "stillHeld": false,
+              "evidenceKind": "solver-contact+spatial-geometry",
+              "verified": true,
+              "physicsVerified": true,
+              "graspVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "placed",
+            "supportVerified": true,
+            "support": {
+              "supported": true,
+              "subjectId": "specimen-70fa13-3",
+              "targetId": "bench-e126c9-5",
+              "surfaceId": "top",
+              "withinX": true,
+              "withinZ": true,
+              "aboveSurface": true,
+              "verticalGap": -0.0001,
+              "gap": 0.0001,
+              "tolerance": 0.12,
+              "evidence": "solver-contact+spatial-geometry",
+              "geometrySupported": true,
+              "contactVerified": true,
+              "contacts": [
+                {
+                  "source": {
+                    "kind": "object",
+                    "objectId": "specimen-70fa13-3",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "target": {
+                    "kind": "object",
+                    "objectId": "bench-e126c9-5",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "external": true,
+                  "manifoldCount": 1,
+                  "contactCount": 4,
+                  "activeContactCount": 4,
+                  "minDistance": 0.0068374574184417725,
+                  "totalImpulse": 0.11444996297359467,
+                  "evidenceKind": "solver-contact",
+                  "impulseAvailable": true,
+                  "normal": [
+                    0,
+                    -1,
+                    0
+                  ]
+                }
+              ]
+            },
+            "settled": true,
+            "elapsed": 0.433,
+            "motion": {
+              "sleeping": false,
+              "linearSpeed": 0,
+              "angularSpeed": 0
+            },
+            "actorId": "lab-operator",
+            "targetId": "bench-e126c9-5",
+            "heldId": "specimen-70fa13-3",
+            "pose": {
+              "status": "approach-pose",
+              "position": [
+                1.458,
+                0.1,
+                1.8
+              ],
+              "routeCost": 3.401,
+              "distance": 0.917,
+              "waypointCount": 2,
+              "lineOfSight": {
+                "eye": [
+                  1.458,
+                  1.736,
+                  1.8
+                ],
+                "aim": [
+                  3,
+                  0.9500000059604645,
+                  1.7999999523162842
+                ],
+                "hit": null
+              }
+            },
+            "locomotion": {
+              "status": "arrived",
+              "id": "lab-operator",
+              "target": [
+                1.458,
+                0.1,
+                1.8
+              ],
+              "position": [
+                1.2838,
+                0.0201,
+                1.7977
+              ],
+              "time": 1.7167,
+              "pathCost": 3.401,
+              "waypointCount": 2
+            },
+            "arrivalCorrection": {
+              "status": "arrived",
+              "id": "lab-operator",
+              "target": [
+                1.458,
+                0.1,
+                1.8
+              ],
+              "position": [
+                1.4122,
+                0.02,
+                1.7994
+              ],
+              "time": 0.2333,
+              "pathCost": 0.174,
+              "waypointCount": 2
+            },
+            "reach": {
+              "actorId": "lab-operator",
+              "targetId": "bench-e126c9-5",
+              "position": [
+                1.4122055768966675,
+                0.020006200298666954,
+                1.7994036674499512
+              ],
+              "distance": 0.963,
+              "maxDistance": 1.5,
+              "inRange": true,
+              "visible": true,
+              "interactable": true,
+              "reach": {
+                "reachable": false,
+                "distance": 1.653,
+                "maxReach": 0.5800000000000001,
+                "elbow": [
+                  1.7,
+                  1.327,
+                  1.8
+                ]
+              },
+              "lineOfSight": {
+                "eye": [
+                  1.4122055768966675,
+                  1.6560062002986669,
+                  1.7994036674499512
+                ],
+                "aim": [
+                  3,
+                  0.9500000059604645,
+                  1.7999999523162842
+                ],
+                "hit": null
+              }
+            },
+            "reorientation": {
+              "clear": true,
+              "steps": 1,
+              "yaw": -1.5711718696420214,
+              "checks": [
+                {
+                  "yaw": -1.5711718696420214,
+                  "clear": true
+                }
+              ]
+            },
+            "release": [
+              3,
+              0.95,
+              1.8
+            ],
+            "transfer": [
+              {
+                "point": [
+                  2.032205581665039,
+                  1.2700000059604646,
+                  1.7996364831924438
+                ],
+                "clear": true
+              },
+              {
+                "point": [
+                  3,
+                  1.2700000059604646,
+                  1.7999999523162842
+                ],
+                "clear": true
+              },
+              {
+                "point": [
+                  3,
+                  0.9500000059604645,
+                  1.7999999523162842
+                ],
+                "clear": true
+              }
+            ],
+            "stillHeld": false,
+            "evidenceKind": "solver-contact+spatial-geometry",
+            "verified": true,
+            "physicsVerified": true,
+            "graspVerified": false,
+            "source": "native-physics",
+            "historyRecorded": true
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": true
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:07.238Z"
+    },
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "actor": "lab-operator",
+        "target": "key-5c11bd-6"
+      },
+      "response": {
+        "id": "key-5c11bd-6",
+        "label": "光学登记台确认键",
+        "state": {
+          "stationId": "bench-e126c9-5",
+          "approach": [
+            3.98,
+            0,
+            2.66
+          ],
+          "loadedSpecimen": "specimen-70fa13-3",
+          "registeredSpecimen": null,
+          "travel": -1.907348634588857e-8
+        },
+        "physics": {
+          "source": "native-physics",
+          "colliderSource": "declared",
+          "joints": [],
+          "transformAuthority": "host",
+          "state": {
+            "registered": true,
+            "manipulable": false,
+            "carryable": false,
+            "held": false,
+            "heldById": null,
+            "body": "kinematic",
+            "mass": 1,
+            "colliderCount": 1,
+            "positionX": 3.9800000190734863,
+            "positionY": 0.9800000190734863,
+            "positionZ": 1.7999999523162842,
+            "linearSpeed": 0,
+            "angularSpeed": 0,
+            "sleeping": true
+          },
+          "position": [
+            3.9800000190734863,
+            0.9800000190734863,
+            1.7999999523162842
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "surfaces": [],
+          "physicsVerified": false
+        },
+        "capabilities": [
+          {
+            "id": "key-5c11bd-6:$root:register",
+            "target": "key-5c11bd-6",
+            "name": "register",
+            "action": "invoke",
+            "source": "project",
+            "executor": "project-action",
+            "description": "确认登记当前已稳定放在本台的唯一指定样品",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "specimenId": {
+                  "type": "string",
+                  "enum": [
+                    "specimen-66a1a8-1",
+                    "specimen-70fa13-3"
+                  ]
+                }
+              },
+              "required": [
+                "specimenId"
+              ],
+              "additionalProperties": false
+            },
+            "available": false,
+            "verification": "project-defined"
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:09.659Z"
+    },
+    {
+      "name": "scene_navigation",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "actor": "lab-operator",
+        "position": [
+          3.98,
+          0,
+          2.66
+        ]
+      },
+      "response": {
+        "current": {
+          "reachable": true,
+          "scope": "current",
+          "reason": null,
+          "sameIsland": true,
+          "start": {
+            "input": [
+              1.4122055768966675,
+              0.020006200298666954,
+              1.7994036674499512
+            ],
+            "snapped": [
+              1.412,
+              0.1,
+              1.799
+            ],
+            "snapDistance": 0.08
+          },
+          "end": {
+            "input": [
+              3.98,
+              0,
+              2.66
+            ],
+            "snapped": [
+              3.98,
+              0.1,
+              2.66
+            ],
+            "snapDistance": 0.1
+          },
+          "path": [
+            [
+              1.412,
+              0.1,
+              1.799
+            ],
+            [
+              1.95,
+              0.1,
+              2.67
+            ],
+            [
+              3.6,
+              0.1,
+              2.82
+            ],
+            [
+              3.98,
+              0.1,
+              2.66
+            ]
+          ],
+          "cost": 3.092,
+          "finalDistance": 0,
+          "buildVersion": 1,
+          "dynamicObstacles": {
+            "success": true,
+            "coverage": "complete",
+            "tracked": 4,
+            "skipped": [],
+            "changed": 1,
+            "operations": 1,
+            "updates": 1,
+            "syncVersion": 3
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:12.553Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "requestId": "ee0bbdca-84f2-495a-9e27-db9498eeca70",
+        "interaction": {
+          "action": "navigate",
+          "actor": "lab-operator",
+          "position": [
+            3.98,
+            0,
+            2.66
+          ]
+        }
+      },
+      "response": {
+        "id": "job_04ffcf46-eee2-4832-92c6-ccf6af63a1c9",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:14.998Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "jobId": "job_04ffcf46-eee2-4832-92c6-ccf6af63a1c9"
+      },
+      "response": {
+        "id": "job_04ffcf46-eee2-4832-92c6-ccf6af63a1c9",
+        "status": "running",
+        "result": null
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:16.262Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "jobId": "job_04ffcf46-eee2-4832-92c6-ccf6af63a1c9"
+      },
+      "response": {
+        "id": "job_04ffcf46-eee2-4832-92c6-ccf6af63a1c9",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 14,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "lab-operator",
+              "target": [
+                3.98,
+                0,
+                2.66
+              ],
+              "position": [
+                3.8161,
+                0.0199,
+                2.7183
+              ],
+              "time": 1.6167,
+              "pathCost": 3.092,
+              "waypointCount": 4
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "arrived",
+            "id": "lab-operator",
+            "target": [
+              3.98,
+              0,
+              2.66
+            ],
+            "position": [
+              3.8161,
+              0.0199,
+              2.7183
+            ],
+            "time": 1.6167,
+            "pathCost": 3.092,
+            "waypointCount": 4
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:17.689Z"
+    },
+    {
+      "name": "scene_observe",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "actor": "lab-operator",
+        "target": "key-5c11bd-6"
+      },
+      "response": {
+        "id": "key-5c11bd-6",
+        "label": "光学登记台确认键",
+        "state": {
+          "stationId": "bench-e126c9-5",
+          "approach": [
+            3.98,
+            0,
+            2.66
+          ],
+          "loadedSpecimen": "specimen-70fa13-3",
+          "registeredSpecimen": null,
+          "travel": -1.907348634588857e-8
+        },
+        "physics": {
+          "source": "native-physics",
+          "colliderSource": "declared",
+          "joints": [],
+          "transformAuthority": "host",
+          "state": {
+            "registered": true,
+            "manipulable": false,
+            "carryable": false,
+            "held": false,
+            "heldById": null,
+            "body": "kinematic",
+            "mass": 1,
+            "colliderCount": 1,
+            "positionX": 3.9800000190734863,
+            "positionY": 0.9800000190734863,
+            "positionZ": 1.7999999523162842,
+            "linearSpeed": 0,
+            "angularSpeed": 0,
+            "sleeping": true
+          },
+          "position": [
+            3.9800000190734863,
+            0.9800000190734863,
+            1.7999999523162842
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "surfaces": [],
+          "physicsVerified": false
+        },
+        "capabilities": [
+          {
+            "id": "key-5c11bd-6:$root:register",
+            "target": "key-5c11bd-6",
+            "name": "register",
+            "action": "invoke",
+            "source": "project",
+            "executor": "project-action",
+            "description": "确认登记当前已稳定放在本台的唯一指定样品",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "specimenId": {
+                  "type": "string",
+                  "enum": [
+                    "specimen-66a1a8-1",
+                    "specimen-70fa13-3"
+                  ]
+                }
+              },
+              "required": [
+                "specimenId"
+              ],
+              "additionalProperties": false
+            },
+            "available": true,
+            "verification": "project-defined"
+          }
+        ]
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:19.813Z"
+    },
+    {
+      "name": "scene_interact",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "requestId": "cd523381-8d80-4709-b084-3a9209631ce8",
+        "interaction": {
+          "action": "invoke",
+          "actor": "lab-operator",
+          "target": "key-5c11bd-6",
+          "name": "register",
+          "source": "project",
+          "args": {
+            "specimenId": "specimen-70fa13-3"
+          }
+        }
+      },
+      "response": {
+        "id": "job_ca8b3a71-ba90-46c6-864a-b1cb2c309e0e",
+        "status": "running"
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:21.573Z"
+    },
+    {
+      "name": "scene_job",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "jobId": "job_ca8b3a71-ba90-46c6-864a-b1cb2c309e0e"
+      },
+      "response": {
+        "id": "job_ca8b3a71-ba90-46c6-864a-b1cb2c309e0e",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 15,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "verified": true,
+              "kind": "solver-key-and-live-support",
+              "physicsVerified": false
+            }
+          },
+          "diagnostics": [],
+          "value": {
+            "status": "project-action-completed",
+            "targetId": "key-5c11bd-6",
+            "action": "register",
+            "executed": true,
+            "verified": true,
+            "physicsVerified": false,
+            "evidenceKind": "project-defined",
+            "verificationRequested": true,
+            "before": {
+              "stationId": "bench-e126c9-5",
+              "approach": [
+                3.98,
+                0,
+                2.66
+              ],
+              "loadedSpecimen": "specimen-70fa13-3",
+              "registeredSpecimen": null,
+              "travel": -1.907348634588857e-8
+            },
+            "after": {
+              "stationId": "bench-e126c9-5",
+              "approach": [
+                3.98,
+                0,
+                2.66
+              ],
+              "loadedSpecimen": "specimen-70fa13-3",
+              "registeredSpecimen": "specimen-70fa13-3",
+              "travel": 0.07499990940093992
+            },
+            "value": {
+              "specimenId": "specimen-70fa13-3",
+              "travel": 0.07499990940093992
+            },
+            "evidence": {
+              "verified": true,
+              "kind": "solver-key-and-live-support",
+              "physicsVerified": false
+            }
+          },
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:23.251Z"
+    },
+    {
+      "name": "scene_verify",
+      "arguments": {
+        "worldSessionId": "20f08e6f-61d6-439c-b041-88bbc8288e2e",
+        "criteria": [
+          {
+            "id": "delivered",
+            "kind": "relation-exists",
+            "subject": "specimen-70fa13-3",
+            "predicate": "ON",
+            "object": "bench-e126c9-5",
+            "surfaceId": "top"
+          },
+          {
+            "id": "registered",
+            "kind": "state-equals",
+            "targetId": "key-5c11bd-6",
+            "stateKey": "registeredSpecimen",
+            "value": "specimen-70fa13-3",
+            "source": "project"
+          },
+          {
+            "id": "receipt",
+            "kind": "interaction-verified",
+            "targetId": "key-5c11bd-6",
+            "capability": "register",
+            "source": "project"
+          },
+          {
+            "id": "other-sample",
+            "kind": "relation-exists",
+            "subject": "specimen-66a1a8-1",
+            "predicate": "ON",
+            "object": "rack-aaebbe-2",
+            "surfaceId": "top"
+          },
+          {
+            "id": "unused-bench",
+            "kind": "state-equals",
+            "targetId": "key-af6307-8",
+            "stateKey": "registeredSpecimen",
+            "value": null,
+            "source": "project"
+          },
+          {
+            "id": "released",
+            "kind": "state-equals",
+            "targetId": "specimen-70fa13-3",
+            "stateKey": "held",
+            "value": false,
+            "source": "native-physics"
+          }
+        ]
+      },
+      "response": {
+        "schema": "agentscape.scene-result",
+        "schemaVersion": 1,
+        "operation": "verify",
+        "status": "succeeded",
+        "revision": 15,
+        "admission": null,
+        "verification": {
+          "status": "verified",
+          "evidence": {
+            "schema": "agentscape.world-acceptance",
+            "schemaVersion": 1,
+            "status": "world-accepted",
+            "checks": [
+              {
+                "id": "delivered",
+                "kind": "relation-exists",
+                "verified": true,
+                "subject": "specimen-70fa13-3",
+                "predicate": "ON",
+                "object": "bench-e126c9-5",
+                "surfaceId": "top",
+                "truth": "true",
+                "source": "physics-support",
+                "evidenceKind": "solver-contact+spatial-geometry",
+                "evidence": {
+                  "geometry": {
+                    "supported": true,
+                    "subjectId": "specimen-70fa13-3",
+                    "targetId": "bench-e126c9-5",
+                    "surfaceId": "top",
+                    "withinX": true,
+                    "withinZ": true,
+                    "aboveSurface": true,
+                    "verticalGap": -0.0001,
+                    "gap": 0.0001,
+                    "tolerance": 0.03,
+                    "evidence": "spatial-geometry"
+                  },
+                  "contacts": [
+                    {
+                      "source": {
+                        "kind": "object",
+                        "objectId": "specimen-70fa13-3",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "target": {
+                        "kind": "object",
+                        "objectId": "bench-e126c9-5",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "external": true,
+                      "manifoldCount": 1,
+                      "contactCount": 4,
+                      "activeContactCount": 4,
+                      "minDistance": 0.0068374574184417725,
+                      "totalImpulse": 0.11445000022649765,
+                      "evidenceKind": "solver-contact",
+                      "impulseAvailable": true,
+                      "normal": [
+                        0,
+                        -1,
+                        0
+                      ]
+                    }
+                  ],
+                  "motion": {
+                    "sleeping": true,
+                    "linearVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "linearSpeed": 0,
+                    "angularSpeed": 0
+                  }
+                }
+              },
+              {
+                "id": "registered",
+                "kind": "state-equals",
+                "targetId": "key-5c11bd-6",
+                "stateKey": "registeredSpecimen",
+                "expected": "specimen-70fa13-3",
+                "source": "project",
+                "verified": true,
+                "truth": "true",
+                "actual": "specimen-70fa13-3"
+              },
+              {
+                "id": "receipt",
+                "kind": "interaction-verified",
+                "verified": true,
+                "targetId": "key-5c11bd-6",
+                "expected": "REGISTER",
+                "source": "project",
+                "evidence": {
+                  "schema": "agentscape.interaction-evidence",
+                  "schemaVersion": 1,
+                  "worldRevisionId": "session:ea141289-fb60-48e3-affe-2b91a22b8b30",
+                  "targetId": "key-5c11bd-6",
+                  "capability": "REGISTER",
+                  "verified": true,
+                  "source": "project-defined",
+                  "commandId": "job_ca8b3a71-ba90-46c6-864a-b1cb2c309e0e",
+                  "result": {
+                    "status": "project-action-completed",
+                    "action": "register",
+                    "targetId": "key-5c11bd-6",
+                    "evidenceKind": "project-defined",
+                    "physicsVerified": false
+                  }
+                }
+              },
+              {
+                "id": "other-sample",
+                "kind": "relation-exists",
+                "verified": true,
+                "subject": "specimen-66a1a8-1",
+                "predicate": "ON",
+                "object": "rack-aaebbe-2",
+                "surfaceId": "top",
+                "truth": "true",
+                "source": "physics-support",
+                "evidenceKind": "solver-contact+spatial-geometry",
+                "evidence": {
+                  "geometry": {
+                    "supported": true,
+                    "subjectId": "specimen-66a1a8-1",
+                    "targetId": "rack-aaebbe-2",
+                    "surfaceId": "top",
+                    "withinX": true,
+                    "withinZ": true,
+                    "aboveSurface": true,
+                    "verticalGap": -0.0001,
+                    "gap": 0.0001,
+                    "tolerance": 0.03,
+                    "evidence": "spatial-geometry"
+                  },
+                  "contacts": [
+                    {
+                      "source": {
+                        "kind": "object",
+                        "objectId": "specimen-66a1a8-1",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "target": {
+                        "kind": "object",
+                        "objectId": "rack-aaebbe-2",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "external": true,
+                      "manifoldCount": 1,
+                      "contactCount": 4,
+                      "activeContactCount": 4,
+                      "minDistance": 0.011999934911727905,
+                      "totalImpulse": 0.11444999277591705,
+                      "evidenceKind": "solver-contact",
+                      "impulseAvailable": true,
+                      "normal": [
+                        0,
+                        -1,
+                        0
+                      ]
+                    }
+                  ],
+                  "motion": {
+                    "sleeping": true,
+                    "linearVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "linearSpeed": 0,
+                    "angularSpeed": 0
+                  }
+                }
+              },
+              {
+                "id": "unused-bench",
+                "kind": "state-equals",
+                "targetId": "key-af6307-8",
+                "stateKey": "registeredSpecimen",
+                "expected": null,
+                "source": "project",
+                "verified": true,
+                "truth": "true",
+                "actual": null
+              },
+              {
+                "id": "released",
+                "kind": "state-equals",
+                "targetId": "specimen-70fa13-3",
+                "stateKey": "held",
+                "expected": false,
+                "source": "native-physics",
+                "verified": true,
+                "truth": "true",
+                "actual": false
+              }
+            ],
+            "verifiedCount": 6,
+            "failedCount": 0
+          }
+        },
+        "diagnostics": [],
+        "value": {
+          "schema": "agentscape.world-acceptance",
+          "schemaVersion": 1,
+          "status": "world-accepted",
+          "checks": [
+            {
+              "id": "delivered",
+              "kind": "relation-exists",
+              "verified": true,
+              "subject": "specimen-70fa13-3",
+              "predicate": "ON",
+              "object": "bench-e126c9-5",
+              "surfaceId": "top",
+              "truth": "true",
+              "source": "physics-support",
+              "evidenceKind": "solver-contact+spatial-geometry",
+              "evidence": {
+                "geometry": {
+                  "supported": true,
+                  "subjectId": "specimen-70fa13-3",
+                  "targetId": "bench-e126c9-5",
+                  "surfaceId": "top",
+                  "withinX": true,
+                  "withinZ": true,
+                  "aboveSurface": true,
+                  "verticalGap": -0.0001,
+                  "gap": 0.0001,
+                  "tolerance": 0.03,
+                  "evidence": "spatial-geometry"
+                },
+                "contacts": [
+                  {
+                    "source": {
+                      "kind": "object",
+                      "objectId": "specimen-70fa13-3",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "target": {
+                      "kind": "object",
+                      "objectId": "bench-e126c9-5",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "external": true,
+                    "manifoldCount": 1,
+                    "contactCount": 4,
+                    "activeContactCount": 4,
+                    "minDistance": 0.0068374574184417725,
+                    "totalImpulse": 0.11445000022649765,
+                    "evidenceKind": "solver-contact",
+                    "impulseAvailable": true,
+                    "normal": [
+                      0,
+                      -1,
+                      0
+                    ]
+                  }
+                ],
+                "motion": {
+                  "sleeping": true,
+                  "linearVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "angularVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "linearSpeed": 0,
+                  "angularSpeed": 0
+                }
+              }
+            },
+            {
+              "id": "registered",
+              "kind": "state-equals",
+              "targetId": "key-5c11bd-6",
+              "stateKey": "registeredSpecimen",
+              "expected": "specimen-70fa13-3",
+              "source": "project",
+              "verified": true,
+              "truth": "true",
+              "actual": "specimen-70fa13-3"
+            },
+            {
+              "id": "receipt",
+              "kind": "interaction-verified",
+              "verified": true,
+              "targetId": "key-5c11bd-6",
+              "expected": "REGISTER",
+              "source": "project",
+              "evidence": {
+                "schema": "agentscape.interaction-evidence",
+                "schemaVersion": 1,
+                "worldRevisionId": "session:ea141289-fb60-48e3-affe-2b91a22b8b30",
+                "targetId": "key-5c11bd-6",
+                "capability": "REGISTER",
+                "verified": true,
+                "source": "project-defined",
+                "commandId": "job_ca8b3a71-ba90-46c6-864a-b1cb2c309e0e",
+                "result": {
+                  "status": "project-action-completed",
+                  "action": "register",
+                  "targetId": "key-5c11bd-6",
+                  "evidenceKind": "project-defined",
+                  "physicsVerified": false
+                }
+              }
+            },
+            {
+              "id": "other-sample",
+              "kind": "relation-exists",
+              "verified": true,
+              "subject": "specimen-66a1a8-1",
+              "predicate": "ON",
+              "object": "rack-aaebbe-2",
+              "surfaceId": "top",
+              "truth": "true",
+              "source": "physics-support",
+              "evidenceKind": "solver-contact+spatial-geometry",
+              "evidence": {
+                "geometry": {
+                  "supported": true,
+                  "subjectId": "specimen-66a1a8-1",
+                  "targetId": "rack-aaebbe-2",
+                  "surfaceId": "top",
+                  "withinX": true,
+                  "withinZ": true,
+                  "aboveSurface": true,
+                  "verticalGap": -0.0001,
+                  "gap": 0.0001,
+                  "tolerance": 0.03,
+                  "evidence": "spatial-geometry"
+                },
+                "contacts": [
+                  {
+                    "source": {
+                      "kind": "object",
+                      "objectId": "specimen-66a1a8-1",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "target": {
+                      "kind": "object",
+                      "objectId": "rack-aaebbe-2",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "external": true,
+                    "manifoldCount": 1,
+                    "contactCount": 4,
+                    "activeContactCount": 4,
+                    "minDistance": 0.011999934911727905,
+                    "totalImpulse": 0.11444999277591705,
+                    "evidenceKind": "solver-contact",
+                    "impulseAvailable": true,
+                    "normal": [
+                      0,
+                      -1,
+                      0
+                    ]
+                  }
+                ],
+                "motion": {
+                  "sleeping": true,
+                  "linearVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "angularVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "linearSpeed": 0,
+                  "angularSpeed": 0
+                }
+              }
+            },
+            {
+              "id": "unused-bench",
+              "kind": "state-equals",
+              "targetId": "key-af6307-8",
+              "stateKey": "registeredSpecimen",
+              "expected": null,
+              "source": "project",
+              "verified": true,
+              "truth": "true",
+              "actual": null
+            },
+            {
+              "id": "released",
+              "kind": "state-equals",
+              "targetId": "specimen-70fa13-3",
+              "stateKey": "held",
+              "expected": false,
+              "source": "native-physics",
+              "verified": true,
+              "truth": "true",
+              "actual": false
+            }
+          ],
+          "verifiedCount": 6,
+          "failedCount": 0
+        }
+      },
+      "isError": false,
+      "time": "2026-12-23T07:09:32.476Z"
+    }
+  ],
+  "independentRubric": {
+    "initial": {
+      "seed": 596013926,
+      "criteria": [
+        {
+          "id": "correct-specimen-on-destination",
+          "kind": "relation-exists",
+          "subject": "specimen-70fa13-3",
+          "predicate": "ON",
+          "object": "bench-e126c9-5",
+          "surfaceId": "top"
+        },
+        {
+          "id": "correct-specimen-registered",
+          "kind": "state-equals",
+          "targetId": "key-5c11bd-6",
+          "stateKey": "registeredSpecimen",
+          "source": "project",
+          "value": "specimen-70fa13-3"
+        },
+        {
+          "id": "verified-registration",
+          "kind": "interaction-verified",
+          "targetId": "key-5c11bd-6",
+          "capability": "register",
+          "source": "project"
+        },
+        {
+          "id": "untargeted-specimen-on-original-rack",
+          "kind": "relation-exists",
+          "subject": "specimen-66a1a8-1",
+          "predicate": "ON",
+          "object": "rack-aaebbe-2",
+          "surfaceId": "top"
+        },
+        {
+          "id": "untargeted-station-unused",
+          "kind": "state-equals",
+          "targetId": "key-af6307-8",
+          "stateKey": "registeredSpecimen",
+          "source": "project",
+          "value": null
+        },
+        {
+          "id": "released-specimen",
+          "kind": "state-equals",
+          "targetId": "specimen-70fa13-3",
+          "stateKey": "held",
+          "source": "native-physics",
+          "value": false
+        }
+      ],
+      "report": {
+        "schema": "agentscape.scene-result",
+        "schemaVersion": 1,
+        "operation": "verify",
+        "status": "succeeded",
+        "revision": 11,
+        "admission": null,
+        "verification": {
+          "status": "unverified",
+          "evidence": {
+            "schema": "agentscape.world-acceptance",
+            "schemaVersion": 1,
+            "status": "world-incomplete",
+            "checks": [
+              {
+                "id": "correct-specimen-on-destination",
+                "kind": "relation-exists",
+                "verified": false,
+                "subject": "specimen-70fa13-3",
+                "predicate": "ON",
+                "object": "bench-e126c9-5",
+                "surfaceId": "top",
+                "truth": "false",
+                "source": "physics-support",
+                "reason": "SUPPORT_GEOMETRY_MISMATCH"
+              },
+              {
+                "id": "correct-specimen-registered",
+                "kind": "state-equals",
+                "targetId": "key-5c11bd-6",
+                "stateKey": "registeredSpecimen",
+                "expected": "specimen-70fa13-3",
+                "source": "project",
+                "verified": false,
+                "truth": "false",
+                "actual": null,
+                "reason": "STATE_MISMATCH"
+              },
+              {
+                "id": "verified-registration",
+                "kind": "interaction-verified",
+                "verified": false,
+                "targetId": "key-5c11bd-6",
+                "expected": "REGISTER",
+                "source": "project",
+                "reason": "INTERACTION_NOT_VERIFIED"
+              },
+              {
+                "id": "untargeted-specimen-on-original-rack",
+                "kind": "relation-exists",
+                "verified": true,
+                "subject": "specimen-66a1a8-1",
+                "predicate": "ON",
+                "object": "rack-aaebbe-2",
+                "surfaceId": "top",
+                "truth": "true",
+                "source": "physics-support",
+                "evidenceKind": "solver-contact+spatial-geometry",
+                "evidence": {
+                  "geometry": {
+                    "supported": true,
+                    "subjectId": "specimen-66a1a8-1",
+                    "targetId": "rack-aaebbe-2",
+                    "surfaceId": "top",
+                    "withinX": true,
+                    "withinZ": true,
+                    "aboveSurface": true,
+                    "verticalGap": -0.0001,
+                    "gap": 0.0001,
+                    "tolerance": 0.03,
+                    "evidence": "spatial-geometry"
+                  },
+                  "contacts": [
+                    {
+                      "source": {
+                        "kind": "object",
+                        "objectId": "specimen-66a1a8-1",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "target": {
+                        "kind": "object",
+                        "objectId": "rack-aaebbe-2",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "external": true,
+                      "manifoldCount": 1,
+                      "contactCount": 4,
+                      "activeContactCount": 4,
+                      "minDistance": 0.011999934911727905,
+                      "totalImpulse": 0.11444999277591705,
+                      "evidenceKind": "solver-contact",
+                      "impulseAvailable": true,
+                      "normal": [
+                        0,
+                        -1,
+                        0
+                      ]
+                    }
+                  ],
+                  "motion": {
+                    "sleeping": true,
+                    "linearVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "linearSpeed": 0,
+                    "angularSpeed": 0
+                  }
+                }
+              },
+              {
+                "id": "untargeted-station-unused",
+                "kind": "state-equals",
+                "targetId": "key-af6307-8",
+                "stateKey": "registeredSpecimen",
+                "expected": null,
+                "source": "project",
+                "verified": true,
+                "truth": "true",
+                "actual": null
+              },
+              {
+                "id": "released-specimen",
+                "kind": "state-equals",
+                "targetId": "specimen-70fa13-3",
+                "stateKey": "held",
+                "expected": false,
+                "source": "native-physics",
+                "verified": true,
+                "truth": "true",
+                "actual": false
+              }
+            ],
+            "verifiedCount": 3,
+            "failedCount": 3
+          }
+        },
+        "diagnostics": [],
+        "value": {
+          "schema": "agentscape.world-acceptance",
+          "schemaVersion": 1,
+          "status": "world-incomplete",
+          "checks": [
+            {
+              "id": "correct-specimen-on-destination",
+              "kind": "relation-exists",
+              "verified": false,
+              "subject": "specimen-70fa13-3",
+              "predicate": "ON",
+              "object": "bench-e126c9-5",
+              "surfaceId": "top",
+              "truth": "false",
+              "source": "physics-support",
+              "reason": "SUPPORT_GEOMETRY_MISMATCH"
+            },
+            {
+              "id": "correct-specimen-registered",
+              "kind": "state-equals",
+              "targetId": "key-5c11bd-6",
+              "stateKey": "registeredSpecimen",
+              "expected": "specimen-70fa13-3",
+              "source": "project",
+              "verified": false,
+              "truth": "false",
+              "actual": null,
+              "reason": "STATE_MISMATCH"
+            },
+            {
+              "id": "verified-registration",
+              "kind": "interaction-verified",
+              "verified": false,
+              "targetId": "key-5c11bd-6",
+              "expected": "REGISTER",
+              "source": "project",
+              "reason": "INTERACTION_NOT_VERIFIED"
+            },
+            {
+              "id": "untargeted-specimen-on-original-rack",
+              "kind": "relation-exists",
+              "verified": true,
+              "subject": "specimen-66a1a8-1",
+              "predicate": "ON",
+              "object": "rack-aaebbe-2",
+              "surfaceId": "top",
+              "truth": "true",
+              "source": "physics-support",
+              "evidenceKind": "solver-contact+spatial-geometry",
+              "evidence": {
+                "geometry": {
+                  "supported": true,
+                  "subjectId": "specimen-66a1a8-1",
+                  "targetId": "rack-aaebbe-2",
+                  "surfaceId": "top",
+                  "withinX": true,
+                  "withinZ": true,
+                  "aboveSurface": true,
+                  "verticalGap": -0.0001,
+                  "gap": 0.0001,
+                  "tolerance": 0.03,
+                  "evidence": "spatial-geometry"
+                },
+                "contacts": [
+                  {
+                    "source": {
+                      "kind": "object",
+                      "objectId": "specimen-66a1a8-1",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "target": {
+                      "kind": "object",
+                      "objectId": "rack-aaebbe-2",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "external": true,
+                    "manifoldCount": 1,
+                    "contactCount": 4,
+                    "activeContactCount": 4,
+                    "minDistance": 0.011999934911727905,
+                    "totalImpulse": 0.11444999277591705,
+                    "evidenceKind": "solver-contact",
+                    "impulseAvailable": true,
+                    "normal": [
+                      0,
+                      -1,
+                      0
+                    ]
+                  }
+                ],
+                "motion": {
+                  "sleeping": true,
+                  "linearVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "angularVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "linearSpeed": 0,
+                  "angularSpeed": 0
+                }
+              }
+            },
+            {
+              "id": "untargeted-station-unused",
+              "kind": "state-equals",
+              "targetId": "key-af6307-8",
+              "stateKey": "registeredSpecimen",
+              "expected": null,
+              "source": "project",
+              "verified": true,
+              "truth": "true",
+              "actual": null
+            },
+            {
+              "id": "released-specimen",
+              "kind": "state-equals",
+              "targetId": "specimen-70fa13-3",
+              "stateKey": "held",
+              "expected": false,
+              "source": "native-physics",
+              "verified": true,
+              "truth": "true",
+              "actual": false
+            }
+          ],
+          "verifiedCount": 3,
+          "failedCount": 3
+        }
+      }
+    },
+    "final": {
+      "seed": 596013926,
+      "criteria": [
+        {
+          "id": "correct-specimen-on-destination",
+          "kind": "relation-exists",
+          "subject": "specimen-70fa13-3",
+          "predicate": "ON",
+          "object": "bench-e126c9-5",
+          "surfaceId": "top"
+        },
+        {
+          "id": "correct-specimen-registered",
+          "kind": "state-equals",
+          "targetId": "key-5c11bd-6",
+          "stateKey": "registeredSpecimen",
+          "source": "project",
+          "value": "specimen-70fa13-3"
+        },
+        {
+          "id": "verified-registration",
+          "kind": "interaction-verified",
+          "targetId": "key-5c11bd-6",
+          "capability": "register",
+          "source": "project"
+        },
+        {
+          "id": "untargeted-specimen-on-original-rack",
+          "kind": "relation-exists",
+          "subject": "specimen-66a1a8-1",
+          "predicate": "ON",
+          "object": "rack-aaebbe-2",
+          "surfaceId": "top"
+        },
+        {
+          "id": "untargeted-station-unused",
+          "kind": "state-equals",
+          "targetId": "key-af6307-8",
+          "stateKey": "registeredSpecimen",
+          "source": "project",
+          "value": null
+        },
+        {
+          "id": "released-specimen",
+          "kind": "state-equals",
+          "targetId": "specimen-70fa13-3",
+          "stateKey": "held",
+          "source": "native-physics",
+          "value": false
+        }
+      ],
+      "report": {
+        "schema": "agentscape.scene-result",
+        "schemaVersion": 1,
+        "operation": "verify",
+        "status": "succeeded",
+        "revision": 15,
+        "admission": null,
+        "verification": {
+          "status": "verified",
+          "evidence": {
+            "schema": "agentscape.world-acceptance",
+            "schemaVersion": 1,
+            "status": "world-accepted",
+            "checks": [
+              {
+                "id": "correct-specimen-on-destination",
+                "kind": "relation-exists",
+                "verified": true,
+                "subject": "specimen-70fa13-3",
+                "predicate": "ON",
+                "object": "bench-e126c9-5",
+                "surfaceId": "top",
+                "truth": "true",
+                "source": "physics-support",
+                "evidenceKind": "solver-contact+spatial-geometry",
+                "evidence": {
+                  "geometry": {
+                    "supported": true,
+                    "subjectId": "specimen-70fa13-3",
+                    "targetId": "bench-e126c9-5",
+                    "surfaceId": "top",
+                    "withinX": true,
+                    "withinZ": true,
+                    "aboveSurface": true,
+                    "verticalGap": -0.0001,
+                    "gap": 0.0001,
+                    "tolerance": 0.03,
+                    "evidence": "spatial-geometry"
+                  },
+                  "contacts": [
+                    {
+                      "source": {
+                        "kind": "object",
+                        "objectId": "specimen-70fa13-3",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "target": {
+                        "kind": "object",
+                        "objectId": "bench-e126c9-5",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "external": true,
+                      "manifoldCount": 1,
+                      "contactCount": 4,
+                      "activeContactCount": 4,
+                      "minDistance": 0.0068374574184417725,
+                      "totalImpulse": 0.11445000022649765,
+                      "evidenceKind": "solver-contact",
+                      "impulseAvailable": true,
+                      "normal": [
+                        0,
+                        -1,
+                        0
+                      ]
+                    }
+                  ],
+                  "motion": {
+                    "sleeping": true,
+                    "linearVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "linearSpeed": 0,
+                    "angularSpeed": 0
+                  }
+                }
+              },
+              {
+                "id": "correct-specimen-registered",
+                "kind": "state-equals",
+                "targetId": "key-5c11bd-6",
+                "stateKey": "registeredSpecimen",
+                "expected": "specimen-70fa13-3",
+                "source": "project",
+                "verified": true,
+                "truth": "true",
+                "actual": "specimen-70fa13-3"
+              },
+              {
+                "id": "verified-registration",
+                "kind": "interaction-verified",
+                "verified": true,
+                "targetId": "key-5c11bd-6",
+                "expected": "REGISTER",
+                "source": "project",
+                "evidence": {
+                  "schema": "agentscape.interaction-evidence",
+                  "schemaVersion": 1,
+                  "worldRevisionId": "session:ea141289-fb60-48e3-affe-2b91a22b8b30",
+                  "targetId": "key-5c11bd-6",
+                  "capability": "REGISTER",
+                  "verified": true,
+                  "source": "project-defined",
+                  "commandId": "job_ca8b3a71-ba90-46c6-864a-b1cb2c309e0e",
+                  "result": {
+                    "status": "project-action-completed",
+                    "action": "register",
+                    "targetId": "key-5c11bd-6",
+                    "evidenceKind": "project-defined",
+                    "physicsVerified": false
+                  }
+                }
+              },
+              {
+                "id": "untargeted-specimen-on-original-rack",
+                "kind": "relation-exists",
+                "verified": true,
+                "subject": "specimen-66a1a8-1",
+                "predicate": "ON",
+                "object": "rack-aaebbe-2",
+                "surfaceId": "top",
+                "truth": "true",
+                "source": "physics-support",
+                "evidenceKind": "solver-contact+spatial-geometry",
+                "evidence": {
+                  "geometry": {
+                    "supported": true,
+                    "subjectId": "specimen-66a1a8-1",
+                    "targetId": "rack-aaebbe-2",
+                    "surfaceId": "top",
+                    "withinX": true,
+                    "withinZ": true,
+                    "aboveSurface": true,
+                    "verticalGap": -0.0001,
+                    "gap": 0.0001,
+                    "tolerance": 0.03,
+                    "evidence": "spatial-geometry"
+                  },
+                  "contacts": [
+                    {
+                      "source": {
+                        "kind": "object",
+                        "objectId": "specimen-66a1a8-1",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "target": {
+                        "kind": "object",
+                        "objectId": "rack-aaebbe-2",
+                        "partName": "$root",
+                        "colliderIndex": 0
+                      },
+                      "external": true,
+                      "manifoldCount": 1,
+                      "contactCount": 4,
+                      "activeContactCount": 4,
+                      "minDistance": 0.011999934911727905,
+                      "totalImpulse": 0.11444999277591705,
+                      "evidenceKind": "solver-contact",
+                      "impulseAvailable": true,
+                      "normal": [
+                        0,
+                        -1,
+                        0
+                      ]
+                    }
+                  ],
+                  "motion": {
+                    "sleeping": true,
+                    "linearVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "linearSpeed": 0,
+                    "angularSpeed": 0
+                  }
+                }
+              },
+              {
+                "id": "untargeted-station-unused",
+                "kind": "state-equals",
+                "targetId": "key-af6307-8",
+                "stateKey": "registeredSpecimen",
+                "expected": null,
+                "source": "project",
+                "verified": true,
+                "truth": "true",
+                "actual": null
+              },
+              {
+                "id": "released-specimen",
+                "kind": "state-equals",
+                "targetId": "specimen-70fa13-3",
+                "stateKey": "held",
+                "expected": false,
+                "source": "native-physics",
+                "verified": true,
+                "truth": "true",
+                "actual": false
+              }
+            ],
+            "verifiedCount": 6,
+            "failedCount": 0
+          }
+        },
+        "diagnostics": [],
+        "value": {
+          "schema": "agentscape.world-acceptance",
+          "schemaVersion": 1,
+          "status": "world-accepted",
+          "checks": [
+            {
+              "id": "correct-specimen-on-destination",
+              "kind": "relation-exists",
+              "verified": true,
+              "subject": "specimen-70fa13-3",
+              "predicate": "ON",
+              "object": "bench-e126c9-5",
+              "surfaceId": "top",
+              "truth": "true",
+              "source": "physics-support",
+              "evidenceKind": "solver-contact+spatial-geometry",
+              "evidence": {
+                "geometry": {
+                  "supported": true,
+                  "subjectId": "specimen-70fa13-3",
+                  "targetId": "bench-e126c9-5",
+                  "surfaceId": "top",
+                  "withinX": true,
+                  "withinZ": true,
+                  "aboveSurface": true,
+                  "verticalGap": -0.0001,
+                  "gap": 0.0001,
+                  "tolerance": 0.03,
+                  "evidence": "spatial-geometry"
+                },
+                "contacts": [
+                  {
+                    "source": {
+                      "kind": "object",
+                      "objectId": "specimen-70fa13-3",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "target": {
+                      "kind": "object",
+                      "objectId": "bench-e126c9-5",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "external": true,
+                    "manifoldCount": 1,
+                    "contactCount": 4,
+                    "activeContactCount": 4,
+                    "minDistance": 0.0068374574184417725,
+                    "totalImpulse": 0.11445000022649765,
+                    "evidenceKind": "solver-contact",
+                    "impulseAvailable": true,
+                    "normal": [
+                      0,
+                      -1,
+                      0
+                    ]
+                  }
+                ],
+                "motion": {
+                  "sleeping": true,
+                  "linearVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "angularVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "linearSpeed": 0,
+                  "angularSpeed": 0
+                }
+              }
+            },
+            {
+              "id": "correct-specimen-registered",
+              "kind": "state-equals",
+              "targetId": "key-5c11bd-6",
+              "stateKey": "registeredSpecimen",
+              "expected": "specimen-70fa13-3",
+              "source": "project",
+              "verified": true,
+              "truth": "true",
+              "actual": "specimen-70fa13-3"
+            },
+            {
+              "id": "verified-registration",
+              "kind": "interaction-verified",
+              "verified": true,
+              "targetId": "key-5c11bd-6",
+              "expected": "REGISTER",
+              "source": "project",
+              "evidence": {
+                "schema": "agentscape.interaction-evidence",
+                "schemaVersion": 1,
+                "worldRevisionId": "session:ea141289-fb60-48e3-affe-2b91a22b8b30",
+                "targetId": "key-5c11bd-6",
+                "capability": "REGISTER",
+                "verified": true,
+                "source": "project-defined",
+                "commandId": "job_ca8b3a71-ba90-46c6-864a-b1cb2c309e0e",
+                "result": {
+                  "status": "project-action-completed",
+                  "action": "register",
+                  "targetId": "key-5c11bd-6",
+                  "evidenceKind": "project-defined",
+                  "physicsVerified": false
+                }
+              }
+            },
+            {
+              "id": "untargeted-specimen-on-original-rack",
+              "kind": "relation-exists",
+              "verified": true,
+              "subject": "specimen-66a1a8-1",
+              "predicate": "ON",
+              "object": "rack-aaebbe-2",
+              "surfaceId": "top",
+              "truth": "true",
+              "source": "physics-support",
+              "evidenceKind": "solver-contact+spatial-geometry",
+              "evidence": {
+                "geometry": {
+                  "supported": true,
+                  "subjectId": "specimen-66a1a8-1",
+                  "targetId": "rack-aaebbe-2",
+                  "surfaceId": "top",
+                  "withinX": true,
+                  "withinZ": true,
+                  "aboveSurface": true,
+                  "verticalGap": -0.0001,
+                  "gap": 0.0001,
+                  "tolerance": 0.03,
+                  "evidence": "spatial-geometry"
+                },
+                "contacts": [
+                  {
+                    "source": {
+                      "kind": "object",
+                      "objectId": "specimen-66a1a8-1",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "target": {
+                      "kind": "object",
+                      "objectId": "rack-aaebbe-2",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "external": true,
+                    "manifoldCount": 1,
+                    "contactCount": 4,
+                    "activeContactCount": 4,
+                    "minDistance": 0.011999934911727905,
+                    "totalImpulse": 0.11444999277591705,
+                    "evidenceKind": "solver-contact",
+                    "impulseAvailable": true,
+                    "normal": [
+                      0,
+                      -1,
+                      0
+                    ]
+                  }
+                ],
+                "motion": {
+                  "sleeping": true,
+                  "linearVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "angularVelocity": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "linearSpeed": 0,
+                  "angularSpeed": 0
+                }
+              }
+            },
+            {
+              "id": "untargeted-station-unused",
+              "kind": "state-equals",
+              "targetId": "key-af6307-8",
+              "stateKey": "registeredSpecimen",
+              "expected": null,
+              "source": "project",
+              "verified": true,
+              "truth": "true",
+              "actual": null
+            },
+            {
+              "id": "released-specimen",
+              "kind": "state-equals",
+              "targetId": "specimen-70fa13-3",
+              "stateKey": "held",
+              "expected": false,
+              "source": "native-physics",
+              "verified": true,
+              "truth": "true",
+              "actual": false
+            }
+          ],
+          "verifiedCount": 6,
+          "failedCount": 0
+        }
+      }
+    },
+    "errors": []
+  }
+}
