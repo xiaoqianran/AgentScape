@@ -61,7 +61,7 @@ export class LocomotionSystem {
     if (record.manifest.type !== 'agent' || !record.manifest.actions?.includes('navigate')) throw new Error(`Object is not a navigable agent: ${id}`);
     if (record.manifest.physics?.body !== 'kinematic') throw new Error(`Navigable agent must use a kinematic body: ${id}`);
     const movementOwner=this.movementOwners.get(record);
-    if(movementOwner && movementOwner!==owner)
+    if(movementOwner && movementOwner.owner!==owner)
       return {status:'cancelled',id,target:[...target],reason:'LOCOMOTION_RESERVED'};
     const start = this.physics.getPosition(id);
     if (!start) throw new Error(`Physics body not available: ${id}`);
@@ -113,8 +113,9 @@ export class LocomotionSystem {
   reserveMovement(id,owner){
     const record=this.store?.has(id) && this.store.get(id);
     if(!record || !owner || this.isBusy(id) || this.movementOwners.has(record))return null;
-    this.movementOwners.set(record,owner);
-    return ()=>{if(this.movementOwners.get(record)===owner)this.movementOwners.delete(record);};
+    const lease={owner};
+    this.movementOwners.set(record,lease);
+    return ()=>{if(this.movementOwners.get(record)===lease)this.movementOwners.delete(record);};
   }
   requestVersion(id){
     return this.store?.has(id)?this.requestVersions.get(this.store.get(id))??0:null;
