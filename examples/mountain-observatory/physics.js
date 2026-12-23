@@ -1,3 +1,5 @@
+import {createFixedStepAction} from '../../modules/world/runtime/behavior/FixedStepAction.js';
+
 // The fixed structural colliders belong to the native host, not streamed visuals.
 export function createObservatoryPhysics({THREE,scene}){
   const start=[-20,0,0],target=[53,0,0],bridgeTarget=[0,0,0],actorId='observer',stationId='observatory-control',stationAction='record';
@@ -26,45 +28,58 @@ export function createObservatoryPhysics({THREE,scene}){
   const pad=box(controls,'Measurement key',.46,.12,.46,54.2,.92,0,accent);
   const gate=box(controls,'Closed bridge barrier',.26,2.5,3.1,0,1.25,0,roof);
   gate.visible=false;
-  let host,gateHandle,active,revision=0,record=null,disposed=false;
+  let host,gateHandle,revision=0,record=null,disposed=false;
   const travel=.075,rest=.92;
   const fail=code=>Object.assign(new Error(code),{code});
   const pos=id=>host?.world.physics.getPosition(id)??null;
   const near=()=>{const a=pos(actorId);return a&&Math.hypot(a[0]-target[0],a[2]-target[2])<1.25;};
   const bridgeRay=()=>host?.world.physics.raycast([-1,1,0],[1,1,0],{excludeIds:[actorId,stationId]})??null;
   const bridgeSupport=()=>host?.world.physics.raycast([0,.35,0],[0,-.35,0],{excludeIds:[actorId,stationId,'observatory-bridge-barrier']})??null;
+  const atRest=()=>{const p=pos(stationId);return Boolean(p&&Math.abs(p[1]-rest)<.02);};
+  const runner=createFixedStepAction({
+    reserveMovement:(actor,owner)=>host?.world.locomotion.reserveMovement(actor,owner),
+    maxTicks:120,maxSeconds:2,
+    error:kind=>fail({cancelled:'OBSERVATORY_ACTUATION_ABORTED',disposed:'OBSERVATORY_CLOSED',
+      timeout:'OBSERVATORY_ACTUATION_TIMEOUT',movement:'OBSERVATORY_ACTOR_MOVING'}[kind]??'OBSERVATORY_KEY_UNAVAILABLE'),
+    onCancel(job,error){
+      // Do not mint a record while cancelling. The native fixed step
+      // synchronizes the key back to rest; availability checks its solver pose.
+      pad.position.y=rest;
+      runner.finish(job,{error});
+    }
+  });
   const read=()=>({actor:pos(actorId),key:pos(stationId),blocked:Boolean(gateHandle),revision,record,
-    bridgeRay:bridgeRay()?.id??null,bridgeSupported:bridgeSupport()?.environment===true});
+    actionActive:Boolean(runner.active),bridgeRay:bridgeRay()?.id??null,bridgeSupported:bridgeSupport()?.environment===true});
+  function available(actor){return actor===actorId&&!disposed&&!runner.active&&near()&&atRest();}
   function onFixedStep(dt,tick){
-    if(!active)return;
-    if(active.signal?.aborted||disposed||!near()){
-      const job=active;active=null;pad.position.y=rest;job.reject(fail('OBSERVATORY_ACTUATION_ABORTED'));return;
-    }
-    active.elapsed+=dt;
-    if(active.elapsed<=.22)pad.position.y=rest-travel*Math.min(1,active.elapsed/.18);
-    else if(active.elapsed<=.42){
-      const p=pos(stationId);
-      if(p)active.measured=Math.max(active.measured,rest-p[1]);
-      pad.position.y=rest-travel;
-    }else if(active.elapsed<=.64)pad.position.y=rest-travel*(1-Math.min(1,(active.elapsed-.42)/.18));
-    else{
-      const job=active;active=null;pad.position.y=rest;
-      const p=pos(stationId);
-      if(job.measured<.06||!p||Math.abs(p[1]-rest)>.02){job.reject(fail('OBSERVATORY_KEY_TRAVEL_UNVERIFIED'));return;}
-      revision++;record={revision,tick,travel:job.measured,returned:Math.abs(p[1]-rest)<.02,kind:'kinematic-key-readback'};
-      job.resolve(record);
-    }
+    runner.step(dt,tick,job=>{
+      if(!near())throw fail('OBSERVATORY_ACTUATION_ABORTED');
+      const elapsed=job.fixedStep.seconds;
+      if(elapsed<=.22)pad.position.y=rest-travel*Math.min(1,elapsed/.18);
+      else if(elapsed<=.42){
+        const p=pos(stationId);
+        if(p)job.measured=Math.max(job.measured,rest-p[1]);
+        pad.position.y=rest-travel;
+      }else if(elapsed<=.64)pad.position.y=rest-travel*(1-Math.min(1,(elapsed-.42)/.18));
+      else{
+        pad.position.y=rest;
+        const p=pos(stationId);
+        if(job.measured<.06||!p||Math.abs(p[1]-rest)>.02)throw fail('OBSERVATORY_KEY_TRAVEL_UNVERIFIED');
+        revision++;record={revision,tick,travel:job.measured,returned:Math.abs(p[1]-rest)<.02,kind:'kinematic-key-readback'};
+        runner.finish(job,{value:record});
+      }
+    });
   }
   function install(value){
     host=value;
     host.scene.native.bindComponent({id:stationId,object:pad,semantic:{label:'观测记录键',read},
       physics:{body:'kinematic',colliders:[{shape:'box',halfExtents:[.23,.06,.23]}]},
       actions:[{name:stationAction,description:'从现场触发仪器记录键，真实运动并回读键位',
-        available:({actor})=>actor===actorId&&near()&&!active,
-        execute:(_,{signal})=>new Promise((resolve,reject)=>{
-          if(signal?.aborted||!near()||active){reject(fail('OBSERVATORY_KEY_UNAVAILABLE'));return;}
-          active={elapsed:0,measured:0,signal,resolve,reject};
-        }),
+        available:({actor})=>available(actor),
+        execute:(_,{actor,signal})=>{
+          if(!available(actor))throw fail('OBSERVATORY_KEY_UNAVAILABLE');
+          return runner.begin(actor,{measured:0},{signal});
+        },
         verify:({before,after,value})=>({verified:Boolean(value?.travel>=.06&&value.returned&&after.revision>before.revision&&near()),
           kind:'kinematic-key-readback',physicsVerified:true})}]});
   }
@@ -78,6 +93,6 @@ export function createObservatoryPhysics({THREE,scene}){
       catch(error){gate.visible=false;throw error;}
     }else{gateHandle.remove();gateHandle=null;gate.visible=false;}
   }
-  function dispose(){disposed=true;if(active){active.reject(fail('OBSERVATORY_CLOSED'));active=null;}architecture.removeFromParent();controls.removeFromParent();for(const r of resources)r.dispose();}
+  function dispose(){if(disposed)return;disposed=true;runner.dispose();architecture.removeFromParent();controls.removeFromParent();for(const r of resources)r.dispose();}
   return {start,target,bridgeTarget,actorId,stationId,stationAction,staticMeshes:[architecture],onFixedStep,install,setBlocked,read,dispose};
 }
