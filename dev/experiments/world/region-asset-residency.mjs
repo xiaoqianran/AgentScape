@@ -111,12 +111,25 @@ async function runRoute(mode,renderer){
   const eager=new Map(),reports=[];
   const stream=mode==='stream'?new VisualChunkStream({parent:world,concurrency:2,maxChunks:2,
     load:(id,signal)=>regionResource(id,loader,signal),objectOf:r=>r.object,release:r=>r.dispose()}):null;
-  async function draw(){
+  const readback=new OffscreenCanvas(640,360).getContext('2d',{willReadFrequently:true});
+  async function capture(){
+    readback.clearRect(0,0,640,360);
+    readback.drawImage(renderer.domElement,0,0);
+    const {data}=readback.getImageData(0,0,640,360);
+    let foreground=0;
+    for(let i=0;i<data.length;i+=4)
+      if(data[i+3]&&(data[i]!==data[0]||data[i+1]!==data[1]||data[i+2]!==data[2]))foreground++;
+    must(foreground>0,'BLANK_RENDER_READBACK');
+    const hash=await crypto.subtle.digest('SHA-256',data);
+    return {foreground,sha256:[...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('')};
+  }
+  async function draw(snapshot=false){
     renderer.render(scene,camera);
     const stats=counters(renderer);
+    const pixels=snapshot?capture():null;
     if(renderer.backend.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
     else renderer.backend.gl.finish();
-    return stats;
+    return {stats,pixels:await pixels};
   }
   try{
     if(!stream){
@@ -138,11 +151,13 @@ async function runRoute(mode,renderer){
       must(world.children.length===ids.length&&ids.every(id=>world.getObjectByName(id)),'WRONG_RENDERED_REGIONS');
       const center=ids.reduce((acc,id)=>acc+regions[id].x,0)/ids.length;
       camera.position.set(center,9,21);camera.lookAt(center,0,0);
-      const gpu=await draw();
+      const {stats:gpu}=await draw();
       must(gpu.calls>0,'EMPTY_DRAW');
       // Follow-up draw after asynchronous browser bookkeeping can settle.
       await frame();
-      reports.push({regions:ids,readyAndFirstDrawMs:round(performance.now()-start),asset:loader.stats(),renderer:await draw(),
+      const readyAndFirstDrawMs=round(performance.now()-start);
+      const {stats,pixels}=await draw(true);
+      reports.push({regions:ids,readyAndFirstDrawMs,asset:loader.stats(),renderer:stats,pixels,
         decodedSoFar:loads.length,textureDisposals:loads.reduce((sum,row)=>sum+row.disposedTextures,0),
         geometryDisposals:loads.reduce((sum,row)=>sum+row.disposedGeometries,0)});
     }
@@ -155,7 +170,10 @@ async function runRoute(mode,renderer){
   }finally{stream?.dispose();for(const resource of eager.values())resource.dispose();}
   must(isZero(loader.stats())&&!world.children.length,'OWNERSHIP_LEAK');
   must(loads.every(l=>l.geometries===l.disposedGeometries&&l.textures===l.disposedTextures),'GPU_OBJECT_DISPOSAL_NOT_BALANCED');
-  return {mode,stops:reports,loads,closed:{asset:loader.stats(),renderer:draw(),stream:stream?.status()??null}};
+  const {stats:closedRenderer}=await draw();
+  must(['textures','geometries','textureBytes','totalBytes'].every(key=>Number.isFinite(closedRenderer[key])),
+    'CLOSED_RENDERER_COUNTERS_UNAVAILABLE');
+  return {mode,stops:reports,loads,closed:{asset:loader.stats(),renderer:closedRenderer,stream:stream?.status()??null}};
 }
 
 export async function measureRegionAssets(mode='webgl2') {
@@ -168,6 +186,10 @@ export async function measureRegionAssets(mode='webgl2') {
   document.body.append(renderer.domElement);
   try{
     const eager=await runRoute('eager',renderer),stream=await runRoute('stream',renderer);
+    must(eager.stops.every((stop,i)=>stop.renderer.calls===stream.stops[i].renderer.calls),'VISIBLE_DRAW_COUNT_CHANGED');
+    must(eager.stops.every((stop,i)=>stop.pixels.sha256===stream.stops[i].pixels.sha256),'REGIONAL_RGBA_MISMATCH');
+    const closureKeys=['textures','geometries','textureBytes','totalBytes'];
+    must(closureKeys.every(key=>eager.closed.renderer[key]===stream.closed.renderer[key]),'WARMED_RENDERER_CLOSURES_DIFFER');
     const cancelled=await checkSharedCancellation();
     return {schema:1,scope:'AssetLoader references and renderer accounting, not device VRAM or JS heap',
       browser:navigator.userAgent,three:THREE.REVISION,backend:info.backend,adapter,resolution:[640,360],eager,stream,cancelled};

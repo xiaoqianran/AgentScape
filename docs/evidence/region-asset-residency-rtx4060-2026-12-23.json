@@ -5,7 +5,7 @@
   "baseCommit": "85f44950a064adedf725d43fc627a629d4623b90",
   "benchmarkBlobs": {
     "dev/benchmarks/region-asset-residency.mjs": "b759f942322164eed4e9d12f8b9f73b4d2b94c7d",
-    "dev/experiments/world/region-asset-residency.mjs": "e8176229aff099009f6420bb09492b12819784c8"
+    "dev/experiments/world/region-asset-residency.mjs": "b64d504d199744a06745098e2e21b2d14f0a66b5"
   },
   "cases": [
     {
@@ -29,7 +29,7 @@
               "west",
               "bridge"
             ],
-            "readyAndFirstDrawMs": 130.4,
+            "readyAndFirstDrawMs": 113.4,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -43,6 +43,10 @@
               "geometries": 4,
               "calls": 7
             },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "bc5ef860bc0962653eb9a22d752bc655d0768c5fb7c8bf4c481c092bdf9dd546"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -52,7 +56,7 @@
               "bridge",
               "east"
             ],
-            "readyAndFirstDrawMs": 446.1,
+            "readyAndFirstDrawMs": 420.6,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -66,6 +70,10 @@
               "geometries": 23,
               "calls": 24
             },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -74,7 +82,7 @@
             "regions": [
               "east"
             ],
-            "readyAndFirstDrawMs": 1.9,
+            "readyAndFirstDrawMs": 2.2,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -88,6 +96,10 @@
               "geometries": 23,
               "calls": 22
             },
+            "pixels": {
+              "foreground": 797,
+              "sha256": "f463c3796dc4d9215a64acaa6eb95e78ea1cbca3c69ebeb82f13ce6a957ad0da"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -97,7 +109,7 @@
               "bridge",
               "east"
             ],
-            "readyAndFirstDrawMs": 3.1,
+            "readyAndFirstDrawMs": 1.3,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -111,6 +123,10 @@
               "geometries": 23,
               "calls": 24
             },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -120,7 +136,7 @@
               "west",
               "bridge"
             ],
-            "readyAndFirstDrawMs": 4.7,
+            "readyAndFirstDrawMs": 2.1,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -134,6 +150,10 @@
               "geometries": 23,
               "calls": 7
             },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "bc5ef860bc0962653eb9a22d752bc655d0768c5fb7c8bf4c481c092bdf9dd546"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -142,7 +162,7 @@
         "loads": [
           {
             "id": "cabinet",
-            "decodeAndFetchMs": 16.9,
+            "decodeAndFetchMs": 10.4,
             "geometries": 1,
             "textures": 0,
             "disposedGeometries": 1,
@@ -152,7 +172,7 @@
           },
           {
             "id": "robot",
-            "decodeAndFetchMs": 41.7,
+            "decodeAndFetchMs": 24,
             "geometries": 19,
             "textures": 0,
             "disposedGeometries": 19,
@@ -162,7 +182,7 @@
           },
           {
             "id": "cheese",
-            "decodeAndFetchMs": 66.4,
+            "decodeAndFetchMs": 40.9,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -178,7 +198,13 @@
             "estimatedResidentBytes": 0,
             "maxResidentBytes": 67108864
           },
-          "renderer": {},
+          "renderer": {
+            "textureBytes": 2765824,
+            "totalBytes": 2769537,
+            "textures": 3,
+            "geometries": 1,
+            "calls": 8
+          },
           "stream": null
         }
       },
@@ -190,7 +216,7 @@
               "west",
               "bridge"
             ],
-            "readyAndFirstDrawMs": 37.3,
+            "readyAndFirstDrawMs": 39.5,
             "asset": {
               "resources": 2,
               "references": 3,
@@ -204,6 +230,10 @@
               "geometries": 4,
               "calls": 7
             },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "bc5ef860bc0962653eb9a22d752bc655d0768c5fb7c8bf4c481c092bdf9dd546"
+            },
             "decodedSoFar": 2,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -213,7 +243,7 @@
               "bridge",
               "east"
             ],
-            "readyAndFirstDrawMs": 35.3,
+            "readyAndFirstDrawMs": 33.4,
             "asset": {
               "resources": 2,
               "references": 3,
@@ -227,6 +257,10 @@
               "geometries": 21,
               "calls": 24
             },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 3,
             "geometryDisposals": 2
@@ -235,7 +269,7 @@
             "regions": [
               "east"
             ],
-            "readyAndFirstDrawMs": 1.5,
+            "readyAndFirstDrawMs": 0.8,
             "asset": {
               "resources": 2,
               "references": 2,
@@ -249,6 +283,10 @@
               "geometries": 21,
               "calls": 22
             },
+            "pixels": {
+              "foreground": 797,
+              "sha256": "f463c3796dc4d9215a64acaa6eb95e78ea1cbca3c69ebeb82f13ce6a957ad0da"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 3,
             "geometryDisposals": 2
@@ -258,7 +296,7 @@
               "bridge",
               "east"
             ],
-            "readyAndFirstDrawMs": 10.4,
+            "readyAndFirstDrawMs": 4.5,
             "asset": {
               "resources": 2,
               "references": 3,
@@ -272,6 +310,10 @@
               "geometries": 21,
               "calls": 24
             },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 3,
             "geometryDisposals": 2
@@ -281,7 +323,7 @@
               "west",
               "bridge"
             ],
-            "readyAndFirstDrawMs": 31.5,
+            "readyAndFirstDrawMs": 35.1,
             "asset": {
               "resources": 2,
               "references": 3,
@@ -295,6 +337,10 @@
               "geometries": 4,
               "calls": 7
             },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "bc5ef860bc0962653eb9a22d752bc655d0768c5fb7c8bf4c481c092bdf9dd546"
+            },
             "decodedSoFar": 4,
             "textureDisposals": 3,
             "geometryDisposals": 21
@@ -303,7 +349,7 @@
         "loads": [
           {
             "id": "cabinet",
-            "decodeAndFetchMs": 6.3,
+            "decodeAndFetchMs": 6.1,
             "geometries": 1,
             "textures": 0,
             "disposedGeometries": 1,
@@ -313,7 +359,7 @@
           },
           {
             "id": "cheese",
-            "decodeAndFetchMs": 14.4,
+            "decodeAndFetchMs": 14.7,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -323,7 +369,7 @@
           },
           {
             "id": "robot",
-            "decodeAndFetchMs": 7.4,
+            "decodeAndFetchMs": 7.3,
             "geometries": 19,
             "textures": 0,
             "disposedGeometries": 19,
@@ -333,7 +379,7 @@
           },
           {
             "id": "cheese",
-            "decodeAndFetchMs": 13.4,
+            "decodeAndFetchMs": 13.7,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -349,7 +395,13 @@
             "estimatedResidentBytes": 0,
             "maxResidentBytes": 67108864
           },
-          "renderer": {},
+          "renderer": {
+            "textureBytes": 2765824,
+            "totalBytes": 2769537,
+            "textures": 3,
+            "geometries": 1,
+            "calls": 8
+          },
           "stream": {
             "closed": true,
             "faulted": false,
@@ -377,7 +429,7 @@
         "sharedLoads": [
           {
             "id": "cheese",
-            "decodeAndFetchMs": 14.1,
+            "decodeAndFetchMs": 14.5,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -389,7 +441,7 @@
         "onlyCancelledLoad": [
           {
             "id": "cheese",
-            "decodeAndFetchMs": 20.1,
+            "decodeAndFetchMs": 13.3,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -427,7 +479,7 @@
               "west",
               "bridge"
             ],
-            "readyAndFirstDrawMs": 207.2,
+            "readyAndFirstDrawMs": 195.8,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -441,6 +493,10 @@
               "geometries": 4,
               "calls": 7
             },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "1268185b1d33fbaec0866a8ca7e866a24d4548cf7fa9294e91ced7b006a0593f"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -450,7 +506,7 @@
               "bridge",
               "east"
             ],
-            "readyAndFirstDrawMs": 258,
+            "readyAndFirstDrawMs": 174,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -464,6 +520,10 @@
               "geometries": 23,
               "calls": 24
             },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -472,7 +532,7 @@
             "regions": [
               "east"
             ],
-            "readyAndFirstDrawMs": 8.9,
+            "readyAndFirstDrawMs": 6.7,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -486,6 +546,10 @@
               "geometries": 23,
               "calls": 22
             },
+            "pixels": {
+              "foreground": 797,
+              "sha256": "f463c3796dc4d9215a64acaa6eb95e78ea1cbca3c69ebeb82f13ce6a957ad0da"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -495,7 +559,7 @@
               "bridge",
               "east"
             ],
-            "readyAndFirstDrawMs": 3.9,
+            "readyAndFirstDrawMs": 7,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -509,6 +573,10 @@
               "geometries": 23,
               "calls": 24
             },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -518,7 +586,7 @@
               "west",
               "bridge"
             ],
-            "readyAndFirstDrawMs": 4.3,
+            "readyAndFirstDrawMs": 7.2,
             "asset": {
               "resources": 3,
               "references": 5,
@@ -532,6 +600,10 @@
               "geometries": 23,
               "calls": 7
             },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "1268185b1d33fbaec0866a8ca7e866a24d4548cf7fa9294e91ced7b006a0593f"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -540,7 +612,7 @@
         "loads": [
           {
             "id": "cabinet",
-            "decodeAndFetchMs": 12,
+            "decodeAndFetchMs": 13.6,
             "geometries": 1,
             "textures": 0,
             "disposedGeometries": 1,
@@ -550,7 +622,7 @@
           },
           {
             "id": "robot",
-            "decodeAndFetchMs": 23.9,
+            "decodeAndFetchMs": 21.5,
             "geometries": 19,
             "textures": 0,
             "disposedGeometries": 19,
@@ -560,7 +632,7 @@
           },
           {
             "id": "cheese",
-            "decodeAndFetchMs": 46.5,
+            "decodeAndFetchMs": 42.9,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -576,7 +648,13 @@
             "estimatedResidentBytes": 0,
             "maxResidentBytes": 67108864
           },
-          "renderer": {},
+          "renderer": {
+            "textureBytes": 2765824,
+            "totalBytes": 2768939,
+            "textures": 3,
+            "geometries": 1,
+            "calls": 8
+          },
           "stream": null
         }
       },
@@ -588,7 +666,7 @@
               "west",
               "bridge"
             ],
-            "readyAndFirstDrawMs": 36.3,
+            "readyAndFirstDrawMs": 32.4,
             "asset": {
               "resources": 2,
               "references": 3,
@@ -602,6 +680,10 @@
               "geometries": 4,
               "calls": 7
             },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "1268185b1d33fbaec0866a8ca7e866a24d4548cf7fa9294e91ced7b006a0593f"
+            },
             "decodedSoFar": 2,
             "textureDisposals": 0,
             "geometryDisposals": 0
@@ -611,7 +693,7 @@
               "bridge",
               "east"
             ],
-            "readyAndFirstDrawMs": 37.7,
+            "readyAndFirstDrawMs": 30,
             "asset": {
               "resources": 2,
               "references": 3,
@@ -625,6 +707,10 @@
               "geometries": 21,
               "calls": 24
             },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 3,
             "geometryDisposals": 2
@@ -633,7 +719,7 @@
             "regions": [
               "east"
             ],
-            "readyAndFirstDrawMs": 3.5,
+            "readyAndFirstDrawMs": 1.8,
             "asset": {
               "resources": 2,
               "references": 2,
@@ -647,6 +733,10 @@
               "geometries": 21,
               "calls": 22
             },
+            "pixels": {
+              "foreground": 797,
+              "sha256": "f463c3796dc4d9215a64acaa6eb95e78ea1cbca3c69ebeb82f13ce6a957ad0da"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 3,
             "geometryDisposals": 2
@@ -656,7 +746,7 @@
               "bridge",
               "east"
             ],
-            "readyAndFirstDrawMs": 9.1,
+            "readyAndFirstDrawMs": 7.7,
             "asset": {
               "resources": 2,
               "references": 3,
@@ -670,6 +760,10 @@
               "geometries": 21,
               "calls": 24
             },
+            "pixels": {
+              "foreground": 1822,
+              "sha256": "4dd65f0b4c8ecc95bd59fb255c624279660bb1c96ebbd653a8817b8ab4ac4cc7"
+            },
             "decodedSoFar": 3,
             "textureDisposals": 3,
             "geometryDisposals": 2
@@ -679,7 +773,7 @@
               "west",
               "bridge"
             ],
-            "readyAndFirstDrawMs": 31.6,
+            "readyAndFirstDrawMs": 40.6,
             "asset": {
               "resources": 2,
               "references": 3,
@@ -693,6 +787,10 @@
               "geometries": 4,
               "calls": 7
             },
+            "pixels": {
+              "foreground": 2088,
+              "sha256": "1268185b1d33fbaec0866a8ca7e866a24d4548cf7fa9294e91ced7b006a0593f"
+            },
             "decodedSoFar": 4,
             "textureDisposals": 3,
             "geometryDisposals": 21
@@ -701,7 +799,7 @@
         "loads": [
           {
             "id": "cabinet",
-            "decodeAndFetchMs": 6.8,
+            "decodeAndFetchMs": 7.9,
             "geometries": 1,
             "textures": 0,
             "disposedGeometries": 1,
@@ -711,7 +809,7 @@
           },
           {
             "id": "cheese",
-            "decodeAndFetchMs": 15.8,
+            "decodeAndFetchMs": 16.9,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -721,7 +819,7 @@
           },
           {
             "id": "robot",
-            "decodeAndFetchMs": 8.3,
+            "decodeAndFetchMs": 6.9,
             "geometries": 19,
             "textures": 0,
             "disposedGeometries": 19,
@@ -731,7 +829,7 @@
           },
           {
             "id": "cheese",
-            "decodeAndFetchMs": 14.5,
+            "decodeAndFetchMs": 20.1,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -747,7 +845,13 @@
             "estimatedResidentBytes": 0,
             "maxResidentBytes": 67108864
           },
-          "renderer": {},
+          "renderer": {
+            "textureBytes": 2765824,
+            "totalBytes": 2768939,
+            "textures": 3,
+            "geometries": 1,
+            "calls": 1
+          },
           "stream": {
             "closed": true,
             "faulted": false,
@@ -775,7 +879,7 @@
         "sharedLoads": [
           {
             "id": "cheese",
-            "decodeAndFetchMs": 14.1,
+            "decodeAndFetchMs": 15,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
@@ -787,7 +891,7 @@
         "onlyCancelledLoad": [
           {
             "id": "cheese",
-            "decodeAndFetchMs": 12.6,
+            "decodeAndFetchMs": 14.2,
             "geometries": 2,
             "textures": 3,
             "disposedGeometries": 2,
