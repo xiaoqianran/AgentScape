@@ -1,0 +1,351 @@
+{
+  "git": "44b18b0cba410674319cfbaf74cb5b2a40bb0792",
+  "dirty": false,
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+  "logicalCores": 12,
+  "ramBytes": 34205974528,
+  "node": "v24.24.0",
+  "threeRevision": "187",
+  "gcExposed": true,
+  "rounds": 3,
+  "queries": 200,
+  "fixture": "native Scene, Group objects under one parent; tags, no renderer/physics body, no mesh/asset",
+  "rows": [
+    {
+      "size": 1000,
+      "round": 1,
+      "before": {
+        "heapUsed": 27619232,
+        "rss": 108023808,
+        "external": 16458289
+      },
+      "allocateMs": 3.6940000000000737,
+      "registerMs": 31.335500000000025,
+      "loaded": {
+        "heapUsed": 39950976,
+        "rss": 145162240,
+        "external": 39492010
+      },
+      "get": {
+        "n": 200,
+        "p50Ms": 0.0006000000000767614,
+        "p95Ms": 0.0009999999999763531,
+        "maxMs": 0.00760000000002492
+      },
+      "within": {
+        "n": 200,
+        "p50Ms": 0.11099999999999,
+        "p95Ms": 0.17799999999999727,
+        "maxMs": 0.551599999999894
+      },
+      "nearest": {
+        "n": 200,
+        "p50Ms": 0.10969999999997526,
+        "p95Ms": 0.15810000000010405,
+        "maxMs": 0.5407000000000153
+      },
+      "filter": {
+        "n": 200,
+        "p50Ms": 0.010300000000029286,
+        "p95Ms": 0.016600000000039472,
+        "maxMs": 0.11350000000004457
+      },
+      "update1000Ms": 0.08780000000001564,
+      "unregisterMs": 5.076099999999997,
+      "rebuildMs": 22.716099999999983,
+      "disposeMs": 6.7549999999999955,
+      "after": {
+        "heapUsed": 36238408,
+        "rss": 151633920,
+        "external": 36442464
+      },
+      "targets": {
+        "registeredCount": 1000,
+        "idP95Below1Ms": true,
+        "withinP95Below10Ms": true,
+        "nearestP95Below10Ms": true,
+        "direct1000Below100Ms": true
+      }
+    },
+    {
+      "size": 1000,
+      "round": 2,
+      "before": {
+        "heapUsed": 36223968,
+        "rss": 151629824,
+        "external": 36442424
+      },
+      "allocateMs": 2.561900000000037,
+      "registerMs": 22.200500000000034,
+      "loaded": {
+        "heapUsed": 40097528,
+        "rss": 161947648,
+        "external": 36442464
+      },
+      "get": {
+        "n": 200,
+        "p50Ms": 0.0003000000000383807,
+        "p95Ms": 0.0005000000001018634,
+        "maxMs": 0.0009000000000014552
+      },
+      "within": {
+        "n": 200,
+        "p50Ms": 0.10109999999997399,
+        "p95Ms": 0.12189999999998236,
+        "maxMs": 0.25919999999996435
+      },
+      "nearest": {
+        "n": 200,
+        "p50Ms": 0.10069999999996071,
+        "p95Ms": 0.13479999999992742,
+        "maxMs": 0.26350000000002183
+      },
+      "filter": {
+        "n": 200,
+        "p50Ms": 0.006899999999973261,
+        "p95Ms": 0.010600000000067666,
+        "maxMs": 0.13369999999997617
+      },
+      "update1000Ms": 0.041900000000055115,
+      "unregisterMs": 3.235300000000052,
+      "rebuildMs": 24.07439999999997,
+      "disposeMs": 4.131899999999973,
+      "after": {
+        "heapUsed": 36348736,
+        "rss": 178839552,
+        "external": 36442464
+      },
+      "targets": {
+        "registeredCount": 1000,
+        "idP95Below1Ms": true,
+        "withinP95Below10Ms": true,
+        "nearestP95Below10Ms": true,
+        "direct1000Below100Ms": true
+      }
+    },
+    {
+      "size": 1000,
+      "round": 3,
+      "before": {
+        "heapUsed": 36332728,
+        "rss": 178847744,
+        "external": 36442424
+      },
+      "allocateMs": 2.7549000000000206,
+      "registerMs": 22.31000000000006,
+      "loaded": {
+        "heapUsed": 40180544,
+        "rss": 178417664,
+        "external": 36442464
+      },
+      "get": {
+        "n": 200,
+        "p50Ms": 0.0003000000000383807,
+        "p95Ms": 0.0008999999998877684,
+        "maxMs": 0.014099999999984902
+      },
+      "within": {
+        "n": 200,
+        "p50Ms": 0.10770000000002256,
+        "p95Ms": 0.1611000000000331,
+        "maxMs": 0.2198000000000775
+      },
+      "nearest": {
+        "n": 200,
+        "p50Ms": 0.10549999999989268,
+        "p95Ms": 0.18059999999991305,
+        "maxMs": 0.29359999999996944
+      },
+      "filter": {
+        "n": 200,
+        "p50Ms": 0.006799999999884676,
+        "p95Ms": 0.008699999999862484,
+        "maxMs": 0.023899999999912325
+      },
+      "update1000Ms": 0.03739999999993415,
+      "unregisterMs": 6.442399999999907,
+      "rebuildMs": 28.88930000000005,
+      "disposeMs": 4.323900000000094,
+      "after": {
+        "heapUsed": 36498760,
+        "rss": 179560448,
+        "external": 36442464
+      },
+      "targets": {
+        "registeredCount": 1000,
+        "idP95Below1Ms": true,
+        "withinP95Below10Ms": true,
+        "nearestP95Below10Ms": true,
+        "direct1000Below100Ms": true
+      }
+    },
+    {
+      "size": 10000,
+      "round": 1,
+      "before": {
+        "heapUsed": 36475136,
+        "rss": 178892800,
+        "external": 36442424
+      },
+      "allocateMs": 21.738000000000056,
+      "registerMs": 212.9475,
+      "loaded": {
+        "heapUsed": 74773792,
+        "rss": 283746304,
+        "external": 36442464
+      },
+      "get": {
+        "n": 200,
+        "p50Ms": 0.0005000000001018634,
+        "p95Ms": 0.001099999999951251,
+        "maxMs": 0.002200000000129876
+      },
+      "within": {
+        "n": 200,
+        "p50Ms": 1.1838000000000193,
+        "p95Ms": 1.4732000000001335,
+        "maxMs": 2.3145999999999276
+      },
+      "nearest": {
+        "n": 200,
+        "p50Ms": 1.1231000000000222,
+        "p95Ms": 1.6851000000001477,
+        "maxMs": 2.088700000000017
+      },
+      "filter": {
+        "n": 200,
+        "p50Ms": 0.12760000000002947,
+        "p95Ms": 0.1531999999999698,
+        "maxMs": 0.2673000000002048
+      },
+      "update1000Ms": 0.05989999999997053,
+      "unregisterMs": 21.78489999999988,
+      "rebuildMs": 160.11120000000005,
+      "disposeMs": 18.61220000000003,
+      "after": {
+        "heapUsed": 36724368,
+        "rss": 306450432,
+        "external": 36442464
+      },
+      "targets": {
+        "registeredCount": 10000,
+        "idP95Below1Ms": true,
+        "withinP95Below10Ms": true,
+        "nearestP95Below10Ms": true,
+        "direct1000Below100Ms": true
+      }
+    },
+    {
+      "size": 10000,
+      "round": 2,
+      "before": {
+        "heapUsed": 36693520,
+        "rss": 306475008,
+        "external": 36442424
+      },
+      "allocateMs": 18.48209999999972,
+      "registerMs": 170.68539999999985,
+      "loaded": {
+        "heapUsed": 74805128,
+        "rss": 309800960,
+        "external": 36442464
+      },
+      "get": {
+        "n": 200,
+        "p50Ms": 0.000600000000304135,
+        "p95Ms": 0.0013999999996485712,
+        "maxMs": 0.02889999999979409
+      },
+      "within": {
+        "n": 200,
+        "p50Ms": 1.1372999999998683,
+        "p95Ms": 1.6875,
+        "maxMs": 5.903200000000197
+      },
+      "nearest": {
+        "n": 200,
+        "p50Ms": 1.1206999999999425,
+        "p95Ms": 1.4697999999998501,
+        "maxMs": 2.1403999999997723
+      },
+      "filter": {
+        "n": 200,
+        "p50Ms": 0.16920000000027358,
+        "p95Ms": 0.1898999999998523,
+        "maxMs": 0.303599999999733
+      },
+      "update1000Ms": 0.08780000000024302,
+      "unregisterMs": 20.25630000000001,
+      "rebuildMs": 163.1869999999999,
+      "disposeMs": 16.94489999999996,
+      "after": {
+        "heapUsed": 36775024,
+        "rss": 307494912,
+        "external": 36442464
+      },
+      "targets": {
+        "registeredCount": 10000,
+        "idP95Below1Ms": true,
+        "withinP95Below10Ms": true,
+        "nearestP95Below10Ms": true,
+        "direct1000Below100Ms": true
+      }
+    },
+    {
+      "size": 10000,
+      "round": 3,
+      "before": {
+        "heapUsed": 36746440,
+        "rss": 306241536,
+        "external": 36442424
+      },
+      "allocateMs": 16.920700000000124,
+      "registerMs": 162.70739999999978,
+      "loaded": {
+        "heapUsed": 74859520,
+        "rss": 309747712,
+        "external": 36442464
+      },
+      "get": {
+        "n": 200,
+        "p50Ms": 0.0007000000000516593,
+        "p95Ms": 0.001299999999901047,
+        "maxMs": 0.0017000000002553861
+      },
+      "within": {
+        "n": 200,
+        "p50Ms": 1.2366000000001804,
+        "p95Ms": 1.7593999999999141,
+        "maxMs": 2.779099999999744
+      },
+      "nearest": {
+        "n": 200,
+        "p50Ms": 1.1626000000001113,
+        "p95Ms": 1.459100000000035,
+        "maxMs": 2.372100000000046
+      },
+      "filter": {
+        "n": 200,
+        "p50Ms": 0.1853000000000975,
+        "p95Ms": 0.2098999999998341,
+        "maxMs": 0.3821000000002641
+      },
+      "update1000Ms": 0.053800000000137516,
+      "unregisterMs": 19.845299999999952,
+      "rebuildMs": 145.82310000000007,
+      "disposeMs": 18.29069999999956,
+      "after": {
+        "heapUsed": 36799136,
+        "rss": 307351552,
+        "external": 36442464
+      },
+      "targets": {
+        "registeredCount": 10000,
+        "idP95Below1Ms": true,
+        "withinP95Below10Ms": true,
+        "nearestP95Below10Ms": true,
+        "direct1000Below100Ms": true
+      }
+    }
+  ]
+}
