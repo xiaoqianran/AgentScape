@@ -1,3 +1,5 @@
+import { skillValidator, schemaDetails } from './SkillInputContract.js';
+
 // Return bounded schema issues to the model, never rejected raw input values.
 function validationDetails(error) {
   if (!Array.isArray(error?.issues)) return [];
@@ -117,7 +119,9 @@ export class SkillRegistry {
   register(skill) {
     if (!skill?.name || typeof skill.handler !== 'function') throw new Error('Skill requires name and handler');
     if (this.skills.has(skill.name)) throw new Error(`Skill already registered: ${skill.name}`);
-    this.skills.set(skill.name, { version:'1.0.0', permissions:[], required:[], properties:{}, mutates:false, history:true, manualMutation:false, batchable:true, auxiliary:false, agent:true, ...skill });
+    const registered = { version:'1.0.0', permissions:[], required:[], properties:{}, mutates:false, history:true, manualMutation:false, batchable:true, auxiliary:false, agent:true, ...skill };
+    const parameters = structuredClone(objectSchema(registered));
+    this.skills.set(skill.name, { ...registered, parameters });
     return this;
   }
 
@@ -128,7 +132,7 @@ export class SkillRegistry {
   definitions() {
     return [...this.skills.values()]
       .filter((skill) => skill.agent)
-      .map((skill) => ({ name:skill.name, description:skill.description, parameters:objectSchema(skill) }));
+      .map((skill) => ({ name:skill.name, description:skill.description, parameters:structuredClone(skill.parameters) }));
   }
 
   authorization(name, context = {}) {
@@ -159,9 +163,15 @@ export class SkillRegistry {
     const skill = this.skills.get(name);
     if (!skill) return { success:false, error:{ code:'not_found', message:`Unknown skill: ${name}` } };
 
-    const missing = skill.required.filter((key) => input?.[key] == null);
+    const missing = skill.parameters.required.filter((key) => input?.[key] === undefined);
     if (missing.length) return { success:false, error:{ code:'invalid_input', message:`Missing required fields: ${missing.join(', ')}` } };
-    const validation = skill.validate?.(input);
+    // Compile on first use so opening a world does not compile its whole tool catalog.
+    const validate=skill.inputContract ||= skillValidator(skill.parameters);
+    if (!validate(input)) {
+      const details=schemaDetails(validate.errors);
+      return { success:false, error:{ code:'invalid_input', message:`Invalid input at ${details[0]?.path || 'root'}: ${details[0]?.message || 'Invalid input'}`, details } };
+    }
+    const validation = skill.validate?.(input,context);
     if (validation?.ok === false) return { success:false, error:{ code:'invalid_input', message:validation.message } };
 
     const actor = context.actor || 'agent';

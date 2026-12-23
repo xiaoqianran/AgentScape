@@ -17,9 +17,25 @@ describe('SkillRegistry', () => {
     expect(registry.definitions()[0]).toEqual({ name:'move', description:'move', parameters:{ type:'object', properties:{id:{type:'string'}}, required:['id'], additionalProperties:false } });
   });
 
+  it('enforces published types, bounds and strict keys before policy, mutation or handler', async () => {
+    const {registry, trace, runtime}=setup();
+    const handler=vi.fn(value=>value);
+    const properties={n:{type:'number',minimum:1},items:{type:'array',items:{enum:['a','b']}},selector:{type:'object',anyOf:[{required:['id']},{required:['query']}]},note:{type:['string','null']}};
+    registry.register({name:'contract',properties,required:['n','note'],handler,mutates:true});
+    registry.definitions()[0].parameters.properties.n.type='string';
+    for (const invalid of [{n:'2',note:null},{n:0,note:null},{n:2,note:null,extra:1},{n:2,note:null,items:['c']},{n:2,note:null,selector:{}},null,[]]) {
+      expect(await registry.invoke('contract',invalid)).toMatchObject({success:false,error:{code:'invalid_input'}});
+    }
+    expect(handler).not.toHaveBeenCalled();
+    expect(runtime.mutate).not.toHaveBeenCalled();
+    expect(trace.list({type:'policy.decision'})).toHaveLength(0);
+    const good={n:2,items:['a'],selector:{query:'ok'},note:null};
+    expect(await registry.invoke('contract',good)).toEqual({success:true,result:good});
+  });
+
   it('validates, authorizes, executes and traces a skill', async () => {
     const { registry, trace } = setup();
-    registry.register({ name: 'read', permissions: ['world.read'], handler: ({ x }) => x + 1 });
+    registry.register({ name: 'read', properties:{x:{type:'number'}}, permissions: ['world.read'], handler: ({ x }) => x + 1 });
     const result = await registry.invoke('read', { x: 2 }, { profile: 'viewer', actor: 'a1' });
     expect(result).toEqual({ success: true, result: 3 });
     expect(trace.list({ type: 'policy.decision' })[0].payload.allow).toBe(true);
@@ -171,7 +187,7 @@ describe('SkillRegistry', () => {
   it('rejects missing required fields before the handler runs', async () => {
     const { registry } = setup();
     const handler = vi.fn();
-    registry.register({ name: 'needs', required: ['id'], handler });
+    registry.register({ name: 'needs', properties:{id:{type:'string'}}, required: ['id'], handler });
     const result = await registry.invoke('needs', {});
     expect(result).toEqual({ success: false, error: { code: 'invalid_input', message: 'Missing required fields: id' } });
     expect(handler).not.toHaveBeenCalled();

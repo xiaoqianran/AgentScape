@@ -94,6 +94,7 @@
     "@tonejs/midi": "^2.0.28",
     "@tweenjs/tween.js": "25.0.0",
     "agentscape3d-extras": "file:sdk/extras",
+    "ajv": "8.20.0",
     "camera-controls": "3.1.2",
     "es-module-lexer": "^2.3.2",
     "jolt-physics": "1.1.1",

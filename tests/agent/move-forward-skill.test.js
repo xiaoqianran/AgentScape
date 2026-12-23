@@ -100,6 +100,6 @@ it('exposes moveForward as a relative-movement contract that does not accept inv
 
   const invalid = await registry.invoke('moveForward', { id: 'agent_01', distance: 9 }, { profile: 'builder' });
   expect(invalid.success).toBe(false);
-  expect(invalid.error.message).toContain('distance must be within');
+  expect(invalid.error).toMatchObject({code:'invalid_input',details:[{path:'distance',code:'maximum',message:'must be <= 4'}]});
   expect(runtime.locomotion.navigate).not.toHaveBeenCalled();
 });
