@@ -1,0 +1,78 @@
+{
+  "base": "216c9864a6034266590eb954e3a520ef58a946c9",
+  "date": "2026-12-23",
+  "environment": "PC2 Windows; headless Rapier/Recast, production Chromium and local HTTP MCP",
+  "scope": "Opt-in straight aligned fixed passages, standard capsule. No auto relocation of waiting actors, arbitrary geometry support, or autonomous model quality claim.",
+  "example": {
+    "widthM": 1.14,
+    "lengthM": 5.6,
+    "authoredGateDefinitions": 0,
+    "discoveredGates": 1,
+    "discoveredWaitingAreas": 4,
+    "sameGeometryUnregistered": {
+      "roleStatus": [
+        "failed",
+        "failed"
+      ],
+      "reason": "PHYSICS_BLOCKED",
+      "sharedLaneTicks": 610,
+      "independentChecks": 1
+    },
+    "headlessAuto": {
+      "roleStatus": [
+        "succeeded",
+        "succeeded"
+      ],
+      "routeLegsEach": 2,
+      "waitTicks": 368,
+      "sharedLaneTicks": 0,
+      "independentChecks": 4,
+      "checksTotal": 4,
+      "minCenterDistanceM": 3.167345
+    },
+    "productionChromiumAuto": {
+      "httpRoleClients": 2,
+      "routeLegsEach": 2,
+      "independentChecks": 4,
+      "checksTotal": 4,
+      "sharedLaneTicks": 0,
+      "minCenterDistanceM": 3.167345,
+      "cancelledWaiterDisplacementM": 0
+    }
+  },
+  "heldOut": {
+    "direction": "X",
+    "floorY": 3,
+    "widthM": 1.1,
+    "lengthM": 4,
+    "discoveredGates": 1,
+    "discoveredWaitingAreas": 4,
+    "independentLowerFloorY": 0,
+    "lowerFloorRouteReachable": true,
+    "lowerFloorGateClaims": 0
+  },
+  "rejectedOrSkipped": [
+    "1.9 m wide two-lane route",
+    "0.68 m impassably narrow lane",
+    "interior blocker",
+    "missing bay at one entrance",
+    "low headroom",
+    "caller-owned navigation proxy",
+    "rotated walls",
+    "authored gate takes precedence",
+    "production default remains opt-out"
+  ],
+  "acceptedInputs": [
+    "registered static Three.js box meshes",
+    "explicit box colliders",
+    "translated explicit trimeshes stored as typed arrays"
+  ],
+  "verification": {
+    "targetedVitestCases": 77,
+    "targetedVitestFiles": 9,
+    "productionChromiumCases": 2,
+    "typecheck": true,
+    "architecture": true,
+    "productionBuild": true
+  }
+}

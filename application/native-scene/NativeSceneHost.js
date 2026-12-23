@@ -16,6 +16,7 @@ import { createSceneLifecycle } from '../scene/SceneLifecycle.js';
 import { NativeEditableRegistry } from './NativeEditableRegistry.js';
 import { parseNativeArticulation } from './NativeArticulation.js';
 import { extractNativeStaticColliders } from './NativeEnvironmentGeometry.js';
+import { discoverTrafficPassages } from './NativePassageDiscovery.js';
 import { analyzeNativePhysicsGeometry, nativeHullHasVolume, containsNativeObject, overlapsNativeObject } from './NativePhysicsGeometry.js';
 import { writeNativeSceneOverlay, prepareNativeSceneOverlay, restoreNativeSceneOverlay, exportNativeSceneOverlay, importNativeSceneOverlay } from './NativeSceneOverlay.js';
 
@@ -55,7 +56,7 @@ const nativePhysicsSchema = assetPhysicsSchema.extend({
 export async function attachNativeScene({
   sourceHints,
   scene: nativeScene, camera, renderer, three = THREE, name = 'Native scene',
-  environmentId = 'native-scene', colliders = [], navigationRoot = null, portals = [], trafficPassages = [],
+  environmentId = 'native-scene', colliders = [], navigationRoot = null, portals = [], trafficPassages = [], autoTrafficPassages = false,
   staticMeshes = [], walkableMesh = null, hostProjectId = null, hostRevision = null,
   partition = null, assetModule = null, audioListener = null, audioThree = THREE, autoStart = true, codeExecutor = null, codeGLTFLoader,
   assetBaseUrl = globalThis.location?.origin ? globalThis.location.origin + '/' : null,
@@ -76,7 +77,7 @@ export async function attachNativeScene({
   const extractedColliders = extractNativeStaticColliders(nativeScene, { staticMeshes, walkableMesh });
   const environmentColliders = [...structuredClone(colliders), ...extractedColliders];
   const environmentPortals = portalDefinitions({portals});
-  if(!Array.isArray(trafficPassages)||trafficPassages.length>64)throw fail('INVALID_PASSAGE');
+  if(typeof autoTrafficPassages!=='boolean'||!Array.isArray(trafficPassages)||trafficPassages.length>64)throw fail('INVALID_PASSAGE');
   const environmentTraffic=structuredClone(trafficPassages);
   // Explicit navigationRoot is a caller-authored proxy. Otherwise derive
   // navigation from the very same frozen physical environment inputs.
@@ -123,6 +124,12 @@ export async function attachNativeScene({
     });
     registerSceneRuntimeSkills(world);
     await world.init();
+    if(autoTrafficPassages&&!environmentTraffic.length&&!environmentNavigation){
+      const detected=await discoverTrafficPassages(environmentColliders,{physics:world.physics,navigation:world.navigation,agent:manifests.agent});
+      for(const passage of detected)world.locomotion.registerPassage(passage);
+      // Retain static definitions, not live leases, across environment rebuilds.
+      environmentTraffic.push(...detected);
+    }
     const lifecycle = createSceneLifecycle(world);
     const nativeEditables = new NativeEditableRegistry(nativeScene,world);
     facade = createSceneFacade(world, { name, codeExecutor, codeGLTFLoader, lifecycle, nativeEditables });
@@ -353,7 +360,7 @@ export async function attachNativeScene({
       try{return await probeNativeJoint(native,(id,opts)=>assets.verifyArticulation(id,opts),options,(report,record)=>trialReports.set(report,record));}
       finally{probing=false;}
     };
-    const native = { semantics, probeJoint, bindProbedJoint, bindScannedCarryable, timeline, scene: nativeScene, renderer, camera, root: world.scene, addComponent, bindComponent, analyzePhysics, audio: world.audio,
+    const native = { trafficPassages:()=>structuredClone(environmentTraffic), semantics, probeJoint, bindProbedJoint, bindScannedCarryable, timeline, scene: nativeScene, renderer, camera, root: world.scene, addComponent, bindComponent, analyzePhysics, audio: world.audio,
       editables:Object.freeze({register:options=>nativeEditables.register(options),list:()=>nativeEditables.list(),
         getObject:id=>nativeEditables.objectFor(id)}) };
     const close = () => {
