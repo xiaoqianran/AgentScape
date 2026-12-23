@@ -11,7 +11,9 @@ export function createLadderClimb({ world, actorId, ladderId, readPlacement, pos
   const physics = world.physics;
   const current = () => physics.getPosition(actorId);
   let active = null, last = null, suspended = null, disposed = false;
-  let revision = 0;
+  let revision = 0, releaseMotion = null;
+  const motionOwner=Symbol('ladder-climb');
+  function releaseMovement(){releaseMotion?.();releaseMotion=null;}
   const read = () => structuredClone({
     revision, state:active?.recovering ? 'recovering' : active ? 'climbing' : suspended ? 'needs-recovery' : 'idle',
     position:current(), rungCount:active?.rungs.length ?? last?.rungs.length ?? 0, last
@@ -62,7 +64,7 @@ export function createLadderClimb({ world, actorId, ladderId, readPlacement, pos
     if (!job) return;
     active=null;
     job.signal?.removeEventListener('abort',job.abort);
-    if(job.exiting && world.locomotion.isBusy(actorId))world.locomotion.cancel(actorId,'LADDER_CLIMB_STOPPED');
+    if(job.exiting)world.locomotion.cancelOwned(actorId,motionOwner,'LADDER_CLIMB_STOPPED');
     if(err)physics.cancelCharacterMovement?.(actorId);
     const point=current();
     const grounded=finite(point)&&Boolean(groundAt(point));
@@ -71,10 +73,11 @@ export function createLadderClimb({ world, actorId, ladderId, readPlacement, pos
         steps:job.recovering?job.steps.slice(job.index):job.trace.slice().reverse().map(point=>({point,mode:'recover-trace'}))}:null;
       last={ok:false,code:err.code,position:finite(point)?round(point):null,grounded,rungs:job.rungs,
         needsRecovery:Boolean(suspended),walkOut:false};
-      if(!suspended)pose?.end();
+      if(!suspended){releaseMovement();pose?.end();}
       job.reject(err);
     }else{
       suspended=null;
+      releaseMovement();
       last={ok:true,recovered:job.recovering,rungs:job.rungs,position:round(point),grounded,
         walkOut:job.exiting===true,trajectory:job.trace,maxStep:job.maxStep,elapsedSimulationSeconds:job.elapsed,
         ...(job.topSupport?{landing:job.topSupport}:{}),pose:job.poseEvidence,graspVerified:false};
@@ -87,6 +90,8 @@ export function createLadderClimb({ world, actorId, ladderId, readPlacement, pos
   function run(p,steps,{signal,recovering=false}={}) {
     if (disposed || active || signal?.aborted) throw fail(signal?.aborted?'LADDER_CANCELLED':'LADDER_UNAVAILABLE');
     const start=current();
+    releaseMotion??=world.locomotion.reserveMovement(actorId,motionOwner);
+    if(!releaseMotion)throw fail('LADDER_ACTOR_ALREADY_MOVING');
     return new Promise((resolve,reject)=>{
       const abort=()=>stop(fail('LADDER_CANCELLED'));
       active={p,steps,signal,recovering,resolve,reject,abort,index:0,rungs:[],trace:[round(start)],elapsed:0,stall:0,
@@ -122,7 +127,7 @@ export function createLadderClimb({ world, actorId, ladderId, readPlacement, pos
     job.topSupport={point:round(support.point),evidence:'solver-ground-ray'};
     job.exiting=true;
     pose?.end();
-    world.locomotion.navigate(actorId,job.p.exit,{speed:1.05,timeout:8}).then(result=>{
+    world.locomotion.navigate(actorId,job.p.exit,{speed:1.05,timeout:8,owner:motionOwner}).then(result=>{
       if(active!==job)return;
       const point=current();
       if (result.status!=='arrived' || !finite(point) || !groundAt(point)
@@ -197,6 +202,7 @@ export function createLadderClimb({ world, actorId, ladderId, readPlacement, pos
   return {available, climb, recover, update, read, dispose(){
     if(disposed)return;
     stop(fail('LADDER_DISPOSED'));
+    releaseMovement();
     pose?.end(); disposed=true;
   }};
 }

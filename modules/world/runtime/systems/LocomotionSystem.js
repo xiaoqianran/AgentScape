@@ -44,6 +44,7 @@ export class LocomotionSystem {
     this.pendingRoutes = new Map();
     this.agentPositions=new Map();
     this.requestVersions=new WeakMap();
+    this.movementOwners=new WeakMap();
   }
 
   async navigate(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45, owner = null } = {}) {
@@ -59,6 +60,9 @@ export class LocomotionSystem {
     const record = this.store.get(id);
     if (record.manifest.type !== 'agent' || !record.manifest.actions?.includes('navigate')) throw new Error(`Object is not a navigable agent: ${id}`);
     if (record.manifest.physics?.body !== 'kinematic') throw new Error(`Navigable agent must use a kinematic body: ${id}`);
+    const movementOwner=this.movementOwners.get(record);
+    if(movementOwner && movementOwner!==owner)
+      return {status:'cancelled',id,target:[...target],reason:'LOCOMOTION_RESERVED'};
     const start = this.physics.getPosition(id);
     if (!start) throw new Error(`Physics body not available: ${id}`);
 
@@ -105,6 +109,13 @@ export class LocomotionSystem {
   }
 
   isBusy(id){return this.tasks.has(id)||this.pendingRoutes.has(id);}
+  // Active special traversal owns the actor until it hands motion back to walking.
+  reserveMovement(id,owner){
+    const record=this.store?.has(id) && this.store.get(id);
+    if(!record || !owner || this.isBusy(id) || this.movementOwners.has(record))return null;
+    this.movementOwners.set(record,owner);
+    return ()=>{if(this.movementOwners.get(record)===owner)this.movementOwners.delete(record);};
+  }
   requestVersion(id){
     return this.store?.has(id)?this.requestVersions.get(this.store.get(id))??0:null;
   }
