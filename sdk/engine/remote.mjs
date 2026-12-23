@@ -1,0 +1,225 @@
+import { randomUUID } from 'node:crypto';
+import { addAbortSignal } from 'node:stream';
+import { parseArgs } from 'node:util';
+import { AgentScapeClientError, connect, usageError } from './client.mjs';
+
+export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
+  connect | doctor [--world UUID] | tools [tool] | call <tool> [--stdin] | op <operation> [--stdin]
+  status | world list|create|open|status|attach|save|restore <save-id>|close
+  query | object list [--limit 50 --offset 0]
+  inspect <id> | object get <id> | object delete <id>
+  object create <builtin-name|asset-ref|box> [--name <id> --position x,y,z]
+  object update <id> [--position x,y,z --scale n --quaternion x,y,z,w]
+  object move <id> --to x,y,z | object scale <id> --uniform n
+  scene observe | scene save [--format inline|world-file] | scene interact --stdin
+  task status|cancel <job-id> | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
+Options: --json --url <url> --world <uuid> --timeout <ms>.
+Edits may accept --request-id <uuid> and --expected-revision <integer>.
+Use AGENTSCAPE_MCP_TOKEN; AGENTSCAPE_MCP_URL and AGENTSCAPE_WORLD are optional.`;
+
+const string = { type: 'string' };
+const flags = { url: string, world: string, timeout: string, json: { type: 'boolean' }, help: { type: 'boolean' },
+  stdin: { type: 'boolean' }, to: string, uniform: string, scale: string, quaternion: string, position: string,
+  name: string, limit: string, offset: string, format: string, 'expected-revision': string, 'request-id': string };
+const globals = ['url', 'timeout', 'json', 'help'];
+const revisionFlags = ['expected-revision', 'request-id'];
+const numeric = (value, label, { min = -Infinity, max = Infinity, integer = false } = {}) => {
+  const n = value === undefined || !value.trim() ? NaN : Number(value);
+  if (!Number.isFinite(n) || n < min || n > max || (integer && !Number.isSafeInteger(n))) throw usageError('Invalid ' + label + '.');
+  return n;
+};
+const positive = (value, label) => {
+  const n = numeric(value, label);
+  if (n <= 0) throw usageError(label + ' must be positive.');
+  return n;
+};
+const vector = (value, size) => {
+  const parts = value?.split(',');
+  if (parts?.length !== size) throw usageError('Expected ' + size + ' comma-separated numbers.');
+  return parts.map(part => numeric(part, 'vector component'));
+};
+const required = (value, label) => {
+  if (!value) throw usageError('Specify ' + label + '.');
+  return value;
+};
+
+async function readInput(signal) {
+  const input = addAbortSignal(signal, process.stdin);
+  const chunks = [];
+  let size = 0;
+  try {
+    for await (const chunk of input) {
+      const bytes = Buffer.from(chunk);
+      size += bytes.length;
+      if (size > 10 * 1024 * 1024) throw usageError('JSON input exceeds 10 MiB.');
+      chunks.push(bytes);
+    }
+  } catch (error) {
+    if (signal.aborted) throw new AgentScapeClientError('TIMEOUT', 'Timed out while reading stdin.');
+    if (error instanceof AgentScapeClientError) throw error;
+    throw usageError('Could not read stdin.');
+  }
+  let data;
+  try { data = JSON.parse(Buffer.concat(chunks).toString()); } catch { throw usageError('Invalid JSON on stdin.'); }
+  if (!data || Array.isArray(data) || typeof data !== 'object') throw usageError('Expected a JSON object on stdin.');
+  return data;
+}
+
+export async function runRemote(command, args, env = process.env) {
+  let parsed;
+  try { parsed = parseArgs({ args, allowPositionals: true, options: flags }); }
+  catch { throw usageError('Invalid command arguments. See agentscape --help.'); }
+  const { values: v, positionals: [action, id, ...extra] } = parsed;
+  if (v.help) return { version: 1, ok: true, data: { help: remoteHelp } };
+  if (extra.length) throw usageError('Unexpected arguments.');
+  const timeout = numeric(v.timeout ?? '30000', '--timeout', { min: 1, max: 600000, integer: true });
+  const signal = AbortSignal.timeout(timeout);
+  const world = v.world ?? (env.AGENTSCAPE_WORLD || undefined);
+  const selectWorld = () => required(world, '--world UUID or AGENTSCAPE_WORLD');
+  const options = (...allowed) => {
+    const unsupported = Object.keys(v).find(key => !globals.includes(key) && !allowed.includes(key));
+    if (unsupported) throw usageError('Option --' + unsupported + ' does not apply to this command.');
+  };
+  const noId = () => { if (id !== undefined) throw usageError('Unexpected argument.'); };
+  const editOptions = () => ({ requestId: v['request-id'],
+    expectedRevision: v['expected-revision'] === undefined ? undefined :
+      numeric(v['expected-revision'], '--expected-revision', { min: 0, integer: true }), signal });
+  const formPage = () => ({
+    offset: numeric(v.offset ?? '0', '--offset', { min: 0, max: 1000000, integer: true }),
+    limit: numeric(v.limit ?? '50', '--limit', { min: 1, max: 1000, integer: true })
+  });
+  const op = (operation, params, opt = {}) => client => client.execute(operation, params, { ...opt, signal });
+  const legacy = (name, input, opt = {}) => client => client.call(name, input, { ...opt, signal });
+  const status = () => world ? op('world.status', {}, { world }) : op('world.list', {});
+  let invoke;
+
+  if (command === 'doctor') {
+    options('world'); noId();
+    if (action !== undefined) throw usageError('Unexpected argument.');
+    invoke = async client => {
+      const operations = await client.operations({ signal });
+      const data = { node: process.version, server: client.server, authorized: true,
+        toolCount: client.tools.length, worldOperationVersion: operations.length ? 1 : null };
+      if (world) data.world = (await client.call('session_status', {}, { world, signal })).data;
+      return { version: 1, ok: true, data };
+    };
+  } else if (command === 'connect' || command === 'tools') {
+    options();
+    noId();
+    if (command === 'connect' && action !== undefined) throw usageError('Unexpected argument.');
+    invoke = async client => {
+      const tools = client.tools.filter(tool => !action || tool.name === action);
+      if (action && !tools.length) throw usageError('Tool not available in this MCP catalog.', 'TOOL_UNAVAILABLE');
+      return { version: 1, ok: true, data: command === 'tools' ? tools : {
+        server: client.server, tools: tools.map(tool => tool.name), operations: await client.operations({ signal })
+      } };
+    };
+  } else if (command === 'op') {
+    options('world', 'stdin', ...revisionFlags); noId();
+    required(action, 'operation name');
+    const input = v.stdin ? await readInput(signal) : {};
+    invoke = async client => {
+      const spec = (await client.operations({ signal })).find(item => item.name === action);
+      const selected = v.world ?? (spec?.worldSessionId === 'none' ? undefined : world);
+      return client.execute(action, input, { ...editOptions(), world: selected });
+    };
+  } else if (command === 'status') {
+    options('world'); noId();
+    if (action !== undefined) throw usageError('Unexpected argument.');
+    invoke = status();
+  } else if (command === 'world') {
+    switch (action) {
+      case 'list':
+      case 'open':
+      case 'create':
+        options(); noId();
+        invoke = op(action === 'list' ? 'world.list' : 'world.create', {});
+        break;
+      case 'status':
+        options('world'); noId();
+        invoke = status();
+        break;
+      case 'attach':
+        options('world'); noId();
+        invoke = legacy('session_attach', {}, { world });
+        break;
+      case 'save':
+      case 'close':
+        options('world'); noId();
+        invoke = op('world.' + action, {}, { world: selectWorld() });
+        break;
+      case 'restore':
+        options('request-id');
+        invoke = op('world.restore', { saveId: required(id, 'save ID') }, { requestId: v['request-id'] });
+        break;
+      default: throw usageError('Unknown world command. See agentscape --help.');
+    }
+  } else if (command === 'query' || (command === 'object' && action === 'list')) {
+    options('world', 'limit', 'offset'); noId();
+    if (command === 'query' && action !== undefined) throw usageError('Unexpected argument.');
+    invoke = op('query.objects', formPage(), { world: selectWorld() });
+  } else if (command === 'inspect' || (command === 'object' && action === 'get')) {
+    options('world');
+    if (command === 'inspect') noId();
+    invoke = op('object.inspect', { id: required(command === 'inspect' ? action : id, 'object ID') }, { world: selectWorld() });
+  } else if (command === 'object') {
+    required(id, 'object ID or asset reference');
+    if (action === 'create') {
+      options('world', 'name', 'position', ...revisionFlags);
+      const edit = { ...editOptions(), world: selectWorld() };
+      if (edit.requestId && !v.name) throw usageError('Use --name with --request-id so a retry uses the same object ID.');
+      const model = { id: v.name ?? (id.includes('://') ? 'object' : id) + '_' + randomUUID().slice(0, 8),
+        position: vector(v.position ?? '0,0,0', 3) };
+      if (id === 'box') {
+        if (edit.expectedRevision !== undefined) throw usageError('Box recipes do not support --expected-revision.');
+        model.asset = { schema: 'agentscape.asset-recipe', schemaVersion: 1, id: 'cli/box',
+          parts: [{ id: 'body', geometry: { type: 'box', size: [1, 1, 1] } }] };
+        invoke = legacy('scene_add_model', { model, requestId: edit.requestId }, { world: edit.world });
+      } else {
+        model.asset = id.includes('://') ? id : 'builtin://' + id;
+        invoke = op('object.create', model, edit);
+      }
+    } else if (action === 'delete') {
+      options('world', ...revisionFlags);
+      invoke = op('object.remove', { id }, { ...editOptions(), world: selectWorld() });
+    } else if (['update', 'move', 'scale'].includes(action)) {
+      const fields = { update: ['position', 'scale', 'quaternion'], move: ['to'], scale: ['uniform'] };
+      options('world', ...revisionFlags, ...fields[action]);
+      const edit = { ...editOptions(), world: selectWorld() };
+      const changes = {};
+      const position = v.to ?? v.position, scale = v.uniform ?? v.scale;
+      if (position !== undefined) changes.position = vector(position, 3);
+      if (scale !== undefined) changes.scale = positive(scale, 'scale');
+      if (v.quaternion !== undefined) changes.quaternion = vector(v.quaternion, 4);
+      if (!Object.keys(changes).length) throw usageError('Specify a transform change.');
+      invoke = client => client.update(edit.world, id, changes, edit);
+    } else throw usageError('Unknown object command. See agentscape --help.');
+  } else if (command === 'scene' && ['observe', 'save', 'interact'].includes(action)) {
+    noId();
+    if (action === 'observe') {
+      options('world');
+      invoke = legacy('scene_observe', {}, { world: selectWorld() });
+    } else if (action === 'save') {
+      options('world', 'format');
+      if (v.format !== undefined && !['inline', 'world-file'].includes(v.format)) throw usageError('Invalid --format.');
+      invoke = op('scene.save', { format: v.format }, { world: selectWorld() });
+    } else {
+      options('world', 'stdin', 'request-id');
+      if (!v.stdin) throw usageError('Use --stdin and pass a Scene interaction JSON object.');
+      const selected = selectWorld();
+      invoke = op('scene.interact', { interaction: await readInput(signal) }, { world: selected, requestId: v['request-id'] });
+    }
+  } else if (command === 'task' && ['status', 'cancel'].includes(action)) {
+    options('world');
+    invoke = op('task.' + action, { jobId: required(id, 'job ID') }, { world: selectWorld() });
+  } else if (['call', 'asset', 'scene'].includes(command)) {
+    options('world', 'stdin'); noId();
+    required(action, 'tool name or suffix');
+    invoke = legacy(command === 'call' ? action : command + '_' + action,
+      v.stdin ? await readInput(signal) : {}, { world });
+  } else throw usageError('Unknown remote command. See agentscape --help.');
+
+  const client = await connect({ url: v.url ?? env.AGENTSCAPE_MCP_URL, token: env.AGENTSCAPE_MCP_TOKEN, timeout, signal });
+  try { return await invoke(client); }
+  finally { await client.close().catch(() => {}); }
+}

@@ -247,3 +247,83 @@ for (const action of [() => worker.pickup(cargo), () => worker.place(desk, 'top'
 `node dev/verify-native-sdk.mjs`。脚本会运行相关 Vitest 套件、TypeScript 检查、
 引擎构建和 dist 导入，重新生成 sdk/engine/dist。附加 `--scale` 可测一万个无渲染 Group
 的注册和查询耗时。另需浏览器实测真实 GLB、动画、带碰撞的移动、卸载重装、存档恢复及 GPU 帧耗时。
+
+## Remote CLI and Node client
+
+Start the existing MCP service with an authorized owner token in
+`AGENTSCAPE_MCP_TOKENS` (`npm run mcp:serve` in a checkout, or `agentscape mcp`
+with a built engine). The service listens on loopback. In a second shell set
+`AGENTSCAPE_MCP_TOKEN` from your own credential store. The client defaults to
+`http://127.0.0.1:39015/mcp`, supports `--url` or `AGENTSCAPE_MCP_URL`, and
+requires HTTPS outside loopback. It does not write credentials or connection state.
+
+```powershell
+agentscape doctor
+$env:AGENTSCAPE_WORLD = (agentscape world create | ConvertFrom-Json).data.worldSessionId
+agentscape object create cup --name demo --position 4,1,4 --json
+agentscape object update demo --position 5,1,4
+agentscape query --limit 20
+agentscape inspect demo
+agentscape scene save
+$saved = (agentscape world save | ConvertFrom-Json).data.saveId
+agentscape world restore $saved
+agentscape object delete demo
+agentscape world close
+```
+
+In a checkout, use `node sdk/engine/cli.mjs` in place of `agentscape`.
+`world open` is an alias for `world create` (a fresh private headless world).
+`--world UUID` overrides `AGENTSCAPE_WORLD`; `world list` and `world restore`
+always operate without an existing world ID. Restoring opens a **new** world;
+it does not change the environment variable. `world attach` reports the
+existing live Studio connection using the legacy tool; it does not start Studio.
+`world save` requires persistent dependencies to be built-ins or published
+assets. An unpublished recipe such as `object create box` is not silently
+published. Use `scene save` for an export or resolve the dependency explicitly.
+
+- `connect` and `tools` read the actual endpoint's capabilities. `doctor`
+  checks runtime, authentication, protocol and optionally an owned world.
+  `call <tool> --stdin` accepts a JSON object according to the displayed tool
+  schema, and still works with legacy MCP servers. `op <operation> --stdin`
+  accepts parameters for any discovered V1 operation. The typed commands use
+  V1 when advertised; they do not invent a fallback for missing permissions.
+- `scene interact --stdin` accepts a Scene interaction object such as
+  `{"action":"open","actor":"agent_01","target":"cabinet_01"}`.
+  Use `task status <job-id>` to inspect completion and verification separately.
+  `task cancel` requests cancellation. A job ID alone is not evidence of success.
+- Remote success writes one JSON record to stdout (with or without `--json`).
+  Errors write JSON only to stderr. Codes: `0` success; `1` remote/domain failure;
+  `2` usage or unavailable command; `124` timeout; `130` cancellation.
+  `--timeout` bounds the command after option parsing, in milliseconds (default 30000).
+- `--expected-revision` is supported for resolved asset creation, deletion
+  and transform edits, not `object create box` (a legacy recipe). Shorthand
+  transform updates read object pages and guard the full replacement with the
+  same snapshot revision. They can scan an entire world; use the full
+  `object.setTransform` operation for an exact payload.
+- Scene edits, supported action submissions and restore accept `--request-id`.
+  Reuse it only with the **exact same request**, including world, explicit object
+  ID and revision when applicable. Shorthand updates read current state again,
+  so use the full operation for an exact retry. A timeout is not a rollback.
+  Inspect state before repeating writes; there is no automatic reconnect or retry.
+
+```js
+import { connect } from 'agentscape3d-engine/client';
+
+const client = await connect({
+  token: process.env.AGENTSCAPE_MCP_TOKEN,
+  url: process.env.AGENTSCAPE_MCP_URL
+});
+try {
+  const world = process.env.AGENTSCAPE_WORLD;
+  const page = await client.execute('query.objects', { limit: 20 }, { world });
+  console.log(page.revision, page.data.objects);
+} finally {
+  await client.close();
+}
+```
+
+The owner `/mcp` endpoint exposes `world_operation_list` and
+`world_operation_execute` alongside the existing MCP tools. The catalog follows
+the server's tool profile. Project/agent and actor routes keep their own
+allowlists; the V1 dispatcher is not an alternate authorization path.
+Native SDK and browser rendering do not go through this HTTP adapter.

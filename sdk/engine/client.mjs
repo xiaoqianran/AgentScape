@@ -1,0 +1,162 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { randomUUID } from 'node:crypto';
+
+export class AgentScapeClientError extends Error {
+  constructor(code, message = code, { details, usage = false } = {}) {
+    super(message);
+    this.name = 'AgentScapeClientError';
+    this.code = code;
+    this.details = details;
+    this.usage = usage;
+  }
+}
+
+export const usageError = (message, code = 'INVALID_ARGUMENTS') =>
+  new AgentScapeClientError(code, message, { usage: true });
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const safeCode = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(value) ? value : undefined;
+
+function transportError(error, signal) {
+  if (error instanceof AgentScapeClientError) return error;
+  if (signal?.reason?.name === 'TimeoutError' || error?.name === 'TimeoutError' || error?.code === 'REQUEST_TIMEOUT') {
+    return new AgentScapeClientError('TIMEOUT', 'Request timed out. Inspect state before repeating an edit.');
+  }
+  if (signal?.aborted || error?.name === 'AbortError') return new AgentScapeClientError('CANCELLED');
+  if (error?.status === 401 || error?.status === 403) {
+    return new AgentScapeClientError('AUTHENTICATION_FAILED', 'MCP credentials or endpoint are not authorized.');
+  }
+  return new AgentScapeClientError('MCP_TRANSPORT_ERROR', 'MCP request failed.',
+    Number.isInteger(error?.status) ? { details: { httpStatus: error.status } } : {});
+}
+
+export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeout = 30000, signal } = {}) {
+  if (typeof token !== 'string' || token.length < 32 || /\s/.test(token)) throw usageError('Set AGENTSCAPE_MCP_TOKEN to an authorized bearer token (at least 32 characters).', 'TOKEN_REQUIRED');
+  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 600000) throw usageError('Timeout must be 1–600000 milliseconds.');
+  let endpoint;
+  try { endpoint = new URL(url); } catch { throw usageError('MCP URL is invalid.'); }
+  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw usageError('MCP URL must not contain credentials, a query or a fragment.');
+  }
+  if (endpoint.pathname === '/') endpoint.pathname = '/mcp';
+  if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname))) {
+    throw usageError('Use HTTPS for non-loopback MCP endpoints.');
+  }
+  const client = new Client({ name: 'agentscape', version: '1' });
+  const transport = new StreamableHTTPClientTransport(endpoint, {
+    requestInit: { headers: { Authorization: 'Bearer ' + token }, redirect: 'error' }
+  });
+  // Do not echo the bearer in errors, even if a remote returns it in diagnostics.
+  const redact = data => isObject(data)
+    ? JSON.parse(JSON.stringify(data).replaceAll(JSON.stringify(token).slice(1, -1), '[redacted]'))
+    : undefined;
+  const catalog = new Map();
+  const deadline = AbortSignal.timeout(timeout);
+  const bootstrapSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  try {
+    await client.connect(transport, { timeout, signal: bootstrapSignal });
+    const seen = new Set();
+    let cursor;
+    do {
+      const page = await client.listTools({ cursor }, { timeout, signal: bootstrapSignal });
+      for (const tool of page.tools) catalog.set(tool.name, tool);
+      cursor = page.nextCursor;
+      if (cursor && (seen.has(cursor) || seen.size >= 100)) throw new AgentScapeClientError('INVALID_TOOL_CATALOG');
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+  } catch (error) {
+    await client.close().catch(() => {});
+    throw transportError(error, bootstrapSignal);
+  }
+
+  async function call(name, input = {}, options = {}) {
+    const tool = catalog.get(name);
+    if (!tool) throw usageError('Tool not available in this MCP catalog: ' + name, 'TOOL_UNAVAILABLE');
+    if (!isObject(input)) throw usageError('Expected a JSON object.');
+    const args = { ...input };
+    const fields = tool.inputSchema.properties;
+    if (options.world !== undefined && Object.hasOwn(fields || {}, 'worldSessionId')) {
+      if (args.worldSessionId != null && args.worldSessionId !== options.world) throw usageError('Conflicting world IDs.');
+      args.worldSessionId = options.world;
+    }
+    if (tool.inputSchema.required?.includes('requestId')) args.requestId ??= randomUUID();
+    let result;
+    try {
+      result = await client.callTool({ name, arguments: args }, undefined, { timeout, signal: options.signal });
+    } catch (error) {
+      const failure = transportError(error, options.signal);
+      if (typeof args.requestId === 'string') failure.details = redact({ ...failure.details, requestId: args.requestId });
+      throw failure;
+    }
+    const chunks = result.content || [];
+    const index = chunks.findIndex(part => part.type === 'text');
+    let data = result.structuredContent;
+    if (data === undefined && index !== -1) {
+      const text = chunks[index].text;
+      try { data = JSON.parse(text); } catch { data = text; }
+    }
+    const versioned = name === 'world_operation_execute' && data?.version === 1 && typeof data.ok === 'boolean';
+    // Status tools can report a failed job without making the status read fail.
+    if (result.isError || (versioned && !data.ok) ||
+        (['scene_apply', 'scene_add_model'].includes(name) && (data?.status === 'failed' || data?.state === 'failed'))) {
+      const details = redact({ ...(isObject(data) && data), ...(typeof args.requestId === 'string' && { requestId: args.requestId }) });
+      throw new AgentScapeClientError(safeCode(details.error?.code) ?? safeCode(details.diagnostics?.[0]?.code) ??
+        safeCode(details.code) ?? 'MCP_TOOL_FAILED', 'MCP operation failed.', { details });
+    }
+    if (name === 'world_operation_execute' && !versioned) throw new AgentScapeClientError('INVALID_OPERATION_RESULT');
+    if (versioned) return { ...data, ...(args.requestId && { requestId: args.requestId }) };
+    const attachments = chunks.filter((_, i) => i !== index);
+    return { version: 1, ok: true, data: data ?? null, ...(args.requestId && { requestId: args.requestId }),
+      ...(Number.isSafeInteger(data?.revision) && { revision: data.revision }),
+      ...(attachments.length > 0 && { attachments }) };
+  }
+
+  let availableOperations;
+  async function operations({ signal } = {}) {
+    if (!catalog.has('world_operation_list')) return [];
+    if (!availableOperations) {
+      const { data } = await call('world_operation_list', {}, { signal });
+      if (data?.version !== 1 || !Array.isArray(data.operations)) throw new AgentScapeClientError('INVALID_OPERATION_CATALOG');
+      availableOperations = data.operations;
+    }
+    return availableOperations;
+  }
+
+  async function execute(operation, params = {}, { world, requestId, expectedRevision, signal } = {}) {
+    const spec = (await operations({ signal })).find(item => item.name === operation);
+    if (!spec) throw usageError('Operation not available in this MCP catalog: ' + operation, 'OPERATION_UNAVAILABLE');
+    if (world !== undefined && spec.worldSessionId === 'none') throw usageError('This operation does not take a world ID.');
+    if (world === undefined && spec.worldSessionId === 'required') throw usageError('Specify --world UUID or AGENTSCAPE_WORLD.');
+    if (requestId !== undefined && spec.requestId === 'unsupported') throw usageError('This operation does not accept a request ID.');
+    if (expectedRevision !== undefined && !spec.supportsExpectedRevision) throw usageError('This operation does not accept an expected revision.');
+    if (spec.requestId === 'required') requestId ??= randomUUID();
+    return call('world_operation_execute', { version: 1, operation, params, worldSessionId: world, requestId, expectedRevision }, { signal });
+  }
+
+  async function update(world, id, changes, { expectedRevision, requestId, signal } = {}) {
+    if (!world || !id || !isObject(changes) || !Object.keys(changes).length) throw usageError('A world, object ID and transform change are required.');
+    let offset = 0;
+    let revision = expectedRevision;
+    while (offset != null) {
+      const { data } = await execute('query.objects', { offset, limit: 100 }, { world, signal });
+      revision ??= data.revision;
+      if (!Number.isSafeInteger(revision) || revision !== data.revision) throw new AgentScapeClientError('REVISION_CONFLICT');
+      if (!Array.isArray(data.objects)) throw new AgentScapeClientError('INVALID_OBJECT_PAGE');
+      const item = data.objects.find(object => object.id === id);
+      if (item) {
+        if (!Array.isArray(item.transform?.position) || !Array.isArray(item.transform?.quaternion) ||
+            !Number.isFinite(item.transform?.scale)) throw new AgentScapeClientError('TRANSFORM_NOT_AVAILABLE');
+        return execute('object.setTransform', { id, transform: { ...item.transform, ...changes } },
+          { world, expectedRevision: revision, requestId, signal });
+      }
+      if (data.nextOffset != null && (!Number.isSafeInteger(data.nextOffset) || data.nextOffset <= offset)) {
+        throw new AgentScapeClientError('INVALID_OBJECT_PAGE');
+      }
+      offset = data.nextOffset;
+    }
+    throw new AgentScapeClientError('OBJECT_NOT_FOUND');
+  }
+
+  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update,
+    close: () => client.close() };
+}

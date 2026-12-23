@@ -23,6 +23,9 @@ describe('npm release package boundaries', () => {
     expect(engine.name).toBe('agentscape3d-engine');
     expect(engine.exports).toHaveProperty('./mcp');
     expect(engine.exports).toHaveProperty('./node');
+    expect(engine.exports['./client']).toEqual({ types: './client.d.mts', node: './client.mjs' });
+    expect(engine.files).toEqual(expect.arrayContaining(['client.mjs', 'client.d.mts', 'remote.mjs']));
+    expect(engine.dependencies['@modelcontextprotocol/client']).toBeTruthy();
     expect(engine.dependencies['@dimforge/rapier3d-compat']).toBeTruthy();
     expect(engine.files).not.toContain('site');
   });

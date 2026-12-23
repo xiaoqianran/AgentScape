@@ -1,0 +1,60 @@
+/** Node-only client for an authenticated AgentScape MCP endpoint. */
+export interface ConnectionOptions {
+  url?: string;
+  token: string;
+  /** Per-request timeout in milliseconds; also bounds the initial connection. */
+  timeout?: number;
+  signal?: AbortSignal;
+}
+export interface OperationOptions {
+  world?: string;
+  requestId?: string;
+  expectedRevision?: number;
+  signal?: AbortSignal;
+}
+export interface OperationSpec {
+  name: string;
+  mode: string;
+  inputSchema: Record<string, unknown>;
+  worldSessionId: 'none' | 'optional' | 'required';
+  requestId: 'unsupported' | 'required';
+  supportsExpectedRevision: boolean;
+}
+export interface ToolSpec {
+  name: string;
+  description?: string;
+  inputSchema: Record<string, unknown>;
+}
+export interface OperationResult<T> {
+  version: 1;
+  ok: true;
+  data: T;
+  operation?: string;
+  requestId?: string;
+  revision?: number;
+  mutation?: string;
+  verification?: unknown;
+  attachments?: Array<Record<string, unknown>>;
+}
+export interface TransformChange {
+  position?: [number, number, number];
+  quaternion?: [number, number, number, number];
+  scale?: number;
+}
+export class AgentScapeClientError extends Error {
+  constructor(code: string, message?: string, options?: { details?: unknown; usage?: boolean });
+  readonly code: string;
+  readonly details?: unknown;
+  readonly usage: boolean;
+}
+export function usageError(message: string, code?: string): AgentScapeClientError;
+export interface AgentScapeClient {
+  readonly server?: { name: string; version: string };
+  readonly tools: readonly ToolSpec[];
+  operations(options?: { signal?: AbortSignal }): Promise<readonly OperationSpec[]>;
+  call<T = unknown>(name: string, input?: Record<string, unknown>, options?: Pick<OperationOptions, 'world' | 'signal'>): Promise<OperationResult<T>>;
+  execute<T = unknown>(operation: string, params?: Record<string, unknown>, options?: OperationOptions): Promise<OperationResult<T>>;
+  update<T = unknown>(world: string, id: string, changes: TransformChange, options?: Omit<OperationOptions, 'world'>): Promise<OperationResult<T>>;
+  close(): Promise<void>;
+}
+export function connect(options: ConnectionOptions): Promise<AgentScapeClient>;

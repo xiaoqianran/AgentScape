@@ -2,7 +2,11 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const [command, ...args] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const leadingJson = argv[0] === '--json';
+if (leadingJson) argv.shift();
+const [command, ...args] = argv;
+const remote = ['connect','doctor','tools','call','op','status','world','object','inspect','query','scene','task','asset'];
 
 if (command === 'mcp') {
   const { startServer } = await import('./dist/mcp.js');
@@ -34,7 +38,7 @@ if (command === 'mcp') {
 } else if (['list','open','run'].includes(command)) {
   const { runWorldRuntimeCli } = await import('./dist/runtime-host.js');
   await runWorldRuntimeCli(command,args);
-} else if (command === 'starter') {
+} else if (command === 'starter' || command === 'init') {
   const directory = resolve(args[0] || 'my-agentscape-world');
   await mkdir(directory, { recursive: true });
   if ((await readdir(directory)).length) throw new Error('Starter destination must be empty');
@@ -42,7 +46,7 @@ if (command === 'mcp') {
   const files = {
     'package.json': JSON.stringify({
       name: 'my-agentscape-world', private: true, type: 'module',
-      scripts: { dev: 'vite' },
+      scripts: { dev: 'vite', build: 'vite build', preview: 'vite preview' },
       dependencies: { 'agentscape3d-engine': pkg.version, three: '^0.187.0' },
       devDependencies: { vite: '^8.2.2' }
     }, null, 2),
@@ -53,7 +57,28 @@ if (command === 'mcp') {
     await writeFile(resolve(directory, name), text, { flag: 'wx' });
   }
   console.log('Created ' + directory + '. Run npm install, then npm run dev.');
+} else if (remote.includes(command)) {
+  try {
+    const { runRemote } = await import('./remote.mjs');
+    console.log(JSON.stringify(await runRemote(command, leadingJson ? [...args, '--json'] : args)));
+  } catch (error) {
+    const { AgentScapeClientError } = await import('./client.mjs').catch(() => ({}));
+    const known = AgentScapeClientError && error instanceof AgentScapeClientError;
+    const code = known ? error.code : 'CLI_ERROR';
+    console.error(JSON.stringify({ version: 1, ok: false, error: {
+      code, message: known ? error.message : 'AgentScape CLI failed.'
+    }, ...(known && error.details !== undefined && { details: error.details }) }));
+    process.exitCode = code === 'TIMEOUT' ? 124 : code === 'CANCELLED' ? 130 : known && error.usage ? 2 : 1;
+  }
 } else {
-  console.log('Usage: agentscape3d-engine starter [directory] | mcp | web/start [--worlds directory] | list | open <slug> | run <entry> --worlds directory');
-  process.exitCode = command === '--help' || !command ? 0 : 1;
+  if (command && command !== '--help' && command !== 'help' && command !== '-h') {
+    console.error(JSON.stringify({ version: 1, ok: false, error: {
+      code: 'UNKNOWN_COMMAND', message: 'Unknown command. See agentscape --help.'
+    } }));
+    process.exitCode = 2;
+  } else {
+    const { remoteHelp } = await import('./remote.mjs');
+    console.log('Local: agentscape starter [directory] | mcp | web/start [--worlds directory] | list | open <slug> | run <entry> --worlds directory');
+    console.log(remoteHelp);
+  }
 }
