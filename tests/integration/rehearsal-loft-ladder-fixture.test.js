@@ -37,9 +37,9 @@ it('sweeps the real ladder body into a dock without connecting the walking navme
     expect(placed.rungs).toHaveLength(7);
     expect(placed.rungs.map(r=>r.center[1])).toEqual([.28,.56,.84,1.12,1.4,1.68,1.9]);
     expect(await route()).toMatchObject({reachable:false,sameIsland:false});
-    fixture.lockForClimb();
+    const release=fixture.lockForClimb();
     await expect(fixture.move('park')).rejects.toMatchObject({code:'LADDER_BUSY'});
-    fixture.releaseClimb();
+    release();
     const transferProbe={physics:{colliders:[{shape:'capsule',radius:.23,halfHeight:.27}]}};
     const transfer=[.55,2.47,2.97];
     expect(physics.checkManifestPose(transferProbe,transfer)).toMatchObject({checked:true,clear:true});

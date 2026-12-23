@@ -4,6 +4,7 @@ import { createLoft } from './loft.js';
 import { createRehearsalPiano } from './piano.js';
 import { createLadderFixture } from './ladder-fixture.js';
 import { createLadderClimb } from './ladder-climb.js';
+import { planLadderRoute } from './ladder-route.js';
 import { createLadderPose } from './ladder-pose.js';
 
 const actorId='performer';
@@ -28,7 +29,7 @@ const piano=createRehearsalPiano(THREE,{position:loft.piano});
 scene.add(piano.object);
 const fixture=createLadderFixture({THREE,scene});
 const ladder=fixture.ladder;
-let host, climber, pose, busy=false, activeJob=null, errorState=null, lastJob=null, noWalk=null, stopped=false;
+let host, climber, pose, releaseClaim, busy=false, activeJob=null, errorState=null, lastJob=null, lastPlan=null, noWalk=null, stopped=false;
 const buttons=['run','walk','dock','park','climb','cancel','recover','block-dock','block-exit'];
 function controls() {
   for(const id of buttons) el(id).disabled=!climber || busy;
@@ -39,6 +40,11 @@ const physicalPosition=()=>host.world.physics.getPosition(actorId);
 const fail=code=>Object.assign(new Error(code),{code});
 const placement=()=>fixture.readPlacement();
 const resumeSafe=()=>climber.read().state!=='needs-recovery';
+function releaseIfSafe(release){
+  if(!resumeSafe())return;
+  release?.();
+  if(releaseClaim===release)releaseClaim=null;
+}
 async function action(interaction,{requireVerification=false,expectFailure=false}={}) {
   const started=host.scene.interact({actor:actorId,...interaction});
   activeJob={id:started.id,action:interaction.name||interaction.action};
@@ -55,22 +61,32 @@ async function action(interaction,{requireVerification=false,expectFailure=false
     return lastJob;
   } finally {activeJob=null;controls();}
 }
-const invoke=(name,opts)=>action({action:'invoke',target:ladder.id,name},opts);
+const invoke=(name,opts,args)=>action({action:'invoke',target:ladder.id,name,...(args&&{args})},opts);
 async function move(where) {
   const result=await invoke(where,{requireVerification:true});
   if(where==='dock'&&!placement()) throw fail('LADDER_NOT_PHYSICALLY_DOCKED');
   return result;
 }
 async function climb() {
-  const route=placement();
-  if(!route) throw fail('LADDER_NOT_DOCKED');
-  status('角色正在走到梯脚…','busy');
-  await action({action:'navigate',position:route.approach});
-  status('开始逐档攀登…','busy');
-  return invoke('climb',{requireVerification:true});
+  if(!placement()) throw fail('LADDER_NOT_DOCKED');
+  const route=lastPlan=await planLadderRoute(host.world,fixture,actorId,ladder.exit,{allowClimb:true});
+  if(!route.reachable)throw fail(route.reason);
+  if(!route.legs.some(leg=>leg.kind==='climb'))throw fail('LADDER_NOT_NEEDED');
+  for(const leg of route.legs){
+    if(leg.kind==='walk'){
+      status('角色正沿规划的步行段移动…','busy');
+      await action({action:'navigate',position:leg.to});
+    }else{
+      status('开始逐档攀登…','busy');
+      await invoke('climb',{requireVerification:true},{dockRevision:leg.dockRevision});
+    }
+  }
 }
 const messages={
   LADDER_NOT_DOCKED:'梯子还没停靠，不能攀登。',
+  LADDER_NOT_NEEDED:'角色已经能直接走到夹层，不需要再攀登。',
+  LADDER_ROUTE_STALE:'梯子的泊位已变化，请重新规划路线。',
+  LADDER_BUSY:'已有角色在使用这把梯子。',
   LADDER_DOCK_BLOCKED:'梯子移动路线被真实碰撞体挡住。',
   LADDER_PATH_BLOCKED:'攀登路径被真实碰撞体挡住，本次不计成功。',
   LADDER_WALK_OUT_FAILED:'到顶后未能走出到夹层，本次不计成功。',
@@ -110,10 +126,11 @@ try {
     moveAction('dock'),moveAction('park'),
     {name:'climb',description:'从已停靠的梯脚逐档攀登到夹层',
       available:({actor})=>actor===actorId&&climber.available(),
-      execute:async(_,{signal})=>{
-        fixture.lockForClimb();
+      parameters:{type:'object',properties:{dockRevision:{type:'integer',minimum:0}},additionalProperties:false},
+      execute:async({dockRevision},{signal})=>{
+        const release=releaseClaim=fixture.lockForClimb(dockRevision);
         try {return await climber.climb({signal});}
-        finally {if(resumeSafe())fixture.releaseClimb();}
+        finally {releaseIfSafe(release);}
       },
       verify:({value})=>({verified:value?.walkOut===true&&Boolean(value?.landing)&&value.rungs?.length===placement()?.rungs.length,
         kind:'solver-route-and-rung-evidence',physicsVerified:false})
@@ -121,8 +138,9 @@ try {
     {name:'recover',description:'取消或受阻后，沿原梯下撤到地面',
       available:({actor})=>actor===actorId&&!resumeSafe(),
       execute:async(_,{signal})=>{
+        const release=releaseClaim;
         try {return await climber.recover({signal});}
-        finally {if(resumeSafe())fixture.releaseClimb();}
+        finally {releaseIfSafe(release);}
       },
       verify:()=>({verified:resumeSafe()&&physicalPosition()[1]<.12,kind:'solver-recovery',physicsVerified:false})
     }
@@ -152,7 +170,7 @@ try {
   };
   window.rehearsalLadder=Object.freeze({read:()=>structuredClone({
     ladder:fixture.read(), climb:climber.read(), position:physicalPosition(), error:errorState,
-    lastJob,noWalk,active:activeJob,navigationSource:host.scene.capabilities.navigationSource
+    lastJob,lastPlan,noWalk,active:activeJob,navigationSource:host.scene.capabilities.navigationSource
   })});
   status('夹层已就绪。');controls();
 } catch(error) { status(error.message||String(error),'error'); }
