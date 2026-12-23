@@ -1,8 +1,9 @@
 import {describe,it,expect} from 'vitest';
-import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {verifyMain,sendCheck} from '../../dev/request-reconciled-ci.mjs';
 import {browserScope,reportOnly} from '../../dev/ci-browser-scope.mjs';
 
 const sha='a'.repeat(40),head='b'.repeat(40);
@@ -44,17 +45,17 @@ describe('CI browser reporting-only allowlist',()=>{
 
 describe('changed CNB main CI delivery',()=>{
   it('sends one checks-only event for the exact observed tip; mismatch, malformed input and failed delivery stay visible',()=>{
-    const dir=mkdtempSync(join(tmpdir(),'agentscape-dispatch-'));
-    try{
-      const file=join(dir,'request'),script=new URL('../../dev/request-reconciled-ci.sh',import.meta.url).pathname;
-      writeFileSync(join(dir,'git'),'#!/bin/sh\n[ "$*" = "ls-remote --exit-code origin refs/heads/main" ] || exit 2\nprintf "%s\\trefs/heads/main\\n" "$TIP"\n',{mode:0o755});
-      writeFileSync(join(dir,'gh'),'#!/bin/sh\n[ "$*" = "api --method POST repos/test/repo/dispatches --input -" ] || exit 2\ncat > "$CAPTURE"\nexit "$DELIVERY_STATUS"\n',{mode:0o755});
-      const run=(expected,tip=sha,status=0)=>spawnSync('bash',[script],{env:{...process.env,PATH:dir+':'+process.env.PATH,
-        RECONCILED_SHA:expected,TIP:tip,DELIVERY_STATUS:String(status),CAPTURE:file,GITHUB_REPOSITORY:'test/repo'}});
-      expect(run(sha,head).status).not.toBe(0);expect(run('not a sha').status).not.toBe(0);expect(existsSync(file)).toBe(false);
-      expect(run(sha).status).toBe(0);expect(JSON.parse(readFileSync(file,'utf8'))).toEqual({event_type:'cnb-main-ci',client_payload:{expected_sha:sha}});
-      expect(run(sha,sha,1).status).not.toBe(0);
-    }finally{rmSync(dir,{force:true,recursive:true});}
+    let calls=[];
+    const dispatch=(expected,tip=sha,delivered=true)=>sendCheck({expected,repo:'test/repo',run:(program,args,options)=>{
+      if(program==='git'){
+        expect(args).toEqual(['ls-remote','--exit-code','origin','refs/heads/main']);return tip+'\trefs/heads/main\n';
+      }
+      expect(program).toBe('gh');expect(args).toEqual(['api','--method','POST','repos/test/repo/dispatches','--input','-']);
+      calls.push(JSON.parse(options.input));if(!delivered)throw Error('delivery failed');
+    }});
+    expect(()=>dispatch(sha,head)).toThrow('GitHub main moved');expect(()=>dispatch('not a sha')).toThrow('Invalid reconciled commit');
+    expect(calls).toHaveLength(0);dispatch(sha);expect(calls).toEqual([{event_type:'cnb-main-ci',client_payload:{expected_sha:sha}}]);
+    expect(()=>dispatch(sha,sha,false)).toThrow('CI was not confirmed');
   });
 });
 
@@ -67,9 +68,9 @@ it('wires distinct reconcile and check events, a push-only release gate, and fai
   expect(sync).toContain("!cancelled() && steps.sync.outputs.advanced_sha != ''");
   expect(sync).not.toContain('actions: write');expect(check).toContain("&& '-cnb-ci' || ''");
   expect(check.match(/release-gate:[\s\S]*?needs:/)[0]).toContain("github.event_name == 'push'");
-  const body=check.match(/name: Verify reconciled main identity[\s\S]*?run: \|\n([\s\S]*?)\n      - uses:/)[1];
-  for(const [ref,expected,ok] of [['refs/heads/main',sha,true],['refs/heads/main',head,false],['refs/heads/other',sha,false]]){
-    const r=spawnSync('bash',['-c',body],{env:{...process.env,GITHUB_REF:ref,GITHUB_SHA:sha,EXPECTED_SHA:expected}});
-    expect(r.status===0).toBe(ok);
-  }
+  expect(check).toContain('node dev/request-reconciled-ci.mjs verify');expect(sync).toContain('node dev/request-reconciled-ci.mjs send');
+  expect(check).toContain('git show "$BASE_SHA:dev/ci-browser-scope.mjs"');expect(check).not.toContain('run: node dev/ci-browser-scope.mjs');
+  verifyMain(sha,sha,'refs/heads/main');
+  for(const [ref,expected] of [['refs/heads/main',head],['refs/heads/other',sha],['refs/heads/main','invalid']])
+    expect(()=>verifyMain(expected,sha,ref)).toThrow('Reconciled SHA mismatch');
 });

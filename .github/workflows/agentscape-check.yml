@@ -24,16 +24,12 @@ jobs:
     outputs:
       release_artifact_id: ${{ steps.release_artifact.outputs.artifact-id }}
     steps:
+      - uses: actions/checkout@v7
       - name: Verify reconciled main identity
         if: github.event_name == 'repository_dispatch'
         env:
           EXPECTED_SHA: ${{ github.event.client_payload.expected_sha }}
-        run: |
-          test "$GITHUB_REF" = refs/heads/main && test "$GITHUB_SHA" = "$EXPECTED_SHA" || {
-            echo "::error::Reconciled SHA mismatch. CI did not verify the requested commit; inspect current main."
-            exit 1
-          }
-      - uses: actions/checkout@v7
+        run: node dev/request-reconciled-ci.mjs verify
       - name: Verify no line-ending or generated drift
         run: |
           git diff --check
@@ -135,7 +131,14 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node dev/ci-browser-scope.mjs
+        run: |
+          # A PR may edit the classifier itself. Only its trusted base can grant a shortcut.
+          # First introduction, missing history or any extraction/execution error stays full.
+          if ! git show "$BASE_SHA:dev/ci-browser-scope.mjs" > "$RUNNER_TEMP/agentscape-scope.mjs" ||
+             ! node "$RUNNER_TEMP/agentscape-scope.mjs"; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Trusted classifier unavailable; full browser acceptance required."
+          fi
       - uses: actions/setup-node@v6
         if: steps.scope.outputs.mode != 'reports'
         with:

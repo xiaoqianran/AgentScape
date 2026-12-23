@@ -101,4 +101,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RECONCILED_SHA: ${{ steps.sync.outputs.advanced_sha }}
-        run: bash dev/request-reconciled-ci.sh
+        run: node dev/request-reconciled-ci.mjs send
