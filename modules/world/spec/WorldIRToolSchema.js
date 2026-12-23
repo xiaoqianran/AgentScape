@@ -74,15 +74,20 @@ export const WORLD_IR_TOOL_SCHEMA=strict({
   entities:{type:'array',items:entity},
   // Canonical normalization emits an empty constraints list. It carries no
   // executable operations and is accepted only as an empty round-trip field.
-  spatial:strict({relations:{type:'array',items:relation},constraints:{type:'array',maxItems:0}},['relations']),
+  spatial:strict({relations:{type:'array',items:relation},constraints:{type:'array',maxItems:0},accessLayout:strict({
+    actorId:text, entrySide:{type:'string',enum:['north','south','east','west']}, aisleWidth:{type:'number',minimum:.8,maximum:4},
+    seed:{type:'integer',minimum:0,maximum:4294967295},
+    stations:{type:'array',minItems:1,maxItems:8,items:strict({entityId:text,side:{type:'string',enum:['left','right']}},['entityId','side'])}
+  },['actorId','entrySide','aisleWidth','stations'])},['relations']),
   interactions:{type:'array',items:interaction},
   rules:{type:'array',items:rule},
   acceptance:{type:'array',items:acceptance}
 },['schema','schemaVersion','revision','provenance','intent','entities','spatial','interactions','rules','acceptance']);
 
 const {schema: _schema, schemaVersion: _schemaVersion, revision: _revision, provenance: _provenance, ...plannerProperties}=WORLD_IR_TOOL_SCHEMA.properties;
+const {constraints: _constraints, ...plannerSpatial}=plannerProperties.spatial.properties;
 export const WORLD_PLANNER_PROPOSAL_SCHEMA={
   type:'object',additionalProperties:false,
-  properties:{...plannerProperties,spatial:strict({relations:plannerProperties.spatial.properties.relations},['relations'])},
+  properties:{...plannerProperties,spatial:strict(plannerSpatial,['relations'])},
   required:WORLD_IR_TOOL_SCHEMA.required.filter((key)=>!['schema','schemaVersion','revision','provenance'].includes(key))
 };
