@@ -335,6 +335,9 @@ export async function recompileWorldRevision(runtime,{baseWorldIR,proposal,accep
   // Scope/change acceptance and canonical IR validation happen before any Runtime mutation.
   const nextIR=applyWorldRevisionProposal(baseWorldIR,proposal,{acceptChangedPlan});
   const compilation=compileWorldIR(nextIR);
+  // The dedicated access layout has route and placement invariants that the
+  // existing incremental edits cannot preserve. Never silently rebuild it.
+  if(nextIR.spatial.accessLayout) throw Object.assign(new Error('Access-layout revisions require a scoped revalidation implementation'),{code:'ACCESS_LAYOUT_REVISION_UNSUPPORTED'});
   const impact=classifyWorldRevisionImpact(proposal);
   const before=runtime.snapshot();
   const previous=captureWorldAuthority(runtime);

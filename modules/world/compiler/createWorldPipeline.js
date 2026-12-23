@@ -3,7 +3,7 @@ import { verifyArticulatedLayout, verifyBuildAsset } from './ArticulatedLayout.j
 import { PipelineEngine } from './PipelineEngine.js';
 import { compileWorldIR, compileWorldInput } from './WorldCompilation.js';
 import { assetAdmission } from '../../asset/model/admission.js';
-import { composeNearPlacement, composeObservedNearPlacement, composeWorldLayout } from './WorldComposer.js';
+import { composeNearPlacement, composeObservedNearPlacement, composeWorldLayout, composeAccessLayout, verifyAccessLayout } from './WorldComposer.js';
 import { buildAcceptanceEvidenceBundle, evaluateWorldAcceptance } from '../verification/WorldAcceptance.js';
 import { buildWorldRevisionContext } from '../spec/WorldRevision.js';
 import { compileAdmissionFindings } from '../verification/Finding.js';
@@ -144,7 +144,10 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
     const observationRelations=relations.filter((relation)=>relation.anchor?.kind==='observation');
     const anchoredSubjects=new Set(observationRelations.map((relation)=>relation.subject));
     const regularAssets=assets.filter((item)=>!anchoredSubjects.has(item.id));
-    const base=composeWorldLayout(regularAssets,{
+    const access=state.artifacts.worldIR?.spatial?.accessLayout;
+    const compose=access?composeAccessLayout:composeWorldLayout;
+    const base=compose(regularAssets,{
+      ...(access?{access}:{}),
       getManifest:(assetId)=>runtime.assetModule.getManifest(assetId),
       poseClear:(manifest,position)=>runtime.physics.checkManifestPose(manifest,position),
       layout:runtime.environment?.layout
@@ -202,7 +205,8 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
     const report={
       status:provisional?'provisional':'ready',
       reason:provisional?'LAYOUT_PROVISIONAL':null,
-      placements,issues,observationAnchors
+      placements,issues,observationAnchors,
+      ...(base.access?{access:base.access,attempts:base.attempts}:{})
     };
     state.reports.layoutAdmission=report;
     const placementById=new Map(placements.map((placement)=>[placement.id,placement]));
@@ -340,6 +344,10 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
           layoutAdmission = state.reports.layoutAdmission;
         }
       }
+    }
+    if(layoutAdmission.access&&!executionAdmissionRejected(state)&&!validation.counts.hard){
+      layoutAdmission=await verifyAccessLayout(runtime,layoutAdmission);
+      state.reports.layoutAdmission=layoutAdmission;
     }
     const worldIR=state.artifacts.worldIR;
     const acceptanceGraph=state.artifacts.compilation?.acceptanceGraph || null;

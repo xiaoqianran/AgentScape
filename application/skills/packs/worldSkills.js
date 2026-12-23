@@ -30,7 +30,7 @@ export function registerWorldSkills(add,runtime,{worldBuilder = new WorldBuilder
   });
 
 
-  add('proposeWorldIR', meta('把 Planner 的世界语义提案封装为 Runtime-issued revision/provenance，并执行 strict normalize/reference/canonical compile 预检；不修改 Scene。只有 status=world-proposal-ready 的 worldIR 才应提交 runWorldPipeline。模型不能自行指定 revision/provenance/parent lineage。', [], ['proposal'], { proposal:WORLD_PLANNER_PROPOSAL_SCHEMA }), (a,{context}) => {
+  add('proposeWorldIR', meta('把 Planner 的世界语义提案封装为 Runtime-issued revision/provenance，并执行 strict normalize/reference/canonical compile 预检；不修改 Scene。只有 status=world-proposal-ready 的 worldIR 才应提交 runWorldPipeline。模型不能自行指定 revision/provenance/parent lineage。单层空间需保持入口通道和服务站可达时，使用 spatial.accessLayout（角色实体、入口方向、通道宽度米数、左右服务站实体）；不要填写角色或服务站坐标。', [], ['proposal'], { proposal:WORLD_PLANNER_PROPOSAL_SCHEMA }), (a,{context}) => {
     const lineage=context?.worldProposalLineage || {};
     return buildWorldProposal(a.proposal,{
       revisionId:newWorldRevisionId(),

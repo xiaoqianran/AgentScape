@@ -72,7 +72,11 @@ export const WORLD_IR_TOOL_SCHEMA=strict({
     physics:strict({fallbackPolicy:{type:'string',enum:['deny']}})
   }),
   entities:{type:'array',items:entity},
-  spatial:strict({relations:{type:'array',items:relation}},['relations']),
+  spatial:strict({relations:{type:'array',items:relation},accessLayout:strict({
+    actorId:text, entrySide:{type:'string',enum:['north','south','east','west']}, aisleWidth:{type:'number',minimum:.8,maximum:4},
+    seed:{type:'integer',minimum:0,maximum:4294967295},
+    stations:{type:'array',minItems:1,maxItems:8,items:strict({entityId:text,side:{type:'string',enum:['left','right']}},['entityId','side'])}
+  },['actorId','entrySide','aisleWidth','stations'])},['relations']),
   interactions:{type:'array',items:interaction},
   rules:{type:'array',items:rule},
   acceptance:{type:'array',items:acceptance}

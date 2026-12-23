@@ -15,7 +15,7 @@ const ASSET_KEYS=new Set(['assetId','query','prompt','type','generate','provider
 const TRANSFORM_KEYS=new Set(['position']);
 const PHYSICS_REQUIREMENT_KEYS=new Set(['bodyClass','requiredCapabilities','executionMode','qualityPolicy']);
 const PHYSICS_QUALITY_KEYS=new Set(['deterministicRequired','realtimeRequired','fallbackPolicy']);
-const SPATIAL_KEYS=new Set(['relations','constraints']);
+const SPATIAL_KEYS=new Set(['relations','constraints','accessLayout']);
 const RELATION_KEYS=new Set(['subject','predicate','object','anchor','surfaceId','receptacleId','distance']);
 const RELATION_ANCHOR_KEYS=new Set(['kind','id','label']);
 const CONSTRAINT_KEYS=new Set(['id','kind','subject','object','description']);
@@ -111,6 +111,26 @@ export function upgradeLegacyWorldSpec(input={}){
   return fromWorldSpec(legacy);
 }
 
+// Access intent deliberately contains no coordinates; the room's actual bounds
+// and measured collider dimensions determine positions.
+function normalizeAccessLayout(value){
+  if(value==null) return null;
+  const label='WorldIR spatial.accessLayout';
+  assertObject(value,label);
+  assertKnownKeys(value,new Set(['actorId','entrySide','aisleWidth','stations','seed']),label);
+  const actorId=clean(value.actorId),entrySide=clean(value.entrySide),aisleWidth=value.aisleWidth,seed=value.seed??0;
+  if(!actorId||!['north','south','east','west'].includes(entrySide)||!Number.isFinite(aisleWidth)||aisleWidth<.8||aisleWidth>4||!Number.isInteger(seed)||seed<0||seed>0xffffffff) throw new TypeError(label+' invalid entrance, aisle width or seed');
+  if(!Array.isArray(value.stations)||value.stations.length<1||value.stations.length>8) throw new TypeError(label+' requires 1–8 stations');
+  const ids=new Set([actorId]);
+  const stations=value.stations.map(station=>{
+    assertObject(station,label+' station'); assertKnownKeys(station,new Set(['entityId','side']),label+' station');
+    const entityId=clean(station.entityId),side=clean(station.side);
+    if(!entityId||ids.has(entityId)||!['left','right'].includes(side)) throw new TypeError(label+' invalid or repeated station');
+    ids.add(entityId);return {entityId,side};
+  });
+  return {actorId,entrySide,aisleWidth,stations,seed};
+}
+
 export function normalizeWorldIR(input={}){
   if(!input||typeof input!=='object'||Array.isArray(input)) throw new TypeError('WorldIR must be an object');
   if(input.schema!==WORLD_IR_SCHEMA){
@@ -150,6 +170,7 @@ export function normalizeWorldIR(input={}){
   });
   const spatial=assertObject(input.spatial||{},'WorldIR spatial'); assertKnownKeys(spatial,SPATIAL_KEYS,'WorldIR spatial');
   if(!Array.isArray(spatial.relations||[])) throw new TypeError('WorldIR spatial relations must be an array'); if(!Array.isArray(spatial.constraints||[])) throw new TypeError('WorldIR spatial constraints must be an array');
+  const accessLayout=normalizeAccessLayout(spatial.accessLayout);
   const relations=(spatial.relations||[]).map(normalizeRelation); const constraintIds=new Set();
   const constraints=(spatial.constraints||[]).map((constraint,index)=>{const label=`WorldIR spatial constraint[${index}]`; assertObject(constraint,label); assertKnownKeys(constraint,CONSTRAINT_KEYS,label); const id=uniqueId(constraintIds,clean(constraint.id),label),kind=clean(constraint.kind); if(!kind) throw new TypeError(`${label} requires kind`); return {id,kind,...(clean(constraint.subject)?{subject:clean(constraint.subject)}:{}),...(clean(constraint.object)?{object:clean(constraint.object)}:{}),...(clean(constraint.description)?{description:clean(constraint.description)}:{})};});
   const interactionIds=new Set(); if(!Array.isArray(input.interactions||[])) throw new TypeError('WorldIR interactions must be an array');
@@ -158,7 +179,7 @@ export function normalizeWorldIR(input={}){
   const rules=(input.rules||[]).map((item,index)=>{const label=`WorldIR rule[${index}]`; assertObject(item,label); assertKnownKeys(item,RULE_KEYS,label); const id=uniqueId(ruleIds,clean(item.id),label),event=clean(item.event); if(!event||item.effect==null) throw new TypeError(`${label} requires event and effect`); assertJsonValue(item.effect,`${label} effect`); if(item.condition!=null) assertJsonValue(item.condition,`${label} condition`); const effect=typeof item.effect==='string'?clean(item.effect):structuredClone(item.effect); if(typeof effect==='string'&&!effect) throw new TypeError(`${label} requires effect`); const condition=item.condition==null?null:(typeof item.condition==='string'?clean(item.condition):structuredClone(item.condition)); return {id,event,...(condition?{condition}:{}),effect,...(clean(item.description)?{description:clean(item.description)}:{})};});
   const acceptanceIds=new Set(); if(!Array.isArray(input.acceptance||[])) throw new TypeError('WorldIR acceptance must be an array');
   const acceptance=(input.acceptance||[]).map((item,index)=>{const label=`WorldIR acceptance[${index}]`; assertObject(item,label); assertKnownKeys(item,ACCEPTANCE_KEYS,label); const id=uniqueId(acceptanceIds,clean(item.id),label),kind=clean(item.kind),descriptionText=clean(item.description); if(!kind) throw new TypeError(`${label} requires kind`); if(!['world-valid','object-exists','state-equals','interaction-verified','relation-exists','no-unresolved'].includes(kind)) throw new TypeError(`${label} unsupported kind: ${kind}`); const targetId=clean(item.targetId),capability=clean(item.capability).toUpperCase(),stateKey=clean(item.stateKey),source=clean(item.source),subject=clean(item.subject),predicate=clean(item.predicate).toUpperCase(),object=clean(item.object),surfaceId=clean(item.surfaceId),partName=clean(item.partName); if(kind==='object-exists'&&!targetId) throw new TypeError(`${label} object-exists requires targetId`); if(kind==='state-equals'&&(!targetId||!stateKey||!Object.prototype.hasOwnProperty.call(item,'value'))) throw new TypeError(`${label} state-equals requires targetId/stateKey/value`); if(kind==='interaction-verified'&&(!targetId||!capability)) throw new TypeError(`${label} interaction-verified requires targetId/capability`); if(kind==='relation-exists'){if(!subject||!predicate||!object) throw new TypeError(`${label} relation-exists requires subject/predicate/object`); if(!['ON','NEAR','INSIDE','CONTAINS','SUPPORTS'].includes(predicate)) throw new TypeError(`${label} unsupported relation predicate: ${predicate}`);} return {id,kind,...(targetId?{targetId}:{}),...(capability?{capability}:{}),...(kind==='interaction-verified'&&partName?{partName}:{}),...(stateKey?{stateKey}:{}),...(source?{source}:{}),...(subject?{subject}:{}),...(predicate?{predicate}:{}),...(object?{object}:{}),...(surfaceId?{surfaceId}:{}),...(Object.prototype.hasOwnProperty.call(item,'value')?{value:item.value}:{}),...(descriptionText?{description:descriptionText}:{})};});
-  return {schema:WORLD_IR_SCHEMA,schemaVersion:WORLD_IR_VERSION,revision:{id:revisionId,...(parentId?{parentId}:{}),...(clean(revision.reason)?{reason:clean(revision.reason)}:{})},provenance:{source,...(clean(provenance.sourceId)?{sourceId:clean(provenance.sourceId)}:{}),...(clean(provenance.createdBy)?{createdBy:clean(provenance.createdBy)}:{}),evidenceRefs},intent:{name,description,...(task?{task}: {})},policy:{generation:{...(defaultProvider?{provider:defaultProvider}:{}),generate:defaultGenerate},physics:{...(clean(physicsPolicy.fallbackPolicy)?{fallbackPolicy:clean(physicsPolicy.fallbackPolicy)}:{})}},entities,spatial:{relations,constraints},interactions,rules,acceptance};
+  return {schema:WORLD_IR_SCHEMA,schemaVersion:WORLD_IR_VERSION,revision:{id:revisionId,...(parentId?{parentId}:{}),...(clean(revision.reason)?{reason:clean(revision.reason)}:{})},provenance:{source,...(clean(provenance.sourceId)?{sourceId:clean(provenance.sourceId)}:{}),...(clean(provenance.createdBy)?{createdBy:clean(provenance.createdBy)}:{}),evidenceRefs},intent:{name,description,...(task?{task}: {})},policy:{generation:{...(defaultProvider?{provider:defaultProvider}:{}),generate:defaultGenerate},physics:{...(clean(physicsPolicy.fallbackPolicy)?{fallbackPolicy:clean(physicsPolicy.fallbackPolicy)}:{})}},entities,spatial:{relations,constraints,...(accessLayout?{accessLayout}:{})},interactions,rules,acceptance};
 }
 
 export function serializeWorldIR(input){return JSON.stringify(normalizeWorldIR(input));}

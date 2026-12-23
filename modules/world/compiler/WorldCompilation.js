@@ -53,6 +53,19 @@ export function assertWorldIRReferences(worldIR) {
     }
   });
 
+  const access=worldIR.spatial.accessLayout;
+  if(access){
+    requireEntity(entityIds,'spatial.accessLayout.actorId',access.actorId);
+    const protectedIds=new Set([access.actorId,...access.stations.map(station=>station.entityId)]);
+    for(const station of access.stations) requireEntity(entityIds,'spatial.accessLayout.stations',station.entityId);
+    if(worldIR.entities.length>32||worldIR.entities.some(entity=>!entity.id)||
+      worldIR.entities.some(entity=>protectedIds.has(entity.id)&&entity.transform.position)||
+      worldIR.spatial.relations.some(relation=>relation.anchor||protectedIds.has(relation.subject))){
+      const error=new TypeError('Access layout supports at most 32 named entities and no explicit or relational relocation of its entrance actor/stations');
+      error.code='WORLD_ACCESS_LAYOUT_UNSUPPORTED';throw error;
+    }
+  }
+
   const anchoredSubjects=new Set();
   worldIR.spatial.relations.forEach((relation, index) => {
     requireEntity(entityIds, `spatial.relations[${index}].subject`, relation.subject);
@@ -103,6 +116,7 @@ const executionEntities = (worldIR) => worldIR.entities.map((entity) => ({
 }));
 
 const compatibilityWorldSpec = (worldIR) => {
+  if(worldIR.spatial.accessLayout) throw Object.assign(new TypeError("Legacy WorldSpec cannot represent access layout"),{code:"WORLD_IR_COMPATIBILITY_UNSUPPORTED"});
   const anchored=worldIR.spatial.relations.find((relation)=>relation.anchor);
   if(anchored){
     const error=new TypeError('Legacy WorldSpec cannot represent observation-anchored relations');
