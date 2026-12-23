@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>夜班货运 · 资产交接</title><style>
+:root{font:15px/1.65 system-ui;color:#efe4ed;background:#211a27;color-scheme:dark}*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:minmax(260px,320px) 1fr}aside{padding:28px 22px;background:#2b2130;border-right:1px solid #58475e}main{min-height:100dvh;position:relative}.freight-slot,canvas{position:absolute;inset:0;display:block;width:100%;height:100%}.controls{display:flex;flex-wrap:wrap;gap:7px}button,input{font:inherit;color:inherit}button{padding:.44rem .62rem;border-radius:7px;border:1px solid #705978;background:#46324d}button:disabled{opacity:.45}.label{display:block;margin-top:.85rem}a{color:#e8cdef}#status[data-state=error]{color:#f6bda9}@media(max-width:720px){body{display:flex;flex-direction:column-reverse}main{min-height:52dvh}}
+</style></head><body><aside>
+<small>AGENTSCAPE / WORLD HANDOFF</small><h1>资产交接</h1>
+<p>替换货箱外观，不换身份或碰撞体。把作品交给别人打开后，仍能继续运行卸货任务。</p>
+<div class="controls"><button id="replace" disabled>换成实物 GLB</button><button id="save" disabled>保存作品</button><button id="deliver" disabled>推箱上楼</button></div>
+<label class="label">打开接力文件 <input id="open" type="file" accept=".json,application/json" disabled></label>
+<p id="status" role="status" data-state="loading">正在准备模板…</p><a href="./">返回升降台</a>
+</aside><main id="stage" aria-label="可交接的夜班货运世界"></main><script type="module" src="./handoff.js"></script></body></html>

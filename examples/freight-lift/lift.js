@@ -3,7 +3,7 @@ const HEIGHT=1.8, BASE=-.08, SIZE=.40, MID=1.005;
 const fail=(code,details)=>Object.assign(new Error(code),{code,details});
 const rounded=p=>p?.map(v=>Math.round(v*10000)/10000);
 
-export function createFreightLift({THREE,scene}) {
+export function createFreightLift({THREE,scene,loadCargoVisual=null}) {
   const root=new THREE.Group(), architecture=new THREE.Group();
   root.name='Freight workshop'; architecture.name='Freight floors and shaft';
   scene.add(root,architecture);
@@ -28,8 +28,9 @@ export function createFreightLift({THREE,scene}) {
     id,object:mesh(root,name,size,at,material),
     physics:{body,friction:.65,colliders:[{shape:'box',halfExtents:size.map(v=>v/2)}],...other}
   });
+  const cargoSize=[.52,SIZE,.48];
   const lift=part(LIFT,'Moving steel deck',[1.94,.16,1.966],[0,BASE,MID],metal,'kinematic');
-  const box=part(BOX,'Dynamic freight crate',[.52,SIZE,.48],[0,SIZE/2+.03,-.65],wood,'dynamic',
+  const box=part(BOX,'Dynamic freight crate',cargoSize,[0,SIZE/2+.03,-.65],wood,'dynamic',
     {mass:6});
   const barrier=part(BARRIER,'Upper jam fixture',[1.75,.8,.20],[1.6,HEIGHT+.40,2.22],warning,'kinematic');
   const gate=part(GATE,'Lower shaft gate',[1.94,1.35,.10],[2.1,.675,-.08],metal,'kinematic');
@@ -38,12 +39,14 @@ export function createFreightLift({THREE,scene}) {
     mesh(lift.object,'Deck edge paint',[.04,.006,1.94],[side*.90,.08,0],warning);
   for(const y of [-.14,.14])
     mesh(box.object,'Crate strap',[.535,.027,.495],[0,y,0],metal);
+  let visual=null, replacing=false;
   let world=null, job=null, retained=null, last=null, state='lower', blocked=false, disposed=false;
   const start=[0,.02,-1.31], rival=[-1.65,.02,-1.45], target=[0,HEIGHT,3.06];
   const retrieve=id=>world?.physics.getPosition(id);
   const snapshot=()=>({state,owner:job?.actor??retained?.actor??null,phase:job?.phase??null,
-    lift:rounded(retrieve(LIFT)),cargo:rounded(retrieve(BOX)),last,blocked});
-  const canRide=actor=>!disposed&&!job&&!retained&&state==='lower'&&Boolean(retrieve(actor));
+    lift:rounded(retrieve(LIFT)),cargo:rounded(retrieve(BOX)),
+    cargoVisual:visual?{kind:'external-glb',meshes:visual.meshes}: {kind:'procedural'},last,blocked});
+  const canRide=actor=>!disposed&&!replacing&&!job&&!retained&&state==='lower'&&Boolean(retrieve(actor));
 
   // A capsule uses supported displacement, not contact-force physics. The crate
   // is dynamic: only the solver may move it during the vertical trip.
@@ -187,9 +190,80 @@ export function createFreightLift({THREE,scene}) {
         cargoActiveContacts:contact?.activeContactCount??0},positions:{actor:rounded(a),cargo:rounded(c),platform:rounded(p)}};
   }
 
+  function disposeVisual(object) {
+    if(!object)return;
+    const geometries=new Set(),materials=new Set(),textures=new Set();
+    object.traverse(node=>{
+      if(node.geometry)geometries.add(node.geometry);
+      for(const material of Array.isArray(node.material)?node.material:[node.material]){
+        if(!material)continue;
+        materials.add(material);
+        for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
+      }
+    });
+    for(const resource of [...textures,...materials,...geometries])resource.dispose();
+    object.removeFromParent();
+  }
+
+  async function replaceCargo(signal) {
+    if(!loadCargoVisual||replacing||visual||job||retained||disposed)throw fail('FREIGHT_VISUAL_REPLACE_UNAVAILABLE');
+    replacing=true;
+    let candidate;
+    try{
+      candidate=await loadCargoVisual(signal);
+      if(!candidate?.isObject3D)throw fail('FREIGHT_VISUAL_INVALID');
+      if(disposed||signal?.aborted||job||retained)throw fail('FREIGHT_VISUAL_REPLACE_CANCELLED');
+      const bounds=new THREE.Box3().setFromObject(candidate);
+      const size=bounds.getSize(new THREE.Vector3()).toArray();
+      const center=bounds.getCenter(new THREE.Vector3()).toArray();
+      let meshes=0;
+      candidate.traverse(node=>{if(node.isMesh)meshes++;});
+      if(!meshes||size.some(v=>!Number.isFinite(v)||v<.001||v>100))throw fail('FREIGHT_VISUAL_INVALID');
+      const fit=new THREE.Group(),scale=size.map((value,i)=>cargoSize[i]/value);
+      fit.scale.fromArray(scale);
+      fit.position.fromArray(center.map((v,i)=>-v*scale[i]));
+      fit.add(candidate);
+      for(const child of box.object.children)child.visible=false;
+      box.object.material.visible=false;
+      box.object.add(fit);
+      visual={fit,meshes};
+      candidate=null;
+      return {id:BOX,kind:'external-glb',meshes};
+    }finally{
+      replacing=false;
+      disposeVisual(candidate);
+    }
+  }
+
+  function serialize(){
+    if(job||retained||replacing)throw fail('FREIGHT_SAVE_AT_DOCK_REQUIRED');
+    return {state,blocked,external:!!visual};
+  }
+
+  async function restore(saved){
+    if(!saved||!['lower','upper'].includes(saved.state)||typeof saved.blocked!=='boolean'||typeof saved.external!=='boolean')
+      throw fail('FREIGHT_SAVE_INVALID');
+    if(saved.external)await replaceCargo();
+    state=saved.state;
+    blocked=saved.blocked;
+    barrier.object.position.x=blocked?0:1.6;
+    const up=state==='upper';
+    lift.object.position.y=BASE+(up?HEIGHT:0);
+    gate.object.position.x=up?0:2.1;
+    upperGate.object.position.x=up?2.1:0;
+  }
+
   function install(host) {
     world=host.world;
-    for(const p of [box,barrier,gate,upperGate])host.scene.native.bindComponent(p);
+    for(const p of [barrier,gate,upperGate])host.scene.native.bindComponent(p);
+    host.scene.native.bindComponent({...box,...(loadCargoVisual?{
+      semantic:{label:'可替换外观的货箱',read:()=>({style:visual?'external-glb':'procedural',meshes:visual?.meshes??0})},
+      actions:[{name:'replace-visual',description:'用随作品附带的 GLB 替换货箱外观，保留原刚体和碰撞体',
+        available:()=>!visual&&!job&&!retained&&!replacing,
+        execute:(_,{signal})=>replaceCargo(signal),
+        verify:({before,after})=>({verified:before.style==='procedural'&&after.style==='external-glb'&&after.meshes>0,
+          kind:'freight-cargo-visual-installed',physicsVerified:false})}]
+    }:{})});
     host.scene.native.bindComponent({...lift,semantic:{label:'载货升降台',read:snapshot},actions:[
       {name:'deliver',description:'从装载区推箱登台，再随实体平台到二层卸货',available:({actor})=>canRide(actor),
         execute:(_,{actor,signal})=>begin(actor,{signal}),
@@ -199,11 +273,11 @@ export function createFreightLift({THREE,scene}) {
         verify:({value})=>verifyTrip(value,true)}
     ]});
   }
-  return {start,rival,target,liftId:LIFT,cargoId:BOX,staticMeshes:[architecture],install,update,read:snapshot,begin,
+  return {start,rival,target,liftId:LIFT,cargoId:BOX,staticMeshes:[architecture],install,update,read:snapshot,begin,serialize,restore,
     setBlocked(value){
       if(job||retained||state!=='lower')throw fail('LIFT_FIXTURE_BUSY');
       blocked=value===true;barrier.object.position.x=blocked?0:1.6;
     },
-    dispose(){disposed=true;try{finish(fail('LIFT_CANCELLED'));}finally{retained?.release();retained=null;}}
+    dispose(){disposed=true;try{finish(fail('LIFT_CANCELLED'));}finally{retained?.release();retained=null;disposeVisual(visual?.fit);visual=null;}}
   };
 }
