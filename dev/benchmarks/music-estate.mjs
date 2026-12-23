@@ -54,4 +54,5 @@ try{
   }
   console.log(JSON.stringify({node:process.version,browser:browser.version(),platform:process.platform,channel,cases},null,2));
   if(cases.every(item=>item.unavailable))process.exitCode=2;
+  else if(quality&&cases.some(item=>!item.unavailable&&!item.qualified))process.exitCode=1;
 }finally{try{await browser?.close();}finally{await server.close();}}

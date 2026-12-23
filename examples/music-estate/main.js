@@ -111,7 +111,7 @@ async function measure(mode,residency) {
         const diagnostic=probe.snapshot();
         if(diagnostic.health!=='ready')stop('Renderer error '+JSON.stringify(diagnostic.lastError));
         const end=estate.read(),nativeBeforeClose=counters(renderer);
-        if(residency==='stream'&&(!(end.released>0)||Math.max(...metrics.resident)>20))stop('Stream residency contract violated');
+        if(residency!=='all'&&(!(end.released>0)||Math.max(...metrics.resident)>20))stop('Stream residency contract violated');
         if(residency==='all'&&(end.released!==0||end.resident!==estate.authored.chunks))stop('All-resident control did not hold all chunks');
         closed=estate.close();
         if(closed.resident||closed.activeProps||closed.pending||closed.reservedInstanceBytes||closed.disposeErrors||closed.far?.activeFarCells||
