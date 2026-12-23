@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { actorEyeHeight } from './interaction/ActorGeometry.js';
+import { nativePhysicalTarget } from './interaction/NativePhysicalTarget.js';
+import { spatialSnapshotEntry } from './spatial/SpatialSnapshot.js';
 
-const DEFAULTS=Object.freeze({radius:12,horizontalFov:120,verticalFov:90,maxResults:32,includeOccluded:false});
+const MEMORY_LIMIT=64;
+
+const DEFAULTS=Object.freeze({radius:12,horizontalFov:120,verticalFov:90,maxResults:32,includeOccluded:false,view:"diagnostic"});
 const RAYCAST_CANDIDATE_LIMIT=256;
 export const MAX_PERCEPTION_BATCH_ACTORS=16;
 export const MAX_PERCEPTION_BATCH_RESULTS=512;
@@ -18,6 +22,9 @@ function readOptions(options){
   if(!validRange(radius,.25,50)||!validRange(horizontalFov,1,360)||!validRange(verticalFov,1,180)||
     !Number.isSafeInteger(maxResults)||maxResults<1||maxResults>128||typeof includeOccluded!=='boolean')
     throw fail('PERCEPTION_OPTIONS_INVALID');
+  if(!['diagnostic','actor'].includes(result.view)||
+    (result.view==='actor'&&(includeOccluded||horizontalFov>120||verticalFov>90||radius>12)))
+    throw fail('PERCEPTION_ACTOR_OPTIONS_INVALID');
   return result;
 }
 
@@ -32,7 +39,71 @@ function normalizeForward(rotation,norm){
 }
 
 export class WorldPerception {
-  constructor(runtime){if(!runtime)throw new TypeError('WorldPerception requires a WorldRuntime');this.runtime=runtime;}
+  constructor(runtime){if(!runtime)throw new TypeError('WorldPerception requires a WorldRuntime');this.runtime=runtime;this.memory=new WeakMap();
+    for(const event of ['simulation.reset','simulation.restored'])runtime.events?.on?.(event,()=>{this.memory=new WeakMap();});
+  }
+
+  captureQuery(settings){
+    const spatial=this.runtime.spatial;
+    if(settings.view!=='actor')return spatial?.captureCenterQuery?.();
+    if(!spatial?.captureCenterQuery||!spatial.snapshot)return null;
+    const snapshot=spatial.snapshot();
+    for(const {id} of this.runtime.entities?.list?.({source:'native',capability:'physics'})||[]){
+      const entity=nativePhysicalTarget(this.runtime.entities,this.runtime.physics,id);
+      if(entity&&!['inactive','removing','removed'].includes(entity.phase))
+        snapshot.set(id,spatialSnapshotEntry(id,entity.object));
+    }
+    return spatial.captureCenterQuery({snapshot});
+  }
+
+  candidateRecord(id,settings){
+    if(this.runtime.store.has(id))return this.runtime.store.get(id);
+    if(settings.view!=='actor')return null;
+    const entity=nativePhysicalTarget(this.runtime.entities,this.runtime.physics,id);
+    if(!entity||['inactive','removing','removed'].includes(entity.phase))return null;
+    return {...entity,manifest:{...entity.manifest,type:'native-component',label:entity.metadata.label},active:true};
+  }
+
+  actorObservation(observation,record){
+    // Names of physically grounded affordances are hints, not proof of reach
+    // or successful execution. Do not execute project readers or expose arbitrary
+    // project state, parameter enums, linked entities, or hidden holder IDs.
+    const {id,label,type,position,distance,bearingDegrees,elevationDegrees,visibility}=observation;
+    const native=record.source==='native';
+    const hints=[];
+    if(native){
+      if(record.metadata.carryable)hints.push({name:'pickup',source:'native-physics'});
+      if(record.metadata.surfaces?.length)hints.push({name:'place',source:'native-physics',surfaceIds:record.metadata.surfaces.map(s=>s.id)});
+      if(record.metadata.manipulable)for(const name of ['push','drag','rotate'])hints.push({name,source:'native-physics'});
+    }else for(const action of record.manifest?.actions||[]){
+      if(typeof action==='string')hints.push({name:action,source:'asset'});
+    }
+    const entry=this.runtime.projectCapabilities?.entities?.get(id);
+    if(entry&&(!entry.attachedTo||this.runtime.projectCapabilities.attachmentRecord(entry)))
+      for(const name of entry.actions.keys())hints.push({name,source:'project'});
+    return {id,label,type,position,distance,bearingDegrees,elevationDegrees,visibility,actionHints:hints};
+  }
+
+  actorReport(base,pose,settings,observations){
+    const actor=this.runtime.store.get(base.actorId);
+    const tick=this.runtime.simulation?.tick??0;
+    let memory=this.memory.get(actor);
+    if(!memory){memory=new Map();this.memory.set(actor,memory);}
+    const current=new Set();
+    for(const item of observations){
+      current.add(item.id);
+      memory.delete(item.id);
+      memory.set(item.id,{id:item.id,label:item.label,type:item.type,lastSeenPosition:[...item.position],lastSeenTick:tick});
+    }
+    while(memory.size>MEMORY_LIMIT)memory.delete(memory.keys().next().value);
+    const lastSeen=[...memory.values()].reverse().filter(item=>!current.has(item.id)).map(item=>({
+      ...item,lastSeenPosition:[...item.lastSeenPosition],ageTicks:Math.max(0,tick-item.lastSeenTick),locationStatus:'unconfirmed'
+    }));
+    return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec(pose.forward.toArray()),
+      fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
+      heldObject:this.runtime.interactions?.heldByAgent?.(base.actorId)??null,
+      observations,lastSeen};
+  }
 
   actorPose(actorId,options,query=null){
     const runtime=this.runtime;
@@ -105,7 +176,8 @@ export class WorldPerception {
   }
 
   observe(actorId,options={}){
-    return this.observePrepared(actorId,readOptions(options));
+    const settings=readOptions(options);
+    return this.observePrepared(actorId,settings,settings.view==='actor'?this.captureQuery(settings):null);
   }
 
   observeMany(actorIds,options={}){
@@ -114,7 +186,7 @@ export class WorldPerception {
       actorIds.some(id=>typeof id!=='string'||!id.trim())||new Set(actorIds).size!==actorIds.length||
       actorIds.length*settings.maxResults>MAX_PERCEPTION_BATCH_RESULTS)
       throw fail('PERCEPTION_BATCH_INVALID');
-    const query=this.runtime.spatial?.captureCenterQuery?.();
+    const query=this.captureQuery(settings);
     return {schema:'agentscape.perception-batch.v1',
       observations:actorIds.map(id=>this.observePrepared(id,settings,query))};
   }
@@ -127,7 +199,7 @@ export class WorldPerception {
     const store=this.runtime.store;
     if(query){
       for(const {id,bounds} of query.within(pose.eye,settings.radius,{rounded:true,excludeId:actorId})){
-        const candidate=this.candidate(actorId,id,store.has(id)?store.get(id):null,pose,settings,bounds);
+        const candidate=this.candidate(actorId,id,this.candidateRecord(id,settings),pose,settings,bounds);
         if(!candidate.reason)candidates.push(candidate);
       }
     }else{
@@ -143,9 +215,11 @@ export class WorldPerception {
       const trace=this.trace(actorId,pose,candidate);
       raycastCount+=trace.raycastCount;checkedCount++;
       if(trace.observation.visibility==='visible')visibleCount++;else occludedCount++;
-      if(trace.observation.visibility==='visible'||settings.includeOccluded)observations.push(trace.observation);
+      if(trace.observation.visibility==='visible'||settings.includeOccluded)
+        observations.push(settings.view==='actor'?this.actorObservation(trace.observation,candidate.record):trace.observation);
       if(observations.length>=settings.maxResults)break;
     }
+    if(settings.view==='actor')return this.actorReport(base,pose,settings,observations);
     return {...base,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec(pose.forward.toArray()),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
       candidateCount:candidates.length,checkedCount,raycastCount,visibleCount,occludedCount,
