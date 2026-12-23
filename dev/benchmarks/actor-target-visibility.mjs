@@ -21,7 +21,11 @@ for(const physicalComponents of countList){
   const {host:{world,scene}}=f,bridge=new StudioLiveBridgeClient({scene,world});
   try{
     const geometry=new THREE.BoxGeometry(.25,.5,.25), material=new THREE.MeshBasicMaterial();
-    for(let i=8;i<physicalComponents;i++){
+    const storeProps=process.argv.includes('--store-props');
+    if(storeProps) await world.sceneGraph.batch(async()=>{
+      for(let i=8;i<physicalComponents;i++)await world.spawn('table',{id:'shelf-'+i,active:false,position:[17+(i%48)*1.2,.25,-15+Math.floor(i/48)*1.2]});
+    });
+    for(let i=8;!storeProps&&i<physicalComponents;i++){
       const object=new THREE.Mesh(geometry,material);
       object.position.set(17+(i%48)*1.2,.25,-15+Math.floor(i/48)*1.2);
       scene.native.scene.add(object);
@@ -41,6 +45,11 @@ for(const physicalComponents of countList){
     }
     // Full successful Studio bridge dispatch, through real navigation, pickup,
     // transaction and final verification; excludes network, display and setup.
+    const frames=process.argv.includes('--frame-profile')?{}:null;
+    if(frames) for(const [system,name] of [[scene,'step'],[world.physics,'updateCollisionEvents'],[world.locomotion,'rebuildAgentIndex']]){
+      const original=system[name].bind(system),times=frames[name]=[];
+      system[name]=(...args)=>{const t=performance.now();try{return original(...args);}finally{times.push(performance.now()-t);}};
+    }
     const start=performance.now(),started=await bridge.execute({method:'actorRoleInteract',args:{interaction:{
       actor:A,target:'west-parcel',action:'invoke',name:'pickup',source:'native-physics',args:{}
     }}});
@@ -52,8 +61,10 @@ for(const physicalComponents of countList){
     const fullMs=performance.now()-start,job=scene.getJob(started.id);
     assert.equal(job.status,'succeeded',JSON.stringify({status:job.status,diagnostics:job.result?.diagnostics,steps}));assert.equal(job.result.verification.status,'verified');
     assert.equal(world.interactions.heldByAgent(A),'west-parcel');
-    rows.push({physicalComponents,viewQueryMs:samples.length?stats(samples):null,admittedMs,fullMs,steps,visible:first.visibility,
-      target:first.id,position:first.position,verification:job.result.verification.status});
+    rows.push({...(storeProps?{managedDormantProps:physicalComponents-8}:{physicalComponents}),viewQueryMs:samples.length?stats(samples):null,admittedMs,fullMs,steps,visible:first.visibility,
+      target:first.id,position:first.position,verification:job.result.verification.status,...(frames?{storeObjects:world.store.size,colliders:world.physics.colliderRuntime.size,
+        actorPosition:world.physics.getPosition(A),held:world.interactions.heldByAgent(A),
+        frames:Object.fromEntries(Object.entries(frames).map(([name,ms])=>[name,{calls:ms.length,...stats(ms),total:ms.reduce((a,b)=>a+b,0)}]))}:{})});
   }finally{bridge.dispose();f.close();}
 }
 console.log('MEASURE '+JSON.stringify({sha:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),cpu:cpus()[0].model,node:process.version,rows}));
