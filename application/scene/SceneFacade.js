@@ -256,6 +256,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     remove: input => edit.remove(input),
     replaceAsset: input => edit.replaceAsset(input),
     interact: input => jobController.interact(input),
+    interactActor: input => jobController.interactActor(input),
     getJob: key => jobController.getJob(key),
     waitJob: key => jobController.waitJob(key),
     cancelJob: key => jobController.cancelJob(key),

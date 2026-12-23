@@ -3,10 +3,14 @@ import { sceneError, sceneInteractionSchema, diagnostic } from './SceneContracts
 import { resolveCapability } from './CapabilityResolver.js';
 import { legacyPhysicalRequest } from './SceneInteractionAdapters.js';
 import { verifyInteractionResult } from '../../modules/world/runtime/interaction/InteractionContract.js';
+import { createSceneActorActionBatch } from './SceneActorActionBatch.js';
 
 /** Manages asynchronous Scene actions through one cancellable Job lifecycle. */
 export function createSceneJobController(world, { tools, assertIdle, assertOpen, setBusy, quarantine, actors, onProjectAction = () => {}, result }) {
   const jobs = new Map();
+  const busyJobs=new Set();
+  const setJobBusy=(job,value)=>{if(value)busyJobs.add(job);else busyJobs.delete(job);setBusy(busyJobs.size>0);};
+  const actorBatch=createSceneActorActionBatch(world,{assertIdle,assertOpen});
   let closed = false;
   // Historical Scene commands remain supported; capability invocation is
   // dispatched by executor, with arbitrary articulated names read from manifests.
@@ -27,6 +31,31 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       if (args.action === 'custom') return startProjectAction(args);
       if (args.action === 'invoke') return startInvocation(args);
       return startLegacyAction(args);
+    },
+    interactActor(input) {
+      const request=sceneInteractionSchema.parse(input);
+      let args=request;
+      if(request.action==='invoke'&&request.source==='native-physics'&&['pickup','place'].includes(request.name)){
+        const {capability}=resolveCapability(world,request);
+        if(capability.source!=='native-physics')throw sceneError('ACTION_UNSUPPORTED');
+        args=legacyPhysicalRequest(request);
+      }
+      if(!['navigate','pickup','place'].includes(args.action)||!args.actor)throw sceneError('ACTION_UNSUPPORTED');
+      if(args.target&&world.entities?.get(args.target)?.source!=='native')throw sceneError('ACTION_UNSUPPORTED');
+      const heldId=world.interactions.heldByAgent(args.actor);
+      if(heldId&&world.entities?.get(heldId)?.source!=='native')throw sceneError('ACTION_UNSUPPORTED');
+      const admission=actorBatch.admit(args);
+      try{return startJob({immediate:true,cooperativeCancel:true,cancelAction:admission.cancel,
+        execute:job=>admission.run(options=>args.action==='navigate'&&!heldId
+          ?world.locomotion.navigate(args.actor,args.position,options)
+          :executeNativeCarry(args,heldId,job,{...options,deferEvidence:true}),value=>recheckActorBatch(args,heldId,job,value)),
+        settle:(value,job)=>{
+          const verified=!job.cancelled&&(args.action==='navigate'&&!heldId?value.status==='arrived':value.verified===true);
+          if(verified&&(args.target||heldId))recordInteractionEvidence(world,{targetId:args.action==='navigate'?heldId:args.target,
+            capability:args.action==='navigate'?'CARRY':args.action.toUpperCase(),verified,source:'native-physics',commandId:job.id,result:value});
+          return {status:verified?'succeeded':'failed',verification:{status:verified?'verified':'unverified',evidence:value},
+            outcome:{state:verified?'verified':'failed',verified,physicsVerified:verified&&value.physicsVerified===true}};
+        }});}catch(error){admission.release();throw error;}
     },
     getJob(key) {
       const job = getJob(key);
@@ -61,7 +90,8 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     clearTimers(job);
     job.result = result('interact', null, { status, mutation:'unknown',
       verification:{status:'unverified'}, diagnostics:[{code}] });
-    setBusy(false);
+    setJobBusy(job,false);
+    job.cancelAction?.();
     job.controller?.abort();
     job.releaseWaiter();
   }
@@ -74,6 +104,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     if (job.status !== 'running') return;
     if (closed || world.disposed) return terminate(job, 'cancelled', 'SCENE_CLOSED');
     if (world.faultCode) return terminate(job, 'quarantined', 'PROJECT_RUNTIME_QUARANTINED');
+    if(job.cancelAction&&job.cancelAction()===false)return;
     job.cancelled = true;
     job.controller?.abort();
     if (job.controller && !job.graceTimer && job.status === 'running') {
@@ -176,43 +207,67 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     }
   }
 
-  function startNativeCarry(args,heldId){
+  async function executeNativeCarry(args,heldId,job,options={}){
     const {actor,target,action}=args;
     const receiptTarget=action==='navigate'?heldId:target;
     const receiptCapability=action==='navigate'?'CARRY':action.toUpperCase();
-    return startJob({
-      execute:job=>nativeMutation('scene:native-carry:'+action,async()=>{
-        clearInteractionEvidenceForTarget(world,receiptTarget,{source:'native-physics',capability:receiptCapability});
-        if(job.cancelled)return {status:'cancelled',verified:false};
-        let value,verified=false,physicsVerified=false;
-          if(action==='pickup'){
-            value=await world.interactions.approachAndPickup(actor,target);
-            verified=value.status==='held'&&world.interactions.heldByAgent(actor)===target&&world.physics.manipulationBody(target).body==='kinematic';
-          }else if(action==='navigate'){
-            value=await world.locomotion.navigate(actor,args.position);
-            const carry=world.interactions.carryStatus(actor);
-            const anchor=world.physics.anchorPose(actor,world.interactions.holdAnchor(actor));
-            const position=world.physics.getPosition(heldId);
-            const anchorError=anchor&&position?Math.hypot(...position.map((n,i)=>n-anchor.position[i])):null;
-            verified=value.status==='arrived'&&carry.targetId===heldId&&anchorError!=null&&anchorError<=.12;
-            value={...value,actorId:actor,heldId,carry,anchorError,evidenceKind:'kinematic-anchor'};
-          }else if(action==='place'){
-            value=await world.interactions.approachAndPlace(actor,target,{surfaceId:args.surfaceId});
-            verified=value.status==='placed'&&value.settled===true&&value.supportVerified===true&&value.support?.contactVerified===true;
-            physicsVerified=verified;
-          }else if(action==='drop'){
-            if(heldId!==target)throw sceneError('NOT_HOLDING_OBJECT');
-            value=await world.interactions.dropHeld(actor);
-            verified=value.status==='dropped'&&value.released===true&&value.settled===true;
-            physicsVerified=verified;
-          }
-          verified=verified&&!job.cancelled;physicsVerified=physicsVerified&&verified;
-          const evidenceKind=action==='place'?'solver-contact+spatial-geometry':action==='drop'?'dynamic-settle':'kinematic-anchor';
-          const result={...value,evidenceKind,verified,physicsVerified,graspVerified:false,source:'native-physics'};
-          if(verified)recordInteractionEvidence(world,{targetId:receiptTarget,capability:receiptCapability,
-            verified,source:'native-physics',commandId:job.id,result});
-          return result;
-      }),
+    clearInteractionEvidenceForTarget(world,receiptTarget,{source:'native-physics',capability:receiptCapability});
+    if(job.cancelled)return {status:'cancelled',verified:false};
+    let value,verified=false,physicsVerified=false;
+    if(action==='pickup'){
+      value=await world.interactions.approachAndPickup(actor,target,options);
+      verified=value.status==='held'&&world.interactions.heldByAgent(actor)===target&&world.physics.manipulationBody(target).body==='kinematic';
+    }else if(action==='navigate'){
+      value=await world.locomotion.navigate(actor,args.position,options);
+      const carry=world.interactions.carryStatus(actor);
+      const anchor=world.physics.anchorPose(actor,world.interactions.holdAnchor(actor));
+      const position=world.physics.getPosition(heldId);
+      const anchorError=anchor&&position?Math.hypot(...position.map((n,i)=>n-anchor.position[i])):null;
+      verified=value.status==='arrived'&&carry.targetId===heldId&&anchorError!=null&&anchorError<=.12;
+      value={...value,actorId:actor,heldId,carry,anchorError,evidenceKind:'kinematic-anchor'};
+    }else if(action==='place'){
+      value=await world.interactions.approachAndPlace(actor,target,{...options,surfaceId:args.surfaceId});
+      verified=value.status==='placed'&&value.settled===true&&value.supportVerified===true&&value.support?.contactVerified===true;
+      physicsVerified=verified;
+    }else if(action==='drop'){
+      if(heldId!==target)throw sceneError('NOT_HOLDING_OBJECT');
+      value=await world.interactions.dropHeld(actor);
+      verified=value.status==='dropped'&&value.released===true&&value.settled===true;
+      physicsVerified=verified;
+    }
+    verified=verified&&!job.cancelled;physicsVerified=physicsVerified&&verified;
+    const evidenceKind=action==='place'?'solver-contact+spatial-geometry':action==='drop'?'dynamic-settle':'kinematic-anchor';
+    const result={...value,evidenceKind,verified,physicsVerified,graspVerified:false,source:'native-physics'};
+    if(verified&&!options.deferEvidence)recordInteractionEvidence(world,{targetId:receiptTarget,capability:receiptCapability,
+      verified,source:'native-physics',commandId:job.id,result});
+    return result;
+  }
+
+  // A peer may still be moving after this member finished. Validate the
+  // committed shared state, not only an earlier member's completion sample.
+  function recheckActorBatch(args,heldId,job,value){
+    if(job.cancelled)return;
+    const {actor,target,action}=args;
+    let valid=true;
+    if(action==='navigate'&&value.status==='arrived'){
+      const position=world.physics.getPosition(actor),end=value.position;
+      valid=Boolean(position&&end&&Math.hypot(position[0]-end[0],position[2]-end[2])<=.22&&Math.abs(position[1]-end[1])<=.42);
+      if(heldId&&valid){
+        const held=world.physics.getPosition(heldId),anchor=world.physics.anchorPose(actor,world.interactions.holdAnchor(actor));
+        valid=world.interactions.heldByAgent(actor)===heldId&&Boolean(held&&anchor&&Math.hypot(...held.map((n,i)=>n-anchor.position[i]))<=.12);
+      }
+    }else if(action==='pickup'&&value.verified){
+      valid=world.interactions.heldByAgent(actor)===target&&world.physics.manipulationBody(target)?.body==='kinematic';
+    }else if(action==='place'&&value.verified){
+      valid=!world.interactions.heldByAgent(actor)&&world.semantic.relation({subject:heldId,predicate:'ON',object:target,surfaceId:args.surfaceId||value.support?.surfaceId}).truth==='true';
+    }
+    if(!valid){
+      value.verified=false;value.physicsVerified=false;value.status='unverified';value.reason='COHORT_POSTCONDITION_CHANGED';
+    }
+  }
+
+  function startNativeCarry(args,heldId){
+    return startJob({execute:job=>nativeMutation('scene:native-carry:'+args.action,()=>executeNativeCarry(args,heldId,job)),
       settle:(value,job)=>{
         const verified=!job.cancelled&&value.verified===true;
         return {status:verified?'succeeded':'failed',verification:{status:verified?'verified':'unverified',evidence:value},
@@ -307,17 +362,17 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     });
   }
 
-  function startJob({ execute, settle, timeoutMs = 60_000, abortable = false, immediate = false, cooperativeCancel=false,commitWinsCancellation=false }) {
+  function startJob({ execute, settle, timeoutMs = 60_000, abortable = false, immediate = false, cooperativeCancel=false,commitWinsCancellation=false,cancelAction=null }) {
     if (jobs.size >= 128) {
       const terminal = [...jobs].find(([, item]) => item.status !== 'running');
       if (terminal) jobs.delete(terminal[0]);
       else throw sceneError('JOB_LIMIT');
     }
-    const job = { id:'job_' + crypto.randomUUID(), status:'running', result:null,cooperativeCancel };
+    const job = { id:'job_' + crypto.randomUUID(), status:'running', result:null,cooperativeCancel,cancelAction };
     if (abortable) job.controller = new AbortController();
     const terminated = new Promise(resolve => { job.releaseWaiter = resolve; });
     jobs.set(job.id, job);
-    setBusy(true);
+    setJobBusy(job,true);
     let pending;
     try {
       pending = immediate ? Promise.resolve(execute(job)) : Promise.resolve().then(() => execute(job));
@@ -342,7 +397,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       });
     }).finally(() => {
       clearTimers(job);
-      setBusy(false);
+      setJobBusy(job,false);
     });
     job.promise = Promise.race([completionPromise, terminated]);
     if (timeoutMs != null && job.status === 'running') {

@@ -202,6 +202,7 @@ export default defineConfig(({ mode, command }) => {
           sampleLab: fromRoot('./examples/sample-lab/index.html'),
           archiveSearch: fromRoot('./examples/archive-search/index.html'),
           hearingHandoff: fromRoot('./examples/hearing-handoff/index.html'),
+          parallelDepot: fromRoot('./examples/parallel-depot/index.html'),
           freightLift: fromRoot('./examples/freight-lift/index.html'),
           freightHandoff: fromRoot('./examples/freight-lift/handoff.html'),
           nativeScene: fromRoot('./examples/native-scene/index.html'),

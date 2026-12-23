@@ -26,3 +26,6 @@ This is a role-token authorization boundary for live Studio MCP, not a sandbox f
 
 
 Actual independent-model trial: [PC2 evidence](../evidence/actor-scoped-dot-sol-2026-12-23.json). Dot (west) and GPT-6.2-Sol (east) used separate contexts and distinct actor bearer clients, 110 calls, 20 verified jobs, 2 failed navigation jobs and 1 rejected request, independent 6/6. The roles recovered using their own observations; no shared global scene state was supplied. A shared Scene job mutex still serializes physical actions. The observed contention motivated explicit safe busy/unknown receipt codes. No claim of simultaneous locomotion or sandboxing the models' host tools.
+
+
+Follow-up: [parallel depot](../../examples/parallel-depot/README.md) now admits disjoint scoped actor navigation/native pickup/place into one bounded shared history cohort. The earlier independent-model trial above used serialized physical commands. New role actions move concurrently, but terminal receipts wait for common commit; owner editing and arbitrary callbacks remain exclusive. See the fixed-step/production HTTP evidence.
