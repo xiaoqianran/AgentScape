@@ -104,10 +104,12 @@ export class WorldPerception {
     const lastSeen=[...memory.values()].reverse().filter(item=>!current.has(item.id)).map(item=>({
       ...item,lastSeenPosition:[...item.lastSeenPosition],ageTicks:Math.max(0,tick-item.lastSeenTick),locationStatus:'unconfirmed'
     }));
+    const sounds=this.runtime.timeline?.observeActorSounds?.(base.actorId,pose)||[];
+    if(sounds.length)this.runtime.events?.emit?.('perception.sound',{actorId:base.actorId,tick,sounds:structuredClone(sounds)},{isolateListeners:true});
     return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec(pose.forward.toArray()),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
       heldObject,
-      observations,lastSeen};
+      observations,lastSeen,sounds};
   }
 
   actorPose(actorId,options,query=null){

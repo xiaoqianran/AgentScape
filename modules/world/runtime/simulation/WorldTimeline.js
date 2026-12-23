@@ -6,6 +6,7 @@ import { timelineEnvironmentSchema } from './TimelineEnvironment.js';
 import { WorldKeyframes,keyframeStateSchema } from './WorldKeyframes.js';
 export {timelineEnvironmentSchema};
 const environment=timelineEnvironmentSchema;
+const ACTOR_HEARING_RADIUS=12,ACTOR_HEARING_MIN=.08,ACTOR_HEARING_LIMIT=16;
 const sound=z.object({kind:z.literal('sound'),source:z.string().min(1).max(256),category:z.string().min(1).max(256),
   radius:z.number().positive(),ticks:positiveTicks});
 const cueSchema=z.discriminatedUnion('kind',[sound,environment.extend({kind:z.literal('environment')})]);
@@ -110,22 +111,47 @@ export class WorldTimeline {
     }
   }
 
+  // Legacy diagnostics retain their shape and permissive query behavior.
+  // Actor sensory reports instead require an actual scene-query backend,
+  // use the physics-derived ear pose and do not return inaudible entries.
+  observeActorSounds(observerId,pose){
+    const physics=this.world.physics;
+    if(typeof physics?.raycast!=='function'||physics.world===null||
+      (typeof physics.backend?.hasCapability==='function'&&!physics.backend.hasCapability('scene-query')))
+      return [];
+    const {eye,forward}=pose;
+    const tick=this.world.simulation.tick;
+    return this.traceSounds(observerId,new Vector3(...eye),delta=>{
+      const direction=delta.normalize();
+      return [direction.x*(-forward.z)+direction.z*forward.x,direction.y,
+        -direction.x*forward.x-direction.z*forward.z];
+    },true,tick).sort((a,b)=>b.audibility-a.audibility||a.source.localeCompare(b.source)||a.emittedTick-b.emittedTick)
+      .slice(0,ACTOR_HEARING_LIMIT);
+  }
+
   observeSounds(observerId) {
     const observer=this.object(observerId);
     if (!observer) throw new Error('Missing sound observer');
     const origin=observer.getWorldPosition(new Vector3());
     const inverse=observer.getWorldQuaternion(new Quaternion()).invert();
+    return this.traceSounds(observerId,origin,delta=>delta.normalize().applyQuaternion(inverse).toArray());
+  }
+
+  traceSounds(observerId,origin,direction,actorView=false,tick=this.world.simulation.tick){
     const result=[];
     for (const sound of this.sounds) {
       if (this.object(sound.source)!==sound.object) continue;
+      if(actorView&&(sound.until<=tick||['inactive','removing','removed'].includes(this.world.entities.get(sound.source)?.phase)))continue;
       const delta=sound.object.getWorldPosition(new Vector3()).sub(origin);
       const distance=delta.length();
-      if (distance>=sound.radius) continue;
+      if (distance>=sound.radius||(actorView&&(distance>ACTOR_HEARING_RADIUS||distance<1e-5||!Number.isFinite(distance)))) continue;
       const target=sound.object.getWorldPosition(new Vector3());
       const hit=this.world.physics?.raycast?.(origin.toArray(),target.toArray(),{excludeIds:[observerId,sound.source]});
       const occluded=Boolean(hit && hit.distance < distance-1e-5);
+      const audibility=(1-distance/sound.radius)*(occluded ? 0.35 : 1);
+      if(actorView&&audibility<ACTOR_HEARING_MIN)continue;
       result.push({occluded,source:sound.source,category:sound.category,distance,
-        direction:delta.normalize().applyQuaternion(inverse).toArray(),audibility:(1-distance/sound.radius)*(occluded ? 0.35 : 1)});
+        direction:direction(delta),audibility,...(actorView?{emittedTick:sound.until-sound.ticks,heardAtTick:tick}: {})});
     }
     return result;
   }

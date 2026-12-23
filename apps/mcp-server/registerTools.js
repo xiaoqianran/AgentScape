@@ -167,7 +167,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   const query={actor:a.actor,...(a.limit!=null?{limit:a.limit,offset:a.offset||0}:{})};
   return sceneRun(a,'observe',{target:a.target,...query},s=>a.target?s.host.scene.inspect(a.target,{actor:a.actor}):s.host.scene.observe(query),e);
  });
- add('scene_perception','Observe actors with physical ray evidence. view=actor returns visible objects, own pose and inventory, and bounded unconfirmed last-seen memory (max 12 m, 120 x 90 degree FOV; no occluded targets or scene counts). Default diagnostic view retains owner inspection. Actor view is not an authorization boundary for other tools.',{...sceneSession,...scenePerceptionSchema.shape},(a,e)=>{
+ add('scene_perception','Observe actors with physical ray evidence. view=actor returns visible objects, own pose and inventory, and bounded unconfirmed last-seen memory (max 12 m, 120 x 90 degree FOV; no occluded targets or scene counts). Actor view also returns current audible cues with source, local direction, audibility, emittedTick and heardAtTick (not raw audio recognition). Default diagnostic view retains owner inspection. Actor view is not an authorization boundary for other tools.',{...sceneSession,...scenePerceptionSchema.shape},(a,e)=>{
   const {worldSessionId,...input}=a;
   const query=scenePerceptionSchema.parse(input);
   return sceneRun(a,'perception',query,s=>s.host.scene.observeAgents(query),e);

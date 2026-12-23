@@ -281,7 +281,7 @@ MCP 会话默认允许最多 `maxSessions` 个活跃世界。退出会话后仍�
 ### 具身感知与显式传送门
 
 - `scene_observe` 的完整场景返回包含 `portals`（入口、出口、方向、入口半径）；分页对象观察不加载该列表。
-- `scene_perception({worldSessionId,actorIds:["agent_01"],radius:12,maxResults:32})` 是只读批量感知。最多 16 个角色，且角色数乘以 maxResults 不超过 512；每个角色独立进行物理射线验证。 可选 `view:"actor"` 仅返回当前可见对象与角色自己的位置、朝向和持有物，以及最多 64 条明确标记为未确认的历史记录；不返回遮挡对象或全局计数。限制 12 m / 120° / 90°，拒绝 includeOccluded。此为局部传感器接口而非其他 MCP 工具的访问控制；参见 [档案馆探索](../../examples/archive-search/README.md)。
+- `scene_perception({worldSessionId,actorIds:["agent_01"],radius:12,maxResults:32})` 是只读批量感知。最多 16 个角色，且角色数乘以 maxResults 不超过 512；每个角色独立进行物理射线验证。 可选 `view:"actor"` 仅返回当前可见对象与角色自己的位置、朝向和持有物，以及最多 64 条明确标记为未确认的历史记录；不返回遮挡对象或全局计数。限制 12 m / 120° / 90°，拒绝 includeOccluded。该视图还返回当前可听的声音事件（来源、角色相对方向、距离、遮挡、可听度、发声与听到 tick）；不提供隐藏、过期或弱于阈值的声音。声学事件不是原始音频识别。此为局部传感器接口而非其他 MCP 工具的访问控制；参见 [档案馆探索](../../examples/archive-search/README.md)。
 - 先用 `scene_interact` 的 `navigate` 到声明的入口，等待 Job 成功，再调用 `scene_interact({worldSessionId,requestId,interaction:{action:"portal",actor:"agent_01",portalId:"mistwood:clearing-to-north"}})`，并通过 `scene_job` 取得最终回执。远程默认纪念大厅模板没有传送门；连接已打开雾隐森境或有显式 portals 的代码世界即可发现它们。
 - 传送动作验证通过后返回 `movement:"portal", walked:false, physicsVerified:true`。任意坐标瞬移、持物穿越和跨 Runtime 转移不在当前契约内。
 
