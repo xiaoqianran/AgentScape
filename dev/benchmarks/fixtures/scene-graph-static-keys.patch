@@ -1,0 +1,95 @@
+diff --git a/modules/world/runtime/graph/SceneGraph.js b/modules/world/runtime/graph/SceneGraph.js
+index 0214546..2842ac7 100644
+--- a/modules/world/runtime/graph/SceneGraph.js
++++ b/modules/world/runtime/graph/SceneGraph.js
+@@ -28,8 +28,8 @@ const sameValue = (left, right) => {
+   return leftKeys.length === rightKeys.length && leftKeys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]));
+ };
+ 
+-const sameEdges = (left, right, rebuiltKeys) => {
+-  if (left.size !== rebuiltKeys.size) return false;
++const sameEdges = (left, right, count) => {
++  if (left.size !== count) return false;
+   for (const [key, edge] of left) {
+     const other = right.get(key);
+     if (!other) return false;
+@@ -51,6 +51,9 @@ export class SceneGraph {
+     this.nearCenters = new Map();
+     this.neighbors = new Map();
+     this.rebuiltKeys = new Set();
++    // Disjoint ownership: these generated facts have no managed endpoint in
++    // the current generation. A transform cannot change them.
++    this.environmentKeys = new Set();
+     this.environmentFacts = [];
+     this.batchDepth = 0;
+     this.batchGeneration = 0;
+@@ -64,6 +67,7 @@ export class SceneGraph {
+   set(subject, predicate, object, meta = {}) {
+     const edge = { subject, predicate, object, meta: { ...meta } };
+     const key = this.key(subject, predicate, object);
++    this.environmentKeys.delete(key);
+     this.rebuiltKeys.add(key);
+     if (predicate === 'NEAR') this.nearCenters.delete(subject);
+     this.edges.set(key, edge);
+@@ -72,11 +76,12 @@ export class SceneGraph {
+ 
+   delete(subject, predicate, object) {
+     const key = this.key(subject, predicate, object);
++    this.environmentKeys.delete(key);
+     this.rebuiltKeys.delete(key);
+     if (predicate === 'NEAR') this.nearCenters.delete(subject);
+     return this.edges.delete(key);
+   }
+-  clear() { this.index = null; this.dirtyObjects.clear(); this.edges.clear(); this.neighbors.clear(); this.nearCenters.clear(); this.rebuiltKeys.clear(); }
++  clear() { this.index = null; this.dirtyObjects.clear(); this.edges.clear(); this.neighbors.clear(); this.nearCenters.clear(); this.rebuiltKeys.clear(); this.environmentKeys.clear(); }
+   reset() { this.clear(); this.environmentFacts = []; this.dirty = false; this.batchDepth = 0; this.batchGeneration++; }
+ 
+ 
+@@ -135,16 +140,24 @@ export class SceneGraph {
+ 
+   rebuild(snapshot = null) {
+     const partial = !snapshot && this.index && this.dirtyObjects.size > 0 &&
+-      [...this.dirtyObjects].every(id => this.store.has(id) && this.store.get(id).active !== false);
++      [...this.dirtyObjects].every(id => this.index.cells.has(id) && this.store.has(id) && this.store.get(id).active !== false);
+     const previous = new Map();
+-    for (const key of this.rebuiltKeys) {
++    for (const keys of partial ? [this.rebuiltKeys] : [this.rebuiltKeys,this.environmentKeys]) for (const key of keys) {
+       const edge = this.edges.get(key);
+       if (partial && !this.dirtyObjects.has(edge.subject) && !this.dirtyObjects.has(edge.object)) continue;
+       previous.set(key, edge);
+-      this.rebuiltKeys.delete(key);
++      keys.delete(key);
+       this.edges.delete(key);
+     }
+-    if (!partial) for (const fact of this.environmentFacts) this.set(fact.subject, fact.predicate, fact.object, fact.meta);
++    if (!partial) for (const fact of this.environmentFacts) {
++      if (this.store.has(fact.subject) || this.store.has(fact.object)) {
++        this.set(fact.subject, fact.predicate, fact.object, fact.meta);
++      } else {
++        const key=this.key(fact.subject,fact.predicate,fact.object);
++        this.environmentKeys.add(key);
++        this.edges.set(key,{subject:fact.subject,predicate:fact.predicate,object:fact.object,meta:{...fact.meta}});
++      }
++    }
+     const records = partial ? [...this.dirtyObjects].map(id => [id,this.store.get(id)]) : this.store.list().filter(([, record]) => record.active !== false);
+     const spatialSnapshot = partial ? this.index.spatialSnapshot : snapshot || this.spatial.snapshot();
+     const { surfaces, containmentBounds, relationBounds, relationGrid, cells } = partial ? this.index : {
+@@ -309,15 +322,15 @@ export class SceneGraph {
+     }
+ 
+     this.index = {spatialSnapshot,surfaces,containmentBounds,relationBounds,relationGrid,cells};
+-    const changedKeys = partial ? new Set([...this.rebuiltKeys].filter(key => {
++    const changedCount = partial ? [...this.rebuiltKeys].filter(key => {
+       const edge = this.edges.get(key);
+       return this.dirtyObjects.has(edge.subject) || this.dirtyObjects.has(edge.object);
+-    })) : this.rebuiltKeys;
++    }).length : this.rebuiltKeys.size + this.environmentKeys.size;
+     this.dirtyObjects.clear();
+     this.nearCenters = centers;
+ 
+     this.dirty = false;
+-    if (nearChanged || !sameEdges(previous, this.edges, changedKeys)) this.events?.emit('sceneGraph.updated', { edges: this.edges.size });
++    if (nearChanged || !sameEdges(previous, this.edges, changedCount)) this.events?.emit('sceneGraph.updated', { edges: this.edges.size });
+   }
+ 
+   describe(id) {
