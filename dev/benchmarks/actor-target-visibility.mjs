@@ -50,7 +50,7 @@ for(const physicalComponents of countList){
       scene.step();if(steps%12===0)await setImmediate();else await Promise.resolve();
     }
     const fullMs=performance.now()-start,job=scene.getJob(started.id);
-    assert.equal(job.status,'succeeded',JSON.stringify({status:job.status,error:job.error,steps}));assert.equal(job.result.verification.status,'verified');
+    assert.equal(job.status,'succeeded',JSON.stringify({status:job.status,diagnostics:job.result?.diagnostics,steps}));assert.equal(job.result.verification.status,'verified');
     assert.equal(world.interactions.heldByAgent(A),'west-parcel');
     rows.push({physicalComponents,viewQueryMs:samples.length?stats(samples):null,admittedMs,fullMs,steps,visible:first.visibility,
       target:first.id,position:first.position,verification:job.result.verification.status});

@@ -4,7 +4,7 @@ A named target supplied to Studio does not need discovery. The actor/target chec
 
 ## What was measured
 
-Windows PC2, Intel Core i5-12400F, Node v24.24.0, same Rapier backend in both trees. Baseline: `8feb8c8d449515ffbd370919f7cd0201d4b2e581`. Tested production blobs: WorldPerception `7c72c5ea4b56368ef9fbe877120e9e60b1268fa0`, PhysicsSystem `9d52f325eaf80f76b3ac6bba37f076113f792a4f`.
+Windows PC2, Intel Core i5-12400F, Node v24.24.0, same Rapier backend in both trees. Baseline: `8feb8c8d449515ffbd370919f7cd0201d4b2e581`. PC2 timed production blobs (before making the filter truly private): WorldPerception `7c72c5ea4b56368ef9fbe877120e9e60b1268fa0`, PhysicsSystem `9d52f325eaf80f76b3ac6bba37f076113f792a4f`. The final PhysicsSystem differs by the `#` private marker on the helper definition and its four call sites, retaining the existing public API. The Windows timings below are for the measured precursor, not a new timing of that private-name revision.
 
 Use the same version of `dev/benchmarks/actor-target-visibility.mjs` in both runs; build libraries and install the locked dependencies in both worktrees first. Example from the candidate worktree (POSIX syntax):
 ```sh

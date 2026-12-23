@@ -724,7 +724,7 @@ export class PhysicsSystem {
     const nextRotation = targetRotation ? new THREE.Quaternion(...targetRotation) : bodyRotation.clone();
     const targetBody = new THREE.Vector3(...targetPosition);
     const excluded = new Set([id, ...excludeIds]);
-    const filter=this.colliderFilterExcluding(excluded);
+    const filter=this.#colliderFilterExcluding(excluded);
 
     this.backend.syncSceneQueries(this.world);
     const bodyColliders=this.backend.colliders(entry.body);
@@ -759,7 +759,7 @@ export class PhysicsSystem {
     const targetBody = new THREE.Vector3(...targetPosition);
     const blockedBy = new Set();
     const excluded = new Set([id, ...excludeIds]);
-    const filter=this.colliderFilterExcluding(excluded);
+    const filter=this.#colliderFilterExcluding(excluded);
 
     this.backend.syncSceneQueries(this.world);
     const bodyColliders=this.backend.colliders(entry.body);
@@ -1415,7 +1415,7 @@ export class PhysicsSystem {
 
   // Resolve the few excluded actors once per synchronous query, including all
   // articulated parts. No cross-tick or handle-lifetime cache is needed.
-  colliderFilterExcluding(ids) {
+  #colliderFilterExcluding(ids) {
     const keys=new Set();
     const add=body=>{for(const c of this.backend.colliders(body))keys.add(this.backend.colliderKey(c));};
     for(const id of ids){
@@ -1443,7 +1443,7 @@ export class PhysicsSystem {
     if (!Number.isFinite(distance) || distance < 1e-8 || !this.world) return null;
     const normalized = direction.map((value) => value / distance);
     const excluded = new Set([...(excludeId ? [excludeId] : []), ...excludeIds]);
-    const filter=this.colliderFilterExcluding(excluded);
+    const filter=this.#colliderFilterExcluding(excluded);
     const hit=this.backend.raycast(this.world,origin,normalized,distance,{solid:true,predicate:filter});
     if(!hit) return null;
     const body=this.backend.colliderParent(hit.collider);
@@ -1498,7 +1498,7 @@ export class PhysicsSystem {
       return {success:false,code:'CHARACTER_BODY_UNAVAILABLE',movement:[0,0,0],grounded:false,collisions:[]};
     }
     const result=this.backend.moveCharacter(this.characterController,entry.body,desiredTranslation,{
-      predicate:this.colliderFilterExcluding(ignoreIds)
+      predicate:this.#colliderFilterExcluding(ignoreIds)
     });
     if(!result.success) return result;
     return {
