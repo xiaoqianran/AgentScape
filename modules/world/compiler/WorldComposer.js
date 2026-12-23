@@ -199,3 +199,142 @@ export function composeObservedNearPlacement(subjectManifest,observation,{layout
   }
   return {checked:false,reason:'OBSERVATION_NEAR_NO_CLEAR_POSE',observationId:observation?.id||null,anchor:center,startDistance,maxDistance:limit,blocked};
 }
+
+// A bounded single-floor access layout. Axis u is right from the entrance,
+// axis v is into the room. All dimensions derive from the live environment.
+export function composeAccessLayout(requests,{getManifest,poseClear,layout,access,clearance=.35}={}){
+  const bounds=normalizeLayout(layout);
+  const rejected=(reason,id=null,attempts=0)=>({status:'rejected',reason,placements:[],issues:[{reason,id}],attempts});
+  if(!bounds.checked)return rejected(bounds.reason);
+  const {minX,maxX,minZ,maxZ,groundY,margin}=bounds;
+  const cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
+  const alongX=['east','west'].includes(access.entrySide);
+  const halfU=(alongX?maxZ-minZ:maxX-minX)/2-margin;
+  const halfV=(alongX?maxX-minX:maxZ-minZ)/2-margin;
+  const sign=['north','west'].includes(access.entrySide)?1:-1;
+  const world=(u,v,y)=>alongX?[cx+sign*v,y,cz-sign*u]:[cx+sign*u,y,cz+sign*v];
+  const local=([x,,z])=>alongX?[-sign*(z-cz),sign*(x-cx)]:[sign*(x-cx),sign*(z-cz)];
+  // Constrain the grid size before constructing candidates (bounded single room).
+  if(halfU>32||halfV>32)return rejected("ACCESS_LAYOUT_BOUNDS_LIMIT");
+  const halfAisle=access.aisleWidth/2;
+  const items=requests.map(request=>{
+    const assetId=assetIdFromRef(request.assetRef),manifest=getManifest(assetId);
+    return {request,assetId,manifest,footprint:manifestFootprint(manifest)};
+  });
+  const invalid=items.find(item=>!item.footprint.checked);
+  if(invalid)return rejected(invalid.footprint.reason,invalid.request.id);
+  const actor=items.find(item=>item.request.id===access.actorId);
+  if(actor?.manifest.type!=='agent'||actor.manifest.physics?.body!=='kinematic')return rejected('ACCESS_ACTOR_UNAVAILABLE',access.actorId);
+  const actorRadius=actor.footprint.radius;
+  if(halfAisle<actorRadius+.1||halfU<=halfAisle||halfV<=actorRadius+.4)return rejected('ACCESS_AISLE_TOO_NARROW',access.actorId);
+  const stations=new Map(access.stations.map(station=>[station.entityId,station.side==='left'?-1:1]));
+  const entryV=-halfV+actorRadius+.35,exitV=halfV-actorRadius-.35;
+  const y=groundY-actor.footprint.minY+.01;
+  const entry=world(0,entryV,y),exit=world(0,exitV,y);
+  const ordered=[actor,...items.filter(item=>item!==actor).sort((a,b)=>
+    Number(stations.has(b.request.id))-Number(stations.has(a.request.id))||
+    b.footprint.radius-a.footprint.radius||a.request.id.localeCompare(b.request.id))];
+  const placed=[],reserved=[],approaches=[];
+  let attempts=0,limit=false,lastId=null;
+  const maxChecks=4096;
+  // Stable seeded candidate offsets without dependence on Math.random.
+  let random=access.seed>>>0;
+  const shuffle=values=>{
+    for(let i=values.length-1;i>0;i--){
+      random=(Math.imul(random,1664525)+1013904223)>>>0;
+      const j=random%(i+1); [values[i],values[j]]=[values[j],values[i]];
+    }
+    return values;
+  };
+  const candidates=ordered.map(item=>{
+    if(item===actor)return [entry];
+    const r=item.footprint.radius, p=item.request.position;
+    if(p)return [[...p]];
+    const iy=groundY-Math.min(0,item.footprint.minY)+.01,side=stations.get(item.request.id);
+    const vMin=-halfV+r,vMax=halfV-r,uMin=halfAisle+r+.05,uMax=halfU-r;
+    if(uMin>uMax||vMin>vMax)return [];
+    const grid=side?candidatePoints({minX:uMin,maxX:uMin,minZ:vMin,maxZ:vMax,step:.75})
+      :candidatePoints({minX:uMin,maxX:uMax,minZ:vMin,maxZ:vMax,step:.75});
+    return shuffle(grid.flatMap(({x,z})=>(side?[side]:[-1,1]).map(s=>world(s*x,z,iy)))).slice(0,256);
+  });
+  function search(index){
+    if(index===ordered.length)return true;
+    const item=ordered[index],id=item.request.id,r=item.footprint.radius;
+    const side=stations.get(id);
+    for(const position of candidates[index]){
+      if(++attempts>maxChecks){limit=true;return false;}
+      const [u,v]=local(position);
+      if(item!==actor&&Math.abs(u)-r<halfAisle-.000001)continue;
+      const check=checkPosition(item.manifest,item.footprint,position,{layout:bounds,reserved,poseClear,clearance});
+      if(!check.clear)continue;
+      const clashesApproach=approaches.some(approach=>circlesOverlap(check.circle,approach.circle,.05));
+      if(clashesApproach)continue;
+      let approach=null;
+      if(side){
+        const ap=world(u-side*(r+actorRadius+.1),v,y);
+        const verdict=checkPosition(actor.manifest,actor.footprint,ap,{layout:bounds,reserved,poseClear,clearance:.05});
+        if(!verdict.clear||circlesOverlap(verdict.circle,check.circle,.05))continue;
+        approach={entityId:id,position:ap,circle:verdict.circle};
+      }
+      reserved.push(check.circle);
+      placed.push({id,assetId:item.assetId,position,mode:item.request.position?'explicit':'access-layout',
+        radius:r,coverage:item.footprint.coverage});
+      if(approach)approaches.push(approach);
+      if(search(index+1))return true;
+      if(approach)approaches.pop();
+      placed.pop();reserved.pop();
+      if(limit)return false;
+    }
+    lastId=id;return false;
+  }
+  if(!search(0))return rejected(limit?'ACCESS_LAYOUT_BUDGET_EXCEEDED':'ACCESS_LAYOUT_NO_POSITION',lastId,Math.min(attempts,maxChecks));
+  const provisional=placed.some(p=>p.coverage==='root-only');
+  return {status:provisional?'provisional':'ready',reason:provisional?'ARTICULATED_LAYOUT_ROOT_ONLY':null,
+    placements:requests.map(req=>placed.find(p=>p.id===req.id)),issues:[],attempts,
+    access:{entry,exit,aisleWidth:access.aisleWidth,axis:alongX?'z':'x',axisCenter:alongX?cz:cx,
+      actorId:access.actorId,actorRadius,approaches:approaches.map(({entityId,position})=>({entityId,position}))}};
+}
+
+// Run after relation placement and any repair. A layout plan is never
+// sufficient evidence for reachability in the actual current NavMesh.
+export async function verifyAccessLayout(runtime,report){
+  const access=report.access;
+  if(!access)return report;
+  const fail=(reason,id=null,checks=[])=>({...report,status:'rejected',reason,issues:[...report.issues,{reason,id}],access:{...access,checks}});
+  const coord=access.axis==='x'?0:2,start=runtime.physics?.getPosition?.(access.actorId);
+  if(!start||Math.hypot(...start.map((v,i)=>v-access.entry[i]))>.2)return fail('ACCESS_ENTRY_POSE_CHANGED',access.actorId);
+  for(const placement of report.placements){
+    if(placement.id===access.actorId)continue;
+    const position=runtime.physics.getPosition(placement.id);
+    if(!position||Math.abs(position[coord]-access.axisCenter)-placement.radius<access.aisleWidth/2-.001)return fail('ACCESS_AISLE_BLOCKED',placement.id);
+    if(access.approaches.some(a=>a.entityId===placement.id)&&Math.hypot(...position.map((v,i)=>v-placement.position[i]))>.05)return fail('ACCESS_STATION_POSE_CHANGED',placement.id);
+  }
+  if(typeof runtime.navigation?.findPath!=='function')return fail('ACCESS_NAVIGATION_UNAVAILABLE');
+  const checks=[];
+  // Query actual body geometry along the straight reserved lane, including
+  // lateral margins. Recast alone cannot prove physics clearance, and the
+  // finite samples are not a continuous collision sweep.
+  const manifest=runtime.store.get(access.actorId).manifest;
+  const cross=access.aisleWidth/2-access.actorRadius-.02;
+  const count=Math.ceil(Math.hypot(...access.exit.map((v,i)=>v-access.entry[i]))/.25);
+  let samples=0;
+  for(let i=0;i<=count;i++)for(const offset of [-cross,0,cross]){
+    const position=access.entry.map((v,axis)=>v+(access.exit[axis]-v)*i/Math.max(1,count));
+    position[coord]+=offset;
+    const verdict=runtime.physics.checkManifestPose(manifest,position,{excludeIds:[access.actorId]});
+    samples++;
+    if(!verdict.checked||!verdict.clear)return fail('ACCESS_PHYSICS_BLOCKED',access.actorId,[{position,samples,blockedBy:verdict.blockedBy||[]}]);
+  }
+  for(const target of [{entityId:null,position:access.exit},...access.approaches]){
+    const verdict=runtime.physics.checkManifestPose(manifest,target.position,{excludeIds:[access.actorId]});
+    if(!verdict.checked||!verdict.clear)return fail('ACCESS_APPROACH_BLOCKED',target.entityId,checks);
+    const route=await runtime.navigation.findPath(start,target.position,{maxSnapDistance:.2,endTolerance:.2});
+    const path=route.path||[],end=path.at(-1);
+    const nearEnd=end&&Math.hypot(...end.map((v,i)=>v-target.position[i]))<=.25;
+    const inAisle=target.entityId!==null||path.every(p=>Math.abs(p[coord]-access.axisCenter)<=access.aisleWidth/2-access.actorRadius+.05);
+    checks.push({entityId:target.entityId,position:target.position,reachable:route.reachable===true&&Boolean(nearEnd)&&inAisle,
+      path,cost:route.cost??null,reason:route.reason??null});
+    if(!checks.at(-1).reachable)return fail('ACCESS_ROUTE_BLOCKED',target.entityId,checks);
+  }
+  return {...report,access:{...access,checks,physicsSamples:samples}};
+}

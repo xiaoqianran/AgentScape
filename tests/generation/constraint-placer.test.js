@@ -22,6 +22,10 @@ describe('constraint placer', () => {
     expect(other.placements).not.toEqual(a.placements);
   });
 
+  it('does not place an object larger than its bounds',()=>{
+    expect(placeWithConstraints([{id:'huge',radius:2}],{minX:0,maxX:1,minZ:0,maxZ:1}))
+      .toEqual({placements:[],unplaced:[{id:'huge',reason:'no-legal-spot'}]});
+  });
   it('honours reachability and reports unplaced instead of violating constraints', () => {
     const reachable = (x) => x < 0;
     const result = placeWithConstraints(items, bounds, { seed: 1, reachable });

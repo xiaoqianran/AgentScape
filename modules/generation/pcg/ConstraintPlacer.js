@@ -36,6 +36,7 @@ export function placeWithConstraints(items, bounds, {
   for (const item of order) {
     const radius = item.radius || 0;
     if (!finite(radius) || radius < 0) { unplaced.push({ id: item.id, reason: 'invalid-radius' }); continue; }
+    if (radius * 2 > Math.min(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ)) { unplaced.push({ id: item.id, reason: 'no-legal-spot' }); continue; }
     let spot = null;
     for (let attempt = 0; attempt < attempts && !spot; attempt++) {
       const x = bounds.minX + radius + rng() * (bounds.maxX - bounds.minX - radius * 2);
