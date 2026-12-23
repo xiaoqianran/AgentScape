@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as z from 'zod/v4';
+import {matchingEntityRecords} from './EntityCapabilityRegistry.js';
 import { inferCarryCapability } from './interaction/CarryCapability.js';
 
 const fail=code=>Object.assign(new Error(code),{code});
@@ -22,8 +23,7 @@ const schema=z.object({schema:z.literal('agentscape.native-physics-state'),schem
 
 export function nativePhysicsBindings(runtime){
   const bindings=new Map();
-  for(const item of runtime.entities?.list?.({source:'native',capability:'physics'})||[]){
-    const entity=runtime.entities.get(item.id);
+  for(const entity of matchingEntityRecords(runtime.entities,{source:'native',capability:'physics'})){
     const spec=entity.manifest?.physics;
     let mounted=false;
     for(let node=entity.object;node;node=node.parent)if(node.uuid===entity.metadata.hostSceneUuid){mounted=true;break;}
@@ -37,6 +37,7 @@ export function nativePhysicsBindings(runtime){
 export function captureNativePhysics(runtime,{identity=false}={}){
   const bindings=nativePhysicsBindings(runtime);
   if(!bindings.size)return undefined;
+  if(bindings.size>1024)throw fail('NATIVE_PHYSICS_SNAPSHOT_INVALID');
   const bodies=[];
   for(const [id,entity] of [...bindings].sort(([a],[b])=>a.localeCompare(b,'en'))){
     const spec=entity.manifest.physics,entry=runtime.physics.entries.get(id);
@@ -66,7 +67,11 @@ export function captureNativePhysics(runtime,{identity=false}={}){
 export function validateNativePhysics(input,objects=null){
   const result=schema.safeParse(input);
   if(!result.success)throw fail('NATIVE_PHYSICS_SNAPSHOT_INVALID');
-  const snapshot=result.data,ids=new Set(),owners=new Set();
+  return validateRows(result.data,objects);
+}
+
+function validateRows(snapshot,objects){
+  const ids=new Set(),owners=new Set();
   const managed=objects&&new Map(objects.map(object=>[object.id,object]));
   if(objects)for(const object of objects)if(object.state?.heldBy?.kind==='agent')owners.add(object.state.heldBy.id);
   if(snapshot.bodies.reduce((n,row)=>n+1+(row.parts?.length||0),0)>1024)throw fail('NATIVE_PHYSICS_SNAPSHOT_LIMIT');
@@ -86,7 +91,25 @@ export function validateNativePhysics(input,objects=null){
 
 /** Preflight before resetting a solver or replacing any managed entity. No body definitions are trusted from a save. */
 export function prepareNativePhysics(runtime,input,objects=null,{compatible=false}={}){
-  const snapshot=validateNativePhysics(input,objects),bindings=nativePhysicsBindings(runtime),selected=[],skipped=[];
+  return nativePhysicsPreflight(input,objects)(runtime,{compatible});
+}
+
+// The data is parsed into a private copy once. Bindings are never cached:
+// two checks on either side of asset registration may see a different body.
+export function nativePhysicsPreflight(input,objects=null){
+  let snapshot=validateNativePhysics(input,objects);
+  return (runtime,{compatible=false,checkOnly=false,managed=objects}={})=>{
+    if(!snapshot)throw fail('NATIVE_PHYSICS_PREFLIGHT_CONSUMED');
+    validateRows(snapshot,managed); // recheck live managed-owner references too
+    const prepared=prepareBindings(runtime,snapshot,compatible);
+    if(checkOnly)return;
+    snapshot=null; // Once returned to the caller, never reuse its mutable rows.
+    return prepared;
+  };
+}
+
+function prepareBindings(runtime,snapshot,compatible){
+  const bindings=nativePhysicsBindings(runtime),selected=[],skipped=[];
   const matches=row=>{
     const entity=bindings.get(row.id);
     return entity&&entity.metadata.physicsSignature===row.signature&&entity.manifest.physics.body===row.body&&
@@ -165,19 +188,26 @@ function validateArticulationSnapshot(entity,row){
   }
 }
 
-function localPose(entity,worldPose){
-  const object=entity.object,parent=object.parent;
-  const position=new THREE.Vector3(...worldPose.position),rotation=new THREE.Quaternion(...worldPose.rotation);
-  if(parent){
-    parent.updateWorldMatrix(true,false);
+// A restore often has hundreds of siblings. Reuse validated parent rotation only within
+// this restore, and only while every matrix element still matches the live parent.
+function localPose(entity,worldPose,frames){
+  const parent=entity.object.parent;
+  if(!parent)return {position:[...worldPose.position],rotation:[...worldPose.rotation]};
+  parent.updateWorldMatrix(true,false);
+  const matrix=parent.matrixWorld;
+  let frame=frames.get(parent);
+  if(!frame || !frame.matrix.equals(matrix)){
     const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
-    parent.matrixWorld.decompose(p,q,s);
+    matrix.decompose(p,q,s);
+    const recomposed=new THREE.Matrix4().compose(p,q,s);
     if(s.toArray().some(value=>Math.abs(value-1)>1e-6)||
-       parent.matrixWorld.elements.some((value,index)=>Math.abs(value-new THREE.Matrix4().compose(p,q,s).elements[index])>1e-6))
+       matrix.elements.some((value,index)=>Math.abs(value-recomposed.elements[index])>1e-6))
       throw fail('NATIVE_PHYSICS_PARENT_TRANSFORM_INVALID');
-    parent.worldToLocal(position);rotation.premultiply(q.invert()).normalize();
+    frame={matrix:matrix.clone(),rotation:q.invert()};
+    frames.set(parent,frame);
   }
-  return {position:position.toArray(),rotation:rotation.toArray()};
+  return {position:parent.worldToLocal(new THREE.Vector3(...worldPose.position)).toArray(),
+    rotation:new THREE.Quaternion(...worldPose.rotation).premultiply(frame.rotation).normalize().toArray()};
 }
 
 /** Called after managed agents and their held ownership have been restored. Native objects are never recreated. */
@@ -208,11 +238,11 @@ export function applyNativePhysics(runtime,prepared){
     }
   }
   // First restore all solver-owned bodies; then validate and rebuild anchor ownership.
-  const checkpoints=[];
+  const checkpoints=[],frames=new Map();
   for(const row of snapshot.bodies){
     if(row.body==='kinematic')continue; // Host code, not the serializer, owns this transform.
     const entity=bindings.get(row.id),heldBy=row.heldBy||null;
-    const root={...localPose(entity,row.pose),type:heldBy?'kinematic':row.body,pose:row.pose,
+    const root={...localPose(entity,row.pose,frames),type:heldBy?'kinematic':row.body,pose:row.pose,
       ...(row.motion?{motion:row.motion}:{}),...(heldBy?{nextPose:row.pose}:{})};
     const savedParts=new Map((row.parts||[]).map(part=>[part.name,part]));
     const poses=new Map((row.parts||[]).map(part=>[part.name,part.pose]));poses.set('$root',row.pose);

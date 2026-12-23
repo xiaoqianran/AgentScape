@@ -8,12 +8,13 @@ import { uniformScaleValue } from './ObjectTransform.js';
 import { thermalStateSchema,validateThermalStateForProfile } from '../../../foundation/simulation/SimulationProfile.js';
 import { compileRuleGraph } from './behavior/RuleGraph.js';
 import { captureWorldAuthority, restoreWorldAuthority } from './WorldAuthority.js';
-import { captureNativePhysics,validateNativePhysics,prepareNativePhysics,applyNativePhysics } from './NativePhysicsSnapshot.js';
+import { captureNativePhysics,nativePhysicsPreflight,prepareNativePhysics,applyNativePhysics } from './NativePhysicsSnapshot.js';
 
 export const SCENE_SCHEMA = 'agentscape.scene';
 export const SCENE_VERSION = 1;
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
+const preflightKey=Symbol('nativeRestorePreflight');
 const isFiniteVec = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
 
 export class SceneSerializer {
@@ -71,7 +72,7 @@ export class SceneSerializer {
     };
   }
 
-  validate(scene,runtime) {
+  validate(scene,runtime,options=undefined) {
     if (!scene || typeof scene !== 'object') throw new Error('Scene must be an object');
     if (scene.schema !== SCENE_SCHEMA) throw new Error(`Unsupported scene schema: ${scene.schema || 'missing'}`);
     if (scene.schemaVersion !== SCENE_VERSION) throw new Error(`Unsupported scene version: ${scene.schemaVersion}`);
@@ -149,12 +150,16 @@ export class SceneSerializer {
         heldOwners.add(ownerKey);
       }
     }
-    if(scene.nativePhysics!=null)validateNativePhysics(scene.nativePhysics,scene.objects);
+    if(scene.nativePhysics!=null){
+      const check=nativePhysicsPreflight(scene.nativePhysics,scene.objects);
+      options?.[preflightKey]?.(check);
+    }
     return scene;
   }
 
   async restore(runtime, input, physics) {
-    const scene = this.validate(clone(input),runtime);
+    let preflight;
+    const scene = this.validate(clone(input),runtime,this.validate===SceneSerializer.prototype.validate?{[preflightKey]:check=>{preflight=check;}}:undefined);
     runtime.rendering?.validateStyle?.(scene.metadata?.stylePack || null);
     const sceneEnvironment = scene.metadata?.environment;
     const runtimeEnvironment = runtime.environment?.id;
@@ -188,7 +193,10 @@ export class SceneSerializer {
     if(scene.metadata?.environmentState)runtime.environment?.validateSnapshot?.(scene.metadata.environmentState);
     // Legacy snapshots preserve existing native bindings rather than dropping them.
     const nativePhysics=scene.nativePhysics??captureNativePhysics(runtime,{identity:true});
-    if(nativePhysics){prepareNativePhysics(runtime,nativePhysics,scene.objects);scene.nativePhysics=nativePhysics;}
+    if(nativePhysics){
+      preflight??=nativePhysicsPreflight(nativePhysics,scene.objects);
+      preflight(runtime,{checkOnly:true});scene.nativePhysics=nativePhysics;
+    }
 
     // 预检已通过，从这里开始才会破坏当前世界。失败时恢复加载前的场景，而不是留下半个世界。
     const previous = typeof runtime.snapshot === 'function' ? runtime.snapshot() : null;
@@ -200,7 +208,10 @@ export class SceneSerializer {
       for (const manifest of scene.assets) {
         if (!runtime.assetModule.hasAsset(manifest.id) && runtime.assetModule.registry.registerManifest(manifest)) added.push(manifest.id);
       }
-      const applied = await this.applyScene(runtime, scene);
+      // A custom apply hook can edit the detached scene; never reuse parsed data
+      // across such a boundary. The ordinary path only exposes it to this class.
+      const options=this.validate===SceneSerializer.prototype.validate&&this.applyScene===SceneSerializer.prototype.applyScene?{[preflightKey]:preflight}:undefined;
+      const applied = await this.applyScene(runtime, scene, options);
       runtime.assertWritable?.();
       if (physics) { runtime.physics.restoreState(physics); runtime.sceneGraph?.invalidate(); }
       runtime.projectCapabilities?.rebindAttachments?.(attachments);
@@ -230,14 +241,14 @@ export class SceneSerializer {
   }
 
   // 破坏性应用。调用方必须保证 scene 已经 validate 并通过全部预检。
-  async applyScene(runtime, scene, { signal } = {}) {
+  async applyScene(runtime, scene, { signal,[preflightKey]:preflight } = {}) {
     const check = () => {
       runtime.assertWritable?.();
       if (signal?.aborted) throw Object.assign(new Error('WORLD_CANCELLED'), {code:'WORLD_CANCELLED'});
     };
     check();
     const nativePhysics=scene.nativePhysics??captureNativePhysics(runtime,{identity:true});
-    const preparedNative=nativePhysics?prepareNativePhysics(runtime,nativePhysics,scene.objects):null;
+    const preparedNative=preflight?preflight(runtime,{managed:scene.objects}):nativePhysics?prepareNativePhysics(runtime,nativePhysics,scene.objects):null;
     runtime.npcs?.clear();
     runtime.affordances?.cancel('SCENE_RESTORE');
     runtime.agents?.clear();
