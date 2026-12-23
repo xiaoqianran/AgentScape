@@ -1,8 +1,20 @@
 
 // Plain legacy synchronous commands have no verifier (null). An explicit admission
 // (false), running Job or transaction commit must not resolve an embodied goal.
-export const completesMutation = outcome => outcome?.state === 'verified' ||
+export const completesMutation = outcome => (outcome?.state === 'verified' && outcome.verified!==false) ||
   (outcome?.state === 'accepted' && outcome.verified !== false);
+
+// A summary label is not evidence. Totals, when supplied, must agree with the checks.
+export function hasVerifiedChecks(result,criteria) {
+  const checks=result?.checks;
+  if(result?.status!=='world-accepted' || !Array.isArray(checks) || !checks.length ||
+     !checks.every(check=>check?.verified===true) || (result.failedCount!=null && result.failedCount!==0) ||
+     (result.verifiedCount!=null && result.verifiedCount!==checks.length)) return false;
+  if(!criteria)return true;
+  const ids=new Set(checks.map(check=>check.id));
+  return Array.isArray(criteria) && checks.length===criteria.length && ids.size===checks.length &&
+    criteria.every(criterion=>typeof criterion?.id==='string' && ids.has(criterion.id));
+}
 
 export const stableValue = (value) => {
   if (Array.isArray(value)) return `[${value.map(stableValue).join(',')}]`;

@@ -1,7 +1,4 @@
-import { completesMutation } from './AgentExecutionRules.js';
-
-const hasVerifiedChecks=result=>result?.status==='world-accepted' && result.failedCount===0 &&
-  Array.isArray(result.checks) && result.checks.length>0 && result.checks.every(check=>check.verified===true);
+import { completesMutation,hasVerifiedChecks } from './AgentExecutionRules.js';
 
 // A committed edit is not evidence by itself. Independently rechecking every
 // declared goal can close a pending commit; failed or still-running actions remain visible.
@@ -18,21 +15,20 @@ export function finalizeModelResponse({
   const proposedFinal = response.message || '任务完成。';
   const acceptanceBundle=taskAcceptanceBundle ? structuredClone(taskAcceptanceBundle) : null;
   const acceptanceRequired=acceptanceBundle?.required===true;
-  const acceptanceAccepted=!acceptanceRequired || acceptanceBundle?.result?.status==='world-accepted';
+  const acceptanceAccepted=!acceptanceRequired || hasVerifiedChecks(acceptanceBundle.result,acceptanceBundle.criteria);
   const lastComplete = lastMutation && completesMutation(lastMutation.outcome);
-  const sceneGoalsAccepted=!sceneTaskPlan || sceneGoalEvidence?.status==='world-accepted';
-  const goalsVerified=sceneTaskPlan ? hasVerifiedChecks(sceneGoalEvidence) && acceptanceAccepted :
-    acceptanceRequired && hasVerifiedChecks(acceptanceBundle.result);
+  const sceneGoalsAccepted=!sceneTaskPlan || hasVerifiedChecks(sceneGoalEvidence,sceneTaskPlan.criteria);
+  const goalsVerified=sceneTaskPlan ? sceneGoalsAccepted && acceptanceAccepted : acceptanceRequired && acceptanceAccepted;
   const unresolved=remainingMutations(unresolvedMutations,goalsVerified);
   const observedStatus = sceneTaskPlan ? sceneGoalsAccepted && !unresolved.length && acceptanceAccepted ? 'completed' : 'incomplete'
     : !lastMutation ? 'no-mutation' : (lastComplete || goalsVerified && lastMutation.outcome.state==='committed') && !unresolved.length && acceptanceAccepted ? 'completed' : 'incomplete';
   const visualBlocked = observedStatus === 'completed' && visualRequired;
   const taskStatus = visualBlocked ? 'incomplete' : observedStatus;
   const final = visualBlocked ? '任务未完成：视觉要求需独立评审确认。'
-    : !sceneGoalsAccepted ? `任务未完成：${sceneGoalEvidence?.failedCount ?? sceneTaskPlan.criteria.length} 个目标尚未通过当前世界验证。`
+    : !sceneGoalsAccepted ? `任务未完成：${sceneGoalEvidence?.failedCount || sceneTaskPlan.criteria.length} 个目标尚未通过当前世界验证。`
     : sceneTaskPlan && unresolved.length ? `任务未完成：仍有 ${unresolved.length} 项操作失败需要处理。`
     : acceptanceRequired && !acceptanceAccepted
-    ? `Task incomplete: world acceptance is ${acceptanceBundle?.result?.status || 'missing'}.`
+    ? `Task incomplete: world acceptance is ${acceptanceBundle?.result?.status==='world-accepted' ? 'missing complete checks' : acceptanceBundle?.result?.status || 'missing'}.`
     : observedStatus === 'incomplete' ? `任务未完成：${lastMutation?.tool || '操作'} 尚无足够的完成证据。`
     : proposedFinal;
   if (taskStatus === 'incomplete') {
@@ -51,9 +47,9 @@ export function finalizePlanningLimit({
   visualRequired = false, taskSpec = null, coverage = undefined
 }) {
   const extras = {...(taskSpec?{taskSpec}:{}), ...(coverage?{coverage}:{})};
-  const satisfied=sceneTaskPlan && sceneGoalEvidence?.status==='world-accepted' &&
-    (!taskAcceptanceBundle?.required || taskAcceptanceBundle.result?.status==='world-accepted');
-  const unresolved=remainingMutations(unresolvedMutations,satisfied && hasVerifiedChecks(sceneGoalEvidence));
+  const satisfied=sceneTaskPlan && hasVerifiedChecks(sceneGoalEvidence,sceneTaskPlan.criteria) &&
+    (!taskAcceptanceBundle?.required || hasVerifiedChecks(taskAcceptanceBundle.result,taskAcceptanceBundle.criteria));
+  const unresolved=remainingMutations(unresolvedMutations,satisfied);
   const sceneAccepted=satisfied && !unresolved.length;
   if(sceneAccepted && !visualRequired)return {
     message:'任务目标已通过当前世界验证。',steps:maxSteps,taskStatus:'completed',taskPlan:structuredClone(sceneTaskPlan),goalVerification:structuredClone(sceneGoalEvidence),

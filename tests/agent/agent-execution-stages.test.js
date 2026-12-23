@@ -115,6 +115,20 @@ describe('Agent result verification boundary', () => {
     expect(recordSequence).toHaveBeenCalledWith(expect.objectContaining({termination:'planning-limit',unresolved:1}));
   });
 
+  it('requires actual coverage of the declared goals even after a verified tool response',()=>{
+    const state=defaultFinalState();
+    state.lastMutation={tool:'open',outcome:{state:'verified',verified:true}};
+    state.sceneTaskPlan={criteria:[{id:'door'}]};
+    for(const checks of [undefined,[],[{id:'wrong',verified:true}],[{id:'door',verified:false}]]) {
+      state.sceneGoalEvidence={status:'world-accepted',checks};
+      expect(finalizeModelResponse({response:{message:'done'},step:0,...state}).taskStatus).toBe('incomplete');
+      expect(finalizePlanningLimit({maxSteps:1,...state}).taskStatus).toBe('incomplete');
+    }
+    state.sceneTaskPlan=null;
+    state.taskAcceptanceBundle={required:true,result:{status:'world-accepted'}};
+    expect(finalizeModelResponse({response:{message:'done'},step:0,...state}).taskStatus).toBe('incomplete');
+  });
+
   it('permits a verified scene plan at the exact planning limit', () => {
     const state=defaultFinalState();
     state.sceneTaskPlan={criteria:[{id:'goal'}],dependencies:{}};

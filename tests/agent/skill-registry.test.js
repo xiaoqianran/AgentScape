@@ -33,6 +33,17 @@ describe('SkillRegistry', () => {
     expect(await registry.invoke('contract',good)).toEqual({success:true,result:good});
   });
 
+  it('supports optional composed inputs and contains bad registered schemas without calling the handler', async()=>{
+    const {registry}=setup(),handler=vi.fn(()=>true);
+    registry.register({name:'union',properties:{x:{oneOf:[{type:'integer'},{type:'string'}]}},handler});
+    for(const input of [{},{x:1},{x:'one'}])expect((await registry.invoke('union',input)).success).toBe(true);
+    expect((await registry.invoke('union',{x:false})).error.code).toBe('invalid_input');
+    registry.register({name:'bad',properties:{x:{type:'invalid-private-type'}},handler});
+    expect(await registry.invoke('bad',{x:'private-value'})).toEqual({success:false,error:{
+      code:'invalid_skill_schema',message:'Invalid registered tool schema'}});
+    expect(handler).toHaveBeenCalledTimes(3);
+  });
+
   it('validates, authorizes, executes and traces a skill', async () => {
     const { registry, trace } = setup();
     registry.register({ name: 'read', properties:{x:{type:'number'}}, permissions: ['world.read'], handler: ({ x }) => x + 1 });

@@ -500,7 +500,7 @@ it('allows final completion when this task produces accepted evidence without cl
   const runtime={lastAcceptanceBundle:stale};
   const tools=makeTools({runWorldPipeline:async()=>{
     expect(runtime.lastAcceptanceBundle).toBe(stale);
-    runtime.lastAcceptanceBundle={schema:'agentscape.acceptance-evidence',schemaVersion:1,required:true,result:{status:'world-accepted',failedCount:0}};
+    runtime.lastAcceptanceBundle={schema:'agentscape.acceptance-evidence',schemaVersion:1,required:true,criteria:[{id:'valid'}],result:{status:'world-accepted',failedCount:0,verifiedCount:1,checks:[{id:'valid',verified:true}]}};
     return {status:'world-ready'};
   }});
   tools.runtime=runtime;

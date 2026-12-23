@@ -1,3 +1,4 @@
+import { hasVerifiedChecks } from '../../modules/agent/execution/AgentExecutionRules.js';
 import { skillValidator, schemaDetails } from './SkillInputContract.js';
 
 // Return bounded schema issues to the model, never rejected raw input values.
@@ -115,8 +116,7 @@ function classifyResult(result) {
       if (status === 'asset-provisional') return { state:'unverified', verified:false, status, reason:'ASSET_PROVISIONAL' };
       if (status === 'asset-rejected') return { state:'failed', verified:false, status, reason:'ASSET_REJECTED' };
       if (status === 'world-accepted') {
-        const verified=result.failedCount===0 && Array.isArray(result.checks) && result.checks.length>0 &&
-          result.verifiedCount===result.checks.length && result.checks.every(check=>check.verified===true);
+        const verified=hasVerifiedChecks(result);
         return {state:verified?'verified':'unverified',verified,status};
       }
       if (status === 'world-incomplete') return { state:'unverified', verified:false, status, reason:result.reason || result.replay?.reason || 'WORLD_ACCEPTANCE_INCOMPLETE' };
@@ -190,10 +190,11 @@ export class SkillRegistry {
     const skill = this.skills.get(name);
     if (!skill) return { success:false, error:{ code:'not_found', message:`Unknown skill: ${name}` } };
 
-    const missing = skill.parameters.required.filter((key) => input?.[key] === undefined);
+    let validate;
+    try { validate=skill.inputContract ||= skillValidator(skill.parameters); }
+    catch { return {success:false,error:{code:'invalid_skill_schema',message:'Invalid registered tool schema'}}; }
+    const missing = (skill.parameters.required || []).filter((key) => input?.[key] === undefined);
     if (missing.length) return { success:false, error:{ code:'invalid_input', message:`Missing required fields: ${missing.join(', ')}` } };
-    // Compile on first use so opening a world does not compile its whole tool catalog.
-    const validate=skill.inputContract ||= skillValidator(skill.parameters);
     if (!validate(input)) {
       const details=schemaDetails(validate.errors);
       return { success:false, error:{ code:'invalid_input', message:`Invalid input at ${details[0]?.path || 'root'}: ${details[0]?.message || 'Invalid input'}`, details } };
