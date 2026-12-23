@@ -62,3 +62,25 @@ it('persists complete bounded weather state without leaking mutable references',
   timeline.schedule(2,{kind:'environment',weather:'clear',daylight:1});world.simulation.step();
   expect(timeline.environmentState()).toEqual({weather:'clear',daylight:1});
 });
+
+it('actor hearing uses a physical ear, excludes inaudible cues and timestamps only received events',()=>{
+  const actor=new Group(),bell=new Group(),quiet=new Group(),remote=new Group();
+  bell.position.set(3,1.6,0);quiet.position.set(5.8,1.6,0);remote.position.set(20,1.6,0);
+  const entities=new Map([['actor',{object:actor}],['bell',{object:bell}],['quiet',{object:quiet}],['remote',{object:remote}]]);
+  const world={events:new EventBus(),store:new Map(),entities};
+  const timeline=new WorldTimeline(world);
+  world.simulation=new SimulationSession({executeStep:()=>true,afterStep:({tick})=>timeline.advance(tick)});
+  for(const [source,radius] of [['bell',6],['quiet',6],['remote',100]])timeline.schedule(1,{kind:'sound',source,category:source+'.cue',radius,ticks:3});
+  world.simulation.step();
+  const pose={eye:[0,1.6,0],forward:{x:0,z:-1}};
+  expect(timeline.observeActorSounds('actor',pose)).toEqual([]);
+  const rays=[];
+  world.physics={raycast:(origin,target,options)=>{rays.push({origin,target,options});return {distance:1};}};
+  const result=timeline.observeActorSounds('actor',pose);
+  expect(result).toEqual([{source:'bell',category:'bell.cue',occluded:true,distance:3,direction:[1,0,0],audibility:.175,emittedTick:1,heardAtTick:1}]);
+  expect(rays.every(r=>r.origin[1]===1.6&&r.options.excludeIds.includes('actor'))).toBe(true);
+  world.simulation.step();
+  expect(timeline.observeActorSounds('actor',pose)[0].heardAtTick).toBe(2);
+  world.simulation.step();world.simulation.step();
+  expect(timeline.observeActorSounds('actor',pose)).toEqual([]);
+});

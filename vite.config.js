@@ -201,6 +201,7 @@ export default defineConfig(({ mode, command }) => {
           canalStation: fromRoot('./examples/canal-station/index.html'),
           sampleLab: fromRoot('./examples/sample-lab/index.html'),
           archiveSearch: fromRoot('./examples/archive-search/index.html'),
+          hearingHandoff: fromRoot('./examples/hearing-handoff/index.html'),
           freightLift: fromRoot('./examples/freight-lift/index.html'),
           freightHandoff: fromRoot('./examples/freight-lift/handoff.html'),
           nativeScene: fromRoot('./examples/native-scene/index.html'),

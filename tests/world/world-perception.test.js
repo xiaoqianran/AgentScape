@@ -209,3 +209,19 @@ it('two actors do not share memory, and a restored simulation starts a new perce
   listeners.get('simulation.restored')();
   expect(f.perception.observe('agent_a',{view:'actor'}).lastSeen).toEqual([]);
 });
+
+it('absence caused by the observation budget is not evidence of movement',()=>{
+  const f=fixture();
+  f.physics.raycast.mockReturnValue(null);
+  f.runtime.simulation={tick:5};
+  const before=f.perception.observe('agent_a',{view:'actor',maxResults:2});
+  expect(before.observations.map(x=>x.id)).toEqual(['occluded','visible']);
+  const lastPosition=before.observations[1].position;
+  f.runtime.simulation.tick=15;
+  const limited=f.perception.observe('agent_a',{view:'actor',maxResults:1});
+  expect(limited.observations.map(x=>x.id)).toEqual(['occluded']);
+  expect(limited.lastSeen.find(x=>x.id==='visible')).toMatchObject({locationStatus:'unconfirmed',ageTicks:10,lastSeenPosition:lastPosition});
+  const restored=f.perception.observe('agent_a',{view:'actor',maxResults:2});
+  expect(restored.observations.find(x=>x.id==='visible').position).toEqual(lastPosition);
+  expect(restored.lastSeen.some(x=>x.id==='visible')).toBe(false);
+});
