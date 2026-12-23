@@ -56,10 +56,17 @@ export function createFreightLift({THREE,scene,loadCargoVisual=null}) {
   const busy=()=>Boolean(runner.active||runner.retained);
   const start=[0,.02,-1.31], rival=[-1.65,.02,-1.45], target=[0,HEIGHT,3.06];
   const retrieve=id=>world?.physics.getPosition(id);
-  const snapshot=()=>({state,owner:runner.active?.actor??runner.retained?.actor??null,phase:runner.active?.phase??null,
+  // A stale lease stops the runner without touching a replacement actor.
+  // Its old "lower" label cannot overrule the elevated physical deck.
+  const needsReset=()=>{
+    if(!world||busy())return false;
+    const deckY=retrieve(LIFT)?.[1],dockY=BASE+(state==='upper'?HEIGHT:0);
+    return state==='needs-recovery'||!Number.isFinite(deckY)||Math.abs(deckY-dockY)>.003;
+  };
+  const snapshot=()=>({state:needsReset()?'needs-reset':state,owner:runner.active?.actor??runner.retained?.actor??null,phase:runner.active?.phase??null,
     lift:rounded(retrieve(LIFT)),cargo:rounded(retrieve(BOX)),
     cargoVisual:visual?{kind:'external-glb',meshes:visual.meshes}: {kind:'procedural'},last,blocked});
-  const canRide=actor=>!runner.disposed&&!replacing&&!busy()&&state==='lower'&&Boolean(retrieve(actor));
+  const canRide=actor=>!runner.disposed&&!replacing&&!busy()&&!needsReset()&&state==='lower'&&Boolean(retrieve(actor));
 
   // A capsule uses supported displacement, not contact-force physics. The crate
   // is dynamic: only the solver may move it during the vertical trip.
@@ -204,13 +211,13 @@ export function createFreightLift({THREE,scene,loadCargoVisual=null}) {
   }
 
   async function replaceCargo(signal) {
-    if(!loadCargoVisual||replacing||visual||busy()||runner.disposed)throw fail('FREIGHT_VISUAL_REPLACE_UNAVAILABLE');
+    if(!loadCargoVisual||replacing||visual||busy()||needsReset()||runner.disposed)throw fail('FREIGHT_VISUAL_REPLACE_UNAVAILABLE');
     replacing=true;
     let candidate;
     try{
       candidate=await loadCargoVisual(signal);
       if(!candidate?.isObject3D)throw fail('FREIGHT_VISUAL_INVALID');
-      if(runner.disposed||signal?.aborted||busy())throw fail('FREIGHT_VISUAL_REPLACE_CANCELLED');
+      if(runner.disposed||signal?.aborted||busy()||needsReset())throw fail('FREIGHT_VISUAL_REPLACE_CANCELLED');
       const bounds=new THREE.Box3().setFromObject(candidate);
       const size=bounds.getSize(new THREE.Vector3()).toArray();
       const center=bounds.getCenter(new THREE.Vector3()).toArray();
@@ -234,7 +241,7 @@ export function createFreightLift({THREE,scene,loadCargoVisual=null}) {
   }
 
   function serialize(){
-    if(busy()||replacing)throw fail('FREIGHT_SAVE_AT_DOCK_REQUIRED');
+    if(busy()||replacing||needsReset())throw fail('FREIGHT_SAVE_AT_DOCK_REQUIRED');
     return {state,blocked,external:!!visual};
   }
 
@@ -257,7 +264,7 @@ export function createFreightLift({THREE,scene,loadCargoVisual=null}) {
     host.scene.native.bindComponent({...box,...(loadCargoVisual?{
       semantic:{label:'可替换外观的货箱',read:()=>({style:visual?'external-glb':'procedural',meshes:visual?.meshes??0})},
       actions:[{name:'replace-visual',description:'用随作品附带的 GLB 替换货箱外观，保留原刚体和碰撞体',
-        available:()=>!visual&&!busy()&&!replacing,
+        available:()=>!visual&&!busy()&&!replacing&&!needsReset(),
         execute:(_,{signal})=>replaceCargo(signal),
         verify:({before,after})=>({verified:before.style==='procedural'&&after.style==='external-glb'&&after.meshes>0,
           kind:'freight-cargo-visual-installed',physicsVerified:false})}]
@@ -273,7 +280,7 @@ export function createFreightLift({THREE,scene,loadCargoVisual=null}) {
   }
   return {start,rival,target,liftId:LIFT,cargoId:BOX,staticMeshes:[architecture],install,update,read:snapshot,begin,serialize,restore,
     setBlocked(value){
-      if(busy()||state!=='lower')throw fail('LIFT_FIXTURE_BUSY');
+      if(busy()||needsReset()||state!=='lower')throw fail('LIFT_FIXTURE_BUSY');
       blocked=value===true;barrier.object.position.x=blocked?0:1.6;
     },
     dispose(){try{runner.dispose();}finally{disposeVisual(visual?.fit);visual=null;}}

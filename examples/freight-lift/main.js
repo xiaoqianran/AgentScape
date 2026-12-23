@@ -47,7 +47,8 @@ async function run(action,interaction) {
     if(lastJob.status==='succeeded'&&lastJob.result?.verification?.status==='verified')
       return status(action==='deliver'?'角色和箱子都已离台，抵达二层。':'角色与货箱已随平台回到底层。','done');
     const world=model.read();
-    status(world.last?.code==='LIFT_EXIT_BLOCKED'?'出口被真实挡板堵住，没有记作送达。可随平台下撤。':
+    status(world.state==='needs-reset'?'平台不在安全泊位，原角色已无法接力。请重新载入场景。':
+      world.last?.code==='LIFT_EXIT_BLOCKED'?'出口被真实挡板堵住，没有记作送达。可随平台下撤。':
       lastJob.status==='cancelled'?'动作已取消，没有记作送达。':world.last?.code||'动作没有通过验收。','error');
   }catch(error){status(error.code||error.message,'error');}
   finally{active=null;controls();}
