@@ -1,0 +1,3479 @@
+{
+  "schema": "agentscape.hearing-handoff-mcp-trial.v1",
+  "date": "2026-12-23",
+  "testedCommit": "f782c3f8840759c914f191c5b23be279166dcd2b",
+  "goal": "西室操作员找到青玉样品、交接台放置后回到初始位置；东室操作员亲自听到 handoff.ready 后从东室出发，重新观察样品并送至东室接收台；另一物体不移动。",
+  "summary": {
+    "calls": 40,
+    "localObservations": 11,
+    "actions": 11,
+    "jobPolls": 18,
+    "verifiedJobs": 11,
+    "errors": 0
+  },
+  "protocol": "Single Dot explicitly switched actor identities, no scene_observe/global object inventory, no privileged edits, no pre-read of random seed/rubric. Agent action choices from local observations and own remembered positions; east operator used its own sound and visual re-acquisition. Fixture family and navigation geometry known, global Recast routes underneath. Not independent model contexts or raw audio recognition. Job result.value omitted when duplicative; result.verification evidence retained.",
+  "trace": [
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "east-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "east-operator",
+            "view": "actor",
+            "tick": 796,
+            "origin": [
+              3.8,
+              0,
+              4.8
+            ],
+            "eye": [
+              3.8,
+              1.636,
+              4.8
+            ],
+            "forward": [
+              0,
+              0,
+              -1
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": null,
+            "observations": [
+              {
+                "id": "east-passage",
+                "label": "南端通道标记",
+                "type": "native-component",
+                "position": [
+                  1.5,
+                  0.625,
+                  3.2
+                ],
+                "distance": 2.979,
+                "bearingDegrees": -55.176,
+                "elevationDegrees": -19.842,
+                "visibility": "visible",
+                "actionHints": []
+              },
+              {
+                "id": "item-77e5dd3d",
+                "label": "东室接收台",
+                "type": "native-component",
+                "position": [
+                  3.7,
+                  0.4,
+                  1.2
+                ],
+                "distance": 3.808,
+                "bearingDegrees": -1.591,
+                "elevationDegrees": -18.942,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "lastSeen": [],
+            "sounds": []
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "west-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "west-operator",
+            "view": "actor",
+            "tick": 965,
+            "origin": [
+              -3.9,
+              0,
+              1.8
+            ],
+            "eye": [
+              -3.9,
+              1.636,
+              1.8
+            ],
+            "forward": [
+              0,
+              0,
+              -1
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": null,
+            "observations": [
+              {
+                "id": "item-892647d6",
+                "label": "西室交接台",
+                "type": "native-component",
+                "position": [
+                  -1.6,
+                  0.4,
+                  -0.8
+                ],
+                "distance": 3.685,
+                "bearingDegrees": 41.496,
+                "elevationDegrees": -19.599,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "item-84367d78",
+                "label": "交接提示铃",
+                "type": "native-component",
+                "position": [
+                  -0.77,
+                  1.22,
+                  -0.8
+                ],
+                "distance": 4.09,
+                "bearingDegrees": 50.285,
+                "elevationDegrees": -5.837,
+                "visibility": "visible",
+                "actionHints": []
+              },
+              {
+                "id": "item-17a424ef",
+                "label": "青玉样品",
+                "type": "native-component",
+                "position": [
+                  -4.501,
+                  0.92,
+                  -3.12
+                ],
+                "distance": 5.008,
+                "bearingDegrees": -6.964,
+                "elevationDegrees": -8.22,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "pickup",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "push",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "drag",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "rotate",
+                    "source": "native-physics"
+                  }
+                ]
+              },
+              {
+                "id": "item-6d3a6ef9",
+                "label": "赤陶样品",
+                "type": "native-component",
+                "position": [
+                  -2.601,
+                  0.92,
+                  -3.12
+                ],
+                "distance": 5.139,
+                "bearingDegrees": 14.79,
+                "elevationDegrees": -8.009,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "pickup",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "push",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "drag",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "rotate",
+                    "source": "native-physics"
+                  }
+                ]
+              },
+              {
+                "id": "item-71d30d82",
+                "label": "样品架",
+                "type": "native-component",
+                "position": [
+                  -4.5,
+                  0.4,
+                  -3.5
+                ],
+                "distance": 5.475,
+                "bearingDegrees": -6.459,
+                "elevationDegrees": -13.047,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "item-e6eecc04",
+                "label": "样品架",
+                "type": "native-component",
+                "position": [
+                  -2.6,
+                  0.4,
+                  -3.5
+                ],
+                "distance": 5.595,
+                "bearingDegrees": 13.782,
+                "elevationDegrees": -12.762,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "lastSeen": [],
+            "sounds": []
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "09048203-4e66-4918-af54-23d5702c2ebd",
+        "interaction": {
+          "actor": "west-operator",
+          "action": "invoke",
+          "target": "item-17a424ef",
+          "name": "pickup",
+          "source": "native-physics",
+          "args": {}
+        }
+      },
+      "result": {
+        "id": "job_901475f7-3c45-4c32-8a58-494c9d8000d1",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_901475f7-3c45-4c32-8a58-494c9d8000d1"
+      },
+      "result": {
+        "id": "job_901475f7-3c45-4c32-8a58-494c9d8000d1",
+        "status": "running",
+        "result": null
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_901475f7-3c45-4c32-8a58-494c9d8000d1"
+      },
+      "result": {
+        "id": "job_901475f7-3c45-4c32-8a58-494c9d8000d1",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 12,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "held",
+              "actorId": "west-operator",
+              "targetId": "item-17a424ef",
+              "attachment": "kinematic-anchor",
+              "graspVerified": false,
+              "pose": {
+                "status": "approach-pose",
+                "position": [
+                  -4.5,
+                  0.1,
+                  -2.028
+                ],
+                "routeCost": 3.875,
+                "distance": 0.972,
+                "waypointCount": 2,
+                "lineOfSight": {
+                  "eye": [
+                    -4.5,
+                    1.736,
+                    -2.028
+                  ],
+                  "aim": [
+                    -4.500807762145996,
+                    0.9199293851852417,
+                    -3.1204276084899902
+                  ],
+                  "hit": {
+                    "id": "item-17a424ef",
+                    "part": "$root",
+                    "environment": false,
+                    "distance": 1.214
+                  }
+                }
+              },
+              "locomotion": {
+                "status": "arrived",
+                "id": "west-operator",
+                "target": [
+                  -4.5,
+                  0.1,
+                  -2.028
+                ],
+                "position": [
+                  -4.4728,
+                  0.0116,
+                  -1.8545
+                ],
+                "time": 1.95,
+                "pathCost": 3.875,
+                "waypointCount": 2
+              },
+              "arrivalCorrection": {
+                "status": "arrived",
+                "id": "west-operator",
+                "target": [
+                  -4.5,
+                  0.1,
+                  -2.028
+                ],
+                "position": [
+                  -4.4929,
+                  0.0129,
+                  -1.9825
+                ],
+                "time": 0.2333,
+                "pathCost": 0.176,
+                "waypointCount": 2
+              },
+              "reach": {
+                "actorId": "west-operator",
+                "targetId": "item-17a424ef",
+                "position": [
+                  -4.492875099182129,
+                  0.012929636053740978,
+                  -1.9825376272201538
+                ],
+                "distance": 1.018,
+                "maxDistance": 1.5,
+                "inRange": true,
+                "visible": true,
+                "interactable": true,
+                "reach": {
+                  "reachable": false,
+                  "distance": 1.236,
+                  "maxReach": 0.5800000000000001,
+                  "elbow": [
+                    -4.495,
+                    1.286,
+                    -2.258
+                  ]
+                },
+                "lineOfSight": {
+                  "eye": [
+                    -4.492875099182129,
+                    1.6489296360537409,
+                    -1.9825376272201538
+                  ],
+                  "aim": [
+                    -4.500807762145996,
+                    0.9199293851852417,
+                    -3.1204276084899902
+                  ],
+                  "hit": {
+                    "id": "item-17a424ef",
+                    "part": "$root",
+                    "environment": false,
+                    "distance": 1.209
+                  }
+                }
+              },
+              "transfer": {
+                "clear": true,
+                "mode": "lift-horizontal-anchor",
+                "supportIds": [
+                  "item-71d30d82"
+                ],
+                "phases": [
+                  {
+                    "phase": "lift",
+                    "point": [
+                      -4.500807762145996,
+                      1.051929549063245,
+                      -3.1204276084899902
+                    ],
+                    "clear": true,
+                    "sweep": {
+                      "clear": true
+                    },
+                    "pose": {
+                      "clear": true
+                    }
+                  },
+                  {
+                    "phase": "horizontal",
+                    "point": [
+                      -4.497197249526932,
+                      1.051929549063245,
+                      -2.6025225617276107
+                    ],
+                    "clear": true
+                  },
+                  {
+                    "phase": "anchor",
+                    "point": [
+                      -4.497197249526932,
+                      0.9629296360537409,
+                      -2.6025225617276107
+                    ],
+                    "clear": true
+                  }
+                ]
+              },
+              "facingYaw": 0.006971266632711008,
+              "anchor": {
+                "name": "hold",
+                "position": [
+                  -4.497197249526932,
+                  0.9629296360537409,
+                  -2.6025225617276107
+                ]
+              },
+              "supportIds": [
+                "item-71d30d82"
+              ],
+              "evidenceKind": "kinematic-anchor",
+              "verified": true,
+              "physicsVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "west-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "west-operator",
+            "view": "actor",
+            "tick": 1575,
+            "origin": [
+              -4.493,
+              0.013,
+              -1.983
+            ],
+            "eye": [
+              -4.493,
+              1.649,
+              -1.983
+            ],
+            "forward": [
+              -0.007,
+              0,
+              -1
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": "item-17a424ef",
+            "observations": [
+              {
+                "id": "item-71d30d82",
+                "label": "样品架",
+                "type": "native-component",
+                "position": [
+                  -4.5,
+                  0.4,
+                  -3.5
+                ],
+                "distance": 1.965,
+                "bearingDegrees": 0.13,
+                "elevationDegrees": -39.455,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "item-6d3a6ef9",
+                "label": "赤陶样品",
+                "type": "native-component",
+                "position": [
+                  -2.601,
+                  0.92,
+                  -3.12
+                ],
+                "distance": 2.325,
+                "bearingDegrees": 59.384,
+                "elevationDegrees": -18.274,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "pickup",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "push",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "drag",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "rotate",
+                    "source": "native-physics"
+                  }
+                ]
+              },
+              {
+                "id": "item-e6eecc04",
+                "label": "样品架",
+                "type": "native-component",
+                "position": [
+                  -2.6,
+                  0.4,
+                  -3.5
+                ],
+                "distance": 2.729,
+                "bearingDegrees": 51.681,
+                "elevationDegrees": -27.239,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "lastSeen": [
+              {
+                "id": "item-84367d78",
+                "label": "交接提示铃",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -0.77,
+                  1.22,
+                  -0.8
+                ],
+                "lastSeenTick": 965,
+                "ageTicks": 610,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-892647d6",
+                "label": "西室交接台",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.6,
+                  0.4,
+                  -0.8
+                ],
+                "lastSeenTick": 965,
+                "ageTicks": 610,
+                "locationStatus": "unconfirmed"
+              }
+            ],
+            "sounds": []
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "1c1d95e1-7d1a-4f76-a014-2635caeb6628",
+        "interaction": {
+          "actor": "west-operator",
+          "action": "navigate",
+          "position": [
+            -3.05,
+            0,
+            -0.8
+          ]
+        }
+      },
+      "result": {
+        "id": "job_a1c07672-2dca-4a3a-8859-1b67f600fa41",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_a1c07672-2dca-4a3a-8859-1b67f600fa41"
+      },
+      "result": {
+        "id": "job_a1c07672-2dca-4a3a-8859-1b67f600fa41",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 13,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "west-operator",
+              "target": [
+                -3.05,
+                0,
+                -0.8
+              ],
+              "position": [
+                -3.1856,
+                0.0188,
+                -0.9112
+              ],
+              "time": 1,
+              "pathCost": 1.866,
+              "waypointCount": 2,
+              "actorId": "west-operator",
+              "heldId": "item-17a424ef",
+              "carry": {
+                "status": "held",
+                "actorId": "west-operator",
+                "targetId": "item-17a424ef",
+                "heldBy": {
+                  "kind": "agent",
+                  "id": "west-operator",
+                  "anchor": "hold"
+                },
+                "position": [
+                  -2.7060940265655518,
+                  0.9688338041305542,
+                  -0.5181413888931274
+                ],
+                "attachment": "kinematic-anchor",
+                "graspVerified": false
+              },
+              "anchorError": 1.012286944080572e-7,
+              "evidenceKind": "kinematic-anchor",
+              "verified": true,
+              "physicsVerified": false,
+              "graspVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "west-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "west-operator",
+            "view": "actor",
+            "tick": 2118,
+            "origin": [
+              -3.186,
+              0.019,
+              -0.911
+            ],
+            "eye": [
+              -3.186,
+              1.655,
+              -0.911
+            ],
+            "forward": [
+              0.773,
+              0,
+              0.634
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": "item-17a424ef",
+            "observations": [
+              {
+                "id": "item-892647d6",
+                "label": "西室交接台",
+                "type": "native-component",
+                "position": [
+                  -1.6,
+                  0.4,
+                  -0.8
+                ],
+                "distance": 2.025,
+                "bearingDegrees": -35.328,
+                "elevationDegrees": -38.289,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "item-84367d78",
+                "label": "交接提示铃",
+                "type": "native-component",
+                "position": [
+                  -0.77,
+                  1.22,
+                  -0.8
+                ],
+                "distance": 2.457,
+                "bearingDegrees": -36.703,
+                "elevationDegrees": -10.194,
+                "visibility": "visible",
+                "actionHints": []
+              },
+              {
+                "id": "west-passage",
+                "label": "西室南端标记",
+                "type": "native-component",
+                "position": [
+                  -1.5,
+                  0.625,
+                  3.2
+                ],
+                "distance": 4.561,
+                "bearingDegrees": 28.368,
+                "elevationDegrees": -13.049,
+                "visibility": "visible",
+                "actionHints": []
+              }
+            ],
+            "lastSeen": [
+              {
+                "id": "item-e6eecc04",
+                "label": "样品架",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -2.6,
+                  0.4,
+                  -3.5
+                ],
+                "lastSeenTick": 1575,
+                "ageTicks": 543,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-6d3a6ef9",
+                "label": "赤陶样品",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -2.601,
+                  0.92,
+                  -3.12
+                ],
+                "lastSeenTick": 1575,
+                "ageTicks": 543,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-71d30d82",
+                "label": "样品架",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -4.5,
+                  0.4,
+                  -3.5
+                ],
+                "lastSeenTick": 1575,
+                "ageTicks": 543,
+                "locationStatus": "unconfirmed"
+              }
+            ],
+            "sounds": []
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "ce6293fb-316c-4d9b-889c-568ba800d563",
+        "interaction": {
+          "actor": "west-operator",
+          "action": "invoke",
+          "target": "item-892647d6",
+          "name": "place",
+          "source": "native-physics",
+          "args": {
+            "surfaceId": "top"
+          }
+        }
+      },
+      "result": {
+        "id": "job_f0738964-1592-424a-9dbf-216ec9d8a46f",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_f0738964-1592-424a-9dbf-216ec9d8a46f"
+      },
+      "result": {
+        "id": "job_f0738964-1592-424a-9dbf-216ec9d8a46f",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 14,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "placed",
+              "supportVerified": true,
+              "support": {
+                "supported": true,
+                "subjectId": "item-17a424ef",
+                "targetId": "item-892647d6",
+                "surfaceId": "top",
+                "withinX": true,
+                "withinZ": true,
+                "aboveSurface": true,
+                "verticalGap": -0.0001,
+                "gap": 0.0001,
+                "tolerance": 0.12,
+                "evidence": "solver-contact+spatial-geometry",
+                "geometrySupported": true,
+                "contactVerified": true,
+                "contacts": [
+                  {
+                    "source": {
+                      "kind": "object",
+                      "objectId": "item-17a424ef",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "target": {
+                      "kind": "object",
+                      "objectId": "item-892647d6",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "external": true,
+                    "manifoldCount": 1,
+                    "contactCount": 4,
+                    "activeContactCount": 4,
+                    "minDistance": 0.006837456487119198,
+                    "totalImpulse": 0.09810001030564308,
+                    "evidenceKind": "solver-contact",
+                    "impulseAvailable": true,
+                    "normal": [
+                      0,
+                      -1.0000001192092896,
+                      0
+                    ]
+                  }
+                ]
+              },
+              "settled": true,
+              "elapsed": 0.433,
+              "motion": {
+                "sleeping": false,
+                "linearSpeed": 0,
+                "angularSpeed": 0
+              },
+              "actorId": "west-operator",
+              "targetId": "item-892647d6",
+              "heldId": "item-17a424ef",
+              "pose": {
+                "status": "current-pose",
+                "position": [
+                  -3.1856186389923096,
+                  0.01883380301296711,
+                  -0.911150336265564
+                ],
+                "routeCost": 0,
+                "distance": 0.961,
+                "lineOfSight": {
+                  "eye": [
+                    -3.1856186389923096,
+                    1.654833803012967,
+                    -0.911150336265564
+                  ],
+                  "aim": [
+                    -1.600000023841858,
+                    0.9500000059604645,
+                    -0.800000011920929
+                  ],
+                  "hit": null
+                }
+              },
+              "locomotion": null,
+              "reach": {
+                "actorId": "west-operator",
+                "targetId": "item-892647d6",
+                "position": [
+                  -3.1856186389923096,
+                  0.01883380301296711,
+                  -0.911150336265564
+                ],
+                "distance": 0.961,
+                "maxDistance": 1.5,
+                "inRange": true,
+                "visible": true,
+                "interactable": true,
+                "reach": {
+                  "reachable": false,
+                  "distance": 1.655,
+                  "maxReach": 0.5800000000000001,
+                  "elbow": [
+                    -2.898,
+                    1.326,
+                    -0.891
+                  ]
+                },
+                "lineOfSight": {
+                  "eye": [
+                    -3.1856186389923096,
+                    1.654833803012967,
+                    -0.911150336265564
+                  ],
+                  "aim": [
+                    -1.600000023841858,
+                    0.9500000059604645,
+                    -0.800000011920929
+                  ],
+                  "hit": null
+                }
+              },
+              "reorientation": {
+                "clear": true,
+                "steps": 3,
+                "yaw": -1.640780873282404,
+                "checks": [
+                  {
+                    "yaw": -2.0518355547181675,
+                    "clear": true
+                  },
+                  {
+                    "yaw": -1.8463082140002858,
+                    "clear": true
+                  },
+                  {
+                    "yaw": -1.640780873282404,
+                    "clear": true
+                  }
+                ]
+              },
+              "release": [
+                -1.6,
+                0.95,
+                -0.8
+              ],
+              "transfer": [
+                {
+                  "point": [
+                    -2.567136287689209,
+                    1.2700000059604646,
+                    -0.8677953481674194
+                  ],
+                  "clear": true
+                },
+                {
+                  "point": [
+                    -1.600000023841858,
+                    1.2700000059604646,
+                    -0.800000011920929
+                  ],
+                  "clear": true
+                },
+                {
+                  "point": [
+                    -1.600000023841858,
+                    0.9500000059604645,
+                    -0.800000011920929
+                  ],
+                  "clear": true
+                }
+              ],
+              "stillHeld": false,
+              "evidenceKind": "solver-contact+spatial-geometry",
+              "verified": true,
+              "physicsVerified": true,
+              "graspVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": true
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "c0b8b0a8-6f52-4057-98d8-feddbd8864a7",
+        "interaction": {
+          "actor": "west-operator",
+          "action": "navigate",
+          "position": [
+            -3.9,
+            0,
+            1.8
+          ]
+        }
+      },
+      "result": {
+        "id": "job_38e08cd7-5e03-41be-8e1f-306fcf8cf334",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_38e08cd7-5e03-41be-8e1f-306fcf8cf334"
+      },
+      "result": {
+        "id": "job_38e08cd7-5e03-41be-8e1f-306fcf8cf334",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 15,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "west-operator",
+              "target": [
+                -3.9,
+                0,
+                1.8
+              ],
+              "position": [
+                -3.856,
+                0.02,
+                1.633
+              ],
+              "time": 1.45,
+              "pathCost": 2.804,
+              "waypointCount": 2
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "east-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "east-operator",
+            "view": "actor",
+            "tick": 2847,
+            "origin": [
+              3.8,
+              0,
+              4.8
+            ],
+            "eye": [
+              3.8,
+              1.636,
+              4.8
+            ],
+            "forward": [
+              0,
+              0,
+              -1
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": null,
+            "observations": [
+              {
+                "id": "east-passage",
+                "label": "南端通道标记",
+                "type": "native-component",
+                "position": [
+                  1.5,
+                  0.625,
+                  3.2
+                ],
+                "distance": 2.979,
+                "bearingDegrees": -55.176,
+                "elevationDegrees": -19.842,
+                "visibility": "visible",
+                "actionHints": []
+              },
+              {
+                "id": "item-77e5dd3d",
+                "label": "东室接收台",
+                "type": "native-component",
+                "position": [
+                  3.7,
+                  0.4,
+                  1.2
+                ],
+                "distance": 3.808,
+                "bearingDegrees": -1.591,
+                "elevationDegrees": -18.942,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "lastSeen": [],
+            "sounds": [
+              {
+                "occluded": true,
+                "source": "item-84367d78",
+                "category": "handoff.ready",
+                "distance": 7.240024703024247,
+                "direction": [
+                  -0.6312133093147236,
+                  -0.05745836748681695,
+                  -0.7734780502055021
+                ],
+                "audibility": 0.13883261282845946,
+                "emittedTick": 2300,
+                "heardAtTick": 2847
+              }
+            ]
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "b5b670ae-3305-440d-ac04-f992b9a2d1c4",
+        "interaction": {
+          "actor": "east-operator",
+          "action": "navigate",
+          "position": [
+            1.5,
+            0,
+            4.25
+          ]
+        }
+      },
+      "result": {
+        "id": "job_a02b1d92-cdb9-4a02-ae8f-e53a4f02946b",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_a02b1d92-cdb9-4a02-ae8f-e53a4f02946b"
+      },
+      "result": {
+        "id": "job_a02b1d92-cdb9-4a02-ae8f-e53a4f02946b",
+        "status": "running",
+        "result": null
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_a02b1d92-cdb9-4a02-ae8f-e53a4f02946b"
+      },
+      "result": {
+        "id": "job_a02b1d92-cdb9-4a02-ae8f-e53a4f02946b",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 16,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "east-operator",
+              "target": [
+                1.5,
+                0,
+                4.25
+              ],
+              "position": [
+                1.6696,
+                0.0072,
+                4.2906
+              ],
+              "time": 1.2333,
+              "pathCost": 2.365,
+              "waypointCount": 2
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "east-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "east-operator",
+            "view": "actor",
+            "tick": 3323,
+            "origin": [
+              1.67,
+              0.007,
+              4.291
+            ],
+            "eye": [
+              1.67,
+              1.643,
+              4.291
+            ],
+            "forward": [
+              -0.973,
+              0,
+              -0.233
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": null,
+            "observations": [
+              {
+                "id": "west-passage",
+                "label": "西室南端标记",
+                "type": "native-component",
+                "position": [
+                  -1.5,
+                  0.625,
+                  3.2
+                ],
+                "distance": 3.503,
+                "bearingDegrees": 5.533,
+                "elevationDegrees": -16.896,
+                "visibility": "visible",
+                "actionHints": []
+              }
+            ],
+            "lastSeen": [
+              {
+                "id": "item-77e5dd3d",
+                "label": "东室接收台",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  3.7,
+                  0.4,
+                  1.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 476,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "east-passage",
+                "label": "南端通道标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 476,
+                "locationStatus": "unconfirmed"
+              }
+            ],
+            "sounds": [
+              {
+                "occluded": true,
+                "source": "item-84367d78",
+                "category": "handoff.ready",
+                "distance": 5.6607860407556085,
+                "direction": [
+                  0.7743245235344662,
+                  -0.07475524031727539,
+                  -0.6283575306290429
+                ],
+                "audibility": 0.18489374047796142,
+                "emittedTick": 2300,
+                "heardAtTick": 3323
+              }
+            ]
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "b18729d7-b843-4890-808c-22d379f5c6df",
+        "interaction": {
+          "actor": "east-operator",
+          "action": "navigate",
+          "position": [
+            -1.8,
+            0,
+            4.25
+          ]
+        }
+      },
+      "result": {
+        "id": "job_2ae7efbc-2111-4efe-b5b1-c297508a1e18",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_2ae7efbc-2111-4efe-b5b1-c297508a1e18"
+      },
+      "result": {
+        "id": "job_2ae7efbc-2111-4efe-b5b1-c297508a1e18",
+        "status": "running",
+        "result": null
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_2ae7efbc-2111-4efe-b5b1-c297508a1e18"
+      },
+      "result": {
+        "id": "job_2ae7efbc-2111-4efe-b5b1-c297508a1e18",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 17,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "east-operator",
+              "target": [
+                -1.8,
+                0,
+                4.25
+              ],
+              "position": [
+                -1.6263,
+                0.0178,
+                4.252
+              ],
+              "time": 1.7833,
+              "pathCost": 3.47,
+              "waypointCount": 2
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "east-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "east-operator",
+            "view": "actor",
+            "tick": 3797,
+            "origin": [
+              -1.626,
+              0.018,
+              4.252
+            ],
+            "eye": [
+              -1.626,
+              1.654,
+              4.252
+            ],
+            "forward": [
+              -1,
+              0,
+              -0.012
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": null,
+            "observations": [],
+            "lastSeen": [
+              {
+                "id": "west-passage",
+                "label": "西室南端标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 3323,
+                "ageTicks": 474,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-77e5dd3d",
+                "label": "东室接收台",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  3.7,
+                  0.4,
+                  1.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 950,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "east-passage",
+                "label": "南端通道标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 950,
+                "locationStatus": "unconfirmed"
+              }
+            ],
+            "sounds": [
+              {
+                "occluded": false,
+                "source": "item-84367d78",
+                "category": "handoff.ready",
+                "distance": 5.142413861493822,
+                "direction": [
+                  0.98430492558709,
+                  -0.08435107678093096,
+                  0.15501196505718762
+                ],
+                "audibility": 0.5714655115421814,
+                "emittedTick": 2300,
+                "heardAtTick": 3797
+              }
+            ]
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "5225a093-d5ea-4e72-8ed2-1259d1ad5159",
+        "interaction": {
+          "actor": "east-operator",
+          "action": "navigate",
+          "position": [
+            -1.8,
+            0,
+            0.84
+          ]
+        }
+      },
+      "result": {
+        "id": "job_205df1c3-4b88-4d34-8934-09fe5373d451",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_205df1c3-4b88-4d34-8934-09fe5373d451"
+      },
+      "result": {
+        "id": "job_205df1c3-4b88-4d34-8934-09fe5373d451",
+        "status": "running",
+        "result": null
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_205df1c3-4b88-4d34-8934-09fe5373d451"
+      },
+      "result": {
+        "id": "job_205df1c3-4b88-4d34-8934-09fe5373d451",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 18,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "east-operator",
+              "target": [
+                -1.8,
+                0,
+                0.84
+              ],
+              "position": [
+                -1.7378,
+                0.0201,
+                1.004
+              ],
+              "time": 1.9,
+              "pathCost": 3.872,
+              "waypointCount": 4
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "status": "arrived"
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "east-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "east-operator",
+            "view": "actor",
+            "tick": 4274,
+            "origin": [
+              -1.738,
+              0.02,
+              1.004
+            ],
+            "eye": [
+              -1.738,
+              1.656,
+              1.004
+            ],
+            "forward": [
+              -0.355,
+              0,
+              -0.935
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": null,
+            "observations": [
+              {
+                "id": "item-17a424ef",
+                "label": "青玉样品",
+                "type": "native-component",
+                "position": [
+                  -1.601,
+                  0.92,
+                  -0.801
+                ],
+                "distance": 1.954,
+                "bearingDegrees": 25.103,
+                "elevationDegrees": -22.129,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "pickup",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "push",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "drag",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "rotate",
+                    "source": "native-physics"
+                  }
+                ]
+              },
+              {
+                "id": "item-84367d78",
+                "label": "交接提示铃",
+                "type": "native-component",
+                "position": [
+                  -0.77,
+                  1.22,
+                  -0.8
+                ],
+                "distance": 2.093,
+                "bearingDegrees": 48.982,
+                "elevationDegrees": -12.025,
+                "visibility": "visible",
+                "actionHints": []
+              },
+              {
+                "id": "item-892647d6",
+                "label": "西室交接台",
+                "type": "native-component",
+                "position": [
+                  -1.6,
+                  0.4,
+                  -0.8
+                ],
+                "distance": 2.202,
+                "bearingDegrees": 25.137,
+                "elevationDegrees": -34.771,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "item-6d3a6ef9",
+                "label": "赤陶样品",
+                "type": "native-component",
+                "position": [
+                  -2.601,
+                  0.92,
+                  -3.12
+                ],
+                "distance": 4.277,
+                "bearingDegrees": 8.947,
+                "elevationDegrees": -9.91,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "pickup",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "push",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "drag",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "rotate",
+                    "source": "native-physics"
+                  }
+                ]
+              },
+              {
+                "id": "item-e6eecc04",
+                "label": "样品架",
+                "type": "native-component",
+                "position": [
+                  -2.6,
+                  0.4,
+                  -3.5
+                ],
+                "distance": 4.755,
+                "bearingDegrees": 9.932,
+                "elevationDegrees": -15.318,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "item-71d30d82",
+                "label": "样品架",
+                "type": "native-component",
+                "position": [
+                  -4.5,
+                  0.4,
+                  -3.5
+                ],
+                "distance": 5.431,
+                "bearingDegrees": -10.752,
+                "elevationDegrees": -13.373,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "lastSeen": [
+              {
+                "id": "west-passage",
+                "label": "西室南端标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 3323,
+                "ageTicks": 951,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-77e5dd3d",
+                "label": "东室接收台",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  3.7,
+                  0.4,
+                  1.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 1427,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "east-passage",
+                "label": "南端通道标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 1427,
+                "locationStatus": "unconfirmed"
+              }
+            ],
+            "sounds": [
+              {
+                "occluded": false,
+                "source": "item-84367d78",
+                "category": "handoff.ready",
+                "distance": 2.0931107023996858,
+                "direction": [
+                  0.7379452698094822,
+                  -0.2083398013311889,
+                  -0.6418966474029063
+                ],
+                "audibility": 0.8255741081333595,
+                "emittedTick": 2300,
+                "heardAtTick": 4274
+              }
+            ]
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "382939ae-cc9f-43f3-b777-a499e8bb18c7",
+        "interaction": {
+          "actor": "east-operator",
+          "action": "invoke",
+          "target": "item-17a424ef",
+          "name": "pickup",
+          "source": "native-physics",
+          "args": {}
+        }
+      },
+      "result": {
+        "id": "job_fc71791e-d1c7-4791-99fa-4ad9f34e8877",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_fc71791e-d1c7-4791-99fa-4ad9f34e8877"
+      },
+      "result": {
+        "id": "job_fc71791e-d1c7-4791-99fa-4ad9f34e8877",
+        "status": "running",
+        "result": null
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_fc71791e-d1c7-4791-99fa-4ad9f34e8877"
+      },
+      "result": {
+        "id": "job_fc71791e-d1c7-4791-99fa-4ad9f34e8877",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 19,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "held",
+              "actorId": "east-operator",
+              "targetId": "item-17a424ef",
+              "attachment": "kinematic-anchor",
+              "graspVerified": false,
+              "pose": {
+                "status": "approach-pose",
+                "position": [
+                  -0.5,
+                  0.1,
+                  -0.3
+                ],
+                "routeCost": 1.809,
+                "distance": 1.082,
+                "waypointCount": 3,
+                "lineOfSight": {
+                  "eye": [
+                    -0.5,
+                    1.736,
+                    -0.3
+                  ],
+                  "aim": [
+                    -1.6012932062149048,
+                    0.9199293851852417,
+                    -0.8006844520568848
+                  ],
+                  "hit": {
+                    "id": "item-17a424ef",
+                    "part": "$root",
+                    "environment": false,
+                    "distance": 1.305
+                  }
+                }
+              },
+              "locomotion": {
+                "status": "arrived",
+                "id": "east-operator",
+                "target": [
+                  -0.5,
+                  0.1,
+                  -0.3
+                ],
+                "position": [
+                  -0.5912,
+                  0.02,
+                  -0.1508
+                ],
+                "time": 1.0333,
+                "pathCost": 1.809,
+                "waypointCount": 3
+              },
+              "arrivalCorrection": {
+                "status": "arrived",
+                "id": "east-operator",
+                "target": [
+                  -0.5,
+                  0.1,
+                  -0.3
+                ],
+                "position": [
+                  -0.524,
+                  0.0202,
+                  -0.2608
+                ],
+                "time": 0.2333,
+                "pathCost": 0.175,
+                "waypointCount": 2
+              },
+              "reach": {
+                "actorId": "east-operator",
+                "targetId": "item-17a424ef",
+                "position": [
+                  -0.5239537358283997,
+                  0.020223354920744896,
+                  -0.26083695888519287
+                ],
+                "distance": 1.075,
+                "maxDistance": 1.5,
+                "inRange": true,
+                "visible": true,
+                "interactable": true,
+                "reach": {
+                  "reachable": false,
+                  "distance": 1.301,
+                  "maxReach": 0.5800000000000001,
+                  "elbow": [
+                    -0.772,
+                    1.297,
+                    -0.385
+                  ]
+                },
+                "lineOfSight": {
+                  "eye": [
+                    -0.5239537358283997,
+                    1.6562233549207448,
+                    -0.26083695888519287
+                  ],
+                  "aim": [
+                    -1.6012932062149048,
+                    0.9199293851852417,
+                    -0.8006844520568848
+                  ],
+                  "hit": {
+                    "id": "item-17a424ef",
+                    "part": "$root",
+                    "environment": false,
+                    "distance": 1.26
+                  }
+                }
+              },
+              "transfer": {
+                "clear": true,
+                "mode": "lift-horizontal-anchor",
+                "supportIds": [
+                  "item-892647d6"
+                ],
+                "phases": [
+                  {
+                    "phase": "lift",
+                    "point": [
+                      -1.6012932062149048,
+                      1.051929501334447,
+                      -0.8006844520568848
+                    ],
+                    "clear": true,
+                    "sweep": {
+                      "clear": true
+                    },
+                    "pose": {
+                      "clear": true
+                    }
+                  },
+                  {
+                    "phase": "horizontal",
+                    "point": [
+                      -1.0782560096670117,
+                      1.051929501334447,
+                      -0.5385940254398253
+                    ],
+                    "clear": true
+                  },
+                  {
+                    "phase": "anchor",
+                    "point": [
+                      -1.0782560096670117,
+                      0.9702233549207449,
+                      -0.5385940254398253
+                    ],
+                    "clear": true
+                  }
+                ]
+              },
+              "facingYaw": 1.1062745325097392,
+              "anchor": {
+                "name": "hold",
+                "position": [
+                  -1.0782560096670117,
+                  0.9702233549207449,
+                  -0.5385940254398253
+                ]
+              },
+              "supportIds": [
+                "item-892647d6"
+              ],
+              "evidenceKind": "kinematic-anchor",
+              "verified": true,
+              "physicsVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "east-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "east-operator",
+            "view": "actor",
+            "tick": 4728,
+            "origin": [
+              -0.524,
+              0.02,
+              -0.261
+            ],
+            "eye": [
+              -0.524,
+              1.656,
+              -0.261
+            ],
+            "forward": [
+              -0.894,
+              0,
+              -0.448
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": "item-17a424ef",
+            "observations": [
+              {
+                "id": "item-84367d78",
+                "label": "交接提示铃",
+                "type": "native-component",
+                "position": [
+                  -0.77,
+                  1.22,
+                  -0.8
+                ],
+                "distance": 0.736,
+                "bearingDegrees": 38.855,
+                "elevationDegrees": -36.355,
+                "visibility": "visible",
+                "actionHints": []
+              },
+              {
+                "id": "item-6d3a6ef9",
+                "label": "赤陶样品",
+                "type": "native-component",
+                "position": [
+                  -2.601,
+                  0.92,
+                  -3.12
+                ],
+                "distance": 3.61,
+                "bearingDegrees": 27.388,
+                "elevationDegrees": -11.768,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "pickup",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "push",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "drag",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "rotate",
+                    "source": "native-physics"
+                  }
+                ]
+              },
+              {
+                "id": "item-e6eecc04",
+                "label": "样品架",
+                "type": "native-component",
+                "position": [
+                  -2.6,
+                  0.4,
+                  -3.5
+                ],
+                "distance": 4.047,
+                "bearingDegrees": 30.728,
+                "elevationDegrees": -18.083,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "item-71d30d82",
+                "label": "样品架",
+                "type": "native-component",
+                "position": [
+                  -4.5,
+                  0.4,
+                  -3.5
+                ],
+                "distance": 5.28,
+                "bearingDegrees": 12.554,
+                "elevationDegrees": -13.764,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "lastSeen": [
+              {
+                "id": "item-892647d6",
+                "label": "西室交接台",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.6,
+                  0.4,
+                  -0.8
+                ],
+                "lastSeenTick": 4274,
+                "ageTicks": 454,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "west-passage",
+                "label": "西室南端标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 3323,
+                "ageTicks": 1405,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-77e5dd3d",
+                "label": "东室接收台",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  3.7,
+                  0.4,
+                  1.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 1881,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "east-passage",
+                "label": "南端通道标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 1881,
+                "locationStatus": "unconfirmed"
+              }
+            ],
+            "sounds": []
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "affba294-372d-4621-b295-00b0964bba8a",
+        "interaction": {
+          "actor": "east-operator",
+          "action": "navigate",
+          "position": [
+            3.7,
+            0,
+            3.4000000000000004
+          ]
+        }
+      },
+      "result": {
+        "id": "job_274eaf2f-b1d5-4801-9600-3ba34890eb37",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_274eaf2f-b1d5-4801-9600-3ba34890eb37"
+      },
+      "result": {
+        "id": "job_274eaf2f-b1d5-4801-9600-3ba34890eb37",
+        "status": "running",
+        "result": null
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_274eaf2f-b1d5-4801-9600-3ba34890eb37"
+      },
+      "result": {
+        "id": "job_274eaf2f-b1d5-4801-9600-3ba34890eb37",
+        "status": "running",
+        "result": null
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_274eaf2f-b1d5-4801-9600-3ba34890eb37"
+      },
+      "result": {
+        "id": "job_274eaf2f-b1d5-4801-9600-3ba34890eb37",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 20,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "east-operator",
+              "target": [
+                3.7,
+                0,
+                3.4000000000000004
+              ],
+              "position": [
+                3.5231,
+                0.02,
+                3.4213
+              ],
+              "time": 3.9167,
+              "pathCost": 7.803,
+              "waypointCount": 5,
+              "actorId": "east-operator",
+              "heldId": "item-17a424ef",
+              "carry": {
+                "status": "held",
+                "actorId": "east-operator",
+                "targetId": "item-17a424ef",
+                "heldBy": {
+                  "kind": "agent",
+                  "id": "east-operator",
+                  "anchor": "hold"
+                },
+                "position": [
+                  4.138631820678711,
+                  0.9699504971504211,
+                  3.3472304344177246
+                ],
+                "attachment": "kinematic-anchor",
+                "graspVerified": false
+              },
+              "anchorError": 1.5820589142319509e-7,
+              "evidenceKind": "kinematic-anchor",
+              "verified": true,
+              "physicsVerified": false,
+              "graspVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "0de785a5-f882-445b-90ad-8591530ee73c",
+        "interaction": {
+          "actor": "east-operator",
+          "action": "navigate",
+          "position": [
+            3.7,
+            0,
+            2.45
+          ]
+        }
+      },
+      "result": {
+        "id": "job_d10b431c-1707-416b-905e-9a1f987b3cd5",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_d10b431c-1707-416b-905e-9a1f987b3cd5"
+      },
+      "result": {
+        "id": "job_d10b431c-1707-416b-905e-9a1f987b3cd5",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 21,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "arrived",
+              "id": "east-operator",
+              "target": [
+                3.7,
+                0,
+                2.45
+              ],
+              "position": [
+                3.6684,
+                0.02,
+                2.6234
+              ],
+              "time": 0.6333,
+              "pathCost": 0.987,
+              "waypointCount": 2,
+              "actorId": "east-operator",
+              "heldId": "item-17a424ef",
+              "carry": {
+                "status": "held",
+                "actorId": "east-operator",
+                "targetId": "item-17a424ef",
+                "heldBy": {
+                  "kind": "agent",
+                  "id": "east-operator",
+                  "anchor": "hold"
+                },
+                "position": [
+                  3.779533863067627,
+                  0.9699722528457642,
+                  2.013418436050415
+                ],
+                "attachment": "kinematic-anchor",
+                "graspVerified": false
+              },
+              "anchorError": 8.216275466971997e-8,
+              "evidenceKind": "kinematic-anchor",
+              "verified": true,
+              "physicsVerified": false,
+              "graspVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": false
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "east-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "east-operator",
+            "view": "actor",
+            "tick": 5663,
+            "origin": [
+              3.668,
+              0.02,
+              2.623
+            ],
+            "eye": [
+              3.668,
+              1.656,
+              2.623
+            ],
+            "forward": [
+              0.179,
+              0,
+              -0.984
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": "item-17a424ef",
+            "observations": [
+              {
+                "id": "item-77e5dd3d",
+                "label": "东室接收台",
+                "type": "native-component",
+                "position": [
+                  3.7,
+                  0.4,
+                  1.2
+                ],
+                "distance": 1.899,
+                "bearingDegrees": -9.055,
+                "elevationDegrees": -41.418,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "lastSeen": [
+              {
+                "id": "item-71d30d82",
+                "label": "样品架",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -4.5,
+                  0.4,
+                  -3.5
+                ],
+                "lastSeenTick": 4728,
+                "ageTicks": 935,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-e6eecc04",
+                "label": "样品架",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -2.6,
+                  0.4,
+                  -3.5
+                ],
+                "lastSeenTick": 4728,
+                "ageTicks": 935,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-6d3a6ef9",
+                "label": "赤陶样品",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -2.601,
+                  0.92,
+                  -3.12
+                ],
+                "lastSeenTick": 4728,
+                "ageTicks": 935,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-84367d78",
+                "label": "交接提示铃",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -0.77,
+                  1.22,
+                  -0.8
+                ],
+                "lastSeenTick": 4728,
+                "ageTicks": 935,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-892647d6",
+                "label": "西室交接台",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.6,
+                  0.4,
+                  -0.8
+                ],
+                "lastSeenTick": 4274,
+                "ageTicks": 1389,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "west-passage",
+                "label": "西室南端标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 3323,
+                "ageTicks": 2340,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "east-passage",
+                "label": "南端通道标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 2816,
+                "locationStatus": "unconfirmed"
+              }
+            ],
+            "sounds": []
+          }
+        ]
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_interact",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "requestId": "d3cf1628-c770-4b50-82fa-8bd3b0026a31",
+        "interaction": {
+          "actor": "east-operator",
+          "action": "invoke",
+          "target": "item-77e5dd3d",
+          "name": "place",
+          "source": "native-physics",
+          "args": {
+            "surfaceId": "top"
+          }
+        }
+      },
+      "result": {
+        "id": "job_ba842dac-08a7-4d61-990e-73715b3a9508",
+        "status": "running"
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_job",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "jobId": "job_ba842dac-08a7-4d61-990e-73715b3a9508"
+      },
+      "result": {
+        "id": "job_ba842dac-08a7-4d61-990e-73715b3a9508",
+        "status": "succeeded",
+        "result": {
+          "schema": "agentscape.scene-result",
+          "schemaVersion": 1,
+          "operation": "interact",
+          "status": "succeeded",
+          "revision": 22,
+          "admission": null,
+          "verification": {
+            "status": "verified",
+            "evidence": {
+              "status": "placed",
+              "supportVerified": true,
+              "support": {
+                "supported": true,
+                "subjectId": "item-17a424ef",
+                "targetId": "item-77e5dd3d",
+                "surfaceId": "top",
+                "withinX": true,
+                "withinZ": true,
+                "aboveSurface": true,
+                "verticalGap": -0.0001,
+                "gap": 0.0001,
+                "tolerance": 0.12,
+                "evidence": "solver-contact+spatial-geometry",
+                "geometrySupported": true,
+                "contactVerified": true,
+                "contacts": [
+                  {
+                    "source": {
+                      "kind": "object",
+                      "objectId": "item-17a424ef",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "target": {
+                      "kind": "object",
+                      "objectId": "item-77e5dd3d",
+                      "partName": "$root",
+                      "colliderIndex": 0
+                    },
+                    "external": true,
+                    "manifoldCount": 1,
+                    "contactCount": 4,
+                    "activeContactCount": 4,
+                    "minDistance": 0.0068374574184417725,
+                    "totalImpulse": 0.09810000658035278,
+                    "evidenceKind": "solver-contact",
+                    "impulseAvailable": true,
+                    "normal": [
+                      0,
+                      -1,
+                      0
+                    ]
+                  }
+                ]
+              },
+              "settled": true,
+              "elapsed": 0.45,
+              "motion": {
+                "sleeping": false,
+                "linearSpeed": 0,
+                "angularSpeed": 0
+              },
+              "actorId": "east-operator",
+              "targetId": "item-77e5dd3d",
+              "heldId": "item-17a424ef",
+              "pose": {
+                "status": "current-pose",
+                "position": [
+                  3.6683831214904785,
+                  0.01997225172817707,
+                  2.6233737468719482
+                ],
+                "routeCost": 0,
+                "distance": 0.798,
+                "lineOfSight": {
+                  "eye": [
+                    3.6683831214904785,
+                    1.655972251728177,
+                    2.6233737468719482
+                  ],
+                  "aim": [
+                    3.700000047683716,
+                    0.9500000059604645,
+                    1.2000000476837158
+                  ],
+                  "hit": null
+                }
+              },
+              "locomotion": null,
+              "reach": {
+                "actorId": "east-operator",
+                "targetId": "item-77e5dd3d",
+                "position": [
+                  3.6683831214904785,
+                  0.01997225172817707,
+                  2.6233737468719482
+                ],
+                "distance": 0.798,
+                "maxDistance": 1.5,
+                "inRange": true,
+                "visible": true,
+                "interactable": true,
+                "reach": {
+                  "reachable": false,
+                  "distance": 1.496,
+                  "maxReach": 0.5800000000000001,
+                  "elbow": [
+                    3.675,
+                    1.318,
+                    2.338
+                  ]
+                },
+                "lineOfSight": {
+                  "eye": [
+                    3.6683831214904785,
+                    1.655972251728177,
+                    2.6233737468719482
+                  ],
+                  "aim": [
+                    3.700000047683716,
+                    0.9500000059604645,
+                    1.2000000476837158
+                  ],
+                  "hit": null
+                }
+              },
+              "reorientation": {
+                "clear": true,
+                "steps": 1,
+                "yaw": -0.022209014956831516,
+                "checks": [
+                  {
+                    "yaw": -0.02220901495683153,
+                    "clear": true
+                  }
+                ]
+              },
+              "release": [
+                3.7,
+                0.95,
+                1.2
+              ],
+              "transfer": [
+                {
+                  "point": [
+                    3.6821515560150146,
+                    1.2700000059604646,
+                    2.0035266876220703
+                  ],
+                  "clear": true
+                },
+                {
+                  "point": [
+                    3.700000047683716,
+                    1.2700000059604646,
+                    1.2000000476837158
+                  ],
+                  "clear": true
+                },
+                {
+                  "point": [
+                    3.700000047683716,
+                    0.9500000059604645,
+                    1.2000000476837158
+                  ],
+                  "clear": true
+                }
+              ],
+              "stillHeld": false,
+              "evidenceKind": "solver-contact+spatial-geometry",
+              "verified": true,
+              "physicsVerified": true,
+              "graspVerified": false,
+              "source": "native-physics",
+              "historyRecorded": true
+            }
+          },
+          "diagnostics": [],
+          "outcome": {
+            "state": "verified",
+            "verified": true,
+            "physicsVerified": true
+          }
+        }
+      },
+      "isError": false
+    },
+    {
+      "name": "scene_perception",
+      "args": {
+        "worldSessionId": "eb88849a-f5fb-406a-b54a-0fed468d61a6",
+        "actorIds": [
+          "east-operator"
+        ],
+        "view": "actor"
+      },
+      "result": {
+        "schema": "agentscape.perception-batch.v1",
+        "observations": [
+          {
+            "schema": "agentscape.perception.v1",
+            "status": "observed",
+            "actorId": "east-operator",
+            "view": "actor",
+            "tick": 6054,
+            "origin": [
+              3.668,
+              0.02,
+              2.623
+            ],
+            "eye": [
+              3.668,
+              1.656,
+              2.623
+            ],
+            "forward": [
+              0.022,
+              0,
+              -1
+            ],
+            "fieldOfView": {
+              "horizontalDegrees": 120,
+              "verticalDegrees": 90
+            },
+            "radius": 12,
+            "heldObject": null,
+            "observations": [
+              {
+                "id": "item-17a424ef",
+                "label": "青玉样品",
+                "type": "native-component",
+                "position": [
+                  3.698,
+                  0.92,
+                  1.199
+                ],
+                "distance": 1.604,
+                "bearingDegrees": -0.081,
+                "elevationDegrees": -27.32,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "pickup",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "push",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "drag",
+                    "source": "native-physics"
+                  },
+                  {
+                    "name": "rotate",
+                    "source": "native-physics"
+                  }
+                ]
+              },
+              {
+                "id": "item-77e5dd3d",
+                "label": "东室接收台",
+                "type": "native-component",
+                "position": [
+                  3.7,
+                  0.4,
+                  1.2
+                ],
+                "distance": 1.899,
+                "bearingDegrees": 0,
+                "elevationDegrees": -41.418,
+                "visibility": "visible",
+                "actionHints": [
+                  {
+                    "name": "place",
+                    "source": "native-physics",
+                    "surfaceIds": [
+                      "top"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "lastSeen": [
+              {
+                "id": "item-71d30d82",
+                "label": "样品架",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -4.5,
+                  0.4,
+                  -3.5
+                ],
+                "lastSeenTick": 4728,
+                "ageTicks": 1326,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-e6eecc04",
+                "label": "样品架",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -2.6,
+                  0.4,
+                  -3.5
+                ],
+                "lastSeenTick": 4728,
+                "ageTicks": 1326,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-6d3a6ef9",
+                "label": "赤陶样品",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -2.601,
+                  0.92,
+                  -3.12
+                ],
+                "lastSeenTick": 4728,
+                "ageTicks": 1326,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-84367d78",
+                "label": "交接提示铃",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -0.77,
+                  1.22,
+                  -0.8
+                ],
+                "lastSeenTick": 4728,
+                "ageTicks": 1326,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "item-892647d6",
+                "label": "西室交接台",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.6,
+                  0.4,
+                  -0.8
+                ],
+                "lastSeenTick": 4274,
+                "ageTicks": 1780,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "west-passage",
+                "label": "西室南端标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  -1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 3323,
+                "ageTicks": 2731,
+                "locationStatus": "unconfirmed"
+              },
+              {
+                "id": "east-passage",
+                "label": "南端通道标记",
+                "type": "native-component",
+                "lastSeenPosition": [
+                  1.5,
+                  0.625,
+                  3.2
+                ],
+                "lastSeenTick": 2847,
+                "ageTicks": 3207,
+                "locationStatus": "unconfirmed"
+              }
+            ],
+            "sounds": []
+          }
+        ]
+      },
+      "isError": false
+    }
+  ],
+  "independentEvaluation": {
+    "seed": 2709233397,
+    "criteria": [
+      {
+        "id": "final-delivery",
+        "kind": "relation-exists",
+        "subject": "item-17a424ef",
+        "predicate": "ON",
+        "object": "item-77e5dd3d",
+        "surfaceId": "top"
+      },
+      {
+        "id": "other-at-home",
+        "kind": "relation-exists",
+        "subject": "item-6d3a6ef9",
+        "predicate": "ON",
+        "object": "item-e6eecc04",
+        "surfaceId": "top"
+      },
+      {
+        "id": "released",
+        "kind": "state-equals",
+        "targetId": "item-17a424ef",
+        "stateKey": "held",
+        "source": "native-physics",
+        "value": false
+      }
+    ],
+    "report": {
+      "value": {
+        "status": "world-accepted",
+        "checks": [
+          {
+            "id": "final-delivery",
+            "kind": "relation-exists",
+            "verified": true,
+            "subject": "item-17a424ef",
+            "predicate": "ON",
+            "object": "item-77e5dd3d",
+            "surfaceId": "top",
+            "truth": "true",
+            "source": "physics-support",
+            "evidenceKind": "solver-contact+spatial-geometry",
+            "evidence": {
+              "geometry": {
+                "supported": true,
+                "subjectId": "item-17a424ef",
+                "targetId": "item-77e5dd3d",
+                "surfaceId": "top",
+                "withinX": true,
+                "withinZ": true,
+                "aboveSurface": true,
+                "verticalGap": -0.0001,
+                "gap": 0.0001,
+                "tolerance": 0.03,
+                "evidence": "spatial-geometry"
+              },
+              "contacts": [
+                {
+                  "source": {
+                    "kind": "object",
+                    "objectId": "item-17a424ef",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "target": {
+                    "kind": "object",
+                    "objectId": "item-77e5dd3d",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "external": true,
+                  "manifoldCount": 1,
+                  "contactCount": 4,
+                  "activeContactCount": 4,
+                  "minDistance": 0.0068374574184417725,
+                  "totalImpulse": 0.09810006991028786,
+                  "evidenceKind": "solver-contact",
+                  "impulseAvailable": true,
+                  "normal": [
+                    0,
+                    -1,
+                    0
+                  ]
+                }
+              ],
+              "motion": {
+                "sleeping": true,
+                "linearVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "linearSpeed": 0,
+                "angularSpeed": 0
+              }
+            }
+          },
+          {
+            "id": "other-at-home",
+            "kind": "relation-exists",
+            "verified": true,
+            "subject": "item-6d3a6ef9",
+            "predicate": "ON",
+            "object": "item-e6eecc04",
+            "surfaceId": "top",
+            "truth": "true",
+            "source": "physics-support",
+            "evidenceKind": "solver-contact+spatial-geometry",
+            "evidence": {
+              "geometry": {
+                "supported": true,
+                "subjectId": "item-6d3a6ef9",
+                "targetId": "item-e6eecc04",
+                "surfaceId": "top",
+                "withinX": true,
+                "withinZ": true,
+                "aboveSurface": true,
+                "verticalGap": -0.0001,
+                "gap": 0.0001,
+                "tolerance": 0.03,
+                "evidence": "spatial-geometry"
+              },
+              "contacts": [
+                {
+                  "source": {
+                    "kind": "object",
+                    "objectId": "item-6d3a6ef9",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "target": {
+                    "kind": "object",
+                    "objectId": "item-e6eecc04",
+                    "partName": "$root",
+                    "colliderIndex": 0
+                  },
+                  "external": true,
+                  "manifoldCount": 1,
+                  "contactCount": 4,
+                  "activeContactCount": 4,
+                  "minDistance": 0.011999934911727905,
+                  "totalImpulse": 0.09809999726712704,
+                  "evidenceKind": "solver-contact",
+                  "impulseAvailable": true,
+                  "normal": [
+                    0,
+                    -1,
+                    0
+                  ]
+                }
+              ],
+              "motion": {
+                "sleeping": true,
+                "linearVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "linearSpeed": 0,
+                "angularSpeed": 0
+              }
+            }
+          },
+          {
+            "id": "released",
+            "kind": "state-equals",
+            "targetId": "item-17a424ef",
+            "stateKey": "held",
+            "expected": false,
+            "source": "native-physics",
+            "verified": true,
+            "truth": "true",
+            "actual": false
+          },
+          {
+            "id": "producer-physical-handoff",
+            "kind": "temporal-sequence",
+            "verified": true,
+            "ticks": {
+              "producerPickup": 1370,
+              "handoff": 2299
+            }
+          },
+          {
+            "id": "receiver-heard-before-departure-and-pickup",
+            "kind": "temporal-sequence",
+            "verified": true,
+            "ticks": {
+              "producerPickup": 1370,
+              "handoff": 2299,
+              "emitted": 2300,
+              "receiverHeard": 2847,
+              "receiverDeparted": 3063,
+              "receiverPickup": 4486
+            }
+          },
+          {
+            "id": "no-wrong-pickup-or-return-to-producer",
+            "kind": "temporal-never",
+            "verified": true,
+            "ticks": {
+              "wrongPickup": null,
+              "otherMoved": null,
+              "wrongActor": null
+            }
+          }
+        ],
+        "verifiedCount": 6,
+        "failedCount": 0,
+        "audit": {
+          "producerPickup": 1370,
+          "handoff": 2299,
+          "emitted": 2300,
+          "receiverHeard": 2847,
+          "receiverDeparted": 3063,
+          "receiverPickup": 4486,
+          "wrongPickup": false,
+          "otherMoved": false,
+          "wrongActor": false
+        },
+        "temporalCoverage": {
+          "startTick": 120,
+          "endTick": 6529,
+          "lastSampledTick": 6529,
+          "complete": true,
+          "first": {
+            "producerPickup": 1370,
+            "handoff": 2299,
+            "emitted": 2300,
+            "receiverHeard": 2847,
+            "receiverDeparted": 3063,
+            "receiverPickup": 4486,
+            "wrongPickup": null,
+            "otherMoved": null,
+            "wrongActor": null
+          }
+        }
+      }
+    }
+  }
+}
