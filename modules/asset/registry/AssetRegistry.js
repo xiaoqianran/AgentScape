@@ -2,12 +2,7 @@ import { assetManifests } from './manifests/index.js';
 import { validateAssetManifest } from '../model/schema.js';
 import { Errors } from '../model/errors.js';
 import { AgentScapeError } from '../../../foundation/errors.js';
-
-const canonical = (value) => {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
-};
+import { canonicalJson } from '../../../foundation/canonicalJson.js';
 
 export class AssetRegistry {
   #writes = new Map();
@@ -49,7 +44,7 @@ export class AssetRegistry {
   #needsRegistration(manifest, replace = false) {
     const existing = this.manifests.get(manifest.id);
     if (!existing || replace) return true;
-    if (canonical(existing) !== canonical(manifest)) {
+    if (canonicalJson(existing) !== canonicalJson(manifest)) {
       throw Errors.invalidManifest(`Asset id conflict: ${manifest.id}`, { id: manifest.id });
     }
     return false;

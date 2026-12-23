@@ -1,4 +1,5 @@
 import { AUTHORING_FORMAT, AUTHORING_VERSION, parseAuthoringDocument } from './AuthoringDocument.js';
+import { canonicalJson } from '../../foundation/canonicalJson.js';
 
 export const AUTHORING_DIFF_FORMAT = 'agentscape-world-authoring-diff';
 export const AUTHORING_DIFF_VERSION = 1;
@@ -7,17 +8,8 @@ function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
-function canonical(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  return '{' + Object.keys(value)
-    .sort()
-    .map(key => JSON.stringify(key) + ':' + canonical(value[key]))
-    .join(',') + '}';
-}
-
 function same(a, b) {
-  return canonical(a) === canonical(b);
+  return canonicalJson(a) === canonicalJson(b);
 }
 
 function flatten(document) {
@@ -145,5 +137,5 @@ export function areAuthoringDocumentsEqual(a, b) {
 
 export function canonicalizeAuthoringDocument(document) {
   parseAuthoringDocument(document);
-  return canonical(document);
+  return canonicalJson(document);
 }
