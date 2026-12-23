@@ -66,7 +66,7 @@ describe('SkillRegistry', () => {
     const { registry } = setup();
     registry.register({ name:'read', description:'read', handler:()=>({}) });
     registry.register({ name:'act', description:'act', mutates:true, batchable:false, handler:()=>({}) });
-    expect(registry.executionPolicy('read',{status:'arrived'})).toMatchObject({mutates:false,barrier:false,batchable:true,outcome:{state:'verified',verified:true}});
+    expect(registry.executionPolicy('read',{status:'arrived',targetReached:true,target:[0,0,0],position:[0,0,0]})).toMatchObject({mutates:false,barrier:false,batchable:true,outcome:{state:'verified',verified:true}});
     expect(registry.executionPolicy('act',{status:'action-failed',reason:'STALL'})).toMatchObject({mutates:true,barrier:true,batchable:false,batchAcceptable:false,outcome:{state:'failed',verified:false,reason:'STALL'}});
     expect(registry.executionPolicy('act',{status:'action-unverified',reason:'TIMEOUT'}).outcome.state).toBe('unverified');
     expect(registry.executionPolicy('act',{requested:true})).toMatchObject({batchAcceptable:false,outcome:{state:'requested',verified:false}});
@@ -76,6 +76,19 @@ describe('SkillRegistry', () => {
     expect(registry.definitions().find((item)=>item.name==='act')).not.toHaveProperty('mutates');
   });
 
+
+  it('distinguishes admission, execution, commit, and observed postconditions', () => {
+    const {registry}=setup(), policy=value=>registry.executionPolicy('act',value);
+    expect(policy({accepted:true})).toMatchObject({batchAcceptable:false,outcome:{state:'accepted',verified:false}});
+    expect(policy({id:'job_1',status:'running'})).toMatchObject({batchAcceptable:false,outcome:{state:'executing',verified:false}});
+    expect(policy({committed:true,rolledBack:false})).toMatchObject({batchAcceptable:true,outcome:{state:'committed',verified:false}});
+    expect(policy({schema:'agentscape.scene-result',operation:'apply',status:'failed',mutation:'partial'}).outcome.state).toBe('failed');
+    expect(policy({schema:'agentscape.scene-result',operation:'apply',status:'succeeded',mutation:'committed'}).outcome).toMatchObject({state:'committed',verified:false});
+    expect(policy({committed:true,rolledBack:false,status:'action-unverified'}).outcome.state).toBe('unverified');
+    expect(policy({committed:true,rolledBack:false,status:'action-completed',targetReached:true,settled:true}).outcome.verified).toBe(true);
+    for (const status of ['held','arrived','repair-applied']) expect(policy({status}).outcome.verified).toBe(false);
+    expect(policy({schema:'agentscape.scene-result',operation:'interact',status:'succeeded',verification:{status:'verified',evidence:null}}).outcome.verified).toBe(false);
+  });
 
   it('does not confuse numeric physics error metrics with tool exceptions', () => {
     const { registry } = setup();
@@ -274,7 +287,7 @@ describe('SkillRegistry', () => {
       expect(registry.executionPolicy('act2', result).batchAcceptable).toBe(false);
     }
     expect(registry.executionPolicy('act2', { status: 'action-completed', targetReached: true, settled: true }).batchAcceptable).toBe(true);
-    expect(registry.executionPolicy('act2', { status: 'arrived' }).batchAcceptable).toBe(true);
+    expect(registry.executionPolicy('act2', { status: 'arrived',targetReached:true,position:[1,0,0],target:[1,0,0] }).batchAcceptable).toBe(true);
   });
 
   it('classifies provider-succeeded and artifact-imported as unverified, never as completion', () => {

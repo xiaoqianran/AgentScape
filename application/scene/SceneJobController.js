@@ -51,7 +51,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
           :navigation&&!heldId?world.locomotion.navigate(args.actor,args.position,options)
           :executeNativeCarry(args,heldId,job,{...options,deferEvidence:true}),value=>recheckActorBatch(route?{...args,action:'navigate'}:args,heldId,job,value)),
         settle:(value,job)=>{
-          const verified=!job.cancelled&&(navigation&&!heldId?value.status==='arrived':value.verified===true);
+          const verified=!job.cancelled&&(navigation&&!heldId?value.status==='arrived'&&value.targetReached===true:value.verified===true);
           if(verified&&(args.target||heldId))recordInteractionEvidence(world,{targetId:navigation?heldId:args.target,
             capability:navigation?'CARRY':args.action.toUpperCase(),verified,source:'native-physics',commandId:job.id,result:value});
           return {status:verified?'succeeded':'failed',verification:{status:verified?'verified':'unverified',evidence:value},
@@ -224,7 +224,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       const anchor=world.physics.anchorPose(actor,world.interactions.holdAnchor(actor));
       const position=world.physics.getPosition(heldId);
       const anchorError=anchor&&position?Math.hypot(...position.map((n,i)=>n-anchor.position[i])):null;
-      verified=value.status==='arrived'&&carry.targetId===heldId&&anchorError!=null&&anchorError<=.12;
+      verified=value.status==='arrived'&&value.targetReached===true&&carry.targetId===heldId&&anchorError!=null&&anchorError<=.12;
       value={...value,actorId:actor,heldId,carry,anchorError,evidenceKind:'kinematic-anchor'};
     }else if(action==='place'){
       value=await world.interactions.approachAndPlace(actor,target,{...options,surfaceId:args.surfaceId});
@@ -256,11 +256,11 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       const opts={...options,timeout:remaining,deferEvidence:true};
       const value=heldId?await executeNativeCarry({action:'navigate',actor:args.actor,position},heldId,job,opts)
         :await world.locomotion.navigate(args.actor,position,opts);
-      const verified=!job.cancelled&&(heldId?value.verified===true:value.status==='arrived');
+      const verified=!job.cancelled&&(heldId?value.verified===true:value.status==='arrived'&&value.targetReached===true);
       legs.push({target:position,status:value.status,verified,position:value.position??null,...(value.reason?{reason:value.reason}:{})});
       if(!verified)return stop(value.reason||'ROUTE_LEG_FAILED',value);
     }
-    return {status:'arrived',verified:true,physicsVerified:false,position:legs.at(-1).position,actorId:args.actor,heldId,
+    return {status:'arrived',targetReached:true,verified:true,physicsVerified:false,position:legs.at(-1).position,actorId:args.actor,heldId,
       ...(heldId?{evidenceKind:'kinematic-anchor',graspVerified:false}:{}),legs,completedLegs:legs.length,requestedLegs:args.positions.length};
   }
 

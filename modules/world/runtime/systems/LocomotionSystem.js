@@ -94,7 +94,7 @@ export class LocomotionSystem {
     const path = route.path;
     if (goalReached(start,route.end?.snapped||target,stop)) {
       record.state.navigation = { status:'arrived', target:[...target], speed };
-      return { status:'arrived', id, target:[...target], position:roundVec3(start), route };
+      return { status:'arrived', id, target:[...target], position:roundVec3(start), targetReached:true, route };
     }
 
     if(path.length<=1)return {status:'unreachable',id,target:[...target],reason:'END_POSITION_NOT_REACHED',route};
@@ -464,6 +464,7 @@ export class LocomotionSystem {
     const result = {
       status, id:task.id, target:[...task.target],
       position:position ? roundVec3(position) : null,
+      ...(status==='arrived'?{targetReached:Boolean(position && goalReached(position,task.path.at(-1),task.stop))}:{}),
       time:round(task.time),
       pathCost:task.route.cost,
       waypointCount:task.path.length,

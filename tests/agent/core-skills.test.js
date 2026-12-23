@@ -668,7 +668,7 @@ it('carries an observation-anchored WorldIR proposal unchanged from Agent propos
 
 it('exposes one bounded generated-hybrid-world product entry without model-owned runtime evidence',async()=>{
   const r=runtime();
-  const promptHybridWorldOrchestrator={run:vi.fn(async(request)=>({status:'world-ready',worldRevisionId:'runtime-issued',request}))};
+  const promptHybridWorldOrchestrator={run:vi.fn(async(request)=>({status:'world-ready',admission:{status:'ready'},worldRevisionId:'runtime-issued',request}))};
   const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder,promptHybridWorldOrchestrator});
   const def=registry.definitions().find((item)=>item.name==='buildGeneratedHybridWorld');
   expect(def.parameters).toMatchObject({type:'object',additionalProperties:false,required:['request']});

@@ -159,7 +159,7 @@ export class WorldCommands {
     const position = Array.isArray(result?.position) ? result.position : null;
     const moved = position
       ? Math.hypot(position[0] - start[0], position[2] - start[2])
-      : (result?.status === 'arrived' ? distance : 0);
+      : 0; // No measured pose: do not invent displacement from the requested distance.
     const base = {
       ...result,
       skill: 'moveForward',

@@ -3,7 +3,7 @@ import { invokeAgentTool } from './AgentToolInvoker.js';
 import { finalizeModelResponse, finalizePlanningLimit } from './AgentRunResults.js';
 import { bindTaskSpec } from './TaskSpecBinding.js';
 import {
-  COMPLETE_OUTCOMES, stableValue, mutationIdentity,
+  completesMutation, stableValue, mutationIdentity,
   worldMutationRevisionId, worldPlanIdentity, worldProposalLineageFromExecution,
   worldRevisionRepairFromExecution, recoveryOriginIdentity, recoveryMutationIdentity,
   replanInstruction, annotateResult
@@ -325,7 +325,7 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
         if (policy.tracksUnresolved !== false && (!invocationFailed || call.name==='interactScene')) {
           // Any retry of the original semantic mutation starts a new evidence epoch.
           appliedAuxiliaryRecoveries.delete(identity);
-          if (COMPLETE_OUTCOMES.has(policy.outcome.state)) {
+          if (completesMutation(policy.outcome)) {
             unresolvedMutations.delete(identity);
             if(call.name==='recompileWorldRevision'){
               const baseRevisionId=call.args?.proposal?.baseRevisionId;
@@ -334,12 +334,12 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
               }
             }
           } else unresolvedMutations.set(identity,{ planningStep:step + 1, tool:call.name, identity, args:structuredClone(call.args || {}), outcome:structuredClone(policy.outcome) });
-        } else if (policy.auxiliary && recoveryOf && COMPLETE_OUTCOMES.has(policy.outcome.state)) {
+        } else if (policy.auxiliary && recoveryOf && completesMutation(policy.outcome)) {
           if (!appliedAuxiliaryRecoveries.has(recoveryOf)) appliedAuxiliaryRecoveries.set(recoveryOf,new Set());
           appliedAuxiliaryRecoveries.get(recoveryOf).add(identity);
         }
         tools.recordSequence?.({ ...entry, identity, barrier:true, replanRequired:true, unresolved:unresolvedMutations.size });
-        log(`sequence: ${call.name} → ${policy.outcome.state} · replan required`, COMPLETE_OUTCOMES.has(policy.outcome.state) ? 'tool' : 'error');
+        log(`sequence: ${call.name} → ${policy.outcome.state} · replan required`, completesMutation(policy.outcome) ? 'tool' : 'error');
       }
     }
 
@@ -367,7 +367,7 @@ export async function executeAgentRun(agent, text, { signal, actor = agent.tools
     if (!response.toolCalls.length) return finishModelResponse(response, step);
       const worldBuildVerified=lastMutation
         && ['runWorldPipeline','recompileWorldRevision'].includes(lastMutation.tool)
-        && COMPLETE_OUTCOMES.has(lastMutation.outcome?.state)
+        && completesMutation(lastMutation.outcome)
         && !unresolved.length;
       const redundantPostWorldReads=worldBuildVerified
         && response.toolCalls.every((call)=>!tools.executionPolicy?.(call.name,undefined)?.mutates);

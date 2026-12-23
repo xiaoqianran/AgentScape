@@ -135,6 +135,8 @@ describe("Agent-visible generation skills",()=>{
     expect(registry.executionPolicy("generateAndCompileAsset",{status:"asset-provisional"}).outcome)
       .toMatchObject({state:"unverified",verified:false});
     expect(registry.executionPolicy("generateAndCompileAsset",{status:"asset-ready"}).outcome)
-      .toMatchObject({state:"verified",verified:true});
+      .toMatchObject({state:"unverified",verified:false});
+    expect(registry.executionPolicy("generateAndCompileAsset",{status:"asset-ready",admission:{status:"ready"}}).outcome)
+      .toMatchObject({state:"verified",verified:true,evidenceKind:"admission"});
   });
 });
