@@ -1,6 +1,7 @@
+import { openAssetDatabase } from './AssetRecordStore.js';
+
 const DB_NAME = 'agentscape-assets';
 const STORE_NAME = 'compiled-glb';
-const DB_VERSION = 1;
 
 export class CompiledAssetStore {
   constructor({ indexedDBImpl = globalThis.indexedDB, maxDecodeBytes = 32 * 1024 * 1024 } = {}) {
@@ -15,18 +16,7 @@ export class CompiledAssetStore {
     this.sources.set(key, { bytes, read });
   }
 
-  async open() {
-    if (!this.indexedDB) return null;
-    return new Promise((resolve, reject) => {
-      const request = this.indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-  }
+  open() { return openAssetDatabase(this.indexedDB, DB_NAME, STORE_NAME); }
 
   async put(key, bytes, metadata = {}) {
     const value = { bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), metadata, savedAt: new Date().toISOString() };
