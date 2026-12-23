@@ -6,6 +6,7 @@ import { sceneError, sceneInteractionSchema, scenePerceptionSchema } from './Sce
 import { createSceneLifecycle } from './SceneLifecycle.js';
 import { SCENE_LEGACY_SKILLS } from './SceneSkillNames.js';
 import * as z from 'zod/v4';
+import { planProjectActionRoute } from '../../modules/world/runtime/ActionRoute.js';
 import { navigationRecoveryCandidate } from '../../modules/world/runtime/systems/NavigationSystem.js';
 import { nativePhysicalTarget } from '../../modules/world/runtime/interaction/NativePhysicalTarget.js';
 import { findProjectEnvironment } from '../../modules/world/content/environments.js';
@@ -98,7 +99,8 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         const chosen=candidates.find(c=>navigationRecoveryCandidate(c)&&c.actorEligibility.eligible);
         const interaction=chosen?{action:'invoke',actor,target:chosen.objectId,source:chosen.source||'asset',name:chosen.action,
           partName:chosen.partName,args:chosen.source==='native-physics'?{target:chosen.target}:{}}:null;
-        return {...diagnosis,actor,position,candidates,status:chosen?'action-candidate':diagnosis.status==='action-candidate'?'blocked':diagnosis.status,
+        const actionRoute=world.projectCapabilities.hasNavigationLinks()?await planProjectActionRoute(world,actor,position):null;
+        return {...diagnosis,actor,position,candidates,...(actionRoute?{actionRoute}:{}),status:chosen?'action-candidate':diagnosis.status==='action-candidate'?'blocked':diagnosis.status,
           recommendation:interaction?{interaction,provisional:true,then:{actor,position},
             ...(chosen.counterfactual.progress?{progress:chosen.counterfactual.progress}:{}),
             instruction:chosen.counterfactual.progress
@@ -290,7 +292,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   // Agent planning uses these same observations, jobs and verifier, with no shadow scene.
   world.skills?.register({name:'observeScene',description:'Observe all live objects, spatial relations and affordances from the shared Scene API. Use actor for reach checks; canApproach is a planning hint, not current availability.',permissions:['world.read','physics.read'],required:[],properties:{actor:{type:'string'}},
     handler:({actor},execution)=>facade.observe({actor:actor || execution.context.actor || undefined})});
-  world.skills?.register({name:'diagnoseSceneNavigation',description:'Read-only navigation diagnosis from the current actor solver pose to a known world position. For a blocked route, test registered joint target poses against current geometry and return an actor-eligible provisional interaction, if any. A partial-route-progress recommendation advances toward the destination but does not claim the complete route is reachable. Use interactScene with the current unsatisfied goalId to execute it, then diagnose again; a hypothetical route never verifies a real action.',permissions:['world.read','spatial.read','physics.read'],required:['actor','position'],
+  world.skills?.register({name:'diagnoseSceneNavigation',description:'Read-only navigation diagnosis from the current actor solver pose to a known world position. If declared project traversal links exist, actionRoute contains a provisional multi-leg route; verify one leg and re-query. For a blocked route, test registered joint target poses against current geometry and return an actor-eligible provisional interaction, if any. A partial-route-progress recommendation advances toward the destination but does not claim the complete route is reachable. Use interactScene with the current unsatisfied goalId to execute it, then diagnose again; a hypothetical route never verifies a real action.',permissions:['world.read','spatial.read','physics.read'],required:['actor','position'],
     properties:{actor:{type:'string'},position:{type:'array',items:{type:'number'},minItems:3,maxItems:3}},handler:input=>facade.diagnoseNavigation(input)});
   world.skills?.register({name:'interactScene',description:'Execute one discovered Scene interaction and await its verified Job result. For goal-driven tasks declare planSceneTask first and supply goalId. Environment actions automatically approach a reachable unoccluded pose.',permissions:['world.write','physics.read','spatial.read'],required:['interaction'],properties:{interaction:z.toJSONSchema(sceneInteractionSchema),goalId:{type:'string'}},mutates:true,manualMutation:true,batchable:false,
     handler:async({interaction},execution)=>{

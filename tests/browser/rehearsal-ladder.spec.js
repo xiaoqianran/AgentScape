@@ -29,6 +29,9 @@ test('kinematically docks the ladder, verifies each physical rung and walks out 
   proof=await run('移梯到泊位','done');
   expect(proof.ladder).toMatchObject({docked:true,lastMove:{physicsVerified:true,locked:true}});
   expect(proof.ladder.position[0]).toBeCloseTo(.55,2);
+  const actionRoute=(await page.evaluate(()=>window.rehearsalLadder.previewRoute())).actionRoute;
+  expect(actionRoute).toMatchObject({reachable:true,executionVerified:false});
+  expect(actionRoute.legs.find(l=>l.kind==='action')).toMatchObject({name:'climb',interaction:{args:{dockRevision:proof.ladder.revision}}});
   proof=await run('尝试只走路','done');
   expect(proof.noWalk.status).toBe('failed');
   proof=await run('攀登','done');
