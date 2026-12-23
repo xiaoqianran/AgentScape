@@ -234,11 +234,14 @@ export class WorldPerception {
   }
 
   canSee(actorId,targetId,options={}){
-    const settings=readOptions(options),query=settings.view==='actor'?this.captureQuery(settings):null,pose=this.actorPose(actorId,settings,query);
+    const settings=readOptions(options),pose=this.actorPose(actorId,settings);
     const base={actorId,targetId};
     if(pose.status!=='observed')return {...base,visible:false,visibility:'unknown',reason:pose.status};
     const record=this.candidateRecord(targetId,settings);
-    const candidate=this.candidate(actorId,targetId,record,pose,settings,query?.getBounds(targetId));
+    // Only discovery needs a scene-wide snapshot. An explicit native target still
+    // uses its live visual bounds after candidateRecord validates its physical binding.
+    const bounds=record?.source==='native'?spatialSnapshotEntry(targetId,record.object).bounds:null;
+    const candidate=this.candidate(actorId,targetId,record,pose,settings,bounds);
     if(candidate.reason)return {...base,visible:false,
       visibility:['OUT_OF_RANGE','OUT_OF_FOV','SELF','TARGET_INACTIVE'].includes(candidate.reason)?'not-visible':'unknown',
       reason:candidate.reason};

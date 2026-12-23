@@ -724,11 +724,7 @@ export class PhysicsSystem {
     const nextRotation = targetRotation ? new THREE.Quaternion(...targetRotation) : bodyRotation.clone();
     const targetBody = new THREE.Vector3(...targetPosition);
     const excluded = new Set([id, ...excludeIds]);
-    const filter=(collider)=>{
-      const parent=this.backend.colliderParent(collider);
-      const owner=parent ? this.ownerOfBody(parent) : null;
-      return !owner || !excluded.has(owner.id);
-    };
+    const filter=this.colliderFilterExcluding(excluded);
 
     this.backend.syncSceneQueries(this.world);
     const bodyColliders=this.backend.colliders(entry.body);
@@ -763,11 +759,7 @@ export class PhysicsSystem {
     const targetBody = new THREE.Vector3(...targetPosition);
     const blockedBy = new Set();
     const excluded = new Set([id, ...excludeIds]);
-    const filter=(collider)=>{
-      const parent=this.backend.colliderParent(collider);
-      const owner=parent ? this.ownerOfBody(parent) : null;
-      return !owner || !excluded.has(owner.id);
-    };
+    const filter=this.colliderFilterExcluding(excluded);
 
     this.backend.syncSceneQueries(this.world);
     const bodyColliders=this.backend.colliders(entry.body);
@@ -1421,6 +1413,20 @@ export class PhysicsSystem {
     };
   }
 
+  // Resolve the few excluded actors once per synchronous query, including all
+  // articulated parts. No cross-tick or handle-lifetime cache is needed.
+  colliderFilterExcluding(ids) {
+    const keys=new Set();
+    const add=body=>{for(const c of this.backend.colliders(body))keys.add(this.backend.colliderKey(c));};
+    for(const id of ids){
+      const entry=this.entries.get(id);
+      if(!entry?.body)continue;
+      add(entry.body);
+      for(const part of entry.parts.values())if(part.body)add(part.body);
+    }
+    return keys.size ? collider=>!keys.has(this.backend.colliderKey(collider)) : undefined;
+  }
+
   ownerOfBody(body) {
     const key=this.backend.bodyKey(body);
     for (const [id,entry] of this.entries) {
@@ -1437,11 +1443,7 @@ export class PhysicsSystem {
     if (!Number.isFinite(distance) || distance < 1e-8 || !this.world) return null;
     const normalized = direction.map((value) => value / distance);
     const excluded = new Set([...(excludeId ? [excludeId] : []), ...excludeIds]);
-    const filter=excluded.size ? (collider)=>{
-      const parent=this.backend.colliderParent(collider);
-      const owner=parent ? this.ownerOfBody(parent) : null;
-      return !owner || !excluded.has(owner.id);
-    } : undefined;
+    const filter=this.colliderFilterExcluding(excluded);
     const hit=this.backend.raycast(this.world,origin,normalized,distance,{solid:true,predicate:filter});
     if(!hit) return null;
     const body=this.backend.colliderParent(hit.collider);
@@ -1495,14 +1497,9 @@ export class PhysicsSystem {
     if(!entry?.body || !this.characterController) {
       return {success:false,code:'CHARACTER_BODY_UNAVAILABLE',movement:[0,0,0],grounded:false,collisions:[]};
     }
-    const ignored=new Set(ignoreIds);
-    const result=this.backend.moveCharacter(this.characterController,entry.body,desiredTranslation,ignored.size ? {
-      predicate:(other)=>{
-        const parent=this.backend.colliderParent(other);
-        const owner=parent ? this.ownerOfBody(parent) : null;
-        return !owner || !ignored.has(owner.id);
-      }
-    } : {});
+    const result=this.backend.moveCharacter(this.characterController,entry.body,desiredTranslation,{
+      predicate:this.colliderFilterExcluding(ignoreIds)
+    });
     if(!result.success) return result;
     return {
       ...result,
