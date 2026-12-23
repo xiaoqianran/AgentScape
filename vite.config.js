@@ -194,6 +194,7 @@ export default defineConfig(({ mode, command }) => {
           examples: fromRoot('./examples/index.html'),
           ...Object.fromEntries(examples.filter(world=>world.previewFile).map(world=>['example-'+world.slug,fromRoot('./'+world.previewFile)])),
           musicHall: fromRoot('./examples/music-hall/index.html'),
+          musicEstate: fromRoot('./examples/music-estate/index.html'),
           rehearsalLoft: fromRoot('./examples/rehearsal-loft/index.html'),
           rehearsalLadder: fromRoot('./examples/rehearsal-loft/ladder.html'),
           freightLift: fromRoot('./examples/freight-lift/index.html'),
