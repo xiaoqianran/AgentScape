@@ -101,6 +101,7 @@ export class StudioLiveBridge {
         session.pending.delete(request.requestId);
       }
       session.requests=createRequestWindow({now:this.now});
+      session.generation=(session.generation??0)+1;
     }
     session.runtimeId=runtimeId;
     session.worldId=worldId;

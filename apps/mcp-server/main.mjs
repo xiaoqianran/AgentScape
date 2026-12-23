@@ -12,6 +12,7 @@ import { TransferStore } from './TransferStore.js';
 import { handleTransferHttp } from './TransferHttp.js';
 import { MCP_MESSAGE_BYTES } from './TransferLimits.js';
 import { createSecurity } from './security.js';
+import { ActorRoleRegistry,registerActorTools } from './ActorRoleRegistry.js';
 import { FileAssetRepository } from './FileAssetRepository.js';
 import { createCodeExecutor } from './CodeExecutor.js';
 import { ProgrammaticAssets } from './ProgrammaticAssets.js';
@@ -39,6 +40,8 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
      renewableActions:renewable,unlimitedActions:!fixed&&!renewable}});
  manager.transfers=transfers;
  const studioBridge=new StudioLiveBridge(studioBridgeOptions);
+ const actorRoles=new ActorRoleRegistry(studioBridge);
+ const authorizeActor=createSecurity([],{...security,rate:120,resolvePrincipal:token=>actorRoles.authenticate(token)});
  const responseLimit=security.maxBody ?? MCP_MESSAGE_BYTES;
  const connections=new Set();let closing=false;
  const http=createServer(async(req,res)=>{
@@ -47,8 +50,9 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
    if(closing){res.writeHead(503,{Connection:"close"}).end();return;}
    if(await handleStudioBridgeHttp(req,res,studioBridge,{transfers,...(studioOrigins?{origins:studioOrigins}:{})}))return;
    if(await handleTransferHttp(req,res,authorize,transfers))return;
-   if(req.url!=='/mcp' && req.url!=='/agent-mcp') {res.writeHead(404).end();return;}
-   const {owner,body}=await authorize(req);
+   if(req.url!=='/mcp' && req.url!=='/agent-mcp' && req.url!=='/actor-mcp') {res.writeHead(404).end();return;}
+   const actorRoute=req.url==='/actor-mcp';
+   const {owner,body,principal}=await (actorRoute?authorizeActor(req):authorize(req));
    if(req.url==='/agent-mcp'){
      if(req.method!=='POST'){res.writeHead(405).end();return;}
      const answer=await handleRestrictedAgentMcp({body,owner,manager,assets,studioBridge,scope:req.headers['x-agentscape-project']});
@@ -62,7 +66,8 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
    // The unified SDK handler supports modern per-request envelopes and legacy initialization.
    const handler=createMcpHandler(()=>{
     server=new McpServer({name:'AgentScape Remote MCP',version:'0.3.0'});
-    registerTools(server,manager,owner,assets,studioBridge,{toolProfile});
+    if(actorRoute)registerActorTools(server,actorRoles,principal);
+    else registerTools(server,manager,owner,assets,studioBridge,{toolProfile,actorRoles});
     connections.add(server);
     return server;
    });
@@ -70,7 +75,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
    const response=await handler.fetch(await toWebRequest(req,body),{parsedBody:body});
    const payload=Buffer.from(await response.arrayBuffer());
    if(payload.length>responseLimit)throw Object.assign(new Error('RESPONSE_LIMIT'),{status:413});
-   res.writeHead(response.status,Object.fromEntries(response.headers));
+   res.writeHead(response.status,{...Object.fromEntries(response.headers),'Cache-Control':'no-store'});
    res.end(payload);
   } catch(e) {
    if(!res.headersSent){

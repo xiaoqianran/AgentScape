@@ -1,0 +1,131 @@
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import * as z from 'zod/v4';
+import {sceneVector3Schema} from '../../application/scene/SceneProject.js';
+
+const fail=code=>Object.assign(new Error(code),{code});
+const hash=token=>createHash('sha256').update(token).digest('hex');
+const target=z.string().min(1).max(256);
+const intent=z.discriminatedUnion('action',[
+  z.object({action:z.literal('navigate'),position:sceneVector3Schema}).strict(),
+  z.object({action:z.literal('pickup'),target}).strict(),
+  z.object({action:z.literal('place'),target,surfaceId:z.string().min(1).max(100)}).strict()
+]);
+const jobId=z.string().regex(/^job_[a-f0-9-]+$/);
+const MAX_GRANTS=32,MAX_ACTIONS=128,MEMORY_LIMIT=64;
+const jobSummary=job=>({id:job.id,status:job.status,
+  ...(job.result?{verification:job.result.verification?.status==='verified'?'verified':'unverified'}:{}),
+  ...(typeof job.cancellationRequested==='boolean'?{cancellationRequested:job.cancellationRequested}:{})});
+
+/** Ephemeral, server-issued actor capabilities. Never accept owner/actor/world from a role payload. */
+export class ActorRoleRegistry {
+  constructor(bridge,{now=()=>Date.now()}={}){this.bridge=bridge;this.now=now;this.grants=new Map();}
+  active(role){
+    const session=this.bridge.sessions.get(role.worldSessionId);
+    return this.grants.get(role.digest)===role && role.expiresAt>this.now() && session===role.session &&
+      session.connected && session.owner===role.owner && session.runtimeId===role.runtimeId &&
+      session.worldId===role.worldId && (session.generation??0)===role.generation &&
+      this.now()-session.lastSeen<=this.bridge.heartbeatMs;
+  }
+  prune(){for(const [key,role] of this.grants)if(!this.active(role))this.grants.delete(key);}
+  grant(owner,{worldSessionId,actorId,ttlSeconds}){
+    this.prune();
+    const state=this.bridge.status(owner,worldSessionId),session=this.bridge.sessions.get(worldSessionId);
+    if(!state.connected||!session||!session.runtimeId)throw fail('ROLE_WORLD_UNAVAILABLE');
+    if(this.grants.size>=MAX_GRANTS)throw fail('ROLE_LIMIT');
+    if([...this.grants.values()].some(r=>r.session===session&&r.actorId===actorId))throw fail('ROLE_ALREADY_GRANTED');
+    const token=randomBytes(32).toString('hex'),digest=hash(token);
+    const role={identity:randomUUID(),digest,owner,actorId,worldSessionId,session,
+      runtimeId:session.runtimeId,worldId:session.worldId,generation:session.generation??0,
+      expiresAt:this.now()+ttlSeconds*1000,visible:new Map(),memory:new Map(),jobs:new Set(),requests:new Map(),tick:null,observedAt:0};
+    this.grants.set(digest,role);
+    return {grantId:role.identity,actorId,worldSessionId,token,endpoint:'/actor-mcp',expiresAt:role.expiresAt};
+  }
+  revoke(owner,grantId){
+    this.prune();
+    for(const [key,role] of this.grants)if(role.identity===grantId&&role.owner===owner){
+      this.grants.delete(key);return {revoked:true};
+    }
+    return {revoked:false};
+  }
+  authenticate(token){
+    this.prune();
+    return this.grants.get(hash(token))??null;
+  }
+  assert(role){if(!this.active(role))throw fail('ROLE_EXPIRED');}
+  async call(role,method,args,requestId){
+    this.assert(role);
+    const value=await this.bridge.call(role.owner,role.worldSessionId,method,args,{requestId});
+    this.assert(role);return value;
+  }
+  async observe(role){
+    const result=await this.call(role,'perception',{actorIds:[role.actorId],view:'actor'});
+    const report=result?.observations?.[0];
+    if(report?.actorId!==role.actorId||report.view!=='actor'||report.status!=='observed'||!Number.isSafeInteger(report.tick)){
+      role.visible.clear();throw fail('ROLE_OBSERVATION_UNAVAILABLE');
+    }
+    if(role.tick!==null&&report.tick<role.tick)role.memory.clear();
+    role.tick=report.tick;role.observedAt=this.now();role.visible.clear();
+    if(report.heldObject)role.memory.delete(report.heldObject);
+    for(const item of report.observations){
+      if(item.visibility!=='visible')continue;
+      role.visible.set(item.id,{...item,actionHints:(item.actionHints??[]).filter(h=>h.source==='native-physics'&&['pickup','place'].includes(h.name))});
+      role.memory.delete(item.id);
+      if(item.id!==report.heldObject)role.memory.set(item.id,{id:item.id,label:item.label,type:item.type,
+        lastSeenPosition:item.position,lastSeenTick:report.tick});
+    }
+    while(role.memory.size>MEMORY_LIMIT)role.memory.delete(role.memory.keys().next().value);
+    // Actor-specific history is rebuilt from this grant's own observations, never owner or other grant memory.
+    const lastSeen=[...role.memory.values()].reverse().filter(item=>!role.visible.has(item.id))
+      .map(item=>({...item,ageTicks:Math.max(0,report.tick-item.lastSeenTick),locationStatus:'unconfirmed'}));
+    return {actorId:report.actorId,view:'actor',status:report.status,tick:report.tick,origin:report.origin,eye:report.eye,
+      forward:report.forward,heldObject:report.heldObject,fieldOfView:report.fieldOfView,radius:report.radius,
+      observations:[...role.visible.values()],lastSeen,sounds:report.sounds??[]};
+  }
+  async interact(role,requestId,interaction){
+    this.assert(role);
+    const parsed=intent.parse(interaction),fingerprint=JSON.stringify(parsed);
+    const previous=role.requests.get(requestId);
+    if(previous){
+      if(previous.fingerprint!==fingerprint)throw fail('IDEMPOTENCY_CONFLICT');
+      return previous.promise;
+    }
+    if(role.requests.size>=MAX_ACTIONS)throw fail('ROLE_ACTION_LIMIT');
+    if(role.tick===null||this.now()-role.observedAt>60_000)throw fail('ROLE_OBSERVE_FIRST');
+    let command;
+    if(parsed.action==='navigate')command={...parsed,actor:role.actorId};
+    else{
+      const hint=role.visible.get(parsed.target)?.actionHints?.find(h=>h.source==='native-physics'&&h.name===parsed.action);
+      if(!hint||(parsed.action==='place'&&!hint.surfaceIds?.includes(parsed.surfaceId)))throw fail('ROLE_TARGET_UNAVAILABLE');
+      command={action:'invoke',actor:role.actorId,target:parsed.target,name:parsed.action,source:'native-physics',
+        args:parsed.action==='place'?{surfaceId:parsed.surfaceId}:{}};
+    }
+    role.visible.clear();role.observedAt=-Infinity;
+    // Internal receipt id is unrelated to any other role's or owner's supplied id.
+    const promise=this.call(role,'actorRoleInteract',{interaction:command},randomUUID()).then(job=>{
+      if(!jobId.safeParse(job?.id).success)throw fail('ROLE_JOB_UNAVAILABLE');
+      role.jobs.add(job.id);return jobSummary(job);
+    });
+    role.requests.set(requestId,{fingerprint,promise});
+    return promise;
+  }
+  async job(role,id,method){
+    this.assert(role);
+    if(!role.jobs.has(id))throw fail('ROLE_JOB_UNAVAILABLE');
+    return jobSummary(await this.call(role,method,{jobId:id}));
+  }
+}
+
+export function registerActorTools(server,registry,role){
+  const add=(name,description,schema,fn)=>server.registerTool(name,{description,inputSchema:schema},async a=>{
+    try{return {content:[{type:'text',text:JSON.stringify(await fn(a))}]};}
+    catch(error){
+      // Only policy errors are exposed, not world diagnostic IDs, paths or arbitrary exceptions.
+      const code=/^(ROLE_[A-Z_]+|IDEMPOTENCY_CONFLICT)$/.test(error?.code??'')?error.code:'ROLE_ACTION_FAILED';
+      return {isError:true,content:[{type:'text',text:JSON.stringify({code})}]};
+    }
+  });
+  add('scene_perception','Observe only your assigned actor. Returns current visible targets, sounds and your grant-local unconfirmed memory.',z.object({}).strict(),()=>registry.observe(role));
+  add('scene_interact','Act only as your assigned actor: navigate, pickup a visible native object, or place on a visible native support. Observe before each new action; poll your own job before continuing.',z.object({requestId:z.uuid(),interaction:intent}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
+  add('scene_job','Read your own job status and verification (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
+  add('scene_cancel','Cancel your own job.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'cancel'));
+}

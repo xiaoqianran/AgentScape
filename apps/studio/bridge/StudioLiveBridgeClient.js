@@ -275,6 +275,15 @@ export class StudioLiveBridgeClient {
       case 'navigation':return this.scene.diagnoseNavigation({actor:args.actor,position:args.position});
       case 'apply':return this.scene.apply({requestId:args.requestId,expectedRevision:args.expectedRevision,operations:args.operations});
       case 'history':return this.scene.history(args);
+      case 'actorRoleInteract': {
+        // A target may have moved since the caller last saw it. Recheck without
+        // emitting a hearing observation or returning hidden-world diagnostics.
+        if(this.codeProjects?.session?.playback?.status().paused)throw failure('PROJECT_PLAYBACK_PAUSED');
+        const command=args.interaction;
+        if(command.target&&!this.world.agents?.canSee(command.actor,command.target,{view:'actor'})?.visible)
+          throw failure('ROLE_TARGET_UNAVAILABLE');
+        return this.scene.interact(command);
+      }
       case 'interact':
         if(this.codeProjects?.session?.playback?.status().paused)throw failure('PROJECT_PLAYBACK_PAUSED');
         return this.scene.interact(args.interaction);

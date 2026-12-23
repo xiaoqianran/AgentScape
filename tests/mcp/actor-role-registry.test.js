@@ -1,0 +1,61 @@
+import {describe,it,expect,vi} from 'vitest';
+import {randomUUID} from 'node:crypto';
+import {StudioLiveBridge} from '../../apps/mcp-server/StudioLiveBridge.js';
+import {ActorRoleRegistry} from '../../apps/mcp-server/ActorRoleRegistry.js';
+const object={id:'known',label:'Known',type:'native-component',position:[1,0,1],visibility:'visible',actionHints:[{name:'pickup',source:'native-physics'}]};
+function fixture(){
+  let now=0,tick=1,obs=[object],heldObject=null;
+  const bridge=new StudioLiveBridge({now:()=>now});
+  const studio=bridge.registerAuto(randomUUID(),'world','runtime');
+  const worldSessionId=studio.worldSessionId;
+  const roles=new ActorRoleRegistry(bridge,{now:()=>now});
+  const grant=(actorId='a')=>roles.grant('owner',{worldSessionId,actorId,ttlSeconds:60});
+  bridge.call=vi.fn(async(_owner,_world,method,args)=>{
+    if(method==='perception')return {observations:[{actorId:args.actorIds[0],view:'actor',status:'observed',tick,observations:obs,heldObject,lastSeen:[{id:'owner-secret'}]}]};
+    if(method==='actorRoleInteract')return {id:'job_'+randomUUID(),status:'running'};
+    return {id:args.jobId,status:'succeeded',result:{verification:{status:'verified',evidence:{hidden:'secret'}}}};
+  });
+  return {bridge,studio,roles,grant,worldSessionId,time:v=>now=v,report:(o,t,h=null)=>{obs=o;tick=t;heldObject=h;}};
+}
+describe('server-issued actor roles',()=>{
+  it('binds immutable actor/runtime ownership, rejects duplicate role, expires and revokes without touching other roles',()=>{
+    const f=fixture(),a=f.grant(),b=f.grant('b');
+    expect(()=>f.grant()).toThrow('ROLE_ALREADY_GRANTED');
+    expect(()=>f.roles.grant('other',{worldSessionId:f.worldSessionId,actorId:'c',ttlSeconds:60})).toThrow('SESSION_NOT_FOUND');
+    expect(f.roles.authenticate(a.token).actorId).toBe('a');
+    expect(f.roles.revoke('other',a.grantId)).toEqual({revoked:false});
+    expect(f.roles.revoke('owner',a.grantId)).toEqual({revoked:true});
+    expect(f.roles.authenticate(a.token)).toBeNull();
+    expect(f.roles.authenticate(b.token).actorId).toBe('b');
+    f.time(60001);expect(f.roles.authenticate(b.token)).toBeNull();
+  });
+  it('invalidates grants on runtime switch even when the same runtime ID comes back',()=>{
+    const f=fixture(),a=f.grant();
+    f.bridge.updateWorld(f.worldSessionId,f.studio.studioToken,'other','runtime2');
+    f.bridge.updateWorld(f.worldSessionId,f.studio.studioToken,'world','runtime');
+    expect(f.roles.authenticate(a.token)).toBeNull();
+  });
+  it('maintains grant-local observation history and rejects unknown targets/cross-role jobs, namespaces retries',async()=>{
+    const f=fixture(),a=f.roles.authenticate(f.grant().token),b=f.roles.authenticate(f.grant('b').token);
+    const initial=await f.roles.observe(a);
+    expect(initial.lastSeen).toEqual([]);
+    f.report([],2);expect((await f.roles.observe(b)).lastSeen).toEqual([]);
+    expect((await f.roles.observe(a)).lastSeen[0]).toMatchObject({id:'known',locationStatus:'unconfirmed'});
+    await expect(f.roles.interact(a,randomUUID(),{action:'pickup',target:'known'})).rejects.toThrow('ROLE_TARGET_UNAVAILABLE');
+    f.report([object],3);await f.roles.observe(a);await f.roles.observe(b);
+    const rid=randomUUID(),action={action:'pickup',target:'known'};
+    const started=await f.roles.interact(a,rid,action);
+    expect(await f.roles.interact(a,rid,action)).toEqual(started);
+    await expect(f.roles.interact(a,rid,{action:'navigate',position:[0,0,0]})).rejects.toThrow('IDEMPOTENCY_CONFLICT');
+    const second=await f.roles.interact(b,rid,action);
+    expect(second.id).not.toBe(started.id);
+    const commands=f.bridge.call.mock.calls.filter(c=>c[2]==='actorRoleInteract');
+    expect(commands.map(c=>c[3].interaction.actor)).toEqual(['a','b']);
+    expect(commands[0][4].requestId).not.toBe(commands[1][4].requestId);
+    await expect(f.roles.job(b,started.id,'job')).rejects.toThrow('ROLE_JOB_UNAVAILABLE');
+    await expect(f.roles.job(b,started.id,'cancel')).rejects.toThrow('ROLE_JOB_UNAVAILABLE');
+    expect(await f.roles.job(a,started.id,'job')).toEqual({id:started.id,status:'succeeded',verification:'verified'});
+    await expect(f.roles.interact(a,randomUUID(),action)).rejects.toThrow('ROLE_OBSERVE_FIRST');
+    f.report([],4,'known');expect((await f.roles.observe(a)).lastSeen).toEqual([]);
+  });
+});
