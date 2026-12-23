@@ -1,4 +1,4 @@
-import { describe,expect,it } from 'vitest';
+import { describe,expect,it,vi } from 'vitest';
 import * as THREE from 'three';
 import { createRapierPhysicsSystem } from '../helpers/createRapierPhysicsSystem.js';
 import { createJoltPhysicsSystem } from '../helpers/createJoltPhysicsSystem.js';
@@ -33,6 +33,37 @@ describe.each([['rapier',createRapierPhysicsSystem],['jolt',createJoltPhysicsSys
         a:expect.objectContaining({kind:'object'}),
         b:expect.objectContaining({kind:'object'})
       }]);
+    } finally { physics.dispose(); }
+  });
+
+  it('refreshes watcher membership, filters and identity without rescanning stable frames',async()=>{
+    const physics=createPhysics();
+    await physics.init();
+    try {
+      const target=new THREE.Object3D(),watch=new THREE.Object3D();
+      const store=storeFor([['watch',watch],['target',target]]);
+      const tick=()=>physics.step(1/60,store);
+      const eventTypes=()=>physics.getCollisionEvents().map(event=>event.type);
+      const scans=vi.spyOn(physics.colliderRuntime,'entries');
+      physics.addObject('watch',box(),watch);
+      physics.addObject('target',box(),target);
+      tick();tick();tick();
+      expect(eventTypes()).toEqual([]);
+      expect(scans).toHaveBeenCalledTimes(1);
+      expect(physics.setSensor('watch',true)).toBe(true);
+      tick();tick();
+      expect(physics.getCollisionEvents({clear:false})).toHaveLength(1);
+      expect(eventTypes()).toEqual(['sensor-entered']);
+      expect(scans).toHaveBeenCalledTimes(2);
+      expect(physics.setSensor('watch',false)).toBe(true);
+      tick();expect(eventTypes()).toEqual([]); // Last watcher removed: legacy pair-clearing behavior.
+      physics.removeObject('watch');
+      physics.addObject('watch',box({sensor:true}),watch);
+      tick();expect(eventTypes()).toEqual(['sensor-entered']);
+      expect(physics.setCollisionFilter('watch',{groups:['sensor'],collidesWith:[]})).toBe(true);
+      tick();expect(eventTypes()).toEqual(['sensor-exited']);
+      physics.resetWorld();
+      tick();expect(eventTypes()).toEqual([]);
     } finally { physics.dispose(); }
   });
 

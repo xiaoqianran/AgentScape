@@ -71,6 +71,7 @@ const navigationObstacleDescriptor=(objectId,partName,i,{shape,position,rotation
 };
 
 export class PhysicsSystem {
+  #watchedColliders = null;
   constructor({ backend } = {}) {
     if (!backend) throw new TypeError('PhysicsSystem requires a physics backend');
     this.backend = backend;
@@ -123,6 +124,7 @@ export class PhysicsSystem {
     this.colliderProvenance.clear();
     this.colliderHandles.clear();
     this.colliderRuntime.clear();
+    this.#watchedColliders = null;
     this.collisionPairs.clear();
     this.collisionEvents.length=0;
     this.collisionGroupBits.clear();
@@ -362,6 +364,7 @@ export class PhysicsSystem {
     const collisionFilter=this._compileCollisionFilter(collision);
     const created=this.backend.createColliders(this.world,body,colliders,{mass,friction,restitution});
     this.backend.setBodyCollisionFilter(body,collisionFilter);
+    this.#watchedColliders = null;
     created.forEach((collider,colliderIndex)=>{
       const key=this.backend.colliderKey(collider);
       this.colliderHandles.set(key,collider);
@@ -374,6 +377,7 @@ export class PhysicsSystem {
 
   unregisterBodyColliders(body) {
     if (!body) return;
+    this.#watchedColliders = null;
     for(const collider of this.backend.colliders(body)) {
       const key=this.backend.colliderKey(collider);
       this.colliderProvenance.delete(key);
@@ -1032,6 +1036,7 @@ export class PhysicsSystem {
     const body=partName===ROOT_PART ? entry?.body : entry?.parts.get(partName)?.body;
     if(!body) return false;
     const ok=this.backend.setBodySensor(body,Boolean(enabled));
+    if(ok) this.#watchedColliders = null;
     if(ok) for(const collider of this.backend.colliders(body)) {
       const key=this.backend.colliderKey(collider);
       const runtime=this.colliderRuntime.get(key) || {sensor:false,collisionEvents:false,collisionFilter:null};
@@ -1046,6 +1051,7 @@ export class PhysicsSystem {
     if(!body) return false;
     const collisionFilter=this._compileCollisionFilter(collision);
     const ok=this.backend.setBodyCollisionFilter(body,collisionFilter);
+    if(ok) this.#watchedColliders = null;
     if(ok) for(const collider of this.backend.colliders(body)) {
       const key=this.backend.colliderKey(collider);
       const runtime=this.colliderRuntime.get(key) || {sensor:false,collisionEvents:false,collisionFilter:null};
@@ -1658,6 +1664,7 @@ export class PhysicsSystem {
     this.colliderProvenance.clear();
     this.colliderHandles.clear();
     this.colliderRuntime.clear();
+    this.#watchedColliders = null;
     this.collisionPairs.clear();
     this.collisionEvents.length=0;
     this.collisionGroupBits.clear();
@@ -1699,7 +1706,9 @@ export class PhysicsSystem {
 
   updateCollisionEvents() {
     if(!this.world || !this.backend.hasCapability('collision')) return;
-    const watched=[...this.colliderRuntime.entries()].filter(([,runtime])=>runtime.sensor || runtime.collisionEvents);
+    // Membership changes only when collider configuration changes. Poses and
+    // contact/intersection queries below still use the current physics frame.
+    const watched=this.#watchedColliders ??= [...this.colliderRuntime.entries()].filter(([,runtime])=>runtime.sensor || runtime.collisionEvents);
     if(!watched.length) { this.collisionPairs.clear(); return; }
     this.backend.syncSceneQueries(this.world);
     const current=new Map();
