@@ -129,4 +129,49 @@ describe('fixed-step physical action lifecycle',()=>{
     second();
     expect(await locomotion.navigate('actor',[0,0,0])).toMatchObject({status:'arrived'});
   });
+  it('stops before touching a new object that reused an active actor id',async()=>{
+    const store=new Map([['actor',{}]]),locomotion=new LocomotionSystem({store});
+    const onCancel=vi.fn(),update=vi.fn();
+    const runner=createFixedStepAction({reserveMovement:locomotion.reserveMovement.bind(locomotion),onCancel});
+    const promise=runner.begin('actor',{});
+    store.set('actor',{});
+    const fresh=locomotion.reserveMovement('actor',Symbol('fresh'));
+    expect(runner.step(.02,3,update)).toBe(false);
+    await expect(promise).rejects.toMatchObject({code:'FIXED_ACTION_MOVEMENT'});
+    expect(update).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(fresh.isCurrent()).toBe(true);
+    fresh();
+  });
+
+  it('rejects late success and retained recovery after actor replacement',async()=>{
+    const store=new Map([['actor',{}]]),locomotion=new LocomotionSystem({store});
+    const runner=createFixedStepAction({reserveMovement:locomotion.reserveMovement.bind(locomotion)});
+    const trip=runner.begin('actor',{}),old=runner.active;
+    store.set('actor',{});
+    expect(runner.finish(old,{value:{verified:true}})).toBe(true);
+    await expect(trip).rejects.toMatchObject({code:'FIXED_ACTION_MOVEMENT'});
+    const blocked=runner.begin('actor',{});
+    const error=Error('blocked');
+    runner.finish(runner.active,{error,retain:true});
+    await expect(blocked).rejects.toBe(error);
+    store.set('actor',{});
+    expect(()=>runner.begin('actor',{},{recovering:true})).toThrow('FIXED_ACTION_MOVEMENT');
+    expect(runner.retained).toBeNull();
+    expect(locomotion.reserveMovement('actor',Symbol())).toBeTypeOf('function');
+  });
+
+  it('retains on throwing cleanup, records the secondary error, and releases on teardown',async()=>{
+    const release=vi.fn(),cleanupError=Error('physical stop threw'),controller=new AbortController();
+    const runner=createFixedStepAction({reserveMovement:()=>release,onCancel:()=>{throw cleanupError;}});
+    const promise=runner.begin('actor',{},{signal:controller.signal}), job=runner.active;
+    controller.abort();
+    await expect(promise).rejects.toMatchObject({code:'FIXED_ACTION_CANCELLED'});
+    expect(job.stopError).toBe(cleanupError);
+    expect(runner.retained).toBe(job);
+    expect(release).not.toHaveBeenCalled();
+    runner.dispose();
+    expect(runner.retained).toBeNull();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
 });

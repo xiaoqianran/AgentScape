@@ -3,6 +3,7 @@ const defaultError=kind=> {
   return Object.assign(new Error(code),{code});
 };
 const noop=()=>{};
+const leaseIsCurrent=release=>release.isCurrent?.()!==false;
 
 // Owns execution, not verification. Solver code remains in the caller and
 // must explicitly finish the exact job; a tick or a completed lease proves
@@ -22,8 +23,9 @@ export function createFixedStepAction({
     if(!running||running.job!==job)return false;
     current=null;
     job.signal?.removeEventListener('abort',running.abort);
-    failure=running.failure??failure;
-    if(failure!=null&&retain&&!closed)held={job,release:running.release};
+    const leaseCurrent=leaseIsCurrent(running.release);
+    failure=running.failure??failure??(leaseCurrent?null:fail('movement'));
+    if(failure!=null&&retain&&!closed&&leaseCurrent)held={job,release:running.release};
     else {
       try{running.release();}
       catch(releaseFailure){failure??=releaseFailure;}
@@ -36,9 +38,15 @@ export function createFixedStepAction({
   function stop(running,failure) {
     if(current!==running||running.failure!=null)return;
     running.failure=failure;
-    try{onCancel?.(running.job,failure);}
-    catch(cleanupError){running.job.stopError=cleanupError;}
-    finally{finish(running.job,{error:failure});}
+    let retain=false;
+    try{
+      // A reused actor ID no longer denotes the object that accepted the
+      // action. Never call device cleanup that could move the replacement.
+      if(leaseIsCurrent(running.release))onCancel?.(running.job,failure);
+    }catch(cleanupError){
+      running.job.stopError=cleanupError;
+      retain=true;
+    }finally{finish(running.job,{error:failure,retain});}
   }
 
   function begin(actor,state,{signal,recovering=false}={}) {
@@ -46,6 +54,10 @@ export function createFixedStepAction({
     if(closed)throw fail('unavailable');
     if(current||starting||(!recovering&&held))throw fail('occupied');
     if(recovering&&(!held||held.job.actor!==actor))throw fail('recovery');
+    if(recovering&&!leaseIsCurrent(held.release)){
+      releaseRetained(actor);
+      throw fail('movement');
+    }
     if(typeof actor!=='string'||!actor||!state||typeof state!=='object'||Array.isArray(state))
       throw new TypeError('Actor and fixed-step action state required');
     const owner=recovering?held.job.owner:Symbol('fixed-step action');
@@ -76,6 +88,7 @@ export function createFixedStepAction({
     const running=current;
     if(!running||closed||running.failure!=null)return false;
     const {job,clock}=running;
+    if(!leaseIsCurrent(running.release)){stop(running,fail('movement'));return false;}
     if(job.signal?.aborted){stop(running,fail('cancelled'));return false;}
     if(typeof run!=='function'||!Number.isFinite(dt)||dt<=0||
       (tick!=null&&(!Number.isSafeInteger(tick)||tick<0||(clock.lastTick!=null&&tick<=clock.lastTick)))){

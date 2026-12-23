@@ -115,7 +115,9 @@ export class LocomotionSystem {
     if(!record || !owner || this.isBusy(id) || this.movementOwners.has(record))return null;
     const lease={owner};
     this.movementOwners.set(record,lease);
-    return ()=>{if(this.movementOwners.get(record)===lease)this.movementOwners.delete(record);};
+    const release=()=>{if(this.movementOwners.get(record)===lease)this.movementOwners.delete(record);};
+    release.isCurrent=()=>this.store?.get(id)===record&&this.movementOwners.get(record)===lease;
+    return release;
   }
   requestVersion(id){
     return this.store?.has(id)?this.requestVersions.get(this.store.get(id))??0:null;
