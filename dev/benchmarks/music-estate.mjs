@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 
+const backend=process.env.ESTATE_BACKEND;
+const quality=process.env.ESTATE_QUALITY==='1';
+const residency=process.env.ESTATE_RESIDENCY;
+if(backend&&!['webgl2','webgpu'].includes(backend)||residency&&!['all','stream','hlod'].includes(residency))
+  throw new RangeError('Invalid ESTATE_BACKEND or ESTATE_RESIDENCY');
 const server=await createServer({configFile:false,server:{watch:null,hmr:false,host:'127.0.0.1',port:0},
   optimizeDeps:{include:['three','three/webgpu']},logLevel:'error'});
-const backend=process.env.ESTATE_BACKEND;
-const residency=process.env.ESTATE_RESIDENCY;
-if(backend&&!['webgl2','webgpu'].includes(backend)||residency&&!['all','stream'].includes(residency))
-  throw new RangeError('Invalid ESTATE_BACKEND or ESTATE_RESIDENCY');
 let browser;
 try{
   await server.listen();
@@ -17,13 +18,13 @@ try{
       '--disable-background-timer-throttling','--disable-renderer-backgrounding',
       ...(process.platform==='win32'?['--use-angle=d3d11']:[])]});
   const cases=[];
-  for(const mode of backend?[backend]:['webgl2','webgpu'])for(const resident of residency?[residency]:['all','stream']){
+  for(const mode of backend?[backend]:['webgl2','webgpu'])for(const resident of quality?['stream']:residency?[residency]:['all','stream']){
     const context=await browser.newContext({viewport:{width:1280,height:840}});
     try{
       const page=await context.newPage(), errors=[];
       page.on('pageerror',error=>errors.push(error.message));
       const origin=server.resolvedUrls.local[0];
-      await page.goto(origin+'examples/music-estate/?backend='+mode+'&residency='+resident);
+      await page.goto(origin+'examples/music-estate/?backend='+mode+'&residency='+resident+(quality?'&quality=1':''));
       await page.getByRole('button',{name:'运行基线'}).click();
       await page.waitForFunction(()=>window.estateBaseline,{},{timeout:120000});
       const result=await page.evaluate(()=>window.estateBaseline);
@@ -34,6 +35,12 @@ try{
         continue;
       }
       assert.equal(result.backend,mode);
+      if(quality){
+        assert.equal(result.schema,'estate-far-forest-quality.v1');
+        assert.equal(result.controls.holdout.length,6);
+        assert.equal(result.proxy.motion.length,30);
+        cases.push(result);continue;
+      }
       assert.deepEqual(result.resolution,[1920,1080]);
       assert.equal(result.runs.length,2);
       for (const run of result.runs){
