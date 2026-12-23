@@ -20,6 +20,10 @@ async function withPassage(page,baseURL,exercise){
   const call=async(c,name,args={})=>{const r=await raw(c,name,args);expect(r.isError,JSON.stringify(r)).not.toBe(true);return JSON.parse(r.content[0].text);};
   await page.goto('/examples/service-passage/?mcpPort='+app.port);
   await expect(page.locator('#status')).toHaveAttribute('data-state','ready');
+  const detected=await page.evaluate(()=>window.servicePassage.trafficPassages());
+  expect(detected).toHaveLength(1);
+  expect(detected[0]).toMatchObject({id:'auto-passage-1',waitingAreas:expect.any(Array)});
+  expect(detected[0].waitingAreas).toHaveLength(4);
   await page.locator('#mcp').click();await expect(page.locator('#mcp-state')).toHaveText('已连接');
   const {worldSessionId}=(await call(owner,'studio_sessions_list')).worlds.find(w=>w.worldId==='service-passage');
   await call(owner,'studio_session_status',{worldSessionId});

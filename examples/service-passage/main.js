@@ -22,7 +22,7 @@ function verify(){
   return report;
 }
 try{
-  fixture=await createServicePassage({scene,camera,renderer,traffic:true});
+  fixture=await createServicePassage({scene,camera,renderer,traffic:params.get('traffic')==='authored'?true:'auto'});
   el('goal').textContent=fixture.goal;
   renderer.setAnimationLoop(timestamp=>{if(!stopped){fixture.host.scene.frame(timestamp);renderer.render(scene,camera);}});
   if(['127.0.0.1','localhost'].includes(location.hostname)){
@@ -38,7 +38,7 @@ try{
   el('verify').disabled=false;el('verify').onclick=()=>{try{verify();}catch(error){status(error.code||error.message,'error');}};
   // The evaluator is page-local and separate from the MCP-facing Scene. No goal IDs,
   // rubric, scripted steps or privileged moves are exposed to the Agent's tools.
-  window.servicePassage=Object.freeze({proof:verify,telemetry:fixture.telemetry});
+  window.servicePassage=Object.freeze({proof:verify,telemetry:fixture.telemetry,trafficPassages:fixture.host.scene.native.trafficPassages});
   status('场景就绪。只把自然语言目标交给 Agent。','ready');
 }catch(error){status(error.code||error.message,'error');}
 window.addEventListener('pagehide',event=>{if(!event.persisted){stopped=true;renderer.setAnimationLoop(null);resize.disconnect();bridge?.dispose();try{fixture?.close();}catch{}renderer.dispose();}});

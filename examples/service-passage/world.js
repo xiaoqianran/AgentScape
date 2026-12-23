@@ -18,8 +18,7 @@ export async function createServicePassage({scene=new THREE.Scene(),camera=new T
   // Full-width walls in the outside area keep paths inside the service building.
   for(const x of [-4.48,4.48])mesh(fixed,'外墙',[.14,2.5,13],[x,1.25,0],0x736a79);
   for(const z of [-6.4,6.4])mesh(fixed,'端墙',[9,2.5,.14],[0,1.25,z],0x736a79);
-  mesh(scene,'北侧等待区',[1.45,.015,1.35],[-2.5,.01,-4.9],0x81a895);
-  mesh(scene,'南侧等待区',[1.45,.015,1.35],[2.5,.01,4.9],0xc39b72);
+
   let host,last=null,continuity=true,samples=0,sharedTicks=0,minDistance=Infinity,entries={[A]:null,[B]:null},exits={[A]:null,[B]:null};
   const audit=(_dt,tick)=>{
     if(!host||!continuity)return;
@@ -33,9 +32,13 @@ export async function createServicePassage({scene=new THREE.Scene(),camera=new T
     }
     last=active;samples++;
   };
-  host=await attachNativeScene({scene,camera,renderer:renderer??{render(){},extensions:{has:()=>false}},autoStart:false,staticMeshes:[fixed],trafficPassages:traffic?[PASSAGE]:[],
+  host=await attachNativeScene({scene,camera,renderer:renderer??{render(){},extensions:{has:()=>false}},autoStart:false,staticMeshes:[fixed],trafficPassages:traffic===true?[PASSAGE]:[],autoTrafficPassages:traffic==='auto',
     name:'Single lane service passage',environmentId:'service-passage',onFixedStep:audit});
   try{
+    for(const gate of host.scene.native.trafficPassages())for(const {min,max} of gate.waitingAreas){
+      const x=(min[0]+max[0])/2,z=(min[2]+max[2])/2;
+      mesh(scene,z<0?'北侧等待区':'南侧等待区',[max[0]-min[0],.015,max[2]-min[2]],[x,.01,z],z<0?0x81a895:0xc39b72);
+    }
     for(const id of [A,B])if((await host.scene.addModel({id,asset:'builtin://agent',position:START[id]})).status!=='succeeded')throw Error('PASSAGE_ACTOR_FAILED');
     for(let i=0;i<120;i++)host.scene.step();
     const stop=[host.world.events.on('simulation.reset',()=>continuity=false),host.world.events.on('simulation.restored',()=>continuity=false),host.world.events.on('scene.restored',()=>continuity=false)];

@@ -213,6 +213,8 @@ export interface NativeSceneOptions {
   portals?:Array<Omit<PortalLink,'label'|'entryRadius'> & {label?:string;entryRadius?:number}>;
   /** Authored single-lane world-space bounds and off-lane waiting areas. */
   trafficPassages?: Array<{id:string;min:Vec3;max:Vec3;waitingAreas:Array<{min:Vec3;max:Vec3}>;margin?:number}>;
+  /** Discover validated straight, axis-aligned static passages when no authored gates or navigation proxy are supplied. */
+  autoTrafficPassages?: boolean;
   /** Static mesh or group roots; share collision triangles with native navigation. */
   staticMeshes?: any[]; walkableMesh?: any; hostProjectId?: string; hostRevision?: string;
   assetModule?: any; audioListener?: any; audioThree?: any; autoStart?: boolean; codeExecutor?: any; codeGLTFLoader?: any; assetBaseUrl?: string | null;
@@ -300,6 +302,8 @@ export interface HeardSound {
   source:string; category:string; distance:number; direction:Vec3; audibility:number; occluded:boolean;
 }
 export interface NativeSceneNative {
+  /** Cloned static definitions, never live queues or claims. */
+  trafficPassages(): NonNullable<NativeSceneOptions['trafficPassages']>;
   timeline:{
     readonly tick:number;
     readonly environment:TimelineEnvironmentState;
