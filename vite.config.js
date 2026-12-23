@@ -199,6 +199,7 @@ export default defineConfig(({ mode, command }) => {
           rehearsalLoft: fromRoot('./examples/rehearsal-loft/index.html'),
           rehearsalLadder: fromRoot('./examples/rehearsal-loft/ladder.html'),
           canalStation: fromRoot('./examples/canal-station/index.html'),
+          sampleLab: fromRoot('./examples/sample-lab/index.html'),
           freightLift: fromRoot('./examples/freight-lift/index.html'),
           freightHandoff: fromRoot('./examples/freight-lift/handoff.html'),
           nativeScene: fromRoot('./examples/native-scene/index.html'),
