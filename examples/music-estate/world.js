@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {VisualChunkResidency} from '../../modules/rendering/VisualChunkResidency.js';
+import {createForestParents} from './far-forest.js';
 import {createLoft} from '../rehearsal-loft/loft.js';
 import {createRehearsalPiano} from '../rehearsal-loft/piano.js';
 
@@ -61,6 +62,22 @@ async function loadModel(path,index) {
   wrapper.add(model);
   return {path,bytes:bytes.byteLength,wrapper};
 }
+function treeMatrices({index,x,z},write){
+  const matrix=new THREE.Matrix4(), v=new THREE.Vector3(), s=new THREE.Vector3();
+  const q=new THREE.Quaternion(), yAxis=new THREE.Vector3(0,1,0);
+  let seed=(index+1)*1979;
+  const random=()=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/4294967296;
+  };
+  for(let i=0;i<TREES;i++){
+    const dx=x+(random()-.5)*14,dz=z+(random()-.5)*14,scale=.54+random()*.95;
+    q.setFromAxisAngle(yAxis,random()*Math.PI*2);s.setScalar(scale);
+    v.set(dx,.76*scale,dz);matrix.compose(v,q,s);write(matrix,i,scale);
+  }
+  return random;
+}
+
 export async function openEstate(scene,mode) {
   const results=await Promise.allSettled(assets.map(loadModel));
   const models=results.filter(item=>item.status==='fulfilled').map(item=>item.value);
@@ -103,19 +120,12 @@ export async function openEstate(scene,mode) {
     object.name=id;
     const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,TREES);
     const crowns=new THREE.InstancedMesh(crownGeo,crownMat,TREES);
-    const matrix=new THREE.Matrix4(), v=new THREE.Vector3(), s=new THREE.Vector3();
-    const q=new THREE.Quaternion(), yAxis=new THREE.Vector3(0,1,0);
-    let seed=(index+1)*1979;
-    const random=()=>{
-      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-      return seed/4294967296;
-    };
-    for(let i=0;i<TREES;i++){
-      const dx=x+(random()-.5)*14,dz=z+(random()-.5)*14,scale=.54+random()*.95;
-      q.setFromAxisAngle(yAxis,random()*Math.PI*2);s.setScalar(scale);
-      v.set(dx,.76*scale,dz);matrix.compose(v,q,s);trunks.setMatrixAt(i,matrix);
-      v.y=2.43*scale;matrix.compose(v,q,s);crowns.setMatrixAt(i,matrix);
-    }
+    const crown=new THREE.Matrix4();
+    const random=treeMatrices(chunk,(m,i,scale)=>{
+      trunks.setMatrixAt(i,m);
+      crown.copy(m);crown.elements[13]=2.43*scale;
+      crowns.setMatrixAt(i,crown);
+    });
     object.add(trunks,crowns);
     for(let i=0;i<PROPS;i++){
       const prop=clone(models[i%models.length].wrapper);
@@ -130,15 +140,20 @@ export async function openEstate(scene,mode) {
       state.released++;state.activeProps-=PROPS;
     }};
   }
-  const residency=mode==='stream' ? new VisualChunkResidency({
+  const residency=mode!=='all' ? new VisualChunkResidency({
     parent:visual,chunks,load,radius:43,retention:9,maxChunks:20,
     maxBytes:20*CHUNK_INSTANCE_BYTES,maxStarts:4
   }) : null;
+  const far=mode==='hlod'?createForestParents({parent:scene,chunks,trees:TREES,treeMatrices}):null;
   const all=residency?[]:chunks.map(chunk=>load(chunk));
   for(const resource of all)visual.add(resource.object);
   return {
     assets:models.map(({path,bytes})=>({path,bytes})),    authored:{chunks:CELLS,trees:CELLS*TREES,glbInstances:CELLS*PROPS,buildingFloors:2},
-    update(position){residency?.update(position.x,position.z);return this.read();},
+    update(position){
+      residency?.update(position.x,position.z);
+      if(far)far.update(new Set(visual.children.map(object=>object.name)));
+      return this.read();
+    },
     near(position){
       let id=null,distance=Infinity;
       for(const chunk of chunks){
@@ -149,13 +164,13 @@ export async function openEstate(scene,mode) {
     },
     read(){
       const stream=residency?.status();
-      return {resident:visual.children.length,activeProps:state.activeProps,loaded:state.created,released:state.released,
+      return {far:far?.read()??null,resident:visual.children.length,activeProps:state.activeProps,loaded:state.created,released:state.released,
         pending:stream?.pending??0,errors:stream?.errors??0,disposeErrors:stream?.disposeErrors??0,
         reservedInstanceBytes:stream?.reservedBytes??(visual.children.length*CHUNK_INSTANCE_BYTES)};
     },
     close(){
       piano.object.removeFromParent();piano.dispose();
-      residency?.dispose();for(const resource of all)resource.dispose();
+      far?.dispose();residency?.dispose();for(const resource of all)resource.dispose();
       const base=resources(terrain), room=resources(loft.root), library=resources(ownership);
       for(const pool of [room,library])for(const key of Object.keys(base))for(const resource of pool[key])base[key].add(resource);
       disposeResources(base);loft.root.removeFromParent();terrain.removeFromParent();visual.removeFromParent();

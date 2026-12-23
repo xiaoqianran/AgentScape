@@ -1,0 +1,5719 @@
+{
+  "baseCommit": "85f44950a064adedf725d43fc627a629d4623b90",
+  "sourceBlobs": {
+    "examples/music-estate/far-forest.js": "2836f35578bee0e278dd27492b3d71e57675c735",
+    "examples/music-estate/forest-quality.js": "57c23597ed4b5808aa7f02c73cca2af0443360c4",
+    "examples/music-estate/world.js": "cd49b779f1ec6cf446bec7ae612f9f0d5991baed",
+    "examples/music-estate/main.js": "adc8dee749777614086dcc3616e4df1a6c7c2523",
+    "dev/benchmarks/music-estate.mjs": "52151cc782b8d25dd37ce22a2f00a2f6db694900"
+  },
+  "qualityProtocolFrozenBeforeRun": true,
+  "device": "NVIDIA GeForce RTX 4060, 621.24",
+  "measurementDate": "2026-12-23",
+  "runOrder": [
+    "quality",
+    "hlodPerformance",
+    "controlPerformance"
+  ],
+  "quality": {
+    "node": "v24.24.0",
+    "browser": "159.0.8154.6",
+    "platform": "win32",
+    "channel": "chromium",
+    "cases": [
+      {
+        "schema": "estate-far-forest-quality.v1",
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgl2",
+        "adapter": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "description": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        },
+        "resolution": [
+          640,
+          360
+        ],
+        "roi": [
+          64,
+          108,
+          576,
+          324
+        ],
+        "inputs": {
+          "calibration": [
+            [
+              [
+                0,
+                7,
+                157
+              ],
+              [
+                0,
+                1,
+                116
+              ]
+            ],
+            [
+              [
+                -6,
+                6,
+                86
+              ],
+              [
+                0,
+                1,
+                50
+              ]
+            ],
+            [
+              [
+                8,
+                4,
+                34
+              ],
+              [
+                0,
+                1.5,
+                4
+              ]
+            ]
+          ],
+          "holdout": [
+            [
+              [
+                -17,
+                9,
+                145
+              ],
+              [
+                -7,
+                1,
+                83
+              ]
+            ],
+            [
+              [
+                21,
+                10,
+                131
+              ],
+              [
+                -2,
+                2,
+                74
+              ]
+            ],
+            [
+              [
+                -10,
+                5,
+                112
+              ],
+              [
+                15,
+                0,
+                66
+              ]
+            ],
+            [
+              [
+                19,
+                8,
+                93
+              ],
+              [
+                5,
+                2,
+                57
+              ]
+            ],
+            [
+              [
+                -15,
+                6,
+                65
+              ],
+              [
+                -3,
+                2,
+                29
+              ]
+            ],
+            [
+              [
+                9,
+                5,
+                49
+              ],
+              [
+                -5,
+                1,
+                13
+              ]
+            ]
+          ],
+          "motion": [
+            [
+              [
+                -5,
+                6,
+                116
+              ],
+              [
+                0,
+                1,
+                73
+              ]
+            ],
+            [
+              [
+                -4.655172413793103,
+                6,
+                113.51724137931035
+              ],
+              [
+                0,
+                1,
+                70.79310344827586
+              ]
+            ],
+            [
+              [
+                -4.310344827586206,
+                6,
+                111.03448275862068
+              ],
+              [
+                0,
+                1,
+                68.58620689655173
+              ]
+            ],
+            [
+              [
+                -3.9655172413793105,
+                6,
+                108.55172413793103
+              ],
+              [
+                0,
+                1,
+                66.37931034482759
+              ]
+            ],
+            [
+              [
+                -3.6206896551724137,
+                6,
+                106.06896551724138
+              ],
+              [
+                0,
+                1,
+                64.17241379310344
+              ]
+            ],
+            [
+              [
+                -3.275862068965517,
+                6,
+                103.58620689655172
+              ],
+              [
+                0,
+                1,
+                61.96551724137931
+              ]
+            ],
+            [
+              [
+                -2.9310344827586206,
+                6,
+                101.10344827586206
+              ],
+              [
+                0,
+                1,
+                59.758620689655174
+              ]
+            ],
+            [
+              [
+                -2.586206896551724,
+                6,
+                98.62068965517241
+              ],
+              [
+                0,
+                1,
+                57.55172413793103
+              ]
+            ],
+            [
+              [
+                -2.2413793103448274,
+                6,
+                96.13793103448276
+              ],
+              [
+                0,
+                1,
+                55.3448275862069
+              ]
+            ],
+            [
+              [
+                -1.896551724137931,
+                6,
+                93.65517241379311
+              ],
+              [
+                0,
+                1,
+                53.13793103448276
+              ]
+            ],
+            [
+              [
+                -1.5517241379310343,
+                6,
+                91.17241379310344
+              ],
+              [
+                0,
+                1,
+                50.93103448275862
+              ]
+            ],
+            [
+              [
+                -1.206896551724138,
+                6,
+                88.6896551724138
+              ],
+              [
+                0,
+                1,
+                48.724137931034484
+              ]
+            ],
+            [
+              [
+                -0.8620689655172411,
+                6,
+                86.20689655172414
+              ],
+              [
+                0,
+                1,
+                46.51724137931035
+              ]
+            ],
+            [
+              [
+                -0.5172413793103452,
+                6,
+                83.72413793103448
+              ],
+              [
+                0,
+                1,
+                44.310344827586206
+              ]
+            ],
+            [
+              [
+                -0.1724137931034484,
+                6,
+                81.24137931034483
+              ],
+              [
+                0,
+                1,
+                42.103448275862064
+              ]
+            ],
+            [
+              [
+                0.1724137931034484,
+                6,
+                78.75862068965517
+              ],
+              [
+                0,
+                1,
+                39.89655172413793
+              ]
+            ],
+            [
+              [
+                0.5172413793103452,
+                6,
+                76.27586206896552
+              ],
+              [
+                0,
+                1,
+                37.689655172413794
+              ]
+            ],
+            [
+              [
+                0.8620689655172411,
+                6,
+                73.79310344827587
+              ],
+              [
+                0,
+                1,
+                35.48275862068966
+              ]
+            ],
+            [
+              [
+                1.206896551724138,
+                6,
+                71.3103448275862
+              ],
+              [
+                0,
+                1,
+                33.275862068965516
+              ]
+            ],
+            [
+              [
+                1.5517241379310338,
+                6,
+                68.82758620689656
+              ],
+              [
+                0,
+                1,
+                31.06896551724138
+              ]
+            ],
+            [
+              [
+                1.8965517241379315,
+                6,
+                66.34482758620689
+              ],
+              [
+                0,
+                1,
+                28.86206896551724
+              ]
+            ],
+            [
+              [
+                2.2413793103448274,
+                6,
+                63.86206896551724
+              ],
+              [
+                0,
+                1,
+                26.655172413793103
+              ]
+            ],
+            [
+              [
+                2.586206896551724,
+                6,
+                61.37931034482759
+              ],
+              [
+                0,
+                1,
+                24.448275862068968
+              ]
+            ],
+            [
+              [
+                2.931034482758621,
+                6,
+                58.89655172413793
+              ],
+              [
+                0,
+                1,
+                22.241379310344826
+              ]
+            ],
+            [
+              [
+                3.275862068965518,
+                6,
+                56.41379310344828
+              ],
+              [
+                0,
+                1,
+                20.03448275862069
+              ]
+            ],
+            [
+              [
+                3.620689655172413,
+                6,
+                53.931034482758626
+              ],
+              [
+                0,
+                1,
+                17.827586206896555
+              ]
+            ],
+            [
+              [
+                3.9655172413793096,
+                6,
+                51.44827586206897
+              ],
+              [
+                0,
+                1,
+                15.620689655172413
+              ]
+            ],
+            [
+              [
+                4.310344827586206,
+                6,
+                48.96551724137932
+              ],
+              [
+                0,
+                1,
+                13.413793103448278
+              ]
+            ],
+            [
+              [
+                4.655172413793103,
+                6,
+                46.48275862068965
+              ],
+              [
+                0,
+                1,
+                11.206896551724135
+              ]
+            ],
+            [
+              [
+                5,
+                6,
+                44
+              ],
+              [
+                0,
+                1,
+                9
+              ]
+            ]
+          ]
+        },
+        "thresholds": {
+          "holdoutRatio": 0.9,
+          "greenRatio": 0.9,
+          "maxPoseWorsening": 0.75,
+          "absolutePopWorsening": 0.3
+        },
+        "summary": {
+          "streamHoldoutMean": 3.0006,
+          "hlodHoldoutMean": 0.3703,
+          "streamGreenMean": 1.634,
+          "hlodGreenMean": 0.1546,
+          "streamPop": 3.7678,
+          "hlodPop": 0.7714,
+          "worstPoseWorsening": -1.3137
+        },
+        "gates": {
+          "visibleCoverage": true,
+          "holdout": true,
+          "green": true,
+          "worstPose": true,
+          "temporalPop": true
+        },
+        "qualified": true,
+        "controls": {
+          "calibration": [
+            {
+              "mae": 4.034,
+              "greenMae": 2.6109,
+              "referenceGreenPixels": 69952,
+              "residualJump": null,
+              "near": 4,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 415,
+              "triangles": 38144,
+              "referenceDrawCalls": 2825,
+              "referenceTriangles": 496732
+            },
+            {
+              "mae": 2.4417,
+              "greenMae": 1.4995,
+              "referenceGreenPixels": 75074,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 884,
+              "triangles": 86835,
+              "referenceDrawCalls": 4001,
+              "referenceTriangles": 681224
+            },
+            {
+              "mae": 0,
+              "greenMae": 0,
+              "referenceGreenPixels": 101814,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 1236,
+              "triangles": 112484,
+              "referenceDrawCalls": 4353,
+              "referenceTriangles": 706873
+            }
+          ],
+          "holdout": [
+            {
+              "mae": 3.6588,
+              "greenMae": 1.9739,
+              "referenceGreenPixels": 67964,
+              "residualJump": null,
+              "near": 9,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 1727,
+              "triangles": 163803,
+              "referenceDrawCalls": 6967,
+              "referenceTriangles": 1163196
+            },
+            {
+              "mae": 5.0963,
+              "greenMae": 2.135,
+              "referenceGreenPixels": 56437,
+              "residualJump": null,
+              "near": 15,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 2216,
+              "triangles": 215284,
+              "referenceDrawCalls": 9242,
+              "referenceTriangles": 1555189
+            },
+            {
+              "mae": 1.512,
+              "greenMae": 1.089,
+              "referenceGreenPixels": 81071,
+              "residualJump": null,
+              "near": 19,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 2707,
+              "triangles": 266967,
+              "referenceDrawCalls": 10935,
+              "referenceTriangles": 1835202
+            },
+            {
+              "mae": 4.397,
+              "greenMae": 2.0106,
+              "referenceGreenPixels": 74316,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 3177,
+              "triangles": 315245,
+              "referenceDrawCalls": 12367,
+              "referenceTriangles": 2067072
+            },
+            {
+              "mae": 1.4969,
+              "greenMae": 1.4467,
+              "referenceGreenPixels": 80296,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 3694,
+              "triangles": 370681,
+              "referenceDrawCalls": 13205,
+              "referenceTriangles": 2184577
+            },
+            {
+              "mae": 1.8424,
+              "greenMae": 1.1488,
+              "referenceGreenPixels": 80896,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 4095,
+              "triangles": 405772,
+              "referenceDrawCalls": 13753,
+              "referenceTriangles": 2248138
+            }
+          ],
+          "motion": [
+            {
+              "mae": 1.8859,
+              "greenMae": 0.8002,
+              "referenceGreenPixels": 80203,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 5245,
+              "triangles": 543416,
+              "referenceDrawCalls": 17515,
+              "referenceTriangles": 2885666
+            },
+            {
+              "mae": 2.0714,
+              "greenMae": 0.9711,
+              "referenceGreenPixels": 80330,
+              "residualJump": 1.6834,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 5797,
+              "triangles": 608093,
+              "referenceDrawCalls": 19367,
+              "referenceTriangles": 3198417
+            },
+            {
+              "mae": 2.2193,
+              "greenMae": 1.1856,
+              "referenceGreenPixels": 77601,
+              "residualJump": 1.797,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 6309,
+              "triangles": 665624,
+              "referenceDrawCalls": 21152,
+              "referenceTriangles": 3498457
+            },
+            {
+              "mae": 2.4677,
+              "greenMae": 1.4653,
+              "referenceGreenPixels": 76535,
+              "residualJump": 2.1328,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 6779,
+              "triangles": 715485,
+              "referenceDrawCalls": 22858,
+              "referenceTriangles": 3784646
+            },
+            {
+              "mae": 2.7243,
+              "greenMae": 1.6595,
+              "referenceGreenPixels": 80385,
+              "residualJump": 2.3017,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 7234,
+              "triangles": 762175,
+              "referenceDrawCalls": 24479,
+              "referenceTriangles": 4054936
+            },
+            {
+              "mae": 3.3122,
+              "greenMae": 2.249,
+              "referenceGreenPixels": 81731,
+              "residualJump": 2.5707,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 7646,
+              "triangles": 801322,
+              "referenceDrawCalls": 26053,
+              "referenceTriangles": 4316775
+            },
+            {
+              "mae": 2.7705,
+              "greenMae": 1.4275,
+              "referenceGreenPixels": 81599,
+              "residualJump": 3.0642,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 8101,
+              "triangles": 847347,
+              "referenceDrawCalls": 27593,
+              "referenceTriangles": 4571537
+            },
+            {
+              "mae": 3.0553,
+              "greenMae": 1.8721,
+              "referenceGreenPixels": 82475,
+              "residualJump": 2.6985,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 8550,
+              "triangles": 891648,
+              "referenceDrawCalls": 29081,
+              "referenceTriangles": 4815333
+            },
+            {
+              "mae": 3.4812,
+              "greenMae": 2.3527,
+              "referenceGreenPixels": 80232,
+              "residualJump": 2.6991,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 8999,
+              "triangles": 935949,
+              "referenceDrawCalls": 30516,
+              "referenceTriangles": 5047736
+            },
+            {
+              "mae": 3.1214,
+              "greenMae": 2.063,
+              "referenceGreenPixels": 78938,
+              "residualJump": 2.8238,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 9445,
+              "triangles": 979746,
+              "referenceDrawCalls": 31901,
+              "referenceTriangles": 5270188
+            },
+            {
+              "mae": 3.5214,
+              "greenMae": 2.5349,
+              "referenceGreenPixels": 76795,
+              "residualJump": 2.6173,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 9888,
+              "triangles": 1024715,
+              "referenceDrawCalls": 33235,
+              "referenceTriangles": 5484706
+            },
+            {
+              "mae": 3.9451,
+              "greenMae": 3.1171,
+              "referenceGreenPixels": 76478,
+              "residualJump": 2.9487,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 10269,
+              "triangles": 1056481,
+              "referenceDrawCalls": 34463,
+              "referenceTriangles": 5678331
+            },
+            {
+              "mae": 2.7472,
+              "greenMae": 1.8662,
+              "referenceGreenPixels": 73440,
+              "residualJump": 3.7678,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 10739,
+              "triangles": 1104475,
+              "referenceDrawCalls": 35632,
+              "referenceTriangles": 5860298
+            },
+            {
+              "mae": 2.5939,
+              "greenMae": 1.7296,
+              "referenceGreenPixels": 72309,
+              "residualJump": 2.6009,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 11190,
+              "triangles": 1149146,
+              "referenceDrawCalls": 36737,
+              "referenceTriangles": 6030373
+            },
+            {
+              "mae": 2.656,
+              "greenMae": 1.7054,
+              "referenceGreenPixels": 72644,
+              "residualJump": 2.4886,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 11638,
+              "triangles": 1193007,
+              "referenceDrawCalls": 37797,
+              "referenceTriangles": 6191767
+            },
+            {
+              "mae": 2.5862,
+              "greenMae": 1.7855,
+              "referenceGreenPixels": 72589,
+              "residualJump": 2.7386,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 12105,
+              "triangles": 1239245,
+              "referenceDrawCalls": 38804,
+              "referenceTriangles": 6342667
+            },
+            {
+              "mae": 2.4604,
+              "greenMae": 1.8526,
+              "referenceGreenPixels": 72638,
+              "residualJump": 2.6249,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 12555,
+              "triangles": 1282126,
+              "referenceDrawCalls": 39744,
+              "referenceTriangles": 6480756
+            },
+            {
+              "mae": 2.7641,
+              "greenMae": 2.6077,
+              "referenceGreenPixels": 73765,
+              "residualJump": 2.5797,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 12961,
+              "triangles": 1318403,
+              "referenceDrawCalls": 40636,
+              "referenceTriangles": 6610473
+            },
+            {
+              "mae": 3.1558,
+              "greenMae": 3.0981,
+              "referenceGreenPixels": 73941,
+              "residualJump": 2.9779,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 13352,
+              "triangles": 1351567,
+              "referenceDrawCalls": 41510,
+              "referenceTriangles": 6735781
+            },
+            {
+              "mae": 1.8009,
+              "greenMae": 1.6503,
+              "referenceGreenPixels": 74375,
+              "residualJump": 3.4973,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 13802,
+              "triangles": 1396084,
+              "referenceDrawCalls": 42323,
+              "referenceTriangles": 6848957
+            },
+            {
+              "mae": 1.9195,
+              "greenMae": 1.6595,
+              "referenceGreenPixels": 74855,
+              "residualJump": 2.1287,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 14250,
+              "triangles": 1439945,
+              "referenceDrawCalls": 43128,
+              "referenceTriangles": 6960545
+            },
+            {
+              "mae": 1.5641,
+              "greenMae": 1.4566,
+              "referenceGreenPixels": 77095,
+              "residualJump": 2.5535,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 14736,
+              "triangles": 1491630,
+              "referenceDrawCalls": 43880,
+              "referenceTriangles": 7064079
+            },
+            {
+              "mae": 2.0226,
+              "greenMae": 1.8024,
+              "referenceGreenPixels": 77985,
+              "residualJump": 2.4341,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 15185,
+              "triangles": 1535895,
+              "referenceDrawCalls": 44533,
+              "referenceTriangles": 7147288
+            },
+            {
+              "mae": 2.11,
+              "greenMae": 1.9631,
+              "referenceGreenPixels": 80093,
+              "residualJump": 2.7331,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 15616,
+              "triangles": 1575294,
+              "referenceDrawCalls": 45160,
+              "referenceTriangles": 7224743
+            },
+            {
+              "mae": 2.4138,
+              "greenMae": 2.4657,
+              "referenceGreenPixels": 78967,
+              "residualJump": 3.012,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 15992,
+              "triangles": 1605154,
+              "referenceDrawCalls": 45732,
+              "referenceTriangles": 7292659
+            },
+            {
+              "mae": 0.9769,
+              "greenMae": 0.9409,
+              "referenceGreenPixels": 76763,
+              "residualJump": 2.7568,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 16454,
+              "triangles": 1651547,
+              "referenceDrawCalls": 46292,
+              "referenceTriangles": 7358080
+            },
+            {
+              "mae": 1.1272,
+              "greenMae": 1.048,
+              "referenceGreenPixels": 77670,
+              "residualJump": 1.3326,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 16902,
+              "triangles": 1695408,
+              "referenceDrawCalls": 46838,
+              "referenceTriangles": 7420969
+            },
+            {
+              "mae": 0.3868,
+              "greenMae": 0.2479,
+              "referenceGreenPixels": 77637,
+              "residualJump": 1.1386,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 17397,
+              "triangles": 1748363,
+              "referenceDrawCalls": 47381,
+              "referenceTriangles": 7483822
+            },
+            {
+              "mae": 0.2874,
+              "greenMae": 0.2513,
+              "referenceGreenPixels": 74420,
+              "residualJump": 0.5508,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 17850,
+              "triangles": 1793702,
+              "referenceDrawCalls": 47880,
+              "referenceTriangles": 7538175
+            },
+            {
+              "mae": 0.1042,
+              "greenMae": 0.084,
+              "referenceGreenPixels": 72965,
+              "residualJump": 0.3814,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 18258,
+              "triangles": 1831425,
+              "referenceDrawCalls": 48292,
+              "referenceTriangles": 7577598
+            }
+          ]
+        },
+        "proxy": {
+          "calibration": [
+            {
+              "mae": 0.5329,
+              "greenMae": 0.242,
+              "referenceGreenPixels": 69952,
+              "residualJump": null,
+              "near": 4,
+              "far": 60,
+              "changes": 0,
+              "drawCalls": 431,
+              "triangles": 66944,
+              "referenceDrawCalls": 2825,
+              "referenceTriangles": 496732
+            },
+            {
+              "mae": 0.2767,
+              "greenMae": 0.1276,
+              "referenceGreenPixels": 75074,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 908,
+              "triangles": 128115,
+              "referenceDrawCalls": 4001,
+              "referenceTriangles": 681224
+            },
+            {
+              "mae": 0,
+              "greenMae": 0,
+              "referenceGreenPixels": 101814,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 1261,
+              "triangles": 155684,
+              "referenceDrawCalls": 4353,
+              "referenceTriangles": 706873
+            }
+          ],
+          "holdout": [
+            {
+              "mae": 0.4536,
+              "greenMae": 0.1572,
+              "referenceGreenPixels": 67964,
+              "residualJump": null,
+              "near": 9,
+              "far": 55,
+              "changes": 0,
+              "drawCalls": 1766,
+              "triangles": 232923,
+              "referenceDrawCalls": 6967,
+              "referenceTriangles": 1163196
+            },
+            {
+              "mae": 0.6132,
+              "greenMae": 0.2495,
+              "referenceGreenPixels": 56437,
+              "residualJump": null,
+              "near": 15,
+              "far": 49,
+              "changes": 0,
+              "drawCalls": 2268,
+              "triangles": 307924,
+              "referenceDrawCalls": 9242,
+              "referenceTriangles": 1555189
+            },
+            {
+              "mae": 0.1668,
+              "greenMae": 0.0867,
+              "referenceGreenPixels": 81071,
+              "residualJump": null,
+              "near": 19,
+              "far": 45,
+              "changes": 0,
+              "drawCalls": 2768,
+              "triangles": 375447,
+              "referenceDrawCalls": 10935,
+              "referenceTriangles": 1835202
+            },
+            {
+              "mae": 0.5245,
+              "greenMae": 0.2083,
+              "referenceGreenPixels": 74316,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 3247,
+              "triangles": 437645,
+              "referenceDrawCalls": 12367,
+              "referenceTriangles": 2067072
+            },
+            {
+              "mae": 0.1832,
+              "greenMae": 0.1093,
+              "referenceGreenPixels": 80296,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 3769,
+              "triangles": 499801,
+              "referenceDrawCalls": 13205,
+              "referenceTriangles": 2184577
+            },
+            {
+              "mae": 0.2804,
+              "greenMae": 0.1165,
+              "referenceGreenPixels": 80896,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 4172,
+              "triangles": 537772,
+              "referenceDrawCalls": 13753,
+              "referenceTriangles": 2248138
+            }
+          ],
+          "motion": [
+            {
+              "mae": 0.1871,
+              "greenMae": 0.064,
+              "referenceGreenPixels": 80203,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 5342,
+              "triangles": 711896,
+              "referenceDrawCalls": 17515,
+              "referenceTriangles": 2885666
+            },
+            {
+              "mae": 0.212,
+              "greenMae": 0.0793,
+              "referenceGreenPixels": 80330,
+              "residualJump": 0.355,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 5904,
+              "triangles": 794813,
+              "referenceDrawCalls": 19367,
+              "referenceTriangles": 3198417
+            },
+            {
+              "mae": 0.2125,
+              "greenMae": 0.0972,
+              "referenceGreenPixels": 77601,
+              "residualJump": 0.3764,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 6425,
+              "triangles": 869144,
+              "referenceDrawCalls": 21152,
+              "referenceTriangles": 3498457
+            },
+            {
+              "mae": 0.2442,
+              "greenMae": 0.1185,
+              "referenceGreenPixels": 76535,
+              "residualJump": 0.407,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 6904,
+              "triangles": 935805,
+              "referenceDrawCalls": 22858,
+              "referenceTriangles": 3784646
+            },
+            {
+              "mae": 0.3159,
+              "greenMae": 0.1418,
+              "referenceGreenPixels": 80385,
+              "residualJump": 0.5028,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 7368,
+              "triangles": 999295,
+              "referenceDrawCalls": 24479,
+              "referenceTriangles": 4054936
+            },
+            {
+              "mae": 0.3946,
+              "greenMae": 0.2013,
+              "referenceGreenPixels": 81731,
+              "residualJump": 0.6403,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 7788,
+              "triangles": 1053322,
+              "referenceDrawCalls": 26053,
+              "referenceTriangles": 4316775
+            },
+            {
+              "mae": 0.3504,
+              "greenMae": 0.1164,
+              "referenceGreenPixels": 81599,
+              "residualJump": 0.6816,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 8251,
+              "triangles": 1113747,
+              "referenceDrawCalls": 27593,
+              "referenceTriangles": 4571537
+            },
+            {
+              "mae": 0.3331,
+              "greenMae": 0.1598,
+              "referenceGreenPixels": 82475,
+              "residualJump": 0.6147,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 8708,
+              "triangles": 1172448,
+              "referenceDrawCalls": 29081,
+              "referenceTriangles": 4815333
+            },
+            {
+              "mae": 0.4055,
+              "greenMae": 0.2057,
+              "referenceGreenPixels": 80232,
+              "residualJump": 0.633,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 9165,
+              "triangles": 1231149,
+              "referenceDrawCalls": 30516,
+              "referenceTriangles": 5047736
+            },
+            {
+              "mae": 0.3828,
+              "greenMae": 0.1712,
+              "referenceGreenPixels": 78938,
+              "residualJump": 0.6994,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 9619,
+              "triangles": 1288866,
+              "referenceDrawCalls": 31901,
+              "referenceTriangles": 5270188
+            },
+            {
+              "mae": 0.4021,
+              "greenMae": 0.2178,
+              "referenceGreenPixels": 76795,
+              "residualJump": 0.6824,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 10070,
+              "triangles": 1347275,
+              "referenceDrawCalls": 33235,
+              "referenceTriangles": 5484706
+            },
+            {
+              "mae": 0.4807,
+              "greenMae": 0.2681,
+              "referenceGreenPixels": 76478,
+              "residualJump": 0.7714,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 10459,
+              "triangles": 1392481,
+              "referenceDrawCalls": 34463,
+              "referenceTriangles": 5678331
+            },
+            {
+              "mae": 0.3515,
+              "greenMae": 0.1477,
+              "referenceGreenPixels": 73440,
+              "residualJump": 0.7621,
+              "near": 20,
+              "far": 44,
+              "changes": 4,
+              "drawCalls": 10937,
+              "triangles": 1452955,
+              "referenceDrawCalls": 35632,
+              "referenceTriangles": 5860298
+            },
+            {
+              "mae": 0.3147,
+              "greenMae": 0.1411,
+              "referenceGreenPixels": 72309,
+              "residualJump": 0.5919,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 11396,
+              "triangles": 1510106,
+              "referenceDrawCalls": 36737,
+              "referenceTriangles": 6030373
+            },
+            {
+              "mae": 0.346,
+              "greenMae": 0.1486,
+              "referenceGreenPixels": 72644,
+              "residualJump": 0.5801,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 11852,
+              "triangles": 1566447,
+              "referenceDrawCalls": 37797,
+              "referenceTriangles": 6191767
+            },
+            {
+              "mae": 0.2827,
+              "greenMae": 0.1322,
+              "referenceGreenPixels": 72589,
+              "residualJump": 0.5614,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 12326,
+              "triangles": 1624685,
+              "referenceDrawCalls": 38804,
+              "referenceTriangles": 6342667
+            },
+            {
+              "mae": 0.2836,
+              "greenMae": 0.1379,
+              "referenceGreenPixels": 72638,
+              "residualJump": 0.4956,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 12782,
+              "triangles": 1679086,
+              "referenceDrawCalls": 39744,
+              "referenceTriangles": 6480756
+            },
+            {
+              "mae": 0.3479,
+              "greenMae": 0.2151,
+              "referenceGreenPixels": 73765,
+              "residualJump": 0.5662,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 13194,
+              "triangles": 1726883,
+              "referenceDrawCalls": 40636,
+              "referenceTriangles": 6610473
+            },
+            {
+              "mae": 0.4169,
+              "greenMae": 0.258,
+              "referenceGreenPixels": 73941,
+              "residualJump": 0.6968,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 13589,
+              "triangles": 1767727,
+              "referenceDrawCalls": 41510,
+              "referenceTriangles": 6735781
+            },
+            {
+              "mae": 0.2718,
+              "greenMae": 0.1697,
+              "referenceGreenPixels": 74375,
+              "residualJump": 0.6584,
+              "near": 20,
+              "far": 44,
+              "changes": 6,
+              "drawCalls": 14043,
+              "triangles": 1818964,
+              "referenceDrawCalls": 42323,
+              "referenceTriangles": 6848957
+            },
+            {
+              "mae": 0.3039,
+              "greenMae": 0.1789,
+              "referenceGreenPixels": 74855,
+              "residualJump": 0.5385,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 14495,
+              "triangles": 1869545,
+              "referenceDrawCalls": 43128,
+              "referenceTriangles": 6960545
+            },
+            {
+              "mae": 0.2431,
+              "greenMae": 0.1593,
+              "referenceGreenPixels": 77095,
+              "residualJump": 0.5209,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 14985,
+              "triangles": 1927470,
+              "referenceDrawCalls": 43880,
+              "referenceTriangles": 7064079
+            },
+            {
+              "mae": 0.3045,
+              "greenMae": 0.218,
+              "referenceGreenPixels": 77985,
+              "residualJump": 0.5184,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 15438,
+              "triangles": 1977975,
+              "referenceDrawCalls": 44533,
+              "referenceTriangles": 7147288
+            },
+            {
+              "mae": 0.354,
+              "greenMae": 0.2403,
+              "referenceGreenPixels": 80093,
+              "residualJump": 0.6212,
+              "near": 20,
+              "far": 44,
+              "changes": 4,
+              "drawCalls": 15873,
+              "triangles": 2023134,
+              "referenceDrawCalls": 45160,
+              "referenceTriangles": 7224743
+            },
+            {
+              "mae": 0.3435,
+              "greenMae": 0.2944,
+              "referenceGreenPixels": 78967,
+              "residualJump": 0.651,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 16253,
+              "triangles": 2058754,
+              "referenceDrawCalls": 45732,
+              "referenceTriangles": 7292659
+            },
+            {
+              "mae": 0.1888,
+              "greenMae": 0.1802,
+              "referenceGreenPixels": 76763,
+              "residualJump": 0.5055,
+              "near": 20,
+              "far": 44,
+              "changes": 4,
+              "drawCalls": 16719,
+              "triangles": 2109947,
+              "referenceDrawCalls": 46292,
+              "referenceTriangles": 7358080
+            },
+            {
+              "mae": 0.2292,
+              "greenMae": 0.2092,
+              "referenceGreenPixels": 77670,
+              "residualJump": 0.3869,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 17171,
+              "triangles": 2158608,
+              "referenceDrawCalls": 46838,
+              "referenceTriangles": 7420969
+            },
+            {
+              "mae": 0.0641,
+              "greenMae": 0.0338,
+              "referenceGreenPixels": 77637,
+              "residualJump": 0.2837,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 17669,
+              "triangles": 2215883,
+              "referenceDrawCalls": 47381,
+              "referenceTriangles": 7483822
+            },
+            {
+              "mae": 0.0512,
+              "greenMae": 0.0417,
+              "referenceGreenPixels": 74420,
+              "residualJump": 0.1087,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 18125,
+              "triangles": 2265542,
+              "referenceDrawCalls": 47880,
+              "referenceTriangles": 7538175
+            },
+            {
+              "mae": 0.0249,
+              "greenMae": 0.0226,
+              "referenceGreenPixels": 72965,
+              "residualJump": 0.0741,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 18535,
+              "triangles": 2305665,
+              "referenceDrawCalls": 48292,
+              "referenceTriangles": 7577598
+            }
+          ]
+        }
+      },
+      {
+        "schema": "estate-far-forest-quality.v1",
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgpu",
+        "adapter": {
+          "vendor": "nvidia",
+          "architecture": "lovelace",
+          "description": "",
+          "fallback": false
+        },
+        "resolution": [
+          640,
+          360
+        ],
+        "roi": [
+          64,
+          108,
+          576,
+          324
+        ],
+        "inputs": {
+          "calibration": [
+            [
+              [
+                0,
+                7,
+                157
+              ],
+              [
+                0,
+                1,
+                116
+              ]
+            ],
+            [
+              [
+                -6,
+                6,
+                86
+              ],
+              [
+                0,
+                1,
+                50
+              ]
+            ],
+            [
+              [
+                8,
+                4,
+                34
+              ],
+              [
+                0,
+                1.5,
+                4
+              ]
+            ]
+          ],
+          "holdout": [
+            [
+              [
+                -17,
+                9,
+                145
+              ],
+              [
+                -7,
+                1,
+                83
+              ]
+            ],
+            [
+              [
+                21,
+                10,
+                131
+              ],
+              [
+                -2,
+                2,
+                74
+              ]
+            ],
+            [
+              [
+                -10,
+                5,
+                112
+              ],
+              [
+                15,
+                0,
+                66
+              ]
+            ],
+            [
+              [
+                19,
+                8,
+                93
+              ],
+              [
+                5,
+                2,
+                57
+              ]
+            ],
+            [
+              [
+                -15,
+                6,
+                65
+              ],
+              [
+                -3,
+                2,
+                29
+              ]
+            ],
+            [
+              [
+                9,
+                5,
+                49
+              ],
+              [
+                -5,
+                1,
+                13
+              ]
+            ]
+          ],
+          "motion": [
+            [
+              [
+                -5,
+                6,
+                116
+              ],
+              [
+                0,
+                1,
+                73
+              ]
+            ],
+            [
+              [
+                -4.655172413793103,
+                6,
+                113.51724137931035
+              ],
+              [
+                0,
+                1,
+                70.79310344827586
+              ]
+            ],
+            [
+              [
+                -4.310344827586206,
+                6,
+                111.03448275862068
+              ],
+              [
+                0,
+                1,
+                68.58620689655173
+              ]
+            ],
+            [
+              [
+                -3.9655172413793105,
+                6,
+                108.55172413793103
+              ],
+              [
+                0,
+                1,
+                66.37931034482759
+              ]
+            ],
+            [
+              [
+                -3.6206896551724137,
+                6,
+                106.06896551724138
+              ],
+              [
+                0,
+                1,
+                64.17241379310344
+              ]
+            ],
+            [
+              [
+                -3.275862068965517,
+                6,
+                103.58620689655172
+              ],
+              [
+                0,
+                1,
+                61.96551724137931
+              ]
+            ],
+            [
+              [
+                -2.9310344827586206,
+                6,
+                101.10344827586206
+              ],
+              [
+                0,
+                1,
+                59.758620689655174
+              ]
+            ],
+            [
+              [
+                -2.586206896551724,
+                6,
+                98.62068965517241
+              ],
+              [
+                0,
+                1,
+                57.55172413793103
+              ]
+            ],
+            [
+              [
+                -2.2413793103448274,
+                6,
+                96.13793103448276
+              ],
+              [
+                0,
+                1,
+                55.3448275862069
+              ]
+            ],
+            [
+              [
+                -1.896551724137931,
+                6,
+                93.65517241379311
+              ],
+              [
+                0,
+                1,
+                53.13793103448276
+              ]
+            ],
+            [
+              [
+                -1.5517241379310343,
+                6,
+                91.17241379310344
+              ],
+              [
+                0,
+                1,
+                50.93103448275862
+              ]
+            ],
+            [
+              [
+                -1.206896551724138,
+                6,
+                88.6896551724138
+              ],
+              [
+                0,
+                1,
+                48.724137931034484
+              ]
+            ],
+            [
+              [
+                -0.8620689655172411,
+                6,
+                86.20689655172414
+              ],
+              [
+                0,
+                1,
+                46.51724137931035
+              ]
+            ],
+            [
+              [
+                -0.5172413793103452,
+                6,
+                83.72413793103448
+              ],
+              [
+                0,
+                1,
+                44.310344827586206
+              ]
+            ],
+            [
+              [
+                -0.1724137931034484,
+                6,
+                81.24137931034483
+              ],
+              [
+                0,
+                1,
+                42.103448275862064
+              ]
+            ],
+            [
+              [
+                0.1724137931034484,
+                6,
+                78.75862068965517
+              ],
+              [
+                0,
+                1,
+                39.89655172413793
+              ]
+            ],
+            [
+              [
+                0.5172413793103452,
+                6,
+                76.27586206896552
+              ],
+              [
+                0,
+                1,
+                37.689655172413794
+              ]
+            ],
+            [
+              [
+                0.8620689655172411,
+                6,
+                73.79310344827587
+              ],
+              [
+                0,
+                1,
+                35.48275862068966
+              ]
+            ],
+            [
+              [
+                1.206896551724138,
+                6,
+                71.3103448275862
+              ],
+              [
+                0,
+                1,
+                33.275862068965516
+              ]
+            ],
+            [
+              [
+                1.5517241379310338,
+                6,
+                68.82758620689656
+              ],
+              [
+                0,
+                1,
+                31.06896551724138
+              ]
+            ],
+            [
+              [
+                1.8965517241379315,
+                6,
+                66.34482758620689
+              ],
+              [
+                0,
+                1,
+                28.86206896551724
+              ]
+            ],
+            [
+              [
+                2.2413793103448274,
+                6,
+                63.86206896551724
+              ],
+              [
+                0,
+                1,
+                26.655172413793103
+              ]
+            ],
+            [
+              [
+                2.586206896551724,
+                6,
+                61.37931034482759
+              ],
+              [
+                0,
+                1,
+                24.448275862068968
+              ]
+            ],
+            [
+              [
+                2.931034482758621,
+                6,
+                58.89655172413793
+              ],
+              [
+                0,
+                1,
+                22.241379310344826
+              ]
+            ],
+            [
+              [
+                3.275862068965518,
+                6,
+                56.41379310344828
+              ],
+              [
+                0,
+                1,
+                20.03448275862069
+              ]
+            ],
+            [
+              [
+                3.620689655172413,
+                6,
+                53.931034482758626
+              ],
+              [
+                0,
+                1,
+                17.827586206896555
+              ]
+            ],
+            [
+              [
+                3.9655172413793096,
+                6,
+                51.44827586206897
+              ],
+              [
+                0,
+                1,
+                15.620689655172413
+              ]
+            ],
+            [
+              [
+                4.310344827586206,
+                6,
+                48.96551724137932
+              ],
+              [
+                0,
+                1,
+                13.413793103448278
+              ]
+            ],
+            [
+              [
+                4.655172413793103,
+                6,
+                46.48275862068965
+              ],
+              [
+                0,
+                1,
+                11.206896551724135
+              ]
+            ],
+            [
+              [
+                5,
+                6,
+                44
+              ],
+              [
+                0,
+                1,
+                9
+              ]
+            ]
+          ]
+        },
+        "thresholds": {
+          "holdoutRatio": 0.9,
+          "greenRatio": 0.9,
+          "maxPoseWorsening": 0.75,
+          "absolutePopWorsening": 0.3
+        },
+        "summary": {
+          "streamHoldoutMean": 3.0004,
+          "hlodHoldoutMean": 0.3701,
+          "streamGreenMean": 1.6338,
+          "hlodGreenMean": 0.1545,
+          "streamPop": 3.7678,
+          "hlodPop": 0.7715,
+          "worstPoseWorsening": -1.3137
+        },
+        "gates": {
+          "visibleCoverage": true,
+          "holdout": true,
+          "green": true,
+          "worstPose": true,
+          "temporalPop": true
+        },
+        "qualified": true,
+        "controls": {
+          "calibration": [
+            {
+              "mae": 4.0342,
+              "greenMae": 2.6109,
+              "referenceGreenPixels": 69952,
+              "residualJump": null,
+              "near": 4,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 415,
+              "triangles": 38144,
+              "referenceDrawCalls": 2825,
+              "referenceTriangles": 496732
+            },
+            {
+              "mae": 2.4417,
+              "greenMae": 1.4995,
+              "referenceGreenPixels": 75074,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 884,
+              "triangles": 86835,
+              "referenceDrawCalls": 4001,
+              "referenceTriangles": 681224
+            },
+            {
+              "mae": 0,
+              "greenMae": 0,
+              "referenceGreenPixels": 101814,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 1236,
+              "triangles": 112484,
+              "referenceDrawCalls": 4353,
+              "referenceTriangles": 706873
+            }
+          ],
+          "holdout": [
+            {
+              "mae": 3.6589,
+              "greenMae": 1.9739,
+              "referenceGreenPixels": 67964,
+              "residualJump": null,
+              "near": 9,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 1727,
+              "triangles": 163803,
+              "referenceDrawCalls": 6967,
+              "referenceTriangles": 1163196
+            },
+            {
+              "mae": 5.0956,
+              "greenMae": 2.135,
+              "referenceGreenPixels": 56436,
+              "residualJump": null,
+              "near": 15,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 2216,
+              "triangles": 215284,
+              "referenceDrawCalls": 9242,
+              "referenceTriangles": 1555189
+            },
+            {
+              "mae": 1.512,
+              "greenMae": 1.089,
+              "referenceGreenPixels": 81071,
+              "residualJump": null,
+              "near": 19,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 2707,
+              "triangles": 266967,
+              "referenceDrawCalls": 10935,
+              "referenceTriangles": 1835202
+            },
+            {
+              "mae": 4.3969,
+              "greenMae": 2.0098,
+              "referenceGreenPixels": 74314,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 3177,
+              "triangles": 315245,
+              "referenceDrawCalls": 12367,
+              "referenceTriangles": 2067072
+            },
+            {
+              "mae": 1.4964,
+              "greenMae": 1.446,
+              "referenceGreenPixels": 80296,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 3694,
+              "triangles": 370681,
+              "referenceDrawCalls": 13205,
+              "referenceTriangles": 2184577
+            },
+            {
+              "mae": 1.8424,
+              "greenMae": 1.1488,
+              "referenceGreenPixels": 80896,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 4095,
+              "triangles": 405772,
+              "referenceDrawCalls": 13753,
+              "referenceTriangles": 2248138
+            }
+          ],
+          "motion": [
+            {
+              "mae": 1.8859,
+              "greenMae": 0.8002,
+              "referenceGreenPixels": 80203,
+              "residualJump": null,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 5245,
+              "triangles": 543416,
+              "referenceDrawCalls": 17515,
+              "referenceTriangles": 2885666
+            },
+            {
+              "mae": 2.0714,
+              "greenMae": 0.9711,
+              "referenceGreenPixels": 80330,
+              "residualJump": 1.6835,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 5797,
+              "triangles": 608093,
+              "referenceDrawCalls": 19367,
+              "referenceTriangles": 3198417
+            },
+            {
+              "mae": 2.2191,
+              "greenMae": 1.1856,
+              "referenceGreenPixels": 77602,
+              "residualJump": 1.7969,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 6309,
+              "triangles": 665624,
+              "referenceDrawCalls": 21152,
+              "referenceTriangles": 3498457
+            },
+            {
+              "mae": 2.4677,
+              "greenMae": 1.4653,
+              "referenceGreenPixels": 76535,
+              "residualJump": 2.1327,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 6779,
+              "triangles": 715485,
+              "referenceDrawCalls": 22858,
+              "referenceTriangles": 3784646
+            },
+            {
+              "mae": 2.7243,
+              "greenMae": 1.6595,
+              "referenceGreenPixels": 80385,
+              "residualJump": 2.3016,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 7234,
+              "triangles": 762175,
+              "referenceDrawCalls": 24479,
+              "referenceTriangles": 4054936
+            },
+            {
+              "mae": 3.3122,
+              "greenMae": 2.249,
+              "referenceGreenPixels": 81731,
+              "residualJump": 2.5707,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 7646,
+              "triangles": 801322,
+              "referenceDrawCalls": 26053,
+              "referenceTriangles": 4316775
+            },
+            {
+              "mae": 2.7703,
+              "greenMae": 1.4275,
+              "referenceGreenPixels": 81599,
+              "residualJump": 3.0641,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 8101,
+              "triangles": 847347,
+              "referenceDrawCalls": 27593,
+              "referenceTriangles": 4571537
+            },
+            {
+              "mae": 3.0552,
+              "greenMae": 1.8721,
+              "referenceGreenPixels": 82475,
+              "residualJump": 2.6983,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 8550,
+              "triangles": 891648,
+              "referenceDrawCalls": 29081,
+              "referenceTriangles": 4815333
+            },
+            {
+              "mae": 3.4812,
+              "greenMae": 2.3527,
+              "referenceGreenPixels": 80232,
+              "residualJump": 2.6991,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 8999,
+              "triangles": 935949,
+              "referenceDrawCalls": 30516,
+              "referenceTriangles": 5047736
+            },
+            {
+              "mae": 3.1214,
+              "greenMae": 2.063,
+              "referenceGreenPixels": 78938,
+              "residualJump": 2.8238,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 9445,
+              "triangles": 979746,
+              "referenceDrawCalls": 31901,
+              "referenceTriangles": 5270188
+            },
+            {
+              "mae": 3.5214,
+              "greenMae": 2.5349,
+              "referenceGreenPixels": 76795,
+              "residualJump": 2.6173,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 9888,
+              "triangles": 1024715,
+              "referenceDrawCalls": 33235,
+              "referenceTriangles": 5484706
+            },
+            {
+              "mae": 3.9451,
+              "greenMae": 3.1171,
+              "referenceGreenPixels": 76478,
+              "residualJump": 2.9487,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 10269,
+              "triangles": 1056481,
+              "referenceDrawCalls": 34463,
+              "referenceTriangles": 5678331
+            },
+            {
+              "mae": 2.7472,
+              "greenMae": 1.8661,
+              "referenceGreenPixels": 73440,
+              "residualJump": 3.7678,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 10739,
+              "triangles": 1104475,
+              "referenceDrawCalls": 35632,
+              "referenceTriangles": 5860298
+            },
+            {
+              "mae": 2.5939,
+              "greenMae": 1.7296,
+              "referenceGreenPixels": 72309,
+              "residualJump": 2.6009,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 11190,
+              "triangles": 1149146,
+              "referenceDrawCalls": 36737,
+              "referenceTriangles": 6030373
+            },
+            {
+              "mae": 2.6562,
+              "greenMae": 1.7054,
+              "referenceGreenPixels": 72644,
+              "residualJump": 2.4884,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 11638,
+              "triangles": 1193007,
+              "referenceDrawCalls": 37797,
+              "referenceTriangles": 6191767
+            },
+            {
+              "mae": 2.5863,
+              "greenMae": 1.7855,
+              "referenceGreenPixels": 72589,
+              "residualJump": 2.7389,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 12105,
+              "triangles": 1239245,
+              "referenceDrawCalls": 38804,
+              "referenceTriangles": 6342667
+            },
+            {
+              "mae": 2.4604,
+              "greenMae": 1.8526,
+              "referenceGreenPixels": 72638,
+              "residualJump": 2.6249,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 12555,
+              "triangles": 1282126,
+              "referenceDrawCalls": 39744,
+              "referenceTriangles": 6480756
+            },
+            {
+              "mae": 2.7641,
+              "greenMae": 2.6077,
+              "referenceGreenPixels": 73765,
+              "residualJump": 2.5797,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 12961,
+              "triangles": 1318403,
+              "referenceDrawCalls": 40636,
+              "referenceTriangles": 6610473
+            },
+            {
+              "mae": 3.1558,
+              "greenMae": 3.0981,
+              "referenceGreenPixels": 73941,
+              "residualJump": 2.9779,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 13352,
+              "triangles": 1351567,
+              "referenceDrawCalls": 41510,
+              "referenceTriangles": 6735781
+            },
+            {
+              "mae": 1.8009,
+              "greenMae": 1.6503,
+              "referenceGreenPixels": 74375,
+              "residualJump": 3.4973,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 13802,
+              "triangles": 1396084,
+              "referenceDrawCalls": 42323,
+              "referenceTriangles": 6848957
+            },
+            {
+              "mae": 1.9193,
+              "greenMae": 1.6593,
+              "referenceGreenPixels": 74855,
+              "residualJump": 2.1286,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 14250,
+              "triangles": 1439945,
+              "referenceDrawCalls": 43128,
+              "referenceTriangles": 6960545
+            },
+            {
+              "mae": 1.564,
+              "greenMae": 1.4564,
+              "referenceGreenPixels": 77095,
+              "residualJump": 2.5532,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 14736,
+              "triangles": 1491630,
+              "referenceDrawCalls": 43880,
+              "referenceTriangles": 7064079
+            },
+            {
+              "mae": 2.0225,
+              "greenMae": 1.8022,
+              "referenceGreenPixels": 77985,
+              "residualJump": 2.4342,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 15185,
+              "triangles": 1535895,
+              "referenceDrawCalls": 44533,
+              "referenceTriangles": 7147288
+            },
+            {
+              "mae": 2.11,
+              "greenMae": 1.9631,
+              "referenceGreenPixels": 80093,
+              "residualJump": 2.733,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 15616,
+              "triangles": 1575294,
+              "referenceDrawCalls": 45160,
+              "referenceTriangles": 7224743
+            },
+            {
+              "mae": 2.414,
+              "greenMae": 2.466,
+              "referenceGreenPixels": 78967,
+              "residualJump": 3.0121,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 15992,
+              "triangles": 1605154,
+              "referenceDrawCalls": 45732,
+              "referenceTriangles": 7292659
+            },
+            {
+              "mae": 0.9769,
+              "greenMae": 0.9409,
+              "referenceGreenPixels": 76763,
+              "residualJump": 2.7569,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 16454,
+              "triangles": 1651547,
+              "referenceDrawCalls": 46292,
+              "referenceTriangles": 7358080
+            },
+            {
+              "mae": 1.1272,
+              "greenMae": 1.048,
+              "referenceGreenPixels": 77670,
+              "residualJump": 1.3326,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 16902,
+              "triangles": 1695408,
+              "referenceDrawCalls": 46838,
+              "referenceTriangles": 7420969
+            },
+            {
+              "mae": 0.3868,
+              "greenMae": 0.2479,
+              "referenceGreenPixels": 77637,
+              "residualJump": 1.1386,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 17397,
+              "triangles": 1748363,
+              "referenceDrawCalls": 47381,
+              "referenceTriangles": 7483822
+            },
+            {
+              "mae": 0.2874,
+              "greenMae": 0.2513,
+              "referenceGreenPixels": 74420,
+              "residualJump": 0.5508,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 17850,
+              "triangles": 1793702,
+              "referenceDrawCalls": 47880,
+              "referenceTriangles": 7538175
+            },
+            {
+              "mae": 0.1042,
+              "greenMae": 0.084,
+              "referenceGreenPixels": 72965,
+              "residualJump": 0.3814,
+              "near": 20,
+              "far": 0,
+              "changes": 0,
+              "drawCalls": 18258,
+              "triangles": 1831425,
+              "referenceDrawCalls": 48292,
+              "referenceTriangles": 7577598
+            }
+          ]
+        },
+        "proxy": {
+          "calibration": [
+            {
+              "mae": 0.5329,
+              "greenMae": 0.242,
+              "referenceGreenPixels": 69952,
+              "residualJump": null,
+              "near": 4,
+              "far": 60,
+              "changes": 0,
+              "drawCalls": 431,
+              "triangles": 66944,
+              "referenceDrawCalls": 2825,
+              "referenceTriangles": 496732
+            },
+            {
+              "mae": 0.2767,
+              "greenMae": 0.1276,
+              "referenceGreenPixels": 75074,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 908,
+              "triangles": 128115,
+              "referenceDrawCalls": 4001,
+              "referenceTriangles": 681224
+            },
+            {
+              "mae": 0,
+              "greenMae": 0,
+              "referenceGreenPixels": 101814,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 1261,
+              "triangles": 155684,
+              "referenceDrawCalls": 4353,
+              "referenceTriangles": 706873
+            }
+          ],
+          "holdout": [
+            {
+              "mae": 0.4536,
+              "greenMae": 0.1572,
+              "referenceGreenPixels": 67964,
+              "residualJump": null,
+              "near": 9,
+              "far": 55,
+              "changes": 0,
+              "drawCalls": 1766,
+              "triangles": 232923,
+              "referenceDrawCalls": 6967,
+              "referenceTriangles": 1163196
+            },
+            {
+              "mae": 0.6126,
+              "greenMae": 0.2495,
+              "referenceGreenPixels": 56436,
+              "residualJump": null,
+              "near": 15,
+              "far": 49,
+              "changes": 0,
+              "drawCalls": 2268,
+              "triangles": 307924,
+              "referenceDrawCalls": 9242,
+              "referenceTriangles": 1555189
+            },
+            {
+              "mae": 0.1668,
+              "greenMae": 0.0867,
+              "referenceGreenPixels": 81071,
+              "residualJump": null,
+              "near": 19,
+              "far": 45,
+              "changes": 0,
+              "drawCalls": 2768,
+              "triangles": 375447,
+              "referenceDrawCalls": 10935,
+              "referenceTriangles": 1835202
+            },
+            {
+              "mae": 0.5247,
+              "greenMae": 0.2084,
+              "referenceGreenPixels": 74314,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 3247,
+              "triangles": 437645,
+              "referenceDrawCalls": 12367,
+              "referenceTriangles": 2067072
+            },
+            {
+              "mae": 0.1827,
+              "greenMae": 0.1086,
+              "referenceGreenPixels": 80296,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 3769,
+              "triangles": 499801,
+              "referenceDrawCalls": 13205,
+              "referenceTriangles": 2184577
+            },
+            {
+              "mae": 0.2804,
+              "greenMae": 0.1165,
+              "referenceGreenPixels": 80896,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 4172,
+              "triangles": 537772,
+              "referenceDrawCalls": 13753,
+              "referenceTriangles": 2248138
+            }
+          ],
+          "motion": [
+            {
+              "mae": 0.1871,
+              "greenMae": 0.064,
+              "referenceGreenPixels": 80203,
+              "residualJump": null,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 5342,
+              "triangles": 711896,
+              "referenceDrawCalls": 17515,
+              "referenceTriangles": 2885666
+            },
+            {
+              "mae": 0.212,
+              "greenMae": 0.0793,
+              "referenceGreenPixels": 80330,
+              "residualJump": 0.355,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 5904,
+              "triangles": 794813,
+              "referenceDrawCalls": 19367,
+              "referenceTriangles": 3198417
+            },
+            {
+              "mae": 0.2125,
+              "greenMae": 0.0972,
+              "referenceGreenPixels": 77602,
+              "residualJump": 0.3764,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 6425,
+              "triangles": 869144,
+              "referenceDrawCalls": 21152,
+              "referenceTriangles": 3498457
+            },
+            {
+              "mae": 0.2442,
+              "greenMae": 0.1185,
+              "referenceGreenPixels": 76535,
+              "residualJump": 0.4071,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 6904,
+              "triangles": 935805,
+              "referenceDrawCalls": 22858,
+              "referenceTriangles": 3784646
+            },
+            {
+              "mae": 0.3159,
+              "greenMae": 0.1418,
+              "referenceGreenPixels": 80385,
+              "residualJump": 0.5028,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 7368,
+              "triangles": 999295,
+              "referenceDrawCalls": 24479,
+              "referenceTriangles": 4054936
+            },
+            {
+              "mae": 0.3946,
+              "greenMae": 0.2013,
+              "referenceGreenPixels": 81731,
+              "residualJump": 0.6403,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 7788,
+              "triangles": 1053322,
+              "referenceDrawCalls": 26053,
+              "referenceTriangles": 4316775
+            },
+            {
+              "mae": 0.3504,
+              "greenMae": 0.1164,
+              "referenceGreenPixels": 81599,
+              "residualJump": 0.6816,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 8251,
+              "triangles": 1113747,
+              "referenceDrawCalls": 27593,
+              "referenceTriangles": 4571537
+            },
+            {
+              "mae": 0.3331,
+              "greenMae": 0.1598,
+              "referenceGreenPixels": 82475,
+              "residualJump": 0.6147,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 8708,
+              "triangles": 1172448,
+              "referenceDrawCalls": 29081,
+              "referenceTriangles": 4815333
+            },
+            {
+              "mae": 0.4055,
+              "greenMae": 0.2057,
+              "referenceGreenPixels": 80232,
+              "residualJump": 0.6329,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 9165,
+              "triangles": 1231149,
+              "referenceDrawCalls": 30516,
+              "referenceTriangles": 5047736
+            },
+            {
+              "mae": 0.3828,
+              "greenMae": 0.1712,
+              "referenceGreenPixels": 78938,
+              "residualJump": 0.6994,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 9619,
+              "triangles": 1288866,
+              "referenceDrawCalls": 31901,
+              "referenceTriangles": 5270188
+            },
+            {
+              "mae": 0.4021,
+              "greenMae": 0.2178,
+              "referenceGreenPixels": 76795,
+              "residualJump": 0.6824,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 10070,
+              "triangles": 1347275,
+              "referenceDrawCalls": 33235,
+              "referenceTriangles": 5484706
+            },
+            {
+              "mae": 0.4808,
+              "greenMae": 0.2681,
+              "referenceGreenPixels": 76478,
+              "residualJump": 0.7715,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 10459,
+              "triangles": 1392481,
+              "referenceDrawCalls": 34463,
+              "referenceTriangles": 5678331
+            },
+            {
+              "mae": 0.3514,
+              "greenMae": 0.1477,
+              "referenceGreenPixels": 73440,
+              "residualJump": 0.762,
+              "near": 20,
+              "far": 44,
+              "changes": 4,
+              "drawCalls": 10937,
+              "triangles": 1452955,
+              "referenceDrawCalls": 35632,
+              "referenceTriangles": 5860298
+            },
+            {
+              "mae": 0.3147,
+              "greenMae": 0.1411,
+              "referenceGreenPixels": 72309,
+              "residualJump": 0.5918,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 11396,
+              "triangles": 1510106,
+              "referenceDrawCalls": 36737,
+              "referenceTriangles": 6030373
+            },
+            {
+              "mae": 0.346,
+              "greenMae": 0.1486,
+              "referenceGreenPixels": 72644,
+              "residualJump": 0.5801,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 11852,
+              "triangles": 1566447,
+              "referenceDrawCalls": 37797,
+              "referenceTriangles": 6191767
+            },
+            {
+              "mae": 0.2827,
+              "greenMae": 0.1322,
+              "referenceGreenPixels": 72589,
+              "residualJump": 0.5614,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 12326,
+              "triangles": 1624685,
+              "referenceDrawCalls": 38804,
+              "referenceTriangles": 6342667
+            },
+            {
+              "mae": 0.2836,
+              "greenMae": 0.1379,
+              "referenceGreenPixels": 72638,
+              "residualJump": 0.4955,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 12782,
+              "triangles": 1679086,
+              "referenceDrawCalls": 39744,
+              "referenceTriangles": 6480756
+            },
+            {
+              "mae": 0.3479,
+              "greenMae": 0.2151,
+              "referenceGreenPixels": 73765,
+              "residualJump": 0.5662,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 13194,
+              "triangles": 1726883,
+              "referenceDrawCalls": 40636,
+              "referenceTriangles": 6610473
+            },
+            {
+              "mae": 0.4167,
+              "greenMae": 0.258,
+              "referenceGreenPixels": 73941,
+              "residualJump": 0.6966,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 13589,
+              "triangles": 1767727,
+              "referenceDrawCalls": 41510,
+              "referenceTriangles": 6735781
+            },
+            {
+              "mae": 0.2718,
+              "greenMae": 0.1697,
+              "referenceGreenPixels": 74375,
+              "residualJump": 0.6582,
+              "near": 20,
+              "far": 44,
+              "changes": 6,
+              "drawCalls": 14043,
+              "triangles": 1818964,
+              "referenceDrawCalls": 42323,
+              "referenceTriangles": 6848957
+            },
+            {
+              "mae": 0.3039,
+              "greenMae": 0.1789,
+              "referenceGreenPixels": 74855,
+              "residualJump": 0.5385,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 14495,
+              "triangles": 1869545,
+              "referenceDrawCalls": 43128,
+              "referenceTriangles": 6960545
+            },
+            {
+              "mae": 0.2431,
+              "greenMae": 0.1593,
+              "referenceGreenPixels": 77095,
+              "residualJump": 0.5209,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 14985,
+              "triangles": 1927470,
+              "referenceDrawCalls": 43880,
+              "referenceTriangles": 7064079
+            },
+            {
+              "mae": 0.3045,
+              "greenMae": 0.218,
+              "referenceGreenPixels": 77985,
+              "residualJump": 0.5184,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 15438,
+              "triangles": 1977975,
+              "referenceDrawCalls": 44533,
+              "referenceTriangles": 7147288
+            },
+            {
+              "mae": 0.3541,
+              "greenMae": 0.2403,
+              "referenceGreenPixels": 80093,
+              "residualJump": 0.6212,
+              "near": 20,
+              "far": 44,
+              "changes": 4,
+              "drawCalls": 15873,
+              "triangles": 2023134,
+              "referenceDrawCalls": 45160,
+              "referenceTriangles": 7224743
+            },
+            {
+              "mae": 0.3434,
+              "greenMae": 0.2943,
+              "referenceGreenPixels": 78967,
+              "residualJump": 0.651,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 16253,
+              "triangles": 2058754,
+              "referenceDrawCalls": 45732,
+              "referenceTriangles": 7292659
+            },
+            {
+              "mae": 0.1888,
+              "greenMae": 0.1802,
+              "referenceGreenPixels": 76763,
+              "residualJump": 0.5055,
+              "near": 20,
+              "far": 44,
+              "changes": 4,
+              "drawCalls": 16719,
+              "triangles": 2109947,
+              "referenceDrawCalls": 46292,
+              "referenceTriangles": 7358080
+            },
+            {
+              "mae": 0.2292,
+              "greenMae": 0.2092,
+              "referenceGreenPixels": 77670,
+              "residualJump": 0.3869,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 17171,
+              "triangles": 2158608,
+              "referenceDrawCalls": 46838,
+              "referenceTriangles": 7420969
+            },
+            {
+              "mae": 0.0641,
+              "greenMae": 0.0338,
+              "referenceGreenPixels": 77637,
+              "residualJump": 0.2837,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 17669,
+              "triangles": 2215883,
+              "referenceDrawCalls": 47381,
+              "referenceTriangles": 7483822
+            },
+            {
+              "mae": 0.0512,
+              "greenMae": 0.0417,
+              "referenceGreenPixels": 74420,
+              "residualJump": 0.1087,
+              "near": 20,
+              "far": 44,
+              "changes": 0,
+              "drawCalls": 18125,
+              "triangles": 2265542,
+              "referenceDrawCalls": 47880,
+              "referenceTriangles": 7538175
+            },
+            {
+              "mae": 0.0249,
+              "greenMae": 0.0226,
+              "referenceGreenPixels": 72965,
+              "residualJump": 0.0741,
+              "near": 20,
+              "far": 44,
+              "changes": 2,
+              "drawCalls": 18535,
+              "triangles": 2305665,
+              "referenceDrawCalls": 48292,
+              "referenceTriangles": 7577598
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "hlodPerformance": {
+    "node": "v24.24.0",
+    "browser": "159.0.8154.6",
+    "platform": "win32",
+    "channel": "chromium",
+    "cases": [
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgl2",
+        "adapter": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "description": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        },
+        "residency": "hlod",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 12.5,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 67.3,
+            "firstDrawMs": 1157.8,
+            "settledFirstDrawMs": 1169,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 11,
+              "max": 11.2
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.3,
+              "p95": 7,
+              "max": 12.5
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.5,
+              "max": 4.2
+            },
+            "drawCalls": [
+              250,
+              689
+            ],
+            "triangles": [
+              5325,
+              109410
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": [
+              44,
+              58
+            ],
+            "farParents": [
+              12,
+              16
+            ],
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": {
+                "activeFarCells": 54,
+                "visibleParents": 14,
+                "changedParents": 0
+              },
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": {
+                "activeFarCells": 0,
+                "visibleParents": 0,
+                "changedParents": 0
+              },
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 188,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44099967,
+              "textureBytes": 41740861,
+              "attributeBytes": 531688,
+              "indexBytes": 40506,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1652496
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 4.33664,
+              "p95": 11.732992
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 30,
+            "firstDrawMs": 163.7,
+            "settledFirstDrawMs": 166.9,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 5.7,
+              "max": 11.2
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.2,
+              "p95": 6,
+              "max": 9.4
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.3,
+              "max": 1.8
+            },
+            "drawCalls": [
+              250,
+              689
+            ],
+            "triangles": [
+              5325,
+              109410
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": [
+              44,
+              58
+            ],
+            "farParents": [
+              12,
+              16
+            ],
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": {
+                "activeFarCells": 54,
+                "visibleParents": 14,
+                "changedParents": 0
+              },
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": {
+                "activeFarCells": 0,
+                "visibleParents": 0,
+                "changedParents": 0
+              },
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 188,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44099967,
+              "textureBytes": 41740861,
+              "attributeBytes": 531688,
+              "indexBytes": 40506,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1652496
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 2.994176,
+              "p95": 10.055679999999999
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      },
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgpu",
+        "adapter": {
+          "vendor": "nvidia",
+          "architecture": "lovelace",
+          "device": "",
+          "description": "",
+          "fallback": false
+        },
+        "residency": "hlod",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 94.1,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 56.8,
+            "firstDrawMs": 785.6,
+            "settledFirstDrawMs": 801.1,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 11,
+              "max": 16.6
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.7,
+              "p95": 6.9,
+              "max": 13.6
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.5,
+              "max": 3.9
+            },
+            "drawCalls": [
+              250,
+              689
+            ],
+            "triangles": [
+              5325,
+              109410
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": [
+              44,
+              58
+            ],
+            "farParents": [
+              12,
+              16
+            ],
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": {
+                "activeFarCells": 54,
+                "visibleParents": 14,
+                "changedParents": 0
+              },
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": {
+                "activeFarCells": 0,
+                "visibleParents": 0,
+                "changedParents": 0
+              },
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 188,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44073440,
+              "textureBytes": 41740861,
+              "attributeBytes": 540552,
+              "indexBytes": 40506,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1608848
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887339,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 208
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 0.45568000000000003,
+              "p95": 0.529408
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 25.8,
+            "firstDrawMs": 132.7,
+            "settledFirstDrawMs": 140.8,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 5.7,
+              "max": 11.2
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.6,
+              "p95": 6.4,
+              "max": 7.7
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.2,
+              "max": 4.5
+            },
+            "drawCalls": [
+              250,
+              689
+            ],
+            "triangles": [
+              5325,
+              109410
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": [
+              44,
+              58
+            ],
+            "farParents": [
+              12,
+              16
+            ],
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": {
+                "activeFarCells": 54,
+                "visibleParents": 14,
+                "changedParents": 0
+              },
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": {
+                "activeFarCells": 0,
+                "visibleParents": 0,
+                "changedParents": 0
+              },
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 188,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44073440,
+              "textureBytes": 41740861,
+              "attributeBytes": 540552,
+              "indexBytes": 40506,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1608848
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887339,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 208
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 0.47411200000000003,
+              "p95": 0.577536
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      }
+    ]
+  },
+  "controlPerformance": {
+    "node": "v24.24.0",
+    "browser": "159.0.8154.6",
+    "platform": "win32",
+    "channel": "chromium",
+    "cases": [
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgl2",
+        "adapter": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "description": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        },
+        "residency": "all",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 12.3,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 102,
+            "firstDrawMs": 1238.2,
+            "settledFirstDrawMs": 1238.2,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 16.7,
+              "max": 1188.1
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 6.4,
+              "p95": 14.6,
+              "max": 29.1
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0,
+              "p95": 0,
+              "max": 0.1
+            },
+            "drawCalls": [
+              249,
+              2821
+            ],
+            "triangles": [
+              4977,
+              495824
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              64,
+              64
+            ],
+            "residentGlbInstances": [
+              384,
+              384
+            ],
+            "end": {
+              "far": null,
+              "resident": 64,
+              "activeProps": 384,
+              "loaded": 64,
+              "released": 0,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 196608
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 64,
+              "released": 64,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44282644,
+              "textureBytes": 41740861,
+              "attributeBytes": 585508,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1801568
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 5,
+              "p50": 7.735296,
+              "p95": 17.151999999999997
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 66.9,
+            "firstDrawMs": 378.2,
+            "settledFirstDrawMs": 378.2,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 16.7,
+              "max": 355.5
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 7.1,
+              "p95": 15,
+              "max": 17.5
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0,
+              "p95": 0,
+              "max": 0.1
+            },
+            "drawCalls": [
+              249,
+              2821
+            ],
+            "triangles": [
+              4977,
+              495824
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              64,
+              64
+            ],
+            "residentGlbInstances": [
+              384,
+              384
+            ],
+            "end": {
+              "far": null,
+              "resident": 64,
+              "activeProps": 384,
+              "loaded": 64,
+              "released": 0,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 196608
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 64,
+              "released": 64,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44282644,
+              "textureBytes": 41740861,
+              "attributeBytes": 585508,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1801568
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 5,
+              "p50": 6.06208,
+              "p95": 7.2110080000000005
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      },
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgl2",
+        "adapter": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "description": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        },
+        "residency": "stream",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 10.4,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 52.5,
+            "firstDrawMs": 262.2,
+            "settledFirstDrawMs": 270.5,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 5.7,
+              "max": 11.2
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3,
+              "p95": 7.2,
+              "max": 10.6
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.4,
+              "max": 2.5
+            },
+            "drawCalls": [
+              249,
+              677
+            ],
+            "triangles": [
+              4977,
+              88290
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": null,
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 43977156,
+              "textureBytes": 41740861,
+              "attributeBytes": 431908,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1649680
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 1.470464,
+              "p95": 10.236928
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 27,
+            "firstDrawMs": 165.1,
+            "settledFirstDrawMs": 168.2,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 5.7,
+              "max": 11.2
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.3,
+              "p95": 5.9,
+              "max": 8
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.2,
+              "max": 1.9
+            },
+            "drawCalls": [
+              249,
+              677
+            ],
+            "triangles": [
+              4977,
+              88290
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": null,
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 43977156,
+              "textureBytes": 41740861,
+              "attributeBytes": 431908,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1649680
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887937,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 224
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 5.909504,
+              "p95": 8.902656
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      },
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgpu",
+        "adapter": {
+          "vendor": "nvidia",
+          "architecture": "lovelace",
+          "device": "",
+          "description": "",
+          "fallback": false
+        },
+        "residency": "all",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 99.1,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 93.7,
+            "firstDrawMs": 843.8,
+            "settledFirstDrawMs": 843.8,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 16.7,
+              "max": 27.8
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 6.1,
+              "p95": 14.5,
+              "max": 31.6
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "drawCalls": [
+              249,
+              2821
+            ],
+            "triangles": [
+              4977,
+              495824
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              64,
+              64
+            ],
+            "residentGlbInstances": [
+              384,
+              384
+            ],
+            "end": {
+              "far": null,
+              "resident": 64,
+              "activeProps": 384,
+              "loaded": 64,
+              "released": 0,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 196608
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 64,
+              "released": 64,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44249183,
+              "textureBytes": 41740861,
+              "attributeBytes": 594372,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1753008
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887339,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 208
+            },
+            "gpuRenderMs": {
+              "samples": 5,
+              "p50": 0.739328,
+              "p95": 0.82944
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 65.4,
+            "firstDrawMs": 296.2,
+            "settledFirstDrawMs": 296.2,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 16.7,
+              "max": 22.3
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 6.4,
+              "p95": 15.5,
+              "max": 23
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0,
+              "p95": 0,
+              "max": 0.1
+            },
+            "drawCalls": [
+              249,
+              2821
+            ],
+            "triangles": [
+              4977,
+              495824
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              64,
+              64
+            ],
+            "residentGlbInstances": [
+              384,
+              384
+            ],
+            "end": {
+              "far": null,
+              "resident": 64,
+              "activeProps": 384,
+              "loaded": 64,
+              "released": 0,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 196608
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 64,
+              "released": 64,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 44249183,
+              "textureBytes": 41740861,
+              "attributeBytes": 594372,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1753008
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887339,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 208
+            },
+            "gpuRenderMs": {
+              "samples": 5,
+              "p50": 1.411072,
+              "p95": 1.95584
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      },
+      {
+        "schema": 1,
+        "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "three": "187",
+        "route": [
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "舞台与二层",
+            "position": [
+              7,
+              4.2,
+              7
+            ],
+            "target": [
+              -2,
+              2,
+              -2
+            ]
+          },
+          {
+            "name": "庭院",
+            "position": [
+              8,
+              4,
+              34
+            ],
+            "target": [
+              0,
+              1.5,
+              4
+            ]
+          },
+          {
+            "name": "庄园外场",
+            "position": [
+              -6,
+              6,
+              86
+            ],
+            "target": [
+              0,
+              1,
+              50
+            ]
+          },
+          {
+            "name": "林道",
+            "position": [
+              1,
+              7,
+              157
+            ],
+            "target": [
+              0,
+              1,
+              116
+            ]
+          }
+        ],
+        "routeSamples": 144,
+        "scope": "visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings",
+        "backend": "webgpu",
+        "adapter": {
+          "vendor": "nvidia",
+          "architecture": "lovelace",
+          "device": "",
+          "description": "",
+          "fallback": false
+        },
+        "residency": "stream",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rendererInitMs": 106.9,
+        "runs": [
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 53.6,
+            "firstDrawMs": 704.6,
+            "settledFirstDrawMs": 715.2,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 11.1,
+              "max": 16.6
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.6,
+              "p95": 6.7,
+              "max": 14.3
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.6,
+              "max": 4
+            },
+            "drawCalls": [
+              249,
+              677
+            ],
+            "triangles": [
+              4977,
+              88290
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": null,
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 43948863,
+              "textureBytes": 41740861,
+              "attributeBytes": 440772,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1606288
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887339,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 208
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 0.397312,
+              "p95": 0.47616
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          },
+          {
+            "assets": [
+              {
+                "path": "/assets/freight/cheesebox-01-1k.glb",
+                "bytes": 492280
+              },
+              {
+                "path": "/assets/agent-robot.glb",
+                "bytes": 464216
+              },
+              {
+                "path": "/assets/cabinet.glb",
+                "bytes": 1992
+              }
+            ],
+            "authored": {
+              "chunks": 64,
+              "trees": 1536,
+              "glbInstances": 384,
+              "buildingFloors": 2
+            },
+            "assetsReadyMs": 28.2,
+            "firstDrawMs": 133.9,
+            "settledFirstDrawMs": 142.7,
+            "frameIntervalMs": {
+              "samples": 144,
+              "p50": 5.6,
+              "p95": 11.1,
+              "max": 11.2
+            },
+            "cpuRenderSubmitMs": {
+              "samples": 144,
+              "p50": 3.8,
+              "p95": 7.2,
+              "max": 9
+            },
+            "visualStreamUpdateMs": {
+              "samples": 144,
+              "p50": 0.1,
+              "p95": 1.3,
+              "max": 2.6
+            },
+            "drawCalls": [
+              249,
+              677
+            ],
+            "triangles": [
+              4977,
+              88290
+            ],
+            "closestCellCoverage": {
+              "frames": 144,
+              "distinctIds": [
+                "grove-60",
+                "grove-59",
+                "grove-51",
+                "grove-43",
+                "grove-35",
+                "grove-27",
+                "grove-28",
+                "grove-20",
+                "grove-12",
+                "grove-4"
+              ]
+            },
+            "farCells": null,
+            "farParents": null,
+            "residentChunks": [
+              6,
+              20
+            ],
+            "residentGlbInstances": [
+              36,
+              120
+            ],
+            "end": {
+              "far": null,
+              "resident": 10,
+              "activeProps": 60,
+              "loaded": 71,
+              "released": 61,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 30720
+            },
+            "closed": {
+              "far": null,
+              "resident": 0,
+              "activeProps": 0,
+              "loaded": 71,
+              "released": 71,
+              "pending": 0,
+              "errors": 0,
+              "disposeErrors": 0,
+              "reservedInstanceBytes": 0
+            },
+            "rendererBefore": {
+              "geometries": 0,
+              "textures": 0
+            },
+            "nativeBeforeClose": {
+              "geometries": 187,
+              "textures": 9
+            },
+            "nativeAfterClose": {
+              "geometries": 1,
+              "textures": 3
+            },
+            "trackedMemoryBeforeClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 43948863,
+              "textureBytes": 41740861,
+              "attributeBytes": 440772,
+              "indexBytes": 40386,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 1606288
+            },
+            "trackedMemoryAfterClose": {
+              "scope": "renderer-accounted-not-device-vram",
+              "totalBytes": 24887339,
+              "textureBytes": 24884224,
+              "attributeBytes": 36,
+              "indexBytes": 0,
+              "storageBytes": 0,
+              "renderTargets": 1,
+              "uniformBytes": 208
+            },
+            "gpuRenderMs": {
+              "samples": 4,
+              "p50": 0.417792,
+              "p95": 0.676864
+            },
+            "gpuTimingState": "ready",
+            "gpuTimingError": null
+          }
+        ]
+      }
+    ]
+  }
+}

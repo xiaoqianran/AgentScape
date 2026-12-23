@@ -16,3 +16,5 @@
 - 两次关闭都要求视觉层归属归零、加载和释放计数相等，并记录 renderer 清理后几何/纹理计数；非零引擎缓存不等于泄漏，两个循环相等也不是长时稳定性证明。
 
 [PC2 实测原始结果](../../docs/evidence/music-estate-rtx4060-2026-12-23.json) · [下一代引擎路线](../../planning/engine-evolution-2026-12-23.md)
+
+远景树木代理另见 [HLOD 对照实验](HLOD.md)。

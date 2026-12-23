@@ -65,7 +65,7 @@ async function measure(mode,residency) {
         renderer.render(scene,camera);await synchronize();
         const firstDrawMs=number(performance.now()-opened);
         let completeFirstFrame=firstDrawMs;
-        if(residency==='stream') {
+        if(residency!=='all') {
           let before=initial,ready=false;
           for(let i=0;i<10;i++){
             await frame();
@@ -77,7 +77,7 @@ async function measure(mode,residency) {
           if(!ready)stop('First visual cell set did not settle');
           completeFirstFrame=number(performance.now()-opened);
         }
-        const metrics={interval:[],submit:[],streamUpdate:[],calls:[],triangles:[],resident:[],activeProps:[]};
+        const metrics={farCells:[],farParents:[],interval:[],submit:[],streamUpdate:[],calls:[],triangles:[],resident:[],activeProps:[]};
         const nearestCells=new Set();
         let last=await frame();
         for(let i=0;i<route.length-1;i++){
@@ -101,7 +101,8 @@ async function measure(mode,residency) {
             metrics.interval.push(wall-last);metrics.streamUpdate.push(afterUpdate-cpu);
             metrics.submit.push(submitted-drawStart);
             metrics.calls.push(counts.calls);metrics.triangles.push(counts.triangles);
-            metrics.resident.push(s.resident);metrics.activeProps.push(s.activeProps);
+            metrics.resident.push(s.resident);
+            if(s.far){metrics.farCells.push(s.far.activeFarCells);metrics.farParents.push(s.far.visibleParents);}metrics.activeProps.push(s.activeProps);
             last=wall;
           }
         }
@@ -110,10 +111,10 @@ async function measure(mode,residency) {
         const diagnostic=probe.snapshot();
         if(diagnostic.health!=='ready')stop('Renderer error '+JSON.stringify(diagnostic.lastError));
         const end=estate.read(),nativeBeforeClose=counters(renderer);
-        if(residency==='stream'&&(!(end.released>0)||Math.max(...metrics.resident)>20))stop('Stream residency contract violated');
+        if(residency!=='all'&&(!(end.released>0)||Math.max(...metrics.resident)>20))stop('Stream residency contract violated');
         if(residency==='all'&&(end.released!==0||end.resident!==estate.authored.chunks))stop('All-resident control did not hold all chunks');
         closed=estate.close();
-        if(closed.resident||closed.activeProps||closed.pending||closed.reservedInstanceBytes||closed.disposeErrors||
+        if(closed.resident||closed.activeProps||closed.pending||closed.reservedInstanceBytes||closed.disposeErrors||closed.far?.activeFarCells||
           closed.loaded!==closed.released||scene.children.length)stop('World resource release incomplete');
         scene.fog=null;scene.background=null;
         // Allow renderer bookkeeping and pending draws to settle before counters.
@@ -122,6 +123,7 @@ async function measure(mode,residency) {
           frameIntervalMs:summary(metrics.interval),cpuRenderSubmitMs:summary(metrics.submit),
           visualStreamUpdateMs:summary(metrics.streamUpdate),drawCalls:range(metrics.calls),triangles:range(metrics.triangles),
           closestCellCoverage:{frames:metrics.interval.length,distinctIds:[...nearestCells]},
+          farCells:metrics.farCells.length?range(metrics.farCells):null,farParents:metrics.farParents.length?range(metrics.farParents):null,
           residentChunks:range(metrics.resident),residentGlbInstances:range(metrics.activeProps),end,closed,
           rendererBefore,nativeBeforeClose,nativeAfterClose:counters(renderer),
           trackedMemoryBeforeClose:diagnostic.trackedMemory,trackedMemoryAfterClose:probe.snapshot().trackedMemory,
@@ -135,8 +137,10 @@ button.addEventListener('click',async()=>{
   window.estateBaseline=null;button.disabled=true;output.dataset.state='running';output.textContent='正在采样，请让标签页保持可见…';
   const mode=query.get('backend')??'webgl2', residency=query.get('residency')??'stream';
   try{
-    if(!['webgpu','webgl2'].includes(mode)||!['all','stream'].includes(residency))stop('Invalid benchmark case');
-    const result=await measure(mode,residency);
+    if(!['webgpu','webgl2'].includes(mode)||!['all','stream','hlod'].includes(residency))stop('Invalid benchmark case');
+    const result=query.get('quality')==='1'
+      ? await (await import('./forest-quality.js')).runForestQuality(mode)
+      : await measure(mode,residency);
     window.estateBaseline={schema:1,browser:navigator.userAgent,three:THREE.REVISION,route,
       routeSamples:(route.length-1)*intervals,scope:'visual-only; sampled GPU render total where supported, no per-pass/physics/audio timings',...result};
     output.textContent=JSON.stringify(window.estateBaseline,null,2);output.dataset.state='done';
