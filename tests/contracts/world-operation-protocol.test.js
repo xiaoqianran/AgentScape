@@ -17,7 +17,7 @@ it('only advertises operations whose underlying tool is available and rejects in
     [request('constructor'), 'UNKNOWN_OPERATION'],
     [request('query.objects', { limit: 0 }), 'INVALID_ARGUMENTS'],
     [request('world.status'), 'WORLD_SESSION_REQUIRED'],
-    [request('world.create', {}, { requestId: randomUUID() }), 'REQUEST_ID_UNSUPPORTED'],
+    [request('world.list', {}, { requestId: randomUUID() }), 'REQUEST_ID_UNSUPPORTED'],
     [request('object.remove', { id: 'cup' }), 'REQUEST_ID_REQUIRED'],
     [request('query.objects', {}, { expectedRevision: 0 }), 'EXPECTED_REVISION_UNSUPPORTED'],
     [request('query.objects', { worldSessionId: randomUUID() }), 'INVALID_ARGUMENTS'],
@@ -32,6 +32,19 @@ it('only advertises operations whose underlying tool is available and rejects in
     [request('asset.inspect', {assetId:'asset',includeSource:true}), 'INVALID_ARGUMENTS']
   ]) expect(await dispatchWorldOperation(input, invoke)).toMatchObject({ ok: false, error: { code } });
   expect(invoke).not.toHaveBeenCalled();
+});
+
+it('preserves legacy world.create while advertising optional replay identity', async () => {
+  expect(listWorldOperations().find(item => item.name === 'world.create')).toMatchObject({
+    requestId: 'unsupported', supportsOptionalRequestId: true
+  });
+  const receipt = { worldSessionId: randomUUID() };
+  const invoke = vi.fn(() => receipt);
+  const requestId = randomUUID();
+  expect(await dispatchWorldOperation(request('world.create'), invoke)).toMatchObject({ ok: true, data: receipt });
+  expect(invoke).toHaveBeenLastCalledWith('session_create', {});
+  expect(await dispatchWorldOperation(request('world.create', {}, { requestId }), invoke)).toMatchObject({ ok: true, data: receipt, requestId });
+  expect(invoke).toHaveBeenLastCalledWith('session_create', { requestId });
 });
 
 it('reports actual fixed ticks, including a partial advance, without inventing verification', async () => {
