@@ -43,3 +43,17 @@ it('preserves nonzero angular velocity and resting sleep state using solver, rej
    expect(world.observe({limit:20}).total).toBe(3);
  }finally{fresh?.close();world.close();}
 });
+import {assetDigest,canonicalAssetJson} from '../../modules/asset/model/AssetInputContracts.js';
+it('rejects contradictory sleeping velocities and invalid schema with stable code',async()=>{
+ const w=await openScene({project});
+ try{
+  await w.addModel({id:'fall',asset:'builtin://cup',position:[0,5,0]});w.step();
+  const cp=(await w.saveCheckpoint()).value;
+  const contradictory=structuredClone(cp);contradictory.bodies[0].sleeping=true;
+  const {integrity,...payload}=contradictory;
+  contradictory.integrity=await assetDigest(new TextEncoder().encode(canonicalAssetJson(payload)));
+  await expect(parseManagedCheckpoint(contradictory)).rejects.toMatchObject({code:'CHECKPOINT_SCHEMA_INVALID'});
+  await expect(parseManagedCheckpoint({...cp,schemaVersion:2})).rejects.toMatchObject({code:'CHECKPOINT_SCHEMA_INVALID'});
+  expect(w.getLifecycleState()).toBe('ready');
+ }finally{w.close();}
+});

@@ -62,6 +62,20 @@ async function preparePortableAssets(assets) {
   return {ids,prepared};
 }
 
+// Old v1 bundles embedded the builtin cabinet under its catalog id. Reuse
+// only the identical trusted definition and bytes; never overwrite it.
+async function installPortableAssets(module,prepared) {
+  for(const item of prepared) {
+    if(Object.hasOwn(assetManifests,item.id) && module.hasAsset(item.id)) {
+      const existing=module.getManifest(item.id);
+      if(canonicalAssetJson(portableAssetDefinition(existing))!==canonicalAssetJson(item.definition) ||
+        await assetDigest(await module.readAssetBytes(item.id))!==item.sha256) throw new Error('ASSET_ID_CONFLICT');
+      continue;
+    }
+    await module.importPackageAsset(item);
+  }
+}
+
 /** JSON transport for scene.json, lock, runtime snapshot and embedded resources.
  * Directory/ZIP adapters can encode these same bytes without executing sources.
  */
@@ -81,7 +95,7 @@ export async function exportRuntimeState(world, { name = 'Untitled World', readR
     total += bytes.length; if (total > maxResourceBytes) throw budgetError('RESOURCE_LIMIT',{...portableSaveBudget(snapshot.assets.length),actualBytes:total});
     const sha256=await assetDigest(bytes),definition=portableAssetDefinition(manifest);
     // Portable bundles own the compiled bytes; never write into immutable owner-global pa_ storage.
-    const portableId=/^pa_[a-f0-9]{64}$/.test(manifest.id)
+    const portableId=/^pa_[a-f0-9]{64}$/.test(manifest.id) || Object.hasOwn(assetManifests,manifest.id)
       ? 'asset_'+await assetDigest(new TextEncoder().encode(canonicalAssetJson({globalId:manifest.id,sha256,definition})))
       : manifest.id;
     assetAliases[manifest.id]=portableId;
@@ -100,7 +114,7 @@ export async function restoreRuntimeState(world, { snapshot, assets }, {deferNat
   if (snapshot.assets.length || snapshot.metadata?.environment !== world.environment.id || !Array.isArray(assets)) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   if (assets.length > maxAssets) throw new Error('RESOURCE_LIMIT');
   const {prepared} = await preparePortableAssets(assets);
-  for (const item of prepared) await world.assetModule.importPackageAsset(item);
+  await installPortableAssets(world.assetModule,prepared);
   if(deferNativePhysics){const {nativePhysics,...managed}=snapshot;await world.restore(managed);return nativePhysics;}
   await world.restore(snapshot);
 }
@@ -154,9 +168,7 @@ export async function openScenePackage(input, { container = null, assetModule = 
   const {ids,prepared} = await preparePortableAssets(bundle.assets);
   const assets = assetModule || createAssetModule({ assetBaseUrl, volatile: true, manifests: Object.fromEntries(Object.entries(assetManifests).filter(([id]) => !ids.has(id))), manifestStore: null, libraryStore: null });
   assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
-  for (const item of prepared) {
-    await assets.importPackageAsset(item);
-  }
+  await installPortableAssets(assets,prepared);
   const { openScene } = await import('./SceneFacade.js');
   const scene = await openScene({ container, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, project: { ...project, objects: [], style: undefined } });
   try { await scene.restoreSnapshot(bundle.snapshot, { prepared: true }); if (bundle.style) await scene.setStyle(bundle.style); return scene; }

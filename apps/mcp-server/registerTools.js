@@ -377,6 +377,8 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   }
   return sceneRun(a,'save',{},async s=>{
    const result=await s.host.scene.save({editable:s.forge.export(s.host.world),readResource:async url=>{
+    const trusted=await s.host.world.assetModule.loader.gltfLoader.readTrustedBytes?.(url);
+    if(trusted)return trusted;
     const prefix='data:model/gltf-binary;base64,';
     if(!url?.startsWith(prefix)) throw new Error('RESOURCE_UNAVAILABLE');
     return new Uint8Array(Buffer.from(url.slice(prefix.length),'base64'));

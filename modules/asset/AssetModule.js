@@ -12,7 +12,7 @@ import { LocalAssetLibrary } from './persistence/LocalAssetLibrary.js';
 import { LocalAssetLibraryStore } from './persistence/LocalAssetLibraryStore.js';
 import { assetAdmission } from './model/admission.js';
 import { mechanicalDraftSchema, mechanicalDraftToAssetRecipe, mechanicalDraftToManifest } from './model/MechanicalAssetDraft.js';
-import { recipeSchema, canonicalAssetJson, assetDigest, assertEmbeddedGLB, interactionReviewSchema } from './model/AssetInputContracts.js';
+import { recipeSchema, canonicalAssetJson, assetDigest, assertEmbeddedGLB, interactionReviewSchema, portableAssetDefinition } from './model/AssetInputContracts.js';
 
 /** Load an unregistered visual asset, with optional GLTF plugins. The caller
  * owns the returned scene; the temporary decoder/loader is always released. */
@@ -123,6 +123,8 @@ export function createAssetModule({
         return entry.bytes.slice();
       }
       if (manifest.source.kind !== 'glb') throw new Error('RESOURCE_UNAVAILABLE');
+      const trusted=await loader.gltfLoader.readTrustedBytes?.(manifest.source.url);
+      if(trusted) return trusted;
       const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
       return new AssetCompiler({ store }).fetchBytes(manifest.source.url);
     },
@@ -135,7 +137,10 @@ export function createAssetModule({
         for (const entry of entries) if (registry.has(entry.manifest.id)) {
           const existing = registry.getManifest(entry.manifest.id);
           const definition = Object.fromEntries(Object.keys(entry.expectedDefinition).map(key => [key, existing[key]]));
-          if (canonicalAssetJson(definition) !== canonicalAssetJson(entry.expectedDefinition) || await assetDigest(await module.readAssetBytes(existing.id)) !== entry.expectedSourceHash) throw new Error('ASSET_ID_CONFLICT');
+          const existingHash=await assetDigest(await module.readAssetBytes(existing.id));
+          const originalMatches=canonicalAssetJson(definition)===canonicalAssetJson(entry.expectedDefinition) && existingHash===entry.expectedSourceHash;
+          const compiledMatches=existing.source.kind==='compiled' && canonicalAssetJson(portableAssetDefinition(existing))===canonicalAssetJson(portableAssetDefinition(entry.manifest)) && existingHash===await assetDigest(entry.bytes);
+          if(!originalMatches && !compiledMatches) throw new Error('ASSET_ID_CONFLICT');
         }
         for (const entry of entries) {
           if (registry.has(entry.manifest.id)) continue;
@@ -179,7 +184,8 @@ export function createAssetModule({
         ? await compiler.compileVisual({ bytes, assetId:id, label:definition.label, persist:false })
         : await compiler.compile({ bytes, assetId:id, sourceName:'package.glb', definition,
           authoringIntent:{usage:'interactive'}, persist:false });
-      output.manifest.capabilityLevel = definition.capabilityLevel;
+      if(definition.capabilityLevel == null) delete output.manifest.capabilityLevel;
+      else output.manifest.capabilityLevel = definition.capabilityLevel;
       if (Object.values(output.manifest.parts || {}).some(part=>part.joint && part.joint.type!=='fixed')) {
         if (!articulationVerifier) throw Object.assign(new Error('Runtime verification unavailable'), {code:'RUNTIME_VERIFICATION_UNAVAILABLE'});
         const report=await articulationVerifier.verify(id,{manifest:output.manifest,requireRegistration:true,requireSettled:true,
