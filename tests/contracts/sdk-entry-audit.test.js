@@ -39,4 +39,35 @@ describe('SDK dependency boundaries',()=>{
       expect(hits).toHaveLength(2);
     });
   });
+  it('allows only the plugin compatibility module to read its own package metadata',()=>{
+    fixture({'docs/architecture/target-architecture.md':'fixture',
+      'application/generation/GenerationOrchestrator.js':'export {}',
+      'sdk/typescript/package.json':'{"version":"1.1.0"}',
+      'sdk/typescript/src/plugin-contract.js':"import pkg from '../package.json' with {type:'json'};"
+    },dir=>{
+      expect(validateDomainBoundaries(dir).failures).toEqual([]);
+      writeFileSync(join(dir,'sdk/typescript/src/plugin-contract.js'),"import pkg from '../../../package.json' with {type:'json'};");
+      writeFileSync(join(dir,'sdk/typescript/src/another.js'),"import pkg from '../package.json' with {type:'json'};");
+      const hits=validateDomainBoundaries(dir).failures.filter(e=>e.startsWith('Lightweight SDK'));
+      expect(hits).toHaveLength(2);
+    });
+  });
+
+  it('keeps a single runtime asset construction owner, including aliased constructors',()=>{
+    const owner='modules/asset/RuntimeAssets.js';
+    const valid="import {AssetRegistry} from './registry/AssetRegistry.js'; import {AssetLoader as Loader} from './loading/AssetLoader.js'; export const make=()=>[new AssetRegistry(),new Loader()];";
+    fixture({'docs/architecture/target-architecture.md':'fixture',
+      'application/generation/GenerationOrchestrator.js':'export {}',
+      [owner]:valid,
+      'modules/asset/AssetModule.js':"import {make} from './RuntimeAssets.js'; export const create=()=>make();"
+    },dir=>{
+      expect(validateDomainBoundaries(dir).failures).toEqual([]);
+      writeFileSync(join(dir,owner),valid+'export const extra=()=>new Loader();');
+      writeFileSync(join(dir,'modules/asset/AssetModule.js'),"import {AssetRegistry as Registry} from './registry/AssetRegistry.js'; export const create=()=>new Registry();");
+      const hits=validateDomainBoundaries(dir).failures;
+      expect(hits).toContain('Asset loader ownership violation: '+owner+' must construct exactly one AssetLoader (found 2)');
+      expect(hits).toContain('Asset registry ownership violation: modules/asset/AssetModule.js constructs AssetRegistry outside RuntimeAssets');
+      expect(hits).toContain('Asset construction boundary violation: modules/asset/AssetModule.js imports modules/asset/registry/AssetRegistry.js outside RuntimeAssets');
+    });
+  });
 });

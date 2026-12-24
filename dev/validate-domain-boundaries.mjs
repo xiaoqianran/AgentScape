@@ -20,6 +20,7 @@ const walk = (dir) => {
 
 const relative = (file) => path.relative(root, file).replaceAll(path.sep, "/");
 const importCache = new Map();
+const assetConstructors = new Map();
 const imports = (file) => {
   if (importCache.has(file)) return importCache.get(file);
   const plugins = [];
@@ -29,6 +30,14 @@ const imports = (file) => {
     sourceType: "unambiguous", createImportExpressions: true, plugins
   });
   const dependencies = new Set();
+  const constructorNames = new Map([['AssetRegistry','AssetRegistry'],['AssetLoader','AssetLoader']]);
+  for (const statement of ast.program.body) {
+    if (statement.type !== 'ImportDeclaration') continue;
+    for (const item of statement.specifiers) {
+      if (constructorNames.has(item.imported?.name)) constructorNames.set(item.local.name,item.imported.name);
+    }
+  }
+  const constructions = { AssetRegistry:0, AssetLoader:0 };
   function add(source) {
     if (source?.type === 'StringLiteral') dependencies.add(source.value);
     else if (source?.type === 'TemplateLiteral' && source.expressions.length === 0 &&
@@ -36,6 +45,11 @@ const imports = (file) => {
   }
   function visit(node) {
     if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'NewExpression') {
+      const name = node.callee.type==='Identifier' ? constructorNames.get(node.callee.name)
+        : node.callee.type==='MemberExpression' ? (node.callee.computed ? node.callee.property.value : node.callee.property.name) : null;
+      if (Object.hasOwn(constructions,name)) constructions[name]++;
+    }
     switch (node.type) {
       case 'ImportDeclaration':
       case 'ExportNamedDeclaration':
@@ -58,6 +72,7 @@ const imports = (file) => {
   visit(ast.program);
   const result = [...dependencies];
   importCache.set(file, result);
+  assetConstructors.set(file, constructions);
   return result;
 };
 const resolveImport = (file, specifier) => {
@@ -94,7 +109,9 @@ for (const file of [...walk(path.join(root,corePrefix)),path.join(root,sharedLif
     const target = resolveImport(file,specifier);
     const inCore = target?.startsWith(corePrefix);
     const legacyEdge = relative(file) === corePrefix+'core.js' && target === sharedLifecycle;
-    if (inCore && relative(file)!==sharedLifecycle || legacyEdge || specifier==='three' && relative(file)!==sharedLifecycle) continue;
+    // The package's own version is bundled into the plugin compatibility check.
+    const ownManifest = relative(file) === corePrefix+'plugin-contract.js' && target === 'sdk/typescript/package.json';
+    if (inCore && relative(file)!==sharedLifecycle || legacyEdge || ownManifest || specifier==='three' && relative(file)!==sharedLifecycle) continue;
     failures.push('Lightweight SDK imports outside its contract: '+relative(file)+' -> '+specifier);
   }
 }
@@ -348,16 +365,25 @@ if (!fs.existsSync(expectedOrchestrator)) failures.push("Cross-domain generation
 for (const file of productJs) {
   const name = relative(file);
   const source = fs.readFileSync(file, "utf8");
-  if (name !== "modules/asset/AssetModule.js") {
-    if (/\bnew\s+AssetRegistry\s*\(/.test(source)) failures.push(`Asset registry ownership violation: ${name} constructs AssetRegistry outside AssetModule`);
-    if (/\bnew\s+AssetLoader\s*\(/.test(source)) failures.push(`Asset loader ownership violation: ${name} constructs AssetLoader outside AssetModule`);
+  // RuntimeAssets is the sole construction factory. AssetModule delegates to
+  // it, retaining production/storage ownership and the same registry/loader.
+  imports(file);
+  const runtimeOwner = name === 'modules/asset/RuntimeAssets.js';
+  for (const [kind,count] of Object.entries(assetConstructors.get(file))) {
+    const label = kind==='AssetRegistry' ? 'Asset registry' : 'Asset loader';
+    if (runtimeOwner && count!==1) failures.push(label+' ownership violation: '+name+' must construct exactly one '+kind+' (found '+count+')');
+    if (!runtimeOwner && count) failures.push(label+' ownership violation: '+name+' constructs '+kind+' outside RuntimeAssets');
   }
+
   if (name !== "modules/artifact/ArtifactModule.js") {
     if (/\bnew\s+ArtifactRegistry\s*\(/.test(source)) failures.push(`Artifact state ownership violation: ${name} constructs ArtifactRegistry outside ArtifactModule`);
     if (/\bnew\s+MemoryArtifactByteStore\s*\(/.test(source)) failures.push(`Artifact state ownership violation: ${name} constructs MemoryArtifactByteStore outside ArtifactModule`);
   }
   for (const specifier of imports(file)) {
     const target = resolveImport(file, specifier);
+    if (!runtimeOwner && ['modules/asset/registry/AssetRegistry.js','modules/asset/loading/AssetLoader.js'].includes(target)) {
+      failures.push('Asset construction boundary violation: '+name+' imports '+target+' outside RuntimeAssets');
+    }
     if (target === "modules/asset/production/AssetProductionPipeline.js" && name !== "modules/asset/AssetModule.js") {
       failures.push(`Asset production boundary violation: ${name} imports AssetProductionPipeline outside AssetModule`);
     }
