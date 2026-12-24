@@ -35,3 +35,14 @@ The GPU fixture loads one cabinet and clones its hierarchy, sharing mesh resourc
 |Dense cabinets + physics|10,000 / 10,000|20,000 / 240,000|56.0 ms|44.1 / 77.2 / 220.8 ms|
 
 Readback includes CPU submission, driver overhead and waiting for the GPU; it is **not GPU-only time**. A render-only control run gave 17.0 ms P95 at 10k, and 1k had a 96.8 ms max outlier despite a 3.6 ms P95. The dense combined run also had a 181.2 ms maximum physics step. No claims about 60 Hz, differential regressions or throughput across hardware should be based on 24 frames. For optimization, compare batched/instanced rendering on the same camera and separately test sleeping/contact workloads; do not hide jitter by averaging.
+
+### Static draw-batching control (benchmark only; no change to production)
+
+Run `node dev/benchmarks/mixed-render.mjs --instancing`. The reference draws the two mesh/material parts of every cabinet separately. The alternative copies **the same world-space matrices** into one Three.js InstancedMesh per part. Both render 10,000 cabinet placements, 240,000 triangles, the same materials/lighting and the same camera; no physics or per-frame transforms. The alternative does not retain 10,000 live render hierarchies. Full 640×360 RGBA comparison in both orders found **0 differing pixels out of 230,400** (31,486 nonblack). The check also detects silhouette changes independently.
+
+|Order|Draw calls, reference → instanced|P50 render + sync readback|P95 render + sync readback|
+|---|---:|---:|---:|
+|Reference then instanced|20,000 → 2|30.5 → 2.4 ms|126.8 → 4.4 ms|
+|Instanced then reference|20,000 → 2|29.6 → 2.6 ms|36.1 → 3.4 ms|
+
+The median improvement survives reversing order; the unbatched tail is noisy. Two short runs on a shared developer PC are insufficient for a hardware-wide speedup claim. This demonstrates headroom for **static repeated geometry**, not an automatic runtime optimization. Dynamic transforms, third-party materials, per-object selection/visibility, independent bounds and physics remain separate concerns; an opt-in production path must retain a stable instance-index ↔ object-ID mapping and handle disposal, edits and culling.

@@ -232,5 +232,123 @@
         "max": 220.79999999701977
       }
     }
+  ],
+  "staticInstancing": [
+    {
+      "browser": "159.0.8154.6",
+      "batchedFirst": false,
+      "normal": {
+        "mode": "dense-static",
+        "count": 10000,
+        "width": 640,
+        "height": 360,
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "dynamicBodies": 0,
+        "drawCalls": 20000,
+        "triangles": 240000,
+        "nonBlackPixels": 31486,
+        "warmup": 5,
+        "measured": 24,
+        "renderAndReadbackMs": {
+          "p50": 30.5,
+          "p95": 126.79999999701977,
+          "max": 204.70000000298023
+        },
+        "rafIntervalMs": {
+          "p50": 38.5,
+          "p95": 200.0999999999999,
+          "max": 211.20000000000027
+        }
+      },
+      "batched": {
+        "mode": "dense-instanced",
+        "count": 10000,
+        "width": 640,
+        "height": 360,
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "dynamicBodies": 0,
+        "drawCalls": 2,
+        "triangles": 240000,
+        "nonBlackPixels": 31486,
+        "warmup": 5,
+        "measured": 24,
+        "renderAndReadbackMs": {
+          "p50": 2.3999999910593033,
+          "p95": 4.399999991059303,
+          "max": 4.5
+        },
+        "rafIntervalMs": {
+          "p50": 5.599999999999909,
+          "p95": 5.600000000000364,
+          "max": 5.699999999999818
+        }
+      },
+      "comparison": {
+        "pixels": 230400,
+        "differingPixels": 0,
+        "pixelsOverTwo": 0,
+        "silhouetteDiff": 0,
+        "maxChannelDelta": 0,
+        "meanAbsoluteChannelError": 0
+      }
+    },
+    {
+      "browser": "159.0.8154.6",
+      "batchedFirst": true,
+      "normal": {
+        "mode": "dense-static",
+        "count": 10000,
+        "width": 640,
+        "height": 360,
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "dynamicBodies": 0,
+        "drawCalls": 20000,
+        "triangles": 240000,
+        "nonBlackPixels": 31486,
+        "warmup": 5,
+        "measured": 24,
+        "renderAndReadbackMs": {
+          "p50": 29.599999994039536,
+          "p95": 36.1000000089407,
+          "max": 36.3999999910593
+        },
+        "rafIntervalMs": {
+          "p50": 28.300000000000182,
+          "p95": 38.5,
+          "max": 38.899999999999636
+        }
+      },
+      "batched": {
+        "mode": "dense-instanced",
+        "count": 10000,
+        "width": 640,
+        "height": 360,
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "dynamicBodies": 0,
+        "drawCalls": 2,
+        "triangles": 240000,
+        "nonBlackPixels": 31486,
+        "warmup": 5,
+        "measured": 24,
+        "renderAndReadbackMs": {
+          "p50": 2.5999999940395355,
+          "p95": 3.4000000059604645,
+          "max": 6.0999999940395355
+        },
+        "rafIntervalMs": {
+          "p50": 5.599999999999909,
+          "p95": 5.600000000000364,
+          "max": 5.699999999999818
+        }
+      },
+      "comparison": {
+        "pixels": 230400,
+        "differingPixels": 0,
+        "pixelsOverTwo": 0,
+        "silhouetteDiff": 0,
+        "maxChannelDelta": 0,
+        "meanAbsoluteChannelError": 0
+      }
+    }
   ]
 }
