@@ -6,6 +6,7 @@ import json
 import os
 import re
 from contextlib import AbstractContextManager, closing
+from copy import deepcopy
 from dataclasses import dataclass
 from time import monotonic, sleep
 from typing import Any, Generator, Generic, Iterator, Literal, Mapping, NotRequired, Sequence, TypedDict, TypeVar, cast
@@ -53,7 +54,7 @@ class Pose(TypedDict):
 
 
 class PreparedUpdate(TypedDict):
-    operation: Literal["object.setTransform"]
+    operation: Literal["object.patchTransform", "object.setTransform"]
     params: dict[str, Any]
     options: dict[str, Any]
 
@@ -543,10 +544,20 @@ class WorldClient:
                             expected_revision=expected_revision, request_id=request_id)
 
     def prepare_update(self, world: str, id: str, changes: Mapping[str, Any], *,
-                       expected_revision: int | None = None, request_id: str | None = None) -> PreparedUpdate:
+                       expected_revision: int | None = None, request_id: str | None = None,
+                       allow_legacy_full_transform: bool = False) -> PreparedUpdate:
         # Exact transport-neutral envelope, compatible with the Node helper.
         if not id or not changes or set(changes) - {"position", "quaternion", "scale"}:
             raise WorldOperationError("INVALID_ARGUMENTS")
+        if not allow_legacy_full_transform:
+            if not any(spec.name == "object.patchTransform" for spec in self.operations()):
+                raise WorldOperationError("PATCH_TRANSFORM_UNAVAILABLE")
+            pose = self.inspect_physics(world, id)
+            revision = pose.data["revision"]
+            if expected_revision is not None and revision != expected_revision:
+                raise WorldOperationError("REVISION_CONFLICT")
+            return {"operation":"object.patchTransform", "params":{"id":id,"changes":deepcopy(dict(changes))},
+                    "options":{"world":world,"expectedRevision":revision,"requestId":request_id or str(uuid4())}}
         snapshot = self.snapshot(world)
         if expected_revision is not None and snapshot["revision"] != expected_revision:
             raise WorldOperationError("REVISION_CONFLICT")
@@ -560,8 +571,10 @@ class WorldClient:
         raise WorldOperationError("OBJECT_NOT_FOUND")
 
     def update(self, world: str, id: str, changes: Mapping[str, Any], *,
-               expected_revision: int | None = None, request_id: str | None = None) -> WorldReceipt[dict[str, Any]]:
-        plan = self.prepare_update(world,id,changes,expected_revision=expected_revision,request_id=request_id)
+               expected_revision: int | None = None, request_id: str | None = None,
+               allow_legacy_full_transform: bool = False) -> WorldReceipt[dict[str, Any]]:
+        plan = self.prepare_update(world,id,changes,expected_revision=expected_revision,request_id=request_id,
+                                   allow_legacy_full_transform=allow_legacy_full_transform)
         return self.execute(plan["operation"],plan["params"],world=world,
                             expected_revision=plan["options"]["expectedRevision"],request_id=plan["options"]["requestId"])
 

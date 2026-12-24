@@ -59,3 +59,44 @@ it('local idle TTL is opt-in, closes idle worlds even with a passive revision wa
   expect((await a.execute('world.list')).data.sessions).toHaveLength(0);
  }finally{await watch?.return();await a?.close();await app?.close();await rm(root,{recursive:true,force:true});if(previous===undefined)delete process.env.AGENTSCAPE_MCP_IDLE_TTL_MS;else process.env.AGENTSCAPE_MCP_IDLE_TTL_MS=previous;}
 },15000);
+
+it('preserves active creation id across another owner failed-request pressure',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'as-create-pressure-')),token=randomUUID(),other=randomUUID();
+ const app=await startServer({root,dataRoot:join(root,'assets'),port:0,managerOptions:{maxSessions:2},tokens:[{identity:'a',token},{identity:'b',token:other}],codeExecution:{mode:'disabled'}});
+ let a,b;
+ try{
+  const url='http://127.0.0.1:'+app.port+'/mcp';a=await connect({url,token});b=await connect({url,token:other});
+  const rid=randomUUID(),created=await a.execute('world.create',{}, {requestId:rid});
+  const filler=await b.execute('world.create');
+  for(let i=0;i<256;i++)await expect(b.execute('world.create',{}, {requestId:randomUUID()})).rejects.toMatchObject({code:'SESSION_LIMIT'});
+  await b.execute('world.close',{}, {world:filler.data.worldSessionId});
+  expect(await a.execute('world.create',{}, {requestId:rid})).toEqual(created);
+  expect((await a.execute('world.list')).data.sessions).toHaveLength(1);
+  await a.execute('world.close',{}, {world:created.data.worldSessionId});
+  await expect(a.execute('world.create',{}, {requestId:rid})).rejects.toMatchObject({code:'SESSION_NOT_FOUND'});
+ }finally{await a?.close();await b?.close();await app.close();await rm(root,{recursive:true,force:true});}
+},30000);
+
+it('partial rotation preserves current solver position after fixed ticks with unchanged revision',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'as-patch-pose-')),token=randomUUID(),other=randomUUID();
+ const app=await startServer({root,dataRoot:join(root,'assets'),port:0,tokens:[{identity:'a',token},{identity:'b',token:other}],codeExecution:{mode:'disabled'}});
+ let a,b;
+ try{
+  const url='http://127.0.0.1:'+app.port+'/mcp';a=await connect({url,token});b=await connect({url,token:other});
+  const world=(await a.execute('world.create')).data.worldSessionId;
+  await a.execute('object.create',{id:'falling',asset:'builtin://cup',level:'physical',position:[4,6,4]},{world});
+  const plan=await a.prepareUpdate(world,'falling',{quaternion:[0,0.70710678,0,0.70710678]});
+  expect(plan.operation).toBe('object.patchTransform');expect(plan.params.changes).not.toHaveProperty('position');
+  await a.execute('simulation.step',{steps:60},{world});
+  const falling=await a.inspectPhysics(world,'falling');
+  expect(falling.data.position[1]).toBeLessThan(3);
+  expect(falling.revision).toBe(plan.options.expectedRevision);
+  const receipt=await a.execute(plan.operation,plan.params,plan.options);
+  expect((await a.inspectPhysics(world,'falling')).data.position).toEqual(falling.data.position);
+  expect(await a.execute(plan.operation,plan.params,plan.options)).toEqual(receipt);
+  await expect(b.execute(plan.operation,plan.params,plan.options)).rejects.toMatchObject({code:'SESSION_NOT_FOUND'});
+  await expect(a.execute('world.create',{}, {requestId:'invalid'})).rejects.toMatchObject({code:'INVALID_ARGUMENTS',usage:true});
+  await expect(a.inspectPhysics('invalid','falling')).rejects.toMatchObject({code:'INVALID_ARGUMENTS',usage:true});
+  await a.execute('world.close',{}, {world});
+ }finally{await a?.close();await b?.close();await app.close();await rm(root,{recursive:true,force:true});}
+},30000);

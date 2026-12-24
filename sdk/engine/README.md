@@ -392,3 +392,5 @@ For an authorized headless world, edit 2–16 distinct managed object poses in o
 ```
 
 Use the actual revision (do not assume 4). This transaction rejects scale, asset changes, native objects and live physics actions; old `scene.batch` remains partial. Supply `--request-id` for exact replay. An ambiguous transport failure requires a state read, not automatic retry.
+
+For headless worlds, `client.prepareUpdate` now emits `object.patchTransform` with only explicitly changed fields. The server preserves the current solver pose for all unspecified fields. Persist the returned envelope and submit it unchanged for exact retry. For Studio or older servers, `allowLegacyFullTransform:true` (CLI `--legacy-full-transform`) explicitly opts back into the earlier full pose overwrite; it does not guard against physics ticks.

@@ -16,6 +16,7 @@ In a client use `client.operations()`, or the CLI `agentscape connect`, to obtai
 |---|---|---|---|---|---|
 | `object.create` | edit | optional | required | optional | `id`, `asset`, `level`?, `transform`?, `position`? |
 | `object.setTransform` | edit | optional | required | optional | `id`, `transform` |
+| `object.patchTransform` | edit | required | required | required | `id`, `changes` |
 | `object.remove` | edit | optional | required | optional | `id` |
 | `scene.batch` | edit | optional | required | optional | `operations` |
 | `scene.transformTransaction` | transaction | required | required | required | `transforms` |

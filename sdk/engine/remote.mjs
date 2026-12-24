@@ -11,7 +11,7 @@ export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
   query | object list [--limit 50 --offset 0]
   inspect <id> | object get <id> | object delete <id>
   object create <builtin-name|asset-ref|box> [--name <id> --position x,y,z]
-  object update <id> [--position x,y,z --scale n --quaternion x,y,z,w]
+  object update <id> [--position x,y,z --scale n --quaternion x,y,z,w --legacy-full-transform]
   object move <id> --to x,y,z | object scale <id> --uniform n
   scene observe | scene save [--format inline|world-file] | scene interact --stdin
   scene transaction --stdin --expected-revision N [--request-id UUID]
@@ -26,7 +26,7 @@ Use AGENTSCAPE_MCP_TOKEN; AGENTSCAPE_MCP_URL and AGENTSCAPE_WORLD are optional.`
 
 const string = { type: 'string' };
 const flags = { url: string, world: string, timeout: string, json: { type: 'boolean' }, help: { type: 'boolean' },
-  stdin: { type: 'boolean' }, to: string, uniform: string, scale: string, quaternion: string, position: string,
+  'legacy-full-transform': { type:'boolean' }, stdin: { type: 'boolean' }, to: string, uniform: string, scale: string, quaternion: string, position: string,
   name: string, limit: string, offset: string, format: string, steps: string, 'after-revision': string, 'page-size': string, count: string,
   'expected-revision': string, 'request-id': string };
 const globals = ['url', 'timeout', 'json', 'help'];
@@ -221,7 +221,7 @@ export async function runRemote(command, args, env = process.env) {
       invoke = op('object.remove', { id }, { ...editOptions(), world: selectWorld() });
     } else if (['update', 'move', 'scale'].includes(action)) {
       const fields = { update: ['position', 'scale', 'quaternion'], move: ['to'], scale: ['uniform'] };
-      options('world', ...revisionFlags, ...fields[action]);
+      options('world', ...revisionFlags, 'legacy-full-transform', ...fields[action]);
       const edit = { ...editOptions(), world: selectWorld() };
       const changes = {};
       const position = v.to ?? v.position, scale = v.uniform ?? v.scale;
@@ -229,7 +229,7 @@ export async function runRemote(command, args, env = process.env) {
       if (scale !== undefined) changes.scale = positive(scale, 'scale');
       if (v.quaternion !== undefined) changes.quaternion = vector(v.quaternion, 4);
       if (!Object.keys(changes).length) throw usageError('Specify a transform change.');
-      invoke = client => client.update(edit.world, id, changes, edit);
+      invoke = client => client.update(edit.world, id, changes, { ...edit, allowLegacyFullTransform: v['legacy-full-transform'] });
     } else throw usageError('Unknown object command. See agentscape --help.');
   } else if (command === 'scene' && ['observe', 'save', 'interact'].includes(action)) {
     noId();

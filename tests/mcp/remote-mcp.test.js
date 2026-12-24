@@ -7,7 +7,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { startServer } from '../../apps/mcp-server/main.mjs';
 
 const sceneOperations=['history.redo','history.status','history.undo','object.create','object.inspect',
- 'object.remove','object.setTransform','physics.inspect','navigation.preview','navigation.diagnose','navigation.move','query.objects','scene.batch','scene.interact','scene.save','scene.transformTransaction','scene.verify','simulation.step',
+ 'object.remove','object.patchTransform','object.setTransform','physics.inspect','navigation.preview','navigation.diagnose','navigation.move','query.objects','scene.batch','scene.interact','scene.save','scene.transformTransaction','scene.verify','simulation.step',
  'task.cancel','task.status','world.close','world.create','world.list','world.revisions','world.status'].sort();
 const ownerOperations=[...sceneOperations,'asset.inspect','asset.list','world.restore','world.save'].sort();
 
@@ -74,7 +74,7 @@ describe('Remote MCP real HTTP and physics',()=>{
    await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${token}`}}}));
    await bob.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${other}`}}}));
    const discovered = (await client.listTools()).tools;
-   expect(discovered).toHaveLength(64);
+   expect(discovered).toHaveLength(65);
    expect(discovered.find(tool=>tool.name==='scene_commerce')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_keyframes')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_prefab')?.inputSchema.required).toContain('request');
