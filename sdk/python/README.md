@@ -118,6 +118,28 @@ is a revision-checked managed object projection, not a series of physics frames.
 project projections and a general-purpose, older MCP server are not supported by this client.
 The selected AgentScape runtime must expose the modern owner MCP v1 world adapter.
 
+For actual server push rather than polling, use the owner MCP runtime with the sibling
+`/world-events` endpoint:
+
+```python
+# world is an existing headless world, cursor is the last processed page's cursor.
+with client.watch_revisions(world, after=cursor) as pages:
+    for page in pages:
+        if page["status"] == "snapshot-required":
+            snapshot = client.snapshot(world)
+            cursor = {"worldSessionId": world, "revision": snapshot["revision"]}
+            break  # Open a fresh watch from the snapshot's cursor.
+        # Managed changes invalidate a cached projection; they are not object deltas.
+        consume_invalidations(page["revisions"])
+        cursor = page["cursor"]
+```
+
+A blank server heartbeat is not a revision. Leaving the context releases the stream. On
+`REVISION_STREAM_DISCONNECTED`, reconnect explicitly using the last fully processed cursor.
+`SESSION_CLOSED` or `PROJECT_RUNTIME_QUARANTINED` is terminal for that stream. The stream
+reports managed revisions only, not physical frames, and does not keep an otherwise idle
+world alive.
+
 To run the real loopback integration tests, install the root Node dependencies with `npm ci`,
 then run `AGENTSCAPE_TEST_WORLD_MCP=1 uv run --directory sdk/python --frozen --extra dev pytest -q tests/test_world_runtime_e2e.py`.
 On PowerShell, set `$env:AGENTSCAPE_TEST_WORLD_MCP = '1'` before the `uv run` command.

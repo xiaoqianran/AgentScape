@@ -3,6 +3,7 @@
 Set AGENTSCAPE_TEST_WORLD_MCP=1 and install the repository's Node dependencies.
 """
 
+import json
 import os
 from pathlib import Path
 import queue
@@ -17,7 +18,7 @@ from agentscape import WorldClient, WorldOperationError
 
 pytestmark = pytest.mark.skipif(os.environ.get("AGENTSCAPE_TEST_WORLD_MCP") != "1",
                                 reason="opt-in real Node MCP server (requires npm ci at repository root)")
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(os.environ["AGENTSCAPE_TEST_MCP_ROOT"]).resolve() if "AGENTSCAPE_TEST_MCP_ROOT" in os.environ else Path(__file__).resolve().parents[3]
 SERVER = r"""
 import { startServer } from './apps/mcp-server/main.mjs';
 import { join } from 'node:path';
@@ -35,7 +36,6 @@ process.stdin.on('end', async () => { await app.close(); });
 @pytest.fixture
 def live_mcp(tmp_path, request):
     owner, other = uuid4().hex, uuid4().hex
-    import json
     env = {**os.environ, "PYTHON_MCP_TEST_ROOT": str(tmp_path),
            "PYTHON_MCP_TEST_PROFILE": request.param,
            "PYTHON_MCP_TEST_TOKENS": json.dumps([{"identity": "owner", "token": owner},
@@ -100,3 +100,29 @@ def test_world_operations_reconnect_snapshot_revision_and_transaction(live_mcp, 
         assert client.execute("world.close", world=world).ok
         with pytest.raises(WorldOperationError, match="SESSION_NOT_FOUND"):
             client.snapshot(world)
+
+
+@pytest.mark.parametrize("live_mcp", ["scene"], indirect=True)
+def test_world_watch_live_push_resume_and_close(live_mcp):
+    url, token, other = live_mcp
+    with WorldClient(url=url, token=token, timeout=8) as client:
+        world = client.execute("world.create").data["worldSessionId"]
+        with WorldClient(url=url, token=other, timeout=8) as foreign:
+            with foreign.watch_revisions(world) as pages:
+                with pytest.raises(WorldOperationError, match="SESSION_OR_STREAM_NOT_FOUND"):
+                    next(pages)
+        with client.watch_revisions(world, limit=1) as pages:
+            first = next(pages)
+            assert first["status"] == "snapshot-required"
+            before = client.snapshot(world)
+            assert first["cursor"]["revision"] == before["revision"]
+            client.execute("object.create", {"id": "first_cup", "asset": "builtin://cup"}, world=world)
+            pushed = next(pages)
+            assert pushed["status"] == "ok" and pushed["revisions"] == [before["revision"] + 1]
+        client.execute("object.create", {"id": "second_cup", "asset": "builtin://cup"}, world=world)
+        with client.watch_revisions(world, after=pushed["cursor"], limit=1) as pages:
+            backlog = next(pages)
+            assert backlog["revisions"] == [before["revision"] + 2]
+            client.execute("world.close", world=world)
+            with pytest.raises(WorldOperationError, match="SESSION_CLOSED"):
+                next(pages)

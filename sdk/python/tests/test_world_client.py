@@ -237,3 +237,93 @@ def test_revisions_reject_gap_foreign_reset_with_changes_or_stalled_cursor(chang
     with make_client(execute) as client:
         with pytest.raises(WorldOperationError, match="INVALID_REVISION_PAGE"):
             client.revisions(WORLD, after={"worldSessionId": WORLD, "revision": 5})
+
+
+class Chunks(httpx.SyncByteStream):
+    def __init__(self, chunks):
+        self.chunks = chunks
+        self.closed = False
+
+    def __iter__(self):
+        yield from self.chunks
+
+    def close(self):
+        self.closed = True
+
+
+def stream_client(chunks, *, status=200, mime="application/x-ndjson; charset=utf-8"):
+    stream = Chunks(chunks)
+    requests = []
+    fallback = transport(lambda args: receipt(args, {}))
+
+    def receive(request):
+        if request.url.path != "/world-events":
+            return fallback.send(request)
+        requests.append(request)
+        assert request.headers["authorization"] == "Bearer " + TOKEN
+        assert request.headers["accept"] == "application/x-ndjson"
+        assert request.method == "POST"
+        return httpx.Response(status, headers={"content-type": mime}, stream=stream)
+
+    return WorldClient(token=TOKEN, client=httpx.Client(transport=httpx.MockTransport(receive))), stream, requests
+
+
+def wire_page(revision, revisions, *, status="ok", more=False, world=WORLD):
+    return json.dumps({"status": status, "cursor": {"worldSessionId": world, "revision": revision},
+                       "revisions": revisions, "hasMore": more}).encode()
+
+
+def test_watch_push_parses_split_chunks_heartbeats_crlf_and_terminal_error():
+    first, second = wire_page(7, []), wire_page(8, [8])
+    client, stream, requests = stream_client([first[:3], first[3:] + b"\r\n\n", second + b"\n",
+                                              b'{"error":"SESSION_CLOSED"}\n'])
+    with client, client.watch_revisions(WORLD, after={"worldSessionId": WORLD, "revision": 7}) as pages:
+        assert next(pages)["revisions"] == []
+        assert next(pages)["revisions"] == [8]
+        with pytest.raises(WorldOperationError, match="SESSION_CLOSED"):
+            next(pages)
+    assert stream.closed and len(requests) == 1
+    assert json.loads(requests[0].content) == {
+        "worldSessionId": WORLD, "after": {"worldSessionId": WORLD, "revision": 7}, "limit": 32,
+    }
+
+
+def test_watch_cleanup_does_not_require_exhausting_stream():
+    client, stream, _ = stream_client([wire_page(1, [], status="snapshot-required") + b"\n"])
+    with client:
+        with client.watch_revisions(WORLD) as pages:
+            assert next(pages)["status"] == "snapshot-required"
+            assert not stream.closed
+        assert stream.closed
+
+
+@pytest.mark.parametrize("chunks,code", [
+    ([], "REVISION_STREAM_DISCONNECTED"),
+    ([b"X" * 8193], "INVALID_REVISION_STREAM"),
+    ([b'{"unfinished":'], "INVALID_REVISION_STREAM"),
+    ([b"not JSON\n"], "INVALID_REVISION_STREAM"),
+    ([b"\xff\n"], "INVALID_REVISION_STREAM"),
+    ([wire_page(7, [], status="snapshot-required", world=OTHER) + b"\n"], "INVALID_REVISION_PAGE"),
+    ([wire_page(9, [9]) + b"\n"], "INVALID_REVISION_PAGE"),
+])
+def test_watch_invalid_frames_gaps_and_unannounced_disconnect(chunks, code):
+    client, stream, requests = stream_client(chunks)
+    with client, client.watch_revisions(WORLD, after={"worldSessionId": WORLD, "revision": 7}) as pages:
+        with pytest.raises(WorldOperationError, match=code):
+            next(pages)
+    assert stream.closed and len(requests) == 1
+
+
+@pytest.mark.parametrize("status,mime,code", [
+    (403, "application/json", "AUTHENTICATION_FAILED"),
+    (404, "application/json", "SESSION_OR_STREAM_NOT_FOUND"),
+    (409, "application/json", "PROJECT_RUNTIME_QUARANTINED"),
+    (429, "application/json", "REVISION_STREAM_OR_RATE_LIMIT"),
+    (200, "text/html", "INVALID_REVISION_STREAM"),
+])
+def test_watch_rejects_unauthorized_unsupported_or_wrong_media(status, mime, code):
+    client, stream, requests = stream_client([], status=status, mime=mime)
+    with client, client.watch_revisions(WORLD) as pages:
+        with pytest.raises(WorldOperationError, match=code):
+            next(pages)
+    assert stream.closed and len(requests) == 1

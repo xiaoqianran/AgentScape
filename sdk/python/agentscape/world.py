@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import os
 import re
+from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass
 from time import monotonic
-from typing import Any, Generic, Literal, Mapping, NotRequired, Sequence, TypedDict, TypeVar, cast
-from urllib.parse import urlsplit, urlunsplit
+from typing import Any, Generator, Generic, Iterator, Literal, Mapping, NotRequired, Sequence, TypedDict, TypeVar, cast
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from uuid import uuid4
 
 import httpx
@@ -143,6 +144,32 @@ def _catalog(data: Any) -> dict[str, WorldOperationSpec]:
             raise WorldOperationError("INVALID_OPERATION_CATALOG")
         catalog[name] = WorldOperationSpec(name, mode, schema, world, request, supports, requires)
     return catalog
+
+
+def _validate_revision_args(world: str, after: RevisionCursor | None, limit: int) -> None:
+    if not _uuid(world) or not _uint(limit, 1, 128) or after is not None and (
+            not isinstance(after, dict) or set(after) != {"worldSessionId", "revision"} or
+            not _uuid(after.get("worldSessionId")) or not _uint(after.get("revision"))):
+        raise WorldOperationError("INVALID_ARGUMENTS")
+
+
+def _revision_page(page: Any, world: str, after: RevisionCursor | None, limit: int) -> RevisionPage:
+    if not isinstance(page, dict):
+        raise WorldOperationError("INVALID_REVISION_PAGE")
+    status, cursor, values, more = page.get("status"), page.get("cursor"), page.get("revisions"), page.get("hasMore")
+    if (status not in ("ok", "snapshot-required") or not isinstance(cursor, dict) or
+            cursor.get("worldSessionId") != world or not _uint(cursor.get("revision")) or
+            not isinstance(values, list) or len(values) > limit or type(more) is not bool):
+        raise WorldOperationError("INVALID_REVISION_PAGE")
+    if status == "snapshot-required":
+        if values or more:
+            raise WorldOperationError("INVALID_REVISION_PAGE")
+    elif (after is None or after["worldSessionId"] != world or
+          any(not _uint(value, after["revision"] + index, after["revision"] + index)
+              for index, value in enumerate(values, 1)) or
+          cursor["revision"] != after["revision"] + len(values) or (more and not values)):
+        raise WorldOperationError("INVALID_REVISION_PAGE")
+    return cast(RevisionPage, page)
 
 
 class WorldClient:
@@ -387,27 +414,76 @@ class WorldClient:
 
     def revisions(self, world: str, *, after: RevisionCursor | None = None,
                   limit: int = 32) -> WorldReceipt[RevisionPage]:
-        if not _uint(limit, 1, 128) or after is not None and (
-                not isinstance(after, dict) or set(after) != {"worldSessionId", "revision"} or
-                not _uuid(after.get("worldSessionId")) or not _uint(after.get("revision"))):
-            raise WorldOperationError("INVALID_ARGUMENTS")
+        _validate_revision_args(world, after, limit)
         params = {"limit": limit}
         result = self.execute("world.revisions", params if after is None else {**params, "after": after}, world=world)
-        page = result.data
-        status, cursor, values, more = page.get("status"), page.get("cursor"), page.get("revisions"), page.get("hasMore")
-        if (status not in ("ok", "snapshot-required") or not isinstance(cursor, dict) or
-                cursor.get("worldSessionId") != world or not _uint(cursor.get("revision")) or
-                not isinstance(values, list) or len(values) > limit or type(more) is not bool):
-            raise WorldOperationError("INVALID_REVISION_PAGE")
-        if status == "snapshot-required":
-            if values or more:
-                raise WorldOperationError("INVALID_REVISION_PAGE")
-        elif (after is None or after["worldSessionId"] != world or
-              any(not _uint(value, after["revision"] + index, after["revision"] + index)
-                  for index, value in enumerate(values, 1)) or
-              cursor["revision"] != after["revision"] + len(values) or (more and not values)):
-            raise WorldOperationError("INVALID_REVISION_PAGE")
+        _revision_page(result.data, world, after, limit)
         return cast(WorldReceipt[RevisionPage], result)
+
+    def watch_revisions(self, world: str, *, after: RevisionCursor | None = None,
+                        limit: int = 32) -> AbstractContextManager[Iterator[RevisionPage]]:
+        """Yield server-pushed pages inside a context manager. Never reconnect implicitly."""
+        self._require_open()
+        _validate_revision_args(world, after, limit)
+        if "world.revisions" not in self._catalog or not urlsplit(self._endpoint).path.endswith("/mcp"):
+            raise WorldOperationError("OPERATION_UNAVAILABLE")
+        return closing(self._watch_revisions(world, after, limit))
+
+    def _watch_revisions(self, world: str, after: RevisionCursor | None,
+                         limit: int) -> Generator[RevisionPage, None, None]:
+        self._require_open()
+        target = urljoin(self._endpoint, "world-events")
+        request: dict[str, Any] = {"worldSessionId": world, "limit": limit}
+        if after is not None:
+            request["after"] = after
+        headers = {"Authorization": f"Bearer {self._token}", "Accept": "application/x-ndjson",
+                   "Accept-Encoding": "identity"}
+        # The server sends a blank heartbeat every 20 s, while the connect and
+        # write timeouts still use the caller's configured bound.
+        timeout = httpx.Timeout(self._timeout, read=max(self._timeout, 30.0))
+        pending = b""
+        try:
+            with self._client.stream("POST", target, headers=headers, json=request,
+                                     timeout=timeout, follow_redirects=False) as response:
+                if not response.is_success:
+                    code = {
+                        400: "INVALID_ARGUMENTS", 401: "AUTHENTICATION_FAILED", 403: "AUTHENTICATION_FAILED",
+                        404: "SESSION_OR_STREAM_NOT_FOUND", 409: "PROJECT_RUNTIME_QUARANTINED",
+                        429: "REVISION_STREAM_OR_RATE_LIMIT",
+                    }.get(response.status_code, "MCP_TRANSPORT_ERROR")
+                    raise WorldOperationError(code, http_status=response.status_code)
+                if (response.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/x-ndjson"
+                        or response.headers.get("content-encoding", "identity").lower() != "identity"):
+                    raise WorldOperationError("INVALID_REVISION_STREAM")
+                for chunk in response.iter_bytes():
+                    *lines, pending = (pending + chunk).split(b"\n")
+                    if len(pending) > 8192:
+                        raise WorldOperationError("INVALID_REVISION_STREAM")
+                    for line in lines:
+                        self._require_open()
+                        if len(line) > 8192:
+                            raise WorldOperationError("INVALID_REVISION_STREAM")
+                        if not line.rstrip(b"\r"):
+                            continue
+                        try:
+                            page = _json(line.decode("utf-8"))
+                            credential = json.dumps(self._token, ensure_ascii=False)[1:-1]
+                            if credential in json.dumps(page, ensure_ascii=False):
+                                raise ValueError
+                        except (ValueError, RecursionError):
+                            raise WorldOperationError("INVALID_REVISION_STREAM") from None
+                        if isinstance(page, dict) and page.get("error") in ("SESSION_CLOSED", "PROJECT_RUNTIME_QUARANTINED"):
+                            raise WorldOperationError(page["error"])
+                        parsed = _revision_page(page, world, after, limit)
+                        after = parsed["cursor"].copy()
+                        yield parsed
+                if pending:
+                    raise WorldOperationError("INVALID_REVISION_STREAM")
+                raise WorldOperationError("REVISION_STREAM_DISCONNECTED")
+        except httpx.TimeoutException:
+            raise WorldOperationError("TIMEOUT") from None
+        except httpx.RequestError:
+            raise WorldOperationError("REVISION_STREAM_DISCONNECTED") from None
 
     def transform_transaction(self, world: str, transforms: Sequence[PoseEdit], *, expected_revision: int,
                               request_id: str | None = None) -> WorldReceipt[dict[str, Any]]:
