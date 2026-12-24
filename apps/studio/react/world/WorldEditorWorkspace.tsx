@@ -127,7 +127,7 @@ function SceneSaveFeedback({controls}:{controls:any}) {
 function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authoring:any }) {
   const state:any = useSyncExternalStore(controls.subscribe,controls.snapshot,controls.snapshot);
   const importRef = useRef<HTMLInputElement|null>(null);
-  const {originalOnly,portable}=controls.exportOptions();
+  const {originalOnly,portable,budget}=controls.exportOptions();
   const worldImportRef = useRef<HTMLInputElement|null>(null);
   const selection = useStudioStore(state=>state.editor.selection);
   const interactionMode=useStudioStore(state=>state.editor.interactionMode);
@@ -167,10 +167,15 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
           {originalOnly
             ? <button id="export-scene" type="button" onClick={()=>controls.exportScene('original')}>下载本机原始存档</button>
             : <>
-                {portable && <button id="export-scene" type="button" onClick={()=>controls.exportScene('project')}>导出项目 JSON（含资源）</button>}
+                {portable && <button id="export-scene" type="button" disabled={budget?.canSaveByCount===false}
+                  onClick={()=>controls.exportScene('project')}>导出项目 JSON（含资源）</button>}
+                {portable&&budget&&<small className="toolbar-menu-status">
+                  JSON 资源数 {budget.resourceCount}/{budget.resourceLimit}，资源总大小上限 {budget.resourceBytesLimit/1048576} MiB（实际大小保存时检查）。
+                  {budget.canSaveByCount===false&&' 已超资源数量上限，请导出世界包。'}
+                </small>}
                 <button id={portable?'export-scene-snapshot':'export-scene'} type="button" onClick={()=>controls.exportScene('snapshot')}>导出运行快照 JSON（不含资源）</button>
               </>}
-          <button id="export-world-package" type="button" onClick={()=>guardAsync('导出世界包', () => controls.exportWorldPackage())}>导出世界包</button>
+          <button id="export-world-package" title="大型世界与分块资源" type="button" onClick={()=>guardAsync('导出世界包', () => controls.exportWorldPackage())}>导出世界包</button>
           <button id="import-scene" type="button" onClick={()=>importRef.current?.click()}>导入 JSON</button>
           <button id="import-world-package" type="button" onClick={()=>worldImportRef.current?.click()}>导入世界包</button>
           {state.fileStatus ? <span id="scene-file-status" className="toolbar-menu-status" role="status">{state.fileStatus}</span> : null}

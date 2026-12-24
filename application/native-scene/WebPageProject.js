@@ -122,6 +122,7 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
     if(!frame.contentWindow||e.source!==frame.contentWindow)return;
     const {field,value,pageError,pageScene}=e.data||{};
     if(pageScene)mirror.receive(pageScene);
+    if(e.data?.pageSceneLimit===true)mirror.receiveSceneLimit();
     if(e.data?.pageViewport)mirror.receiveViewport(e.data.pageViewport);
     if(e.data?.pagePick)mirror.pick(e.data.pagePick);
     if(typeof pageError==='string'){
@@ -136,6 +137,6 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
   frame.srcdoc='<!doctype html>'+doc.documentElement.outerHTML;
   container.style.position='relative';
   container.appendChild(frame);
-  return {scene:mirror.scene,setup:mirror.setup,update:mirror.update,camera:new THREE.PerspectiveCamera(),renderer:{pageBindings:mirror.bindings,pageViewport:mirror.viewport,render(){},extensions:{has:()=>false}},
+  return {scene:mirror.scene,setup:mirror.setup,update:mirror.update,camera:new THREE.PerspectiveCamera(),renderer:{pageBindings:mirror.bindings,pageViewport:mirror.viewport,pageDiscovery:mirror.discovery,render(){},extensions:{has:()=>false}},
     serialize:()=>({fields:[...values]})};
 }

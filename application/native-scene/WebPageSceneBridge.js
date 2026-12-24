@@ -46,6 +46,8 @@ const observer=String.raw`
     }
   }
   const known=new WeakSet(), views=new Map(), objects=new Map();
+  const MAX_ROWS=1024,MAX_SCAN=4096,MAX_DEPTH=24,PAGE_ROWS=256;
+  let sceneLimit=false;
   const idFor=text=>{
     let a=2166136261,b=5381;
     for(let i=0;i<text.length;i++){
@@ -72,8 +74,11 @@ const observer=String.raw`
     if(!scene?.isScene||!camera?.isCamera||!renderer.domElement?.isConnected)return;
     let view=views.get(scene);
     if(!view){
-      if(views.size>=4)return;
-      view={slot:views.size,at:-Infinity,ids:[],identity:new WeakMap()};
+      if(views.size>=4){
+        if(!sceneLimit){sceneLimit=true;parent.postMessage({pageSceneLimit:true},'*');}
+        return;
+      }
+      view={slot:views.size,scene,at:-Infinity,ids:[],identity:new WeakMap(),revision:0};
       views.set(scene,view);
     }
     view.THREE=THREE;
@@ -85,7 +90,8 @@ const observer=String.raw`
     }
     if(performance.now()-view.at<1000)return;
     view.at=performance.now();
-    const rows=[],refs=new Map(),seen=new Set(),conflicts=new Set();
+    const rows=[],refs=new Map(),seen=new Set(),conflicts=new Set(),explicitIds=new Set();
+    let total=0,scanLimited=false,depthLimited=false;
     function row(child,id,parentId,label){
       seen.add(child);
       rows.push({id,parentId,label,appearance:describe(child),binding:bindings.get(child),
@@ -94,25 +100,29 @@ const observer=String.raw`
       refs.set(id,{child,view});
     }
     function walk(parent,parentId,depth){
-      if(depth>24)return;
+      if(depth>MAX_DEPTH){if(parent.children.length)depthLimited=true;return;}
       const counts=new Map();
       for(const child of parent.children){
-        if(rows.length>=256)break;
-        const label=String(child.name||child.type).slice(0,100);
+        if(total>=MAX_SCAN){scanLimited=true;break;}
+        total++;
+        const label=String(child.name||child.type||'Object3D').slice(0,100);
         const key=JSON.stringify([child.type,label]);
         const index=counts.get(key)||0;
         counts.set(key,index+1);
         const stable=child.userData?.agentScapeId;
         const explicit=typeof stable==='string'&&stable.length>0&&stable.length<=128;
         let id=explicit?idFor('stable:'+view.slot+':'+stable):view.identity.get(child)||idFor(parentId+key+index);
-        if(explicit&&refs.has(id)){
-          conflicts.add(id);
-          continue;
+        const duplicate=explicit&&explicitIds.has(id);
+        if(explicit)explicitIds.add(id);
+        if(duplicate)conflicts.add(id);
+        const admitted=rows.length<MAX_ROWS&&parentId!==null&&!duplicate;
+        if(admitted){
+          if(refs.has(id))id=idFor('duplicate:'+child.uuid);
+          view.identity.set(child,id);
+          row(child,id,parentId,label);
         }
-        if(refs.has(id))id=idFor('duplicate:'+child.uuid);
-        view.identity.set(child,id);
-        row(child,id,parentId,label);
-        walk(child,id,depth+1);
+        walk(child,admitted?id:null,depth+1);
+        if(scanLimited)break;
       }
     }
     walk(scene,'root_'+view.slot,0);
@@ -124,16 +134,22 @@ const observer=String.raw`
         rows.splice(i,1);
       }
     }
-    if(!seen.has(camera)&&rows.length<256&&!camera.parent)
-      row(camera,idFor('camera:'+view.slot),'root_'+view.slot,String(camera.name||camera.type).slice(0,100));
-    const signature=JSON.stringify(rows.map(row=>[row.id,row.parentId,row.label,refs.get(row.id).child.uuid,Object.keys(row.appearance)]));
+    if(!seen.has(camera)&&!camera.parent){
+      if(total<MAX_SCAN){total++;if(rows.length<MAX_ROWS)row(camera,idFor('camera:'+view.slot),'root_'+view.slot,String(camera.name||camera.type).slice(0,100));}
+      else scanLimited=true;
+    }
+    const meta={total:scanLimited||depthLimited?null:total,scanned:total,discovered:rows.length,
+      truncated:scanLimited||depthLimited||rows.length<total,depthLimited,scanLimited,conflicts:conflicts.size};
+    const signature=JSON.stringify([meta,rows.map(row=>[row.id,row.parentId,row.label,refs.get(row.id).child.uuid,Object.keys(row.appearance)])]);
     if(view.signature===signature)return;
     view.signature=signature;
     for(const id of view.ids)objects.delete(id);
     view.ids=[...refs.keys()];
     for(const [id,ref] of refs)objects.set(id,ref);
-    parent.postMessage({pageScene:{slot:view.slot,rows,renderer:renderer.isWebGPURenderer?'WebGPU':'WebGL',
-      camera:camera.type}},'*');
+    const revision=++view.revision;
+    // Bound each message. Parent publishes the new registry only after all pages arrive.
+    for(let offset=0;offset<Math.max(rows.length,1);offset+=PAGE_ROWS)
+      parent.postMessage({pageScene:{slot:view.slot,revision,offset,meta,rows:rows.slice(offset,offset+PAGE_ROWS)}},'*');
   }
   globalThis.__agentScapeObserve=THREE=>{
     const proto=THREE?.Scene?.prototype;
@@ -172,7 +188,12 @@ const observer=String.raw`
     const redraw=new Set();
     for(const {id,changes} of event.data.pageEdits){
       const ref=objects.get(id);
-      if(!ref)continue;
+      if(!ref||!ref.view.renderer.domElement?.isConnected)continue;
+      if(ref.child!==ref.view.camera||ref.child.parent){
+        let node=ref.child;
+        while(node&&node!==ref.view.scene)node=node.parent;
+        if(!node)continue;
+      }
       for(const key of ['position','scale','quaternion'])if(changes[key])ref.child[key].fromArray(changes[key]);
       if(typeof changes.visible==='boolean')ref.child.visible=changes.visible;
       editAppearance(ref.child,changes);
@@ -202,16 +223,35 @@ export function installPageObserver(doc,requested,imports){
 function vector(value,size){
   return Array.isArray(value)&&value.length===size&&value.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e8);
 }
+const PAGE_ROWS=256,MAX_ROWS=1024,MAX_SCAN=4096;
+function validPage(data){
+  const meta=data?.meta;
+  return Number.isInteger(data?.slot)&&data.slot>=0&&data.slot<4&&
+    Number.isSafeInteger(data.revision)&&data.revision>0&&Number.isInteger(data.offset)&&
+    data.offset>=0&&data.offset%PAGE_ROWS===0&&meta&&Object.keys(meta).length===7&&
+    Number.isInteger(meta.scanned)&&meta.scanned>=0&&meta.scanned<=MAX_SCAN&&
+    (meta.total===null||meta.total===meta.scanned)&&Number.isInteger(meta.discovered)&&
+    meta.discovered>=0&&meta.discovered<=MAX_ROWS&&meta.discovered<=meta.scanned&&
+    ['truncated','depthLimited','scanLimited'].every(key=>typeof meta[key]==='boolean')&&
+    Number.isInteger(meta.conflicts)&&meta.conflicts>=0&&meta.conflicts<=MAX_SCAN&&
+    meta.truncated===(meta.total===null||meta.discovered<meta.scanned)&&
+    (meta.total===null)===(meta.depthLimited||meta.scanLimited)&&
+    data.offset<Math.max(meta.discovered,1)&&Array.isArray(data.rows)&&
+    data.rows.length===Math.min(PAGE_ROWS,meta.discovered-data.offset)&&data.rows.every(validRow);
+}
+function validRow(row){
+  return row&&Object.keys(row).every(key=>['id','parentId','label','appearance','binding','position','quaternion','scale','visible'].includes(key))&&typeof row.id==='string'&&/^page_[a-z0-9]{1,7}_[a-z0-9]{1,7}$/.test(row.id)&&
+    typeof row.parentId==='string'&&row.parentId.length<=32&&
+    typeof row.label==='string'&&row.label.length>0&&row.label.length<=100&&
+    (row.binding===undefined||Number.isInteger(row.binding)&&row.binding>=0&&row.binding<1024)&&
+    vector(row.position,3)&&vector(row.scale,3)&&vector(row.quaternion,4)&&
+    Math.abs(Math.hypot(...row.quaternion)-1)<=1e-4&&typeof row.visible==='boolean'&&
+    pageAppearanceSchema.safeParse(row.appearance).success;
+}
 function validScene(data){
-  if(!Number.isInteger(data?.slot)||data.slot<0||data.slot>=4||
-    !Array.isArray(data.rows)||data.rows.length>256)return false;
   const seen=new Set(['root_'+data.slot]);
   for(const row of data.rows){
-    if(!row||typeof row.id!=='string'||!/^page_[a-z0-9]{1,7}_[a-z0-9]{1,7}$/.test(row.id)||
-      seen.has(row.id)||!seen.has(row.parentId)||typeof row.label!=='string'||!row.label.length||row.label.length>100||
-      !vector(row.position,3)||!vector(row.scale,3)||!vector(row.quaternion,4)||
-      Math.abs(Math.hypot(...row.quaternion)-1)>1e-4||typeof row.visible!=='boolean')return false;
-    if(!pageAppearanceSchema.safeParse(row.appearance).success)return false;
+    if(seen.has(row.id)||!seen.has(row.parentId))return false;
     seen.add(row.id);
   }
   return true;
@@ -220,13 +260,14 @@ function validScene(data){
 // Mirror transforms only. Use the native registry for history, persistence and Studio editing.
 export function pageSceneBridge(THREE,frame,onDispose,bindings=[]){
   const scene=new THREE.Scene(),pending=new Map(),slots=new Map(),objects=new Map();
-  const viewports=new Map(),sourceBindings=new Map();
+  const viewports=new Map(),sourceBindings=new Map(),incoming=new Map(),revisions=new Map(),discovery=new Map();
+  let sceneLimit=false;
   let api,events;
   const send=pageEdits=>{
     if(pageEdits.length)frame.contentWindow?.postMessage({pageEdits},'*');
   };
   function sync(data){
-    const {slot,rows}=data;
+    const {slot,rows,meta}=data;
     const old=slots.get(slot)||[];
     if(rows.some(row=>objects.has(row.id)&&!old.includes(row.id)))return;
     for(const id of old){
@@ -260,7 +301,9 @@ export function pageSceneBridge(THREE,frame,onDispose,bindings=[]){
       if(Number.isInteger(row.binding)&&bindings[row.binding])sourceBindings.set(id,bindings[row.binding]);
       if(edits[id])restore.push({id,changes:edits[id]});
     }
-    send(restore);
+    discovery.set(slot,{...meta,discovered:slots.get(slot).length,truncated:meta.truncated||slots.get(slot).length<meta.discovered});
+    for(let offset=0;offset<restore.length;offset+=PAGE_ROWS)send(restore.slice(offset,offset+PAGE_ROWS));
+    events.emit('page.discovery.changed',{slot},{isolateListeners:true});
   }
   return {
     scene,
@@ -277,7 +320,31 @@ export function pageSceneBridge(THREE,frame,onDispose,bindings=[]){
     pick(id){
       if(objects.has(id))events.emit('page.object.selected',{id},{isolateListeners:true});
     },
-    receive(data){if(validScene(data))pending.set(data.slot,data)},
+    discovery(){
+      const scenes=[...discovery.values()];
+      return {scenes:scenes.length,total:sceneLimit||scenes.some(item=>item.total===null)?null:scenes.reduce((sum,item)=>sum+item.total,0),
+        scanned:scenes.reduce((sum,item)=>sum+item.scanned,0),discovered:scenes.reduce((sum,item)=>sum+item.discovered,0),
+        truncated:sceneLimit||scenes.some(item=>item.truncated),sceneLimit,
+        depthLimited:scenes.some(item=>item.depthLimited),scanLimited:scenes.some(item=>item.scanLimited),
+        conflicts:scenes.reduce((sum,item)=>sum+item.conflicts,0)};
+    },
+    receiveSceneLimit(){if(!sceneLimit){sceneLimit=true;events?.emit('page.discovery.changed',{}, {isolateListeners:true});}},
+    receive(data){
+      if(!validPage(data)||data.revision<=(revisions.get(data.slot)||0))return;
+      let batch=incoming.get(data.slot);
+      if(!batch||batch.revision!==data.revision){
+        if(data.offset!==0||batch&&data.revision<batch.revision)return;
+        batch={slot:data.slot,revision:data.revision,meta:data.meta,rows:[]};
+        incoming.set(data.slot,batch);
+      }
+      if(data.offset!==batch.rows.length||JSON.stringify(data.meta)!==JSON.stringify(batch.meta))return;
+      batch.rows.push(...data.rows);
+      if(batch.rows.length!==batch.meta.discovered)return;
+      incoming.delete(data.slot);
+      if(!validScene(batch))return;
+      revisions.set(data.slot,data.revision);
+      pending.set(data.slot,batch);
+    },
     setup({scene:facade,world}){
       api=facade;
       events=world.events;
