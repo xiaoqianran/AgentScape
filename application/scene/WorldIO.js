@@ -22,7 +22,7 @@ export function builtinEnvironmentPlugins() {
 /** Single data import lifecycle: inspect, prepare isolated resources/state, validate, commit. */
 export async function prepareWorld(storage, root, {
   plugins = builtinEnvironmentPlugins(), signal, activeCells, active = 'saved', maxActiveEntities = 256, gltfLoader,
-  onStage = () => {}, templateAssets
+  onStage = () => {}, templateAssets, assetBaseUrl
 } = {}) {
   if (activeCells !== undefined && !(activeCells instanceof Set))
     throw worldStorageError('WORLD_CELL_INVALID');
@@ -32,7 +32,7 @@ export async function prepareWorld(storage, root, {
   if (!['saved', 'none', 'bounded'].includes(active) || !Number.isSafeInteger(maxActiveEntities) || maxActiveEntities < 0) throw worldStorageError('WORLD_ACTIVATION_BUDGET');
   onStage('prepare');
   const builtinManifests = Object.fromEntries(Object.entries(assetManifests).filter(([, manifest]) => manifest.source?.kind === 'builtin'));
-  const assets = createAssetModule({ volatile: true, manifests: builtinManifests, manifestStore: null, libraryStore: null, gltfLoader });
+  const assets = createAssetModule({ volatile: true, manifests: builtinManifests, manifestStore: null, libraryStore: null, gltfLoader, assetBaseUrl });
   // A failed pre-commit preparation must release resources that were never installed.
   let environment = null;
   let loaderReleased = false;
@@ -65,7 +65,7 @@ export async function prepareWorld(storage, root, {
         for await (const _chunk of storage.resource(item.resource, { signal })) checkCancelled(signal);
         const key = resource.sha256;
         // Only a byte-identical host template can use the local interaction manifest.
-        const template = templateAssets?.get(item.id);
+        const template = await templateAssets?.get(item.id);
         if (template?.sha256 === key) {
           const manifest = structuredClone(template.manifest);
           assets.registry.registerManifest(manifest);
