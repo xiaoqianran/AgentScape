@@ -340,3 +340,13 @@ For a disconnected headless session, reconnect with the same credentials and
 call `client.snapshot(worldSessionId)` to recover a revision-checked object
 projection; see [snapshot recovery](../../docs/architecture/world-reconnection.md).
 No ambiguous edit is retransmitted, and live Studio snapshots are not supported.
+
+Use `agentscape world revisions` to obtain a revision cursor, `agentscape world snapshot` to read the object projection, and `agentscape world revisions --after-revision N` to detect managed edits since the last snapshot. Recover expired cursors by refreshing; notifications are bounded and do not contain object deltas or physics frames.
+
+For an authorized headless world, edit 2–16 distinct managed object poses in one transaction:
+
+```powershell
+'{"transforms":[{"id":"cup_01","transform":{"position":[3,2,7]}},{"id":"table_01","transform":{"position":[5,2,7]}}]}' | agentscape scene transaction --stdin --expected-revision 4
+```
+
+Use the actual revision (do not assume 4). This transaction rejects scale, asset changes, native objects and live physics actions; old `scene.batch` remains partial. Supply `--request-id` for exact replay. An ambiguous transport failure requires a state read, not automatic retry.

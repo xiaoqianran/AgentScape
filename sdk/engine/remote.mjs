@@ -13,6 +13,7 @@ export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
   object update <id> [--position x,y,z --scale n --quaternion x,y,z,w]
   object move <id> --to x,y,z | object scale <id> --uniform n
   scene observe | scene save [--format inline|world-file] | scene interact --stdin
+  scene transaction --stdin --expected-revision N [--request-id UUID]
   task status|cancel <job-id> | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
   simulate step --steps <1-600> [--world UUID --request-id UUID --expected-revision N]
 Options: --json --url <url> --world <uuid> --timeout <ms>.
@@ -229,6 +230,13 @@ export async function runRemote(command, args, env = process.env) {
       const selected = selectWorld();
       invoke = op('scene.interact', { interaction: await readInput(signal) }, { world: selected, requestId: v['request-id'] });
     }
+  } else if (command === 'scene' && action === 'transaction') {
+    options('world', 'stdin', ...revisionFlags); noId();
+    if (!v.stdin) throw usageError('Pass a JSON object containing transforms with --stdin.');
+    const edit = editOptions();
+    if (edit.expectedRevision === undefined) throw usageError('Specify --expected-revision.', 'REVISION_REQUIRED');
+    const selected = selectWorld();
+    invoke = op('scene.transformTransaction', await readInput(signal), { ...edit, world: selected });
   } else if (command === 'simulate' && action === 'step') {
     options('world', 'steps', ...revisionFlags); noId();
     const steps = numeric(v.steps, '--steps', { min: 1, max: 600, integer: true });

@@ -98,7 +98,7 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     const versioned = name === 'world_operation_execute' && data?.version === 1 && typeof data.ok === 'boolean';
     // Status tools can report a failed job without making the status read fail.
     if (result.isError || (versioned && !data.ok) ||
-        (['scene_apply', 'scene_add_model'].includes(name) && (data?.status === 'failed' || data?.state === 'failed'))) {
+        (['scene_apply', 'scene_add_model', 'scene_transform_transaction'].includes(name) && (data?.status === 'failed' || data?.state === 'failed'))) {
       const details = redact({ ...(isObject(data) && data),
         ...(name !== 'world_operation_execute' && typeof args.requestId === 'string' && { requestId: args.requestId }) });
       throw new AgentScapeClientError(safeCode(details.error?.code) ?? safeCode(details.diagnostics?.[0]?.code) ??
@@ -136,6 +136,7 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     if (world === undefined && spec.worldSessionId === 'required') throw usageError('Specify --world UUID or AGENTSCAPE_WORLD.');
     if (requestId !== undefined && spec.requestId === 'unsupported') throw usageError('This operation does not accept a request ID.');
     if (expectedRevision !== undefined && !spec.supportsExpectedRevision) throw usageError('This operation does not accept an expected revision.');
+    if (spec.requiresExpectedRevision && expectedRevision === undefined) throw usageError('This operation requires an expected revision.', 'REVISION_REQUIRED');
     if (spec.requestId === 'required') requestId ??= randomUUID();
     return call('world_operation_execute', { version: 1, operation, params, worldSessionId: world, requestId, expectedRevision }, { signal });
   }
@@ -239,6 +240,10 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     return result;
   }
 
-  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot, revisions,
+  async function transformTransaction(world, transforms, { expectedRevision, requestId, signal } = {}) {
+    return execute('scene.transformTransaction', { transforms }, { world, expectedRevision, requestId, signal });
+  }
+
+  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot, revisions, transformTransaction,
     close: () => client.close() };
 }
