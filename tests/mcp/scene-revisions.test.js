@@ -63,5 +63,11 @@ it('resumes headless revisions after HTTP reconnect without replaying writes',as
   expect(JSON.stringify(await back('scene_revision_read',{worldSessionId:restored.worldSessionId},true))).toContain('SESSION_NOT_FOUND');
   await back('session_close',session);
   expect(JSON.stringify(await back('scene_revision_read',session,true))).toContain('SESSION_NOT_FOUND');
+  const isolated={worldSessionId:(await back('session_create')).worldSessionId};
+  const isolatedCursor=(await back('scene_revision_read',isolated)).cursor;
+  const world=app.manager.sessions.get(isolated.worldSessionId).host.world;
+  world.quarantine('WORLD_MUTATION_ROLLBACK_FAILED');
+  expect(world.revision).toBe(isolatedCursor.revision);
+  expect(await back('scene_revision_read',{...isolated,after:isolatedCursor},true)).toMatchObject({code:'PROJECT_RUNTIME_QUARANTINED'});
  }finally{await Promise.allSettled(clients.map(c=>c.close()));await app.close();await rm(root,{recursive:true,force:true});}
 },30000);

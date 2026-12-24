@@ -109,6 +109,7 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
  add('session_create','Create a private offline woodland-workshop world with agent, cabinet, cup and table.',{template:z.literal('woodland-workshop').default('woodland-workshop')},()=>manager.create(owner));
  add('session_status','Omit worldSessionId to list your open offline worlds without extending idle time. With an ID read one session. Null expiresAt means no idle expiry. Unlimited mode has no action cap, renewable waits for refill, fixed has a lifetime cap. totalUsed is cumulative.',sceneSession,a=>a.worldSessionId?manager.status(owner,a.worldSessionId):manager.list(owner));
  if(!agentOnly&&!projectScope) add('scene_revision_read','Read headless revision invalidations, not object deltas, simulation frames or job events. On snapshot-required observe the scene then poll from the returned cursor. Refresh if it changed during observation; never replay writes automatically.',{...session,...sceneRevisionInputSchema.shape},(a,e)=>run(a,s=>{
+  s.host.scene.getRevision(); // Reuse the Scene lifecycle closed/quarantine guard.
   if(s.host.world.mutationOwner) throw new Error('SESSION_BUSY');
   return readWorldRevisions(s.host.world,s.id,a.after,a.limit);
  },e));
