@@ -62,6 +62,8 @@ export async function verifyAndUpdateAssetArticulation(assets,assetId,options) {
  return {...report,readiness:admission.status,admission};
 }
 
+const assetReceipt = (manifest, hash, admission = assetAdmission(manifest)) => ({asset:`asset://sha256/${hash}`,manifest,admission});
+
 export function createAssetModule({
   manifests,
   volatile = false,
@@ -249,7 +251,7 @@ export function createAssetModule({
       const {assertObservedMotionReview}=await import('./production/verification/ObservedMotionReview.js');
       assertObservedMotionReview(proposal,review);
       const hash=await assetDigest(new TextEncoder().encode(canonicalAssetJson({source:proposal.sourceHash,review,compiler:'interaction-v1'}))),assetId=`asset_${hash}`;
-      if(registry.has(assetId)) return {asset:`asset://sha256/${hash}`,manifest:registry.getManifest(assetId),admission:assetAdmission(registry.getManifest(assetId))};
+      if(registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
       if(!articulationVerifier) throw Object.assign(new Error('Runtime verification unavailable'),{code:'RUNTIME_VERIFICATION_UNAVAILABLE'});
       const {AssetCompiler}=await import('./production/compiler/AssetCompiler.js');
       const output=await new AssetCompiler({store,version:'interaction-v1'}).compile({bytes,assetId,sourceName:name,
@@ -266,7 +268,7 @@ export function createAssetModule({
         output.manifest.compiler.quality.status=output.manifest.compiler.quality.advisory.length?'provisional':'ready';
         output.manifest.provenance.interactionSource={sourceHash:proposal.sourceHash,urdfHash:proposal.urdfHash,proposalId:proposal.proposalId};
         await module.registerManifest(output.manifest);
-        return {asset:`asset://sha256/${hash}`,manifest:output.manifest,admission:assetAdmission(output.manifest)};
+        return assetReceipt(output.manifest,hash);
       } catch(error) { await store.delete?.(assetId);throw error; }
     },
     async importGLB({ bytes, level = 'visual', label = 'Imported model', review = null, urdfBytes, name }) {
@@ -277,17 +279,17 @@ export function createAssetModule({
       bytes = bytes.slice();
       assertEmbeddedGLB(bytes);
       const hash = await assetDigest(bytes), assetId = `asset_${hash}`;
-      if (registry.has(assetId)) return { asset: `asset://sha256/${hash}`, manifest: registry.getManifest(assetId), admission: assetAdmission(registry.getManifest(assetId)) };
+      if (registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
       const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
       const output = await new AssetCompiler({ store, version: 'v2-input-1' }).compileVisual({ bytes, assetId, label });
       output.manifest.contentHash = hash;
       await module.registerManifest(output.manifest);
-      return { asset: `asset://sha256/${hash}`, manifest: output.manifest, admission: assetAdmission(output.manifest) };
+      return assetReceipt(output.manifest,hash);
     },
     async importRecipe(input) {
       const recipe = recipeSchema.parse(input);
       const hash = await assetDigest(new TextEncoder().encode(canonicalAssetJson({ recipe, compiler: 'v2-input-1' }))), assetId = `asset_${hash}`;
-      if (registry.has(assetId)) return { asset: `asset://sha256/${hash}`, manifest: registry.getManifest(assetId), admission: assetAdmission(registry.getManifest(assetId)) };
+      if (registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
       const { compileRecipeGeometry } = await import('./production/AssetRecipe.js');
       const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
       const { bytes } = await compileRecipeGeometry(recipe);
@@ -302,7 +304,7 @@ export function createAssetModule({
       const admission = assetAdmission(output.manifest);
       if (admission.status === 'rejected') throw Object.assign(new Error('Recipe rejected'), { code: 'ASSET_REJECTED' });
       await module.registerManifest(output.manifest);
-      return { asset: `asset://sha256/${hash}`, manifest: output.manifest, admission };
+      return assetReceipt(output.manifest,hash,admission);
     },
     registry,
     loader,

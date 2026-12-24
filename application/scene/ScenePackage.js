@@ -50,6 +50,18 @@ const decode = text => {
 };
 const digestContent = value => assetDigest(new TextEncoder().encode(canonicalAssetJson(value)));
 
+async function preparePortableAssets(assets) {
+  const ids = new Set(), prepared = []; let total = 0;
+  for (const item of assets) {
+    if (ids.has(item.id) || assetManifests[item.id]?.source.kind === 'builtin') throw new Error('ASSET_ID_CONFLICT');
+    ids.add(item.id);
+    const bytes = decode(item.bytes); total += bytes.length;
+    if (total > maxResourceBytes || await assetDigest(bytes) !== item.sha256) throw new Error('RESOURCE_INTEGRITY_MISMATCH');
+    assertEmbeddedGLB(bytes); prepared.push({ ...item, bytes });
+  }
+  return {ids,prepared};
+}
+
 /** JSON transport for scene.json, lock, runtime snapshot and embedded resources.
  * Directory/ZIP adapters can encode these same bytes without executing sources.
  */
@@ -87,14 +99,7 @@ export async function restoreRuntimeState(world, { snapshot, assets }, {deferNat
   world.serializer.validate(snapshot);
   if (snapshot.assets.length || snapshot.metadata?.environment !== world.environment.id || !Array.isArray(assets)) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   if (assets.length > maxAssets) throw new Error('RESOURCE_LIMIT');
-  const ids = new Set(), prepared = []; let total = 0;
-  for (const item of assets) {
-    if (ids.has(item.id) || assetManifests[item.id]?.source.kind === 'builtin') throw new Error('ASSET_ID_CONFLICT');
-    ids.add(item.id);
-    const bytes = decode(item.bytes); total += bytes.length;
-    if (total > 64 * 1024 * 1024 || await assetDigest(bytes) !== item.sha256) throw new Error('RESOURCE_INTEGRITY_MISMATCH');
-    assertEmbeddedGLB(bytes); prepared.push({ ...item, bytes });
-  }
+  const {prepared} = await preparePortableAssets(assets);
   for (const item of prepared) await world.assetModule.importPackageAsset(item);
   if(deferNativePhysics){const {nativePhysics,...managed}=snapshot;await world.restore(managed);return nativePhysics;}
   await world.restore(snapshot);
@@ -146,15 +151,7 @@ export async function openScenePackage(input, { container = null, assetModule = 
     if (object.id !== saved.id || object.asset !== reference || canonicalAssetJson(object.transform) !== canonicalAssetJson({ ...saved.transform, scale: saved.transform?.scale?.[0] })) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   }
   SceneObjectForge.validateTransfer(bundle.snapshot,bundle.editable || []);
-  const ids = new Set(); let total = 0;
-  const prepared = [];
-  for (const item of bundle.assets) {
-    if (ids.has(item.id) || assetManifests[item.id]?.source.kind === 'builtin') throw new Error('ASSET_ID_CONFLICT');
-    ids.add(item.id);
-    const bytes = decode(item.bytes); total += bytes.length;
-    if (total > 64 * 1024 * 1024 || await assetDigest(bytes) !== item.sha256) throw new Error('RESOURCE_INTEGRITY_MISMATCH');
-    assertEmbeddedGLB(bytes); prepared.push({ ...item, bytes });
-  }
+  const {ids,prepared} = await preparePortableAssets(bundle.assets);
   const assets = assetModule || createAssetModule({ assetBaseUrl, volatile: true, manifests: Object.fromEntries(Object.entries(assetManifests).filter(([id]) => !ids.has(id))), manifestStore: null, libraryStore: null });
   assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
   for (const item of prepared) {
