@@ -9,7 +9,7 @@ export function point(value) {
 }
 
 export function nativeAgents(api, world, resolve) {
-  const visuals = new Map(), pending = new Set(), jobs = new Map();
+  const visuals = new Map(), visualIds = new WeakMap(), pending = new Set(), jobs = new Map();
   const pos = new Vector3(), rot = new Quaternion(), parentRot = new Quaternion();
 
   function actor(id) {
@@ -74,6 +74,7 @@ export function nativeAgents(api, world, resolve) {
     const item = visuals.get(id);
     if (!item) return;
     visuals.delete(id);
+    visualIds.delete(item.object);
     item.proxy.visible = item.visible;
     item.mixer.stopAllAction();
     item.mixer.uncacheRoot(item.object);
@@ -122,6 +123,7 @@ export function nativeAgents(api, world, resolve) {
       const item = {entity, proxy, object, visible:proxy.visible, mounted:!object.parent,
         mixer:new AnimationMixer(object), tick:api.native.timeline.tick};
       visuals.set(id,item);
+      visualIds.set(object,id);
       try {
         proxy.visible = false;
         if (item.mounted) api.native.scene.add(object);
@@ -152,6 +154,20 @@ export function nativeAgents(api, world, resolve) {
       }
     } finally { pending.delete(object); }
   }
-  return {actor, add, sync, visual:id => visuals.get(id)?.object,
+  function visual(id) {
+    const item = visuals.get(id);
+    return item && world.entities.get(id) === item.entity ? item.object : undefined;
+  }
+  function idForVisual(object) {
+    const id = visualIds.get(object);
+    return visual(id) === object ? id : undefined;
+  }
+  // Resolve only the particular visual; don't scan/sync every agent on registration.
+  function prepareBinding(object) {
+    if (pending.has(object) || idForVisual(object) !== undefined) throw new Error('NATIVE_COMPONENT_CONFLICT');
+    const stale = visualIds.get(object);
+    if (stale !== undefined) detach(stale);
+  }
+  return {actor, add, sync, visual, idForVisual, prepareBinding,
     dispose() { for (const id of visuals.keys()) detach(id); }};
 }

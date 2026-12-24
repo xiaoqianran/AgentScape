@@ -131,6 +131,9 @@ it('syncs a parented avatar, supports actions and expires stale handles', async 
   try {
     const agent = await engine.agents.add(visual,{id:'alice',position:[0,0,0],
       animations:[new THREE.AnimationClip('idle',1,[])]});
+    expect(engine.getObject(visual)).toBe(visual);
+    expect(engine.getObject('alice')).toBe(visual);
+    expect(engine.unregister(visual)).toBe(false); // actors use their own remove()
     expect(agent.play('idle').isRunning()).toBe(true);
     engine.advance(1/60);
     expect(visual.parent).toBe(parent);
@@ -142,9 +145,42 @@ it('syncs a parented avatar, supports actions and expires stale handles', async 
     forget();
     expect(()=>agent.execute('echo')).toThrow('ACTION_UNSUPPORTED');
     expect((await agent.remove()).status).toBe('succeeded');
+    expect(engine.getObject(visual)).toBeNull();
+    expect(engine.getObject('alice')).toBeNull();
     expect(()=>agent.observe()).toThrow('ACTOR_BINDING_EXPIRED');
     expect(visual.parent).toBe(parent);
   } finally { engine.dispose(); }
+});
+
+it('does not return a stale actor visual after a managed removal or ID reuse', async () => {
+  const scene = new THREE.Scene(), visual = new THREE.Group();
+  scene.add(visual);
+  const engine = await attach(scene,{camera:new THREE.PerspectiveCamera(),
+    renderer:{render(){},extensions:{has:()=>false}}});
+  try {
+    await engine.agents.add(visual,{id:'reused',position:[0,0,0]});
+    expect(engine.getObject('reused')).toBe(visual);
+    expect(() => engine.register(visual,{id:'duplicate-visual'})).toThrow('NATIVE_COMPONENT_CONFLICT');
+    expect((await engine.remove({id:'reused'})).status).toBe('succeeded');
+    // No host frame or explicit actor-handle cleanup is necessary to reject stale lookup.
+    expect(engine.getObject(visual)).toBeNull();
+    expect(engine.getObject('reused')).toBeNull();
+    expect((await engine.addModel({id:'reused',asset:'builtin://cup',position:[4,1,4]})).status).toBe('succeeded');
+    const current = engine.getObject('reused');
+    expect(current?.isObject3D).toBe(true);
+    expect(current).not.toBe(visual);
+    expect(engine.getObject(current)).toBe(current);
+    expect(engine.getObject(visual)).toBeNull();
+    const binding = engine.register(visual,{id:'new-native'});
+    expect(engine.getObject(visual)).toBe(visual);
+    expect(engine.getObject('new-native')).toBe(visual);
+    engine.step();
+    expect(visual.parent).toBe(scene);
+    expect(binding.remove()).toBe(true);
+  } finally {
+    engine.dispose();
+    expect(visual.parent).toBe(scene);
+  }
 });
 
 it.skipIf(!process.env.AGENTSCAPE_SCALE)('reports registration and query cost without claiming rendering FPS', async () => {

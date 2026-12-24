@@ -111,6 +111,11 @@ Capability 文档可以引用多个 Module Contract，但不能重新定义底�
 
 历史 `execution-backlog.md` 已移动到 `planning/archive/`。
 
+## Developer API
+
+- [开发者 API 与可运行示例](developer-api.md) — Core / Engine / Studio、CLI、MCP 和 SDK 的统一入口。
+- [自动生成的远程操作索引](modules/world-operation-reference.md) — 从协议 schema 生成，使用 `node dev/generate-world-operation-reference.mjs` 更新。
+
 ## 推荐阅读路径
 
 修改某个模块时：

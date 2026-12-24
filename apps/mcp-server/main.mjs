@@ -10,6 +10,7 @@ import { registerTools } from './registerTools.js';
 import { handleRestrictedAgentMcp } from './AgentMcpCompat.js';
 import { TransferStore } from './TransferStore.js';
 import { handleTransferHttp } from './TransferHttp.js';
+import { handleRevisionStream } from './RevisionStreamHttp.js';
 import { MCP_MESSAGE_BYTES } from './TransferLimits.js';
 import { createSecurity } from './security.js';
 import { ActorRoleRegistry,registerActorTools } from './ActorRoleRegistry.js';
@@ -50,6 +51,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
    if(closing){res.writeHead(503,{Connection:"close"}).end();return;}
    if(await handleStudioBridgeHttp(req,res,studioBridge,{transfers,...(studioOrigins?{origins:studioOrigins}:{})}))return;
    if(await handleTransferHttp(req,res,authorize,transfers))return;
+   if(await handleRevisionStream(req,res,authorize,manager))return;
    if(req.url!=='/mcp' && req.url!=='/agent-mcp' && req.url!=='/actor-mcp') {res.writeHead(404).end();return;}
    const actorRoute=req.url==='/actor-mcp';
    const {owner,body,principal}=await (actorRoute?authorizeActor(req):authorize(req));

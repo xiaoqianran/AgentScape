@@ -20,6 +20,9 @@
 | object.inspect / query.objects | scene_observe | 单目标或分页。分页默认 50 个，查询总版本与该页数据来自同一次读取。不要把跨页读当快照。|
 | world.list / status / create / close | session_status / create / close | 管理自己的离线世界。list/create 不带会话 ID，status/close 要求显式 ID；create 没有重放保护，断线后不能盲重试。|
 | world.revisions | scene_revision_read | 只读、显式 headless 会话；按游标分页返回被记录的管理修订失效通知，窗口或身份不符则要求重读快照；不是对象差量、物理帧或任务事件。|
+| physics.inspect | scene_physics_inspect | 显式世界；只读实际刚体根姿态及求解器运动，纯视觉模型只提供 transform-state（不是物理验证）。|
+| navigation.preview / diagnose | scene_navigation_preview / scene_navigation | 显式世界；查询真实导航，不移动、不预留路线；推荐动作仍需验证。|
+| navigation.move | scene_interact | 显式世界、requestId 与 expectedRevision 必填；进入任务时校验管理修订，返回任务 ID，实际到达需查 task.status 与 verification。|
 | world.save / restore | world_save / world_restore | 存档 ID 受所有者隔离。恢复要新 requestId，不带旧会话 ID；恢复为新世界，不搬运历史动作证明。|
 | scene.verify | scene_verify | 读回真实验收 criteria 结果；ok 表示成功完成查询，verification.status 才区分通过/未通过，未通过不是传输错误。|
 | simulation.step | scene_npc（step） | 显式世界会话，1–600 固定时步，需 requestId，可校验 expectedRevision。读取 data.value.advanced；可能推进 NPC 与环境等共享模拟，不是物理验收，不控制 Studio 播放。|
@@ -45,10 +48,10 @@
 | 阶段 | 仓库已有 / 本次覆盖 | 不应据此宣称 |
 |---|---|---|
 | 0 审计 | 已区分原生对象、Runtime、Skill、Scene 与传输适配的职责 | 所有历史接口已去重 |
-| 1 操作协议 | 共享请求、25 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
+| 1 操作协议 | 共享请求、29 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
 | 2 Runtime | 真实编辑、交互与保存仍走同一现有处理器 | 原生帧循环也必须走协议 |
 | 3 SDK | 既有 NativeObjectScene 和 native-object-sdk 回归 | 新 SDK 发布或所有原生对象均可远程编辑 |
-| 4 Client | 连接与调用属于客户端适配验收 | 已有断线事件补发或任意写入安全重试 |
+| 4 Client | Node/Python 客户端；headless 管理修订有界恢复与 [实时推送](world-revision-streams.md) | 任意写入安全重试、永久事件日志或 Studio 完整事件流 |
 | 5 CLI | 可由命令行复用相同协议，CLI 行为单独验收 | 参数和帮助文案本身即代表端到端通过 |
 | 6 MCP | 可复用原 session / scene 路径与权限；动作受理与最终验证分开 | 所有 agent/profile 都能使用 owner 操作 |
 | 7 性能 | 复用分页查询与已有 scene-scale / native-object-sdk 测试 | 本切面重新测得万级对象帧率 |

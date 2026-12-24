@@ -1,3 +1,6 @@
+import type { NavigationPreview, PhysicsObservation } from '../client.mjs';
+export type { NavigationPreview, PhysicsObservation } from '../client.mjs';
+
 export declare function attach(scene: Parameters<typeof import('./core.js').attach>[0]): ReturnType<typeof import('./core.js').attach>;
 export declare function attach(scene: NativeSceneOptions['scene'], options: Omit<NativeSceneOptions, 'scene'>): Promise<ObjectScene>;
 type BodyKind = 'dynamic' | 'fixed' | 'kinematic';
@@ -42,8 +45,12 @@ export interface ObjectScene extends NativeSceneHandle {
     load<T>(loader:{loadAsync(url:string):Promise<T>},url:string):Promise<T>;
     generate(provider:(prompt:string,options:{signal?:AbortSignal})=>unknown,prompt:string,options?:{loader?:{loadAsync(url:string):Promise<unknown>};signal?:AbortSignal}):Promise<unknown>;
   };
+  /** Remove a borrowed binding; false if it is absent. Does not delete host geometry or managed actors. */
   unregister(target:NativeTarget):boolean;
   get(id:string):any|null;
+  /** Resolve the current public object by ID or exact Object3D reference, as in Core. */
+  getObject<T extends Exclude<NativeTarget,string>>(target:T):T|null;
+  getObject(target:NativeTarget):NativeSceneComponent['object']|null;
   find(filter?:{tag?:string}):any[];
   within(origin:NativePoint,radius:number,filter?:{tag?:string}):any[];
   nearest(origin:NativePoint,filter?:{tag?:string}):any|null;
@@ -53,7 +60,7 @@ export interface ObjectScene extends NativeSceneHandle {
   update(timestamp: number): void;
   dispose(): void;
 }
-export type { SemanticWorld, SemanticScene, SemanticObject3D, SemanticTarget, SemanticAction, SemanticDefinition, SemanticEntity, SemanticEvent, SemanticPlugin } from './core.js';
+export type { SemanticWorld, SemanticScene, SemanticObject3D, SemanticTarget, SemanticAction, SemanticDefinition, SemanticEntity, SemanticEvent, SemanticPlugin, SemanticPluginScope, ScopedSemanticPlugin } from './core.js';
 export type Vec3 = [number, number, number];
 export type NavigationRecoveryProgress={kind:'partial-route-progress';endpointBefore:Vec3;endpointAfter:Vec3;remainingBefore:number;remainingAfter:number;gain:number;minimumGain:number};
 export type Quaternion = [number, number, number, number];
@@ -220,8 +227,9 @@ export interface SceneHandle {
   actors():{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
   listPortals():PortalLink[];
   observeAgents(input:AgentPerceptionInput):AgentPerceptionBatch;
-  previewNavigation(input:{actor:string;position:Vec3}):Promise<{reachable:boolean;reason?:string|null;path:Vec3[];cost:number|null;buildVersion?:number}>;
-  diagnoseNavigation(input:{actor:string;position:Vec3}):Promise<{status:string;actor:string;position:Vec3;current:{reachable:boolean;reason?:string|null;path:Vec3[]};candidates:Array<{objectId:string;partName:string;source?:string;action:string;target?:number;eligibility:{eligible:boolean;reason?:string};actorEligibility:{eligible:boolean;reason?:string|null;approachChecked?:boolean;pose?:{position:Vec3;routeCost:number|null}};counterfactual:{provisional:true;assumption:string;reachable:boolean;finalDistance?:number|null;progress?:NavigationRecoveryProgress}}>;recommendation:{interaction:Interaction;provisional:true;then:{actor:string;position:Vec3};progress?:NavigationRecoveryProgress;instruction:string}|null;actionRoute?:ProjectActionRoute}>;
+  previewNavigation(input:{actor:string;position:Vec3}):Promise<NavigationPreview>;
+  inspectPhysics(input:{id:string}):PhysicsObservation;
+  diagnoseNavigation(input:{actor:string;position:Vec3}):Promise<{status:string;actor:string;position:Vec3;revision:number;current:{reachable:boolean;reason?:string|null;path:Vec3[]};candidates:Array<{objectId:string;partName:string;source?:string;action:string;target?:number;eligibility:{eligible:boolean;reason?:string};actorEligibility:{eligible:boolean;reason?:string|null;approachChecked?:boolean;pose?:{position:Vec3;routeCost:number|null}};counterfactual:{provisional:true;assumption:string;reachable:boolean;finalDistance?:number|null;progress?:NavigationRecoveryProgress}}>;recommendation:{interaction:Interaction;provisional:true;then:{actor:string;position:Vec3};progress?:NavigationRecoveryProgress;instruction:string}|null;actionRoute?:ProjectActionRoute}>;
   selectActor(actor:string):{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
   prepareAsset(input:Omit<GLBInput,'review'>):Promise<CapabilityProposal>;
   /** Temporary Rapier tests of source-bound hypotheses; never authorizes actions. */
@@ -245,7 +253,7 @@ export interface SceneHandle {
   prefab(input:PrefabCapture):Promise<SceneResult<PrefabDocument>>;
   prefab(input:PrefabInstantiate):Promise<SceneResult<PrefabInstance>>;
   apply(input: { requestId?: string; expectedRevision?: number; operations: Edit[] }): Promise<SceneResult>;
-  interact(input: Interaction): JobRef;
+  interact(input: Interaction, options?: { expectedRevision?: number }): JobRef;
   getJob(id: string): JobRef & { result: SceneResult | null };
   waitJob(id: string): Promise<JobRef & { result: SceneResult | null }>;
   cancelJob(id: string): JobRef & { cancellationRequested: boolean };

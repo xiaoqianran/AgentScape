@@ -6,7 +6,7 @@ const argv = process.argv.slice(2);
 const leadingJson = argv[0] === '--json';
 if (leadingJson) argv.shift();
 const [command, ...args] = argv;
-const remote = ['connect','doctor','tools','call','op','status','world','object','inspect','query','scene','task','asset','simulate'];
+const remote = ['connect','doctor','tools','call','op','status','world','object','inspect','query','scene','task','asset','simulate','physics','navigation'];
 
 if (command === 'mcp') {
   const { startServer } = await import('./dist/mcp.js');
@@ -60,7 +60,8 @@ if (command === 'mcp') {
 } else if (remote.includes(command)) {
   try {
     const { runRemote } = await import('./remote.mjs');
-    console.log(JSON.stringify(await runRemote(command, leadingJson ? [...args, '--json'] : args)));
+    const result = await runRemote(command, leadingJson ? [...args, '--json'] : args);
+    if (result !== undefined) console.log(JSON.stringify(result));
   } catch (error) {
     const { AgentScapeClientError } = await import('./client.mjs').catch(() => ({}));
     const known = AgentScapeClientError && error instanceof AgentScapeClientError;

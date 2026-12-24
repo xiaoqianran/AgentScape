@@ -36,6 +36,7 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
 
   function register(object, {id, label, semantic, physics, tags = [], ...rest} = {}) {
     if (closed) throw new Error('SCENE_CLOSED');
+    agents.prepareBinding(object);
     const existing = core?.inspect(object);
     id ??= existing?.id ?? object.uuid;
     if (existing && existing.id !== id) throw new Error('SEMANTIC_ENTITY_CONFLICT');
@@ -65,11 +66,22 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     bindings.set(id, entry);
     return {id, object, remove:entry.remove};
   }
+  const findBinding = value => bindings.get(typeof value === 'string' ? value : world.entities.bindings.get(value));
   function binding(value) {
-    const entry = bindings.get(typeof value === 'string' ? value : world.entities.bindings.get(value));
+    const entry = findBinding(value);
     if (!entry) throw new Error('NATIVE_OBJECT_NOT_BOUND');
     return entry;
   }
+  // Like Core, accept an ID or the actual registered object. A foreign object
+  // (even with a matching UUID), expired actor or hidden proxy cannot resolve.
+  function getObject(target) {
+    if (closed) return null;
+    if (typeof target === 'string') return get(target);
+    if (!target?.isObject3D) return null;
+    const id = agents.idForVisual(target) ?? world.entities.bindings.get(target);
+    return id && get(id) === target ? target : null;
+  }
+  const unregister = value => findBinding(value)?.remove() ?? false;
   function bodyId(value, dynamic = false) {
     const {id} = binding(value);
     const entry = system.entries.get(id);
@@ -95,7 +107,7 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     add(object, {id, label, tags, surfaces, ...spec}) {
       return register(object, {id,label,tags,surfaces,physics:spec});
     },
-    remove:value => binding(value).remove(),
+    remove:unregister,
     getBody:value => system.entries.get(bodyId(value)).body,
     teleport(value, position) { system.setPosition(bodyId(value,true),point(position)); },
     setVelocity(value, velocity) { system.setMotion(bodyId(value,true), {linearVelocity:point(velocity)}); },
@@ -137,8 +149,8 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     for (const entry of bindings.values()) entry.release?.();
     bindings.clear();
   }
-  return {...api, register, get, physics, actor:agents.actor, agents:{add:agents.add},
-    unregister:value => binding(value).remove(),
+  return {...api, register, get, getObject, physics, actor:agents.actor, agents:{add:agents.add},
+    unregister,
     find:filter => query(filter),
     within:(origin,radius,filter) => query(filter,origin,radius),
     nearest:(origin,filter) => query(filter,origin,Infinity,true),

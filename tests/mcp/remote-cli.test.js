@@ -58,6 +58,77 @@ async function withServer(profile, test) {
   }
 }
 
+it('uses physics and navigation commands through the scene-only owner protocol and real solver', async () => {
+  await withServer('scene', async (url, token, otherToken) => {
+    const owner = await connect({ url, token });
+    const other = await connect({ url, token: otherToken });
+    try {
+      const world = (await owner.execute('world.create')).data.worldSessionId;
+      const config = { world };
+      const run = (...args) => cli(url, token, ...args, config);
+      const inspect = (await owner.inspectPhysics(world, 'agent_01')).data;
+      expect(inspect).toMatchObject({ id: 'agent_01', source: 'solver', bodyType: 'kinematic',
+        motion: { linearVelocity: expect.any(Array), angularVelocity: expect.any(Array) }, tick: expect.any(Number) });
+      expect(success(await run('physics', 'inspect', 'agent_01')).data).toEqual(inspect);
+      expect((await owner.call('scene_physics_inspect', { id: 'agent_01' }, config)).data).toEqual(inspect);
+      await expect(owner.inspectPhysics(world, 'unknown')).rejects.toMatchObject({ code: 'OBJECT_NOT_FOUND' });
+      await expect(other.inspectPhysics(world, 'agent_01')).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+
+      const actor = 'agent_01', position = [4, 0, 2], args = { actor, position };
+      const route = success(await run('navigation', 'preview', actor, '--to', position.join(',')));
+      expect(route.data).toMatchObject({ actor, position, reachable: true });
+      expect(route.data.path.length).toBeGreaterThan(1);
+      expect(route.revision).toBe(inspect.revision);
+      // The first query may synchronize the obstacle cache; route geometry is the parity contract.
+      expect((await owner.previewNavigation(world, args)).data).toMatchObject({
+        actor, position, reachable: true, path: route.data.path, cost: route.data.cost, buildVersion: route.data.buildVersion
+      });
+      expect((await owner.diagnoseNavigation(world, args)).data).toMatchObject({
+        status: 'reachable', current: { reachable: true }, recommendation: null, revision: route.revision
+      });
+      expect(success(await run('navigation', 'diagnose', actor, '--to', position.join(','))).data).toMatchObject({ status: 'reachable' });
+      expect((await owner.previewNavigation(world, { actor, position: [99, 99, 99] })).data)
+        .toMatchObject({ reachable: false, reason: expect.any(String) });
+      await expect(owner.previewNavigation(world, { actor: 'table_01', position })).rejects.toMatchObject({ code: 'ACTOR_NOT_AGENT' });
+      await expect(other.previewNavigation(world, args)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+      expect((await owner.inspectPhysics(world, actor)).data).toEqual(inspect);
+      const move = ['navigation', 'move', actor, '--to', position.join(',')];
+      failure(await run(...move), 2, 'REVISION_REQUIRED');
+
+      await owner.call('scene_add_model', { model: {
+        id: 'visual_test', position: [6, 0, 6], asset: {
+          schema: 'agentscape.asset-recipe', schemaVersion: 1, id: 'fixtures/visual-box',
+          parts: [{ id: 'body', geometry: { type: 'box', size: [1, 1, 1] } }]
+        }
+      } }, config);
+      const added = (await owner.inspectPhysics(world, 'visual_test')).data;
+      expect(added).toMatchObject({ source: 'transform-state', bodyType: null, colliderCount: 0, motion: null });
+      failure(await run(...move, '--expected-revision', String(route.revision)), 1, 'REVISION_CONFLICT');
+      expect((await owner.inspectPhysics(world, actor)).data.position).toEqual(inspect.position);
+      const requestId = randomUUID();
+      await expect(other.navigate(world, args, { expectedRevision: added.revision, requestId }))
+        .rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+      const receipt = success(await run(...move, '--expected-revision', String(added.revision), '--request-id', requestId));
+      expect(receipt).toMatchObject({ operation: 'navigation.move', requestId, data: { id: expect.stringMatching(/^job_/), status: 'running' } });
+      expect(receipt.verification).toBeUndefined();
+      expect(await owner.navigate(world, args, { expectedRevision: added.revision, requestId })).toEqual(receipt);
+
+      let result;
+      for (let i = 0; i < 100; i++) {
+        try { result = (await owner.execute('task.status', { jobId: receipt.data.id }, config)).data; }
+        catch (error) { if (error.code !== 'SESSION_BUSY') throw error; }
+        if (result && result.status !== 'running') break;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      expect(result).toMatchObject({ status: 'succeeded', result: { verification: { status: 'verified' } } });
+      const after = (await owner.inspectPhysics(world, actor)).data.position;
+      expect(Math.hypot(after[0] - 4, after[2] - 2)).toBeLessThan(.3);
+      await owner.execute('world.close', {}, config);
+      await expect(owner.inspectPhysics(world, actor)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+    } finally { await Promise.all([owner.close(), other.close()]); }
+  });
+}, 30_000);
+
 it('uses one authenticated headless world across real HTTP MCP, Node client and CLI subprocesses', async () => {
   await withServer('full', async (url, token, otherToken) => {
     const run = (...args) => cli(url, token, ...args);

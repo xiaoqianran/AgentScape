@@ -1,0 +1,46 @@
+# Developer API and runnable examples
+
+AgentScape extends a host-owned Three.js scene; it doesn't require replacing Three.js. Choose the narrowest layer that solves your task.
+
+| Goal | Use | Entry |
+|---|---|---|
+| Semantics and custom object actions | Core | `agentscape3d` — `attach(scene)` |
+| Physical/native object bindings, spatial queries and embodied actions | Engine | `agentscape3d-engine` — `await attach(scene, options)` |
+| Managed scene and full runtime | Engine | `AgentScape.open(options)` |
+| Visual authoring | Studio | `agentscape3d-studio` |
+| Remote authorized control | Node client, CLI or Python client | `agentscape3d-engine/client`, `agentscape`, Python `WorldClient` |
+| Agent tool discovery | MCP | `agentscape3d-engine/mcp` |
+
+## Local APIs
+
+- [Core declarations](../sdk/typescript/src/core.d.ts): register, unregister, inspect, list, actions, subscriptions, plugin lifecycle, dispose. [Runnable Core example](../examples/semantic-core/basic.mjs).
+- [Engine declarations](../sdk/engine/src/index.d.ts): native scene handles, bindings, physics, spatial/navigation helpers, managed scene functions and lifecycle. [Native integration guide](native-threejs-integration.md) and [native browser example](../examples/native-scene/index.html).
+- [Physics](modules/physics.md), [Navigation](modules/navigation.md) and [Spatial](modules/spatial.md) describe the actual engine contracts, rather than a separate remote world.
+- Host-created Three.js resources remain host-owned; disposing a semantic binding is not the same as disposing geometry, materials or the renderer.
+
+Both Core and the native Engine handle expose `getObject(idOrObject)` for identity-preserving lookup. The Engine keeps its existing `get(id)` alias and returns `null` for missing/expired identities. `unregister` on the Engine detaches only borrowed bindings and returns `false` if already absent; managed actors still use their own remove action. Core and native registration return different teardown handles, and Core throws after disposal; those lifecycles are deliberately not interchangeable.
+
+Local frame-by-frame updates stay in-process. Not all native objects or custom callbacks are remotely managed. Do not use the wire protocol for every animation frame.
+
+## Remote APIs
+
+- [Generated operation index](modules/world-operation-reference.md) lists every canonical operation, required envelope fields and top-level parameters. `node dev/generate-world-operation-reference.mjs --json` yields the exact source schemas.
+- [Physics and navigation control](capabilities/remote-physics-navigation.md): typed physics observations, real route preview/diagnosis and revision-checked navigation jobs for authorized worlds.
+- [Protocol semantics](architecture/world-operation-protocol.md) explains authorization, request IDs, errors, transactions and verification.
+- [Python SDK](../sdk/python/README.md#control-a-world-from-python): the same discovered v1 operation catalog, typed receipts, snapshot, transaction and `watch_revisions()` streaming helpers. Its existing generation CLI is distinct from the Node world-control CLI.
+- [Node client types](../sdk/engine/client.d.mts), [CLI guide](../sdk/engine/README.md#remote-cli-and-node-client) and [recovery contract](architecture/world-reconnection.md).
+- [Real-time revision streams](architecture/world-revision-streams.md): the Node client `watchRevisions()` and CLI `world watch` receive live revision invalidations. This is a bounded resume stream for headless managed edits, not a physics/rendering feed.
+- The live server catalog (`client.operations()` / `agentscape connect`) is authoritative for the currently authenticated identity. A generic operation may be absent from a restricted profile.
+
+### Try the source checkout
+
+1. Install locked dependencies (`npm ci`). Build the engine with `node dev/build-sdk.mjs --engine`.
+2. Configure a local owner token as specified in the Engine CLI guide. Start `npm run mcp:serve` in one terminal.
+3. Set `AGENTSCAPE_MCP_TOKEN` in a second terminal, then run `node examples/remote-world/basic.mjs`. It creates a fresh private headless world, adds two managed objects, commits one pose transaction, checks exact replay and the revision notification, reads both updated positions, then closes the new world.
+4. `node sdk/engine/cli.mjs --help` shows available shorthand commands; use `op <operation> --stdin` with a JSON object for the remaining advertised operations.
+
+The example uses the source checkout client. In an installed package import `connect` from `agentscape3d-engine/client`. New main-branch capabilities may not exist in the last published npm version; don't infer published status from the source version.
+
+For performance planning, see [10,000 mixed roots and real RTX 4060 rendering evidence](evidence/mixed-world-2026-12-24.md). The current benchmark differentiates independent GLB decode, body simulation, visible rendering, combined work, and a pixel-identical static instancing control (not an automatic runtime optimization).
+
+For general development, use [documentation navigation](README.md), [package boundaries](sdk-packages.md), and [all runnable examples](../examples/README.md).

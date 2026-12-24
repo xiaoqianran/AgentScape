@@ -16,6 +16,10 @@ it('queries live native world positions through parent edits, reparenting and me
     const handle = engine.register(mesh,{id:'box',tags:['cargo']});
     engine.register(group,{id:'group',tags:['scenery']});
     expect(engine.get('box')).toBe(mesh);
+    expect(engine.getObject('box')).toBe(mesh);
+    expect(engine.getObject(mesh)).toBe(mesh);
+    const foreign = new THREE.Group(); foreign.uuid = mesh.uuid;
+    expect(engine.getObject(foreign)).toBeNull();
     expect(engine.nearest([1,0,0])).toBe(mesh);
     expect(engine.within([1,0,0],.1,{tag:'cargo'})).toEqual([mesh]);
     parent.rotation.y = Math.PI/2;
@@ -30,6 +34,9 @@ it('queries live native world positions through parent edits, reparenting and me
     expect(handle.remove()).toBe(true);
     expect(mesh.parent).toBe(second);
     expect(engine.get('box')).toBeNull();
+    expect(engine.getObject(mesh)).toBeNull();
+    expect(engine.unregister(mesh)).toBe(false);
+    expect(engine.physics.remove('box')).toBe(false);
     expect(engine.nearest([-3,1,0],{tag:'cargo'})).toBeNull();
     const replacement=engine.register(mesh,{id:'box',tags:['reused']});
     expect(handle.remove()).toBe(false);
@@ -37,6 +44,10 @@ it('queries live native world positions through parent edits, reparenting and me
     expect(engine.find({tag:'cargo'})).toEqual([]);
     expect(engine.find({tag:'reused'})).toEqual([mesh]);
     expect(replacement.object).toBe(mesh);
+    expect(engine.unregister(mesh)).toBe(true);
+    expect(engine.unregister('box')).toBe(false);
+    expect(engine.getObject(mesh)).toBeNull();
+    expect(mesh.parent).toBe(second);
   } finally {
     engine.dispose();
     expect(mesh.parent).toBe(second);

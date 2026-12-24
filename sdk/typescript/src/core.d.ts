@@ -48,8 +48,17 @@ export interface SemanticEvent {
   id: string | null;
   world: SemanticWorld;
 }
+export interface SemanticPluginScope {
+  /** Register synchronous cleanup while installing; released in reverse order. */
+  defer(cleanup: () => void): void;
+}
+/** Existing two-argument installers need no changes. */
 export interface SemanticPlugin {
   install(world: SemanticWorld, options?: unknown): void | (() => void) | { dispose(): void };
+}
+/** Use the scoped form when setup acquires more than one resource. */
+export interface ScopedSemanticPlugin {
+  install(world: SemanticWorld, options: unknown, scope: SemanticPluginScope): ReturnType<SemanticPlugin['install']>;
 }
 export interface SemanticWorld {
   readonly scene: SemanticScene;
@@ -61,7 +70,7 @@ export interface SemanticWorld {
   list(options?: { attachedOnly?: boolean }): SemanticEntity[];
   invoke(target: SemanticTarget, name: string, args?: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
   subscribe(listener: (event: SemanticEvent) => void): () => boolean;
-  use(plugin: SemanticPlugin | ((world: SemanticWorld, options?: unknown) => ReturnType<SemanticPlugin['install']>), options?: unknown): () => boolean;
+  use(plugin: ScopedSemanticPlugin | ScopedSemanticPlugin['install'], options?: unknown): () => boolean;
   dispose(): void;
 }
 /** Attach without renderer takeover, Studio, task compiler, MCP, permissions or sandbox. */

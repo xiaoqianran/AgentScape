@@ -184,8 +184,8 @@ export class HeadlessWorldHost {
  }
  release(fn) { try{fn();}catch(error){(this.disposalErrors??=[]).push(error);} }
  get scene() { if(this.closed) throw new Error('HOST_CLOSED'); return this.session.scene; }
- startSceneInteraction(input) {
-  const job=this.scene.interact(input);
+ startSceneInteraction(input,options) {
+  const job=this.scene.interact(input,options);
   this.pumpSceneJob(job.id).catch(()=>this.close());
   return job;
  }

@@ -272,6 +272,8 @@ export class StudioLiveBridgeClient {
       case 'keyframes':return this.scene.keyframes(args.request,{requestId:args.requestId,expectedRevision:args.expectedRevision});
       case 'prefab':return this.scene.prefab(args.request);
       case 'perception':return this.scene.observeAgents(Object.fromEntries(Object.entries(args).filter(([key])=>key!=='expectedProjectId')));
+      case 'inspectPhysics':return this.scene.inspectPhysics({id:args.id});
+      case 'previewNavigation':return this.scene.previewNavigation({actor:args.actor,position:args.position});
       case 'navigation':return this.scene.diagnoseNavigation({actor:args.actor,position:args.position});
       case 'apply':return this.scene.apply({requestId:args.requestId,expectedRevision:args.expectedRevision,operations:args.operations});
       case 'history':return this.scene.history(args);
@@ -286,7 +288,7 @@ export class StudioLiveBridgeClient {
       }
       case 'interact':
         if(this.codeProjects?.session?.playback?.status().paused)throw failure('PROJECT_PLAYBACK_PAUSED');
-        return this.scene.interact(args.interaction);
+        return this.scene.interact(args.interaction,{expectedRevision:args.expectedRevision});
       case 'job':return this.scene.getJob(args.jobId);
       case 'cancel':return this.scene.cancelJob(args.jobId);
       case 'verify': {

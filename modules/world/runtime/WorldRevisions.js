@@ -1,6 +1,15 @@
+import { notifyObserver } from '../../../foundation/notifyObserver.js';
 // Only observed runtimes retain bounded revision invalidations, never world state.
 const journals = new WeakMap();
 const capacity = 128;
+const listeners = new WeakMap();
+// The listener only schedules a read: never let an observer change commit semantics.
+export function onWorldRevision(world, listener) {
+  if (!listeners.has(world)) listeners.set(world, new Set());
+  const group = listeners.get(world);
+  group.add(listener);
+  return () => group.delete(listener);
+}
 export function advanceWorldRevision(world) {
   const revision = ++world.revision;
   const entries = journals.get(world);
@@ -8,6 +17,7 @@ export function advanceWorldRevision(world) {
     if (entries.length === capacity) entries.shift();
     entries.push(revision);
   }
+  listeners.get(world)?.forEach(listener => notifyObserver('Revision listener failed', listener));
 }
 export function readWorldRevisions(world, worldSessionId, after, limit = 32) {
   if (!journals.has(world)) journals.set(world, []);

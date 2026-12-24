@@ -4,8 +4,10 @@ import { createSceneJobController } from './SceneJobController.js';
 import { createScenePersistence } from './ScenePersistence.js';
 import { sceneError, sceneInteractionSchema, scenePerceptionSchema } from './SceneContracts.js';
 import { createSceneLifecycle } from './SceneLifecycle.js';
+import { expectedSceneRevision, physicsInspectInput } from './SceneControlContracts.js';
 import { SCENE_LEGACY_SKILLS } from './SceneSkillNames.js';
 import * as z from 'zod/v4';
+import { Quaternion, Vector3 } from 'three';
 import { planProjectActionRoute } from '../../modules/world/runtime/ActionRoute.js';
 import { navigationRecoveryCandidate } from '../../modules/world/runtime/systems/NavigationSystem.js';
 import { nativePhysicalTarget } from '../../modules/world/runtime/interaction/NativePhysicalTarget.js';
@@ -47,6 +49,14 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         ...(combined?.physics?{physics:combined.physics,actions:combined.actions}:{}),
         ...(world.thermal.has(entry.id) ? {simulation:world.thermal.inspect(entry.id)} : {}) };
     }) });
+  const navigationStart = actor => {
+    const record = world.store.has(actor) ? world.store.get(actor) : null;
+    if (record?.manifest?.type !== 'agent') throw sceneError('ACTOR_NOT_AGENT');
+    const start = record.active !== false && world.physics.getPosition(actor);
+    if (!start) throw sceneError('ACTOR_PHYSICS_UNAVAILABLE');
+    if (!world.navigation) throw sceneError('NAVIGATION_UNAVAILABLE');
+    return start;
+  };
   const facade = {
     getLifecycleState: lifecycle.getState,
     getRevision() { assertOpen(); return lifecycle.getRevision(); },
@@ -69,18 +79,17 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     async previewNavigation(input) {
       const {actor,position}=z.object({actor:id,position:z.tuple([z.number().finite(),z.number().finite(),z.number().finite()])}).strict().parse(input);
       return exclusive(async()=>{
-        if(!facade.actors().agents.some(agent=>agent.id===actor))throw sceneError('ACTOR_NOT_AGENT');
-        const start=world.physics.getPosition(actor);
-        if(!start)throw sceneError('ACTOR_PHYSICS_UNAVAILABLE');
-        return world.navigation.findPath(start,position);
+        const start=navigationStart(actor);
+        const revision=lifecycle.getRevision();
+        const route=await world.navigation.findPath(start,position);
+        return {...route,actor,position,revision};
       });
     },
     async diagnoseNavigation(input){
       const {actor,position}=z.object({actor:id,position:z.tuple([z.number().finite(),z.number().finite(),z.number().finite()])}).strict().parse(input);
       return exclusive(async()=>{
-        if(!facade.actors().agents.some(agent=>agent.id===actor))throw sceneError('ACTOR_NOT_AGENT');
-        const start=world.physics.getPosition(actor);
-        if(!start)throw sceneError('ACTOR_PHYSICS_UNAVAILABLE');
+        const start=navigationStart(actor);
+        const revision=lifecycle.getRevision();
         const diagnosis=await world.navigation.suggestActions(start,position);
         const candidates=[];
         for(const candidate of diagnosis.candidates){
@@ -100,13 +109,33 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         const interaction=chosen?{action:'invoke',actor,target:chosen.objectId,source:chosen.source||'asset',name:chosen.action,
           partName:chosen.partName,args:chosen.source==='native-physics'?{target:chosen.target}:{}}:null;
         const actionRoute=world.projectCapabilities.hasNavigationLinks()?await planProjectActionRoute(world,actor,position):null;
-        return {...diagnosis,actor,position,candidates,...(actionRoute?{actionRoute}:{}),status:chosen?'action-candidate':diagnosis.status==='action-candidate'?'blocked':diagnosis.status,
+        return {...diagnosis,actor,position,revision,candidates,...(actionRoute?{actionRoute}:{}),status:chosen?'action-candidate':diagnosis.status==='action-candidate'?'blocked':diagnosis.status,
           recommendation:interaction?{interaction,provisional:true,then:{actor,position},
             ...(chosen.counterfactual.progress?{progress:chosen.counterfactual.progress}:{}),
             instruction:chosen.counterfactual.progress
               ?'This action may extend the reachable route, but the destination remains blocked. Execute only for the authorized goal; verify the actual joint action, re-observe and diagnose again.'
               :'Execute the discovered action for the authorized task goal; re-observe and re-query the real route after execution.'}:null};
       });
+    },
+    inspectPhysics(input) {
+      const {id}=physicsInspectInput.parse(input);
+      assertIdle();
+      const {store,entities,physics}=world;
+      const managed=store.has(id) ? store.get(id) : null;
+      const native=entities?.get(id)?.source==='native';
+      if(!managed&&!native) throw sceneError('OBJECT_NOT_FOUND');
+      if(managed?.active===false) throw sceneError('OBJECT_INACTIVE');
+      if(native&&!nativePhysicalTarget(entities,physics,id)) throw sceneError('PHYSICS_TARGET_UNAVAILABLE');
+      const visual=managed?.manifest.capabilityLevel==='visual' ? managed.object : null;
+      const position=physics.getPosition(id) ?? visual?.getWorldPosition(new Vector3()).toArray();
+      const quaternion=physics.getRotation(id) ?? visual?.getWorldQuaternion(new Quaternion()).toArray();
+      if(!position||!quaternion) throw sceneError('PHYSICS_TARGET_UNAVAILABLE');
+      const {registered,body,colliderCount}=physics.manipulationBody(id);
+      // A transform-only entry has a pose but no solver motion. Never present
+      // synthesized zeros as evidence of sleeping or immobility.
+      const motion=registered ? physics.getMotion(id) : null;
+      return {id,revision:lifecycle.getRevision(),tick:world.simulation.tick,
+        source:registered?'solver':'transform-state',bodyType:body,colliderCount,position,quaternion,motion};
     },
     inspect(target, options = {}) {
       assertOpen(); z.string().min(1).max(256).parse(target);
@@ -256,7 +285,13 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     setTransform: input => edit.setTransform(input),
     remove: input => edit.remove(input),
     replaceAsset: input => edit.replaceAsset(input),
-    interact: input => jobController.interact(input),
+    interact(input, {expectedRevision} = {}) {
+      if(expectedRevision!==undefined) {
+        expectedSceneRevision.parse(expectedRevision);
+        if(expectedRevision!==facade.getRevision()) throw sceneError('REVISION_CONFLICT');
+      }
+      return jobController.interact(input);
+    },
     interactActor: input => jobController.interactActor(input),
     getJob: key => jobController.getJob(key),
     waitJob: key => jobController.waitJob(key),
