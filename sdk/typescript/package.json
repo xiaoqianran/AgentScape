@@ -1,6 +1,6 @@
 {
   "name": "agentscape3d",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "A lightweight, open semantic and action extension for Three.js scenes",
   "license": "MIT",
