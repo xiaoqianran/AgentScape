@@ -4,7 +4,7 @@
 
 ## 启动
 
-本例使用 **1.1 开发版的 `createSeatPosture`**，已发布的 1.0.1 没有该导出。验收尚未发布的版本时：
+本例要求 AgentScape Engine **1.1.0 或更新的兼容版本**（`createSeatPosture` 从 1.1.0 开始支持）。正式版本可直接在本目录副本运行 `npm install`、`npm run assets` 和 `npm run dev`。验收本地开发版本时：
 
 1. 在仓库根目录完成常规 `npm ci`，运行 `npm run libraries:build` 和 `node dev/build-sdk.mjs --engine`。
 2. 在 `sdk/engine` 运行 `npm pack --ignore-scripts`，记下生成的 tgz 绝对路径。
@@ -14,7 +14,7 @@
    npm run assets
    npm run dev
    ```
-   正式发布兼容的 1.1.x 后，第一步安装命令可换成 `npm install`。不要把开发版覆盖到 npm Registry。
+   不要把本地开发版覆盖到 npm Registry。
 
 打开 Vite 输出的 localhost 地址，点击 **Run scripted agent**。三个布局：“kitchen”会直接找到杯子；“living room”会先搜索厨房再去客厅；“no cup”不会假装完成任务。卧室仅作区域示意，不宣称所有家具均有交互。
 
