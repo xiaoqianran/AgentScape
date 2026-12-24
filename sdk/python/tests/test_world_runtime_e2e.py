@@ -175,6 +175,28 @@ def test_world_watch_live_push_resume_and_close(live_mcp):
             with pytest.raises(WorldOperationError, match="SESSION_CLOSED"):
                 next(pages)
 
+@pytest.mark.parametrize("live_mcp", ["scene"], indirect=True)
+def test_discover_then_invoke_capability_at_observed_revision(live_mcp):
+    url, token, _ = live_mcp
+    with WorldClient(url=url, token=token) as client:
+        world = client.execute("world.create").data["worldSessionId"]
+        try:
+            actor, target = "agent_01", "cabinet_01"
+            revision = client.execute("query.objects", {"limit": 1}, world=world).revision
+            inspected = client.execute("object.inspect", {"id": target, "actor": actor}, world=world)
+            door = next(c for c in inspected.data["capabilities"] if c["name"] == "open" and c.get("partName") == "door")
+            params = {"interaction": {"action": "invoke", "actor": actor, "target": target,
+                                      "name": door["name"], "partName": door["partName"], "source": door["source"]}}
+            with pytest.raises(WorldOperationError, match="REVISION_CONFLICT"):
+                client.execute("scene.interact", params, world=world, expected_revision=revision + 1)
+            job = client.execute("scene.interact", params, world=world, expected_revision=revision)
+            assert job.data["status"] == "running" and job.verification is None
+            terminal = client.wait_task(world, job.data["id"], timeout=10)
+            assert terminal.data["status"] == "succeeded" and terminal.verification["status"] == "verified"
+        finally:
+            client.execute("world.close", world=world)
+
+
 @pytest.mark.parametrize("live_mcp", ["full"], indirect=True)
 def test_create_retry_and_typed_wait_helpers(live_mcp):
     url, token, other = live_mcp

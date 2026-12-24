@@ -1,5 +1,5 @@
-import type { NavigationPreview, PhysicsObservation } from '../client.mjs';
-export type { NavigationPreview, PhysicsObservation } from '../client.mjs';
+import type { NavigationPreview, PhysicsObservation, SemanticCapability } from '../client.mjs';
+export type { NavigationPreview, PhysicsObservation, SemanticCapability } from '../client.mjs';
 
 export declare function attach(scene: Parameters<typeof import('./core.js').attach>[0]): ReturnType<typeof import('./core.js').attach>;
 export declare function attach(scene: NativeSceneOptions['scene'], options: Omit<NativeSceneOptions, 'scene'>): Promise<ObjectScene>;
@@ -112,13 +112,6 @@ export interface AffordanceAction {
   available: boolean | null; canApproach?:boolean; reason?: string | null; partName?: string; distance?: number; maxDistance?: number;
   targetPosition?: Vec3; blocker?: Record<string, unknown>; joint?: AffordanceJoint; state?: ArticulationState | null;
   contract?: { id: string; capability: string; action: string; target: { entityId: string; partName: string }; preconditions: unknown[]; effects: unknown[]; stateTransition: Record<string, unknown>; verifierTarget: Record<string, unknown> };
-}
-export interface SemanticCapability {
-  id:string; target:string; name:string; action:'invoke'; source:'asset'|'environment'|'project'|'native-physics';
-  executor:'query'|'editor'|'interaction'|'world-action'|'project-action';
-  description:string; parameters:Record<string,unknown>; available:boolean|null;
-  partName?:string; reason?:string; canApproach?:boolean; verification:string;
-  capabilitySource?:'declared'|'physical-inference'; graspVerified?:false;
 }
 export interface ObjectAffordances {
   schema: 'agentscape.object-affordances'; schemaVersion: 1; id: string; source: 'asset' | 'environment' | 'composite';

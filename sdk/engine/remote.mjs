@@ -9,11 +9,11 @@ export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
   world revisions [--after-revision N --limit 1-128] | world snapshot [--page-size 1-1000]
   world watch [--after-revision N --limit 1-128 --count N] (one NDJSON line per revision page)
   query | object list [--limit 50 --offset 0]
-  inspect <id> | object get <id> | object delete <id>
+  inspect <id> [--actor <id>] | object get <id> [--actor <id>] | object delete <id>
   object create <builtin-name|asset-ref|box> [--name <id> --position x,y,z]
   object update <id> [--position x,y,z --scale n --quaternion x,y,z,w --legacy-full-transform]
   object move <id> --to x,y,z | object scale <id> --uniform n
-  scene observe | scene save [--format inline|world-file] | scene interact --stdin
+  scene observe | scene save [--format inline|world-file] | scene interact --stdin [--expected-revision N]
   scene transaction --stdin --expected-revision N [--request-id UUID]
   task status|cancel|wait <job-id> [wait: --require-verified] | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
   physics inspect <object-id>
@@ -27,7 +27,7 @@ Use AGENTSCAPE_MCP_TOKEN; AGENTSCAPE_MCP_URL and AGENTSCAPE_WORLD are optional.`
 const string = { type: 'string' };
 const flags = { url: string, world: string, timeout: string, json: { type: 'boolean' }, help: { type: 'boolean' },
   'legacy-full-transform': { type:'boolean' }, 'require-verified':{type:'boolean'}, stdin: { type: 'boolean' }, to: string, uniform: string, scale: string, quaternion: string, position: string,
-  name: string, limit: string, offset: string, format: string, steps: string, 'after-revision': string, 'page-size': string, count: string,
+  name: string, actor: string, limit: string, offset: string, format: string, steps: string, 'after-revision': string, 'page-size': string, count: string,
   'expected-revision': string, 'request-id': string };
 const globals = ['url', 'timeout', 'json', 'help'];
 const revisionFlags = ['expected-revision', 'request-id'];
@@ -196,9 +196,9 @@ export async function runRemote(command, args, env = process.env) {
     if (command === 'query' && action !== undefined) throw usageError('Unexpected argument.');
     invoke = op('query.objects', formPage(), { world: selectWorld() });
   } else if (command === 'inspect' || (command === 'object' && action === 'get')) {
-    options('world');
+    options('world', 'actor');
     if (command === 'inspect') noId();
-    invoke = op('object.inspect', { id: required(command === 'inspect' ? action : id, 'object ID') }, { world: selectWorld() });
+    invoke = op('object.inspect', { id: required(command === 'inspect' ? action : id, 'object ID'), actor:v.actor }, { world: selectWorld() });
   } else if (command === 'object') {
     required(id, 'object ID or asset reference');
     if (action === 'create') {
@@ -241,10 +241,10 @@ export async function runRemote(command, args, env = process.env) {
       if (v.format !== undefined && !['inline', 'world-file'].includes(v.format)) throw usageError('Invalid --format.');
       invoke = op('scene.save', { format: v.format }, { world: selectWorld() });
     } else {
-      options('world', 'stdin', 'request-id');
+      options('world', 'stdin', ...revisionFlags);
       if (!v.stdin) throw usageError('Use --stdin and pass a Scene interaction JSON object.');
       const selected = selectWorld();
-      invoke = op('scene.interact', { interaction: await readInput(signal) }, { world: selected, requestId: v['request-id'] });
+      invoke = op('scene.interact', { interaction: await readInput(signal) }, { world: selected, ...editOptions() });
     }
   } else if (command === 'scene' && action === 'transaction') {
     options('world', 'stdin', ...revisionFlags); noId();
