@@ -16,7 +16,7 @@ if (options[0] === '--json') {
     const params = keys.map(key => '`' + key + '`' + (required.has(key) ? '' : '?')).join(', ') || '—';
     const revision = operation.requiresExpectedRevision ? 'required' : operation.supportsExpectedRevision ? 'optional' : '—';
     return '| `' + operation.name + '` | ' + operation.mode + ' | ' + operation.worldSessionId + ' | ' +
-      operation.requestId + ' | ' + revision + ' | ' + params + ' |';
+      (operation.supportsOptionalRequestId ? 'optional' : operation.requestId) + ' | ' + revision + ' | ' + params + ' |';
   });
   const markdown = [
     '# World Operation API Reference',

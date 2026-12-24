@@ -7,7 +7,7 @@ import os
 import re
 from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass
-from time import monotonic
+from time import monotonic, sleep
 from typing import Any, Generator, Generic, Iterator, Literal, Mapping, NotRequired, Sequence, TypedDict, TypeVar, cast
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from uuid import uuid4
@@ -52,6 +52,34 @@ class Pose(TypedDict):
     quaternion: NotRequired[tuple[float, float, float, float] | list[float]]
 
 
+class PreparedUpdate(TypedDict):
+    operation: Literal["object.setTransform"]
+    params: dict[str, Any]
+    options: dict[str, Any]
+
+
+class PhysicsObservation(TypedDict):
+    id: str
+    source: Literal["solver", "transform-state"]
+    revision: int
+    tick: int
+    position: list[float]
+    quaternion: list[float]
+    colliderCount: int
+    bodyType: Literal["dynamic", "fixed", "kinematic"] | None
+    motion: dict[str, Any] | None
+
+
+class NavigationPreview(TypedDict):
+    actor: str
+    position: list[float]
+    revision: int
+    reachable: bool
+    reason: NotRequired[str | None]
+    path: list[list[float]]
+    cost: float | None
+
+
 class PoseEdit(TypedDict):
     id: str
     transform: Pose
@@ -66,6 +94,7 @@ class WorldOperationSpec:
     request_id: Literal["unsupported", "required"]
     supports_expected_revision: bool
     requires_expected_revision: bool = False
+    supports_optional_request_id: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +110,7 @@ class WorldReceipt(Generic[T]):
     mutation: str | None = None
     verification: Any = None
     error_code: str | None = None
+    issues: tuple[dict[str, Any], ...] = ()
     version: Literal[1] = 1
 
 
@@ -137,12 +167,13 @@ def _catalog(data: Any) -> dict[str, WorldOperationSpec]:
         name, mode, schema = spec.get("name"), spec.get("mode"), spec.get("inputSchema")
         world, request = spec.get("worldSessionId"), spec.get("requestId")
         supports, requires = spec.get("supportsExpectedRevision"), spec.get("requiresExpectedRevision", False)
+        optional = spec.get("supportsOptionalRequestId", False)
         if (not isinstance(name, str) or not 1 <= len(name) <= 64 or name in catalog or
                 not isinstance(mode, str) or not mode or not isinstance(schema, dict) or
                 world not in ("none", "optional", "required") or request not in ("unsupported", "required") or
-                type(supports) is not bool or type(requires) is not bool or requires and not supports):
+                type(supports) is not bool or type(requires) is not bool or type(optional) is not bool or requires and not supports):
             raise WorldOperationError("INVALID_OPERATION_CATALOG")
-        catalog[name] = WorldOperationSpec(name, mode, schema, world, request, supports, requires)
+        catalog[name] = WorldOperationSpec(name, mode, schema, world, request, supports, requires, optional)
     return catalog
 
 
@@ -325,13 +356,13 @@ class WorldClient:
             raise WorldOperationError("WORLD_SESSION_REQUIRED")
         if world is not None and spec.world_session_id == "none":
             raise WorldOperationError("WORLD_SESSION_UNSUPPORTED")
-        if request_id is not None and spec.request_id == "unsupported":
+        if request_id is not None and spec.request_id == "unsupported" and not spec.supports_optional_request_id:
             raise WorldOperationError("REQUEST_ID_UNSUPPORTED")
         if expected_revision is not None and not spec.supports_expected_revision:
             raise WorldOperationError("EXPECTED_REVISION_UNSUPPORTED")
         if expected_revision is None and spec.requires_expected_revision:
             raise WorldOperationError("REVISION_REQUIRED")
-        if request_id is None and spec.request_id == "required":
+        if request_id is None and (spec.request_id == "required" or spec.supports_optional_request_id):
             request_id = str(uuid4())
         if request_id == self._token:
             raise WorldOperationError("INVALID_ARGUMENTS")
@@ -359,7 +390,8 @@ class WorldClient:
             raise WorldOperationError("INVALID_OPERATION_RESULT", request_id=request_id)
         receipt = WorldReceipt(operation=operation, ok=raw["ok"], data=data, world_session_id=world,
                                request_id=request_id, revision=raw.get("revision"), mutation=raw.get("mutation"),
-                               verification=raw.get("verification"), error_code=code)
+                               verification=raw.get("verification"), error_code=code,
+                               issues=tuple(error["issues"]) if code == "INVALID_ARGUMENTS" and isinstance(error.get("issues"),list) else ())
         if not receipt.ok:
             raise WorldOperationError(cast(str, code), request_id=request_id, receipt=receipt)
         return cast(WorldReceipt[dict[str, Any]], receipt)
@@ -494,3 +526,59 @@ class WorldClient:
              request_id: str | None = None) -> WorldReceipt[dict[str, Any]]:
         return self.execute("simulation.step", {"steps": steps}, world=world,
                             expected_revision=expected_revision, request_id=request_id)
+
+
+    def inspect_physics(self, world: str, id: str) -> WorldReceipt[PhysicsObservation]:
+        return cast(WorldReceipt[PhysicsObservation], self.execute("physics.inspect", {"id": id}, world=world))
+
+    def preview_navigation(self, world: str, actor: str, position: Sequence[float]) -> WorldReceipt[NavigationPreview]:
+        return cast(WorldReceipt[NavigationPreview], self.execute("navigation.preview", {"actor": actor, "position": list(position)}, world=world))
+
+    def diagnose_navigation(self, world: str, actor: str, position: Sequence[float]) -> WorldReceipt[dict[str, Any]]:
+        return self.execute("navigation.diagnose", {"actor": actor, "position": list(position)}, world=world)
+
+    def navigate(self, world: str, actor: str, position: Sequence[float], *, expected_revision: int,
+                 request_id: str | None = None) -> WorldReceipt[dict[str, Any]]:
+        return self.execute("navigation.move", {"actor": actor, "position": list(position)}, world=world,
+                            expected_revision=expected_revision, request_id=request_id)
+
+    def prepare_update(self, world: str, id: str, changes: Mapping[str, Any], *,
+                       expected_revision: int | None = None, request_id: str | None = None) -> PreparedUpdate:
+        # Exact transport-neutral envelope, compatible with the Node helper.
+        if not id or not changes or set(changes) - {"position", "quaternion", "scale"}:
+            raise WorldOperationError("INVALID_ARGUMENTS")
+        snapshot = self.snapshot(world)
+        if expected_revision is not None and snapshot["revision"] != expected_revision:
+            raise WorldOperationError("REVISION_CONFLICT")
+        for obj in snapshot["objects"]:
+            if obj["id"] == id:
+                transform = obj.get("transform")
+                if not isinstance(transform, dict) or not {"position", "quaternion", "scale"} <= transform.keys():
+                    raise WorldOperationError("TRANSFORM_NOT_AVAILABLE")
+                return {"operation":"object.setTransform", "params":{"id":id,"transform":{**transform, **changes}},
+                        "options":{"world":world,"expectedRevision":snapshot["revision"],"requestId":request_id or str(uuid4())}}
+        raise WorldOperationError("OBJECT_NOT_FOUND")
+
+    def update(self, world: str, id: str, changes: Mapping[str, Any], *,
+               expected_revision: int | None = None, request_id: str | None = None) -> WorldReceipt[dict[str, Any]]:
+        plan = self.prepare_update(world,id,changes,expected_revision=expected_revision,request_id=request_id)
+        return self.execute(plan["operation"],plan["params"],world=world,
+                            expected_revision=plan["options"]["expectedRevision"],request_id=plan["options"]["requestId"])
+
+    def wait_task(self, world: str, job_id: str, *, timeout: float = 30.0,
+                  poll_interval: float = 0.1) -> WorldReceipt[dict[str, Any]]:
+        # Local deadline. Neither timeout nor stopping the wait cancels remote work.
+        if not 0 < timeout <= 600 or not 0.02 <= poll_interval <= 5:
+            raise WorldOperationError("INVALID_ARGUMENTS")
+        deadline = monotonic() + timeout
+        while True:
+            if monotonic() >= deadline:
+                raise WorldOperationError("TIMEOUT")
+            try:
+                receipt = self._execute("task.status", {"jobId": job_id}, world=world, deadline=deadline)
+                if receipt.data["status"] != "running":
+                    return receipt
+            except WorldOperationError as error:
+                if error.code != "SESSION_BUSY":
+                    raise
+            sleep(max(0, min(poll_interval, deadline-monotonic())))

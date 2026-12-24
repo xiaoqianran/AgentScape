@@ -51,7 +51,7 @@ const catalog = new Map(Object.entries({
   'world.list': { ...read(empty, 'session_status'), session: 'none' },
   'world.status': { ...read(empty, 'session_status'), session: 'required' },
   'world.revisions': { ...read(sceneRevisionInputSchema, 'scene_revision_read'), session: 'required' },
-  'world.create': { input: empty, tool: 'session_create', mode: 'lifecycle', session: 'none', args: () => ({}) },
+  'world.create': { input: empty, tool: 'session_create', mode: 'lifecycle', session: 'none', optionalRequestId: true, args: () => ({}) },
   'world.close': { input: empty, tool: 'session_close', mode: 'lifecycle', session: 'required', args: () => ({}) },
   'world.save': { ...read(empty, 'world_save'), mode: 'persistence', session: 'required' },
   'world.restore': { ...read(worldOperationInputs.restore, 'world_restore'), mode: 'persistence', session: 'none', requestId: true },
@@ -81,7 +81,7 @@ export function listWorldOperations(isAvailable = () => true) {
   return Array.from(catalog, ([name, entry]) => isAvailable(entry.tool) ? {
     name, mode: entry.mode, inputSchema: z.toJSONSchema(entry.input, { io: 'input' }),
     worldSessionId: entry.session ?? 'optional', requestId: entry.requestId ? 'required' : 'unsupported',
-    supportsExpectedRevision: Boolean(entry.revision), ...(entry.revisionRequired && { requiresExpectedRevision:true })
+    supportsExpectedRevision: Boolean(entry.revision), ...(entry.optionalRequestId && { supportsOptionalRequestId:true }), ...(entry.revisionRequired && { requiresExpectedRevision:true })
   } : null).filter(Boolean);
 }
 
@@ -105,11 +105,26 @@ export async function dispatchWorldOperation(raw, invoke) {
   const entry = catalog.get(operation);
   if (!entry) return fail('UNKNOWN_OPERATION');
   const input = entry.input.safeParse(params);
-  if (!input.success) return fail('INVALID_ARGUMENTS');
+  if (!input.success) {
+    // Return only schema-owned field names and numeric array indexes, never
+    // arbitrary dictionary keys, input values, or validator messages.
+    const fields = new Set();
+    const collect = value => {
+      if (!value || typeof value !== 'object') return;
+      for (const key of Object.keys(value.properties ?? {})) fields.add(key);
+      for (const item of Object.values(value)) collect(item);
+    };
+    collect(z.toJSONSchema(entry.input,{io:'input'}));
+    return { ...base, ok:false, error:{code:'INVALID_ARGUMENTS',
+      issues:input.error.issues.slice(0,16).map(issue=>({
+        code:issue.code, path:issue.path.slice(0,12).map(key=>
+          typeof key==='number' ? key : fields.has(key) ? key : '*')
+      }))} };
+  }
   if (entry.session === 'none' && worldSessionId !== undefined) return fail('WORLD_SESSION_UNSUPPORTED');
   if (entry.session === 'required' && !worldSessionId) return fail('WORLD_SESSION_REQUIRED');
   if (entry.requestId && !requestId) return fail('REQUEST_ID_REQUIRED');
-  if (!entry.requestId && requestId) return fail('REQUEST_ID_UNSUPPORTED');
+  if (!entry.requestId && !entry.optionalRequestId && requestId) return fail('REQUEST_ID_UNSUPPORTED');
   if (!entry.revision && expectedRevision !== undefined) return fail('EXPECTED_REVISION_UNSUPPORTED');
   if (entry.revisionRequired && expectedRevision === undefined) return fail('REVISION_REQUIRED');
 

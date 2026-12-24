@@ -61,3 +61,11 @@
 | 11 文档与发布 | 本页和回归覆盖该切面，可从源码复验 | 已发布 npm、部署到生产或全流程已毕业 |
 
 复验：`node node_modules/vitest/vitest.mjs run tests/contracts/world-operation-protocol.test.js`。该测试使用临时私有目录与两种真实身份，经过已认证的 MCP 工具及无头 Runtime；另需运行 CLI/新 MCP 入口的集成验收。
+
+### Explicit creation and reliable retries
+
+- Current servers advertise `supportsOptionalRequestId: true` for `world.create`. The original requestId catalog value remains unchanged for older v1 clients. A supplied UUID replays the same owner's in-flight or recently settled creation (bounded to 256 records / five minutes; settled records may be evicted under pressure). After a closed world, a retained creation ID reports `SESSION_NOT_FOUND`; it does not create a replacement. Persist the UUID before issuing the request; without it legacy creation is not idempotent. Do not reuse expired IDs to retry ambiguous requests. New Node and Python clients generate a UUID if omitted; the error preserves it for explicit recovery.
+- `client.prepareUpdate(world,id,changes)` reads the exact current transform/revision and returns a JSON-serializable envelope. Persist it before dispatching `client.execute(plan.operation,plan.params,plan.options)`; retry the exact envelope, not another shorthand update. No automatic write replay.
+- `client.waitTask(world,jobId,{timeoutMs,pollMs,signal})`, `agentscape task wait`, and Python `wait_task` wait for a terminal receipt, including failure/cancellation; verify result evidence separately. A cancelled or timed-out local wait does not cancel the server task. Use `task.cancel` explicitly.
+- Invalid operation parameters report up to 16 structured schema issue codes and bounded field paths; unknown dictionary paths are masked (`*`). Values and arbitrary keys are omitted.
+- Local MCP defaults to no idle expiry as before. Set `AGENTSCAPE_MCP_IDLE_TTL_MS` (1000–86400000) explicitly to expire idle worlds; active mutations remain protected, ordinary authorized reads refresh the lease, and passive revision watches do not keep it alive. Public service defaults remain unchanged.

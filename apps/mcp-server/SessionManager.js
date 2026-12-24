@@ -14,10 +14,16 @@ export class SessionManager {
   this.maxRetiredHosts=maxRetiredHosts;
   this.cleanupMs=cleanupMs;
   this.timer=setInterval(()=>this.reap().catch(()=>{}),Math.min(ttlMs,30000)); this.timer.unref();
-  this.repository=repository;this.restoreRequests=createRequestWindow({limitCode:'RESTORE_REQUEST_LIMIT'});
+  this.repository=repository;this.createRequests=createRequestWindow({limitCode:'CREATE_REQUEST_LIMIT'});this.restoreRequests=createRequestWindow({limitCode:'RESTORE_REQUEST_LIMIT'});
  }
  create(owner,options={}) {
+  const key=options.requestId && JSON.stringify([owner,options.requestId]);
+  const fingerprint=JSON.stringify(options.assetIds ?? []);
+  const replay=this.createRequests.replay(key,fingerprint);
+  if(replay)return replay.then(value=>{this.get(owner,value.worldSessionId);return value;});
+  if(key)this.createRequests.ensureCapacity();
   const promise=this.createSession(owner,options);
+  if(key)this.createRequests.track(key,fingerprint,promise);
   this.creating.add(promise);
   promise.then(()=>this.creating.delete(promise),()=>this.creating.delete(promise));
   return promise;
@@ -143,7 +149,7 @@ export class SessionManager {
  async reap() { const results=await Promise.allSettled([...this.sessions.values()].filter(s=>s.host.closed || (!s.active && !s.host.world.mutationOwner && Date.now()-s.lastUsed>=this.ttlMs)).map(s=>this.close(s.owner,s.id)));const errors=results.filter(r=>r.status==="rejected").map(r=>r.reason);if(errors.length)throw new AggregateError(errors,"SESSION_CLEANUP_FAILED"); }
  dispose() {
   if(this.disposePromise)return this.disposePromise;
-  this.disposed=true; clearInterval(this.timer);
+  this.disposed=true; clearInterval(this.timer); this.createRequests.clear();
   this.disposePromise=(async()=>{
    await Promise.allSettled([...this.creating]);
    const results=await Promise.allSettled([...this.sessions.values()].map(s=>this.close(s.owner,s.id)));

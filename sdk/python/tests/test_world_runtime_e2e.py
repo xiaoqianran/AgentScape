@@ -174,3 +174,31 @@ def test_world_watch_live_push_resume_and_close(live_mcp):
             client.execute("world.close", world=world)
             with pytest.raises(WorldOperationError, match="SESSION_CLOSED"):
                 next(pages)
+
+@pytest.mark.parametrize("live_mcp", ["full"], indirect=True)
+def test_create_retry_and_typed_wait_helpers(live_mcp):
+    url, token, other = live_mcp
+    with WorldClient(url=url, token=token) as client:
+        request = str(uuid4())
+        created = client.execute("world.create", request_id=request)
+        world = created.data["worldSessionId"]
+        with WorldClient(url=url, token=token) as recovered:
+            assert recovered.execute("world.create", request_id=request) == created
+            assert len(recovered.execute("world.list").data["sessions"]) == 1
+            plan = recovered.prepare_update(world, "cup_01", {"position":[3,2,7]})
+            options = plan["options"]
+            first = recovered.execute(plan["operation"], plan["params"], world=options["world"],
+                                      expected_revision=options["expectedRevision"], request_id=options["requestId"])
+            assert recovered.execute(plan["operation"], plan["params"], world=options["world"],
+                                     expected_revision=options["expectedRevision"], request_id=options["requestId"]) == first
+            before = recovered.inspect_physics(world, "agent_01")
+            route = recovered.preview_navigation(world, "agent_01", [4, 0, 2])
+            assert route.data["reachable"]
+            assert recovered.diagnose_navigation(world, "agent_01", [4, 0, 2]).data["status"] == "reachable"
+            job = recovered.navigate(world, "agent_01", [4, 0, 2], expected_revision=before.revision)
+            terminal = recovered.wait_task(world, job.data["id"], timeout=10)
+            assert terminal.data["status"] == "succeeded" and terminal.verification["status"] == "verified"
+            with pytest.raises(WorldOperationError) as error:
+                recovered.execute("object.create", {"id": "bad", "asset": "builtin://cup", "unknownSecret": "sentinel"}, world=world)
+            assert error.value.code == "INVALID_ARGUMENTS" and error.value.receipt.issues
+            recovered.execute("world.close", world=world)

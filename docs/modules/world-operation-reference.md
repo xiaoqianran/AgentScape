@@ -27,7 +27,7 @@ In a client use `client.operations()`, or the CLI `agentscape connect`, to obtai
 | `world.list` | read | none | unsupported | — | — |
 | `world.status` | read | required | unsupported | — | — |
 | `world.revisions` | read | required | unsupported | — | `after`?, `limit`? |
-| `world.create` | lifecycle | none | unsupported | — | — |
+| `world.create` | lifecycle | none | optional | — | — |
 | `world.close` | lifecycle | required | unsupported | — | — |
 | `world.save` | persistence | required | unsupported | — | — |
 | `world.restore` | persistence | none | required | — | `saveId` |

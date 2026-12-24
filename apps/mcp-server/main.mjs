@@ -22,6 +22,8 @@ import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { installHeadlessAssetIO } from './HeadlessAssetIO.js';
 export async function startServer({tokens,port=39015,root=path.resolve('.mcp-sessions'),dataRoot=path.resolve('.mcp-assets'),security={},transferOptions={},managerOptions={},studioBridgeOptions={},buildRunner=null,studioOrigins,toolProfile='full',codeExecution={mode:'worker-wasm'}}={}) {
  if(!['full','scene'].includes(toolProfile))throw new Error('INVALID_MCP_TOOL_PROFILE');
+ const configuredTtl = process.env.AGENTSCAPE_MCP_IDLE_TTL_MS;
+ if(configuredTtl!==undefined && (!/^\d+$/.test(configuredTtl) || Number(configuredTtl)<1000 || Number(configuredTtl)>86400000))throw new Error('INVALID_IDLE_TTL');
  installHeadlessAssetIO();
  const repository=new FileAssetRepository(dataRoot);
  const runner=buildRunner || createCodeExecutor({...codeExecution,configPath:path.join(dataRoot,'sandbox.json')});
@@ -35,8 +37,9 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
  const renewable=!fixed && (mode==='renewable'||hostOptions.renewableActions===true);
  const authorize=createSecurity(tokens,{...security,rate:security.rate??(local?Infinity:600)});
  const transfers=await new TransferStore(root,transferOptions).initialize();
+ const idleTtl=managerOptions.ttlMs??(local && configuredTtl!==undefined?Number(configuredTtl):local?Infinity:900000);
  const manager=new SessionManager({root,repository,...managerOptions,
-   ttlMs:managerOptions.ttlMs??(local?Infinity:900000),
+   ttlMs:idleTtl,
    hostOptions:{codeExecution,sandboxConfig:path.join(dataRoot,'sandbox.json'),...hostOptions,
      renewableActions:renewable,unlimitedActions:!fixed&&!renewable}});
  manager.transfers=transfers;

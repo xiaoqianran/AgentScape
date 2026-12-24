@@ -301,3 +301,18 @@ it('reports a bounded real network timeout and refuses to send bearer credential
     await new Promise(resolve => slow.close(resolve));
   }
 }, 20000);
+
+it('supports explicit CLI create replay and terminal task waiting',async()=>{
+ await withServer('scene',async(url,token)=>{
+  const rid=randomUUID();
+  const created=success(await cli(url,token,'world','create','--request-id',rid));
+  expect(success(await cli(url,token,'world','create','--request-id',rid))).toEqual(created);
+  const world=created.data.worldSessionId,config={world};
+  const preview=success(await cli(url,token,'navigation','preview','agent_01','--to','4,0,2',config));
+  const job=success(await cli(url,token,'navigation','move','agent_01','--to','4,0,2','--expected-revision',String(preview.revision),config));
+  const terminal=success(await cli(url,token,'task','wait',job.data.id,config));
+  expect(terminal.data.status).toBe('succeeded');
+  expect(terminal.verification.status).toBe('verified');
+  success(await cli(url,token,'world','close',config));
+ });
+},30000);
