@@ -55,15 +55,22 @@ it('restarts only reads on changed revisions and rejects invalid or permanently 
     const handler = createMcpHandler(() => {
       const server = new McpServer({ name: 'snapshot-fixture', version: '1' });
       server.registerTool('world_operation_list', { description: 'List', inputSchema: z.object({}) },
-        async () => ({ content: [{ type: 'text', text: JSON.stringify({ version: 1, operations: listWorldOperations(n => n === 'scene_observe') }) }] }));
+        async () => ({ content: [{ type: 'text', text: JSON.stringify({ version: 1, operations: listWorldOperations(n => ['scene_observe', 'session_status'].includes(n)) }) }] }));
       server.registerTool('world_operation_execute', { description: 'Execute', inputSchema: worldOperationRequestSchema },
         async args => {
+          if (args.operation === 'world.status') {
+            const status = mode === 'studio' ? { ok: false, error: { code: 'SESSION_NOT_FOUND' } } : { ok: true, data: { worldSessionId: args.worldSessionId } };
+            return { content: [{ type: 'text', text: JSON.stringify({ version: 1, operation: args.operation,
+              worldSessionId: args.worldSessionId, ...status }) }] };
+          }
           const { offset } = args.params;
           calls.push([args.operation, offset]);
           if (mode === 'unstable' || (mode === 'recover' && calls.length === 2)) revision++;
           const id = mode === 'duplicate' ? 'duplicate' : 'r' + revision + '-' + offset;
           const data = { schema: 'agentscape.scene-object-page', schemaVersion: 1, revision, offset,
-            total: 2, objects: [{ id }], nextOffset: offset === 0 ? (mode === 'invalid' ? 0 : 1) : null };
+            total: 2, objects: [{ id }], nextOffset: offset === 0 ? (mode === 'invalid' ? 0 : 1) : null,
+            ...(mode === 'binding' && offset === 1 ? { projectBinding: { projectId: 'new-project', projectRevision: 1,
+              runningRevision: 1, runtimeId: 'different-runtime' } } : {}) };
           return { content: [{ type: 'text', text: JSON.stringify({ version: 1, operation: args.operation,
             worldSessionId: args.worldSessionId, revision, ok: true, data }) }] };
         });
@@ -95,6 +102,13 @@ it('restarts only reads on changed revisions and rejects invalid or permanently 
     await expect(client.snapshot(world, { pageSize: 1 })).rejects.toMatchObject({ code: 'INVALID_OBJECT_PAGE' });
     mode = 'duplicate';
     await expect(client.snapshot(world, { pageSize: 1 })).rejects.toMatchObject({ code: 'INVALID_OBJECT_PAGE' });
+    mode = 'binding'; calls.length = 0;
+    // A different runtime can have identical revision and total; reject it.
+    await expect(client.snapshot(world, { pageSize: 1 })).rejects.toMatchObject({ code: 'SNAPSHOT_SCOPE_UNSUPPORTED' });
+    expect(calls).toEqual([0, 1].map(offset => ['query.objects', offset]));
+    mode = 'studio'; calls.length = 0;
+    await expect(client.snapshot(world)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+    expect(calls).toEqual([]);
   } finally {
     await client?.close();
     http.closeAllConnections();

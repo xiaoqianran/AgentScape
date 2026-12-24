@@ -69,6 +69,7 @@ export interface AgentScapeClient {
   call<T = unknown>(name: string, input?: Record<string, unknown>, options?: Pick<OperationOptions, 'world' | 'signal'>): Promise<OperationResult<T>>;
   execute<T = unknown>(operation: string, params?: Record<string, unknown>, options?: OperationOptions): Promise<OperationResult<T>>;
   update<T = unknown>(world: string, id: string, changes: TransformChange, options?: Omit<OperationOptions, 'world'>): Promise<OperationResult<T>>;
+  /** Read a revision-checked object projection from an authorized headless session. */
   snapshot(world: string, options?: SnapshotOptions): Promise<WorldSnapshot>;
   close(): Promise<void>;
 }

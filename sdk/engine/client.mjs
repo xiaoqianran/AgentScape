@@ -173,6 +173,10 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     }
     const deadline = AbortSignal.timeout(timeout);
     const readSignal = signal ? AbortSignal.any([deadline, signal]) : deadline;
+    // world.status uses the headless manager, not the mutable Studio bridge.
+    // Studio's non-code world observations lack a runtime identity.
+    const status = await execute('world.status', {}, { world, signal: readSignal });
+    if (status.data?.worldSessionId !== world) throw new AgentScapeClientError('INVALID_OPERATION_RESULT');
     // World revisions cover managed edits, not every physics frame. Never merge
     // pages from different revisions or replay ambiguous edits during recovery.
     for (let attempt = 0; attempt < attempts; attempt++) {
@@ -182,6 +186,9 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
         if (readSignal.aborted) throw transportError(readSignal.reason, readSignal);
         const result = await execute('query.objects', { offset, limit: pageSize }, { world, signal: readSignal });
         const data = result.data;
+        if (isObject(data) && Object.hasOwn(data, 'projectBinding')) {
+          throw new AgentScapeClientError('SNAPSHOT_SCOPE_UNSUPPORTED', 'Studio runtime snapshots require stable runtime identity.');
+        }
         if (data?.schema !== 'agentscape.scene-object-page' || data.schemaVersion !== 1 ||
             !Number.isSafeInteger(data.revision) || data.revision < 0 || data.revision !== result.revision ||
             !Number.isSafeInteger(data.total) || data.total < 0 || data.offset !== offset || !Array.isArray(data.objects)) {
