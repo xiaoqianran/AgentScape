@@ -82,6 +82,8 @@ export interface AgentScapeClient {
   snapshot(world: string, options?: SnapshotOptions): Promise<WorldSnapshot>;
   /** Read bounded managed-edit invalidations; snapshot-required means refresh the object projection. */
   revisions(world: string, options?: { after?: RevisionCursor; limit?: number; signal?: AbortSignal }): Promise<OperationResult<RevisionPage>>;
+  /** One authenticated push stream. Reconnect explicitly from the last processed cursor. */
+  watchRevisions(world: string, options?: { after?: RevisionCursor; limit?: number; signal?: AbortSignal }): AsyncGenerator<RevisionPage>;
   /** Atomically edit 2–16 managed object poses in a headless world; no scale, assets or native objects. */
   transformTransaction<T = unknown>(world: string, transforms: PoseEdit[], options: { expectedRevision: number; requestId?: string; signal?: AbortSignal }): Promise<OperationResult<T>>;
   close(): Promise<void>;

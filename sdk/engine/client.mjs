@@ -29,6 +29,26 @@ function transportError(error, signal) {
     Number.isInteger(error?.status) ? { details: { httpStatus: error.status } } : {});
 }
 
+function validateRevisionArgs(world, after, limit) {
+  if (typeof world !== 'string' || !world || !Number.isSafeInteger(limit) || limit < 1 || limit > 128 ||
+      (after !== undefined && (!isObject(after) || typeof after.worldSessionId !== 'string' ||
+        !Number.isSafeInteger(after.revision) || after.revision < 0))) throw usageError('Invalid revision cursor or page bounds.');
+}
+function validateRevisionPage(page, world, after, limit) {
+  if (!isObject(page) || !['ok', 'snapshot-required'].includes(page.status) ||
+      page.cursor?.worldSessionId !== world || !Number.isSafeInteger(page.cursor.revision) || page.cursor.revision < 0 ||
+      !Array.isArray(page.revisions) || page.revisions.length > limit || typeof page.hasMore !== 'boolean') {
+    throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+  }
+  if (page.status === 'snapshot-required') {
+    if (page.revisions.length || page.hasMore) throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+  } else if (!after || after.worldSessionId !== world ||
+      page.revisions.some((revision, i) => !Number.isSafeInteger(revision) || revision !== after.revision + i + 1) ||
+      page.cursor.revision !== after.revision + page.revisions.length || (page.hasMore && !page.revisions.length)) {
+    throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+  }
+}
+
 export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeout = 30000, signal } = {}) {
   if (typeof token !== 'string' || token.length < 32 || /\s/.test(token)) throw usageError('Set AGENTSCAPE_MCP_TOKEN to an authorized bearer token (at least 32 characters).', 'TOKEN_REQUIRED');
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 600000) throw usageError('Timeout must be 1–600000 milliseconds.');
@@ -220,30 +240,65 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
   }
 
   async function revisions(world, { after, limit = 32, signal } = {}) {
-    if (typeof world !== 'string' || !world || !Number.isSafeInteger(limit) || limit < 1 || limit > 128 ||
-        (after !== undefined && (!isObject(after) || typeof after.worldSessionId !== 'string' ||
-          !Number.isSafeInteger(after.revision) || after.revision < 0))) throw usageError('Invalid revision cursor or page bounds.');
+    validateRevisionArgs(world, after, limit);
     const result = await execute('world.revisions', { after, limit }, { world, signal });
-    const page = result.data;
-    if (!isObject(page) || !['ok', 'snapshot-required'].includes(page.status) ||
-        page.cursor?.worldSessionId !== world || !Number.isSafeInteger(page.cursor.revision) || page.cursor.revision < 0 ||
-        !Array.isArray(page.revisions) || page.revisions.length > limit || typeof page.hasMore !== 'boolean') {
-      throw new AgentScapeClientError('INVALID_REVISION_PAGE');
-    }
-    if (page.status === 'snapshot-required') {
-      if (page.revisions.length || page.hasMore) throw new AgentScapeClientError('INVALID_REVISION_PAGE');
-    } else if (!after || after.worldSessionId !== world ||
-        page.revisions.some((revision, i) => !Number.isSafeInteger(revision) || revision !== after.revision + i + 1) ||
-        page.cursor.revision !== after.revision + page.revisions.length || (page.hasMore && !page.revisions.length)) {
-      throw new AgentScapeClientError('INVALID_REVISION_PAGE');
-    }
+    validateRevisionPage(result.data, world, after, limit);
     return result;
+  }
+
+  const subscriptions = new AbortController();
+  async function* watchRevisions(world, { after, limit = 32, signal } = {}) {
+    validateRevisionArgs(world, after, limit);
+    if (!catalog.has('scene_revision_read') || !endpoint.pathname.endsWith('/mcp')) {
+      throw usageError('An owner MCP endpoint with headless revisions is required.', 'OPERATION_UNAVAILABLE');
+    }
+    const local = new AbortController();
+    const live = AbortSignal.any([subscriptions.signal, local.signal, ...(signal ? [signal] : [])]);
+    // Bound connection establishment, not the lifetime of an idle healthy stream.
+    const deadline = setTimeout(() => local.abort(new DOMException('Connection timed out','TimeoutError')),timeout);
+    let reader;
+    try {
+      const response = await fetch(new URL('world-events',endpoint), {
+        method:'POST', redirect:'error', signal:live,
+        headers:{authorization:'Bearer '+token,'content-type':'application/json',accept:'application/x-ndjson'},
+        body:JSON.stringify({worldSessionId:world,after,limit})
+      });
+      clearTimeout(deadline);
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) throw new AgentScapeClientError('AUTHENTICATION_FAILED');
+        const code = {400:'INVALID_ARGUMENTS',404:'SESSION_OR_STREAM_NOT_FOUND',409:'PROJECT_RUNTIME_QUARANTINED',429:'REVISION_STREAM_OR_RATE_LIMIT'};
+        throw new AgentScapeClientError(code[response.status] ?? 'MCP_TRANSPORT_ERROR');
+      }
+      if (!response.body || !/^application\/x-ndjson(?:;|$)/i.test(response.headers.get('content-type') ?? '')) throw new AgentScapeClientError('INVALID_REVISION_STREAM');
+      reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8',{fatal:true});
+      let pending = '';
+      for (;;) {
+        const {done,value} = await reader.read();
+        if (done) throw new AgentScapeClientError('REVISION_STREAM_DISCONNECTED');
+        const lines = (pending+decoder.decode(value,{stream:true})).split('\n');
+        pending = lines.pop();
+        if (pending.length > 8192) throw new AgentScapeClientError('INVALID_REVISION_STREAM');
+        for (const line of lines) {
+          live.throwIfAborted();
+          if (!line) continue;
+          if (line.length > 8192) throw new AgentScapeClientError('INVALID_REVISION_STREAM');
+          let page;
+          try { page = JSON.parse(line); } catch { throw new AgentScapeClientError('INVALID_REVISION_STREAM'); }
+          if (['SESSION_CLOSED','PROJECT_RUNTIME_QUARANTINED'].includes(page?.error)) throw new AgentScapeClientError(page.error);
+          validateRevisionPage(page, world, after, limit);
+          after = { ...page.cursor };
+          yield page;
+        }
+      }
+    } catch (error) { throw transportError(error,live); }
+    finally { clearTimeout(deadline); local.abort(); await reader?.cancel().catch(() => {}); reader?.releaseLock(); }
   }
 
   async function transformTransaction(world, transforms, { expectedRevision, requestId, signal } = {}) {
     return execute('scene.transformTransaction', { transforms }, { world, expectedRevision, requestId, signal });
   }
 
-  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot, revisions, transformTransaction,
-    close: () => client.close() };
+  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot, revisions, watchRevisions, transformTransaction,
+    close: () => { subscriptions.abort(); return client.close(); } };
 }

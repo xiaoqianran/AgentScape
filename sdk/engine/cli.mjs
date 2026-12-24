@@ -60,7 +60,8 @@ if (command === 'mcp') {
 } else if (remote.includes(command)) {
   try {
     const { runRemote } = await import('./remote.mjs');
-    console.log(JSON.stringify(await runRemote(command, leadingJson ? [...args, '--json'] : args)));
+    const result = await runRemote(command, leadingJson ? [...args, '--json'] : args);
+    if (result !== undefined) console.log(JSON.stringify(result));
   } catch (error) {
     const { AgentScapeClientError } = await import('./client.mjs').catch(() => ({}));
     const known = AgentScapeClientError && error instanceof AgentScapeClientError;

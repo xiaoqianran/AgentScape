@@ -341,6 +341,12 @@ call `client.snapshot(worldSessionId)` to recover a revision-checked object
 projection; see [snapshot recovery](../../docs/architecture/world-reconnection.md).
 No ambiguous edit is retransmitted, and live Studio snapshots are not supported.
 
+For live managed-edit notifications use `agentscape world watch --world <uuid>`
+or the Node client's `watchRevisions()`. Both receive the same revision pages
+over a single authenticated HTTP response, not a polling loop. See
+[live revision streams](../../docs/architecture/world-revision-streams.md)
+for reconnect, limits and examples.
+
 Use `agentscape world revisions` to obtain a revision cursor, `agentscape world snapshot` to read the object projection, and `agentscape world revisions --after-revision N` to detect managed edits since the last snapshot. Recover expired cursors by refreshing; notifications are bounded and do not contain object deltas or physics frames.
 
 For an authorized headless world, edit 2–16 distinct managed object poses in one transaction:
