@@ -103,8 +103,17 @@ export async function dispatchWorldOperation(raw, invoke) {
     // A job's own outcome is nested. Do not derive verification from HTTP success,
     // a queued action, the final status alone, or a cancellation request.
     const evidence = entry.tool === 'scene_job' ? data.result ?? {} : data;
-    const failed = ['failed', 'cancelled', 'quarantined'].includes(data.status) || data.state === 'failed' ||
-      data.state === 'quarantined' || data.rolledBack === true || data.success === false;
+    // Reading a failed task (or asking to cancel an already terminal task)
+    // is a successful control request, not a success receipt for that task.
+    // Require the actual matching job response; transport/domain failures
+    // have no such job receipt and keep their existing error semantics.
+    const jobControl = entry.tool === 'scene_job' || entry.tool === 'scene_cancel';
+    const jobReceipt = jobControl && data.id === args.jobId &&
+      ['running', 'succeeded', 'failed', 'cancelled', 'quarantined'].includes(data.status) &&
+      (entry.tool === 'scene_job' ? Object.hasOwn(data, 'result') : typeof data.cancellationRequested === 'boolean');
+    const failed = (!jobReceipt && ['failed', 'cancelled', 'quarantined'].includes(data.status)) ||
+      data.state === 'failed' || data.state === 'quarantined' || data.rolledBack === true || data.success === false;
+    if (jobControl && !jobReceipt && !failed) return fail('INVALID_OPERATION_RESULT');
     const code = safeCode(evidence.diagnostics?.[0]?.code) ?? safeCode(data.code) ?? safeCode(data.error?.code) ??
       safeCode(data.reason) ?? (data.status === 'cancelled' ? 'ACTION_CANCELLED' : 'OPERATION_FAILED');
     if (entry.mode === 'edit' && !failed && (data.schema !== 'agentscape.scene-result' ||

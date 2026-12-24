@@ -41,6 +41,23 @@ it('never interprets acceptance, rollback, cancellation or a skill error as a co
   expect(JSON.stringify(hidden)).not.toContain('internal user');
 });
 
+it('reads failed and cancelled job outcomes without treating them as request failures', async () => {
+  const jobId='job_1234';
+  const input=request('task.status',{jobId});
+  for (const status of ['failed','cancelled','quarantined']) {
+    const result={schema:'agentscape.scene-result',status,verification:{status:'unverified'},
+      diagnostics:[{code:'ACTION_CANCELLED'}]};
+    expect(await dispatchWorldOperation(input,()=>({id:jobId,status,result})))
+      .toMatchObject({ok:true,data:{status,result},verification:{status:'unverified'}});
+    expect(await dispatchWorldOperation(request('task.cancel',{jobId}),()=>({id:jobId,status,cancellationRequested:true})))
+      .toMatchObject({ok:true,data:{status,cancellationRequested:true}});
+  }
+  expect(await dispatchWorldOperation(input,()=>({state:'failed',code:'SESSION_NOT_FOUND'})))
+    .toMatchObject({ok:false,error:{code:'SESSION_NOT_FOUND'}});
+  expect(await dispatchWorldOperation(input,()=>({id:'job_other',status:'succeeded',result:null})))
+    .toMatchObject({ok:false,error:{code:'INVALID_OPERATION_RESULT'}});
+});
+
 it('reuses owner-scoped headless execution, real scene revision, bounded replay, failures and verification evidence', async () => {
   const root = await mkdtemp(join(tmpdir(), 'world-operation-'));
   const tokens = ['owner', 'other'].map(identity => ({ identity, token: randomBytes(32).toString('hex') }));
@@ -114,6 +131,20 @@ it('reuses owner-scoped headless execution, real scene revision, bounded replay,
     expect(outcome).toMatchObject({ ok: true, data: { status: 'succeeded' }, verification: { status: 'verified' } });
     expect((await run(request('task.cancel', job, context))).data.status).toBe('succeeded');
     expect(await run(request('task.status', { jobId: 'job_000' }, context))).toMatchObject({ ok: false, error: { code: 'JOB_NOT_FOUND' } });
+    const rejectedAction = await run(request('scene.interact', {interaction:{action:'navigate',actor:'missingActor',position:[0,0,0]}},
+      {...context,requestId:randomUUID()}));
+    expect(rejectedAction).toMatchObject({ok:true,data:{id:expect.stringMatching(/^job_/)}});
+    const rejectedJob={jobId:rejectedAction.data.id};
+    let failedJob;
+    for(let i=0;i<200;i++){
+      failedJob=await run(request('task.status',rejectedJob,context));
+      if(failedJob.data?.status!=='running')break;
+      await new Promise(resolve=>setTimeout(resolve,5));
+    }
+    expect(failedJob).toMatchObject({ok:true,data:{status:'failed'}});
+    expect(failedJob.verification?.status).not.toBe('verified');
+    expect(await run(request('task.cancel',rejectedJob,context))).toMatchObject({ok:true,data:{status:'failed',cancellationRequested:false}});
+    expect(await other(request('task.status',rejectedJob,context))).toMatchObject({ok:false,error:{code:'SESSION_NOT_FOUND'}});
     expect(await run(request('object.remove', { id: 'protocolCup' }, { ...context, requestId: randomUUID() }))).toMatchObject({ ok: true });
     expect(await run(request('object.inspect', { id: 'protocolCup' }, context))).toMatchObject({ ok: false, error: { code: 'OBJECT_NOT_FOUND' } });
     const beforeBatch = await run(request('query.objects', {}, context));

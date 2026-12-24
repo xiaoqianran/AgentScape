@@ -22,7 +22,7 @@
 | scene.verify | scene_verify | 读回真实验收 criteria 结果；ok 表示成功完成查询，verification.status 才区分通过/未通过，未通过不是传输错误。|
 | asset.list / inspect | asset_list / asset_inspect | owner-scoped 元数据分页和查看，不接收 includeSource，不扩大读取源码的权限。|
 | scene.save | scene_save | inline 返回小型包；world-file 返回受权限保护的文件引用，仅显式离线会话可用。两者都不是 world.save 的存档 ID。|
-| scene.interact / task.status / task.cancel | scene_interact / scene_job / scene_cancel | 动作用原有交互 schema 和 requestId；按 jobId 查终态。取消请求不表示任务已经停止。|
+| scene.interact / task.status / task.cancel | scene_interact / scene_job / scene_cancel | 动作用原有交互 schema 和 requestId；按 jobId 查终态。task.status 可成功读到 failed/cancelled/quarantined，顶层 ok 表示查询成功，实际任务结果以 data.status 和 verification 为准。task.cancel 返回 cancellationRequested 和当前状态，已终态请求不再次执行，不表示任务已经停止。不存在的 job 或无权访问仍为错误。|
 
 结果为 `{version, operation, ok, data?, error?}`，回显通过校验的请求 ID；世界修订、mutation、verification **仅在底层返回时**提到外层。错误码保持有界，不返回内部异常堆栈。成功读取和受理任务均不意味着验证通过；必须查看终态、验证状态及证据对象。编辑返回业务失败时仍保留原始部分执行信息。只在支持重放的操作上用同一个 requestId、相同参数重试；窗口受时间、容量和会话生命周期限制。
 
