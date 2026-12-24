@@ -1,3 +1,4 @@
+import { assertCommerceEntityRemovable } from '../../commerce/CommerceSystem.js';
 import { advanceWorldRevision } from './WorldRevisions.js';
 import { EntityResidency } from './spatial/EntityResidency.js';
 import { CrowdRenderer } from '../../rendering/CrowdRenderer.js';
@@ -729,6 +730,7 @@ export class WorldRuntime {
   async clearObjects({silent=false}={}) {
     assertWorldWritable(this);
     const ids = this.store.list().map(([id]) => id);
+    this.commerce=null; // Whole-world clear resets commerce; restore reinstalls the snapshot.
     await this.sceneGraph.batch(async () => {
       for (const id of ids) this.remove(id,{silent});
       this.sceneGraph.changed();
@@ -886,6 +888,7 @@ export class WorldRuntime {
 
   remove(id,{silent=false,replacing=false}={}) {
     assertWorldWritable(this);
+    assertCommerceEntityRemovable(this,id);
     const record = this.store.get(id);
     this.npcs?.forget(id);
     this.agents?.releaseAgent(id);this.agents?.releaseTarget(id);

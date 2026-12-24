@@ -25,6 +25,15 @@ function normalizeEventCursor(value) {
   return n;
 }
 
+function sessionScope(client) {
+  const session=client.session?.();
+  return session?.connector && (!session.status || session.status==='paired') ? JSON.stringify([session.connector.id,session.connector.instance,session.tokenId]) : null;
+}
+
+function assertCurrentScope(client,scope) {
+  if(sessionScope(client)!==scope) throw new ConnectorContractError('CONNECTION_REQUIRED','Connector session changed while request was pending');
+}
+
 async function readJson(response) {
   const payload=await response.json().catch(()=>null);
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
@@ -105,9 +114,14 @@ export class ConnectorJobClient {
     this.connectorClient=connectorClient;
     this.providerRegistry=providerRegistry;
     this.store=store;
+    this.listRequestSequence=0;
+    this.lastListSequence=0;
+    this.lastListCursor=null;
+    this.lastListScope=null;
   }
 
   async submit(request) {
+    const scope=sessionScope(this.connectorClient);
     const body=canonicalSubmitRequest(request,this.providerRegistry);
     const response=await this.connectorClient.request(JOBS_PATH,{
       scope:'jobs.submit',method:'POST',
@@ -116,6 +130,7 @@ export class ConnectorJobClient {
     });
     const payload=await readJson(response);
     if (!response.ok) throw httpError(payload,response.status);
+    assertCurrentScope(this.connectorClient,scope);
     const rawJob=payload.job || payload;
     const job=normalizeGenerationJobProjection(rawJob);
     assertResponseMatchesRequest(job,body);
@@ -123,23 +138,38 @@ export class ConnectorJobClient {
   }
 
   async list({ replaceStore=true } = {}) {
+    const sequence=++this.listRequestSequence;
+    const scope=sessionScope(this.connectorClient);
+    const sameScopeAtStart=this.lastListScope==null || this.lastListScope===scope;
+    const baseline=replaceStore && sameScopeAtStart ? this.store.snapshotBaseline() : new Map();
     const response=await this.connectorClient.request(JOBS_PATH,{scope:'jobs.read'});
     const payload=await readJson(response);
     if (!response.ok) throw httpError(payload,response.status);
     if (!Array.isArray(payload.jobs)) {
       throw new ConnectorContractError('CONNECTOR_JOB_RESPONSE_INVALID','Connector Job list requires jobs array');
     }
-    const jobs=replaceStore
-      ? this.store.replaceAllAtomically(payload.jobs)
-      : payload.jobs.map((job)=>normalizeGenerationJobProjection(job));
-    return { jobs, eventCursor:normalizeEventCursor(payload.eventCursor) };
+    assertCurrentScope(this.connectorClient,scope);
+    const eventCursor=normalizeEventCursor(payload.eventCursor);
+    if (!replaceStore) return {jobs:payload.jobs.map(normalizeGenerationJobProjection),eventCursor};
+    const scopeChanged=this.lastListScope!=null && this.lastListScope!==scope;
+    const bothCursors=eventCursor!=null && this.lastListCursor!=null;
+    if (!scopeChanged && (bothCursors ? eventCursor<this.lastListCursor || (eventCursor===this.lastListCursor && sequence<this.lastListSequence) : sequence<this.lastListSequence)) {
+      return {jobs:this.store.list(),eventCursor:this.lastListCursor};
+    }
+    const jobs=this.store.replaceAllAtomically(payload.jobs,{baseline:scopeChanged?null:baseline});
+    this.lastListSequence=Math.max(this.lastListSequence,sequence);
+    this.lastListScope=scope;
+    if (eventCursor!=null || scopeChanged) this.lastListCursor=eventCursor;
+    return {jobs,eventCursor:this.lastListCursor,...(scopeChanged?{scopeChanged:true}:{})};
   }
 
   async get(id) {
+    const scope=sessionScope(this.connectorClient);
     const jobId=requireSafeJobId(id);
     const response=await this.connectorClient.request(`${JOBS_PATH}/${jobId}`,{scope:'jobs.read'});
     const payload=await readJson(response);
     if (!response.ok) throw httpError(payload,response.status);
+    assertCurrentScope(this.connectorClient,scope);
     const rawJob=payload.job || payload;
     if (requireSafeJobId(rawJob.id) !== jobId) {
       throw new GenerationJobContractError('JOB_RESPONSE_IDENTITY_MISMATCH','Connector Job response ID does not match the requested Job',{expected:jobId,actual:rawJob.id});
@@ -148,12 +178,14 @@ export class ConnectorJobClient {
   }
 
   async cancel(id) {
+    const scope=sessionScope(this.connectorClient);
     const jobId=requireSafeJobId(id);
     const response=await this.connectorClient.request(`${JOBS_PATH}/${jobId}/cancel`,{
       scope:'jobs.cancel',method:'POST',headers:{accept:'application/json'}
     });
     const payload=await readJson(response);
     if (!response.ok) throw httpError(payload,response.status);
+    assertCurrentScope(this.connectorClient,scope);
     const rawJob=payload.job || payload;
     if (requireSafeJobId(rawJob.id) !== jobId) {
       throw new GenerationJobContractError('JOB_RESPONSE_IDENTITY_MISMATCH','Connector Job response ID does not match the requested Job',{expected:jobId,actual:rawJob.id});

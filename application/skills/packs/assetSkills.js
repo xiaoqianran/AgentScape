@@ -14,6 +14,7 @@ export function registerAssetSkills(add,runtime) {
   add('replaceAsset',{...meta('显式升级实体引用的资产版本，保留实体标识和变换，重置交互状态；失败恢复原实体。',['world.write','asset.read','physics.read'],['id','assetId'],{id:string,assetId:string}),mutates:true,manualMutation:true,batchable:false},a=>commands.replaceAsset(a.id,a.assetId));
   add('compileAsset', {
     ...meta('把 GLB 编译为可运行的 Agent 资产。', ['asset.write'], [], { url:string, sourceName:string, assetId:string, label:string, partProposal:{type:'object'}, partSegmentation:{type:'object'} }),
+    batchable:false,
     validate: (input,context) => input?.url || context.fileBytes instanceof Uint8Array ? { ok: true } : { ok: false, message: 'url or bytes required' }
   }, async (input,{context}) => {
     const compiler = await runtime.generation?.getAssetCompiler?.();
@@ -23,7 +24,7 @@ export function registerAssetSkills(add,runtime) {
     runtime.events.emit('asset.compiled', { assetId: result.manifest.id, report: result });
     return result;
   });
-  add('verifyAssetArticulation', { ...meta('在隔离的已配置 physics backend 中执行 Part/Joint 运动轨迹验证（目标、碰撞、停滞、回程），并把结果写回 Manifest；backend 缺少所需 capability 时验证应失败关闭。', ['asset.write', 'physics.read'], ['assetId'], { assetId: string }), mutates: false }, async (a) => {
+  add('verifyAssetArticulation', { ...meta('在隔离的已配置 physics backend 中执行 Part/Joint 运动轨迹验证（目标、碰撞、停滞、回程），并把结果写回 Manifest；backend 缺少所需 capability 时验证应失败关闭。', ['asset.write', 'physics.read'], ['assetId'], { assetId: string }), mutates: false, batchable:false }, async (a) => {
     const report = await verifyAndUpdateAssetArticulation(runtime.assetModule,a.assetId);
     const manifest = structuredClone(runtime.assetModule.getManifest(a.assetId));
     commands.syncAssetVerification(a.assetId, manifest);
@@ -34,7 +35,7 @@ export function registerAssetSkills(add,runtime) {
   add('inspectCompiledAsset', meta('读取已编译资产的编译报告。', ['asset.read'], ['assetId'], { assetId: string }), (a) => runtime.assetModule.getManifest(a.assetId).compiler || null);
   add('listAssets', meta('列出资产库。', ['asset.read']), () => runtime.assetModule.catalog.list());
   add('searchAssets', meta('按名称、类型、标签或别名搜索可复用资产。', ['asset.read'], ['query'], { query: string, limit: { type: 'integer', minimum: 1, maximum: 20 } }), (a) => runtime.assetModule.catalog.search(a.query, { limit: a.limit ?? 8 }));
-  add('generateAsset', meta('使用已配置的生成后端创建并注册缺失资产；调用前应先搜索。生成结果可能是 asset-provisional，不能因此假定世界已验证。', ['asset.write'], ['prompt'], { prompt: string, authoringIntent:{type:'object',properties:{usage:{type:'string',enum:['static','movable','interactive']}},required:['usage'],additionalProperties:false} }), async (a) => {
+  add('generateAsset', { ...meta('使用已配置的生成后端创建并注册缺失资产；调用前应先搜索。生成结果可能是 asset-provisional，不能因此假定世界已验证。', ['asset.write','generation.read','generation.submit','artifact.import'], ['prompt'], { prompt: string, authoringIntent:{type:'object',properties:{usage:{type:'string',enum:['static','movable','interactive']}},required:['usage'],additionalProperties:false} }), batchable:false }, async (a) => {
     if(typeof runtime.generation?.generateAsset!=='function'){
       return {status:'generator_not_configured',prompt:a.prompt,hint:'Generation runtime is not configured.'};
     }
