@@ -33,7 +33,8 @@
   },
   "scripts": {
     "build": "node ../../dev/build-sdk.mjs --core",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "verify:plugin": "node ../../dev/verify-core-plugin.mjs"
   },
   "peerDependencies": {
     "three": "^0.187.0"

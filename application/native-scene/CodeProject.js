@@ -54,7 +54,7 @@ async function importSource(source) {
 
 /** Load a bundled ESM project exporting createProject(context). No paid provider. */
 export async function openCodeProject({ project: input, container = null, authorized = false,
-  autoStart = true, shouldRender = () => true, maxBytes, assetBaseUrl, assetModule = null, loadModule = importSource } = {}) {
+  autoStart = true, shouldRender = () => true, maxBytes, extensionCodecs = [], assetBaseUrl, assetModule = null, loadModule = importSource } = {}) {
   if (authorized !== true) throw fail('CODE_EXECUTION_AUTHORIZATION_REQUIRED');
   const project = await parseCodeProject(input, { maxBytes });
   const controller = new AbortController(), urls = new Map();
@@ -101,7 +101,7 @@ export async function openCodeProject({ project: input, container = null, author
       sourceHints:instance.sourceHints instanceof WeakMap?instance.sourceHints:undefined,
       environmentId: `code-project:${project.id}`, name: project.name,
       colliders: instance.colliders, navigationRoot: instance.navigationRoot, staticMeshes:instance.staticMeshes, portals:instance.portals,trafficPassages:instance.trafficPassages, autoTrafficPassages:instance.autoTrafficPassages,
-      walkableMesh:instance.walkableMesh, onFixedStep:instance.onFixedStep?.bind(instance), autoStart: false, assetBaseUrl, assetModule });
+      walkableMesh:instance.walkableMesh, onFixedStep:instance.onFixedStep?.bind(instance), autoStart: false, extensionCodecs, assetBaseUrl, assetModule });
     const nativePhysics=project.runtime?await restoreRuntimeState(session.world,project.runtime,{deferNativePhysics:true}):null;
     await instance.setup?.({ scene: session.scene, world: session.world, signal: controller.signal, onDispose });
     if (instance.sourceHints instanceof WeakMap && project.source.startsWith('// AgentScape adapter for ')) {

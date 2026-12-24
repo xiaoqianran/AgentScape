@@ -1,0 +1,35 @@
+{
+  "name": "agentscape3d-connect",
+  "version": "0.0.0-local",
+  "private": true,
+  "type": "module",
+  "description": "Node remote control for AgentScape over authenticated MCP",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/client.d.mts",
+      "node": "./dist/client.mjs"
+    }
+  },
+  "bin": {
+    "agentscape-connect": "cli.mjs"
+  },
+  "files": [
+    "dist/client.mjs",
+    "dist/client.d.mts",
+    "dist/remote.mjs",
+    "cli.mjs",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "prepack": "node stage.mjs",
+    "verify": "node ../../dev/verify-connect-install.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0"
+  }
+}

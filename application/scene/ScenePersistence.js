@@ -1,11 +1,16 @@
 import { sceneObjectIdSchema as id } from './SceneProject.js';
 import { sceneError } from './SceneContracts.js';
+import { readExtensionState,writeExtensionState } from '../../modules/world/runtime/SceneExtensions.js';
 import { portableSaveBudget } from './ScenePackage.js';
 import { exportManagedCheckpoint,applyManagedCheckpoint,restoreCheckpointKey } from './ManagedCheckpoint.js';
 
 /** Scene snapshots, project packages and content-addressed world archives. */
 export function createScenePersistence(world, { name, styles, assertIdle, exclusive, result, managed }) {
   return {
+    extensionState:Object.freeze({
+      get(id) { assertIdle(); return readExtensionState(world,id); },
+      set(id,state,options) { return exclusive(()=>world.mutate('scene:extension-state',()=>writeExtensionState(world,id,state,options))); }
+    }),
     snapshot() { assertIdle(); return world.serialize({ name }); },
     saveBudget() {
       // Advisory count only; available while simulation or an edit is running.
@@ -46,7 +51,7 @@ export function createScenePersistence(world, { name, styles, assertIdle, exclus
     },
     async restoreSnapshot(snapshot, { prepared = false, validateEnvironmentState } = {}) {
       return exclusive(async () => {
-        const copy = structuredClone(snapshot); world.serializer.validate(copy);
+        const copy = structuredClone(snapshot); world.serializer.validate(copy,world);
         if (copy.assets.length || (!prepared && (copy.configuration?.behaviorBundle || copy.configuration?.physicsRequirements || copy.metadata?.worldRevision))) throw sceneError('UNSUPPORTED_SAVE');
         if (!prepared && copy.metadata?.environmentState != null) {
           if (!validateEnvironmentState) throw sceneError('UNSUPPORTED_SAVE');

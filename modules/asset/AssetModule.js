@@ -1,9 +1,7 @@
+import { createRuntimeAssets } from './RuntimeAssets.js';
 import { optionalStorage } from '../../foundation/browserStorage.js';
 import { compileRecipeGeometry } from './production/AssetRecipe.js';
 import { GltfAssetLoader } from './loading/GltfAssetLoader.js';
-import { AssetCatalog } from './registry/AssetCatalog.js';
-import { AssetRegistry } from './registry/AssetRegistry.js';
-import { AssetLoader } from './loading/AssetLoader.js';
 import { assetManifests } from './registry/manifests/index.js';
 import { AssetProductionError, createAssetProducer } from './production/AssetProductionPipeline.js';
 import { HttpCompilerProvider } from './production/compiler/providers/HttpCompilerProvider.js';
@@ -80,9 +78,8 @@ export function createAssetModule({
     ? (optionalStorage('indexedDB') ? new AssetManifestStore() : null)
     : manifestStore;
 
-  const registry = new AssetRegistry({ manifests });
-  const loader = new AssetLoader({ registry, assetBaseUrl, compiledStore:store, ...(gltfLoader ? {gltfLoader} : {}) });
-  const catalog = new AssetCatalog({ registry });
+  const runtimeAssets = createRuntimeAssets({ manifests, assetBaseUrl, compiledStore:store, ...(gltfLoader ? { gltfLoader } : {}) });
+  const { registry, loader } = runtimeAssets;
 
   const durableLibrary = libraryStore === undefined
     ? new LocalAssetLibraryStore({ indexedDBImpl:optionalStorage('indexedDB') })
@@ -325,32 +322,9 @@ export function createAssetModule({
       await module.registerManifest(output.manifest);
       return assetReceipt(output.manifest,hash,admission);
     },
-    registry,
-    loader,
-    catalog,
-    compiledStore:store,
+    ...runtimeAssets,
     manifestStore:durableManifests,
     library,
-
-    getManifest(assetId) {
-      return registry.getManifest(assetId);
-    },
-
-    hasAsset(assetId) {
-      return registry.has(assetId);
-    },
-
-    assertCompatibleManifest(manifest) {
-      return registry.assertCompatibleManifest(manifest);
-    },
-
-    configureRenderer(renderer) {
-      return loader.configureRenderer?.(renderer);
-    },
-
-    instantiate(assetId, options) {
-      return loader.instantiate(assetId, options);
-    },
 
     configureVerification({ articulationVerifier: verifier = null } = {}) {
       if (verifier != null && typeof verifier.verify !== 'function') {

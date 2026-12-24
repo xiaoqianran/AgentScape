@@ -7,7 +7,9 @@
     "./trail": "./trail.js",
     "./spatial": "./spatial.js",
     "./particles": "./particles.js",
-    "./scope": "./scope.js"
+    "./scope": "./scope.js",
+    "./display": "./display.js",
+    "./workspace": "./workspace.js"
   },
   "files": [
     "*.js",

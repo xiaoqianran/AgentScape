@@ -221,6 +221,10 @@ export class NavigationSystem {
 
   rebuild() {
     if(this.disposed)return Promise.resolve({success:false,code:'NAVIGATION_DISPOSED'});
+    if(this.backend.unavailableReason){
+      this.lastBuild={success:false,code:this.backend.unavailableReason};
+      return Promise.resolve(this.lastBuild);
+    }
     if(!this.buildPromise){
       const revision=this.revision;
       this.dirty=true;

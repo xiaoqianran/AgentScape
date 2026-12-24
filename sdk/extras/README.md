@@ -49,3 +49,7 @@ query.dispose()
 - 每次刷新采样 O(n) 并按最宽轴排序 O(n log n)；查询用轴向剪枝，分布退化或极大范围仍可能遍历全部。一次查询或需要逐次即时最新位置时使用已有 live 查询。无新增依赖（spatial 入口原有 three-mesh-bvh 仍需安装）。
 
 可复现 CPU 对照：`node --expose-gc dev/benchmarks/point-snapshot.mjs`，100/1K/10K Group、每轮 100 次最近 + 100 次半径5查询；逐一比对原始对象身份和范围顺序。包含刷新成本、保留 heap 估计；不是 GPU 渲染/FPS 或物理仿真基准。
+
+## 数字屏幕与工作台（可选）
+
+`agentscape3d-extras/display` 提供宿主 mesh 的可卸载显示器、图片/canvas/video/浏览器帧源。`agentscape3d-extras/workspace` 是与具体服务无关的单会话接口，默认只读。参见 [数字工作台](../../examples/digital-workspace/README.md) 的离线 Chromium 验收、运行命令和支持边界。

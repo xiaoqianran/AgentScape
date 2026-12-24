@@ -60,6 +60,7 @@
     "mcp:studio": "node dev/mcp-studio.mjs",
     "test:mcp:starbay": "node dev/test-mcp-starbay.mjs",
     "test:mcp": "vitest run tests/mcp",
+    "sdk:audit:install": "node dev/measure-sdk-install.mjs",
     "sdk:verify": "node dev/verify-sdk-install.mjs",
     "sdk:verify:boundaries": "node dev/verify-sdk-packages.mjs",
     "sdk:verify:packages": "node dev/build-sdk.mjs && npm run sdk:verify:boundaries",

@@ -1,0 +1,9 @@
+{
+  "name": "example-agentscape-indicator",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js"],
+  "peerDependencies": { "agentscape3d": "^1.0.0" }
+}

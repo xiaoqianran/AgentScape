@@ -302,6 +302,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       assertIdle(); const evidence = evaluateWorldAcceptance(world, compileWorldAcceptance(criteria));
       return result('verify', evidence, { verification: { status: evidence.status === 'world-accepted' ? 'verified' : 'unverified', evidence } });
     },
+    extensionState:persistence.extensionState,
     snapshot: () => persistence.snapshot(),
     saveBudget: () => persistence.saveBudget(),
     saveCheckpoint: () => persistence.saveCheckpoint(),
@@ -365,8 +366,8 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   return facade;
 }
 
-/** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
-export async function openScene({ project, partition = null, container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
+/** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[]}} options */
+export async function openScene({ project, extensionCodecs = [], partition = null, container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
   const definition = parseSceneProject(project);
   const environment = findProjectEnvironment(definition.environment.id);
   if (!environment) throw sceneError('ENVIRONMENT_UNAVAILABLE');
@@ -384,7 +385,7 @@ export async function openScene({ project, partition = null, container = null, a
   }
   if (typeof factory !== 'function') throw sceneError('ENVIRONMENT_FACTORY_INVALID');
   const environmentFactory = (options) => factory({ loadAssets: false, ...options });
-  const world = createWorldRuntime({ assetModule: assets, environmentFactory, partition });
+  const world = createWorldRuntime({ assetModule: assets, environmentFactory, partition, extensionCodecs });
   if (container) {
     const {RenderingSystem}=await import('../../modules/world/runtime/systems/RenderingSystem.js');
     world.attachRendering(new RenderingSystem({container,scene:world.scene,events:world.events,rendererMode,pixelRatioScale}));

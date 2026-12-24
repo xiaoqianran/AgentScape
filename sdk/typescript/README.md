@@ -43,7 +43,7 @@ a transparent mesh replacement. See the [native integration guide](https://githu
 - `inspect()` and `list()` run synchronous readers and availability callbacks. A malformed parent cycle is reported as detached with a diagnostic instead of hanging. A failing reader returns `state: null` with diagnostic `SEMANTIC_READ_FAILED`. A failing availability callback marks only that action unavailable with diagnostic `SEMANTIC_AVAILABILITY_FAILED`; other entities remain discoverable. Discovery omits entries invalidated during callbacks. Invocation still calls availability and rejects if it fails. Promise-valued snapshot callbacks are invalid.
 - Invocation checks the current object and action registration before execution and after completion. Removing/replacing an entity or action, or disposing the world, invalidates the invocation and aborts its cooperative context signal. A late successful callback rejects with `SEMANTIC_ACTION_STALE` rather than emitting a successful action for a new object. An externally aborted signal likewise prevents success when the callback eventually completes. Completed invocations release their cancellation lease; concurrent actions are not serialized. Arbitrary host side effects cannot be rolled back; callbacks must obey the signal, including after awaits.
 - Subscriptions deduplicate the same listener but each subscription has its own release handle. Reentrant registry notifications stop when the referenced registration is superseded; notifications are not a durable event log. Observer exceptions and rejected observer promises are isolated from the host; observers should handle/report their own errors.
-- A plugin installer is synchronous; recognizable async functions are rejected before execution. A normal function returning a thenable can only be rejected after it has started; queued work or external effects cannot be generally revoked. Its cleanup scope closes when installation returns or fails, so late cleanup registration is rejected. Asynchronous plugin services should start from a synchronous installer, return a synchronous cleanup immediately, and maintain their own cancellation state.
+- A plugin installer is synchronous; recognizable async functions are rejected before execution. A normal function returning a thenable can only be rejected after it has started; queued work or external effects cannot be generally revoked. Its cleanup scope closes when installation returns or fails, so late cleanup registration is rejected. Asynchronous services should expose their own `ready` promise from a synchronous installer. Pass `scope.signal` to async APIs and check it after each await before applying a result; Core aborts it before rollback or uninstall cleanup.
 
 
 ### Writing an optional plugin
@@ -70,6 +70,36 @@ plugins last-installed-first, continues on cleanup errors (available in the
 the host's meshes or materials. Core cannot undo arbitrary external effects:
 supply a cleanup for each one you own. Install trusted local packages only;
 this is not plugin discovery, process isolation, or a marketplace.
+
+### Declaring and discovering capabilities (contract v1)
+
+A plugin may add a manifest alongside its existing synchronous install method:
+
+~~~js
+const display = {
+  manifest: { id: 'example.display', version: '1.2.0', apiVersion: 1,
+    requires: { core: '^1.0.0' }, provides: ['display.surface'] },
+  install(world, options, scope) { /* register owned handles with scope.defer */ }
+};
+const off = world.use(display);
+world.hasCapability('display.surface'); // true after install, not an async readiness guarantee
+world.listCapabilities(); // [{ name: 'display.surface', pluginId: 'example.display' }]
+off();
+~~~
+
+IDs and capability names are unique **per world**. Required capabilities go in
+`requires.capabilities`; install their providers first and uninstall their
+consumers first. Errors expose a stable string `code`, e.g. `PLUGIN_CAPABILITY_MISSING`.
+For optional features query `hasCapability` and choose your
+fallback. API versions, missing requirements and conflicts are diagnosed before
+the installer runs. Contract v1 accepts only exact or caret stable x.y.z Core
+requirements (not npm's full range syntax); `version` identifies the plugin's
+own release. Manifests are optional for existing plugins. The registry declares
+capabilities; it does not load code, return service instances, or replace a
+plugin's own typed API or readiness checks.
+
+From the source repository, run `npm --prefix sdk/typescript run verify:plugin`
+to exercise a separately packed third-party fixture in an empty offline consumer.
 
 Optional npm packages:
 - **agentscape3d-engine**: legacy full WorldRuntime, physics, assets and the explicit MCP integration

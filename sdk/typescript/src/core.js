@@ -1,3 +1,4 @@
+import { createPluginContracts } from './plugin-contract.js';
 import { observeResult, requireSync, runCleanups } from '../../extras/lifecycle.js';
 
 /**
@@ -64,6 +65,7 @@ export function attach(scene) {
   const objects = new WeakMap();
   const listeners = new Map();
   const plugins = [];
+  const contracts = createPluginContracts();
   let disposed = false, disposing = false;
   const ensureOpen = () => { if (disposed) throw new Error('SEMANTIC_WORLD_DISPOSED'); };
   const ensureWritable = () => {
@@ -204,6 +206,7 @@ export function attach(scene) {
 
   function uninstall(pluginEntry) {
     if (!pluginEntry.active) return false;
+    if (!disposing) contracts.assertUnused(pluginEntry.contract);
     pluginEntry.active = false;
     plugins.splice(plugins.indexOf(pluginEntry), 1);
     pluginEntry.teardown?.();
@@ -249,19 +252,25 @@ export function attach(scene) {
         return true;
       };
     },
+    hasCapability(name) { ensureOpen(); return contracts.has(name); },
+    listCapabilities() { ensureOpen(); return contracts.list(); },
     use(plugin, options) {
       ensureWritable();
       const install = typeof plugin === 'function' ? plugin : plugin?.install?.bind(plugin);
       if (typeof install !== 'function') fail('Plugin requires an install(world, options) function');
       if (asyncHook(install)) fail('Plugin install and cleanup must be synchronous');
+      const controller = new AbortController();
+      const contract = contracts.reserve(plugin.manifest);
       const cleanups = [];
       let accepting = true;
-      const scope = { defer(cleanup) {
+      const scope = { signal: controller.signal, defer(cleanup) {
         if (!accepting) fail('Plugin cleanup must be registered during installation');
         if (typeof cleanup !== 'function') fail('Plugin cleanup must be a function');
         cleanups.push(cleanup);
       } };
       function teardown() {
+        contracts.release(contract);
+        controller.abort();
         const errors = runCleanups(cleanups.splice(0).reverse(), cleanup => synchronous(cleanup()));
         if (errors.length === 1) throw errors[0];
         if (errors.length) throw new AggregateError(errors, 'Plugin cleanup failed');
@@ -280,7 +289,8 @@ export function attach(scene) {
         throw error;
       }
       accepting = false;
-      const entry = { active: true, teardown };
+      if (contract) contract.active = true;
+      const entry = { active: true, teardown, contract };
       plugins.push(entry);
       return () => uninstall(entry);
     },

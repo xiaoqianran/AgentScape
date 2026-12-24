@@ -220,7 +220,10 @@ export interface SceneProjectBundle {
 }
 export interface ManagedCheckpoint { schema:'agentscape.managed-checkpoint'; schemaVersion:1; exact:false; backend:string; clock:{fixedDt:number;tick:number;time:number}; bodies:Array<{id:string;linearVelocity:Vec3;angularVelocity:Vec3;sleeping:boolean}>; bundle:SceneProjectBundle; integrity:string }
 
+/** Trusted host-owned codec. parse and migrations are pure and synchronous; only durable JSON leaves parse. */
+export interface SceneExtensionCodec { id:string; version:number; parse(state:unknown):unknown; migrate?:Record<number,(state:unknown)=>unknown> }
 export interface SceneHandle {
+  readonly extensionState:{get(id:string):unknown;set(id:string,state:unknown,options?:{required?:boolean}):Promise<void>};
   registerEntity(definition: ProjectEntityDefinition): () => void;
   registerAction(definition: ProjectActionDefinition): () => void;
   registerStateMachine(definition: ProjectStateMachineDefinition): ProjectStateMachineHandle;
@@ -270,6 +273,7 @@ export interface SceneHandle {
   frame(timestamp: number): void; step(): unknown; close(): void;
 }
 export interface NativeSceneOptions {
+  extensionCodecs?:SceneExtensionCodec[];
   /** Nonfatal host binding and collision listener diagnostics. Defaults to console.warn. */
   onDiagnostic?: (diagnostic:NativeDiagnostic)=>void;
   /** Synchronous fixed simulation tick, before native kinematic sync and the physics solver. */
@@ -431,7 +435,7 @@ export declare function createFiberCanvas<C>(react:{createElement:Function;forwa
 export declare function observeNativeRenderer(renderer: any): () => void;
 export declare function listNativeScenes(): NativeSceneCandidate[];
 export declare function subscribeNativeScenes(listener: (candidate: NativeSceneCandidate) => void): () => void;
-export declare const AgentScape: { attach: typeof attachNativeScene; extend: typeof import('./core.js').attach; openProject: typeof openCodeProject; open(options?: { canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: ManagedCheckpoint|string; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number; assetBaseUrl?: string|null; codeExecution?:CodeExecutionOptions }): Promise<SceneHandle> };
+export declare const AgentScape: { attach: typeof attachNativeScene; extend: typeof import('./core.js').attach; openProject: typeof openCodeProject; open(options?: { extensionCodecs?:SceneExtensionCodec[]; canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: ManagedCheckpoint|string; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number; assetBaseUrl?: string|null; codeExecution?:CodeExecutionOptions }): Promise<SceneHandle> };
 
 export interface ProjectEntityDefinition { id: string; label?: string; description?: string; object?: any; attachTo?:'runtime'; read?: () => Record<string, unknown> }
 export interface ProjectActionContext { actor?: string; target: string; object: any; signal?: AbortSignal }
@@ -510,7 +514,7 @@ export interface CodeProjectSession {
   frame(timestamp:number):void;save():Promise<SceneResult<CodeProject>>;close():void;
 }
 export declare function parseCodeProject(input:unknown,options?:{maxBytes?:number}):Promise<CodeProject>;
-export declare function openCodeProject(options:{project:CodeProject|string;container?:HTMLElement|null;authorized?:boolean;autoStart?:boolean;maxBytes?:number;assetBaseUrl?:string}):Promise<CodeProjectSession>;
+export declare function openCodeProject(options:{extensionCodecs?:SceneExtensionCodec[];project:CodeProject|string;container?:HTMLElement|null;authorized?:boolean;autoStart?:boolean;maxBytes?:number;assetBaseUrl?:string}):Promise<CodeProjectSession>;
 export declare function parseSceneProject(input: unknown): ManagedSceneProject;
 export declare const recipeSchema: { parse(input: unknown): unknown };
 export declare const assetPackageSchema: { parse(input: unknown): unknown };
