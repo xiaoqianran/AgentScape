@@ -570,7 +570,7 @@ export class WorldRuntime {
       throw error;
     }
     if (!poseOnly) this.thermal?.setScale?.(id,nextScale);
-    this.invalidateNavigationForObject(id,'object.transformed');
+    if (!poseOnly || notify) this.invalidateNavigationForObject(id,'object.transformed');
     this.sceneGraph?.invalidate?.(id);
     if (notify) this.events.emit('object.transformed',{
       id,source,position:[...nextPosition],quaternion:[...nextQuaternion],scale:nextScale,physicsRebuilt:scaleChanged

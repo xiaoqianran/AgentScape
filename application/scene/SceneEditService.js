@@ -1,5 +1,6 @@
 import {commerceCommandSchema,commerceMutation,commerceStatus} from '../../modules/commerce/CommerceSystem.js';
 import { createRequestWindow } from './RequestWindow.js';
+import { notifyObserver } from '../../foundation/notifyObserver.js';
 import { assetAdmission } from '../../modules/asset/model/admission.js';
 import { recipeSchema, glbInputSchema, threeCodeInputSchema, compiledCodeInputSchema } from '../../modules/asset/model/AssetInputContracts.js';
 import { mechanicalDraftSchema } from '../../modules/asset/model/MechanicalAssetDraft.js';
@@ -252,8 +253,14 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
             {status:'failed',mutation:'none',appliedCount:0,failedIndex,diagnostics:[failure]});
         }
         const committed = getRevision() !== beforeRevision;
-        if (committed) for (const { id, position, quaternion, scale, physicsRebuilt } of transformed)
-          world.events.emit('object.transformed',{id,position,quaternion,scale,physicsRebuilt,source:'scene-api'},{isolateListeners:true});
+        if (committed) {
+          // Physics and scene graph are already synchronized inside the mutation.
+          // Only now invalidate navigation, before publishing committed poses.
+          for (const { id } of transformed) notifyObserver('Pose transaction navigation invalidation failed',
+            ()=>world.invalidateNavigationForObject(id,'object.transformed'));
+          for (const { id, position, quaternion, scale, physicsRebuilt } of transformed)
+            world.events.emit('object.transformed',{id,position,quaternion,scale,physicsRebuilt,source:'scene-api'},{isolateListeners:true});
+        }
         return result('transformTransaction',{transforms:transformed},{mutation:committed?'committed':'none',appliedCount:transformed.length});
       });
       requestWindow.track(args.requestId, signature, promise);
