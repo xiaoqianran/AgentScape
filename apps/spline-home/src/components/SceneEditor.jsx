@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import styles from "./SceneEditor.module.css";
+import { EditorMobileNav, EditorFileHeader } from "./EditorPanels.jsx";
 import SceneViewport from "./SceneViewport.jsx";
 import { sceneTree, sceneTabs, materialAssets, starterScenes } from "../data/scene.js";
 
@@ -13,26 +14,12 @@ export default function SceneEditor({ title = "Spline 3D Starter File", onBack, 
   const [snapping, setSnapping] = useState("Off");
   const [mobilePanel, setMobilePanel] = useState("canvas");
 
-  const tree = useMemo(() => sceneTree, []);
-
-  const onSelect = useCallback((name) => setSelected(name), []);
-
   return (
     <div className={styles.root}>
-      <nav className={styles.mobileNav} aria-label="Scene editor panels">
-        <button type="button" onClick={onBack}>← Back</button>
-        {[["left", "Objects"], ["canvas", "Canvas"], ["right", "Inspector"]].map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={mobilePanel === id} onClick={() => setMobilePanel(id)}>{label}</button>
-        ))}
-      </nav>
+      <EditorMobileNav label="Scene editor panels" leftLabel="Objects" panel={mobilePanel} onPanelChange={setMobilePanel} onBack={onBack} />
       {/* Left sidebar */}
       <aside className={`${styles.left} ${mobilePanel === "left" ? styles.mobilePanelActive : ""}`}>
-        <div className={styles.leftHead}>
-          <button type="button" className={styles.backBtn} onClick={onBack}>
-            ← Back
-          </button>
-          <div className={styles.fileTitle}>{title}</div>
-        </div>
+        <EditorFileHeader styles={styles} title={title} onBack={onBack} />
 
         <div className={styles.tabs}>
           {sceneTabs.map((t) => (
@@ -83,7 +70,7 @@ export default function SceneEditor({ title = "Spline 3D Starter File", onBack, 
             </div>
 
             <div className={styles.tree} role="tree">
-              {tree.map((node) => (
+              {sceneTree.map((node) => (
                 <button
                   key={node.id}
                   type="button"
@@ -177,7 +164,7 @@ export default function SceneEditor({ title = "Spline 3D Starter File", onBack, 
           </div>
         </div>
 
-        <SceneViewport selected={selected} onSelect={onSelect} />
+        <SceneViewport selected={selected} onSelect={setSelected} />
 
         <div className={styles.viewHud}>
           <button type="button" className={styles.iconBtn} title="Orthographic" onClick={() => onToast("Ortho camera")}>
