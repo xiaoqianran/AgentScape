@@ -160,6 +160,7 @@ it('does not return a stale actor visual after a managed removal or ID reuse', a
   try {
     await engine.agents.add(visual,{id:'reused',position:[0,0,0]});
     expect(engine.getObject('reused')).toBe(visual);
+    expect(() => engine.register(visual,{id:'duplicate-visual'})).toThrow('NATIVE_COMPONENT_CONFLICT');
     expect((await engine.remove({id:'reused'})).status).toBe('succeeded');
     // No host frame or explicit actor-handle cleanup is necessary to reject stale lookup.
     expect(engine.getObject(visual)).toBeNull();
@@ -170,6 +171,12 @@ it('does not return a stale actor visual after a managed removal or ID reuse', a
     expect(current).not.toBe(visual);
     expect(engine.getObject(current)).toBe(current);
     expect(engine.getObject(visual)).toBeNull();
+    const binding = engine.register(visual,{id:'new-native'});
+    expect(engine.getObject(visual)).toBe(visual);
+    expect(engine.getObject('new-native')).toBe(visual);
+    engine.step();
+    expect(visual.parent).toBe(scene);
+    expect(binding.remove()).toBe(true);
   } finally {
     engine.dispose();
     expect(visual.parent).toBe(scene);

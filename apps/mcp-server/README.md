@@ -161,6 +161,8 @@ Studio 命令绑定具体 Runtime 实例。切换世界会撤销排队命令；�
 
 通过可信 TLS 反向代理或隧道转发到 127.0.0.1:39015，保留 Authorization。代理应将上游 Host 设为 localhost；浏览器客户端需由部署代码向 startServer 的 security.origins 传入明确完整 Origin，禁止通配。默认 CLI 不开放跨域浏览器访问。不要暴露本地端口。
 
+如需使用 `world watch`，代理同时转发同端口的 `POST /world-events`，保留相同 Authorization 和 Host 校验，禁用响应缓冲，读取空闲超时须大于 20 秒心跳间隔。该流采用 NDJSON，仅限授权 owner 的离线世界修订失效通知；不要将其改为公开接口。详见 [实时订阅契约](../../docs/architecture/world-revision-streams.md)。
+
 这是私有 Bearer 部署，不包含 OAuth 授权发现；要求 OAuth 的托管客户端需要额外授权层。已通过 PC2 AgentDock 的真实工具调用验证完整工作流，部署详情见 DEPLOYMENT-PC2.md；其他客户端各自的直连配置尚未验证。
 
 ## 文件职责与验证

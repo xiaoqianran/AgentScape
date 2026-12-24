@@ -36,6 +36,7 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
 
   function register(object, {id, label, semantic, physics, tags = [], ...rest} = {}) {
     if (closed) throw new Error('SCENE_CLOSED');
+    agents.prepareBinding(object);
     const existing = core?.inspect(object);
     id ??= existing?.id ?? object.uuid;
     if (existing && existing.id !== id) throw new Error('SEMANTIC_ENTITY_CONFLICT');

@@ -158,6 +158,16 @@ export function nativeAgents(api, world, resolve) {
     const item = visuals.get(id);
     return item && world.entities.get(id) === item.entity ? item.object : undefined;
   }
-  return {actor, add, sync, visual, idForVisual:object => visualIds.get(object),
+  function idForVisual(object) {
+    const id = visualIds.get(object);
+    return visual(id) === object ? id : undefined;
+  }
+  // Resolve only the particular visual; don't scan/sync every agent on registration.
+  function prepareBinding(object) {
+    if (pending.has(object) || idForVisual(object) !== undefined) throw new Error('NATIVE_COMPONENT_CONFLICT');
+    const stale = visualIds.get(object);
+    if (stale !== undefined) detach(stale);
+  }
+  return {actor, add, sync, visual, idForVisual, prepareBinding,
     dispose() { for (const id of visuals.keys()) detach(id); }};
 }
