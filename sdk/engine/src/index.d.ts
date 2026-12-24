@@ -460,7 +460,8 @@ export interface ProjectMachineTimer {
 }
 export interface ProjectStateMachineDefinition {
   id:string;label?:string;description?:string;object?:any;attachTo?:'runtime';
-  initialState:Record<string,MachineValue>;transitions:ProjectMachineTransition[];
+  initialState:Record<string,MachineValue>;transitions?:ProjectMachineTransition[];
+  controls?:Array<{field:string;on:string;off:string;when?:MachineCondition[]}>;
   ranges?:Record<string,{min:number;max:number}>;timers?:ProjectMachineTimer[];
   onChange?(next:Record<string,MachineValue>,previous:Record<string,MachineValue>,meta:{kind:string;name?:string;seconds?:number;completed?:string[]}):void;
   verifyVisual?(state:Record<string,MachineValue>,context:{object:any;kind:string}):boolean;

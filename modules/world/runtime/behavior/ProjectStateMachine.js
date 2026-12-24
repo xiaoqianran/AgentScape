@@ -42,7 +42,17 @@ function compileEffects(effects, initial) {
   });
 }
 
-export function compileProjectStateMachine({ initialState, transitions, timers = [], ranges = {} }) {
+// Binary controls use the same transition compiler, guards and verifier as custom actions.
+function controlTransitions(control, initial) {
+  assert(plain(control) && Object.keys(control).every(k=>['field','on','off','when'].includes(k)));
+  const {field,on,off,when=[]}=control;
+  assert(keyName(field) && Object.hasOwn(initial,field) && typeof initial[field]==='boolean' && checkCount(when,15));
+  return [[on,true],[off,false]].map(([name,value])=>({
+    name, when:[...when,{field,op:'eq',value:!value}], effects:[{field,op:'set',value}]
+  }));
+}
+
+export function compileProjectStateMachine({ initialState, transitions = [], controls = [], timers = [], ranges = {} }) {
   assert(plain(initialState) && Object.keys(initialState).length > 0 && Object.keys(initialState).length <= 64);
   for (const [key, value] of Object.entries(initialState)) assert(keyName(key) && scalar(value));
   assert(plain(ranges) && Object.keys(ranges).every(key => Object.hasOwn(initialState, key)));
@@ -52,12 +62,14 @@ export function compileProjectStateMachine({ initialState, transitions, timers =
     assert(Number.isFinite(range.min) && Number.isFinite(range.max) && range.min <= range.max);
     limits[key] = copy(range);
   }
-  assert(checkCount(transitions, 64) && transitions.length > 0);
+  assert(checkCount(controls,32) && checkCount(transitions,64));
+  const count = 2*controls.length + transitions.length;
+  assert(count > 0 && count <= 64);
   const compiled = new Map();
   const knownValues = new Map(Object.entries(initialState)
     .filter(([,value]) => typeof value !== 'number')
     .map(([key,value]) => [key, new Set([value])]));
-  for (const item of transitions) {
+  for (const item of [...transitions,...controls.flatMap(control=>controlTransitions(control,initialState))]) {
     assert(plain(item) && keyName(item.name) && !compiled.has(item.name)
       && (item.description == null || typeof item.description === 'string')
       && (item.expose == null || typeof item.expose === 'boolean'));

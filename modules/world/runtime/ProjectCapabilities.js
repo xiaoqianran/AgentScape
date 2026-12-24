@@ -49,17 +49,21 @@ export class ProjectCapabilities {
     }
   }
   actionObject(entry) { return entry.object || this.attachmentRecord(entry)?.object || null; }
-  registerEntity({ id, label = id, description = '', object = null, read = () => ({}), attachTo = null }) {
+  registerEntity(definition) {
+    return this.#registerEntity(definition, () => definition.read === undefined ? () => ({}) : definition.read);
+  }
+  #registerEntity({ id, label = id, description = '', object = null, attachTo = null }, createReader) {
     this.assertOpen(); identifier.parse(id);
     if (attachTo != null && attachTo !== 'runtime') throw fail('PROJECT_ATTACHMENT_INVALID');
     if (this.has(id) || this.runtime.affordances.get(id)) throw fail('PROJECT_ENTITY_CONFLICT');
     if (attachTo === 'runtime' ? !this.runtime.store.has(id) : this.runtime.store.has(id)) {
       throw fail(attachTo ? 'PROJECT_ATTACHMENT_TARGET_NOT_FOUND' : 'PROJECT_ENTITY_CONFLICT');
     }
-    if (typeof read !== 'function' || (object && !object.isObject3D)) throw fail('PROJECT_ENTITY_INVALID');
+    if (object && !object.isObject3D) throw fail('PROJECT_ENTITY_INVALID');
     const entry = { id, label: z.string().parse(label), description: z.string().parse(description),
-      object, read, attachedTo: attachTo,
+      object, read:createReader(), attachedTo: attachTo,
       ...(attachTo ? {attachedRecord:this.runtime.store.get(id)} : {}), actions: new Map() };
+    if (typeof entry.read !== 'function') throw fail('PROJECT_ENTITY_INVALID');
     this.read(entry); this.entities.set(id, entry);
     this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-registered'});
     return () => {
@@ -89,10 +93,12 @@ export class ProjectCapabilities {
     };
   }
   /** One declarative entity, arbitrary guarded transitions, and an optional simulation clock. */
-  registerStateMachine({ id, label = id, description = '', object = null, attachTo = null, initialState, transitions, timers, ranges, onChange, verifyVisual }) {
-    this.assertOpen();
-    const machine = new ProjectStateMachine({ object, initialState, transitions, timers, ranges, onChange, verifyVisual });
-    const removeEntity = this.registerEntity({ id, label, description, object, attachTo, read:() => machine.read() });
+  registerStateMachine({ id, label = id, description = '', object = null, attachTo = null, ...behavior }) {
+    let machine;
+    const removeEntity = this.#registerEntity({ id, label, description, object, attachTo }, () => {
+      machine = new ProjectStateMachine({ ...behavior, object });
+      return () => machine.read();
+    });
     const removeActions = [];
     try {
       for (const transition of machine.listedActions()) {

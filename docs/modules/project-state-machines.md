@@ -50,6 +50,27 @@ const done=await scene.waitJob(job.id);
 // 必须检查 done.result.verification.status
 ```
 
+## 组合开关与锁
+
+布尔字段的成对动作可用 `controls` 简写。下面的两项能力共用一台状态机；项目仍拥有 Three.js 灯光。
+
+```js
+scene.registerStateMachine({
+  id:'desk_lamp', object:lamp,
+  initialState:{powered:false,locked:true},
+  controls:[
+    {field:'powered',on:'turnOn',off:'turnOff',when:[{field:'locked',op:'eq',value:false}]},
+    {field:'locked',on:'lock',off:'unlock'}
+  ],
+  onChange:state=>{ lamp.intensity=state.powered?3:0; },
+  verifyVisual:state=>lamp.intensity===(state.powered?3:0)
+});
+```
+
+这四个动作与普通 `transitions` 一样通过 `inspect().capabilities` 发现、`interact({action:'invoke',…})` 执行。重复开灯和锁住时开灯都不可用。每项 control 生成两条转换，与显式转换共享名称和 64 条总上限；配置不合法时不会初始化灯光。还可用原有 `registerAction` 给同一实体增加带参数和自定义验证的动作。能力列表不会执行这些动作。
+
+这个锁是**项目状态守卫**，不是门的物理锁，也不自动锁定其它物体。带铰链的门和滑轨抽屉用 [实际关节](../capabilities/live-articulation.md)；容器内物体用真实几何 `INSIDE/CONTAINS` 和[拿放验收](../capabilities/cabinet-cup-task.md)，不用布尔开关替代。坐下/起立属于角色姿态，不由这里接管。
+
 ## 确定性计时
 
 ```js
