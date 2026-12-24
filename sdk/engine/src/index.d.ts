@@ -26,6 +26,8 @@ export interface ObjectActor {
   execute(name:string,args?:unknown):unknown;
   actions:{define(name:string, fn:(args:any)=>unknown):()=>boolean};
 }
+export interface NativeQueryFilter { tag?:string; scope?:'native'|'managed'|'all' }
+export interface NativeDiagnostic { code:string; id:string; reason?:string; action?:'rebind-required'; error?:unknown }
 export interface ObjectScene extends NativeSceneHandle {
   native: NativeSceneNative;
   register(object: NativeSceneComponentInput['object'], options?: ObjectOptions): NativeSceneComponent;
@@ -51,9 +53,9 @@ export interface ObjectScene extends NativeSceneHandle {
   /** Resolve the current public object by ID or exact Object3D reference, as in Core. */
   getObject<T extends Exclude<NativeTarget,string>>(target:T):T|null;
   getObject(target:NativeTarget):NativeSceneComponent['object']|null;
-  find(filter?:{tag?:string}):any[];
-  within(origin:NativePoint,radius:number,filter?:{tag?:string}):any[];
-  nearest(origin:NativePoint,filter?:{tag?:string}):any|null;
+  find(filter?:NativeQueryFilter):any[];
+  within(origin:NativePoint,radius:number,filter?:NativeQueryFilter):any[];
+  nearest(origin:NativePoint,filter?:NativeQueryFilter):any|null;
   distance(a:NativePoint,b:NativePoint):number;
   raycast(from:NativePoint,to:NativePoint):unknown;
   advance(seconds:number):void;
@@ -268,6 +270,8 @@ export interface SceneHandle {
   frame(timestamp: number): void; step(): unknown; close(): void;
 }
 export interface NativeSceneOptions {
+  /** Nonfatal host binding and collision listener diagnostics. Defaults to console.warn. */
+  onDiagnostic?: (diagnostic:NativeDiagnostic)=>void;
   /** Synchronous fixed simulation tick, before native kinematic sync and the physics solver. */
   onFixedStep?: (dt: number, tick: number) => void;
   scene: any; camera: any; renderer: any; three?: any; name?: string;
