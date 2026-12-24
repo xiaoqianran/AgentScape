@@ -93,3 +93,35 @@ test('cancel partway through a crossing, retain the actor, then verify physical 
     expect((await plan(f)).actionRoute.reachable).toBe(true);
   }finally{f.close();}
 },30000);
+test('maintenance interlock excludes a shuttle before solver sync and clears only after physical clearance',async()=>{
+  const f=await createCanalStation();
+  try{
+    const {host,actor}=f,api=host.scene,shuttle=f.shuttles[0];
+    const crossingAvailable=()=>api.inspect(shuttle.id,{actor}).actions.find(a=>a.name==='cross').available;
+    const stopX=()=>host.world.physics.getPosition(shuttle.id+'-stop')[0];
+    const tick=host.world.simulation.tick;
+    expect(actions(await plan(f))).toEqual(['north-shuttle','east-shuttle']);
+    expect(crossingAvailable()).toBe(true);
+    expect(stopX()).toBe(-5.5);
+
+    shuttle.setBlocked(true);
+    expect(shuttle.read()).toMatchObject({blocked:true,revision:1});
+    expect(host.world.simulation.tick).toBe(tick);
+    expect(stopX()).toBe(-5.5); // old solver pose must not admit a maintenance route
+    expect(crossingAvailable()).toBe(false);
+    expect(actions(await plan(f))).toEqual(['south-shuttle','east-shuttle']);
+    api.step();
+    expect(stopX()).toBe(-2);
+    expect(actions(await plan(f))).toEqual(['south-shuttle','east-shuttle']);
+
+    shuttle.setBlocked(false);
+    expect(shuttle.read()).toMatchObject({blocked:false,revision:2});
+    expect(stopX()).toBe(-2); // physical obstacle still prevents crossing
+    expect(crossingAvailable()).toBe(false);
+    expect(actions(await plan(f))).toEqual(['south-shuttle','east-shuttle']);
+    api.step();
+    expect(stopX()).toBe(-5.5);
+    expect(crossingAvailable()).toBe(true);
+    expect(actions(await plan(f))).toEqual(['north-shuttle','east-shuttle']);
+  }finally{f.close();}
+},30000);
