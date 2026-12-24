@@ -76,6 +76,84 @@ describe.each(BACKENDS)('%s backend-neutral parity',(_name,createBackend)=>{
     });
   });
 
+  it('clears only the requested motion components and preserves teleport rotation',async()=>{
+    await withWorld(createBackend,(backend,world)=>{
+      const body=backend.createBody(world,{type:'dynamic',position:[0,1,0]});
+      backend.createColliders(world,body,[{shape:'box',halfExtents:[.5,.5,.5]}],{mass:1});
+      backend.setBodyMotion(body,{linearVelocity:[1,2,3],angularVelocity:[0,2,0]});
+      backend.setBodyPose(body,{position:[2,1,0]});
+      backend.clearBodyMotion(body,{linear:true,angular:false,wake:true});
+      expect(backend.bodyMotion(body)).toMatchObject({linearVelocity:[0,0,0],angularVelocity:[0,2,0]});
+      backend.step(world,1/60);
+      expect(Math.abs(backend.bodyPose(body).rotation[1])).toBeGreaterThan(.01);
+      backend.setBodyMotion(body,{linearVelocity:[1,2,3],angularVelocity:[0,2,0]});
+      backend.clearBodyMotion(body,{linear:false,angular:true,wake:true});
+      expect(backend.bodyMotion(body)).toMatchObject({linearVelocity:[1,2,3],angularVelocity:[0,0,0]});
+      backend.clearBodyMotion(body);
+      expect(backend.bodyMotion(body)).toMatchObject({linearSpeed:0,angularSpeed:0});
+    });
+  });
+
+  it('normalizes ray distance and rejects invalid rays without mutating the world',async()=>{
+    await withWorld(createBackend,(backend,world)=>{
+      const body=backend.createBody(world,{type:'fixed',position:[0,0,0]});
+      const [target]=backend.createColliders(world,body,[{shape:'box',halfExtents:[.5,.5,.5]}]);
+      backend.syncSceneQueries(world);
+      for(const direction of [[1,0,0],[2,0,0],[.25,0,0]]) {
+        expect(backend.raycast(world,[-2,0,0],direction,2)?.collider).toBe(target);
+        closeTo(backend.raycast(world,[-2,0,0],direction,2).timeOfImpact,1.5);
+        expect(backend.raycast(world,[-2,0,0],direction,1)).toBeNull();
+      }
+      for(const [origin,direction,range] of [
+        [[-2,0,0],[0,0,0],2],[[-2,0,0],[NaN,0,0],2],
+        [[-2,0,0],[Infinity,0,0],2],[[NaN,0,0],[1,0,0],2],
+        [[-2,0,0],[1,0,0],Infinity],[[-2,0,0],[1,0,0],NaN],
+        [[-2,0,0],[1,0,0],0],[[-2,0,0],[1,0,0],-1]
+      ]) expect(backend.raycast(world,origin,direction,range)).toBeNull();
+      expect(backend.raycast(world,[-2,0,0],[1,0,0],2)?.collider).toBe(target);
+    });
+  });
+
+  it('rejects mixed invalid collider batches without losing existing shapes',async()=>{
+    await withWorld(createBackend,(backend,world)=>{
+      const body=backend.createBody(world,{type:'fixed',position:[0,0,0]});
+      const box={shape:'box',halfExtents:[.5,.5,.5]};
+      const [original]=backend.createColliders(world,body,[box]);
+      for(const invalid of [
+        {shape:'unknown'}, {shape:'box',halfExtents:[NaN,.5,.5]},
+        {shape:'capsule',halfHeight:.5,radius:Infinity},
+        // Structurally valid but rejected by the native hull constructor.
+        {shape:'convexHull',vertices:Array(12).fill(0)}
+      ]) {
+        expect(()=>backend.createColliders(world,body,[box,invalid])).toThrow();
+        expect(backend.colliders(body)).toEqual([original]);
+        backend.syncSceneQueries(world);
+        expect(backend.raycast(world,[-2,0,0],[1,0,0],2)?.collider).toBe(original);
+      }
+      backend.removeBody(world,body);
+      backend.syncSceneQueries(world);
+      expect(backend.raycast(world,[-2,0,0],[1,0,0],2)).toBeNull();
+      const fresh=backend.createBody(world,{type:'fixed',position:[0,0,0]});
+      expect(backend.createColliders(world,fresh,[box])).toHaveLength(1);
+    });
+  });
+
+  it('preserves backend-specific trimesh support rather than silently accepting it',async()=>{
+    await withWorld(createBackend,(backend,world)=>{
+      const body=backend.createBody(world,{type:'fixed',position:[0,0,0]});
+      const mesh={shape:'trimesh',vertices:[-1,0,-1,0,0,1,1,0,-1],indices:[0,1,2]};
+      if(backend.identity==='jolt'){
+        expect(()=>backend.createColliders(world,body,[mesh])).toThrow(/unsupported/);
+        expect(backend.colliders(body)).toEqual([]);
+      }else{
+        const [collider]=backend.createColliders(world,body,[mesh]);
+        expect(backend.colliderSnapshot(collider).shape).toMatchObject({kind:'trimesh'});
+        backend.syncSceneQueries(world);
+        closeTo(backend.raycast(world,[0,1,0],[0,-1,0],2).timeOfImpact,1);
+      }
+    });
+  });
+
   it('enforces mutual membership/filter collision permission',async()=>{
     const run=async(allowed)=>withWorld(createBackend,(backend,world)=>{
       const actor=backend.createBody(world,{type:'dynamic',position:[0,0,0]});

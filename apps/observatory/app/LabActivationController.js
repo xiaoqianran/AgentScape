@@ -18,8 +18,9 @@ export class LabActivationController {
     try {
       await operation;
     } catch (error) {
-      if (version === app.activationVersion) reportFailure(`Lab ${labId} 激活失败`, error);
-      throw error;
+      // Obsolete failures remain diagnostics but cannot replace a successor in the UI.
+      reportFailure(`Lab ${labId} 激活失败`, error);
+      if (version === app.activationVersion) throw error;
     } finally {
       // A superseded activation must not clear the busy state owned by its successor.
       if (version === app.activationVersion) app.shell.setBusy(false);

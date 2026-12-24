@@ -201,3 +201,44 @@ it.skipIf(!process.env.AGENTSCAPE_SCALE)('reports registration and query cost wi
     console.log({registerMs:registered-start,queryMs:performance.now()-registered});
   } finally { engine.dispose(); }
 },120000);
+
+it('pauses borrowed actor visuals outside the host without writing foreign pose or animation',async()=>{
+  const scene=new THREE.Scene(),foreign=new THREE.Scene(),visual=new THREE.Group();scene.add(visual);
+  const geometry=new THREE.BoxGeometry(),material=new THREE.MeshBasicMaterial(),mesh=new THREE.Mesh(geometry,material);
+  let disposed=0;geometry.addEventListener('dispose',()=>disposed++);material.addEventListener('dispose',()=>disposed++);
+  visual.add(mesh);
+  const world=await attach(scene,{camera:new THREE.PerspectiveCamera(),renderer:{render(){},extensions:{has:()=>false}}});
+  try {
+    const before=new Set();world.native.root.traverse(node=>before.add(node));
+    const clip=new THREE.AnimationClip('pulse',1,[new THREE.NumberKeyframeTrack('.scale[x]',[0,1],[1,2])]);
+    const actor=await world.agents.add(visual,{id:'foreign-avatar',position:[0,0,0],animations:[clip]});
+    let proxy;world.native.root.traverse(node=>{if(!before.has(node)&&before.has(node.parent)&&!node.visible)proxy=node;});
+    expect(proxy?.isObject3D).toBe(true);
+    actor.play('pulse');world.step();
+    const assertForeignVisual=()=>{
+      expect(visual.position.toArray()).toEqual([7,8,9]);
+      expect(visual.scale.x).toBe(42);
+      expect(visual.visible).toBe(false);
+      expect(world.get('foreign-avatar')).toBeNull();
+      expect(world.find({scope:'managed'})).not.toContain(visual);
+      expect(proxy.visible).toBe(true);
+    };
+    const move=parent=>{parent.add(visual);visual.position.set(7,8,9);visual.scale.x=42;visual.visible=false;};
+    move(foreign);world.step();assertForeignVisual();
+    expect(()=>actor.play('pulse')).toThrow('NATIVE_AGENT_VISUAL_DETACHED');assertForeignVisual();
+    move(world.native.root);world.step();assertForeignVisual();
+    scene.add(visual);world.step();
+    expect(world.get('foreign-avatar')).toBe(visual);expect(proxy.visible).toBe(false);
+    expect(visual.position.x).toBeCloseTo(0);expect(visual.visible).toBe(false);
+    move(foreign);world.step();assertForeignVisual();
+    expect((await actor.remove()).status).toBe('succeeded');
+    expect(visual.parent).toBe(foreign);expect(visual.position.toArray()).toEqual([7,8,9]);expect(visual.scale.x).toBe(42);
+    scene.add(visual);
+    const closing=await world.agents.add(visual,{id:'closing-avatar',position:[0,0,0],animations:[clip]});
+    closing.play('pulse');world.step();move(foreign);world.step();
+  } finally {world.dispose();}
+  expect(visual.parent).toBe(foreign);expect(visual.visible).toBe(false);expect(visual.scale.x).toBe(42);
+  expect(visual.position.toArray()).toEqual([7,8,9]);
+  expect(mesh.geometry).toBe(geometry);expect(mesh.material).toBe(material);expect(disposed).toBe(0);
+  geometry.dispose();material.dispose();
+});

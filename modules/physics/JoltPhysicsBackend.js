@@ -1,4 +1,4 @@
-import { PhysicsBackend } from './PhysicsBackend.js';
+import { PhysicsBackend, normalizedRay, validateColliderGeometry } from './PhysicsBackend.js';
 
 let joltModulePromise=null;
 const loadJolt=()=>joltModulePromise ||= import('jolt-physics').then(({default:initJolt})=>initJolt());
@@ -291,20 +291,23 @@ export class JoltPhysicsBackend extends PhysicsBackend {
 
   createColliders(world,body,specs=[],{mass,friction,restitution}={}){
     const Jolt=this.Jolt;
-    const semantic=specs.map((spec,index)=>{
-      const record={
-        kind:'jolt-collider',body,index,key:world.nextColliderKey++,spec:cloneSpec(spec),
-        nativeShape:createOwnedShape(Jolt,spec,index+1)
-      };
-      return record;
-    });
-    let bodyShape;
-    try { bodyShape=createBodyShape(Jolt,specs); }
-    catch(error){ for(const collider of semantic) destroyOwnedShape(collider.nativeShape); throw error; }
-
+    const semantic=[];
+    for(const spec of specs) validateColliderGeometry(spec);
     try {
-      world.bodyInterface.SetShape(body.native.GetID(),bodyShape,true,activation(Jolt,true));
-    } finally { destroyOwnedShape(bodyShape); }
+      for(const [index,spec] of specs.entries()) {
+        semantic.push({
+          kind:'jolt-collider',body,index,key:world.nextColliderKey++,spec:cloneSpec(spec),
+          nativeShape:createOwnedShape(Jolt,spec,index+1)
+        });
+      }
+      const bodyShape=createBodyShape(Jolt,specs);
+      try {
+        world.bodyInterface.SetShape(body.native.GetID(),bodyShape,true,activation(Jolt,true));
+      } finally { destroyOwnedShape(bodyShape); }
+    } catch(error) {
+      for(const collider of semantic) destroyOwnedShape(collider.nativeShape);
+      throw error;
+    }
 
     for(const old of body.colliders){ destroyOwnedShape(old.nativeShape); world.colliders.delete(old.key); }
     body.colliders=semantic;
@@ -777,11 +780,11 @@ export class JoltPhysicsBackend extends PhysicsBackend {
 
   raycast(world,origin,direction,maxDistance,{predicate=null}={}){
     const Jolt=this.Jolt;
-    const length=Math.hypot(direction[0],direction[1],direction[2]);
-    if(length<=1e-12 || maxDistance<=0) return null;
+    const normalized=normalizedRay(origin,direction,maxDistance);
+    if(!normalized)return null;
     const ray=new Jolt.RRayCast();
-    ray.mOrigin.Set(origin[0],origin[1],origin[2]);
-    ray.mDirection.Set(direction[0]/length*maxDistance,direction[1]/length*maxDistance,direction[2]/length*maxDistance);
+    ray.mOrigin.Set(...normalized.origin);
+    ray.mDirection.Set(...normalized.direction.map(component=>component*maxDistance));
     const settings=new Jolt.RayCastSettings();
     const collector=new Jolt.CastRayAllHitCollisionCollector();
     const filters=createQueryFilters(Jolt,world);

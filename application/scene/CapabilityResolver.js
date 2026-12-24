@@ -29,25 +29,31 @@ export function describeCapabilities(inspection) {
   });
 }
 
+// Qualify colliding provider actions only; never merge or discard independent capabilities.
+function qualifyDuplicateCapabilities(entries) {
+  const counts = new Map();
+  for (const entry of entries) counts.set(entry.id, (counts.get(entry.id) || 0) + 1);
+  return entries.map(entry => counts.get(entry.id)>1 ? {...entry,id:entry.id+':'+entry.source} : entry);
+}
+
 export function inspectCapabilities(world, target, { actor } = {}) {
   const physical = world.affordances?.inspect(target, { actorId: actor }) || null;
   const project = world.projectCapabilities?.has(target)
     ? world.projectCapabilities.inspect(target, { actor }) : null;
   if (!physical && !project) return null;
+  const simulation = world.thermal?.inspect?.(target);
   if (!physical || !project) {
     const inspection = physical || project;
     const nativePhysics=inspectNativePhysics(world,target);
     const nativeActions=nativePhysics?nativeManipulationActions(world,target,actor):[];
     const capabilities=[...describeCapabilities(inspection),
       ...describeCapabilities({id:target,source:'native-physics',actions:nativeActions})];
-    const ids=new Map();
-    for(const entry of capabilities)ids.set(entry.id,(ids.get(entry.id)||0)+1);
     return { ...inspection, actions:[...(inspection.actions||[]),...nativeActions],
-      capabilities:capabilities.map(entry=>ids.get(entry.id)>1?{...entry,id:entry.id+':'+entry.source}:entry),
+      capabilities:qualifyDuplicateCapabilities(capabilities),
       ...(nativePhysics?{physics:nativePhysics,providers:['project','native-physics'],
         stateProviders:{project:structuredClone(inspection.state||{}),'native-physics':nativePhysics.state},
         stateConflicts:Object.keys(inspection.state||{}).filter(key=>Object.hasOwn(nativePhysics.state,key))}:{}),
-      ...(world.thermal?.inspect?.(target)?{simulation:world.thermal.inspect(target)}:{}) };
+      ...(simulation?{simulation}:{}) };
   }
 
   // A single logical entity can expose independent physical and project state.
@@ -59,16 +65,11 @@ export function inspectCapabilities(world, target, { actor } = {}) {
   for (const [key, value] of Object.entries(stateProviders.project)) {
     if (!Object.hasOwn(state, key)) state[key] = value;
   }
-  const entries = [...describeCapabilities(physical), ...describeCapabilities(project)];
-  const counts = new Map();
-  for (const entry of entries) counts.set(entry.id, (counts.get(entry.id) || 0) + 1);
-  const capabilities = entries.map(entry => ({
-    ...entry, ...(counts.get(entry.id) > 1 ? {id:entry.id + ':' + entry.source} : {})
-  }));
+  const capabilities = qualifyDuplicateCapabilities([...describeCapabilities(physical), ...describeCapabilities(project)]);
   return { ...physical, source:'composite', providers:[physical.source,'project'],
     state, stateProviders, stateConflicts:collisions,
     actions:[...(physical.actions || []),...(project.actions || []).map(action => ({...action,source:'project'}))],
-    capabilities, ...(world.thermal?.inspect?.(target)?{simulation:world.thermal.inspect(target)}:{}) };
+    capabilities, ...(simulation?{simulation}:{}) };
 }
 
 /** Resolve a registered action without ever inferring permission from its name. */

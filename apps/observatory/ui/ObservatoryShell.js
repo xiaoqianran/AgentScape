@@ -81,6 +81,7 @@ export class ObservatoryShell {
     if (matchMedia("(max-width: 760px)").matches) this.setPanelVisible("scenarios", false);
   }
 
+  invalidateToolContext() { this.toolWorkbench.invalidateToolContext(); }
   configureToolWorkbench(...args) { return this.toolWorkbench.configureToolWorkbench(...args); }
   renderToolList(...args) { return this.toolWorkbench.renderToolList(...args); }
   selectTool(...args) { return this.toolWorkbench.selectTool(...args); }

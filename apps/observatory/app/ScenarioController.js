@@ -11,6 +11,7 @@ export class ScenarioController {
     const scenario = app.scenarios.get(id);
     if (!scenario) throw new Error(`Unknown scenario: ${id}`);
     app.activeScenarioId = id;
+    app.shell.invalidateToolContext();
     const available = app.scenarios.list({lab: app.activeLabId});
     app.shell.renderScenarios(available, id, next => app.selectScenario(next));
     app.updateUrl();
@@ -21,7 +22,7 @@ export class ScenarioController {
       try {
         await lab.load(scenario);
         if (!isCurrent()) return null;
-        app.shell.configureToolWorkbench(lab.toolDefinitions?.() || [], (name, args) => app.invokeTool(name, args), lab.suggestedToolName?.());
+        app.shell.configureToolWorkbench(lab.toolDefinitions?.() || [], (name, args) => app.invokeTool(name, args), lab.suggestedToolName?.(), { labId: app.activeLabId, scenarioId: id });
         app.shell.configureResourceWorkbench(lab.resourceWorkbench?.() || null);
         return scenario;
       } finally {

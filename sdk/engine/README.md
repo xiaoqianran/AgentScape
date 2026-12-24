@@ -263,10 +263,20 @@ for (const action of [() => worker.pickup(cargo), () => worker.place(desk, 'top'
   `world-valid` checks the managed world, not a comprehensive proof of all host geometry.
   Never call step/update/advance recursively from collision listeners: schedule host
   work after the outer frame instead.
-- `find`, `within` and `nearest` default to borrowed native roots, not every mesh or instance.
-  Specify `scope:'managed'` for runtime roots (including actor visuals) or `scope:'all'`
-  for both. Detached and non-finite roots are excluded. This is an origin-distance query,
-  not collider intersection or a per-instance spatial index.
+- `find`, `within` and `nearest` default to borrowed native roots (`register` or
+  `native.bindComponent`), not every mesh or instance. `scope:'managed'` selects
+  runtime roots (including actor visuals); `scope:'all'` additionally includes
+  engine-mounted native components (`native.addComponent`), not just managed assets.
+  Mount parents must already belong to the attached host scene. Native registrations
+  use the same runtime ID and optional `tags`. Detached, non-finite and borrowed roots
+  moved into the engine-owned subtree are excluded from queries. Non-physical borrowed
+  roots can be reattached without re-registering; physical bindings follow the above
+  expiration/rebuild contract. Queries measure origin distances, not collider intersection.
+- Custom actor visuals outside the attached host or inside its engine-owned subtree
+  are excluded from lookup and pause pose/animation writeback; the runtime proxy remains
+  available to simulate and is shown with its original visibility. Move the visual back
+  to the host to resume. `play` rejects while detached. The host owns the borrowed
+  visual and must move it out of the engine-owned subtree before disposal.
 - tools() 返回本地命令名称。execute(name,args) 仅分派已定义命令。远程调用方需要自行鉴权及限制参数。
   actions.define 仅影响当前角色句柄。assetIO.generate(provider,prompt,{loader,signal})
   接受返回 GLTF、Object3D 或 URL 的宿主函数。生成结果不会自动加入场景。
@@ -284,12 +294,26 @@ for (const action of [() => worker.pickup(cargo), () => worker.place(desk, 'top'
 
 ## Remote CLI and Node client
 
-Start the existing MCP service with an authorized owner token in
+Start the existing MCP service with an authorized owner token (JSON array:
+`[{"identity":"owner","token":"<private token of 32+ characters>"}]`) in
 `AGENTSCAPE_MCP_TOKENS` (`npm run mcp:serve` in a checkout, or `agentscape mcp`
 with a built engine). The service listens on loopback. In a second shell set
 `AGENTSCAPE_MCP_TOKEN` from your own credential store. The client defaults to
 `http://127.0.0.1:39015/mcp`, supports `--url` or `AGENTSCAPE_MCP_URL`, and
 requires HTTPS outside loopback. It does not write credentials or connection state.
+
+Use `agentscape3d-engine mcp --help` without credentials to inspect startup options.
+For an isolated local instance, run:
+
+```powershell
+agentscape3d-engine mcp --port 0 --root ./sessions --data-root ./assets
+```
+
+Set `AGENTSCAPE_MCP_URL` in your client shell to the printed bound URL. Port 0
+selects a free port; omit it for the existing default 39015. The session and
+persistent data directories default to `.mcp-sessions` and `.mcp-assets`.
+`--data-root` overrides `AGENTSCAPE_MCP_DATA_ROOT` when both are set.
+Use the unambiguous `agentscape3d-engine` executable if the Python CLI is also installed.
 
 ```powershell
 agentscape doctor
@@ -301,7 +325,9 @@ agentscape simulate step --steps 4
 agentscape inspect demo
 agentscape scene save
 $saved = (agentscape world save | ConvertFrom-Json).data.saveId
-agentscape world restore $saved
+$restored = (agentscape world restore $saved | ConvertFrom-Json).data.worldSessionId
+agentscape inspect demo --world $restored
+agentscape world close --world $restored
 agentscape object delete demo
 agentscape world close
 ```
@@ -326,15 +352,23 @@ published. Use `scene save` for an export or resolve the dependency explicitly.
   `{"action":"open","actor":"agent_01","target":"cabinet_01"}`.
   Use `task status <job-id>` to inspect completion and verification separately.
   `task cancel` requests cancellation. A job ID alone is not evidence of success.
+  `task wait <job-id>` exits 0 when a terminal receipt is read, even if the task
+  failed. For automation requiring verified execution, make that requirement explicit:
+  `agentscape task wait <job-id> --require-verified`. It exits 0 only for
+  `status=succeeded` with `verification.status=verified`; other terminal states
+  exit 1 with `TASK_NOT_VERIFIED` and the receipt in error details. Timeouts exit 124
+  and do not cancel the task.
 - Remote success writes one JSON record to stdout (with or without `--json`).
   Errors write JSON only to stderr. Codes: `0` success; `1` remote/domain failure;
   `2` usage or unavailable command; `124` timeout; `130` cancellation.
   `--timeout` bounds the command after option parsing, in milliseconds (default 30000).
 - `--expected-revision` is supported for resolved asset creation, deletion
   and transform edits, not `object create box` (a legacy recipe). Shorthand
-  transform updates read object pages and guard the full replacement with the
-  same snapshot revision. They can scan an entire world; use the full
-  `object.setTransform` operation for an exact payload.
+  transform updates use the atomic headless `object.patchTransform` operation with
+  a revision read from `physics.inspect`. The server merges omitted fields from the
+  current pose. Do not repeat a shorthand after an ambiguous response: use the exact
+  `object.patchTransform` envelope with the original expected revision and request ID.
+  Only explicit `--legacy-full-transform` uses the older paginated full-replacement path.
 - `simulate step --steps N` advances 1–600 fixed ticks in an explicitly selected
   world through the existing shared Runtime. It can advance active NPC and
   environment simulation; read `data.value.advanced` for the number actually

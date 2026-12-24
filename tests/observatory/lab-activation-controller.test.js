@@ -13,6 +13,20 @@ describe('LabActivationController',()=>{
     await expect(operation).resolves.toBeUndefined();
     expect(app.activeLabId).toBeUndefined();
   });
+  it('keeps a superseded asynchronous import failure out of the successor UI',async()=>{
+    let reject;
+    const gate = new Promise((_, fail)=>{ reject=fail; });
+    const shell={setBusy:vi.fn(),configureToolWorkbench:vi.fn(),configureResourceWorkbench:vi.fn()};
+    const app={activationVersion:0,scenarioSelectionVersion:0,scenarioLoadPromise:Promise.resolve(),
+      labs:{load:vi.fn(()=>gate)},shell};
+    const controller=new LabActivationController(app);
+    const old=controller.activateLab('navigation');
+    await vi.waitFor(()=>expect(app.labs.load).toHaveBeenCalledOnce());
+    ++app.activationVersion;
+    reject(new Error('import failed'));
+    await expect(old).resolves.toBeUndefined();
+    expect(shell.setBusy).toHaveBeenCalledTimes(1);
+  });
   it('rejects invalid imported Lab definitions before mutating the runtime',async()=>{
     const app={activationVersion:0,scenarioSelectionVersion:0,scenarioLoadPromise:Promise.resolve(),
       labs:{load:async()=>({labDefinition:{id:'other'}})},

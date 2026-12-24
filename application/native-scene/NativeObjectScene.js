@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { attachNativeScene, reportNativeDiagnostic } from './NativeSceneHost.js';
-import { containsNativeObject } from './NativePhysicsGeometry.js';
+import { containsNativeObject, isBorrowedNativeRoot } from './NativePhysicsGeometry.js';
 import { nativeAgents, point } from './NativeAgents.js';
+import { matchingEntityRecords } from '../../modules/world/runtime/EntityCapabilityRegistry.js';
 
 // Keep loaders, credentials and remote generation policies in the host.
 const nativeAssets = {
@@ -42,12 +43,17 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     afterWriteback() { agents?.sync(); if (listeners.size) contacts(); }
   });
   const system = world.physics;
-  const rawGet = id => closed ? null : agents.visual(id) ?? world.entities.get(id)?.object ?? null;
+  const objectOf = entity => entity && (agents.visual(entity.id) ?? entity.object);
+  const attachedObject = entity => {
+    const object = objectOf(entity);
+    if (!object) return null;
+    const borrowed = (entity.source === 'native' && entity.metadata.ownership === 'borrowed') || object !== entity.object;
+    return (borrowed ? isBorrowedNativeRoot(scene,api.native.root,object) : containsNativeObject(scene,object)) ? object : null;
+  };
   const get = id => {
     if (closed) return null;
     api.native.reconcileBindings();
-    const object = rawGet(id);
-    return object && containsNativeObject(scene,object) ? object : null;
+    return attachedObject(world.entities.get(id));
   };
   agents = nativeAgents(api, world, get);
 
@@ -58,7 +64,6 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     const existing = core?.inspect(object);
     id ??= existing?.id ?? object.uuid;
     if (existing && existing.id !== id) throw new Error('SEMANTIC_ENTITY_CONFLICT');
-    if (!Array.isArray(tags) || tags.some(t => typeof t !== 'string')) throw new Error('INVALID_TAGS');
     label ??= semantic?.label ?? existing?.label;
     let spec;
     if (physics) {
@@ -66,14 +71,14 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
       if (type && type !== body) throw new Error('CONFLICTING_BODY_TYPE');
       spec = {colliders:'mesh-bounds', ...props, body};
     }
-    const handle = api.native.bindComponent({...rest, object, id,
+    const handle = api.native.bindComponent({...rest, object, id, tags,
       semantic:label == null ? semantic : {...semantic,label}, physics:spec});
     let release;
     try {
       if (core && !existing) release = core.register(object, {id,label,description:semantic?.description,
         read:semantic?.read, properties:{tags:[...tags]}});
     } catch (error) { handle.remove(); throw error; }
-    const entry = {object, id, tags:new Set(tags), release,
+    const entry = {object, id, release,
       rebuildOptions:{id,label,semantic,physics,tags:[...tags],...rest}, remove() {
       if (bindings.get(id) !== entry || !handle.remove()) return false;
       forgetBinding(id);
@@ -118,7 +123,7 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
         const callbacks = listeners.get(self.objectId);
         if (callbacks) for (const fn of [...callbacks]) {
           try {
-            const result = fn(other.objectId ? rawGet(other.objectId) : null, other);
+            const result = fn(other.objectId ? attachedObject(world.entities.get(other.objectId)) : null, other);
             if (result?.then) Promise.resolve(result).catch(error => report({code:'NATIVE_COLLISION_LISTENER_FAILED',id:self.objectId,error}));
           } catch (error) { report({code:'NATIVE_COLLISION_LISTENER_FAILED',id:self.objectId,error}); }
         }
@@ -169,14 +174,14 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     const result = [], temp = new Vector3();
     let best = radius * radius, match = null;
     function* candidates() {
-      if (scope !== 'managed') yield* bindings.values();
-      if (scope !== 'native') for (const entity of world.entities.list({source:'runtime'})) {
-        const object = rawGet(entity.id);
-        if (object) yield {object,tags:new Set(entity.metadata?.tags || [])};
-      }
+      if (scope !== 'managed') yield* matchingEntityRecords(world.entities,{source:'native'});
+      if (scope !== 'native') yield* matchingEntityRecords(world.entities,{source:'runtime'});
     }
-    for (const {object,tags} of candidates()) {
-      if (object === origin || (tag != null && !tags.has(tag)) || !containsNativeObject(scene,object)) continue;
+    for (const entity of candidates()) {
+      if (scope === 'native' && entity.metadata.ownership !== 'borrowed') continue;
+      if (tag != null && !entity.metadata.tags?.includes(tag)) continue;
+      const object = attachedObject(entity);
+      if (!object || object === origin) continue;
       object.getWorldPosition(temp);
       if (![temp.x,temp.y,temp.z].every(Number.isFinite)) continue;
       const d = center ? center.distanceToSquared(temp) : 0;

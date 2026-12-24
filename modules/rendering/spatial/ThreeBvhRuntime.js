@@ -95,7 +95,7 @@ export function disposeBoundsTrees(root) {
   let disposedCount = 0;
   let restoredCount = 0;
   root?.traverse?.((node) => {
-    if (!node.isMesh || !node.geometry) return;
+    if (!node.isMesh) return;
     const geometry = registeredGeometryByObject.get(node);
     if (geometry) {
       registeredGeometryByObject.delete(node);

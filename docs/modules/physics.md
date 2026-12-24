@@ -12,6 +12,13 @@ World / Interaction / Navigation / Locomotion
            Rapier         Jolt
 ```
 
+### 后端适用边界
+
+- Rapier 和 Jolt 均支持当前 Manifest 的 box / cylinder / capsule / convexHull、刚体、关节和角色控制接口，但不同求解器的接触容差、阻尼和轨迹不能视为数值等价。直接后端调用时，Rapier 还支持 trimesh；Jolt 当前适配器不支持。
+- 射线距离以世界坐标距离表示，方向向量会归一化；零方向、非有限坐标或距离返回无命中。位置瞬移只清除平移速度，不清除角速度。
+- Collider 批次遇到非法或不支持形状会失败，清理本次新增资源并保留已有碰撞体。复合形状的几何合法性仍由具体求解器判断。
+- Rapier 接触报告为 `solver-contact`，可提供求解器冲量；Jolt 当前接触报告为 `geometric-contact`，不提供冲量（`totalImpulse:null`），不能用于依赖求解器冲量的验证。
+
 ## 1. Manifest
 
 根物体和 Part 使用同一套 `physics` 字段：

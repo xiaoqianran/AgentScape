@@ -4,7 +4,7 @@ import {ScenarioController} from '../../apps/observatory/app/ScenarioController.
 function fixture() {
   const scenes = new Map([['a',{id:'a',title:'A'}],['b',{id:'b',title:'B'}]]);
   const lab={load:vi.fn(),invokeTool:vi.fn(),toolDefinitions:()=>[],resourceWorkbench:()=>null};
-  const shell={renderScenarios:vi.fn(),setBusy:vi.fn(),configureToolWorkbench:vi.fn(),configureResourceWorkbench:vi.fn()};
+  const shell={renderScenarios:vi.fn(),setBusy:vi.fn(),invalidateToolContext:vi.fn(),configureToolWorkbench:vi.fn(),configureResourceWorkbench:vi.fn()};
   const app={lab,shell,activeLabId:'test',activeScenarioId:null,activationVersion:1,scenarioSelectionVersion:0,scenarioLoadPromise:Promise.resolve(),scenarios:{get:id=>scenes.get(id),list:()=>[...scenes.values()]},updateUrl:vi.fn()};
   app.selectScenario=id=>new ScenarioController(app).selectScenario(id);
   app.invokeTool=(name,args)=>new ScenarioController(app).invokeTool(name,args);
@@ -23,6 +23,7 @@ describe('ScenarioController concurrency',()=>{
     release();
     expect(await first).toBeNull();
     expect((await second).id).toBe('b');
+    expect(shell.invalidateToolContext).toHaveBeenCalledTimes(2);
     expect(shell.configureToolWorkbench).toHaveBeenCalledTimes(1);
     expect(app.activeScenarioId).toBe('b');
   });
