@@ -6,11 +6,11 @@ import path from 'node:path';
 import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
 import {startServer} from '../../apps/mcp-server/main.mjs';
 
-test('local Studio automatically connects and follows the active world without pairing',async({page})=>{
+test('local Studio automatically connects and follows the active world without pairing',async({page,baseURL})=>{
   const root=await mkdtemp(path.join(tmpdir(),'agentscape-auto-studio-ui-'));
   const token=randomBytes(32).toString('hex');
   const app=await startServer({tokens:[{identity:'owner',token}],port:0,root,dataRoot:path.join(root,'assets'),
-    studioOrigins:['http://127.0.0.1:4189','http://localhost:4189','http://127.0.0.1:4178','http://localhost:4178']});
+    studioOrigins:[new URL(baseURL).origin]});
   const client=new Client({name:'auto-studio-ui-test',version:'1'});
   const transport=new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+app.port+'/mcp'),
     {requestInit:{headers:{Authorization:'Bearer '+token}}});

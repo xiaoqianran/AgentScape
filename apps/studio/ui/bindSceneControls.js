@@ -233,9 +233,14 @@ export function bindSceneControls({
     }
   };
 
+  const saveBudget=()=>{
+    // The count is only an estimate; a disposed store must not break the toolbar.
+    try{return sceneFacade.saveBudget?.()||null;}catch{return null;}
+  };
   const exportOptions=()=>({
     originalOnly:Boolean(sceneStore.key && worldSession?.autosave?.blockedKey===sceneStore.key),
-    portable:Boolean(findProjectEnvironment(world.environment?.id))
+    portable:Boolean(findProjectEnvironment(world.environment?.id)),
+    budget:saveBudget()
   });
 
   /** @param {'project'|'snapshot'|'original'} [format] */
@@ -252,12 +257,18 @@ export function bindSceneControls({
       }
       assertWorldIdle();
       if(format==='project' && !portable) throw new Error('UNSUPPORTED_PROJECT_ENVIRONMENT');
-      const scene = format==='project' ? (await sceneFacade.save({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)})).value : world.serialize({name:'AgentScape World'});
+      const receipt = format==='project' ? await sceneFacade.save({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)}) : null;
+      if(receipt&&receipt.status!=='succeeded')throw new Error(receipt.diagnostics?.[0]?.code||'PROJECT_EXPORT_FAILED');
+      const scene = receipt ? receipt.value : world.serialize({name:'AgentScape World'});
       downloadJson(`agentscape-${currentEnvironmentDefinition().id}.${format}.json`,scene);
       fileStatus=format==='project' ? '已导出含资源的项目 JSON' : '已导出运行快照（不含资源文件）'; emit();
       log(fileStatus,'result');
       return scene;
-    } catch(error) { fileStatus='导出失败：'+error.message; emit(); log(fileStatus,'error'); return null; }
+    } catch(error) {
+      const limited=['RESOURCE_LIMIT','DOCUMENT_LIMIT'].includes(error.code||error.message);
+      fileStatus='导出失败：'+error.message+(limited?' · 请改用“导出世界包”（分块存储资源），避免丢失资源。':'');
+      emit(); log(fileStatus,'error'); return null;
+    }
   };
 
   const importScene=async(file)=>{

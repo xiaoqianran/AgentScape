@@ -29,6 +29,9 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
     controller?.snapshot || emptyCodeSnapshot,controller?.snapshot || emptyCodeSnapshot);
   const [objects,setObjects]=useState<VisualObject[]>([]);
   const [missing,setMissing]=useState<string[]>([]);
+  const [pageDiscovery,setPageDiscovery]=useState<any>(null);
+  const [objectQuery,setObjectQuery]=useState('');
+  const [objectPage,setObjectPage]=useState(0);
   const [history,setHistory]=useState({undo:0,redo:0,canUndo:false,canRedo:false});
   const [fields,setFields]=useState(fallback);
   const [busy,setBusy]=useState(false);
@@ -51,13 +54,15 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
   const session=controller?.session;
   const nativeSelected=nativeResults.find(item=>item.objectUuid===nativeUuid);
   useEffect(()=>{
+    setObjectQuery('');setObjectPage(0);setPageDiscovery(null);
     setNativeResults([]);setNativeMeta(null);setNativeUuid('');setNativeBatch(null);setNativeViews(null);setNativePreview('');
   },[controller,state.runtimeId]);
 
   const refresh=()=>{
     const active=controller?.session;
-    if(!active){setObjects([]);setMissing([]);setHistory({undo:0,redo:0,canUndo:false,canRedo:false});return;}
+    if(!active){setObjects([]);setMissing([]);setPageDiscovery(null);setHistory({undo:0,redo:0,canUndo:false,canRedo:false});return;}
     const view=active.scene.editorView();
+    setPageDiscovery(active.scene.native?.renderer?.pageDiscovery?.()||null);
     const native:VisualObject[]=(view.nativeEditables?.objects || []).map((record:any)=>({
       id:record.id,label:record.label,source:'code',
       properties:record.properties,transform:record.transform
@@ -83,6 +88,14 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
   };
   refreshRef.current=refresh;
   const webPage=state.project?.entry?.endsWith('.html');
+  const query=objectQuery.trim().toLowerCase();
+  const matches=webPage&&query?objects.filter(item=>item.label.toLowerCase().includes(query)||item.id.toLowerCase().includes(query)):objects;
+  const pageSize=webPage&&objects.length>256?128:Math.max(objects.length,1);
+  const pages=Math.max(1,Math.ceil(matches.length/pageSize));
+  const pageIndex=Math.min(objectPage,pages-1);
+  const pageObjects=matches.slice(pageIndex*pageSize,(pageIndex+1)*pageSize);
+  // Preserve an explicitly selected (including Alt-picked) object across paging/filtering.
+  const displayed=selectedObject&&!pageObjects.some(item=>item.id===selected)?[selectedObject,...pageObjects]:pageObjects;
   useEffect(()=>{
     if(!webPage||!session)return;
     return session.world.events.on('page.object.selected',({id}:{id:string})=>setSelected(id));
@@ -92,7 +105,7 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
     refresh();
     const world=controller?.session?.world;
     if(!world?.events?.on)return;
-    return subscribeSceneRefresh(world.events,['native.edit.changed','native.edit.registered','native.edit.unregistered','entity.registered','entity.removed','entity.phase-changed','history.changed','history.recorded','history.applied','scene.restored'],refresh);
+    return subscribeSceneRefresh(world.events,['page.discovery.changed','native.edit.changed','native.edit.registered','native.edit.unregistered','entity.registered','entity.removed','entity.phase-changed','history.changed','history.recorded','history.applied','scene.restored'],refresh);
   },[controller,session,state.runningRevision,state.active]);
 
   useEffect(()=>{
@@ -355,13 +368,31 @@ export function CodeWorldVisualEditor({controller,selected,onSelect:setSelected}
         {selectedObject?.properties.length?'拖动场景中的三轴控件预览，松开鼠标提交一次；Esc 取消。':'先选中场景对象以显示三轴控件。'}
         {hoverAxis?' · 当前轴：'+hoverAxis:''}
       </small>}
+      {webPage&&objects.length>256&&<div>
+        <label>搜索网页对象<input aria-label="搜索网页对象" value={objectQuery}
+          onChange={event=>{setObjectQuery(event.target.value);setObjectPage(0);}}/></label>
+        <div role="group" aria-label="网页对象分页">
+          <button type="button" disabled={pageIndex===0} onClick={()=>setObjectPage(pageIndex-1)}>上一页</button>
+          <small>第 {pageIndex+1}/{pages} 页 · {matches.length} 项匹配</small>
+          <button type="button" disabled={pageIndex+1>=pages} onClick={()=>setObjectPage(pageIndex+1)}>下一页</button>
+        </div>
+      </div>}
       <label>场景对象
         <select aria-label="可视化对象列表" value={selected} onChange={event=>setSelected(event.target.value)}>
           <option value="">请选择或点击场景物体</option>
-          {objects.map(item=><option key={item.id} value={item.id}>{item.source==='code'?'代码':'编辑'} · {item.label}</option>)}
+          {displayed.map(item=><option key={item.id} value={item.id}>{item.source==='code'?'代码':'编辑'} · {item.label}</option>)}
         </select>
       </label>
       <small>{objects.length} 个可管理对象；代码对象只允许修改声明开放的属性。</small>
+      {webPage&&pageDiscovery&&<small aria-label="网页对象发现状态" role={pageDiscovery.truncated?'alert':undefined}>
+        网页对象：已发现 {pageDiscovery.discovered} / {pageDiscovery.total===null?'总数未知（已扫描 '+pageDiscovery.scanned+'）':pageDiscovery.total}
+        {pageDiscovery.truncated&&' · 部分对象未发现或不可管理'}
+        {pageDiscovery.sceneLimit&&' · 最多 4 个场景'}
+        {pageDiscovery.depthLimited&&' · 层级超过 24'}
+        {pageDiscovery.scanLimited&&' · 单场景扫描上限 4096'}
+        {pageDiscovery.conflicts>0&&' · 冲突 ID/子树已排除'}
+        {pageDiscovery.truncated&&' · 单场景管理上限 1024；请拆分场景或减少层级。'}
+      </small>}
       {selectedObject ? <div className="code-world-visual-fields">
         <strong>{selectedObject.label}</strong>
         {webPage&&<PageAppearanceFields key={selectedObject.id+JSON.stringify(selectedObject.transform)}

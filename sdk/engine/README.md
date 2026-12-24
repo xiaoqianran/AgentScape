@@ -13,6 +13,10 @@ world.close();
 
 Browser hosts: `npx agentscape3d-engine assets public` installs the built-in robot and cabinet visuals in your static directory. For a subpath such as `/demo/`, pass `assetBaseUrl:'/demo/'` to `AgentScape.open`. The [starter walkthrough](https://github.com/xiaoqianran/AgentScape/blob/main/docs/developer-api.md) handles both automatically.
 
+### World save formats and physics continuation
+
+The normal portable project save is not a complete physics checkpoint. Use scene.saveBudget() for count-only export preflight, scene.saveCheckpoint() and AgentScape.open({checkpoint}) for supported simple managed dynamics, or scene.addModel(input, {renderOnly:true}) for explicitly visual-only assets. See [managed asset and world persistence boundaries](https://github.com/xiaoqianran/AgentScape/blob/main/docs/capabilities/managed-checkpoint.md).
+
 ### React Three Fiber with Vite
 
 Add the plugin to your existing Vite plugin list. It intercepts client imports of Canvas from `@react-three/fiber` in the selected source folders. The host supplies React, Fiber and Three.js.
@@ -235,6 +239,21 @@ for (const action of [() => worker.pickup(cargo), () => worker.place(desk, 'top'
 - 通过 engine.register 或 physics.add 绑定一次。使用返回的 remove() 解绑定。
   physics.remove 同样解除整个绑定，不删除宿主网格。动态物体的 teleport 在下次同步反映到网格。
   onCollision 在帧末报告新接触对，短于一帧的接触可能丢失。环境接触的 other 可以为 null。
+  A failing collision listener does not stop other listeners or simulation; use the optional
+  `onDiagnostic` attachment callback to collect errors (otherwise console.warn).
+- Native physics roots must remain rigid, with unit world scale. Moving an ordinary fixed root
+  while idle updates its collider and invalidates navigation only when its pose changes.
+  Rotating a fixed support surface or moving a fixed articulated root is not automatically
+  supported. Remove its binding, adjust the mesh, and explicitly bind again.
+  For continuous host motion use a kinematic binding; walkableMesh/staticMeshes are frozen
+  environment inputs and must remain static until the scene is reattached.
+  Removing a physics root from the host tree or changing it to unsupported scale expires the
+  binding at the next query/frame boundary; the host still owns its mesh and must rebind it.
+  Invalid changes during active mutations quarantine the session rather than continue with stale evidence.
+- `find`, `within` and `nearest` default to borrowed native roots, not every mesh or instance.
+  Specify `scope:'managed'` for runtime roots (including actor visuals) or `scope:'all'`
+  for both. Detached and non-finite roots are excluded. This is an origin-distance query,
+  not collider intersection or a per-instance spatial index.
 - tools() 返回本地命令名称。execute(name,args) 仅分派已定义命令。远程调用方需要自行鉴权及限制参数。
   actions.define 仅影响当前角色句柄。assetIO.generate(provider,prompt,{loader,signal})
   接受返回 GLTF、Object3D 或 URL 的宿主函数。生成结果不会自动加入场景。

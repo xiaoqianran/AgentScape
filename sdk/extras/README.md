@@ -26,3 +26,26 @@ scope.dispose()
 - particles 的 createParticleLayer() 每场景创建一个批次管理对象。将 layer.object 和 layer.add(options) 返回的系统的 emitter 挂入场景，随后在宿主循环调用 layer.update(dt)。该入口面向 WebGL，材质、纹理、输入几何体由调用者管理。释放时调用 layer.dispose()。粒子参数可用同一入口导出的 ConstantValue、ConstantColor、Vector4。
 
 完整示例位于仓库 examples/code-project/extension-orbit/main.js。普通工程可用 scope.own 代替示例中的 onDispose，保留自己的 renderer 和绘制循环。
+
+
+## 可选根位置快照查询（大量重复查询）
+
+原有 `createSpatialIndex(staticMeshes)` 是 MeshBVH 光线查询；`createPointSnapshot(objects)` 是不同问题：把明确选出的根 Object3D 世界原点采样一次，供多个 Agent 或批量查询复用。无需改写 Three.js 或 Engine 默认实时查询。
+
+~~~js
+import { createPointSnapshot } from 'agentscape3d-extras/spatial'
+const query = createPointSnapshot(world.find({tag:'cargo'}))
+const closest = query.nearest([0, 0, 0])
+const nearby = query.within([0, 0, 0], 5)
+// 本轮移动/重设父级之后，下一批查询前明确刷新
+query.refresh(world.find({tag:'cargo'}))
+// 不变更成员时可仅 query.refresh()
+query.dispose()
+~~~
+
+- 返回原始 Object3D 引用；范围结果按传入顺序，最近等距离选择最后一个。支持显式 exclude/filter（过滤函数由调用方管理）。
+- 成员由调用方选定、去重；不会遍历场景，也不假设托管/借用/已脱离 scene 对象如何归属。需要过滤脱离对象或加入托管角色时，传入相应列表。传入对象自身作为查询原点时使用同一采样坐标、排除自身；未采样的对象需提供坐标或 Vector3。
+- 只测根世界原点，不测网格表面、包围盒或 InstancedMesh 每个实例。非有限根坐标跳过（`skipped`），无效原点/半径拒绝，刷新前后的原生移动不会隐式更新快照。不要用旧快照作物理/碰撞安全判定。
+- 每次刷新采样 O(n) 并按最宽轴排序 O(n log n)；查询用轴向剪枝，分布退化或极大范围仍可能遍历全部。一次查询或需要逐次即时最新位置时使用已有 live 查询。无新增依赖（spatial 入口原有 three-mesh-bvh 仍需安装）。
+
+可复现 CPU 对照：`node --expose-gc dev/benchmarks/point-snapshot.mjs`，100/1K/10K Group、每轮 100 次最近 + 100 次半径5查询；逐一比对原始对象身份和范围顺序。包含刷新成本、保留 heap 估计；不是 GPU 渲染/FPS 或物理仿真基准。

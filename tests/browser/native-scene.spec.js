@@ -43,13 +43,13 @@ test('unchanged native project keeps its shader, instances and loop across injec
   expect(errors).toEqual([]);
 });
 
-test('real MCP HTTP injects into the native browser scene and disconnects when detached', async ({ page }) => {
+test('real MCP HTTP injects into the native browser scene and disconnects when detached', async ({ page, baseURL }) => {
   const root = await mkdtemp(path.join(tmpdir(), 'agentscape-native-mcp-'));
   const token = randomBytes(32).toString('hex');
   let app, client;
   try {
     app = await startServer({ tokens: [{ identity: 'native-owner', token }], root, port: 0,
-      dataRoot: path.join(root, 'assets'), studioOrigins: ['http://127.0.0.1:4178'] });
+      dataRoot: path.join(root, 'assets'), studioOrigins: [new URL(baseURL).origin] });
     client = new Client({ name: 'native-scene-test', version: '1' });
     await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${app.port}/mcp`),
       { requestInit: { headers: { Authorization: 'Bearer ' + token } } }));

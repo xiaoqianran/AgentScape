@@ -15,7 +15,7 @@ export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
   object move <id> --to x,y,z | object scale <id> --uniform n
   scene observe | scene save [--format inline|world-file] | scene interact --stdin
   scene transaction --stdin --expected-revision N [--request-id UUID]
-  task status|cancel <job-id> | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
+  task status|cancel|wait <job-id> | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
   physics inspect <object-id>
   navigation preview|diagnose <actor-id> --to x,y,z
   navigation move <actor-id> --to x,y,z --expected-revision N [--request-id UUID]
@@ -138,10 +138,13 @@ export async function runRemote(command, args, env = process.env) {
   } else if (command === 'world') {
     switch (action) {
       case 'list':
+        options(); noId();
+        invoke=op('world.list',{});
+        break;
       case 'open':
       case 'create':
-        options(); noId();
-        invoke = op(action === 'list' ? 'world.list' : 'world.create', {});
+        options('request-id'); noId();
+        invoke = op('world.create', {}, {requestId:v['request-id']});
         break;
       case 'status':
         options('world'); noId();
@@ -269,6 +272,10 @@ export async function runRemote(command, args, env = process.env) {
     options('world', 'steps', ...revisionFlags); noId();
     const steps = numeric(v.steps, '--steps', { min: 1, max: 600, integer: true });
     invoke = op('simulation.step', { steps }, { ...editOptions(), world: selectWorld() });
+  } else if (command === 'task' && action==='wait') {
+    options('world');
+    const worldId=selectWorld(),jobId=required(id,'job ID');
+    invoke=client=>client.waitTask(worldId,jobId,{timeoutMs:timeout,signal});
   } else if (command === 'task' && ['status', 'cancel'].includes(action)) {
     options('world');
     invoke = op('task.' + action, { jobId: required(id, 'job ID') }, { world: selectWorld() });

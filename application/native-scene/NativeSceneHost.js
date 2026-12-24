@@ -60,7 +60,7 @@ export async function attachNativeScene({
   staticMeshes = [], walkableMesh = null, hostProjectId = null, hostRevision = null,
   partition = null, assetModule = null, audioListener = null, audioThree = THREE, autoStart = true, codeExecutor = null, codeGLTFLoader,
   assetBaseUrl = globalThis.location?.origin ? globalThis.location.origin + '/' : null,
-  onAttach = null, onFixedStep = null, afterWriteback = null,
+  onAttach = null, onFixedStep = null, afterWriteback = null, onDiagnostic = null, onBindingRemoved = null,
 } = {}) {
   if (three.Object3D !== THREE.Object3D || three.REVISION !== THREE.REVISION) throw fail('NATIVE_THREE_INSTANCE_MISMATCH');
   if (!nativeScene?.isScene || !camera?.isCamera || typeof renderer?.render !== 'function') throw fail('NATIVE_BINDING_INVALID');
@@ -74,6 +74,7 @@ export async function attachNativeScene({
   if (navigationRoot && !navigationRoot.isObject3D) throw fail('NATIVE_NAVIGATION_ROOT_INVALID');
   if (onAttach != null && typeof onAttach !== 'function') throw fail('NATIVE_ATTACH_HOOK_INVALID');
   if (onFixedStep != null && typeof onFixedStep !== 'function') throw fail('NATIVE_FIXED_STEP_HOOK_INVALID');
+  if (onDiagnostic != null && typeof onDiagnostic !== 'function') throw fail('NATIVE_DIAGNOSTIC_HOOK_INVALID');
   const extractedColliders = extractNativeStaticColliders(nativeScene, { staticMeshes, walkableMesh });
   const environmentColliders = [...structuredClone(colliders), ...extractedColliders];
   const environmentPortals = portalDefinitions({portals});
@@ -86,8 +87,15 @@ export async function attachNativeScene({
   bindings.set(nativeScene, true); // Reserve before asynchronous physics initialization.
   let assets, world, facade, frameId, closed = false;
   const injectedComponents = new Map();
-  const kinematic = new Set();
+  const kinematic = new Set(), physical = new Set();
   const positionBuffer = new THREE.Vector3(), rotationBuffer = new THREE.Quaternion();
+  const scaleBuffer = new THREE.Vector3(), rigidMatrix = new THREE.Matrix4();
+  const report = diagnostic => {
+    try {
+      const handled = onDiagnostic ? onDiagnostic(diagnostic) : console.warn('[AgentScape]', diagnostic);
+      if (handled?.then) Promise.resolve(handled).catch(() => {});
+    } catch {}
+  };
   const componentId = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(value);
   const unsupported = code => async () => { throw fail(code); };
   const restoreMount = component => {
@@ -109,6 +117,7 @@ export async function attachNativeScene({
       ...(environmentNavigation ? { navigationRoot: environmentNavigation } : {navigationColliders}),
       ...(onFixedStep && {step(dt,{tick}) {
         onFixedStep(dt,tick);
+        reconcileBindings();
         syncKinematicComponents();
       }}),
       dispose() {},
@@ -131,6 +140,49 @@ export async function attachNativeScene({
     const nativeEditables = new NativeEditableRegistry(nativeScene,world);
     facade = createSceneFacade(world, { name, codeExecutor, codeGLTFLoader, lifecycle, nativeEditables });
     nativeScene.add(world.scene);
+    function reconcileBindings() {
+      lifecycle.assertOpen();
+      // Check physical roots only, not every semantic mesh on every frame.
+      for (const component of physical) {
+        const {id, object} = component;
+        let reason = null;
+        if (!containsNativeObject(nativeScene, object)) reason = 'NATIVE_BINDING_DETACHED';
+        else {
+          object.updateWorldMatrix(true, false);
+          const matrix = object.matrixWorld;
+          matrix.decompose(positionBuffer, rotationBuffer, scaleBuffer);
+          rigidMatrix.compose(positionBuffer, rotationBuffer, scaleBuffer);
+          if (!object.matrixAutoUpdate || !matrix.elements.every(Number.isFinite) ||
+              scaleBuffer.toArray().some(value => Math.abs(value - 1) > 1e-6) ||
+              matrix.elements.some((value,index) => Math.abs(value-rigidMatrix.elements[index]) > 1e-6))
+            reason = 'NATIVE_PHYSICS_TRANSFORM_UNSUPPORTED';
+        }
+        const entry = world.physics.entries.get(id);
+        const fixedMoved = !reason && component.bodyType === 'fixed' && entry &&
+          (positionBuffer.distanceToSquared(entry.lastPosition) > 1e-10 ||
+           1 - Math.abs(rotationBuffer.dot(entry.lastRotation)) > 1e-10);
+        if (!reason && !fixedMoved) continue;
+        if (lifecycle.getState() !== 'ready') {
+          // A host edit cannot safely mutate an active transaction.
+          lifecycle.quarantine();
+          report({code:'NATIVE_HOST_MUTATION_DURING_ACTION',id,reason:reason || 'NATIVE_FIXED_MOVED'});
+          throw fail('NATIVE_HOST_MUTATION_DURING_ACTION');
+        }
+        if (fixedMoved && (entry.parts.size ||
+            (component.hasSurfaces && 1-Math.abs(rotationBuffer.w)>1e-6)))
+          reason = 'NATIVE_FIXED_TRANSFORM_REQUIRES_REBIND';
+        if (reason) {
+          removeComponent(component,{preserveObject:true});
+          report({code:reason,id,action:'rebind-required'});
+          continue;
+        }
+        world.physics.syncTransform(id, object);
+        world.physics.backend.syncSceneQueries(world.physics.world);
+        world.navigation?.invalidate('native-fixed-moved');
+        clearInteractionEvidenceForTarget(world,id);
+        lifecycle.incrementRevision();
+      }
+    }
     function syncKinematicComponents() {
       for (const component of kinematic) {
         const position = component.object.getWorldPosition(positionBuffer);
@@ -144,6 +196,7 @@ export async function attachNativeScene({
     });
     const frame = timestamp => {
       if (closed) throw fail('SCENE_CLOSED');
+      reconcileBindings();
       // Do not call renderer.render: the original project owns every render pass.
       if(!onFixedStep)syncKinematicComponents();
       facade.frame(timestamp);
@@ -152,6 +205,7 @@ export async function attachNativeScene({
     };
     const step = () => {
       if (closed) throw fail('SCENE_CLOSED');
+      reconcileBindings();
       if(!onFixedStep)syncKinematicComponents();
       const result = facade.step();
       writebackPhysicsComponents();
@@ -163,19 +217,21 @@ export async function attachNativeScene({
       frame(timestamp);
       frameId = requestAnimationFrame(tick);
     };
-    const removeComponent = component => {
+    const removeComponent = (component, {preserveObject = false} = {}) => {
       if (!component || injectedComponents.get(component.id) !== component) return false;
       if (!closed) lifecycle.assertIdle();
       world.interactions?.beforeRemove(component.id);
       injectedComponents.delete(component.id);
       kinematic.delete(component);
+      physical.delete(component);
       clearInteractionEvidenceForTarget(world,component.id);
       world.audio?.unregisterEmitter(component.id);
       if (component.physics) world.physics.removeObject(component.id);
       if(component.bodyType==='fixed')world.navigation?.invalidate('native-fixed-removed');
       component.unregister?.();
       world.entities.unregister(component.id, { reason:'native-component-removed' });
-      if (component.mounted) component.object.removeFromParent();
+      if (component.mounted && !preserveObject) component.object.removeFromParent();
+      onBindingRemoved?.(component.id);
       if(!closed)lifecycle.incrementRevision();
       return true;
     };
@@ -265,7 +321,7 @@ export async function attachNativeScene({
       const manifest=physicsSpec?{physics:physicsSpec,nativeNavigation:true,...(articulation?{parts:articulation.parts,nativeArticulation:true}:{})}:null;
       const component = { id, object, parent, mounted, semantic, originalParent: object.parent,
         originalIndex: object.parent?.children.indexOf(object) ?? -1,
-        physics: false, bodyType: physicsSpec?.body ?? null, unregister: null, remove: () => removeComponent(component) };
+        physics: false, bodyType: physicsSpec?.body ?? null, hasSurfaces:parsedSurfaces.data.length > 0, unregister: null, remove: () => removeComponent(component) };
       try {
         if (mounted) parent.add(object);
         world.entities.register({ id, object, source:'native', manifest, phase:'visual-mounted', transformAuthority:physicsSpec ? physicsSpec.body === 'kinematic' ? 'host' : 'physics' : 'host',
@@ -290,6 +346,7 @@ export async function attachNativeScene({
         }
         clearInteractionEvidenceForTarget(world,id);
         injectedComponents.set(id, component);
+        if (component.physics) physical.add(component);
         if (component.bodyType === 'kinematic') kinematic.add(component);
         lifecycle.incrementRevision();
         return Object.freeze({ id, object, remove: component.remove });
@@ -360,7 +417,7 @@ export async function attachNativeScene({
       try{return await probeNativeJoint(native,(id,opts)=>assets.verifyArticulation(id,opts),options,(report,record)=>trialReports.set(report,record));}
       finally{probing=false;}
     };
-    const native = { trafficPassages:()=>structuredClone(environmentTraffic), semantics, probeJoint, bindProbedJoint, bindScannedCarryable, timeline, scene: nativeScene, renderer, camera, root: world.scene, addComponent, bindComponent, analyzePhysics, audio: world.audio,
+    const native = { reconcileBindings, trafficPassages:()=>structuredClone(environmentTraffic), semantics, probeJoint, bindProbedJoint, bindScannedCarryable, timeline, scene: nativeScene, renderer, camera, root: world.scene, addComponent, bindComponent, analyzePhysics, audio: world.audio,
       editables:Object.freeze({register:options=>nativeEditables.register(options),list:()=>nativeEditables.list(),
         getObject:id=>nativeEditables.objectFor(id)}) };
     const close = () => {
@@ -378,6 +435,14 @@ export async function attachNativeScene({
     };
     const handle = {
       ...facade,
+      inspect(...args) { reconcileBindings(); return facade.inspect(...args); },
+      inspectPhysics(...args) { reconcileBindings(); return facade.inspectPhysics(...args); },
+      observe(...args) { reconcileBindings(); return facade.observe(...args); },
+      observeAgents(...args) { reconcileBindings(); return facade.observeAgents(...args); },
+      interactActor(...args) { reconcileBindings(); return facade.interactActor(...args); },
+      interact(...args) { reconcileBindings(); return facade.interact(...args); },
+      previewNavigation(...args) { reconcileBindings(); return facade.previewNavigation(...args); },
+      diagnoseNavigation(...args) { reconcileBindings(); return facade.diagnoseNavigation(...args); },
       frame,
       step,
       close,

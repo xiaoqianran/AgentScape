@@ -1,5 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export class AgentScapeClientError extends Error {
   constructor(code, message = code, { details, usage = false } = {}) {
@@ -154,14 +155,14 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     if (!spec) throw usageError('Operation not available in this MCP catalog: ' + operation, 'OPERATION_UNAVAILABLE');
     if (world !== undefined && spec.worldSessionId === 'none') throw usageError('This operation does not take a world ID.');
     if (world === undefined && spec.worldSessionId === 'required') throw usageError('Specify --world UUID or AGENTSCAPE_WORLD.');
-    if (requestId !== undefined && spec.requestId === 'unsupported') throw usageError('This operation does not accept a request ID.');
+    if (requestId !== undefined && spec.requestId === 'unsupported' && !spec.supportsOptionalRequestId) throw usageError('This operation does not accept a request ID.');
     if (expectedRevision !== undefined && !spec.supportsExpectedRevision) throw usageError('This operation does not accept an expected revision.');
     if (spec.requiresExpectedRevision && expectedRevision === undefined) throw usageError('This operation requires an expected revision.', 'REVISION_REQUIRED');
-    if (spec.requestId === 'required') requestId ??= randomUUID();
+    if (spec.requestId === 'required' || spec.supportsOptionalRequestId) requestId ??= randomUUID();
     return call('world_operation_execute', { version: 1, operation, params, worldSessionId: world, requestId, expectedRevision }, { signal });
   }
 
-  async function update(world, id, changes, { expectedRevision, requestId, signal } = {}) {
+  async function prepareUpdate(world, id, changes, { expectedRevision, requestId, signal } = {}) {
     if (!world || !id || !isObject(changes) || !Object.keys(changes).length) throw usageError('A world, object ID and transform change are required.');
     let offset = 0;
     let revision = expectedRevision;
@@ -174,8 +175,8 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
       if (item) {
         if (!Array.isArray(item.transform?.position) || !Array.isArray(item.transform?.quaternion) ||
             !Number.isFinite(item.transform?.scale)) throw new AgentScapeClientError('TRANSFORM_NOT_AVAILABLE');
-        return execute('object.setTransform', { id, transform: { ...item.transform, ...changes } },
-          { world, expectedRevision: revision, requestId, signal });
+        return { operation:'object.setTransform', params:{id,transform:{...item.transform,...changes}},
+          options:{world,expectedRevision:revision,requestId:requestId??randomUUID()} };
       }
       if (data.nextOffset != null && (!Number.isSafeInteger(data.nextOffset) || data.nextOffset <= offset)) {
         throw new AgentScapeClientError('INVALID_OBJECT_PAGE');
@@ -185,6 +186,28 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     throw new AgentScapeClientError('OBJECT_NOT_FOUND');
   }
 
+  // prepareUpdate is read-only. Persist this exact envelope before sending; a
+  // retry must reuse it, rather than rereading state and guessing new arguments.
+  async function update(world,id,changes,options={}) {
+    const prepared=await prepareUpdate(world,id,changes,options);
+    return execute(prepared.operation,prepared.params,{...prepared.options,signal:options.signal});
+  }
+  async function waitTask(world,jobId,{timeoutMs=30000,pollMs=100,signal}={}) {
+    if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>600000||
+      !Number.isSafeInteger(pollMs)||pollMs<20||pollMs>5000)throw usageError('Invalid task wait bounds.');
+    const deadline=AbortSignal.timeout(timeoutMs);
+    const bounded=signal?AbortSignal.any([signal,deadline]):deadline;
+    try {
+      for(;;){
+        bounded.throwIfAborted();
+        try {
+          const receipt=await execute('task.status',{jobId},{world,signal:bounded});
+          if(receipt.data.status!=='running')return receipt;
+        } catch(error){if(error.code!=='SESSION_BUSY')throw error;}
+        await delay(pollMs,undefined,{signal:bounded});
+      }
+    }catch(error){throw transportError(error,bounded);}
+  }
   async function snapshot(world, { pageSize = 100, attempts = 3, maxObjects = 100000, signal } = {}) {
     if (typeof world !== 'string' || !world) throw usageError('An explicit world ID is required.');
     if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 1000 ||
@@ -308,7 +331,7 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
   const navigate = (world, request, { expectedRevision, requestId, signal } = {}) =>
     execute('navigation.move', request, { world, expectedRevision, requestId, signal });
 
-  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot, revisions, watchRevisions, transformTransaction,
+  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, prepareUpdate, waitTask, snapshot, revisions, watchRevisions, transformTransaction,
     inspectPhysics, previewNavigation, diagnoseNavigation, navigate,
     close: () => { subscriptions.abort(); return client.close(); } };
 }

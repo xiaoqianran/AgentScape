@@ -2,6 +2,7 @@ import { createSceneEditService, spawnSceneModel } from './SceneEditService.js';
 import { describeCapabilities, inspectCapabilities } from './CapabilityResolver.js';
 import { createSceneJobController } from './SceneJobController.js';
 import { createScenePersistence } from './ScenePersistence.js';
+import { restoreCheckpointKey } from './ManagedCheckpoint.js';
 import { sceneError, sceneInteractionSchema, scenePerceptionSchema } from './SceneContracts.js';
 import { createSceneLifecycle } from './SceneLifecycle.js';
 import { expectedSceneRevision, physicsInspectInput } from './SceneControlContracts.js';
@@ -36,7 +37,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   const { assertOpen, assertIdle, exclusive, result } = lifecycle;
   const edit = createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision: lifecycle.getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables });
   const jobController = createSceneJobController(world, { tools, assertOpen, assertIdle, setBusy: lifecycle.setBusy, quarantine:lifecycle.quarantine, actors: () => facade.actors(), onProjectAction: () => { lifecycle.incrementRevision(); }, result });
-  const persistence = createScenePersistence(world, { name, styles, assertIdle, exclusive, result });
+  const persistence = createScenePersistence(world, { name, styles, assertIdle, exclusive, result, managed:ownsWorld });
   const withListingCapabilities = (listing, actor) => ({ ...listing,
     entities:listing.entities.map(entry => {
       const combined = (world.store.has(entry.id) || world.entities?.get(entry.id)?.source==='native') && world.projectCapabilities.has(entry.id)
@@ -301,6 +302,9 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       return result('verify', evidence, { verification: { status: evidence.status === 'world-accepted' ? 'verified' : 'unverified', evidence } });
     },
     snapshot: () => persistence.snapshot(),
+    saveBudget: () => persistence.saveBudget(),
+    saveCheckpoint: () => persistence.saveCheckpoint(),
+    [restoreCheckpointKey]: checkpoint => persistence[restoreCheckpointKey](checkpoint),
     save: options => persistence.save(options),
     exportWorld: (storage, writer, options) => persistence.exportWorld(storage, writer, options),
     prepareWorld: (storage, root, options) => persistence.prepareWorld(storage, root, options),

@@ -18,6 +18,7 @@ export interface OperationSpec {
   inputSchema: Record<string, unknown>;
   worldSessionId: 'none' | 'optional' | 'required';
   requestId: 'unsupported' | 'required';
+  supportsOptionalRequestId?: true;
   supportsExpectedRevision: boolean;
   requiresExpectedRevision?: true;
 }
@@ -131,6 +132,8 @@ export interface AgentScapeClient {
   execute<K extends keyof WorldOperationData>(operation: K, params?: Record<string, unknown>, options?: OperationOptions): Promise<OperationResult<WorldOperationData[K]>>;
   execute<T = unknown>(operation: string, params?: Record<string, unknown>, options?: OperationOptions): Promise<OperationResult<T>>;
   update<T = unknown>(world: string, id: string, changes: TransformChange, options?: Omit<OperationOptions, 'world'>): Promise<OperationResult<T>>;
+  prepareUpdate(world:string,id:string,changes:TransformChange,options?:Omit<OperationOptions,'world'>):Promise<{operation:'object.setTransform';params:{id:string;transform:TransformChange};options:{world:string;expectedRevision:number;requestId:string}}>;
+  waitTask(world:string,jobId:string,options?:{timeoutMs?:number;pollMs?:number;signal?:AbortSignal}):Promise<OperationResult<{id:string;status:'succeeded'|'failed'|'cancelled'|'quarantined';result:unknown}>>;
   /** Read a revision-checked object projection from an authorized headless session. */
   snapshot(world: string, options?: SnapshotOptions): Promise<WorldSnapshot>;
   /** Read bounded managed-edit invalidations; snapshot-required means refresh the object projection. */

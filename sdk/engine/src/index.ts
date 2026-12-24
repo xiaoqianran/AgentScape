@@ -1,6 +1,7 @@
 import { openScene } from '../../../application/scene/SceneFacade.js';
 import { attach as extendSemanticScene } from '../../typescript/src/core.js';
 import { openScenePackage } from '../../../application/scene/ScenePackage.js';
+import { parseManagedCheckpoint,restoreCheckpointKey } from '../../../application/scene/ManagedCheckpoint.js';
 import { createBrowserCodeExecutor } from '../../../application/code-execution/BrowserCodeExecutor.js';
 import { attachNativeScene } from '../../../application/native-scene/NativeSceneHost.js';
 import { openCodeProject } from '../../../application/native-scene/CodeProject.js';
@@ -24,11 +25,13 @@ export const AgentScape = {
   attach: attachNativeScene,
   extend: extendSemanticScene,
   openProject: openCodeProject,
-  async open({ canvas, project, bundle, environment = 'woodland-workshop', autoStart = true, rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null, assetBaseUrl = null }: {
-    canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number;
+  async open({ canvas, project, bundle, checkpoint, environment = 'woodland-workshop', autoStart = true, rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null, assetBaseUrl = null }: {
+    canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: unknown; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number;
     codeExecution?: {mode?:string;authorized?:boolean;wallTimeoutMs?:number}; codeExecutor?: any; codeGLTFLoader?: any; assetModule?: any; assetBaseUrl?: string|null;
   } = {}) {
-    if (bundle && project) throw Object.assign(new Error('Use project or bundle'), { code: 'INVALID_OPTIONS' });
+    if ([bundle,project,checkpoint].filter(value=>value!=null).length>1) throw Object.assign(new Error('Use project, bundle or checkpoint'), { code: 'INVALID_OPTIONS' });
+    const saved = checkpoint == null ? null : await parseManagedCheckpoint(checkpoint);
+    if(saved) bundle=saved.bundle;
     const container = typeof canvas === 'string' ? globalThis.document?.querySelector<HTMLElement>(canvas) : canvas;
     if (canvas && !container) throw Object.assign(new Error('Canvas container not found'), { code: 'INVALID_CANVAS' });
     const definition = project || { schema: 'agentscape.scene-project', schemaVersion: 1, name: 'My world',
@@ -37,12 +40,14 @@ export const AgentScape = {
     let scene;
     try { scene = bundle ? await openScenePackage(bundle, { container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, rendererMode, pixelRatioScale }) : await openScene({ project: definition, container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, rendererMode, pixelRatioScale }); }
     catch(error) { executor?.close(); throw error; }
+    if(saved) { try { scene[restoreCheckpointKey](saved); } catch(error) { scene.close(); executor?.close(); throw error; } }
     let frameId: number | undefined;
     if (container && autoStart) {
       const frame = (timestamp: number) => { scene.frame(timestamp); frameId = requestAnimationFrame(frame); };
       frameId = requestAnimationFrame(frame);
     }
     const close = scene.close.bind(scene);
-    return { ...scene, close() { close(); if (frameId != null) cancelAnimationFrame(frameId); } };
+    const { [restoreCheckpointKey]: _restoreCheckpoint, ...publicScene } = scene;
+    return { ...publicScene, close() { close(); if (frameId != null) cancelAnimationFrame(frameId); } };
   }
 };

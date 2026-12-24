@@ -9,14 +9,14 @@ import {house} from '../../apps/mcp-server/examples/code-house.js';
 
 // Each acceptance tests one end-to-end capability, so SwiftShader latency in an
 // unrelated capability cannot consume the same per-test timeout budget.
-async function withPairedStudio(page, run) {
+async function withPairedStudio(page, baseURL, run) {
   const root=await mkdtemp(path.join(tmpdir(),'agentscape-mcp-ui-'));
   const token=randomBytes(32).toString('hex');
   let app,client;
   try {
     app=await startServer({tokens:[{identity:'alice',token}],port:0,root,
       dataRoot:path.join(root,'assets'),
-      studioOrigins:['http://127.0.0.1:4178','http://localhost:4178','http://127.0.0.1:4189','http://localhost:4189']});
+      studioOrigins:[new URL(baseURL).origin]});
     client=new Client({name:'studio-bridge-ui-test',version:'1'});
     const transport=new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${app.port}/mcp`),
       {requestInit:{headers:{Authorization:'Bearer '+token}}});
@@ -48,8 +48,8 @@ async function withPairedStudio(page, run) {
   }
 }
 
-test('paired MCP edits the visible Studio world and disconnects on world switch',async({page})=>
-  withPairedStudio(page,async({call,pair})=>{
+test('paired MCP edits the visible Studio world and disconnects on world switch',async({page,baseURL})=>
+  withPairedStudio(page,baseURL,async({call,pair})=>{
     await test.step('observe and add an object to the shared world',async()=>{
       const before=await call('scene_observe',{worldSessionId:pair.worldSessionId});
       expect(before.objects.length).toBeGreaterThan(0);
@@ -76,8 +76,8 @@ test('paired MCP edits the visible Studio world and disconnects on world switch'
   })
 );
 
-test('paired MCP creates a code house and restores it through the public SDK',async({page})=>
-  withPairedStudio(page,async({app,call,pair})=>{
+test('paired MCP creates a code house and restores it through the public SDK',async({page,baseURL})=>
+  withPairedStudio(page,baseURL,async({app,call,pair})=>{
     let saved;
     await test.step('build, publish and place the programmable house',async()=>{
       const build=await call('asset_build_submit',{contract:'agentscape.procedural-asset.v1',...house,requestId:randomUUID()});

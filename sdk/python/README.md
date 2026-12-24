@@ -145,3 +145,5 @@ world alive.
 To run the real loopback integration tests, install the root Node dependencies with `npm ci`,
 then run `AGENTSCAPE_TEST_WORLD_MCP=1 uv run --directory sdk/python --frozen --extra dev pytest -q tests/test_world_runtime_e2e.py`.
 On PowerShell, set `$env:AGENTSCAPE_TEST_WORLD_MCP = '1'` before the `uv run` command.
+
+For installations alongside the Node CLI, use the additive `agentscape-python` command for Python generation tools (the old `agentscape` alias remains). `WorldClient.inspect_physics`, `preview_navigation`, `diagnose_navigation`, `navigate`, and `wait_task` are direct convenience methods. The wait timeout is local: it never cancels a remote task.

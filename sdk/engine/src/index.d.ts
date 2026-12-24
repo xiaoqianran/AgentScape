@@ -26,6 +26,8 @@ export interface ObjectActor {
   execute(name:string,args?:unknown):unknown;
   actions:{define(name:string, fn:(args:any)=>unknown):()=>boolean};
 }
+export interface NativeQueryFilter { tag?:string; scope?:'native'|'managed'|'all' }
+export interface NativeDiagnostic { code:string; id:string; reason?:string; action?:'rebind-required'; error?:unknown }
 export interface ObjectScene extends NativeSceneHandle {
   native: NativeSceneNative;
   register(object: NativeSceneComponentInput['object'], options?: ObjectOptions): NativeSceneComponent;
@@ -51,9 +53,9 @@ export interface ObjectScene extends NativeSceneHandle {
   /** Resolve the current public object by ID or exact Object3D reference, as in Core. */
   getObject<T extends Exclude<NativeTarget,string>>(target:T):T|null;
   getObject(target:NativeTarget):NativeSceneComponent['object']|null;
-  find(filter?:{tag?:string}):any[];
-  within(origin:NativePoint,radius:number,filter?:{tag?:string}):any[];
-  nearest(origin:NativePoint,filter?:{tag?:string}):any|null;
+  find(filter?:NativeQueryFilter):any[];
+  within(origin:NativePoint,radius:number,filter?:NativeQueryFilter):any[];
+  nearest(origin:NativePoint,filter?:NativeQueryFilter):any|null;
   distance(a:NativePoint,b:NativePoint):number;
   raycast(from:NativePoint,to:NativePoint):unknown;
   advance(seconds:number):void;
@@ -220,6 +222,8 @@ export interface SceneProjectBundle {
   style?:SceneStylePack;
   editable?:Array<{id:string;assetId:string;revision:number;definition:unknown;originAssetId?:string}>;
 }
+export interface ManagedCheckpoint { schema:'agentscape.managed-checkpoint'; schemaVersion:1; exact:false; backend:string; clock:{fixedDt:number;tick:number;time:number}; bodies:Array<{id:string;linearVelocity:Vec3;angularVelocity:Vec3;sleeping:boolean}>; bundle:SceneProjectBundle; integrity:string }
+
 export interface SceneHandle {
   registerEntity(definition: ProjectEntityDefinition): () => void;
   registerAction(definition: ProjectActionDefinition): () => void;
@@ -238,7 +242,7 @@ export interface SceneHandle {
   /** Object-only page in live insertion order. Restart after mutations; no global graph work. */
   observe(options: { actor?: string; offset?: number; limit: number }): { schema: 'agentscape.scene-object-page'; schemaVersion: 1; revision: number; total: number; offset: number; nextOffset: number | null; objects: Array<{ id: string; type: string; asset: string; position: Vec3; state: Record<string, unknown>; transform: Transform; physicsRegistered: boolean }> };
   observe(options?: { actor?: string }): { schema: string; schemaVersion: 1; revision: number; actors: ReturnType<SceneHandle['actors']>; portals:PortalLink[]; style: Record<string, unknown> | null; presentation:ScenePresentation|null; affordances: AffordanceListing; project: { total: number; entities: ProjectEntityObservation[] }; objects: Array<{ id: string; type: string; asset: string; position: Vec3; state: Record<string, unknown>; transform: Transform; physicsRegistered: boolean }>; relations: unknown[] };
-  addModel(input: ModelInput, options?:{signal?:AbortSignal}): Promise<SceneResult>;
+  addModel(input: ModelInput, options?:{signal?:AbortSignal;renderOnly?:boolean}): Promise<SceneResult>;
   setTransform(input: { id: string; transform: Transform }): Promise<SceneResult>;
   remove(input: { id: string }): Promise<SceneResult>;
   replaceAsset(input: { id: string; asset: string; level?: CapabilityLevel }): Promise<SceneResult>;
@@ -259,6 +263,8 @@ export interface SceneHandle {
   cancelJob(id: string): JobRef & { cancellationRequested: boolean };
   verify(criteria?: unknown[]): SceneResult;
   snapshot():RuntimeSceneSnapshot;
+  saveBudget(): { resourceCount:number; resourceLimit:number; resourceBytesLimit:number; resourceFileBytesLimit:number; documentBytesLimit:number; canSaveByCount:boolean; recommendedFormat:"project"|"world" };
+  saveCheckpoint(): Promise<SceneResult<ManagedCheckpoint>>;
   save(): Promise<SceneResult<SceneProjectBundle>>;
   importProject(input:SceneProjectBundle|string):Promise<SceneResult>;
   exportWorld(storage:WorldStorage,writer?:{write(data:Uint8Array):Promise<unknown>},options?:{name?:string;linked?:boolean;signal?:AbortSignal}):Promise<SceneResult<WorldBlockRef>>;
@@ -268,6 +274,8 @@ export interface SceneHandle {
   frame(timestamp: number): void; step(): unknown; close(): void;
 }
 export interface NativeSceneOptions {
+  /** Nonfatal host binding and collision listener diagnostics. Defaults to console.warn. */
+  onDiagnostic?: (diagnostic:NativeDiagnostic)=>void;
   /** Synchronous fixed simulation tick, before native kinematic sync and the physics solver. */
   onFixedStep?: (dt: number, tick: number) => void;
   scene: any; camera: any; renderer: any; three?: any; name?: string;
@@ -415,7 +423,7 @@ export declare function createFiberCanvas<C>(react:{createElement:Function;forwa
 export declare function observeNativeRenderer(renderer: any): () => void;
 export declare function listNativeScenes(): NativeSceneCandidate[];
 export declare function subscribeNativeScenes(listener: (candidate: NativeSceneCandidate) => void): () => void;
-export declare const AgentScape: { attach: typeof attachNativeScene; extend: typeof import('./core.js').attach; openProject: typeof openCodeProject; open(options?: { canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number; assetBaseUrl?: string|null; codeExecution?:CodeExecutionOptions }): Promise<SceneHandle> };
+export declare const AgentScape: { attach: typeof attachNativeScene; extend: typeof import('./core.js').attach; openProject: typeof openCodeProject; open(options?: { canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: ManagedCheckpoint|string; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number; assetBaseUrl?: string|null; codeExecution?:CodeExecutionOptions }): Promise<SceneHandle> };
 
 export interface ProjectEntityDefinition { id: string; label?: string; description?: string; object?: any; attachTo?:'runtime'; read?: () => Record<string, unknown> }
 export interface ProjectActionContext { actor?: string; target: string; object: any; signal?: AbortSignal }

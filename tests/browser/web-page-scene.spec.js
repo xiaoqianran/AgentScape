@@ -178,3 +178,53 @@ test('iframe scene hierarchy, transform edits, undo and persistence',async({page
   await expect.poll(inspect).toEqual(['Room','Desk','PerspectiveCamera']);
   await expect.poll(read).toEqual([1,2,3,false]);
 });
+
+const auditPageHtml=count=>`<!doctype html><body><script type="module">
+    import * as THREE from 'three';
+    const renderer=new THREE.WebGLRenderer(),scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+    renderer.setSize(64,64);document.body.appendChild(renderer.domElement);
+    const geo=new THREE.BoxGeometry(),mat=new THREE.MeshBasicMaterial();
+    window.items=[];
+    for(let i=0;i<${count};i++){const box=new THREE.Mesh(geo,mat);box.name='Audit'+i;box.userData.agentScapeId='audit'+i;
+      scene.add(box);window.items.push(box);}
+    camera.position.z=4;renderer.render(scene,camera);
+    </script></body>`;
+
+test('web discovery paginates bounded snapshots and can edit meshes after row 256',async({page})=>{
+  await page.goto('/studio/?page=world');
+  await page.getByRole('button',{name:'代码世界',exact:true}).click();
+  await page.locator('.code-project-editor input[type=file]').first().setInputFiles({name:'audit.html',mimeType:'text/html',buffer:Buffer.from(auditPageHtml(300))});
+  await page.locator('.code-project-run').click();
+  const canvas=page.frameLocator('.studio-code-project-viewport iframe').locator('canvas');
+  await expect(canvas).toBeVisible();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
+  const visual=page.getByLabel('代码世界可视化编辑');
+  const choices=visual.getByLabel('可视化对象列表');
+  const stats=visual.getByLabel('网页对象发现状态');
+  await expect(stats).toContainText('301 / 301');
+  await expect(stats).not.toContainText('部分对象');
+  await expect(choices.locator('option')).toHaveCount(129);
+  await visual.getByRole('button',{name:'下一页',exact:true}).click();
+  await expect(choices).toContainText('Audit128');
+  await visual.getByLabel('搜索网页对象').fill('Audit299');
+  await choices.selectOption({label:'代码 · Audit299'});
+  await visual.getByLabel('position X').fill('2');
+  await visual.getByRole('button',{name:'应用变换'}).click();
+  await expect.poll(()=>canvas.evaluate(()=>window.items[299].position.x)).toBe(2);
+  await visual.getByRole('button',{name:'撤销',exact:true}).click();
+  await expect.poll(()=>canvas.evaluate(()=>window.items[299].position.x)).toBe(0);
+  await visual.getByRole('button',{name:'重做',exact:true}).click();
+  await expect.poll(()=>canvas.evaluate(()=>window.items[299].position.x)).toBe(2);
+});
+test('web discovery reports exact partial count when per-scene management budget is exceeded',async({page})=>{
+  await page.goto('/studio/?page=world');
+  await page.getByRole('button',{name:'代码世界',exact:true}).click();
+  await page.locator('.code-project-editor input[type=file]').first().setInputFiles({name:'larger.html',mimeType:'text/html',buffer:Buffer.from(auditPageHtml(1050))});
+  await page.locator('.code-project-run').click();
+  await expect(page.frameLocator('.studio-code-project-viewport iframe').locator('canvas')).toBeVisible();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
+  const stats=page.getByLabel('代码世界可视化编辑').getByLabel('网页对象发现状态');
+  await expect(stats).toContainText('1024 / 1051');
+  await expect(stats).toContainText('部分对象未发现');
+  await expect(stats).toHaveAttribute('role','alert');
+});

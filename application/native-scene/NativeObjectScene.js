@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { attachNativeScene } from './NativeSceneHost.js';
+import { containsNativeObject } from './NativePhysicsGeometry.js';
 import { nativeAgents, point } from './NativeAgents.js';
 
 // Keep loaders, credentials and remote generation policies in the host.
@@ -27,15 +28,37 @@ const nativeAssets = {
 export async function attachObjectScene(scene, {semanticWorld:core, ...options}) {
   const bindings = new Map(), listeners = new Map();
   let agents, closed = false, previous = new Set(), elapsed = 0;
+  const report = diagnostic => {
+    try {
+      const handled = options.onDiagnostic ? options.onDiagnostic(diagnostic) : console.warn('[AgentScape]', diagnostic);
+      if (handled?.then) Promise.resolve(handled).catch(() => {});
+    } catch {}
+  };
+  function forgetBinding(id) {
+    const entry = bindings.get(id);
+    if (!entry) return;
+    bindings.delete(id);
+    listeners.delete(id);
+    if (!listeners.size) previous.clear();
+    try { entry.release?.(); } catch (error) { report({code:'NATIVE_BINDING_CLEANUP_FAILED',id,error}); }
+  }
   const {scene:api, world} = await attachNativeScene({autoStart:false, ...options, scene,
+    onBindingRemoved:forgetBinding,
     afterWriteback() { agents?.sync(); if (listeners.size) contacts(); }
   });
   const system = world.physics;
-  const get = id => closed ? null : agents.visual(id) ?? world.entities.get(id)?.object ?? null;
+  const rawGet = id => closed ? null : agents.visual(id) ?? world.entities.get(id)?.object ?? null;
+  const get = id => {
+    if (closed) return null;
+    api.native.reconcileBindings();
+    const object = rawGet(id);
+    return object && containsNativeObject(scene,object) ? object : null;
+  };
   agents = nativeAgents(api, world, get);
 
   function register(object, {id, label, semantic, physics, tags = [], ...rest} = {}) {
     if (closed) throw new Error('SCENE_CLOSED');
+    api.native.reconcileBindings();
     agents.prepareBinding(object);
     const existing = core?.inspect(object);
     id ??= existing?.id ?? object.uuid;
@@ -57,10 +80,7 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     } catch (error) { handle.remove(); throw error; }
     const entry = {object, id, tags:new Set(tags), release, remove() {
       if (bindings.get(id) !== entry || !handle.remove()) return false;
-      bindings.delete(id);
-      listeners.delete(id);
-      if (!listeners.size) previous.clear();
-      release?.();
+      forgetBinding(id);
       return true;
     }};
     bindings.set(id, entry);
@@ -68,6 +88,7 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
   }
   const findBinding = value => bindings.get(typeof value === 'string' ? value : world.entities.bindings.get(value));
   function binding(value) {
+    api.native.reconcileBindings();
     const entry = findBinding(value);
     if (!entry) throw new Error('NATIVE_OBJECT_NOT_BOUND');
     return entry;
@@ -99,7 +120,12 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
       if (before.has(key)) continue;
       for (const [self,other] of [[a,b],[b,a]]) {
         const callbacks = listeners.get(self.objectId);
-        if (callbacks) for (const fn of [...callbacks]) fn(other.objectId ? get(other.objectId) : null, other);
+        if (callbacks) for (const fn of [...callbacks]) {
+          try {
+            const result = fn(other.objectId ? rawGet(other.objectId) : null, other);
+            if (result?.then) Promise.resolve(result).catch(error => report({code:'NATIVE_COLLISION_LISTENER_FAILED',id:self.objectId,error}));
+          } catch (error) { report({code:'NATIVE_COLLISION_LISTENER_FAILED',id:self.objectId,error}); }
+        }
       }
     }
   }
@@ -126,15 +152,27 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
       };
     }
   };
-  function query({tag} = {}, origin, radius = Infinity, nearest = false) {
+  function query({tag,scope='native'} = {}, origin, radius = Infinity, nearest = false) {
+    if (closed) return nearest ? null : [];
+    api.native.reconcileBindings();
+    if (!['native','managed','all'].includes(scope)) throw new RangeError('INVALID_QUERY_SCOPE');
     if (!(radius >= 0)) throw new RangeError('INVALID_RADIUS');
     const center = origin == null ? null : new Vector3(...point(origin));
     const result = [], temp = new Vector3();
     let best = radius * radius, match = null;
-    for (const {object,tags} of bindings.values()) {
-      if (object === origin || (tag != null && !tags.has(tag))) continue;
-      const d = center ? center.distanceToSquared(object.getWorldPosition(temp)) : 0;
-      if (d > best) continue;
+    function* candidates() {
+      if (scope !== 'managed') yield* bindings.values();
+      if (scope !== 'native') for (const entity of world.entities.list({source:'runtime'})) {
+        const object = rawGet(entity.id);
+        if (object) yield {object,tags:new Set(entity.metadata?.tags || [])};
+      }
+    }
+    for (const {object,tags} of candidates()) {
+      if (object === origin || (tag != null && !tags.has(tag)) || !containsNativeObject(scene,object)) continue;
+      object.getWorldPosition(temp);
+      if (![temp.x,temp.y,temp.z].every(Number.isFinite)) continue;
+      const d = center ? center.distanceToSquared(temp) : 0;
+      if (!Number.isFinite(d) || d > best) continue;
       if (nearest) { best = d; match = object; }
       else result.push(object);
     }
@@ -155,7 +193,7 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     within:(origin,radius,filter) => query(filter,origin,radius),
     nearest:(origin,filter) => query(filter,origin,Infinity,true),
     distance:(a,b) => new Vector3(...point(a)).distanceTo(new Vector3(...point(b))),
-    raycast:(from,to) => system.raycast(point(from),point(to)),
+    raycast:(from,to) => { api.native.reconcileBindings(); return system.raycast(point(from),point(to)); },
     assetIO: nativeAssets,
     async restoreOverlay(...args) {
       const report = await api.restoreOverlay(...args);

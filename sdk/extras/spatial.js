@@ -27,3 +27,5 @@ export function createSpatialIndex(meshes) {
     return hits.sort((a,b) => a.distance - b.distance);
   }, dispose() { closed = true; entries.clear(); }};
 }
+
+export { createPointSnapshot } from './point-snapshot.js';

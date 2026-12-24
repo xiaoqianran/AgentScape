@@ -10,10 +10,14 @@ import { SceneObjectForge } from '../object-forge/SceneObjectForge.js';
 import { SCENE_SCHEMA, SCENE_VERSION } from '../../modules/world/runtime/SceneSerializer.js';
 
 const maxAssets = 32;
+const maxResourceBytes = 64 * 1024 * 1024;
+const maxResourceFileBytes = 45 * 1024 * 1024 / 4 * 3;
 const maxBundleBytes = 96 * 1024 * 1024;
+export const portableSaveBudget = resourceCount => ({resourceCount,resourceLimit:maxAssets,resourceBytesLimit:maxResourceBytes,resourceFileBytesLimit:maxResourceFileBytes,documentBytesLimit:maxBundleBytes,canSaveByCount:resourceCount<=maxAssets,recommendedFormat:resourceCount<=maxAssets?'project':'world'});
+const budgetError = (code,details) => Object.assign(new Error(code),{code,details:{...details,suggestedStorage:'world'}});
 export function checkDocumentSize(input, limit, code) {
   const text = typeof input === 'string' ? input : JSON.stringify(input);
-  if (text.length > limit || new Blob([text]).size > limit) throw Object.assign(new Error(code), {code});
+  if (text.length > limit || new Blob([text]).size > limit) throw budgetError(code,{limit,actualBytes:new Blob([text]).size});
 }
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -52,7 +56,7 @@ const digestContent = value => assetDigest(new TextEncoder().encode(canonicalAss
 export async function exportRuntimeState(world, { name = 'Untitled World', readResource = null } = {}) {
   if (world.mutationOwner && !world.writesFrozen) throw new Error('SCENE_BUSY');
   const snapshot = world.serialize({ name }), assets = [], assetAliases = {};
-  if (snapshot.assets.length > maxAssets) throw new Error('RESOURCE_LIMIT');
+  if (snapshot.assets.length > maxAssets) throw budgetError('RESOURCE_LIMIT',portableSaveBudget(snapshot.assets.length));
   let total = 0;
   for (const manifest of snapshot.assets) {
     let bytes;
@@ -61,7 +65,8 @@ export async function exportRuntimeState(world, { name = 'Untitled World', readR
     else if (manifest.source.kind === 'glb') bytes = await world.assetModule.readAssetBytes(manifest.id);
     if (!(bytes instanceof Uint8Array)) throw new Error('RESOURCE_UNAVAILABLE');
     bytes = bytes.slice(); assertEmbeddedGLB(bytes);
-    total += bytes.length; if (total > 64 * 1024 * 1024) throw new Error('RESOURCE_LIMIT');
+    if (bytes.length > maxResourceFileBytes) throw budgetError('RESOURCE_LIMIT',{...portableSaveBudget(snapshot.assets.length),resourceId:manifest.id,actualBytes:bytes.length});
+    total += bytes.length; if (total > maxResourceBytes) throw budgetError('RESOURCE_LIMIT',{...portableSaveBudget(snapshot.assets.length),actualBytes:total});
     const sha256=await assetDigest(bytes),definition=portableAssetDefinition(manifest);
     // Portable bundles own the compiled bytes; never write into immutable owner-global pa_ storage.
     const portableId=/^pa_[a-f0-9]{64}$/.test(manifest.id)
