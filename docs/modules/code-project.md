@@ -53,6 +53,8 @@ export function createProject({THREE,container,state,resource,signal}) {
 
 每帧 update → Runtime → render。省略 render 时调用 renderer.render(scene,camera)。autoStart:false 时调用方推进 session.frame(timestamp)。帧异常停止自动调度，发出 project.frame.failed。
 
+不提供 `serialize()` 时，保存会原样保留输入工程的 JSON `state`；原来没有该字段时仍省略，工厂参数的默认值在重开后照常生效。提供该方法时以其返回值为准，显式返回 `null` 可清空旧值。运行中改变的闭包或原生 Three.js 对象不会自动序列化：用源码重建对象层级，用状态机或 `serialize/restore` 保存可变数据。
+
 ## 动态能力
 
 ```js
