@@ -57,7 +57,7 @@ export interface ObjectScene extends NativeSceneHandle {
   update(timestamp: number): void;
   dispose(): void;
 }
-export type { SemanticWorld, SemanticScene, SemanticObject3D, SemanticTarget, SemanticAction, SemanticDefinition, SemanticEntity, SemanticEvent, SemanticPlugin } from './core.js';
+export type { SemanticWorld, SemanticScene, SemanticObject3D, SemanticTarget, SemanticAction, SemanticDefinition, SemanticEntity, SemanticEvent, SemanticPlugin, SemanticPluginScope, ScopedSemanticPlugin } from './core.js';
 export type Vec3 = [number, number, number];
 export type NavigationRecoveryProgress={kind:'partial-route-progress';endpointBefore:Vec3;endpointAfter:Vec3;remainingBefore:number;remainingAfter:number;gain:number;minimumGain:number};
 export type Quaternion = [number, number, number, number];
