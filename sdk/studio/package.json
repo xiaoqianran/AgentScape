@@ -1,6 +1,6 @@
 {
   "name": "agentscape3d-studio",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "type": "module",
   "description": "Optional standalone AgentScape Studio website",
   "license": "MIT",
