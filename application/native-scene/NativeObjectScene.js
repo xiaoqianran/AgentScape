@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { attachNativeScene } from './NativeSceneHost.js';
+import { attachNativeScene, reportNativeDiagnostic } from './NativeSceneHost.js';
 import { containsNativeObject } from './NativePhysicsGeometry.js';
 import { nativeAgents, point } from './NativeAgents.js';
 
@@ -28,12 +28,7 @@ const nativeAssets = {
 export async function attachObjectScene(scene, {semanticWorld:core, ...options}) {
   const bindings = new Map(), listeners = new Map();
   let agents, closed = false, previous = new Set(), elapsed = 0;
-  const report = diagnostic => {
-    try {
-      const handled = options.onDiagnostic ? options.onDiagnostic(diagnostic) : console.warn('[AgentScape]', diagnostic);
-      if (handled?.then) Promise.resolve(handled).catch(() => {});
-    } catch {}
-  };
+  const report = diagnostic => reportNativeDiagnostic(options.onDiagnostic, diagnostic);
   function forgetBinding(id) {
     const entry = bindings.get(id);
     if (!entry) return;

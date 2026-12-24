@@ -53,6 +53,13 @@ const nativePhysicsSchema = assetPhysicsSchema.extend({
  * Colliders/navigationRoot are explicit world-space environment registration.
  * Native source and closure state are deliberately outside SceneFacade serialization.
  */
+export function reportNativeDiagnostic(listener, diagnostic) {
+  try {
+    const result=listener ? listener(diagnostic) : console.warn('[AgentScape]', diagnostic);
+    if(result?.then)Promise.resolve(result).catch(()=>{});
+  } catch {}
+}
+
 export async function attachNativeScene({
   sourceHints,
   scene: nativeScene, camera, renderer, three = THREE, name = 'Native scene',
@@ -90,12 +97,7 @@ export async function attachNativeScene({
   const kinematic = new Set(), physical = new Set();
   const positionBuffer = new THREE.Vector3(), rotationBuffer = new THREE.Quaternion();
   const scaleBuffer = new THREE.Vector3(), rigidMatrix = new THREE.Matrix4();
-  const report = diagnostic => {
-    try {
-      const handled = onDiagnostic ? onDiagnostic(diagnostic) : console.warn('[AgentScape]', diagnostic);
-      if (handled?.then) Promise.resolve(handled).catch(() => {});
-    } catch {}
-  };
+  const report = diagnostic => reportNativeDiagnostic(onDiagnostic, diagnostic);
   const componentId = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(value);
   const unsupported = code => async () => { throw fail(code); };
   const restoreMount = component => {
