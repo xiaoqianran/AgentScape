@@ -33,7 +33,8 @@ function createShuttle(scene,{id,label,x,near,far,cost}){
     maxTicks:1200,maxSeconds:20,
     onCancel:(job,error)=>finish(job,error)
   });
-  const available=actor=>ready&&!runner.active&&!runner.retained&&docked(initial)&&Boolean(pos(actor))&&
+  // Maintenance takes effect immediately; unlocking still requires solver clearance.
+  const available=actor=>ready&&!blocked&&!runner.active&&!runner.retained&&docked(initial)&&Boolean(pos(actor))&&
     !world.interactions?.heldByAgent(actor)&&deckClear(actor,end);
   function read(){
     return {position:pos(id),entry,exit,revision,blocked,owner:runner.active?.actor??runner.retained?.actor??null,
