@@ -6,6 +6,11 @@ import path from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { startServer } from '../../apps/mcp-server/main.mjs';
 
+const sceneOperations=['history.redo','history.status','history.undo','object.create','object.inspect',
+ 'object.remove','object.setTransform','query.objects','scene.batch','scene.interact','scene.save','scene.verify',
+ 'task.cancel','task.status','world.close','world.create','world.list','world.status'].sort();
+const ownerOperations=[...sceneOperations,'asset.inspect','asset.list','world.restore','world.save'].sort();
+
 describe('Remote MCP real HTTP and physics',()=>{
  it('opens and observes a world through the scene-only catalog',async()=>{
   const root=await mkdtemp(path.join(tmpdir(),'agentscape-scene-profile-'));
@@ -21,20 +26,32 @@ describe('Remote MCP real HTTP and physics',()=>{
    const fields=name=>catalog.find(tool=>tool.name===name).inputSchema.properties;
    expect(fields('scene_interact').interaction.anyOf.some(s=>s.properties.action.const==='place')).toBe(true);
    expect(fields('scene_apply').operations.items.anyOf.some(s=>s.properties.type.const==='add')).toBe(true);
-   expect(names.filter(name=>!name.startsWith('scene_')).sort()).toEqual(['session_close','session_create','session_status']);
+   expect(names.filter(name=>!name.startsWith('scene_')).sort()).toEqual([
+    'session_close','session_create','session_status','world_operation_execute','world_operation_list'
+   ]);
    expect(names).toEqual(expect.arrayContaining(['scene_import','scene_save']));
+   const canonical=await client.callTool({name:'world_operation_list',arguments:{}});
+   expect(JSON.parse(canonical.content[0].text).operations.map(op=>op.name).sort()).toEqual(sceneOperations);
    const session=await client.callTool({name:'session_create',arguments:{}});
    const {worldSessionId}=JSON.parse(session.content[0].text);
    const status=await client.callTool({name:'session_status',arguments:{worldSessionId}});
    expect(JSON.parse(status.content[0].text).actionBudget).toMatchObject({limit:null,used:0,remaining:null,mode:'unlimited'});
    const observed=await client.callTool({name:'scene_observe',arguments:{worldSessionId,limit:1}});
    expect(JSON.parse(observed.content[0].text)).toMatchObject({total:4});
+   const execute=async(operation,params={},scope={})=>JSON.parse((await client.callTool({
+    name:'world_operation_execute',arguments:{version:1,operation,params,...scope}
+   })).content[0].text);
+   expect(await execute('query.objects',{limit:1},{worldSessionId})).toMatchObject({ok:true,data:{total:4}});
+   expect(await execute('world.save',{},{worldSessionId})).toMatchObject({ok:false,error:{code:'OPERATION_UNAVAILABLE'}});
+   expect(await execute('asset.list')).toMatchObject({ok:false,error:{code:'OPERATION_UNAVAILABLE'}});
    const closed=await client.callTool({name:'session_close',arguments:{worldSessionId}});
    expect(closed.isError).toBeFalsy();
    const agent=await fetch(new URL('/agent-mcp',url),{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})});
    const agentNames=(await agent.json()).result.tools.map(tool=>tool.name);
    expect(agentNames).toContain('studio_files');
    expect(agentNames).not.toContain('session_create');
+   expect(agentNames).not.toContain('world_operation_list');
+   expect(agentNames).not.toContain('world_operation_execute');
   } finally {await client.close();await app.close();await rm(root,{recursive:true,force:true});}
  });
  it('rejects a misspelled profile before starting',async()=>{
@@ -54,14 +71,16 @@ describe('Remote MCP real HTTP and physics',()=>{
    await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${token}`}}}));
    await bob.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${other}`}}}));
    const discovered = (await client.listTools()).tools;
-   expect(discovered).toHaveLength(58);
+   expect(discovered).toHaveLength(60);
    expect(discovered.find(tool=>tool.name==='scene_commerce')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_keyframes')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_prefab')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_perception')?.inputSchema.required).toContain('actorIds');
-   expect(discovered.filter(tool => !tool.name.startsWith('scene_'))).toHaveLength(35);
+   expect(discovered.filter(tool => !tool.name.startsWith('scene_'))).toHaveLength(37);
+   expect(discovered.find(tool=>tool.name==='world_operation_execute')?.inputSchema.required).toEqual(expect.arrayContaining(['version','operation','params']));
    expect(discovered.map(tool=>tool.name)).toEqual(expect.arrayContaining(['session_create','action_execute','world_observe','world_save','world_restore','scene_apply','scene_history','scene_import','scene_interact','scene_job','scene_thermal','studio_project','studio_files','scene_query','scene_capture','scene_timeline','scene_navigation','scene_export_glb']));
    expect(new Set(discovered.map(tool=>tool.name)).size).toBe(discovered.length);
+   expect((await call(client,'world_operation_list')).operations.map(op=>op.name).sort()).toEqual(ownerOperations);
    const a=await call(client,'session_create'),b=await call(bob,'session_create');
    const args={worldSessionId:a.worldSessionId};
    expect(a.worldSessionId).toBeTruthy();
@@ -69,6 +88,7 @@ describe('Remote MCP real HTTP and physics',()=>{
    expect((await call(client,'session_status')).sessions.map(s=>s.worldSessionId)).toEqual([a.worldSessionId]);
    expect((await call(bob,'session_status')).sessions.map(s=>s.worldSessionId)).toEqual([b.worldSessionId]);
    expect((await call(bob,'world_observe',args)).code).toBe('SESSION_NOT_FOUND');
+   expect(await call(bob,'world_operation_execute',{version:1,operation:'query.objects',params:{},...args})).toMatchObject({ok:false,error:{code:'SESSION_NOT_FOUND'}});
    expect((await call(client,'world_observe',{worldSessionId:randomUUID()})).code).toBe('SESSION_NOT_FOUND');
    expect((await call(client,'agent_hear',args)).sounds).toEqual([]);
    const observed=await call(client,'world_observe',args); expect(observed.objects).toHaveLength(4);
