@@ -20,6 +20,7 @@
 | world.list / status / create / close | session_status / create / close | 管理自己的离线世界。list/create 不带会话 ID，status/close 要求显式 ID；create 没有重放保护，断线后不能盲重试。|
 | world.save / restore | world_save / world_restore | 存档 ID 受所有者隔离。恢复要新 requestId，不带旧会话 ID；恢复为新世界，不搬运历史动作证明。|
 | scene.verify | scene_verify | 读回真实验收 criteria 结果；ok 表示成功完成查询，verification.status 才区分通过/未通过，未通过不是传输错误。|
+| simulation.step | scene_npc（step） | 显式世界会话，1–600 固定时步，需 requestId，可校验 expectedRevision。读取 data.value.advanced；可能推进 NPC 与环境等共享模拟，不是物理验收，不控制 Studio 播放。|
 | asset.list / inspect | asset_list / asset_inspect | owner-scoped 元数据分页和查看，不接收 includeSource，不扩大读取源码的权限。|
 | scene.save | scene_save | inline 返回小型包；world-file 返回受权限保护的文件引用，仅显式离线会话可用。两者都不是 world.save 的存档 ID。|
 | scene.interact / task.status / task.cancel | scene_interact / scene_job / scene_cancel | 动作用原有交互 schema 和 requestId；按 jobId 查终态。task.status 可成功读到 failed/cancelled/quarantined，顶层 ok 表示查询成功，实际任务结果以 data.status 和 verification 为准。task.cancel 返回 cancellationRequested 和当前状态，已终态请求不再次执行，不表示任务已经停止。不存在的 job 或无权访问仍为错误。|
@@ -38,7 +39,7 @@
 | 阶段 | 仓库已有 / 本次覆盖 | 不应据此宣称 |
 |---|---|---|
 | 0 审计 | 已区分原生对象、Runtime、Skill、Scene 与传输适配的职责 | 所有历史接口已去重 |
-| 1 操作协议 | 共享请求、22 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
+| 1 操作协议 | 共享请求、23 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
 | 2 Runtime | 真实编辑、交互与保存仍走同一现有处理器 | 原生帧循环也必须走协议 |
 | 3 SDK | 既有 NativeObjectScene 和 native-object-sdk 回归 | 新 SDK 发布或所有原生对象均可远程编辑 |
 | 4 Client | 连接与调用属于客户端适配验收 | 已有断线事件补发或任意写入安全重试 |

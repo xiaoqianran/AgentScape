@@ -7,7 +7,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { startServer } from '../../apps/mcp-server/main.mjs';
 
 const sceneOperations=['history.redo','history.status','history.undo','object.create','object.inspect',
- 'object.remove','object.setTransform','query.objects','scene.batch','scene.interact','scene.save','scene.verify',
+ 'object.remove','object.setTransform','query.objects','scene.batch','scene.interact','scene.save','scene.verify','simulation.step',
  'task.cancel','task.status','world.close','world.create','world.list','world.status'].sort();
 const ownerOperations=[...sceneOperations,'asset.inspect','asset.list','world.restore','world.save'].sort();
 

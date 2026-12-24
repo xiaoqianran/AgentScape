@@ -263,6 +263,7 @@ $env:AGENTSCAPE_WORLD = (agentscape world create | ConvertFrom-Json).data.worldS
 agentscape object create cup --name demo --position 4,1,4 --json
 agentscape object update demo --position 5,1,4
 agentscape query --limit 20
+agentscape simulate step --steps 4
 agentscape inspect demo
 agentscape scene save
 $saved = (agentscape world save | ConvertFrom-Json).data.saveId
@@ -300,7 +301,12 @@ published. Use `scene save` for an export or resolve the dependency explicitly.
   transform updates read object pages and guard the full replacement with the
   same snapshot revision. They can scan an entire world; use the full
   `object.setTransform` operation for an exact payload.
-- Scene edits, supported action submissions and restore accept `--request-id`.
+- `simulate step --steps N` advances 1–600 fixed ticks in an explicitly selected
+  world through the existing shared Runtime. It can advance active NPC and
+  environment simulation; read `data.value.advanced` for the number actually
+  advanced. It doesn't pause Studio playback, set arbitrary physics state, or
+  verify a scene task. It accepts `--request-id` and `--expected-revision`.
+- Scene edits, supported action submissions, simulation step and restore accept `--request-id`.
   Reuse it only through the **same entrypoint with the exact same payload**,
   including world, explicit object ID and revision when applicable. Do not
   assume replay is interchangeable between legacy tools and V1 operations.
@@ -329,3 +335,8 @@ The owner `/mcp` endpoint exposes `world_operation_list` and
 the server's tool profile. Project/agent and actor routes keep their own
 allowlists; the V1 dispatcher is not an alternate authorization path.
 Native SDK and browser rendering do not go through this HTTP adapter.
+
+For a disconnected headless session, reconnect with the same credentials and
+call `client.snapshot(worldSessionId)` to recover a revision-checked object
+projection; see [snapshot recovery](../../docs/architecture/world-reconnection.md).
+No ambiguous edit is retransmitted, and live Studio snapshots are not supported.

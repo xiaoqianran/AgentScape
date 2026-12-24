@@ -49,6 +49,19 @@ export class AgentScapeClientError extends Error {
   readonly usage: boolean;
 }
 export function usageError(message: string, code?: string): AgentScapeClientError;
+export interface SnapshotOptions {
+  pageSize?: number;
+  /** Whole-snapshot attempts after revision changes, 1–3. */
+  attempts?: number;
+  maxObjects?: number;
+  signal?: AbortSignal;
+}
+export interface WorldSnapshot {
+  worldSessionId: string;
+  revision: number;
+  total: number;
+  objects: Array<{ id: string } & Record<string, unknown>>;
+}
 export interface AgentScapeClient {
   readonly server?: { name: string; version: string };
   readonly tools: readonly ToolSpec[];
@@ -56,6 +69,8 @@ export interface AgentScapeClient {
   call<T = unknown>(name: string, input?: Record<string, unknown>, options?: Pick<OperationOptions, 'world' | 'signal'>): Promise<OperationResult<T>>;
   execute<T = unknown>(operation: string, params?: Record<string, unknown>, options?: OperationOptions): Promise<OperationResult<T>>;
   update<T = unknown>(world: string, id: string, changes: TransformChange, options?: Omit<OperationOptions, 'world'>): Promise<OperationResult<T>>;
+  /** Read a revision-checked object projection from an authorized headless session. */
+  snapshot(world: string, options?: SnapshotOptions): Promise<WorldSnapshot>;
   close(): Promise<void>;
 }
 export function connect(options: ConnectionOptions): Promise<AgentScapeClient>;

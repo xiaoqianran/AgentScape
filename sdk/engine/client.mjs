@@ -164,6 +164,60 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     throw new AgentScapeClientError('OBJECT_NOT_FOUND');
   }
 
-  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update,
+  async function snapshot(world, { pageSize = 100, attempts = 3, maxObjects = 100000, signal } = {}) {
+    if (typeof world !== 'string' || !world) throw usageError('An explicit world ID is required.');
+    if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 1000 ||
+        !Number.isSafeInteger(attempts) || attempts < 1 || attempts > 3 ||
+        !Number.isSafeInteger(maxObjects) || maxObjects < 1 || maxObjects > 100000) {
+      throw usageError('Invalid snapshot bounds.');
+    }
+    const deadline = AbortSignal.timeout(timeout);
+    const readSignal = signal ? AbortSignal.any([deadline, signal]) : deadline;
+    // world.status uses the headless manager, not the mutable Studio bridge.
+    // Studio's non-code world observations lack a runtime identity.
+    const status = await execute('world.status', {}, { world, signal: readSignal });
+    if (status.data?.worldSessionId !== world) throw new AgentScapeClientError('INVALID_OPERATION_RESULT');
+    // World revisions cover managed edits, not every physics frame. Never merge
+    // pages from different revisions or replay ambiguous edits during recovery.
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const objects = [], ids = new Set();
+      let revision, total, offset = 0, changed = false;
+      for (let page = 0; page < 1000; page++) {
+        if (readSignal.aborted) throw transportError(readSignal.reason, readSignal);
+        const result = await execute('query.objects', { offset, limit: pageSize }, { world, signal: readSignal });
+        const data = result.data;
+        if (isObject(data) && Object.hasOwn(data, 'projectBinding')) {
+          throw new AgentScapeClientError('SNAPSHOT_SCOPE_UNSUPPORTED', 'Studio runtime snapshots require stable runtime identity.');
+        }
+        if (data?.schema !== 'agentscape.scene-object-page' || data.schemaVersion !== 1 ||
+            !Number.isSafeInteger(data.revision) || data.revision < 0 || data.revision !== result.revision ||
+            !Number.isSafeInteger(data.total) || data.total < 0 || data.offset !== offset || !Array.isArray(data.objects)) {
+          throw new AgentScapeClientError('INVALID_OBJECT_PAGE');
+        }
+        if (revision !== undefined && (revision !== data.revision || total !== data.total)) { changed = true; break; }
+        revision = data.revision;
+        total = data.total;
+        if (total > maxObjects) throw new AgentScapeClientError('SNAPSHOT_LIMIT');
+        const count = Math.min(pageSize, total - offset);
+        const nextOffset = offset + count < total ? offset + count : null;
+        if (count < 0 || data.objects.length !== count || data.nextOffset !== nextOffset) {
+          throw new AgentScapeClientError('INVALID_OBJECT_PAGE');
+        }
+        for (const object of data.objects) {
+          if (!isObject(object) || typeof object.id !== 'string' || !object.id || ids.has(object.id)) {
+            throw new AgentScapeClientError('INVALID_OBJECT_PAGE');
+          }
+          ids.add(object.id);
+          objects.push(object);
+        }
+        if (nextOffset === null) return { worldSessionId: world, revision, total, objects };
+        offset = nextOffset;
+      }
+      if (!changed) throw new AgentScapeClientError('SNAPSHOT_LIMIT');
+    }
+    throw new AgentScapeClientError('REVISION_CONFLICT', 'World changed during snapshot recovery. Try again later.');
+  }
+
+  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot,
     close: () => client.close() };
 }

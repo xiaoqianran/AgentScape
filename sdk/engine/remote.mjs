@@ -13,6 +13,7 @@ export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
   object move <id> --to x,y,z | object scale <id> --uniform n
   scene observe | scene save [--format inline|world-file] | scene interact --stdin
   task status|cancel <job-id> | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
+  simulate step --steps <1-600> [--world UUID --request-id UUID --expected-revision N]
 Options: --json --url <url> --world <uuid> --timeout <ms>.
 Edits may accept --request-id <uuid> and --expected-revision <integer>.
 Use AGENTSCAPE_MCP_TOKEN; AGENTSCAPE_MCP_URL and AGENTSCAPE_WORLD are optional.`;
@@ -20,7 +21,7 @@ Use AGENTSCAPE_MCP_TOKEN; AGENTSCAPE_MCP_URL and AGENTSCAPE_WORLD are optional.`
 const string = { type: 'string' };
 const flags = { url: string, world: string, timeout: string, json: { type: 'boolean' }, help: { type: 'boolean' },
   stdin: { type: 'boolean' }, to: string, uniform: string, scale: string, quaternion: string, position: string,
-  name: string, limit: string, offset: string, format: string, 'expected-revision': string, 'request-id': string };
+  name: string, limit: string, offset: string, format: string, steps: string, 'expected-revision': string, 'request-id': string };
 const globals = ['url', 'timeout', 'json', 'help'];
 const revisionFlags = ['expected-revision', 'request-id'];
 const numeric = (value, label, { min = -Infinity, max = Infinity, integer = false } = {}) => {
@@ -209,6 +210,10 @@ export async function runRemote(command, args, env = process.env) {
       const selected = selectWorld();
       invoke = op('scene.interact', { interaction: await readInput(signal) }, { world: selected, requestId: v['request-id'] });
     }
+  } else if (command === 'simulate' && action === 'step') {
+    options('world', 'steps', ...revisionFlags); noId();
+    const steps = numeric(v.steps, '--steps', { min: 1, max: 600, integer: true });
+    invoke = op('simulation.step', { steps }, { ...editOptions(), world: selectWorld() });
   } else if (command === 'task' && ['status', 'cancel'].includes(action)) {
     options('world');
     invoke = op('task.' + action, { jobId: required(id, 'job ID') }, { world: selectWorld() });
