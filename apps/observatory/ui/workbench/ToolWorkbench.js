@@ -30,15 +30,31 @@ export class ToolWorkbenchController {
     this.toolHistory = [];
     this.activeToolName = null;
     this.onToolInvoke = null;
+    this.context = null;
+    this.invocation = null;
   }
-  configureToolWorkbench(definitions = [], onInvoke = null, preferredToolName = null) {
+  invalidateToolContext() {
+    this.onToolInvoke = null;
+    this.context = null;
+    this.invocation = null;
+    this.refs["tool-outcome"].textContent = "等待调用";
+    delete this.refs["tool-outcome"].dataset.tone;
+    this.refs["tool-result"].textContent = "选择工具并发起调用，结果会显示在这里。";
+    this.refs["tool-error"].hidden = true;
+    this.updateInvokeButton();
+  }
+
+  configureToolWorkbench(definitions = [], onInvoke = null, preferredToolName = null, context = null) {
+    this.invalidateToolContext();
     this.toolDefinitions = [...definitions].sort((a, b) => a.name.localeCompare(b.name));
     this.onToolInvoke = onInvoke;
+    this.context = context;
     const visible = this.toolDefinitions.length > 0;
     this.refs["tools-tab"].hidden = !visible;
     this.root.classList.toggle("obs-has-tool-workbench", visible);
     if (!visible) {
       this.activeToolName = null;
+      this.updateInvokeButton();
       if (this.root.querySelector('[data-right-tab="tools"]')?.classList.contains("is-active")) this.setRightTab("run");
       return;
     }
@@ -76,12 +92,20 @@ export class ToolWorkbenchController {
     this.refs["tool-required"].textContent = required.length ? `必填：${required.join(" · ")}` : "无必填参数";
     this.refs["tool-args"].value = JSON.stringify(toolArgumentTemplate(definition.parameters), null, 2);
     this.refs["tool-error"].hidden = true;
-    this.refs["tool-invoke"].disabled = false;
+    this.updateInvokeButton();
     this.renderToolList();
   }
 
+  updateInvokeButton() {
+    const button = this.refs["tool-invoke"];
+    const running = Boolean(this.invocation);
+    button.disabled = running || !this.activeToolName || !this.onToolInvoke;
+    button.classList.toggle("is-running", running);
+    button.querySelector("span").textContent = running ? "正在调用…" : "调用工具";
+  }
+
   async invokeSelectedTool() {
-    if (!this.activeToolName || !this.onToolInvoke || this.refs["tool-invoke"].disabled) return;
+    if (!this.activeToolName || !this.onToolInvoke || this.invocation) return;
     let args;
     try {
       args = JSON.parse(this.refs["tool-args"].value || "{}");
@@ -91,31 +115,37 @@ export class ToolWorkbenchController {
       this.refs["tool-error"].hidden = false;
       return;
     }
+    const name = this.activeToolName;
+    const invoke = this.onToolInvoke;
+    const invocation = { name, args, context: this.context };
+    this.invocation = invocation;
     this.refs["tool-error"].hidden = true;
-    this.refs["tool-invoke"].disabled = true;
-    this.refs["tool-invoke"].classList.add("is-running");
-    this.refs["tool-invoke"].querySelector("span").textContent = "正在调用…";
+    this.updateInvokeButton();
+
     const startedAt = performance.now();
+    let entry;
     try {
-      const payload = await this.onToolInvoke(this.activeToolName, args);
-      const elapsedMs = payload?.elapsedMs ?? performance.now() - startedAt;
-      const outcome = payload?.policy?.outcome?.state || "accepted";
-      this.refs["tool-outcome"].textContent = `${outcome} · ${elapsedMs.toFixed(1)} ms`;
-      this.refs["tool-outcome"].dataset.tone = payload?.policy?.outcome?.verified === false ? "warn" : "pass";
-      this.refs["tool-result"].textContent = JSON.stringify(payload?.result ?? null, null, 2);
-      this.toolHistory.unshift({ name: this.activeToolName, args, result: payload?.result, outcome, elapsedMs, ok: true, time: new Date() });
+      const payload = await invoke(name, args);
+      const elapsedMs = Number.isFinite(payload?.elapsedMs) ? payload.elapsedMs : performance.now() - startedAt;
+      const policy = payload?.policy?.outcome;
+      const outcome = policy?.state || "accepted";
+      const tone = ["failed", "error", "blocked"].includes(outcome) ? "fail" : policy?.verified === true ? "pass" : "warn";
+      entry = { ...invocation, result: payload?.result, outcome, elapsedMs, tone };
     } catch (error) {
-      const elapsedMs = performance.now() - startedAt;
-      this.refs["tool-outcome"].textContent = `${error.code || "error"} · ${elapsedMs.toFixed(1)} ms`;
-      this.refs["tool-outcome"].dataset.tone = "fail";
-      this.refs["tool-result"].textContent = JSON.stringify({ error: error.message, code: error.code || null }, null, 2);
-      this.toolHistory.unshift({ name: this.activeToolName, args, error: error.message, outcome: error.code || "error", elapsedMs, ok: false, time: new Date() });
+      entry = { ...invocation, error: error?.message || String(error), code: error?.code || null, outcome: error?.code || "error", elapsedMs: performance.now() - startedAt, tone: "fail" };
+    }
+    entry.time = new Date();
+    this.toolHistory = [entry, ...this.toolHistory].slice(0, 12);
+    this.renderToolHistory();
+    if (this.invocation !== invocation) return;
+    this.refs["tool-outcome"].textContent = `${entry.name} · ${entry.outcome} · ${entry.elapsedMs.toFixed(1)} ms`;
+    this.refs["tool-outcome"].dataset.tone = entry.tone;
+    const result = entry.error !== undefined ? { error: entry.error, code: entry.code } : entry.result ?? null;
+    try {
+      this.refs["tool-result"].textContent = JSON.stringify(result, null, 2);
     } finally {
-      this.toolHistory = this.toolHistory.slice(0, 12);
-      this.renderToolHistory();
-      this.refs["tool-invoke"].disabled = false;
-      this.refs["tool-invoke"].classList.remove("is-running");
-      this.refs["tool-invoke"].querySelector("span").textContent = "调用工具";
+      this.invocation = null;
+      this.updateInvokeButton();
     }
   }
 
@@ -124,8 +154,9 @@ export class ToolWorkbenchController {
       this.refs["tool-history"].innerHTML = `<div class="obs-empty">暂无手动调用</div>`;
       return;
     }
-    this.refs["tool-history"].innerHTML = this.toolHistory.map((entry) => `<article class="obs-tool-history-item ${entry.ok ? "is-pass" : "is-fail"}">
-      <i></i><div><strong>${escapeHtml(entry.name)}</strong><small>${escapeHtml(entry.outcome)} · ${entry.elapsedMs.toFixed(1)} ms · ${entry.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</small></div>
+    this.refs["tool-history"].innerHTML = this.toolHistory.map((entry) => `<article class="obs-tool-history-item is-${entry.tone}">
+      <i></i><div><strong>${escapeHtml(entry.name)}</strong><small>${escapeHtml(entry.outcome)} · ${entry.elapsedMs.toFixed(1)} ms · ${entry.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</small>
+      ${entry.context ? `<small>${escapeHtml(entry.context.labId)} / ${escapeHtml(entry.context.scenarioId)}</small>` : ""}</div>
     </article>`).join("");
   }
 }
