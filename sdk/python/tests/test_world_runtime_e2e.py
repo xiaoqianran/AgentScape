@@ -10,6 +10,7 @@ import queue
 import shutil
 import subprocess
 import threading
+from time import sleep
 from uuid import uuid4
 
 import pytest
@@ -67,7 +68,7 @@ def test_world_operations_reconnect_snapshot_revision_and_transaction(live_mcp, 
     profile = request.node.callspec.params["live_mcp"]
     with WorldClient(url=url, token=token) as client:
         names = {op.name for op in client.operations()}
-        assert len(names) >= (25 if profile == "full" else 21)
+        assert len(names) == (29 if profile == "full" else 25)
         assert {"world.create", "world.close", "world.revisions", "query.objects",
                 "scene.transformTransaction", "simulation.step"} <= names
         assert ({"world.save", "world.restore", "asset.inspect", "asset.list"} <= names) == (profile == "full")
@@ -100,6 +101,53 @@ def test_world_operations_reconnect_snapshot_revision_and_transaction(live_mcp, 
         assert client.execute("world.close", world=world).ok
         with pytest.raises(WorldOperationError, match="SESSION_NOT_FOUND"):
             client.snapshot(world)
+
+
+@pytest.mark.parametrize("live_mcp", ["full", "scene"], indirect=True)
+def test_world_physics_navigation_live_catalog(live_mcp):
+    url, token, other = live_mcp
+    with WorldClient(url=url, token=token) as client:
+        names = {op.name for op in client.operations()}
+        assert {"physics.inspect", "navigation.preview", "navigation.diagnose", "navigation.move"} <= names
+        world = client.execute("world.create").data["worldSessionId"]
+        try:
+            actor = "agent_01"
+            command = {"actor": actor, "position": [4, 0, 2]}
+            before = client.execute("physics.inspect", {"id": actor}, world=world)
+            assert before.data["source"] == "solver" and before.data["motion"] is not None
+            preview = client.execute("navigation.preview", command, world=world)
+            assert preview.data["reachable"] and len(preview.data["path"]) > 1
+            assert preview.revision == before.revision
+            assert client.execute("navigation.diagnose", command, world=world).data["status"] == "reachable"
+            with pytest.raises(WorldOperationError, match="REVISION_REQUIRED"):
+                client.execute("navigation.move", command, world=world)
+            with WorldClient(url=url, token=other) as foreign:
+                with pytest.raises(WorldOperationError, match="SESSION_NOT_FOUND"):
+                    foreign.execute("physics.inspect", {"id": actor}, world=world)
+            request_id = str(uuid4())
+            accepted = client.execute("navigation.move", command, world=world,
+                                      expected_revision=preview.revision, request_id=request_id)
+            assert accepted.data["status"] == "running" and accepted.verification is None
+            assert client.execute("navigation.move", command, world=world,
+                                  expected_revision=preview.revision, request_id=request_id) == accepted
+            for _ in range(100):
+                try:
+                    outcome = client.execute("task.status", {"jobId": accepted.data["id"]}, world=world)
+                except WorldOperationError as error:
+                    if error.code != "SESSION_BUSY":
+                        raise
+                else:
+                    if outcome.data["status"] != "running":
+                        break
+                sleep(0.02)
+            else:
+                pytest.fail("navigation did not reach a terminal status")
+            assert outcome.data["status"] == "succeeded"
+            assert outcome.verification["status"] == "verified"
+            x, _, z = client.execute("physics.inspect", {"id": actor}, world=world).data["position"]
+            assert (x - 4) ** 2 + (z - 2) ** 2 < 0.3 ** 2
+        finally:
+            client.execute("world.close", world=world)
 
 
 @pytest.mark.parametrize("live_mcp", ["scene"], indirect=True)
