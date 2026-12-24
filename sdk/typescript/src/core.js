@@ -44,8 +44,12 @@ export function attach(scene) {
   const objects = new WeakMap();
   const listeners = new Set();
   const plugins = [];
-  let disposed = false;
+  let disposed = false, disposing = false;
   const ensureOpen = () => { if (disposed) throw new Error('SEMANTIC_WORLD_DISPOSED'); };
+  const ensureWritable = () => {
+    ensureOpen();
+    if (disposing) throw new Error('SEMANTIC_WORLD_DISPOSED');
+  };
   let world;
 
   const find = value => typeof value === 'string' ? entries.get(value) : objects.get(value);
@@ -82,7 +86,7 @@ export function attach(scene) {
   }
 
   function register(object, definition = {}) {
-    ensureOpen();
+    ensureWritable();
     if (!isObject(object)) fail('register(object) requires a THREE.Object3D');
     if (!definition || typeof definition !== 'object' || Array.isArray(definition)) fail('Invalid semantic definition');
     const id = definition.id ?? object.uuid;
@@ -106,7 +110,7 @@ export function attach(scene) {
   }
 
   function registerAction(target, name, value) {
-    ensureOpen();
+    ensureWritable();
     const entry = find(target);
     if (!entry) fail('SEMANTIC_ENTITY_NOT_FOUND');
     if (typeof name !== 'string' || !name.trim()) fail('Action name must be non-empty');
@@ -163,23 +167,51 @@ export function attach(scene) {
     },
     invoke,
     subscribe(listener) {
-      ensureOpen();
+      ensureWritable();
       if (typeof listener !== 'function') fail('Listener must be a function');
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     use(plugin, options) {
-      ensureOpen();
+      ensureWritable();
       const install = typeof plugin === 'function' ? plugin : plugin?.install?.bind(plugin);
       if (typeof install !== 'function') fail('Plugin requires an install(world, options) function');
-      const result = install(world, options);
-      const teardown = typeof result === 'function' ? result : result?.dispose?.bind(result);
+      const cleanups = [];
+      let accepting = true;
+      const scope = { defer(cleanup) {
+        if (!accepting) fail('Plugin cleanup must be registered during installation');
+        if (typeof cleanup !== 'function') fail('Plugin cleanup must be a function');
+        cleanups.push(cleanup);
+      } };
+      function teardown() {
+        const errors = [];
+        for (const cleanup of cleanups.splice(0).reverse()) {
+          try { cleanup(); } catch (error) { errors.push(error); }
+        }
+        if (errors.length === 1) throw errors[0];
+        if (errors.length) throw new AggregateError(errors, 'Plugin cleanup failed');
+      }
+      try {
+        const result = install(world, options, scope);
+        if (typeof result === 'function') scope.defer(result);
+        else if (typeof result?.dispose === 'function') scope.defer(() => result.dispose());
+        else if (result != null) fail('Plugin install must return a synchronous teardown or nothing');
+        ensureWritable();
+      } catch (error) {
+        accepting = false;
+        try { teardown(); } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], 'Plugin install and cleanup failed');
+        }
+        throw error;
+      }
+      accepting = false;
       const entry = { active: true, teardown };
       plugins.push(entry);
       return () => uninstall(entry);
     },
     dispose() {
-      if (disposed) return;
+      if (disposed || disposing) return;
+      disposing = true;
       for (const entry of [...plugins].reverse()) {
         try { uninstall(entry); } catch { /* Host scene disposal must remain reliable. */ }
       }
