@@ -138,6 +138,23 @@ describe('standalone Three.js semantic extension', () => {
     world.dispose();
   });
 
+  it('does not call host code or emit an action for a pre-aborted invocation', async () => {
+    const world = attach(new THREE.Scene()), object = new THREE.Group();
+    const available = vi.fn(() => true), execute = vi.fn(), listener = vi.fn();
+    world.register(object, {actions:{run:{available, execute}}});
+    world.subscribe(listener);
+    const reason = new Error('cancelled before invocation');
+    await expect(world.invoke(object, 'run', {}, {signal:AbortSignal.abort(reason)})).rejects.toBe(reason);
+    expect(available).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+    const controller = new AbortController();
+    world.registerAction(object, 'cancel', {available:() => {controller.abort(reason); return true;}, execute});
+    await expect(world.invoke(object, 'cancel', {}, {signal:controller.signal})).rejects.toBe(reason);
+    expect(execute).not.toHaveBeenCalled();
+    world.dispose();
+  });
+
   it('allows independent semantic registries on different scenes', () => {
     const first = new THREE.Scene(), second = new THREE.Scene();
     const a = new THREE.Mesh(), b = new THREE.Mesh();

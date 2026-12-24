@@ -101,12 +101,7 @@ export async function attachNativeScene({
   };
   try {
     const manifests = structuredClone(assetManifests);
-    if (assetBaseUrl) {
-      for (const manifest of Object.values(manifests)) {
-        if (manifest.source?.kind === 'glb') manifest.source.url = new URL(manifest.source.url, assetBaseUrl).href;
-      }
-    }
-    assets = assetModule || createAssetModule({ manifests, volatile: true, manifestStore: null, libraryStore: null });
+    assets = assetModule || createAssetModule({ manifests, assetBaseUrl, volatile: true, manifestStore: null, libraryStore: null });
     const environmentRoot = new THREE.Group();
     environmentRoot.name = 'AgentScapeEnvironment';
     world = createWorldRuntime({ assetModule: assets, partition, audioListener, audioThree, environmentFactory: () => ({

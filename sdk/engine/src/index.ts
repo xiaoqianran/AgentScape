@@ -24,9 +24,9 @@ export const AgentScape = {
   attach: attachNativeScene,
   extend: extendSemanticScene,
   openProject: openCodeProject,
-  async open({ canvas, project, bundle, environment = 'woodland-workshop', autoStart = true, rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null }: {
+  async open({ canvas, project, bundle, environment = 'woodland-workshop', autoStart = true, rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null, assetBaseUrl = null }: {
     canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number;
-    codeExecution?: {mode?:string;authorized?:boolean;wallTimeoutMs?:number}; codeExecutor?: any; codeGLTFLoader?: any; assetModule?: any;
+    codeExecution?: {mode?:string;authorized?:boolean;wallTimeoutMs?:number}; codeExecutor?: any; codeGLTFLoader?: any; assetModule?: any; assetBaseUrl?: string|null;
   } = {}) {
     if (bundle && project) throw Object.assign(new Error('Use project or bundle'), { code: 'INVALID_OPTIONS' });
     const container = typeof canvas === 'string' ? globalThis.document?.querySelector<HTMLElement>(canvas) : canvas;
@@ -35,7 +35,7 @@ export const AgentScape = {
       environment: { type: 'builtin', id: environment }, objects: [] };
     const executor = codeExecutor || createBrowserCodeExecutor(codeExecution);
     let scene;
-    try { scene = bundle ? await openScenePackage(bundle, { container, codeExecutor:executor, codeGLTFLoader, assetModule, rendererMode, pixelRatioScale }) : await openScene({ project: definition, container, codeExecutor:executor, codeGLTFLoader, assetModule, rendererMode, pixelRatioScale }); }
+    try { scene = bundle ? await openScenePackage(bundle, { container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, rendererMode, pixelRatioScale }) : await openScene({ project: definition, container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, rendererMode, pixelRatioScale }); }
     catch(error) { executor?.close(); throw error; }
     let frameId: number | undefined;
     if (container && autoStart) {

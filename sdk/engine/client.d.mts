@@ -103,11 +103,32 @@ export type PhysicsObservation = PhysicsInspection & (
     } }
   | { source: 'transform-state'; bodyType: null; motion: null }
 );
+export interface WorldSessionInfo {
+  worldSessionId: string; environmentId: string; tick: number; execution: 'running' | 'idle'; expiresAt: number | null;
+  actionBudget: Record<string, unknown>;
+}
+/** Known v1 payloads. An unrecognized operation still returns unknown. */
+export interface WorldOperationData {
+  'world.create': WorldSessionInfo;
+  'world.status': WorldSessionInfo;
+  'world.list': { sessions: WorldSessionInfo[] };
+  'world.close': { worldSessionId: string; state: 'closed' };
+  'world.restore': WorldSessionInfo;
+  'world.save': { saveId: string };
+  'world.revisions': RevisionPage;
+  'query.objects': { revision: number; total: number; offset: number; nextOffset: number | null;
+    objects: WorldSnapshot['objects'] };
+  'physics.inspect': PhysicsObservation;
+  'navigation.preview': NavigationPreview;
+  'navigation.diagnose': NavigationDiagnosis;
+  'navigation.move': { id: string; status: 'running' };
+}
 export interface AgentScapeClient {
   readonly server?: { name: string; version: string };
   readonly tools: readonly ToolSpec[];
   operations(options?: { signal?: AbortSignal }): Promise<readonly OperationSpec[]>;
   call<T = unknown>(name: string, input?: Record<string, unknown>, options?: Pick<OperationOptions, 'world' | 'signal'>): Promise<OperationResult<T>>;
+  execute<K extends keyof WorldOperationData>(operation: K, params?: Record<string, unknown>, options?: OperationOptions): Promise<OperationResult<WorldOperationData[K]>>;
   execute<T = unknown>(operation: string, params?: Record<string, unknown>, options?: OperationOptions): Promise<OperationResult<T>>;
   update<T = unknown>(world: string, id: string, changes: TransformChange, options?: Omit<OperationOptions, 'world'>): Promise<OperationResult<T>>;
   /** Read a revision-checked object projection from an authorized headless session. */

@@ -2,7 +2,7 @@
 
 ![AgentScape — A Shared 3D World for Humans & AI](docs/assets/agentscape-hero.png)
 
-The workspace version is `2.0.0-dev.1`. The three SDK manifests specify `1.0.0`. See the earlier [Beta 4 release notes](docs/releases/1.0.0-beta.4.md). The development workspace includes **code projects**: run multi-file Three.js with custom shaders and persistent logic, register new actions discoverable by AI, and save/reopen source, embedded resources and state. See the [Code Project contract](docs/modules/code-project.md) and local `/examples/code-project/` demo. This does not indicate a published npm release.
+[Developer API and examples](docs/developer-api.md) · [SDK installation and migration](docs/sdk-packages.md). Workspace and npm versions are independent; check the npm `latest` tag for the published version.
 
 [Native project import and object semantics (Chinese)](docs/modules/native-semantics.md) · [Plain Three.js reading desk](examples/code-project/native-reading-desk)
 
@@ -53,7 +53,7 @@ Edit [`apps/starter/scene.json`](apps/starter/scene.json) and reload. Your scene
 { "id": "reading-chair", "asset": "chair", "position": [-4, 0, 3] }
 ```
 
-Beta 2 is now published to the official npm Registry as three packages: agentscape3d (default lightweight Three.js semantic core), agentscape3d-engine (opt-in runtime), and agentscape3d-studio (opt-in website). Install any of them using the beta tag. The original all-in-one agentscape3d@1.0.0-beta.1 stays on latest for compatibility; this is a breaking migration for existing AgentScape.open() consumers. See [release notes](docs/releases/1.0.0-beta.2.md) and [migration guide](docs/sdk-packages.md).
+Install `agentscape3d three` for semantic actions, `agentscape3d-engine three` for physics and remote control, or `agentscape3d-studio` for the editor. Use the default npm tag; `@beta` is historical.
 
 ```js
 import { AgentScape } from 'agentscape3d-engine';

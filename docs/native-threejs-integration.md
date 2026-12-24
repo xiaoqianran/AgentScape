@@ -34,7 +34,7 @@ Agent 可通过 `studio_project.read` 的 compatibility 字段检查导入，调
 
 ## React Three Fiber 项目
 
-已有 React Three Fiber 工程可继续使用自己的开发服务器、依赖和渲染循环。以下入口来自本次本地构建的 Engine SDK，未发布到 npm。请确保已有工程与 SDK 共用一份 Three.js。
+已有 React Three Fiber 工程可继续使用自己的开发服务器、依赖和渲染循环。以下使用 Engine SDK 的 `/fiber-vite` 入口。请确保已有工程与 SDK 共用一份 Three.js。
 
 ### 在 Vite 项目发现画布
 
@@ -111,7 +111,7 @@ node dev/benchmarks/native-fiber.mjs
 保存失败不会发布新的最新指针；恢复失败会展示错误，并依赖 Runtime 的回滚机制维持原世界。宿主原项目的几何、材质、Shader、动画、源码和渲染循环从不进入 Overlay 存档。OPFS/IndexedDB 是当前浏览器来源的私有存储，清除站点数据或换设备不具有自动备份效果。生产项目请按下面章节提供自己的存储后端和权限规则。
 ## 1. 显式接入（推荐）
 
-在已经安装 `agentscape3d` 的可信 Three.js 项目中：
+在已经安装 `agentscape3d-engine three` 的可信 Three.js 项目中：
 
 ```js
 import { AgentScape } from 'agentscape3d-engine';

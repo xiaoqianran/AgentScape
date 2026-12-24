@@ -11,6 +11,8 @@ await world.addModel({ id: 'cup', asset: 'builtin://cup' });
 world.close();
 ~~~
 
+Browser hosts: `npx agentscape3d-engine assets public` installs the built-in robot and cabinet visuals in your static directory. For a subpath such as `/demo/`, pass `assetBaseUrl:'/demo/'` to `AgentScape.open`. The [starter walkthrough](https://github.com/xiaoqianran/AgentScape/blob/main/docs/developer-api.md) handles both automatically.
+
 ### React Three Fiber with Vite
 
 Add the plugin to your existing Vite plugin list. It intercepts client imports of Canvas from `@react-three/fiber` in the selected source folders. The host supplies React, Fiber and Three.js.
@@ -26,7 +28,7 @@ After the first frame, use `listNativeScenes()` or subscribe to new roots with `
 
 Supported entrypoints: agentscape3d-engine (browser and Node), agentscape3d-engine/node (Node helpers), agentscape3d-engine/mcp (MCP server, opt in).
 
-CLI: npx agentscape3d-engine starter my-world; npx agentscape3d-engine mcp. The web CLI forwards to the optional agentscape3d-studio package if installed.
+CLI: `npx agentscape3d-engine starter my-world`, then `cd my-world`, `npm install` and `npm run dev`. Open the printed URL and click **Pick up cup**; the status changes to **Verified** only when the runtime confirms the pickup. For MCP, use `npx agentscape3d-engine mcp`. The web CLI forwards to the optional agentscape3d-studio package if installed.
 
 The old AgentScape.attach({scene,camera,renderer}) and AgentScape.openProject() APIs remain in this package, including legacy execution policies for explicitly selected applications. The Core attach(scene) API is separate and imposes none of those policies.
 
@@ -128,7 +130,7 @@ including other actors and keyframes. It does not create an undo entry.
 
 With the separately installed Studio package, `agentscape start --worlds ./worlds` enables a single local host for dynamic worlds. Use `agentscape list`, `agentscape open <slug>`, or `agentscape run <entry> --worlds ./worlds` to register and open an explicit local source entry. The Node-only `agentscape3d-engine/runtime-host` export provides the shared Rolldown compiler and world catalogue routes. See [Runtime Host](https://github.com/xiaoqianran/AgentScape/blob/main/docs/architecture/runtime-host.md).
 
-## 使用已有 Three.js 对象（开发分支）
+## 使用已有 Three.js 对象
 
 从 Engine 调用单参数 attach(scene) 仍同步返回轻量语义 Core。
 传第二个参数时异步创建完整 Engine，默认由宿主驱动帧循环。
@@ -338,16 +340,16 @@ Native SDK and browser rendering do not go through this HTTP adapter.
 
 For a disconnected headless session, reconnect with the same credentials and
 call `client.snapshot(worldSessionId)` to recover a revision-checked object
-projection; see [snapshot recovery](../../docs/architecture/world-reconnection.md).
+projection; see [snapshot recovery](https://github.com/xiaoqianran/AgentScape/blob/main/docs/architecture/world-reconnection.md).
 No ambiguous edit is retransmitted, and live Studio snapshots are not supported.
 
 For live managed-edit notifications use `agentscape world watch --world <uuid>`
 or the Node client's `watchRevisions()`. Both receive the same revision pages
 over a single authenticated HTTP response, not a polling loop. See
-[live revision streams](../../docs/architecture/world-revision-streams.md)
+[live revision streams](https://github.com/xiaoqianran/AgentScape/blob/main/docs/architecture/world-revision-streams.md)
 for reconnect, limits and examples.
 
-For the dedicated physics and navigation commands and their SDK equivalents, see [Physics and navigation control](../../docs/capabilities/remote-physics-navigation.md).
+For the dedicated physics and navigation commands and their SDK equivalents, see [Physics and navigation control](https://github.com/xiaoqianran/AgentScape/blob/main/docs/capabilities/remote-physics-navigation.md).
 
 Use `agentscape world revisions` to obtain a revision cursor, `agentscape world snapshot` to read the object projection, and `agentscape world revisions --after-revision N` to detect managed edits since the last snapshot. Recover expired cursors by refreshing; notifications are bounded and do not contain object deltas or physics frames.
 

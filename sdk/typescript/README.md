@@ -49,6 +49,6 @@ Optional npm packages:
 - **agentscape3d-engine**: legacy full WorldRuntime, physics, assets and the explicit MCP integration
 - **agentscape3d-studio**: standalone Studio and static website
 
-See docs/sdk-packages.md and docs/semantic-core.md in the repository.
+See the [installation guide](https://github.com/xiaoqianran/AgentScape/blob/main/docs/sdk-packages.md) and [Core guide](https://github.com/xiaoqianran/AgentScape/blob/main/docs/semantic-core.md).
 
 Beta 2 changes the default package entry: the former all-in-one runtime moves to agentscape3d-engine. Install with npm install agentscape3d three. Code executes with the permissions of the host JavaScript environment; Core does not impose or claim a security boundary.

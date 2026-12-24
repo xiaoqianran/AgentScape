@@ -360,8 +360,8 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   return facade;
 }
 
-/** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
-export async function openScene({ project, partition = null, container = null, assetModule = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
+/** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
+export async function openScene({ project, partition = null, container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
   const definition = parseSceneProject(project);
   const environment = findProjectEnvironment(definition.environment.id);
   if (!environment) throw sceneError('ENVIRONMENT_UNAVAILABLE');
@@ -375,7 +375,7 @@ export async function openScene({ project, partition = null, container = null, a
       import('../../modules/asset/AssetModule.js'),
       import('../../modules/asset/registry/manifests/index.js')
     ]);
-    assets=createAssetModule({volatile:true,manifests:Object.fromEntries(['agent','cup','table','chair'].map(key=>[key,structuredClone(assetManifests[key])])),manifestStore:null,libraryStore:null});
+    assets=createAssetModule({assetBaseUrl,volatile:true,manifests:Object.fromEntries(['agent','cup','table','chair'].map(key=>[key,structuredClone(assetManifests[key])])),manifestStore:null,libraryStore:null});
   }
   if (typeof factory !== 'function') throw sceneError('ENVIRONMENT_FACTORY_INVALID');
   const environmentFactory = (options) => factory({ loadAssets: false, ...options });

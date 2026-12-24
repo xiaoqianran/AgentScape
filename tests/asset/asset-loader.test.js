@@ -28,6 +28,21 @@ describe('AssetLoader', () => {
     disposeObject3D(loaded.object);disposeObject3D(visual.object);
   });
 
+  it('resolves only bundled visuals under the host base without changing saved manifests', async () => {
+    const registry = new AssetRegistry();
+    const gltfLoader = { loadScene:vi.fn(async () => new THREE.Group()) };
+    const loader = new AssetLoader({ registry, gltfLoader, headless:false, assetBaseUrl:'https://example.test/my-world' });
+    const visual = await loader.instantiate('agent');
+    expect(gltfLoader.loadScene).toHaveBeenCalledWith('https://example.test/my-world/assets/agent-robot.glb');
+    expect(visual.manifest.source).toEqual({kind:'builtin'});
+    disposeObject3D(visual.object);
+    const custom = new AssetRegistry({manifests:{fixture:manifest({source:{kind:'glb', url:'/custom.glb'}})}});
+    const customLoader = new AssetLoader({registry:custom, gltfLoader, headless:false, assetBaseUrl:'https://example.test/my-world/'});
+    const other = await customLoader.instantiate('fixture');
+    expect(gltfLoader.loadScene).toHaveBeenCalledWith('/custom.glb');
+    disposeObject3D(other.object);
+  });
+
   it('materializes through a registered factory and attaches asset metadata', async () => {
     const registry = new AssetRegistry({ manifests:{ fixture:manifest() } });
     const loader = new AssetLoader({ registry, factories:{} });
