@@ -335,3 +335,8 @@ The owner `/mcp` endpoint exposes `world_operation_list` and
 the server's tool profile. Project/agent and actor routes keep their own
 allowlists; the V1 dispatcher is not an alternate authorization path.
 Native SDK and browser rendering do not go through this HTTP adapter.
+
+For a disconnected headless session, reconnect with the same credentials and
+call `client.snapshot(worldSessionId)` to recover a revision-checked object
+projection; see [snapshot recovery](../../docs/architecture/world-reconnection.md).
+No ambiguous edit is retransmitted, and live Studio snapshots are not supported.
