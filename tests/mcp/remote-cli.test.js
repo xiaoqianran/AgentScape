@@ -16,7 +16,7 @@ function cli(url, token, ...args) {
   if (typeof args.at(-1) === 'object') ({ stdin = '', world = '' } = args.pop());
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [cliPath, ...args], { windowsHide: true, env: { ...process.env,
-      AGENTSCAPE_MCP_TOKEN: token, AGENTSCAPE_MCP_URL: url, AGENTSCAPE_WORLD: world } });
+      AGENTSCAPE_MCP_TOKENS: '[]', AGENTSCAPE_MCP_TOKEN: token, AGENTSCAPE_MCP_URL: url, AGENTSCAPE_WORLD: world } });
     let stdout = '', stderr = '';
     const deadline = setTimeout(() => { child.kill(); reject(new Error('CLI subprocess exceeded test deadline')); }, 15000);
     child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
@@ -315,4 +315,35 @@ it('supports explicit CLI create replay and terminal task waiting',async()=>{
   expect(terminal.verification.status).toBe('verified');
   success(await cli(url,token,'world','close',config));
  });
+},30000);
+it('shows local MCP startup help and rejects unsupported options without a bearer',async()=>{
+  const url='http://127.0.0.1:1/mcp';
+  const help=await cli(url,'','mcp','--help');
+  expect(help.code).toBe(0);
+  expect(help.stderr).toBe('');
+  expect(help.stdout).toContain('--port');
+  expect(help.stdout).toContain('--data-root');
+  failure(await cli(url,'','mcp','--unknown'),2,'INVALID_ARGUMENTS');
+  failure(await cli(url,'','mcp','--port','70000'),2,'INVALID_ARGUMENTS');
+  failure(await cli(url,'','mcp','--port','0'),2,'TOKEN_REQUIRED');
+},20000);
+
+it('can require an actually verified terminal action without changing default wait receipts',async()=>{
+  await withServer('full',async(url,token)=>{
+    const client=await connect({url,token});
+    try{
+      const {data:{worldSessionId:world}}=await client.execute('world.create'),config={world};
+      const failed=await client.execute('scene.interact',{interaction:{action:'pickup',actor:'agent_01',target:'missing-object'}},config);
+      const terminal=success(await cli(url,token,'task','wait',failed.data.id,config));
+      expect(terminal.data.status).toBe('failed');
+      const required=failure(await cli(url,token,'task','wait',failed.data.id,'--require-verified',config),1,'TASK_NOT_VERIFIED');
+      expect(required.details).toEqual(terminal);
+      const route=await client.previewNavigation(world,{actor:'agent_01',position:[4,0,2]});
+      const job=await client.navigate(world,{actor:'agent_01',position:[4,0,2]},{world,expectedRevision:route.revision});
+      const verified=success(await cli(url,token,'task','wait',job.data.id,'--require-verified',config));
+      expect(verified.data.status).toBe('succeeded');
+      expect(verified.verification.status).toBe('verified');
+      await client.execute('world.close',{},config);
+    }finally{await client.close();}
+  });
 },30000);

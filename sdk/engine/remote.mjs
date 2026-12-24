@@ -15,7 +15,7 @@ export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
   object move <id> --to x,y,z | object scale <id> --uniform n
   scene observe | scene save [--format inline|world-file] | scene interact --stdin
   scene transaction --stdin --expected-revision N [--request-id UUID]
-  task status|cancel|wait <job-id> | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
+  task status|cancel|wait <job-id> [wait: --require-verified] | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
   physics inspect <object-id>
   navigation preview|diagnose <actor-id> --to x,y,z
   navigation move <actor-id> --to x,y,z --expected-revision N [--request-id UUID]
@@ -26,7 +26,7 @@ Use AGENTSCAPE_MCP_TOKEN; AGENTSCAPE_MCP_URL and AGENTSCAPE_WORLD are optional.`
 
 const string = { type: 'string' };
 const flags = { url: string, world: string, timeout: string, json: { type: 'boolean' }, help: { type: 'boolean' },
-  'legacy-full-transform': { type:'boolean' }, stdin: { type: 'boolean' }, to: string, uniform: string, scale: string, quaternion: string, position: string,
+  'legacy-full-transform': { type:'boolean' }, 'require-verified':{type:'boolean'}, stdin: { type: 'boolean' }, to: string, uniform: string, scale: string, quaternion: string, position: string,
   name: string, limit: string, offset: string, format: string, steps: string, 'after-revision': string, 'page-size': string, count: string,
   'expected-revision': string, 'request-id': string };
 const globals = ['url', 'timeout', 'json', 'help'];
@@ -273,9 +273,14 @@ export async function runRemote(command, args, env = process.env) {
     const steps = numeric(v.steps, '--steps', { min: 1, max: 600, integer: true });
     invoke = op('simulation.step', { steps }, { ...editOptions(), world: selectWorld() });
   } else if (command === 'task' && action==='wait') {
-    options('world');
+    options('world','require-verified');
     const worldId=selectWorld(),jobId=required(id,'job ID');
-    invoke=client=>client.waitTask(worldId,jobId,{timeoutMs:timeout,signal});
+    invoke=async client=>{
+      const receipt=await client.waitTask(worldId,jobId,{timeoutMs:timeout,signal});
+      if(v['require-verified']&&(receipt.data.status!=='succeeded'||receipt.verification?.status!=='verified'))
+        throw new AgentScapeClientError('TASK_NOT_VERIFIED','Task finished without verified success.',{details:receipt});
+      return receipt;
+    };
   } else if (command === 'task' && ['status', 'cancel'].includes(action)) {
     options('world');
     invoke = op('task.' + action, { jobId: required(id, 'job ID') }, { world: selectWorld() });
