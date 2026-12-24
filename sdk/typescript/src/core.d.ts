@@ -53,16 +53,27 @@ export interface SemanticEvent {
   /** Cleanup failures on disposed; remaining cleanup is still attempted. */
   errors?: readonly unknown[];
 }
+export interface SemanticPluginManifest {
+  readonly id: string;
+  readonly version: string;
+  readonly apiVersion: 1;
+  readonly requires?: { readonly core?: string; readonly capabilities?: readonly string[] };
+  readonly provides?: readonly string[];
+}
 export interface SemanticPluginScope {
+  /** Aborted before rollback or uninstall cleanup. Check after awaited work. */
+  readonly signal: AbortSignal;
   /** Register synchronous cleanup while installing; released in reverse order. */
   defer(cleanup: () => void): void;
 }
 /** Existing two-argument installers need no changes. */
 export interface SemanticPlugin {
+  readonly manifest?: SemanticPluginManifest;
   install(world: SemanticWorld, options?: unknown): void | (() => void) | { dispose(): void };
 }
 /** Use the scoped form when setup acquires more than one resource. */
 export interface ScopedSemanticPlugin {
+  readonly manifest?: SemanticPluginManifest;
   install(world: SemanticWorld, options: unknown, scope: SemanticPluginScope): ReturnType<SemanticPlugin['install']>;
 }
 export interface SemanticWorld {
@@ -77,6 +88,8 @@ export interface SemanticWorld {
   list(options?: { attachedOnly?: boolean }): SemanticEntity[];
   invoke(target: SemanticTarget, name: string, args?: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
   subscribe(listener: (event: SemanticEvent) => void): () => boolean;
+  hasCapability(name: string): boolean;
+  listCapabilities(): Array<{name: string; pluginId: string}>;
   use(plugin: ScopedSemanticPlugin | ScopedSemanticPlugin['install'], options?: unknown): () => boolean;
   /** Return cleanup failures on the first disposal; undefined on repeat or reentry. */
   dispose(options: {report: true}): {errors: readonly unknown[]} | undefined;
