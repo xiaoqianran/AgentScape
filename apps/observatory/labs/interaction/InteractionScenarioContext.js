@@ -1,3 +1,4 @@
+import { disposeScenarioVisuals } from "../disposeScenarioVisuals.js";
 import * as THREE from "three";
 import { createAssetModule } from "../../../../modules/asset/AssetModule.js";
 import { EventBus } from "../../../../foundation/EventBus.js";
@@ -6,7 +7,7 @@ import { PhysicsSystem } from "../../../../modules/world/runtime/systems/Physics
 import { RapierPhysicsBackend } from "../../../../modules/physics/RapierPhysicsBackend.js";
 import { SpatialSystem } from "../../../../modules/world/runtime/systems/SpatialSystem.js";
 import { InteractionSystem } from "../../../../modules/world/runtime/systems/InteractionSystem.js";
-import { ensureBoundsTrees, disposeBoundsTrees } from "../../../../modules/rendering/spatial/ThreeBvhRuntime.js";
+import { ensureBoundsTrees } from "../../../../modules/rendering/spatial/ThreeBvhRuntime.js";
 
 export class InteractionScenarioContext {
   constructor({ scene }) {
@@ -153,15 +154,7 @@ export class InteractionScenarioContext {
     this.interaction.cancelPending("OBSERVATORY_DISPOSED");
     this.physics.dispose();
     this.events.clear();
-    for (const object of this.visuals) {
-      this.scene.remove(object);
-      object.traverse?.((node) => {
-        disposeBoundsTrees(node);
-        node.geometry?.dispose?.();
-        if (Array.isArray(node.material)) node.material.forEach((material) => material.dispose?.());
-        else node.material?.dispose?.();
-      });
-    }
+    disposeScenarioVisuals(this.scene, this.visuals, { bvh: true });
     this.visuals = [];
     this.store.clear();
   }

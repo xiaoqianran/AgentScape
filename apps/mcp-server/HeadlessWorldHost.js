@@ -1,6 +1,5 @@
 import {ActionBudget} from './ActionBudget.js';
 import {createHash} from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { setImmediate as yieldLoop } from 'node:timers/promises';
 import { createSession } from '../../application/createSession.js';
 import { AgentTools } from '../../application/AgentTools.js';
@@ -30,8 +29,7 @@ export class HeadlessWorldHost {
  static async create(options = {}) {
   installHeadlessAssetIO();
   const manifests=structuredClone(assetManifests);
-  const bytes=await readFile(new URL('../../public/assets/cabinet.glb',import.meta.url));
-  manifests.cabinet.source={kind:'glb',url:`data:model/gltf-binary;base64,${bytes.toString('base64')}`};
+  const loader=createHeadlessGLTFLoader(),bytes=await loader.readTrustedBytes(manifests.cabinet.source.url);
   // Headless hosts never render: the agent keeps the procedural builtin
   // placeholder because its GLB atlas cannot be decoded without a DOM.
   // Physics, navigation and interaction semantics are identical.
@@ -39,7 +37,7 @@ export class HeadlessWorldHost {
   // Start with trusted template assets; later assets are compiled within this session.
   const local=Object.fromEntries(['agent','cabinet','cup','table'].map(id=>[id,manifests[id]]));
   const executor=options.executorFactory ? options.executorFactory() : createCodeExecutor({...options.codeExecution,configPath:options.sandboxConfig ?? options.codeExecution?.configPath});
-  const session=createSession(null,{codeExecutor:executor,codeGLTFLoader:createHeadlessGLTFLoader(),authoringOptions:{executeCode:request=>executor.execute(request)},assetModule:createAssetModule({manifests:local,compiledStore:options.repository?.compiledStore(options.owner),manifestStore:null,libraryStore:null,gltfLoader:createHeadlessGLTFLoader()}),environmentFactory:createWoodlandWorkshop});
+  const session=createSession(null,{codeExecutor:executor,codeGLTFLoader:createHeadlessGLTFLoader(),authoringOptions:{executeCode:request=>executor.execute(request)},assetModule:createAssetModule({manifests:local,compiledStore:options.repository?.compiledStore(options.owner),manifestStore:null,libraryStore:null,gltfLoader:loader}),environmentFactory:createWoodlandWorkshop});
   const {world}=session;
   const layout=getBenchmarkLayout(options.layout ?? 'a');
   const host=new HeadlessWorldHost(world,{...options,session,executor,layout});

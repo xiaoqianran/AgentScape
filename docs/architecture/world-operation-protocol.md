@@ -48,7 +48,7 @@
 | 阶段 | 仓库已有 / 本次覆盖 | 不应据此宣称 |
 |---|---|---|
 | 0 审计 | 已区分原生对象、Runtime、Skill、Scene 与传输适配的职责 | 所有历史接口已去重 |
-| 1 操作协议 | 共享请求、29 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
+| 1 操作协议 | 共享请求、30 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
 | 2 Runtime | 真实编辑、交互与保存仍走同一现有处理器 | 原生帧循环也必须走协议 |
 | 3 SDK | 既有 NativeObjectScene 和 native-object-sdk 回归 | 新 SDK 发布或所有原生对象均可远程编辑 |
 | 4 Client | Node/Python 客户端；headless 管理修订有界恢复与 [实时推送](world-revision-streams.md) | 任意写入安全重试、永久事件日志或 Studio 完整事件流 |
@@ -64,8 +64,8 @@
 
 ### Explicit creation and reliable retries
 
-- Current servers advertise `supportsOptionalRequestId: true` for `world.create`. The original requestId catalog value remains unchanged for older v1 clients. A supplied UUID replays the same owner's in-flight or recently settled creation (bounded to 256 records / five minutes; settled records may be evicted under pressure). After a closed world, a retained creation ID reports `SESSION_NOT_FOUND`; it does not create a replacement. Persist the UUID before issuing the request; without it legacy creation is not idempotent. Do not reuse expired IDs to retry ambiguous requests. New Node and Python clients generate a UUID if omitted; the error preserves it for explicit recovery.
-- `client.prepareUpdate(world,id,changes)` reads the exact current transform/revision and returns a JSON-serializable envelope. Persist it before dispatching `client.execute(plan.operation,plan.params,plan.options)`; retry the exact envelope, not another shorthand update. No automatic write replay.
+- Current servers advertise `supportsOptionalRequestId: true` for `world.create`. The original requestId catalog value remains unchanged for older v1 clients. A supplied UUID replays the same owner's in-flight or still-live creation (the live map is bounded by the session and request limits, and another owner's failed requests cannot evict it). Closed/failed tombstones use a separate bounded window (256 settled records / five minutes, evictable under pressure). After a closed world, a retained creation ID reports `SESSION_NOT_FOUND`; it does not create a replacement. Persist the UUID before issuing the request; without it legacy creation is not idempotent. Do not reuse expired IDs to retry ambiguous requests. New Node and Python clients generate a UUID if omitted; the error preserves it for explicit recovery.
+- `client.prepareUpdate(world,id,changes)` reads the current managed revision and returns a JSON-serializable `object.patchTransform` envelope containing only changed fields. The owner-only, headless patch resolves unspecified position and quaternion from the current physics solver and scale from the live managed object under the session lock. Managed revisions do not track physics ticks; partial updates must not replay a stale full pose. Old servers or Studio require explicit `allowLegacyFullTransform:true` (Python `allow_legacy_full_transform=True`, CLI `--legacy-full-transform`) to use the old full-transform overwrite, which cannot protect physics frames. Persist it before dispatching `client.execute(plan.operation,plan.params,plan.options)`; retry the exact envelope, not another shorthand update. No automatic write replay.
 - `client.waitTask(world,jobId,{timeoutMs,pollMs,signal})`, `agentscape task wait`, and Python `wait_task` wait for a terminal receipt, including failure/cancellation; verify result evidence separately. A cancelled or timed-out local wait does not cancel the server task. Use `task.cancel` explicitly.
 - Invalid operation parameters report up to 16 structured schema issue codes and bounded field paths; unknown dictionary paths are masked (`*`). Values and arbitrary keys are omitted.
 - Local MCP defaults to no idle expiry as before. Set `AGENTSCAPE_MCP_IDLE_TTL_MS` (1000–86400000) explicitly to expire idle worlds; active mutations remain protected, ordinary authorized reads refresh the lease, and passive revision watches do not keep it alive. Public service defaults remain unchanged.

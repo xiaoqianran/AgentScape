@@ -48,6 +48,16 @@ _ALLOWED_TRANSITIONS = {
 }
 
 
+def _valid_provider_operation(provider: str, operation: str) -> bool:
+    return bool(provider and operation.startswith(f"{provider}.") and re.search(r"\.v\d+$", operation))
+
+
+def _assert_job_fields(job: JobState, expected: dict[str, object], context: str) -> None:
+    for field, value in expected.items():
+        if getattr(job, field) != value:
+            raise ContractError(f"{context} identity 不一致: {field}")
+
+
 @dataclass(frozen=True, slots=True)
 class JobState:
     id: str
@@ -70,12 +80,7 @@ class JobState:
     def __post_init__(self) -> None:
         if not SAFE_JOB_ID.fullmatch(self.id):
             raise ContractError(f"Job ID 无效: {self.id!r}")
-        valid_operation = (
-            bool(self.provider)
-            and self.operation.startswith(f"{self.provider}.")
-            and re.search(r"\.v\d+$", self.operation)
-        )
-        if not valid_operation:
+        if not _valid_provider_operation(self.provider, self.operation):
             raise ContractError("Job operation 必须是稳定的 provider-scoped operation ID")
         if self.status not in JOB_STATUSES:
             raise ContractError(f"未知 Job 状态: {self.status!r}")
@@ -214,9 +219,7 @@ class JobController:
             "request_hash": request.request_hash,
             "idempotency_key": request.idempotency_key,
         }
-        for field, value in expected.items():
-            if getattr(job, field) != value:
-                raise ContractError(f"Job submit response identity 不一致: {field}")
+        _assert_job_fields(job, expected, "Job submit response")
 
     @staticmethod
     def _assert_identity(previous: JobState, current: JobState) -> None:

@@ -1,3 +1,5 @@
+import { runCleanups, requireSync } from './lifecycle.js';
+
 /** Explicit ownership only. Borrowed objects should never be registered. */
 export function createScope() {
   const stack = [];
@@ -12,10 +14,7 @@ export function createScope() {
   function dispose() {
     if (closed) return;
     closed = true;
-    const errors = [];
-    while (stack.length) {
-      try { stack.pop()(); } catch (error) { errors.push(error); }
-    }
+    const errors = runCleanups(stack.splice(0).reverse(), cleanup => requireSync(cleanup(), 'SCOPE_CLEANUP_MUST_BE_SYNCHRONOUS'));
     if (errors.length) throw new AggregateError(errors, 'SCOPE_CLEANUP_FAILED');
   }
   return { own, dispose };

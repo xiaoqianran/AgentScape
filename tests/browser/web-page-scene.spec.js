@@ -228,3 +228,38 @@ test('web discovery reports exact partial count when per-scene management budget
   await expect(stats).toContainText('部分对象未发现');
   await expect(stats).toHaveAttribute('role','alert');
 });
+
+test('web dynamic deletion discards only the stale history entry and both selectors remain bounded',async({page})=>{
+  const html=auditPageHtml(300).replace('renderer.render(scene,camera);','renderer.render(scene,camera);window.removeLast=()=>{scene.remove(window.items[299]);scene.children.reverse();renderer.render(scene,camera)};');
+  await page.goto('/studio/?page=world');
+  await page.getByRole('button',{name:'代码世界',exact:true}).click();
+  await page.locator('.code-project-editor input[type=file]').first().setInputFiles({name:'dynamic.html',mimeType:'text/html',buffer:Buffer.from(html)});
+  await page.locator('.code-project-run').click();
+  const canvas=page.frameLocator('.studio-code-project-viewport iframe').locator('canvas');
+  await expect(canvas).toBeVisible();
+  await page.getByRole('button',{name:'场景编辑',exact:true}).click();
+  const visual=page.getByLabel('代码世界可视化编辑'),choices=visual.getByLabel('可视化对象列表');
+  const interaction=page.getByLabel('交互对象',{exact:true});
+  await expect(visual.getByLabel('网页对象发现状态')).toContainText('301 / 301');
+  await expect.poll(()=>interaction.locator('option').count()).toBeLessThanOrEqual(130);
+  await page.getByLabel('搜索交互对象').fill('Audit298');
+  await interaction.selectOption({label:'Audit298 · 可编辑对象'});
+  await visual.getByLabel('position X').fill('5');
+  await visual.getByRole('button',{name:'应用变换'}).click();
+  await expect.poll(()=>canvas.evaluate(()=>window.items[298].position.x)).toBe(5);
+  await visual.getByLabel('搜索网页对象').fill('Audit299');
+  await choices.selectOption({label:'代码 · Audit299'});
+  await visual.getByLabel('position X').fill('7');
+  await visual.getByRole('button',{name:'应用变换'}).click();
+  await expect.poll(()=>canvas.evaluate(()=>window.items[299].position.x)).toBe(7);
+  await page.waitForTimeout(1300);
+  await canvas.evaluate(()=>window.removeLast());
+  await expect(visual.getByLabel('网页对象发现状态')).toContainText('300 / 300');
+  const undo=visual.getByRole('button',{name:'撤销',exact:true});
+  await undo.click();
+  await expect(visual.getByRole('status')).toContainText('已跳过失效对象的历史记录');
+  expect(await canvas.evaluate(()=>[window.items[298].position.x,window.items[299].position.x])).toEqual([5,7]);
+  await expect(undo).toBeEnabled();
+  await undo.click();await expect.poll(()=>canvas.evaluate(()=>window.items[298].position.x)).toBe(0);
+  await expect(undo).toBeDisabled();
+});

@@ -116,9 +116,7 @@ export class PhysicsSystem {
     return this;
   }
 
-  resetWorld() {
-    const previousWorld=this.world;
-    const previousController=this.characterController;
+  #clearRuntimeRecords() {
     this.solverBoosts?.clear();
     this.entries.clear();
     this.colliderProvenance.clear();
@@ -128,6 +126,12 @@ export class PhysicsSystem {
     this.collisionPairs.clear();
     this.collisionEvents.length=0;
     this.collisionGroupBits.clear();
+  }
+
+  resetWorld() {
+    const previousWorld=this.world;
+    const previousController=this.characterController;
+    this.#clearRuntimeRecords();
     this.characterController=null;
     if(previousWorld && previousController) this.backend.removeCharacterController(previousWorld,previousController);
     if(previousWorld) this.backend.dispose(previousWorld);
@@ -692,12 +696,9 @@ export class PhysicsSystem {
     if (!colliders.length) return {checked:false,clear:false,reason:'ROOT_COLLIDER_UNAVAILABLE'};
     const excluded=new Set(excludeIds);
     const blockedBy=new Set();
-    const shapeFor=(spec)=>{
-      return this.backend.createQueryShape(spec);
-    };
     this.backend.syncSceneQueries(this.world);
     for(let i=0;i<colliders.length;i++) {
-      const spec=colliders[i],shape=shapeFor(spec);
+      const spec=colliders[i],shape=this.backend.createQueryShape(spec);
       if (!shape) return {checked:false,clear:false,reason:'ROOT_COLLIDER_UNSUPPORTED',collider:i,shape:spec.shape || null};
       const local=spec.translation || [0,0,0];
       const rootRotation=new THREE.Quaternion(...quaternion).normalize();
@@ -719,76 +720,55 @@ export class PhysicsSystem {
     return {checked:true,clear:true,blockedBy:[],coverage:Object.keys(manifest.parts || {}).length?'root-only':'full-root'};
   }
 
-  checkBodyPose(id, targetPosition, targetRotation = null, { excludeIds = [] } = {}) {
-    if (!this.backend.hasCapability('collision')) return {clear:false,code:'PHYSICS_CAPABILITY_UNAVAILABLE',capability:'collision'};
-    const entry = this.entries.get(id);
-    if (!entry || entry.parts.size) return { clear:false, code:'CARRY_BODY_UNSUPPORTED' };
-    const bodyPose=this.backend.bodyPose(entry.body);
-    const bodyRotation=new THREE.Quaternion(...bodyPose.rotation);
-    const nextRotation = targetRotation ? new THREE.Quaternion(...targetRotation) : bodyRotation.clone();
-    const targetBody = new THREE.Vector3(...targetPosition);
-    const excluded = new Set([id, ...excludeIds]);
-    const filter=this.#colliderFilterExcluding(excluded);
-
-    this.backend.syncSceneQueries(this.world);
-    const bodyColliders=this.backend.colliders(entry.body);
-    for (let i=0;i<bodyColliders.length;i++) {
-      const collider=bodyColliders[i];
-      const snapshot=this.backend.colliderSnapshot(collider);
-      const spec = entry.rootSpec.colliders?.[i] || {};
-      if (!['box','cylinder','capsule'].includes(spec.shape)) return { clear:false, code:'CARRY_COLLIDER_UNSUPPORTED', collider:i, shape:spec.shape || null };
-      const local = new THREE.Vector3(...(spec.translation || [0,0,0]));
-      const targetCenter = local.applyQuaternion(nextRotation).add(targetBody);
-      let overlap = null;
-      const colliderRotation=nextRotation.clone().multiply(new THREE.Quaternion(...(spec.rotation || [0,0,0,1])));
-      this.backend.intersectionsWithShape(this.world,targetCenter,colliderRotation,snapshot.shapeRef,(other)=>{
-        const parent=this.backend.colliderParent(other);
-        const owner=parent ? this.ownerOfBody(parent) : null;
-        if (owner && excluded.has(owner.id)) return true;
-        overlap = owner?.id || '$environment';
-        return false;
-      },{excludeCollider:collider,excludeBody:entry.body,predicate:filter});
-      if (overlap) return { clear:false, code:'CARRY_TARGET_BLOCKED', collider:i, blockedBy:[overlap] };
-    }
-    return { clear:true };
+  checkBodyPose(id, targetPosition, targetRotation = null, {excludeIds = []} = {}) {
+    return this.#checkCarryGeometry(id,targetPosition,targetRotation,excludeIds,false);
   }
 
-  checkBodyMotion(id, targetPosition, targetRotation = null, { excludeIds = [] } = {}) {
-    if (!this.backend.hasCapability('collision')) return {clear:false,code:'PHYSICS_CAPABILITY_UNAVAILABLE',capability:'collision'};
-    const entry = this.entries.get(id);
-    if (!entry || entry.parts.size) return { clear:false, code:'CARRY_BODY_UNSUPPORTED' };
-    const bodyPose=this.backend.bodyPose(entry.body);
-    const bodyRotation=new THREE.Quaternion(...bodyPose.rotation);
-    const nextRotation = targetRotation ? new THREE.Quaternion(...targetRotation) : bodyRotation.clone();
-    const targetBody = new THREE.Vector3(...targetPosition);
-    const blockedBy = new Set();
-    const excluded = new Set([id, ...excludeIds]);
-    const filter=this.#colliderFilterExcluding(excluded);
+  checkBodyMotion(id, targetPosition, targetRotation = null, {excludeIds = []} = {}) {
+    const sweep=this.#checkCarryGeometry(id,targetPosition,targetRotation,excludeIds,true);
+    return sweep.clear ? this.checkBodyPose(id,targetPosition,targetRotation,{excludeIds}) : sweep;
+  }
 
+  // Sweeps and destination overlaps share exactly the same supported shapes,
+  // transforms and exclusions; keep the sweep-before-overlap precedence.
+  #checkCarryGeometry(id,targetPosition,targetRotation,excludeIds,sweep) {
+    if (!this.backend.hasCapability('collision')) return {clear:false,code:'PHYSICS_CAPABILITY_UNAVAILABLE',capability:'collision'};
+    const entry=this.entries.get(id);
+    if (!entry || entry.parts.size) return {clear:false,code:'CARRY_BODY_UNSUPPORTED'};
+    const {rotation}=this.backend.bodyPose(entry.body);
+    const nextRotation=new THREE.Quaternion(...(targetRotation || rotation));
+    const targetBody=new THREE.Vector3(...targetPosition),excluded=new Set([id,...excludeIds]);
+    const filter=this.#colliderFilterExcluding(excluded);
     this.backend.syncSceneQueries(this.world);
-    const bodyColliders=this.backend.colliders(entry.body);
-    for (let i=0;i<bodyColliders.length;i++) {
-      const collider=bodyColliders[i];
-      const snapshot=this.backend.colliderSnapshot(collider);
-      const spec = entry.rootSpec.colliders?.[i] || {};
-      if (!['box','cylinder','capsule'].includes(spec.shape)) return { clear:false, code:'CARRY_COLLIDER_UNSUPPORTED', collider:i, shape:spec.shape || null };
-      const local = new THREE.Vector3(...(spec.translation || [0,0,0]));
-      const targetCenter = local.applyQuaternion(nextRotation).add(targetBody);
-      const delta=targetCenter.clone().sub(new THREE.Vector3(snapshot.position.x,snapshot.position.y,snapshot.position.z));
-      if (delta.lengthSq() > 1e-12) {
+    for(const [i,collider] of this.backend.colliders(entry.body).entries()) {
+      const snapshot=this.backend.colliderSnapshot(collider),spec=entry.rootSpec.colliders?.[i] || {};
+      if (!['box','cylinder','capsule'].includes(spec.shape))
+        return {clear:false,code:'CARRY_COLLIDER_UNSUPPORTED',collider:i,shape:spec.shape || null};
+      const targetCenter=new THREE.Vector3(...(spec.translation || [0,0,0])).applyQuaternion(nextRotation).add(targetBody);
+      const options={excludeCollider:collider,excludeBody:entry.body,predicate:filter};
+      if(sweep) {
+        const delta=targetCenter.clone().sub(new THREE.Vector3(snapshot.position.x,snapshot.position.y,snapshot.position.z));
+        if(delta.lengthSq()<=1e-12)continue;
         const hit=this.backend.castCollider(this.world,collider,delta.toArray(),{
-          excludeCollider:collider,excludeBody:entry.body,predicate:filter,
-          targetDistance:0,maxToi:1,stopAtPenetration:false
+          ...options,targetDistance:0,maxToi:1,stopAtPenetration:false
         });
         if(hit) {
-          const parent=this.backend.colliderParent(hit.collider);
-          const owner=parent ? this.ownerOfBody(parent) : null;
-          blockedBy.add(owner?.id || '$environment');
-          return {clear:false,code:'CARRY_SWEEP_BLOCKED',collider:i,blockedBy:[...blockedBy],toi:hit.timeOfImpact};
+          const parent=this.backend.colliderParent(hit.collider),owner=parent ? this.ownerOfBody(parent) : null;
+          return {clear:false,code:'CARRY_SWEEP_BLOCKED',collider:i,blockedBy:[owner?.id || '$environment'],toi:hit.timeOfImpact};
         }
+      } else {
+        let overlap=null;
+        const colliderRotation=nextRotation.clone().multiply(new THREE.Quaternion(...(spec.rotation || [0,0,0,1])));
+        this.backend.intersectionsWithShape(this.world,targetCenter,colliderRotation,snapshot.shapeRef,other=>{
+          const parent=this.backend.colliderParent(other),owner=parent ? this.ownerOfBody(parent) : null;
+          if(owner && excluded.has(owner.id))return true;
+          overlap=owner?.id || '$environment';
+          return false;
+        },options);
+        if(overlap)return {clear:false,code:'CARRY_TARGET_BLOCKED',collider:i,blockedBy:[overlap]};
       }
     }
-    return this.checkBodyPose(id,targetPosition,targetRotation,{excludeIds});
+    return {clear:true};
   }
 
   cancelCharacterMovement(id) {
@@ -1659,15 +1639,7 @@ export class PhysicsSystem {
   }
 
   dispose() {
-    this.solverBoosts?.clear();
-    this.entries.clear();
-    this.colliderProvenance.clear();
-    this.colliderHandles.clear();
-    this.colliderRuntime.clear();
-    this.#watchedColliders = null;
-    this.collisionPairs.clear();
-    this.collisionEvents.length=0;
-    this.collisionGroupBits.clear();
+    this.#clearRuntimeRecords();
     if(this.world && this.characterController) this.backend.removeCharacterController(this.world,this.characterController);
     this.characterController = null;
     this.backend.dispose(this.world);

@@ -15,6 +15,7 @@ export class CommandHistory {
     this.pending = null;
     this.suspended = false;
     this.applying = false;
+    this.lastSkipped = null;
   }
 
   assertOpen() {
@@ -42,6 +43,7 @@ export class CommandHistory {
     this.undoStack.push(command);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack.length = 0;
+    this.lastSkipped = null;
     this.onCommit();
     this.notify('history.changed', this.status());
     this.notify('history.recorded', { label: command.label, meta:copy(command.meta) });
@@ -65,6 +67,7 @@ export class CommandHistory {
     this.undoStack.push({label,before:copy(before),after:copy(after),apply,meta:copy(meta),at:Date.now()});
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack.length = 0;
+    this.lastSkipped = null;
     this.onCommit();
     this.notify('history.changed',this.status());
     this.notify('history.recorded',{label,meta});
@@ -74,7 +77,7 @@ export class CommandHistory {
   cancel() { this.pending = null; }
   canUndo() { return this.undoStack.length > 0; }
   canRedo() { return this.redoStack.length > 0; }
-  status() { return { undo: this.undoStack.length, redo: this.redoStack.length, canUndo: this.canUndo(), canRedo: this.canRedo() }; }
+  status() { return { undo: this.undoStack.length, redo: this.redoStack.length, canUndo: this.canUndo(), canRedo: this.canRedo(), ...(this.lastSkipped?{lastSkipped:copy(this.lastSkipped)}:{}) }; }
 
   async undo() { return this.step('undo'); }
   async redo() { return this.step('redo'); }
@@ -90,7 +93,7 @@ export class CommandHistory {
       throw error;
     }
     const expected=(direction==='undo'?this.undoStack:this.redoStack).at(-1);
-    if(!expected)return false;
+    if(!expected){this.lastSkipped=null;return false;}
     return this.runExclusive(() => this.applyStep(direction,expected));
   }
 
@@ -106,6 +109,8 @@ export class CommandHistory {
     if(expected&&command!==expected)return false;
     this.applying = true;
     this.suspended = true;
+    this.lastSkipped=null;
+    let skipped=null;
     try {
       // Restore owns its input. A partially failing or mutating restore
       // must never corrupt the historical source or the next retry.
@@ -113,11 +118,26 @@ export class CommandHistory {
       if (command.apply) await command.apply(state);
       else await this.apply(state, copy(undoing ? command.beforePhysics : command.afterPhysics));
       this.assertOpen();
+    } catch(error) {
+      // A code-owned object may have disappeared since its edit was recorded.
+      // Only this exact external command + missing-object error is non-replayable;
+      // all other failures preserve the original command for a safe retry.
+      if(command.label!=='scene:editNative'||!command.apply||command.meta?.source!=='scene-api'||
+        typeof command.meta.id!=='string'||error?.code!=='NATIVE_EDIT_OBJECT_NOT_FOUND')throw error;
+      this.assertOpen();
+      skipped={direction,label:command.label,id:command.meta.id,reason:error.code};
     } finally {
       this.suspended = false;
       this.applying = false;
     }
     from.pop();
+    if(skipped){
+      this.lastSkipped=skipped;
+      this.onCommit();
+      this.notify('history.changed',this.status());
+      this.notify('history.skipped',copy(skipped));
+      return false; // This click only discards the stale command, never performs an older edit.
+    }
     to.push(command);
     this.onCommit();
     this.notify('history.changed', this.status());
@@ -139,6 +159,7 @@ export class CommandHistory {
     this.undoStack.length = 0;
     this.redoStack.length = 0;
     this.pending = null;
+    this.lastSkipped = null;
     this.notify('history.changed', this.status());
   }
 }

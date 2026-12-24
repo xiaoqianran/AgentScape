@@ -12,7 +12,7 @@ import { LocalAssetLibrary } from './persistence/LocalAssetLibrary.js';
 import { LocalAssetLibraryStore } from './persistence/LocalAssetLibraryStore.js';
 import { assetAdmission } from './model/admission.js';
 import { mechanicalDraftSchema, mechanicalDraftToAssetRecipe, mechanicalDraftToManifest } from './model/MechanicalAssetDraft.js';
-import { recipeSchema, canonicalAssetJson, assetDigest, assertEmbeddedGLB, interactionReviewSchema } from './model/AssetInputContracts.js';
+import { recipeSchema, canonicalAssetJson, assetDigest, assertEmbeddedGLB, interactionReviewSchema, portableAssetDefinition } from './model/AssetInputContracts.js';
 
 /** Load an unregistered visual asset, with optional GLTF plugins. The caller
  * owns the returned scene; the temporary decoder/loader is always released. */
@@ -61,6 +61,8 @@ export async function verifyAndUpdateAssetArticulation(assets,assetId,options) {
  const admission=assetAdmission(manifest);
  return {...report,readiness:admission.status,admission};
 }
+
+const assetReceipt = (manifest, hash, admission = assetAdmission(manifest)) => ({asset:`asset://sha256/${hash}`,manifest,admission});
 
 export function createAssetModule({
   manifests,
@@ -121,6 +123,8 @@ export function createAssetModule({
         return entry.bytes.slice();
       }
       if (manifest.source.kind !== 'glb') throw new Error('RESOURCE_UNAVAILABLE');
+      const trusted=await loader.gltfLoader.readTrustedBytes?.(manifest.source.url);
+      if(trusted) return trusted;
       const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
       return new AssetCompiler({ store }).fetchBytes(manifest.source.url);
     },
@@ -133,7 +137,10 @@ export function createAssetModule({
         for (const entry of entries) if (registry.has(entry.manifest.id)) {
           const existing = registry.getManifest(entry.manifest.id);
           const definition = Object.fromEntries(Object.keys(entry.expectedDefinition).map(key => [key, existing[key]]));
-          if (canonicalAssetJson(definition) !== canonicalAssetJson(entry.expectedDefinition) || await assetDigest(await module.readAssetBytes(existing.id)) !== entry.expectedSourceHash) throw new Error('ASSET_ID_CONFLICT');
+          const existingHash=await assetDigest(await module.readAssetBytes(existing.id));
+          const originalMatches=canonicalAssetJson(definition)===canonicalAssetJson(entry.expectedDefinition) && existingHash===entry.expectedSourceHash;
+          const compiledMatches=existing.source.kind==='compiled' && canonicalAssetJson(portableAssetDefinition(existing))===canonicalAssetJson(portableAssetDefinition(entry.manifest)) && existingHash===await assetDigest(entry.bytes);
+          if(!originalMatches && !compiledMatches) throw new Error('ASSET_ID_CONFLICT');
         }
         for (const entry of entries) {
           if (registry.has(entry.manifest.id)) continue;
@@ -177,7 +184,8 @@ export function createAssetModule({
         ? await compiler.compileVisual({ bytes, assetId:id, label:definition.label, persist:false })
         : await compiler.compile({ bytes, assetId:id, sourceName:'package.glb', definition,
           authoringIntent:{usage:'interactive'}, persist:false });
-      output.manifest.capabilityLevel = definition.capabilityLevel;
+      if(definition.capabilityLevel == null) delete output.manifest.capabilityLevel;
+      else output.manifest.capabilityLevel = definition.capabilityLevel;
       if (Object.values(output.manifest.parts || {}).some(part=>part.joint && part.joint.type!=='fixed')) {
         if (!articulationVerifier) throw Object.assign(new Error('Runtime verification unavailable'), {code:'RUNTIME_VERIFICATION_UNAVAILABLE'});
         const report=await articulationVerifier.verify(id,{manifest:output.manifest,requireRegistration:true,requireSettled:true,
@@ -249,7 +257,7 @@ export function createAssetModule({
       const {assertObservedMotionReview}=await import('./production/verification/ObservedMotionReview.js');
       assertObservedMotionReview(proposal,review);
       const hash=await assetDigest(new TextEncoder().encode(canonicalAssetJson({source:proposal.sourceHash,review,compiler:'interaction-v1'}))),assetId=`asset_${hash}`;
-      if(registry.has(assetId)) return {asset:`asset://sha256/${hash}`,manifest:registry.getManifest(assetId),admission:assetAdmission(registry.getManifest(assetId))};
+      if(registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
       if(!articulationVerifier) throw Object.assign(new Error('Runtime verification unavailable'),{code:'RUNTIME_VERIFICATION_UNAVAILABLE'});
       const {AssetCompiler}=await import('./production/compiler/AssetCompiler.js');
       const output=await new AssetCompiler({store,version:'interaction-v1'}).compile({bytes,assetId,sourceName:name,
@@ -266,7 +274,7 @@ export function createAssetModule({
         output.manifest.compiler.quality.status=output.manifest.compiler.quality.advisory.length?'provisional':'ready';
         output.manifest.provenance.interactionSource={sourceHash:proposal.sourceHash,urdfHash:proposal.urdfHash,proposalId:proposal.proposalId};
         await module.registerManifest(output.manifest);
-        return {asset:`asset://sha256/${hash}`,manifest:output.manifest,admission:assetAdmission(output.manifest)};
+        return assetReceipt(output.manifest,hash);
       } catch(error) { await store.delete?.(assetId);throw error; }
     },
     async importGLB({ bytes, level = 'visual', label = 'Imported model', review = null, urdfBytes, name }) {
@@ -277,17 +285,17 @@ export function createAssetModule({
       bytes = bytes.slice();
       assertEmbeddedGLB(bytes);
       const hash = await assetDigest(bytes), assetId = `asset_${hash}`;
-      if (registry.has(assetId)) return { asset: `asset://sha256/${hash}`, manifest: registry.getManifest(assetId), admission: assetAdmission(registry.getManifest(assetId)) };
+      if (registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
       const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
       const output = await new AssetCompiler({ store, version: 'v2-input-1' }).compileVisual({ bytes, assetId, label });
       output.manifest.contentHash = hash;
       await module.registerManifest(output.manifest);
-      return { asset: `asset://sha256/${hash}`, manifest: output.manifest, admission: assetAdmission(output.manifest) };
+      return assetReceipt(output.manifest,hash);
     },
     async importRecipe(input) {
       const recipe = recipeSchema.parse(input);
       const hash = await assetDigest(new TextEncoder().encode(canonicalAssetJson({ recipe, compiler: 'v2-input-1' }))), assetId = `asset_${hash}`;
-      if (registry.has(assetId)) return { asset: `asset://sha256/${hash}`, manifest: registry.getManifest(assetId), admission: assetAdmission(registry.getManifest(assetId)) };
+      if (registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
       const { compileRecipeGeometry } = await import('./production/AssetRecipe.js');
       const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
       const { bytes } = await compileRecipeGeometry(recipe);
@@ -302,7 +310,7 @@ export function createAssetModule({
       const admission = assetAdmission(output.manifest);
       if (admission.status === 'rejected') throw Object.assign(new Error('Recipe rejected'), { code: 'ASSET_REJECTED' });
       await module.registerManifest(output.manifest);
-      return { asset: `asset://sha256/${hash}`, manifest: output.manifest, admission };
+      return assetReceipt(output.manifest,hash,admission);
     },
     registry,
     loader,

@@ -14,6 +14,40 @@ export function containsNativeObject(root,object){
 }
 export function overlapsNativeObject(a,b){return containsNativeObject(a,b)||containsNativeObject(b,a);}
 
+// Capture the finite nodes already admitted by mesh-bounds. Checking these
+// inexpensive local fields never walks a scene tree or reads vertex arrays.
+// BufferAttribute edits must signal needsUpdate, or explicitly rebuild.
+export function watchNativeColliderGeometry(root) {
+  const records=[],stack=[root];
+  const version=attribute=>attribute?.data?.version ?? attribute?.version;
+  const deformedMaterial=m=>Boolean(m?.isShaderMaterial||m?.displacementMap);
+  const deformed=object=>Boolean(object.isSkinnedMesh||object.isInstancedMesh||object.isBatchedMesh||
+    object.morphTargetInfluences?.length||
+    (Array.isArray(object.material)?object.material.some(deformedMaterial):deformedMaterial(object.material)));
+  while(stack.length) {
+    const node=stack.pop(),attribute=node.isMesh?node.geometry?.getAttribute('position'):null;
+    records.push({node,parent:node.parent,count:node.children.length,visible:node.visible,
+      local:node===root?null:node.matrixAutoUpdate
+        ? [...node.position.toArray(),...node.quaternion.toArray(),...node.scale.toArray()]
+        : node.matrix.elements.slice(),
+      auto:node.matrixAutoUpdate,geometry:node.geometry,attribute,version:version(attribute),deformed:deformed(node)});
+    if(node.visible!==false)stack.push(...node.children);
+  }
+  return () => records.some(record=>{
+    const {node,attribute,local}=record;
+    if(node.visible!==record.visible || node.children.length!==record.count || node.geometry!==record.geometry ||
+      (node.isMesh && (node.geometry?.getAttribute('position')!==attribute || version(attribute)!==record.version ||
+        deformed(node)!==record.deformed)))return true;
+    if(!local)return false; // Root rigid pose is validated by the host.
+    if(node.parent!==record.parent||node.matrixAutoUpdate!==record.auto)return true;
+    if(!record.auto)return node.matrix.elements.some((v,i)=>v!==local[i]);
+    const {position:p,quaternion:q,scale:s}=node;
+    return p.x!==local[0]||p.y!==local[1]||p.z!==local[2]||
+      q.x!==local[3]||q.y!==local[4]||q.z!==local[5]||q.w!==local[6]||
+      s.x!==local[7]||s.y!==local[8]||s.z!==local[9];
+  });
+}
+
 // Four non-coplanar finite vertices are required by both physics backends.
 // The tolerance is relative to the actual point extent.
 export function nativeHullHasVolume(vertices){

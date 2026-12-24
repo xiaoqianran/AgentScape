@@ -1,3 +1,5 @@
+import { observeResult, requireSync, runCleanups } from '../../extras/lifecycle.js';
+
 /**
  * A framework-agnostic semantic extension for a user-owned Three.js scene.
  * It never creates a renderer, starts a loop, rewrites Object3D or executes code.
@@ -12,26 +14,11 @@ function messageOf(error) {
   catch { return 'Unknown callback error'; }
 }
 
-function snapshotValue(value, label) {
-  if (typeof value?.then === 'function') {
-    Promise.resolve(value).catch(() => {});
-    fail(label + ' must be synchronous');
-  }
-  return value;
-}
 function availableNow(action, context) {
-  return !action.available || Boolean(snapshotValue(action.available(context), 'Action availability'));
+  return !action.available || Boolean(requireSync(action.available(context), 'Action availability must be synchronous'));
 }
 
-// world.use is synchronous. Observe a mistakenly returned promise before rejecting
-// its contract, so a later rejection cannot become an unhandled host error.
-function synchronous(value) {
-  if (typeof value?.then === 'function') {
-    Promise.resolve(value).catch(() => {});
-    fail('Plugin install and cleanup must be synchronous');
-  }
-  return value;
-}
+const synchronous = value => requireSync(value, 'Plugin install and cleanup must be synchronous');
 
 function actionOf(value) {
   if (typeof value === 'function') return { execute: value, description: '', available: null };
@@ -52,10 +39,16 @@ function parseActions(actions) {
 }
 
 function inside(root, object) {
+  let fast = object;
   for (let current = object; current; current = current.parent) {
     if (current === root) return true;
+    fast = fast?.parent?.parent;
+    if (fast && current.parent === fast) return null; // malformed parent cycle
   }
   return false;
+}
+function invalidate(action) {
+  for (const controller of action.pending ?? []) controller.abort(staleAction());
 }
 
 /**
@@ -69,7 +62,7 @@ export function attach(scene) {
   if (!isObject(scene) || scene.isScene !== true) fail('attach(scene) requires a THREE.Scene');
   const entries = new Map();
   const objects = new WeakMap();
-  const listeners = new Set();
+  const listeners = new Map();
   const plugins = [];
   let disposed = false, disposing = false;
   const ensureOpen = () => { if (disposed) throw new Error('SEMANTIC_WORLD_DISPOSED'); };
@@ -81,31 +74,36 @@ export function attach(scene) {
 
   const find = value => typeof value === 'string' ? entries.get(value) : objects.get(value);
   const emit = (type, id, errors, current = () => true) => {
-    for (const listener of [...listeners]) {
+    for (const [listener, lease] of [...listeners]) {
       if (!current()) break;
-      try { listener({ type, id, world, ...(errors?.length ? { errors } : {}) }); }
-      catch { /* A plugin must not break its host scene. */ }
+      if (listeners.get(listener) !== lease) continue;
+      try { observeResult(listener({ type, id, world, ...(errors?.length ? { errors } : {}) })); }
+      catch { /* A plugin observer must not break its host scene, even asynchronously. */ }
     }
   };
   const describe = entry => {
     const diagnostics = [];
+    const attached = inside(scene, entry.object);
+    if (attached === null) diagnostics.push({ code: 'SEMANTIC_PARENT_CYCLE', message: 'Object parent chain contains a cycle' });
     let state;
-    try { state = entry.read ? snapshotValue(entry.read(), 'Semantic reader') : {}; }
+    try { state = entry.read ? requireSync(entry.read(), 'Semantic reader must be synchronous') : {}; }
     catch (error) {
       state = null;
       diagnostics.push({ code: 'SEMANTIC_READ_FAILED', message: messageOf(error) });
     }
-    const actions = [...entry.actions].map(([name, action]) => {
+    if (entries.get(entry.id) !== entry) return null;
+    const actions = [...entry.actions].flatMap(([name, action]) => {
+      if (entries.get(entry.id) !== entry || entry.actions.get(name) !== action) return [];
       let available = false;
       try { available = availableNow(action, { object: entry.object, world }); }
       catch (error) {
         diagnostics.push({ code: 'SEMANTIC_AVAILABILITY_FAILED', action: name, message: messageOf(error) });
       }
-      return { name, description: action.description, available };
+      return entry.actions.get(name) === action ? [{ name, description: action.description, available }] : [];
     });
     return {
       id: entry.id, name: entry.object.name || '', type: entry.type, label: entry.label,
-      description: entry.description, properties: entry.properties, attached: inside(scene, entry.object),
+      description: entry.description, properties: entry.properties, attached: attached === true,
       state, actions, ...(diagnostics.length ? { diagnostics } : {})
     };
   };
@@ -116,8 +114,8 @@ export function attach(scene) {
     if (!entry) return false;
     entries.delete(entry.id);
     objects.delete(entry.object);
-    emit('entity.unregistered', entry.id);
-    for (const action of entry.actions.values()) action.lifecycle?.abort(staleAction());
+    emit('entity.unregistered', entry.id, undefined, () => !entries.has(entry.id));
+    for (const action of entry.actions.values()) invalidate(action);
     return true;
   }
 
@@ -141,7 +139,7 @@ export function attach(scene) {
     };
     entries.set(id, entry);
     objects.set(object, entry);
-    emit('entity.registered', id);
+    emit('entity.registered', id, undefined, () => entries.get(id) === entry);
     return () => entries.get(id) === entry && unregister(id);
   }
 
@@ -153,12 +151,12 @@ export function attach(scene) {
     if (entry.actions.has(name)) fail('SEMANTIC_ACTION_CONFLICT');
     const action = actionOf(value);
     entry.actions.set(name, action);
-    emit('action.registered', entry.id);
+    emit('action.registered', entry.id, undefined, () => entries.get(entry.id) === entry && entry.actions.get(name) === action);
     return () => {
       if (entries.get(entry.id) !== entry || entry.actions.get(name) !== action) return false;
       entry.actions.delete(name);
-      emit('action.unregistered', entry.id);
-      action.lifecycle?.abort(staleAction());
+      emit('action.unregistered', entry.id, undefined, () => entries.get(entry.id) === entry && !entry.actions.has(name));
+      invalidate(action);
       return true;
     };
   }
@@ -170,23 +168,30 @@ export function attach(scene) {
     if (!entry) fail('SEMANTIC_ENTITY_NOT_FOUND');
     const action = entry.actions.get(name);
     if (!action) fail('SEMANTIC_ACTION_NOT_FOUND');
-    // Lazily allocate a lifecycle signal only for actions that have been invoked.
-    action.lifecycle ??= new AbortController();
+    // Only active invocations are invalidated; completed callers never receive
+    // another action's later lifecycle abort.
+    const controller = new AbortController();
+    const pending = action.pending ??= new Set();
+    pending.add(controller);
     const signal = options.signal
-      ? AbortSignal.any([options.signal, action.lifecycle.signal]) : action.lifecycle.signal;
+      ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
     const context = { object: entry.object, world, signal };
     const current = () => !disposed && !disposing && entries.get(entry.id) === entry && entry.actions.get(name) === action;
     const ensureCurrent = () => {
       if (!current()) throw staleAction();
       signal.throwIfAborted();
     };
-    const available = availableNow(action, context);
-    ensureCurrent(); // availability itself may unregister the action or entity
-    if (!available) fail('SEMANTIC_ACTION_UNAVAILABLE');
-    const value = await action.execute(args, context);
-    ensureCurrent(); // never attribute a late completion to a replacement identity
-    emit('action.invoked', entry.id, undefined, current);
-    return value;
+    try {
+      const available = availableNow(action, context);
+      ensureCurrent();
+      if (!available) fail('SEMANTIC_ACTION_UNAVAILABLE');
+      const value = await action.execute(args, context);
+      ensureCurrent();
+      emit('action.invoked', entry.id, undefined, current);
+      return value;
+    } finally {
+      pending.delete(controller);
+    }
   }
 
   function uninstall(pluginEntry) {
@@ -209,18 +214,33 @@ export function attach(scene) {
     inspect(target) {
       ensureOpen();
       const entry = find(target);
-      return entry ? describe(entry) : null;
+      if (!entry) return null;
+      const value = describe(entry);
+      return entries.get(entry.id) === entry ? value : null;
     },
     list({ attachedOnly = false } = {}) {
       ensureOpen();
-      return [...entries.values()].filter(entry => !attachedOnly || inside(scene, entry.object)).map(describe);
+      const result = [];
+      for (const entry of [...entries.values()]) {
+        if (entries.get(entry.id) !== entry || (attachedOnly && !inside(scene, entry.object))) continue;
+        result.push({ entry, value: describe(entry) });
+      }
+      return result.filter(({entry}) => entries.get(entry.id) === entry).map(({value}) => value);
     },
     invoke,
     subscribe(listener) {
       ensureWritable();
       if (typeof listener !== 'function') fail('Listener must be a function');
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+      const lease = listeners.get(listener) ?? { count: 0 };
+      lease.count++;
+      listeners.set(listener, lease);
+      let active = true;
+      return () => {
+        if (!active || listeners.get(listener) !== lease) return false;
+        active = false;
+        if (--lease.count === 0) listeners.delete(listener);
+        return true;
+      };
     },
     use(plugin, options) {
       ensureWritable();
@@ -235,10 +255,7 @@ export function attach(scene) {
         cleanups.push(cleanup);
       } };
       function teardown() {
-        const errors = [];
-        for (const cleanup of cleanups.splice(0).reverse()) {
-          try { synchronous(cleanup()); } catch (error) { errors.push(error); }
-        }
+        const errors = runCleanups(cleanups.splice(0).reverse(), cleanup => synchronous(cleanup()));
         if (errors.length === 1) throw errors[0];
         if (errors.length) throw new AggregateError(errors, 'Plugin cleanup failed');
       }

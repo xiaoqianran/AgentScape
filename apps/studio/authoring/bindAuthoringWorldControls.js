@@ -1,3 +1,4 @@
+import {createStudioSubscriptions} from '../ui/StudioSubscriptions.js';
 export function bindAuthoringWorldControls({
   controller,
   openWorld = (id) => controller.openWorld(id),
@@ -11,7 +12,7 @@ export function bindAuthoringWorldControls({
 } = {}) {
   if (!controller) return { subscribe:()=>()=>{}, snapshot:()=>({worlds:[],status:null,loading:false}), dispose:()=>{} };
 
-  const listeners = new Set();
+  const {subscribe,emit:notify,clear}=createStudioSubscriptions();
   let worlds = [], deletedWorlds=[];
   let status = controller.status();
   let disposed = false;
@@ -25,11 +26,7 @@ export function bindAuthoringWorldControls({
   const emit = () => {
     status = controller.status();
     viewSnapshot = Object.freeze({ worlds, deletedWorlds, status, loading, fileError, ...promotionState() });
-    for (const listener of listeners) listener();
-  };
-  const subscribe = (listener) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
+    notify();
   };
   const snapshot = () => viewSnapshot;
 
@@ -206,7 +203,7 @@ export function bindAuthoringWorldControls({
     renderStatus:emit,
     dispose() {
       disposed=true;
-      listeners.clear();
+      clear();
       for (const stop of stops) stop();
       stopStatus?.();
       globalThis.window?.removeEventListener?.('beforeunload',beforeUnload);

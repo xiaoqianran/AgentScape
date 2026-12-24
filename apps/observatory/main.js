@@ -6,6 +6,7 @@ import { ObservatoryShell } from "./ui/ObservatoryShell.js";
 import { createAssetModule } from "../../modules/asset/AssetModule.js";
 import { rendererForLab } from './app/TelemetryAdapter.js';
 import { LabActivationController } from './app/LabActivationController.js';
+import { toggleSceneProbe } from './app/LabLifecycle.js';
 import { ScenarioController } from './app/ScenarioController.js';
 import { ServiceHealthMonitor } from './app/ServiceHealthMonitor.js';
 
@@ -180,104 +181,25 @@ class ObservatoryApp {
 
 
 
-  async toggleCompactionProbe() {
-    if (this.compactionProbe) {
-      const current = this.compactionProbe;
-      this.compactionProbe = null;
-      current.scene?.remove(current.result.mesh);
-      current.result.dispose?.();
-      this.shell.setCompactionResult(null);
-      return;
-    }
-    const renderer = this.lab?.renderer || this.lab?.left?.renderer || null;
-    const scene = this.lab?.scene || this.lab?.left?.scene || null;
-    if (!renderer || !scene) {
-      this.shell.setCompactionResult({ supported:false, reason:'renderer-or-scene-unavailable' });
-      return;
-    }
-    this.shell.setCompactionBusy(true);
-    try {
-      const {createWebGPUCompactionProbe}=await import('./probes/rendering/WebGPUCompactionProbe.js');
-      const result = await createWebGPUCompactionProbe(renderer, { count:4096, radius:18 });
-      if (!result.supported) {
-        this.shell.setCompactionResult(result);
-        return;
-      }
-      scene.add(result.mesh);
-      this.compactionProbe = { result, scene };
-      this.shell.setCompactionResult(result);
-    } catch (error) {
-      this.shell.setCompactionResult({ supported:true, passed:false, reason:error?.message || String(error) });
-    } finally {
-      this.shell.setCompactionBusy(false);
-    }
+  toggleCompactionProbe() {
+    return toggleSceneProbe(this, 'compactionProbe', async renderer => {
+      const { createWebGPUCompactionProbe } = await import('./probes/rendering/WebGPUCompactionProbe.js');
+      return createWebGPUCompactionProbe(renderer, { count: 4096, radius: 18 });
+    });
   }
 
-  async toggleIndirectDrawProbe() {
-    if (this.indirectDrawProbe) {
-      const current = this.indirectDrawProbe;
-      this.indirectDrawProbe = null;
-      current.scene?.remove(current.result.mesh);
-      current.result.dispose?.();
-      this.shell.setIndirectDrawResult(null);
-      return;
-    }
-    const renderer = this.lab?.renderer || this.lab?.left?.renderer || null;
-    const scene = this.lab?.scene || this.lab?.left?.scene || null;
-    if (!renderer || !scene) {
-      this.shell.setIndirectDrawResult({ supported:false, reason:'renderer-or-scene-unavailable' });
-      return;
-    }
-    this.shell.setIndirectDrawBusy(true);
-    try {
-      const {createWebGPUIndirectDrawProbe}=await import('./probes/rendering/WebGPUIndirectDrawProbe.js');
-      const result = await createWebGPUIndirectDrawProbe(renderer, { capacity:4096, visibleCount:256 });
-      if (!result.supported) {
-        this.shell.setIndirectDrawResult(result);
-        return;
-      }
-      result.mesh.position.set(0, 0, 0);
-      scene.add(result.mesh);
-      this.indirectDrawProbe = { result, scene };
-      this.shell.setIndirectDrawResult(result);
-    } catch (error) {
-      this.shell.setIndirectDrawResult({ supported:true, passed:false, reason:error?.message || String(error) });
-    } finally {
-      this.shell.setIndirectDrawBusy(false);
-    }
+  toggleIndirectDrawProbe() {
+    return toggleSceneProbe(this, 'indirectDrawProbe', async renderer => {
+      const { createWebGPUIndirectDrawProbe } = await import('./probes/rendering/WebGPUIndirectDrawProbe.js');
+      return createWebGPUIndirectDrawProbe(renderer, { capacity: 4096, visibleCount: 256 });
+    }, result => result.mesh.position.set(0, 0, 0));
   }
 
-  async toggleResidentCullingProbe() {
-    if (this.residentCullingProbe) {
-      const current = this.residentCullingProbe;
-      this.residentCullingProbe = null;
-      current.scene?.remove(current.result.mesh);
-      current.result.dispose?.();
-      this.shell.setResidentCullingResult(null);
-      return;
-    }
-    const renderer = this.lab?.renderer || this.lab?.left?.renderer || null;
-    const scene = this.lab?.scene || this.lab?.left?.scene || null;
-    if (!renderer || !scene) {
-      this.shell.setResidentCullingResult({ supported: false, reason: 'renderer-or-scene-unavailable' });
-      return;
-    }
-    this.shell.setResidentCullingBusy(true);
-    try {
-      const {createGPUResidentCullingProbe}=await import('./probes/rendering/WebGPUResidentCullingProbe.js');
-      const result = await createGPUResidentCullingProbe(renderer, { count: 4096, radius: 18 });
-      if (!result.supported) {
-        this.shell.setResidentCullingResult(result);
-        return;
-      }
-      scene.add(result.mesh);
-      this.residentCullingProbe = { result, scene };
-      this.shell.setResidentCullingResult(result);
-    } catch (error) {
-      this.shell.setResidentCullingResult({ supported: true, passed: false, reason: error?.message || String(error) });
-    } finally {
-      this.shell.setResidentCullingBusy(false);
-    }
+  toggleResidentCullingProbe() {
+    return toggleSceneProbe(this, 'residentCullingProbe', async renderer => {
+      const { createGPUResidentCullingProbe } = await import('./probes/rendering/WebGPUResidentCullingProbe.js');
+      return createGPUResidentCullingProbe(renderer, { count: 4096, radius: 18 });
+    });
   }
 
   selectScenario(id) { return this.scenarioController.selectScenario(id); }

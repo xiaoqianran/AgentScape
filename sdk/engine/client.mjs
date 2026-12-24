@@ -15,6 +15,7 @@ export class AgentScapeClientError extends Error {
 export const usageError = (message, code = 'INVALID_ARGUMENTS') =>
   new AgentScapeClientError(code, message, { usage: true });
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const UUID=/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
 const safeCode = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(value) ? value : undefined;
 
 function transportError(error, signal) {
@@ -151,6 +152,9 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
   }
 
   async function execute(operation, params = {}, { world, requestId, expectedRevision, signal } = {}) {
+    if(world!==undefined&&(typeof world!=='string'||!UUID.test(world)))throw usageError('Invalid world UUID.');
+    if(requestId!==undefined&&(typeof requestId!=='string'||!UUID.test(requestId)))throw usageError('Invalid request-id UUID.');
+    if(expectedRevision!==undefined&&(!Number.isSafeInteger(expectedRevision)||expectedRevision<0))throw usageError('Expected revision must be a nonnegative safe integer.');
     const spec = (await operations({ signal })).find(item => item.name === operation);
     if (!spec) throw usageError('Operation not available in this MCP catalog: ' + operation, 'OPERATION_UNAVAILABLE');
     if (world !== undefined && spec.worldSessionId === 'none') throw usageError('This operation does not take a world ID.');
@@ -162,8 +166,17 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     return call('world_operation_execute', { version: 1, operation, params, worldSessionId: world, requestId, expectedRevision }, { signal });
   }
 
-  async function prepareUpdate(world, id, changes, { expectedRevision, requestId, signal } = {}) {
+  async function prepareUpdate(world, id, changes, { expectedRevision, requestId, signal, allowLegacyFullTransform=false } = {}) {
     if (!world || !id || !isObject(changes) || !Object.keys(changes).length) throw usageError('A world, object ID and transform change are required.');
+    if(Object.keys(changes).some(key=>!['position','quaternion','scale'].includes(key)))throw usageError('Unknown transform field.');
+    if(!allowLegacyFullTransform){
+      if(!(await operations({signal})).some(spec=>spec.name==='object.patchTransform'))
+        throw usageError('Server lacks atomic pose patch; upgrade or explicitly enable legacy full-transform overwrite.', 'PATCH_TRANSFORM_UNAVAILABLE');
+      const {data}=await inspectPhysics(world,id,{signal});
+      if(expectedRevision!==undefined&&expectedRevision!==data.revision)throw new AgentScapeClientError('REVISION_CONFLICT');
+      return {operation:'object.patchTransform',params:{id,changes:structuredClone(changes)},
+        options:{world,expectedRevision:data.revision,requestId:requestId??randomUUID()}};
+    }
     let offset = 0;
     let revision = expectedRevision;
     while (offset != null) {
@@ -206,7 +219,11 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
         } catch(error){if(error.code!=='SESSION_BUSY')throw error;}
         await delay(pollMs,undefined,{signal:bounded});
       }
-    }catch(error){throw transportError(error,bounded);}
+    }catch(error){
+      const failure=transportError(error,bounded);
+      if(failure.code==='TIMEOUT')throw new AgentScapeClientError('TIMEOUT','Task wait timed out. Check task status or explicitly cancel it.');
+      throw failure;
+    }
   }
   async function snapshot(world, { pageSize = 100, attempts = 3, maxObjects = 100000, signal } = {}) {
     if (typeof world !== 'string' || !world) throw usageError('An explicit world ID is required.');

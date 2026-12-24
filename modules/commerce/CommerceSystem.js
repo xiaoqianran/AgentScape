@@ -94,6 +94,17 @@ export function validateCommerce(data) {
   return state;
 }
 
+// Configured infrastructure and in-flight order bindings must preserve identity.
+export function assertCommerceEntityRemovable(world,id) {
+  const state=world.commerce;
+  if(!state)return;
+  const configured=state.inventory.some(item=>item.ownerId===id) ||
+    state.recipes.some(item=>item.stationId===id);
+  const active=state.orders.some(entry=>!['completed','cancelled'].includes(entry.status) &&
+    [entry.actorId,entry.destinationId,entry.objectId].includes(id));
+  check(!configured&&!active,'COMMERCE_ENTITY_IN_USE');
+}
+
 export function commerceSnapshot(world) {
   return {...structuredClone(world.commerce),tick:world.simulation.tick};
 }

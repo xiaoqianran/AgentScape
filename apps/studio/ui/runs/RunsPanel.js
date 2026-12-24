@@ -1,20 +1,18 @@
+import {createStudioSubscriptions} from '../StudioSubscriptions.js';
 export class RunsPanel {
   constructor() {
     this.runs = [];
-    this.listeners = new Set();
+    this.subscriptions=createStudioSubscriptions();
     this.viewSnapshot = Object.freeze({ runs:this.runs });
   }
 
-  subscribe = (listener) => {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  };
+  subscribe = listener => this.subscriptions.subscribe(listener);
 
   snapshot = () => this.viewSnapshot;
 
   emit() {
     this.viewSnapshot = Object.freeze({ runs:this.runs });
-    for (const listener of this.listeners) listener();
+    this.subscriptions.emit();
   }
 
   addRun(run) {
@@ -23,6 +21,6 @@ export class RunsPanel {
   }
 
   dispose() {
-    this.listeners.clear();
+    this.subscriptions.clear();
   }
 }

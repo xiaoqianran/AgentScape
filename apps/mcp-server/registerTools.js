@@ -18,7 +18,7 @@ import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { publicMcpError } from './errorDiagnostics.js';
 import { exportSceneGLB, sceneGLBOptions } from '../../application/world-authoring/SceneGLBExport.js';
 import { registerStudioProjectTools } from './StudioProjectToolContracts.js';
-import { dispatchWorldOperation, listWorldOperations, worldOperationInputs, worldOperationRequestSchema } from '../../application/scene/WorldOperationProtocol.js';
+import { dispatchWorldOperation, listWorldOperations, patchTransformParams, worldOperationInputs, worldOperationRequestSchema } from '../../application/scene/WorldOperationProtocol.js';
 const id=z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);
 const targetId=z.string().min(1).max(256);
 const vec=z.array(z.number().finite().min(-100).max(100)).length(3);
@@ -259,6 +259,24 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   },e);
  });
  add('scene_apply','For built-in objects use scene_prefab instantiate, with member asset builtin://agent, builtin://table, builtin://cup or builtin://cabinet. For custom geometry use scene_add_model. Remove with {type:"remove",id}. Apply structured scene edits with revision protection and explicit partial results. Use type=setPresentation with presentation={camera,lights} to replace the saved creative camera and punctual lights; an empty presentation clears the rig.',{...sceneSession,requestId:z.uuid(),expectedRevision:z.number().int().nonnegative().optional(),operations:z.array(sceneRecord(operations)).min(1).max(32)},(a,e)=>sceneRun(a,'apply',{requestId:a.requestId,expectedRevision:a.expectedRevision,operations:a.operations},async s=>{await attachSceneAssets(s,a.operations.map(op=>op.type==='add'?op.model?.asset:op.asset));return s.host.scene.apply({expectedRevision:a.expectedRevision,operations:a.operations});},e));
+ if(!projectScope) add('scene_patch_transform','Atomically patch specified fields of an idle managed object in a private headless world. Unspecified pose fields use current solver values. Requires revision and requestId; not a physical verification.',{
+  ...session,...patchTransformParams.shape,requestId:z.uuid(),expectedRevision:expectedSceneRevision
+ },(a,e)=>{
+  const {worldSessionId,requestId,expectedRevision,id,changes}=a;
+  patchTransformParams.parse({id,changes});
+  return manager.run(owner,worldSessionId,s=>{
+   const {scene,world}=s.host;
+   if(world.simulation.running)throw new Error('POSE_PATCH_OFFLINE_ONLY');
+   // Headless idle worlds have no frame loop. inspectPhysics refuses a live
+   // action, and the existing scene.apply acquires its exclusive edit lock
+   // synchronously before yielding. manager.run excludes all remote writes.
+   const pose=scene.inspectPhysics({id});
+   if(pose.revision!==expectedRevision)throw new Error('REVISION_CONFLICT');
+   if(!world.store.has(id))throw new Error('OBJECT_NOT_FOUND');
+   const transform={position:pose.position,quaternion:pose.quaternion,scale:world.store.get(id).object.scale.x,...changes};
+   return scene.apply({expectedRevision,operations:[{type:'setTransform',id,transform}]});
+  },{signal:e?.signal,requestId,fingerprint:JSON.stringify(['scene_patch_transform',{id,changes,expectedRevision}])});
+ });
  if(!projectScope) add('scene_transform_transaction','Apply 2–16 managed object poses together in a private offline world. Requires requestId and current revision. No scale, assets, native Studio objects or physics actions.',{
   worldSessionId:z.uuid(),...transformTransactionSchema.shape
  },(a,e)=>{
@@ -359,6 +377,8 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   }
   return sceneRun(a,'save',{},async s=>{
    const result=await s.host.scene.save({editable:s.forge.export(s.host.world),readResource:async url=>{
+    const trusted=await s.host.world.assetModule.loader.gltfLoader.readTrustedBytes?.(url);
+    if(trusted)return trusted;
     const prefix='data:model/gltf-binary;base64,';
     if(!url?.startsWith(prefix)) throw new Error('RESOURCE_UNAVAILABLE');
     return new Uint8Array(Buffer.from(url.slice(prefix.length),'base64'));

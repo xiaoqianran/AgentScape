@@ -20,4 +20,30 @@ describe('LabActivationController',()=>{
     await expect(new LabActivationController(app).activateLab('navigation')).rejects.toThrow('Invalid Observatory lab module');
     expect(app.activeLabId).toBeUndefined();
   });
-});
+
+  it('serializes teardown so rapid Lab switches never dispose the same renderer twice',async()=>{
+    let finish;
+    const gate = new Promise(resolve => { finish = resolve; });
+    const old = { dispose: vi.fn(() => gate) };
+    const created = [];
+    const shell = new Proxy({refs:{viewport:{}}}, {get(target,key) { return key in target ? target[key] : (target[key]=vi.fn()); }});
+    const app = {
+      activationVersion:0, scenarioSelectionVersion:0, scenarioLoadPromise:Promise.resolve(), lab:old, shell,
+      labs:{list:()=>[],load:async id=>({labDefinition:{id,title:id,scenarios:[{id:'scenario',title:'Scenario',setup() {}}],create() {
+        const candidate={id,init:vi.fn(),dispose:vi.fn()}; created.push(candidate); return candidate;
+      }}})}, selectScenario:vi.fn()
+    };
+    const controller = new LabActivationController(app);
+    const first = controller.activateLab('navigation');
+    await vi.waitFor(()=>expect(old.dispose).toHaveBeenCalledOnce());
+    const second = controller.activateLab('spatial');
+    await new Promise(resolve=>setTimeout(resolve,0));
+    // The second activation must wait for the first renderer teardown.
+    const duringTeardown = old.dispose.mock.calls.length;
+    finish();
+    await Promise.all([first,second]);
+    expect(duringTeardown).toBe(1);
+    expect(old.dispose).toHaveBeenCalledOnce();
+    expect(created.map(lab=>lab.id)).toEqual(['spatial']);
+    expect(app.lab).toBe(created[0]);
+  });});

@@ -44,7 +44,7 @@ export interface SemanticEntity {
   state: unknown;
   actions: Array<{ name: string; description: string; available: boolean }>;
   /** Present only for reader or availability failures; failed state is null. */
-  diagnostics?: Array<{ code: 'SEMANTIC_READ_FAILED' | 'SEMANTIC_AVAILABILITY_FAILED'; message: string; action?: string }>;
+  diagnostics?: Array<{ code: 'SEMANTIC_READ_FAILED' | 'SEMANTIC_AVAILABILITY_FAILED' | 'SEMANTIC_PARENT_CYCLE'; message: string; action?: string }>;
 }
 export interface SemanticEvent {
   type: 'entity.registered' | 'entity.unregistered' | 'action.registered' | 'action.unregistered' | 'action.invoked' | 'disposed';

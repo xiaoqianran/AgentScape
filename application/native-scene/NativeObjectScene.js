@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { attachNativeScene } from './NativeSceneHost.js';
+import { attachNativeScene, reportNativeDiagnostic } from './NativeSceneHost.js';
 import { containsNativeObject } from './NativePhysicsGeometry.js';
 import { nativeAgents, point } from './NativeAgents.js';
 
@@ -28,12 +28,7 @@ const nativeAssets = {
 export async function attachObjectScene(scene, {semanticWorld:core, ...options}) {
   const bindings = new Map(), listeners = new Map();
   let agents, closed = false, previous = new Set(), elapsed = 0;
-  const report = diagnostic => {
-    try {
-      const handled = options.onDiagnostic ? options.onDiagnostic(diagnostic) : console.warn('[AgentScape]', diagnostic);
-      if (handled?.then) Promise.resolve(handled).catch(() => {});
-    } catch {}
-  };
+  const report = diagnostic => reportNativeDiagnostic(options.onDiagnostic, diagnostic);
   function forgetBinding(id) {
     const entry = bindings.get(id);
     if (!entry) return;
@@ -78,7 +73,8 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
       if (core && !existing) release = core.register(object, {id,label,description:semantic?.description,
         read:semantic?.read, properties:{tags:[...tags]}});
     } catch (error) { handle.remove(); throw error; }
-    const entry = {object, id, tags:new Set(tags), release, remove() {
+    const entry = {object, id, tags:new Set(tags), release,
+      rebuildOptions:{id,label,semantic,physics,tags:[...tags],...rest}, remove() {
       if (bindings.get(id) !== entry || !handle.remove()) return false;
       forgetBinding(id);
       return true;
@@ -134,6 +130,18 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
       return register(object, {id,label,tags,surfaces,physics:spec});
     },
     remove:unregister,
+    rebuild(value) {
+      // Explicitly re-admit automatic geometry without pretending to preserve
+      // old collider handles, velocities, or physical evidence.
+      const entry=findBinding(value);
+      if(!entry)throw new Error('NATIVE_OBJECT_NOT_BOUND');
+      const spec=entry.rebuildOptions.physics;
+      if(!spec||(spec.colliders != null && spec.colliders!=='mesh-bounds'))
+        throw new Error('NATIVE_REBUILD_REQUIRES_MESH_BOUNDS');
+      if(system.entries.get(entry.id)?.held)throw new Error('NATIVE_REBUILD_HELD');
+      entry.remove(); // Lifecycle checks idle before any mutation.
+      return register(entry.object,entry.rebuildOptions);
+    },
     getBody:value => system.entries.get(bodyId(value)).body,
     teleport(value, position) { system.setPosition(bodyId(value,true),point(position)); },
     setVelocity(value, velocity) { system.setMotion(bodyId(value,true), {linearVelocity:point(velocity)}); },
@@ -204,8 +212,9 @@ export async function attachObjectScene(scene, {semanticWorld:core, ...options})
     advance(seconds) {
       if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('INVALID_DELTA');
       if (elapsed === 0 && seconds > 0) api.frame(0);
-      elapsed += seconds * 1000;
-      api.frame(elapsed);
+      const next=elapsed + seconds * 1000;
+      api.frame(next);
+      elapsed=next;
     },
     close, dispose:close
   };

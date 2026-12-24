@@ -5,14 +5,18 @@ import { renderingInfoForLab, projectLabTelemetry } from './TelemetryAdapter.js'
 import { reportFailure, ignorePrevious } from './reportFailure.js';
 
 export class LabActivationController {
-  constructor(app) { this.app = app; }
+  constructor(app) { this.app = app; this.pending = Promise.resolve(); }
   async activateLab(labId, options = {}) {
     const app = this.app;
     const version = ++app.activationVersion;
     ++app.scenarioSelectionVersion;
     app.shell.setBusy(true, `正在加载 ${labId} Lab…`);
+    const operation = this.pending.catch(ignorePrevious).then(() => {
+      if (version === app.activationVersion) return this.#activate(labId, options, version);
+    });
+    this.pending = operation;
     try {
-      await this.#activate(labId, options, version);
+      await operation;
     } catch (error) {
       if (version === app.activationVersion) reportFailure(`Lab ${labId} 激活失败`, error);
       throw error;
@@ -36,7 +40,11 @@ export class LabActivationController {
     await app.scenarioLoadPromise.catch(ignorePrevious);
     if (version !== app.activationVersion) return;
     disposeLabProbes(app);
-    await app.lab?.dispose?.();
+    // Release ownership before asynchronous teardown; a superseding switch
+    // waits for this activation and cannot dispose this renderer again.
+    const previous = app.lab;
+    app.lab = null;
+    await previous?.dispose?.();
     if (version !== app.activationVersion) return;
 
     const normalizedBackend = definition.normalizeBackend?.(backendId) || backendId || definition.backends?.[0]?.id || null;
@@ -63,6 +71,7 @@ export class LabActivationController {
       rendererMode: app.rendererMode,
       rendererTiming: app.rendererTiming,
       onRendererFailure: ({ api, reason, message }) => {
+        if (version !== app.activationVersion) return;
         const backend = api || 'GPU';
         app.shell.setRendererFailure(`${backend} 渲染设备丢失 · ${reason || 'unknown'} · ${message || 'unknown'}`);
       },

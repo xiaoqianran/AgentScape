@@ -33,10 +33,21 @@ const history = operation => ({
   mode: operation === 'status' ? 'read' : 'history',
   requestId: operation !== 'status', revision: operation !== 'status'
 });
+const transformFields=operations.options.find(schema=>schema.shape.type.value==='setTransform').shape.transform.shape;
+export const patchTransformParams=z.strictObject({
+  id:modelSchema.shape.id,
+  changes:z.strictObject({
+    position:transformFields.position.unwrap().optional(),
+    quaternion:transformFields.quaternion.unwrap().optional(),
+    scale:transformFields.scale.unwrap().optional()
+  }).refine(value=>Object.keys(value).length>0,'Specify a transform change')
+});
 const shapeOf = type => operations.options.find(schema => schema.shape.type.value === type).omit({ type: true });
 const catalog = new Map(Object.entries({
   'object.create': edit(modelSchema, model => ({ type: 'add', model })),
   'object.setTransform': edit(shapeOf('setTransform'), params => ({ type: 'setTransform', ...params })),
+  'object.patchTransform': { ...read(patchTransformParams,'scene_patch_transform'),mode:'edit',
+    session:'required', requestId:true, revision:true, revisionRequired:true },
   'object.remove': edit(shapeOf('remove'), params => ({ type: 'remove', ...params })),
   'scene.batch': { ...read(applySchema.pick({ operations: true }), 'scene_apply'), mode: 'edit', requestId: true, revision: true },
   'scene.transformTransaction': { ...read(transformTransactionParams, 'scene_transform_transaction'),

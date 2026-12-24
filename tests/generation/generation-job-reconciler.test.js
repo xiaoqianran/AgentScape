@@ -173,3 +173,22 @@ describe('Generation Job global event cursor',()=>{
     expect(jobClient.getCached('job_01').lastEventSequence).toBe(1);
   });
 });
+
+it('serializes concurrent event reconciliation to preserve the global cursor',async()=>{
+  let release,notify;
+  const entered=new Promise(resolve=>{notify=resolve;});
+  const firstResponse=new Promise(resolve=>{release=resolve;});
+  const client=makeClient(async(path)=>{
+    if(path.endsWith('/job_01')){notify();return firstResponse;}
+    return response({job:job('running',2,{id:'job_02',requestHash:'new',idempotencyKey:'new'})});
+  });
+  const reconciler=new GenerationJobReconciler({jobClient:client});
+  const first=reconciler.handleEvent(event(10));
+  await entered;
+  const second=reconciler.handleEvent(event(11,{jobId:'job_02'}));
+  release(response({job:job('running',2)}));
+  const [a,b]=await Promise.all([first,second]);
+  expect([a.eventCursor,b.eventCursor,reconciler.cursor.sequence]).toEqual([10,11,11]);
+  expect(client.getCached('job_01')).not.toBeNull();
+  expect(client.getCached('job_02')).not.toBeNull();
+});

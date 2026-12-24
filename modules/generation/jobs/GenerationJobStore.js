@@ -24,7 +24,9 @@ export class GenerationJobStore {
   }
 
 
-  replaceAllAtomically(payloads = []) {
+  snapshotBaseline() { return new Map([...this.jobs].map(([id,job])=>[id,job.lastEventSequence])); }
+
+  replaceAllAtomically(payloads = [], {baseline=null}={}) {
     if (!Array.isArray(payloads)) {
       throw new GenerationJobContractError('JOB_SNAPSHOT_INVALID','Job snapshot must be an array');
     }
@@ -42,13 +44,33 @@ export class GenerationJobStore {
     }
     const next=new GenerationJobStore();
     for (const payload of payloads) next.apply(payload);
+    // A list may arrive after a newer submit/get/cancel. Preserve current facts
+    // and jobs observed during its flight; validate the entire candidate first.
+    if (baseline) for (const [id,previous] of this.jobs) {
+      const incoming=next.jobs.get(id);
+      if (!incoming) {
+        if (baseline.get(id)!==previous.lastEventSequence) next.#applyProjection(previous);
+        continue;
+      }
+      assertJobIdentityCompatible(previous,incoming);
+      if (incoming.lastEventSequence<previous.lastEventSequence) {
+        next.jobs.set(id,previous);
+      } else if (incoming.lastEventSequence===previous.lastEventSequence) {
+        if (jobFactSignature(incoming)!==jobFactSignature(previous)) {
+          throw new GenerationJobContractError('JOB_EVENT_CONFLICT','Same Job event sequence contains conflicting facts',{id,sequence:incoming.lastEventSequence});
+        }
+      } else assertJobTransition(previous.status,incoming.status);
+    }
     this.jobs=new Map(next.jobs);
     this.idempotency=new Map(next.idempotency);
     return this.list();
   }
 
   apply(payload) {
-    const next=normalizeGenerationJobProjection(payload);
+    return this.#applyProjection(normalizeGenerationJobProjection(payload));
+  }
+
+  #applyProjection(next) {
     const idempotentOwner=this.idempotency.get(next.idempotencyKey);
     if (idempotentOwner && idempotentOwner.requestHash !== next.requestHash) {
       throw new GenerationJobContractError('JOB_IDEMPOTENCY_CONFLICT','Same idempotency key cannot represent a different request hash',{

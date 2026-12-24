@@ -1,3 +1,4 @@
+import {createStudioSubscriptions} from '../StudioSubscriptions.js';
 import {
   addAgentTool,
   applyAgentSequence,
@@ -53,7 +54,7 @@ export class TaskPanel {
     this.journeySource = null;
     this.status = initialStatus();
     this.logs = [];
-    this.listeners = new Set();
+    this.subscriptions=createStudioSubscriptions();
     this.sequence = 0;
     this.abortController = null;
     this.lastRequest = null;
@@ -81,13 +82,10 @@ export class TaskPanel {
 
   emit() {
     this.viewSnapshot = this.#snapshot();
-    for (const listener of this.listeners) listener();
+    this.subscriptions.emit();
   }
 
-  subscribe = (listener) => {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  };
+  subscribe = listener => this.subscriptions.subscribe(listener);
 
   snapshot = () => this.viewSnapshot;
   selectActor(actor) {if(this.busy)return;try{this.onSelectActor(actor);this.emit();}catch(error){this.setState('error','无法切换 Agent',error.message);}}
@@ -423,6 +421,6 @@ export class TaskPanel {
     this.backendSelectionRevision++;
     this.remoteAgent?.dispose?.();
     this.abortController?.abort();
-    this.listeners.clear();
+    this.subscriptions.clear();
   }
 }

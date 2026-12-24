@@ -1,13 +1,19 @@
 // Root/world-position queries over explicit Object3D membership. Sampling is
 // opt-in: one refresh per chosen simulation phase, never an implicit scene scan.
 import { Vector3 } from 'three';
+import { requireSync } from './lifecycle.js';
 
 export function createPointSnapshot(objects) {
-  let members = [], sorted = [], byObject = new Map(), axis = 0, skipped = 0, closed = false;
+  let members = [], sorted = [], byObject = new Map(), axis = 0, skipped = 0, closed = false, refreshing = false;
   const ensureOpen = () => { if (closed) throw new Error('POINT_SNAPSHOT_CLOSED'); };
   const finite = values => values.every(Number.isFinite);
   function refresh(next = members) {
     ensureOpen();
+    if (refreshing) throw new Error('POINT_REFRESH_ACTIVE');
+    refreshing = true;
+    try { capture(next); } finally { refreshing = false; }
+  }
+  function capture(next) {
     const candidates = [...new Set(next)], sample = [], lookup = new Map();
     const temp = new Vector3(), min = [Infinity,Infinity,Infinity], max = [-Infinity,-Infinity,-Infinity];
     for (const object of candidates) {
@@ -23,6 +29,7 @@ export function createPointSnapshot(objects) {
     const spread = max.map((value,i)=>value-min[i]);
     // The widest axis typically minimizes candidates; all-coincident points
     // remain a valid scan, and Infinity spread is safe for ordering finite keys.
+    ensureOpen(); // overridden host sampling may have disposed this snapshot
     axis = spread.indexOf(Math.max(...spread));
     if (axis < 0) axis = 0;
     sorted = [...sample].sort((a,b)=>a.point[axis]-b.point[axis]);
@@ -46,7 +53,7 @@ export function createPointSnapshot(objects) {
     return left;
   }
   const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
-  const eligible = (entry,origin,exclude,filter) => entry.object!==origin && entry.object!==exclude && (!filter || filter(entry.object));
+  const eligible = (entry,origin,exclude,filter) => entry.object!==origin && entry.object!==exclude && (!filter || requireSync(filter(entry.object), 'POINT_FILTER_MUST_BE_SYNCHRONOUS'));
   refresh(objects);
   return {
     get size() { return sorted.length; },

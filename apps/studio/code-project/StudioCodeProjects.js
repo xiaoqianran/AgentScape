@@ -1,3 +1,4 @@
+import {createStudioSubscriptions} from '../ui/StudioSubscriptions.js';
 import { checkCodeProjectSize, openCodeProject, parseCodeProject } from '../../../application/native-scene/CodeProject.js';
 import { AgentTools } from '../../../application/AgentTools.js';
 import { EditorCommandQueue } from '../editor/EditorCommandQueue.js';
@@ -58,12 +59,12 @@ export class StudioCodeProjects {
     this.session = null; this.draft = null; this.revision = 0; this.runningRevision = null;
     this.requiresExplicitRun = false;
     this.runtimeId = null;
-    this.listeners = new Set(); this.busy = false; this.visible = false;
+    this.subscriptions=createStudioSubscriptions(); this.busy = false; this.visible = false;
     this.pendingBatch = null; this.lastBatch = null; this.approval = null;
     this.current = Object.freeze({ visible:false, active:false, busy:false, project:null, revision:0, runningRevision:null, runtimeId:null,
       approvalRequired:Boolean(executionPolicy?.requiresApproval), requiresExplicitRun:false, projects:[], sharedWorlds:[], sharedStatus:null, error:null });
   }
-  subscribe = listener => { this.listeners.add(listener); return () => this.listeners.delete(listener); };
+  subscribe = listener => this.subscriptions.subscribe(listener);
   snapshot = () => this.current;
   get scene() { return this.session?.scene || this.baseScene; }
   get world() { return this.session?.world || this.baseWorld; }
@@ -105,7 +106,7 @@ export class StudioCodeProjects {
       batchPreview:this.pendingBatch?.summary || null,
       undoBatch:this.lastBatch ? { revision:this.lastBatch.revision, ...this.lastBatch.counts } : null,
       ...patch });
-    for (const listener of this.listeners) listener();
+    this.subscriptions.emit();
   }
   show() { this.visible = true; this.onShow(true); this.emit(); void this.refresh().catch(error => this.emit({ error:error.message })); }
   async refresh({shared=true}={}) {
@@ -169,21 +170,16 @@ export class StudioCodeProjects {
       nextOffset:offset+chunk.length<content.length?offset+chunk.length:null,
       revision:this.revision, entry:this.draft.entry || 'main.js' };
   }
-  async editFile({ expectedRevision, ...change } = {}) {
+  async editProjectEntry(kind,{ expectedRevision, ...change } = {}) {
     if (!this.draft) throw fail('PROJECT_REQUIRED');
     if (expectedRevision !== this.revision) throw fail('PROJECT_REVISION_CONFLICT');
-    const next = applyProjectChanges(this.draft,[{ ...change, kind:'file' }]);
-    const result = await this.write({project:next,expectedRevision});
-    return { ...result,status:'project-file-'+change.action,path:change.path,
-      ...(change.newPath ? {newPath:change.newPath} : {}) };
+    const next=applyProjectChanges(this.draft,[{...change,kind}]);
+    const result=await this.write({project:next,expectedRevision});
+    return {...result,status:'project-'+kind+'-'+change.action,path:change.path,
+      ...(kind==='file'&&change.newPath?{newPath:change.newPath}:{})};
   }
-  async editResource({ expectedRevision, ...change } = {}) {
-    if (!this.draft) throw fail('PROJECT_REQUIRED');
-    if (expectedRevision !== this.revision) throw fail('PROJECT_REVISION_CONFLICT');
-    const next = applyProjectChanges(this.draft,[{ ...change, kind:'resource' }]);
-    const result = await this.write({project:next,expectedRevision});
-    return { ...result,status:'project-resource-'+change.action,path:change.path };
-  }
+  editFile(change){return this.editProjectEntry('file',change);}
+  editResource(change){return this.editProjectEntry('resource',change);}
   async previewGeneratedChanges({operation,expectedRevision}) {
     if(!this.draft)throw fail('PROJECT_REQUIRED');
     if(expectedRevision!==this.revision)throw fail('PROJECT_REVISION_CONFLICT');
@@ -602,7 +598,7 @@ export class StudioCodeProjects {
     this.visible = false; this.emit();
     return { status:'project-closed' };
   }
-  dispose() { this.previewCapture?.cancel();this.releaseInteractionCommands();this.stopFrameError?.(); this.session?.close(); this.listeners.clear(); this.pendingBatch=null; this.lastBatch=null; }
+  dispose() { this.previewCapture?.cancel();this.releaseInteractionCommands();this.stopFrameError?.(); this.session?.close(); this.subscriptions.clear(); this.pendingBatch=null; this.lastBatch=null; }
   wrapTools(base) {
     const controller = this;
     const definitions = [

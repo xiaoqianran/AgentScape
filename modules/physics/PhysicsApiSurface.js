@@ -115,19 +115,6 @@ export const PHYSICS_API_EXCLUDED = Object.freeze({
   provenanceOfCollider:'Requires an opaque backend collider handle'
 });
 
-export const PHYSICS_API_GROUPS = Object.freeze([
-  '工作台',
-  '位姿',
-  '运动与动力学',
-  '碰撞',
-  '位姿检查与查询',
-  '角色控制器',
-  '携带与锚点',
-  '关节与铰接',
-  '反事实证据',
-  '诊断'
-]);
-
 const definitions = [
   // ---------------------------------------------------------------- 工作台
   {
@@ -143,7 +130,7 @@ const definitions = [
         id:a.id, position:a.position || [0,2,0], halfExtents:a.halfExtents || [.5,.5,.5],
         type:a.type || 'dynamic', mass:a.mass ?? 1, friction:a.friction ?? .7, accent:Boolean(a.accent)
       });
-      return { id:a.id, body:physicsOf(ctx).debugSnapshot ? 'spawned' : 'spawned', position:physicsOf(ctx).getPosition(a.id), visual:object?.name || a.id };
+      return { id:a.id, body:'spawned', position:physicsOf(ctx).getPosition(a.id), visual:object?.name || a.id };
     }
   },
   {
@@ -613,6 +600,7 @@ const definitions = [
 ];
 
 export const PHYSICS_API_CATALOG = Object.freeze(definitions.map((entry) => Object.freeze(entry)));
+export const PHYSICS_API_GROUPS = Object.freeze([...new Set(PHYSICS_API_CATALOG.map(entry=>entry.group))]);
 
 export const PHYSICS_API_TOOLS = Object.freeze(PHYSICS_API_CATALOG.map(({ name, description, parameters }) => Object.freeze({ name, description, parameters })));
 

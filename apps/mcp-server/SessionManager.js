@@ -14,19 +14,38 @@ export class SessionManager {
   this.maxRetiredHosts=maxRetiredHosts;
   this.cleanupMs=cleanupMs;
   this.timer=setInterval(()=>this.reap().catch(()=>{}),Math.min(ttlMs,30000)); this.timer.unref();
-  this.repository=repository;this.createRequests=createRequestWindow({limitCode:'CREATE_REQUEST_LIMIT'});this.restoreRequests=createRequestWindow({limitCode:'RESTORE_REQUEST_LIMIT'});
+  this.repository=repository;this.liveCreations=new Map();this.createRequests=createRequestWindow({limitCode:'CREATE_REQUEST_LIMIT'});this.restoreRequests=createRequestWindow({limitCode:'RESTORE_REQUEST_LIMIT'});
+ }
+ // Live successful IDs cannot be evicted by unrelated settled failures.
+ // The bounded window remains for failed or closed requests; live records
+ // belong to a session (and its owner) until that session is actually closed.
+ createOnce(owner,kind,requestId,fingerprint,window,factory,{refresh=false}={}) {
+  if(!requestId)return factory();
+  const key=JSON.stringify([kind,owner,requestId]), live=this.liveCreations.get(key);
+  if(live&&live.fingerprint!==fingerprint)throw new Error('IDEMPOTENCY_CONFLICT');
+  const replay=live?.promise??window.replay(key,fingerprint);
+  if(replay)return replay.then(value=>{
+   const session=this.get(owner,value.worldSessionId);
+   return refresh?this.describe(session):value;
+  });
+  window.ensureCapacity();
+  const promise=factory();
+  this.liveCreations.set(key,{fingerprint,promise,window});
+  window.track(key,fingerprint,promise);
+  void promise.then(value=>{
+   const session=this.sessions.get(value.worldSessionId);
+   if(session)session.creationKey=key;
+   else this.liveCreations.delete(key);
+  },()=>this.liveCreations.delete(key));
+  return promise;
  }
  create(owner,options={}) {
-  const key=options.requestId && JSON.stringify([owner,options.requestId]);
-  const fingerprint=JSON.stringify(options.assetIds ?? []);
-  const replay=this.createRequests.replay(key,fingerprint);
-  if(replay)return replay.then(value=>{this.get(owner,value.worldSessionId);return value;});
-  if(key)this.createRequests.ensureCapacity();
-  const promise=this.createSession(owner,options);
-  if(key)this.createRequests.track(key,fingerprint,promise);
-  this.creating.add(promise);
-  promise.then(()=>this.creating.delete(promise),()=>this.creating.delete(promise));
-  return promise;
+  return this.createOnce(owner,'create',options.requestId,JSON.stringify(options.assetIds??[]),this.createRequests,()=>{
+   const promise=this.createSession(owner,options);
+   this.creating.add(promise);
+   promise.then(()=>this.creating.delete(promise),()=>this.creating.delete(promise));
+   return promise;
+  });
  }
  async createSession(owner,{assetIds=[]}={}) {
   if(this.disposed) throw new Error('MANAGER_CLOSED');
@@ -91,12 +110,16 @@ export class SessionManager {
  }
  async export(s) {
   if(s.host.world.mutationOwner) throw new Error('SESSION_BUSY');
-  const snapshot=s.host.world.serialize({name:'Remote MCP snapshot'}),json=JSON.stringify(snapshot);
-  if(Buffer.byteLength(json)>this.maxExportBytes) throw new Error('EXPORT_LIMIT');
-  const name=`snapshot-${randomUUID()}.json`,temporary=path.join(s.directory,`${name}.tmp`),target=path.join(s.directory,name);
-  try { await writeFile(temporary,json,{flag:'wx'}); JSON.parse(await readFile(temporary,'utf8')); await rename(temporary,target); }
-  finally { await rm(temporary,{force:true}); }
-  return {state:'exported',fileName:name,bytes:Buffer.byteLength(json),snapshot,scope:'scene-json-only'};
+  const snapshot=s.host.world.serialize({name:'Remote MCP snapshot'});
+  return {...await this.writeExport(s,'snapshot',snapshot),snapshot,scope:'scene-json-only'};
+ }
+ async writeExport(s,prefix,value) {
+  const json=JSON.stringify(value),bytes=Buffer.byteLength(json);
+  if(bytes>this.maxExportBytes)throw new Error('EXPORT_LIMIT');
+  const fileName=`${prefix}-${randomUUID()}.json`,temporary=path.join(s.directory,`${fileName}.tmp`),target=path.join(s.directory,fileName);
+  try {await writeFile(temporary,json,{flag:'wx'});JSON.parse(await readFile(temporary,'utf8'));await rename(temporary,target);}
+  finally {await rm(temporary,{force:true});}
+  return {state:'exported',fileName,bytes};
  }
  async save(owner,s) {
   if(s.host.world.mutationOwner) throw new Error('SESSION_BUSY');
@@ -105,27 +128,17 @@ export class SessionManager {
  }
  async restore(owner,saveId,requestId) {
   if(!this.repository)throw new Error('PERSISTENCE_UNAVAILABLE');
-  const key=requestId && JSON.stringify([owner,requestId]);
-  const replay=this.restoreRequests.replay(key,saveId);
-  if(replay)return this.status(owner,(await replay).worldSessionId);
-  if(key)this.restoreRequests.ensureCapacity();
-  const promise=(async()=>{
+  return this.createOnce(owner,'restore',requestId,saveId,this.restoreRequests,async()=>{
    const data=await this.repository.loadWorld(owner,saveId);
    const session=await this.create(owner,{assetIds:data.dependencies.map(d=>d.assetId)});
    try{await this.run(owner,session.worldSessionId,s=>s.host.world.restoreSnapshot(data.snapshot));return this.status(owner,session.worldSessionId);}
    catch(error){await this.close(owner,session.worldSessionId);throw error;}
-  })();
-  this.restoreRequests.track(key,saveId,promise);return promise;
+  },{refresh:true});
  }
  async exportAuthoring(s) {
   const document=s.host.session.authoring.export();
   const draft={schema:'agentscape.remote-authoring',schemaVersion:1,sources:s.host.authoringSources,document,promotions:s.host.session.promotion.exportState()};
-  const json=JSON.stringify(draft);
-  if(Buffer.byteLength(json)>this.maxExportBytes) throw new Error('EXPORT_LIMIT');
-  const fileName=`authoring-${randomUUID()}.json`,temporary=path.join(s.directory,`${fileName}.tmp`),target=path.join(s.directory,fileName);
-  try {await writeFile(temporary,json,{flag:'wx'});JSON.parse(await readFile(temporary,'utf8'));await rename(temporary,target);}
-  finally {await rm(temporary,{force:true});}
-  return {state:'exported',fileName,bytes:Buffer.byteLength(json),scope:'authoring-source-and-document-only',draft};
+  return {...await this.writeExport(s,'authoring',draft),scope:'authoring-source-and-document-only',draft};
  }
  close(owner,id) {
   const s=this.sessions.get(id);
@@ -140,7 +153,18 @@ export class SessionManager {
      this.retiredHosts.add(s.host);
      Promise.allSettled([...s.host.writers]).then(()=>this.retiredHosts.delete(s.host));
     }
-    this.sessions.delete(id); try { await s.archiveStorage?.dispose(); } finally { await rm(s.directory,{recursive:true,force:true}); } }
+    this.sessions.delete(id);
+    const record=this.liveCreations.get(s.creationKey);
+    this.liveCreations.delete(s.creationKey);
+    if(record){
+     // Refresh the bounded closed-world tombstone. A saturated request
+     // window must never prevent cleanup of real resources.
+     try{
+      record.window.ensureCapacity();
+      record.window.track(s.creationKey,record.fingerprint,record.promise);
+     }catch(error){if(!['CREATE_REQUEST_LIMIT','RESTORE_REQUEST_LIMIT'].includes(error.code))throw error;}
+    }
+    try { await s.archiveStorage?.dispose(); } finally { await rm(s.directory,{recursive:true,force:true}); } }
    if(s.host.disposalErrors?.length)throw new AggregateError(s.host.disposalErrors,'SESSION_CLEANUP_FAILED');
    return {worldSessionId:id,state:'closed'};
   });
@@ -149,7 +173,7 @@ export class SessionManager {
  async reap() { const results=await Promise.allSettled([...this.sessions.values()].filter(s=>s.host.closed || (!s.active && !s.host.world.mutationOwner && Date.now()-s.lastUsed>=this.ttlMs)).map(s=>this.close(s.owner,s.id)));const errors=results.filter(r=>r.status==="rejected").map(r=>r.reason);if(errors.length)throw new AggregateError(errors,"SESSION_CLEANUP_FAILED"); }
  dispose() {
   if(this.disposePromise)return this.disposePromise;
-  this.disposed=true; clearInterval(this.timer); this.createRequests.clear();
+  this.disposed=true; clearInterval(this.timer); this.createRequests.clear(); this.liveCreations.clear();
   this.disposePromise=(async()=>{
    await Promise.allSettled([...this.creating]);
    const results=await Promise.allSettled([...this.sessions.values()].map(s=>this.close(s.owner,s.id)));

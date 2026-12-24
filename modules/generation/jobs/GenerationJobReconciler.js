@@ -44,13 +44,24 @@ export class GenerationJobReconciler {
     this.jobClient=jobClient;
     this.overlay=overlay;
     this.cursor=cursor;
+    this.pending=Promise.resolve();
   }
 
-  async bootstrap() {
+  // Bootstrap and event application share one ordered commit boundary.
+  enqueue(operation) {
+    const result=this.pending.then(operation);
+    this.pending=result.catch(()=>{});
+    return result;
+  }
+
+  bootstrap() { return this.enqueue(()=>this.bootstrapNow()); }
+
+  async bootstrapNow() {
     try {
       const result=await this.jobClient.list({replaceStore:true});
       this.overlay.clearAll();
-      if (result.eventCursor != null) this.cursor.reset(result.eventCursor);
+      if (result.scopeChanged) {this.cursor.sequence=null;this.cursor.signature=null;}
+      if (result.eventCursor!=null && (this.cursor.sequence==null || result.eventCursor>this.cursor.sequence)) this.cursor.reset(result.eventCursor);
       const recovered=[];
       for (const job of this.jobClient.listCached().filter((item)=>ACTIVE_REMOTE_STATUSES.has(item.status))) {
         recovered.push(await this.reconcileJob(job.id));
@@ -89,6 +100,10 @@ export class GenerationJobReconciler {
 
   async handleEvent(event) {
     const normalizedEvent=normalizeConnectorJobEvent(event);
+    return this.enqueue(()=>this.handleEventNow(normalizedEvent));
+  }
+
+  async handleEventNow(normalizedEvent) {
     const classification=this.cursor.classify(normalizedEvent);
     if (classification !== 'next') return {state:classification,eventCursor:this.cursor.sequence};
     const result=await this.reconcileJob(normalizedEvent.jobId);

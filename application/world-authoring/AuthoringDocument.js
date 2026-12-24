@@ -168,24 +168,16 @@ function textureSource(texture) {
   throw new TypeError('World Authoring texture requires a URL or DataTexture source');
 }
 
+// The scalar/vector schema is shared by capture and hydration, including
+// bools such as flipY=false and numeric constants such as mapping=0.
+const TEXTURE_SCALARS = ['mapping','wrapS','wrapT','magFilter','minFilter','anisotropy',
+  'format','type','colorSpace','flipY','premultiplyAlpha','generateMipmaps'];
+const TEXTURE_VECTORS = ['offset','repeat','center'];
 function textureDefinition(texture) {
   return {
     source: textureSource(texture),
-    mapping: texture.mapping,
-    wrapS: texture.wrapS,
-    wrapT: texture.wrapT,
-    magFilter: texture.magFilter,
-    minFilter: texture.minFilter,
-    anisotropy: texture.anisotropy,
-    format: texture.format,
-    type: texture.type,
-    colorSpace: texture.colorSpace,
-    flipY: texture.flipY,
-    premultiplyAlpha: texture.premultiplyAlpha,
-    generateMipmaps: texture.generateMipmaps,
-    offset: texture.offset.toArray(),
-    repeat: texture.repeat.toArray(),
-    center: texture.center.toArray(),
+    ...Object.fromEntries(TEXTURE_SCALARS.map(key=>[key,texture[key]])),
+    ...Object.fromEntries(TEXTURE_VECTORS.map(key=>[key,texture[key].toArray()])),
     rotation: texture.rotation
   };
 }
@@ -360,36 +352,12 @@ function captureNode(
     };
   } else if (object.isScene) {
     components.scene = sceneComponent(object, textureIds, textures);
-  } else if (object.isInstancedMesh) {
-    const { geometryId, materialId } = captureMeshResources(
-      object,
-      geometryIds,
-      materialIds,
-      textureIds,
-      geometries,
-      materials,
-      textures
-    );
-    components.instancedMesh = captureInstancedMesh(object);
-    components.geometry = { type: 'GeometryRef', properties: { geometryId } };
-    components.material = { type: 'MaterialRef', properties: { materialId } };
   } else if (object.isMesh) {
     const { geometryId, materialId } = captureMeshResources(
-      object,
-      geometryIds,
-      materialIds,
-      textureIds,
-      geometries,
-      materials,
-      textures
+      object, geometryIds, materialIds, textureIds, geometries, materials, textures
     );
-    components.mesh = {
-      type: 'Mesh',
-      properties: {
-        castShadow: object.castShadow,
-        receiveShadow: object.receiveShadow
-      }
-    };
+    if(object.isInstancedMesh) components.instancedMesh=captureInstancedMesh(object);
+    else components.mesh={type:'Mesh',properties:{castShadow:object.castShadow,receiveShadow:object.receiveShadow}};
     components.geometry = { type: 'GeometryRef', properties: { geometryId } };
     components.material = { type: 'MaterialRef', properties: { materialId } };
   } else {
@@ -609,21 +577,8 @@ function hydrateTextures(definitions) {
   const textures = {};
   for (const [id, definition] of Object.entries(definitions || {})) {
     const texture = hydrateTextureSource(definition.source);
-    texture.mapping = definition.mapping ?? texture.mapping;
-    texture.wrapS = definition.wrapS ?? texture.wrapS;
-    texture.wrapT = definition.wrapT ?? texture.wrapT;
-    texture.magFilter = definition.magFilter ?? texture.magFilter;
-    texture.minFilter = definition.minFilter ?? texture.minFilter;
-    texture.anisotropy = definition.anisotropy ?? texture.anisotropy;
-    texture.format = definition.format ?? texture.format;
-    texture.type = definition.type ?? texture.type;
-    texture.colorSpace = definition.colorSpace ?? texture.colorSpace;
-    texture.flipY = definition.flipY ?? texture.flipY;
-    texture.premultiplyAlpha = definition.premultiplyAlpha ?? texture.premultiplyAlpha;
-    texture.generateMipmaps = definition.generateMipmaps ?? texture.generateMipmaps;
-    if (Array.isArray(definition.offset)) texture.offset.fromArray(definition.offset);
-    if (Array.isArray(definition.repeat)) texture.repeat.fromArray(definition.repeat);
-    if (Array.isArray(definition.center)) texture.center.fromArray(definition.center);
+    for(const key of TEXTURE_SCALARS) texture[key]=definition[key] ?? texture[key];
+    for(const key of TEXTURE_VECTORS) if(Array.isArray(definition[key])) texture[key].fromArray(definition[key]);
     if (Number.isFinite(definition.rotation)) texture.rotation = definition.rotation;
 
     textureIdsByObject.set(texture, id);
@@ -731,6 +686,16 @@ function applySceneComponent(scene, component, textures) {
   if (Number.isFinite(p.environmentIntensity)) scene.environmentIntensity = p.environmentIntensity;
 }
 
+function hydrateNodeMetadata(object,node,reference=null) {
+  object.name = node.name || '';
+  object.visible = node.visible !== false;
+  object.userData = node.metadata ? structuredCloneJson(node.metadata) : {};
+  setAuthoringObjectId(object, node.id);
+  if(reference)markAuthoringModelRef(object,reference);
+  applyTransform(object,node.components?.transform);
+  return object;
+}
+
 function createObjectForNode(node, geometries, materials, textures) {
   const components = node.components || {};
   let object;
@@ -754,20 +719,17 @@ function createObjectForNode(node, geometries, materials, textures) {
     object = new THREE.Group();
   }
 
-  object.name = node.name || '';
-  object.visible = node.visible !== false;
-  object.userData = node.metadata ? structuredCloneJson(node.metadata) : {};
-  setAuthoringObjectId(object, node.id);
-  applyTransform(object, components.transform);
-  return object;
+  return hydrateNodeMetadata(object,node);
+}
+
+function hydrateResources(state) {
+  if (!state || state.version !== AUTHORING_VERSION) throw new TypeError('Invalid World Authoring state');
+  const geometries=hydrateGeometries(state.geometries),textures=hydrateTextures(state.textures);
+  return {geometries,textures,materials:hydrateMaterials(state.materials,textures)};
 }
 
 export function hydrateAuthoringState(state) {
-  if (!state || state.version !== AUTHORING_VERSION) throw new TypeError('Invalid World Authoring state');
-
-  const geometries = hydrateGeometries(state.geometries);
-  const textures = hydrateTextures(state.textures);
-  const materials = hydrateMaterials(state.materials, textures);
+  const {geometries,textures,materials}=hydrateResources(state);
 
   function build(id) {
     const node = state.nodesById[id];
@@ -795,23 +757,13 @@ async function createObjectForNodeAsync(node, geometries, materials, textures, r
     throw new TypeError('World Authoring ModelRef resolver must return an Object3D');
   }
 
-  const object = new THREE.Group();
-  object.name = node.name || '';
-  object.visible = node.visible !== false;
-  object.userData = node.metadata ? structuredCloneJson(node.metadata) : {};
-  setAuthoringObjectId(object, node.id);
-  markAuthoringModelRef(object, reference);
-  applyTransform(object, components.transform);
+  const object = hydrateNodeMetadata(new THREE.Group(),node,reference);
   object.add(resolved);
   return object;
 }
 
 export async function hydrateAuthoringStateAsync(state, { resolveModel } = {}) {
-  if (!state || state.version !== AUTHORING_VERSION) throw new TypeError('Invalid World Authoring state');
-
-  const geometries = hydrateGeometries(state.geometries);
-  const textures = hydrateTextures(state.textures);
-  const materials = hydrateMaterials(state.materials, textures);
+  const {geometries,textures,materials}=hydrateResources(state);
 
   async function build(id) {
     const node = state.nodesById[id];

@@ -91,4 +91,25 @@ describe('history snapshot ownership',()=>{
     run();expect(await undo).toBe(false);
     expect(history.apply).not.toHaveBeenCalled();expect(history.status()).toMatchObject({undo:1,redo:0});
   });
+
+  it('skips only an unavailable native edit, keeps the prior history and reports no applied mutation',async()=>{
+    const history=new CommandHistory({apply:vi.fn()});
+    const present=vi.fn(),missing=vi.fn(()=>{throw Object.assign(new Error('absent'),{code:'NATIVE_EDIT_OBJECT_NOT_FOUND'});});
+    const meta=id=>({source:'scene-api',id});
+    history.recordExternal('scene:editNative',{x:0},{x:1},present,meta('present'));
+    history.recordExternal('scene:editNative',{x:0},{x:2},missing,meta('gone'));
+    expect(await history.undo()).toBe(false);
+    expect(history.status()).toMatchObject({undo:1,redo:0,lastSkipped:{id:'gone',direction:'undo',reason:'NATIVE_EDIT_OBJECT_NOT_FOUND'}});
+    expect(present).not.toHaveBeenCalled();
+    expect(await history.undo()).toBeTruthy();
+    expect(present).toHaveBeenCalledWith({x:0});
+    expect(history.status()).toEqual({undo:0,redo:1,canUndo:false,canRedo:true});
+  });
+  it('retains unrelated external failures and never skips a generic missing native error',async()=>{
+    const history=new CommandHistory({apply:vi.fn()});
+    history.recordExternal('another-command',{x:0},{x:1},()=>{throw Object.assign(new Error('absent'),{code:'NATIVE_EDIT_OBJECT_NOT_FOUND'});},{source:'scene-api',id:'other'});
+    await expect(history.undo()).rejects.toThrow('absent');
+    expect(history.status()).toMatchObject({undo:1,redo:0});
+    expect(history.status()).not.toHaveProperty('lastSkipped');
+  });
 });

@@ -45,9 +45,10 @@ export class ScenarioLab {
   async load(scenario) {
     this.checkpointFrame = null;
     this.clock.pause();
+    this.lastDebugSnapshot = null;
     await this.runner.load(scenario);
     this.fitScenario(scenario);
-    this.refreshDebug();
+    this.refreshDebug({ force: true });
     this.emitTelemetry();
   }
 
@@ -90,6 +91,22 @@ export class ScenarioLab {
     this.refreshDebug();
     this.emitTelemetry();
     return frame;
+  }
+
+  telemetrySnapshot(context) { return this.lastDebugSnapshot || context.debugSnapshot(); }
+
+  telemetry() {
+    const { scenario, context } = this.runner;
+    if (!scenario || !context) return null;
+    const snapshot = this.telemetrySnapshot(context);
+    return {
+      scenario,
+      clock: this.clock,
+      checkpointFrame: this.checkpointFrame,
+      inspector: context.inspect(scenario.inspect),
+      assertions: this.runner.assertions(),
+      metrics: this.telemetryMetrics(context, snapshot)
+    };
   }
 
   emitTelemetry() {

@@ -2,6 +2,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { DataTexture, RepeatWrapping, ClampToEdgeWrapping, MirroredRepeatWrapping, NearestFilter, LinearFilter, NearestMipmapNearestFilter, LinearMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter } from 'three';
 import sharp from 'sharp';
+import {readFile} from 'node:fs/promises';
+
+// Only known bundled resources may cross the local-file boundary. Never resolve a caller supplied path.
+const trustedAssets = new Map([['/assets/cabinet.glb',new URL('../../public/assets/cabinet.glb',import.meta.url)]]);
+async function readTrustedBytes(url) {
+ const file=trustedAssets.get(url);
+ return file ? new Uint8Array(await readFile(file)) : null;
+}
 
 const filters={9728:NearestFilter,9729:LinearFilter,9984:NearestMipmapNearestFilter,9985:LinearMipmapNearestFilter,9986:NearestMipmapLinearFilter,9987:LinearMipmapLinearFilter};
 const wrapping={33071:ClampToEdgeWrapping,33648:MirroredRepeatWrapping,10497:RepeatWrapping};
@@ -37,7 +45,10 @@ export function createHeadlessGLTFLoader() {
    gltf.scene.animations=[...(gltf.animations || [])];
    return gltf.scene;
   },
+  readTrustedBytes,
   async loadScene(url) {
+   const trusted=await readTrustedBytes(url);
+   if(trusted)return this.loadBytes(trusted);
    const gltf=await loader.loadAsync(url);
    if(!gltf.scene) throw new Error('ASSET_SCENE_MISSING');
    gltf.scene.animations=[...(gltf.animations || [])];

@@ -8,7 +8,7 @@ const vec = z.tuple([z.number(), z.number(), z.number()]);
 const schema = z.strictObject({
   schema:z.literal(schemaName), schemaVersion:z.literal(1), exact:z.literal(false),
   backend:z.string().min(1), clock:z.strictObject({fixedDt:z.number().positive(),tick:z.int().nonnegative(),time:z.number().nonnegative()}),
-  bodies:z.array(z.strictObject({id:z.string().min(1),linearVelocity:vec,angularVelocity:vec,sleeping:z.boolean()})),
+  bodies:z.array(z.strictObject({id:z.string().min(1),linearVelocity:vec,angularVelocity:vec,sleeping:z.boolean()}).refine(body=>!body.sleeping || [...body.linearVelocity,...body.angularVelocity].every(value=>value===0),'Sleeping bodies must have zero velocity')),
   bundle:z.looseObject({schema:z.literal('agentscape.project-bundle'),schemaVersion:z.literal(1)}), integrity:z.string().regex(/^[a-f0-9]{64}$/)
 });
 const fail = (code, details) => Object.assign(new Error(code), {code,details});
@@ -46,7 +46,9 @@ export async function exportManagedCheckpoint(world, options) {
 }
 export async function parseManagedCheckpoint(input) {
   checkDocumentSize(input,100*1024*1024,'DOCUMENT_LIMIT');
-  const checked=schema.parse(typeof input==='string'?JSON.parse(input):structuredClone(input));
+  let checked;
+  try{ checked=schema.parse(typeof input==='string'?JSON.parse(input):structuredClone(input)); }
+  catch(error){throw fail('CHECKPOINT_SCHEMA_INVALID',{issues:error.issues?.map(({code,path})=>({code,path})) || []});}
   const {integrity,...payload}=checked;
   if (await digest(payload)!==integrity) throw fail('CHECKPOINT_INTEGRITY_MISMATCH');
   return checked;

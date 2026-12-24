@@ -267,8 +267,9 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         if(args.expectedRevision!=null && args.expectedRevision!==lifecycle.getRevision())
           throw sceneError('REVISION_CONFLICT');
         const command=await world.history[args.operation]();
+        const history=world.history.status();
         return result('history.'+args.operation,{applied:Boolean(command),
-          label:command?.label||null,history:world.history.status()});
+          label:command?.label||null,history,...(!command&&history.lastSkipped?{skipped:history.lastSkipped}:{})});
       });
     },
     // Compatibility entry for audited legacy adapters; public SDK types expose

@@ -57,26 +57,15 @@ export class InteractionLab extends ScenarioLab {
     this.colliderRenderer.update(snapshot.physics || null);
   }
 
-  telemetry() {
-    const scenario = this.runner.scenario;
-    const context = this.runner.context;
-    if (!scenario || !context) return null;
-    const snapshot = this.lastDebugSnapshot || context.debugSnapshot();
+  telemetryMetrics(_context, snapshot) {
     return {
-      scenario,
-      clock: this.clock,
-      checkpointFrame: this.checkpointFrame,
-      inspector: context.inspect(scenario.inspect),
-      assertions: this.runner.assertions(),
-      metrics: {
-        backend: "rapier + bvh",
-        held: snapshot.held?.human || "—",
-        action: snapshot.action?.name || "—",
-        interactable: snapshot.reach?.interactable ?? "—",
-        blocker: snapshot.reach?.lineOfSight?.hit?.id || "—",
-        "support on": snapshot.support?.supported ?? "—",
-        events: snapshot.events?.length ?? 0
-      }
+      backend: "rapier + bvh",
+      held: snapshot.held?.human || "—",
+      action: snapshot.action?.name || "—",
+      interactable: snapshot.reach?.interactable ?? "—",
+      blocker: snapshot.reach?.lineOfSight?.hit?.id || "—",
+      "support on": snapshot.support?.supported ?? "—",
+      events: snapshot.events?.length ?? 0
     };
   }
 }

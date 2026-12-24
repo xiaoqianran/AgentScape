@@ -1,3 +1,4 @@
+import {createStudioSubscriptions} from './StudioSubscriptions.js';
 import { bootstrapWorld } from '../../../modules/agent/bootstrapWorld.js';
 import { findProjectEnvironment } from '../../../modules/world/content/environments.js';
 import { createSceneFacade } from '../../../application/scene/SceneFacade.js';
@@ -24,7 +25,7 @@ export function bindSceneControls({
     throw error;
   };
   const currentEnvironmentDefinition=()=>worldSession?.current || getEnvironmentDefinition?.() || environmentDefinition || { id:'environment', bootstrap:{} };
-  const listeners = new Set();
+  const {subscribe,emit:notify,clear}=createStudioSubscriptions();
   const disposers = [];
   let resetWorldArmed=false;
   let resetWorldTimer=null;
@@ -46,11 +47,7 @@ export function bindSceneControls({
   let viewSnapshot=snapshot();
   const emit=()=>{
     viewSnapshot=snapshot();
-    for(const listener of listeners) listener();
-  };
-  const subscribe=(listener)=>{
-    listeners.add(listener);
-    return ()=>listeners.delete(listener);
+    notify();
   };
   const getSnapshot=()=>viewSnapshot;
 
@@ -367,7 +364,7 @@ export function bindSceneControls({
     dispose() {
       if (resetWorldTimer != null) clearTimeout(resetWorldTimer);
       resetWorldTimer=null;
-      listeners.clear();
+      clear();
       while (disposers.length) disposers.pop()?.();
     }
   };

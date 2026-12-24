@@ -14,7 +14,7 @@ from .errors import (
     IdempotencyConflictError,
 )
 from .connector_session import ConnectorSession
-from .job_client import JOB_STATUSES, SAFE_JOB_ID, JobState
+from .job_client import JOB_STATUSES, SAFE_JOB_ID, JobState, _assert_job_fields, _valid_provider_operation
 from .jobs import JS_MAX_SAFE_INTEGER, JobRequest, sanitize_job_data
 
 
@@ -34,12 +34,7 @@ class ConnectorJobCapability:
     output_roles: tuple[str, ...]
 
     def __post_init__(self) -> None:
-        valid_operation = (
-            bool(self.provider)
-            and self.operation.startswith(f"{self.provider}.")
-            and re.search(r"\.v\d+$", self.operation)
-        )
-        if not valid_operation:
+        if not _valid_provider_operation(self.provider, self.operation):
             raise ContractError("Connector capability operation 无效")
         for field in (
             "operation_version",
@@ -297,23 +292,22 @@ class ConnectorHttpJobTransport:
             "capability_hash": body["capabilityHash"],
             "capability_revision": body["capabilityRevision"],
         }
-        for field, value in expected.items():
-            if getattr(job, field) != value:
-                raise ContractError(f"Connector submit response identity 不一致: {field}")
+        _assert_job_fields(job, expected, "Connector submit response")
         return job
 
     def get(self, job_id: str) -> JobState:
-        self._validate_job_id(job_id)
-        job = self._job_request("GET", f"{JOBS_PATH}/{job_id}")
-        if job.id != job_id:
-            raise ContractError("Connector GET Job response identity 不一致")
-        return job
+        return self._existing_job(job_id, cancel=False)
 
     def cancel(self, job_id: str) -> JobState:
+        return self._existing_job(job_id, cancel=True)
+
+    def _existing_job(self, job_id: str, *, cancel: bool) -> JobState:
         self._validate_job_id(job_id)
-        job = self._job_request("POST", f"{JOBS_PATH}/{job_id}/cancel")
+        path = f"{JOBS_PATH}/{job_id}" + ("/cancel" if cancel else "")
+        job = self._job_request("POST" if cancel else "GET", path)
         if job.id != job_id:
-            raise ContractError("Connector cancel response identity 不一致")
+            action = "cancel" if cancel else "GET Job"
+            raise ContractError(f"Connector {action} response identity 不一致")
         return job
 
     def _job_request(self, method: str, path: str, *, json_body: dict[str, object] | None = None) -> JobState:
