@@ -1,3 +1,5 @@
+import { sceneRevisionInputSchema } from '../../application/scene/SceneRevisionContract.js';
+import { readWorldRevisions } from '../../modules/world/runtime/WorldRevisions.js';
 import {commerceCommandSchema} from '../../modules/commerce/CommerceSystem.js';
 import * as z from 'zod/v4';
 import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist.js';
@@ -106,6 +108,10 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
  add('studio_session_close','Revoke the paired Studio capability and reject outstanding Scene requests.',{worldSessionId:z.uuid()},a=>studioBridge.close(owner,a.worldSessionId));
  add('session_create','Create a private offline woodland-workshop world with agent, cabinet, cup and table.',{template:z.literal('woodland-workshop').default('woodland-workshop')},()=>manager.create(owner));
  add('session_status','Omit worldSessionId to list your open offline worlds without extending idle time. With an ID read one session. Null expiresAt means no idle expiry. Unlimited mode has no action cap, renewable waits for refill, fixed has a lifetime cap. totalUsed is cumulative.',sceneSession,a=>a.worldSessionId?manager.status(owner,a.worldSessionId):manager.list(owner));
+ if(!agentOnly&&!projectScope) add('scene_revision_read','Read headless revision invalidations, not object deltas, simulation frames or job events. On snapshot-required observe the scene then poll from the returned cursor. Refresh if it changed during observation; never replay writes automatically.',{...session,...sceneRevisionInputSchema.shape},(a,e)=>run(a,s=>{
+  if(s.host.world.mutationOwner) throw new Error('SESSION_BUSY');
+  return readWorldRevisions(s.host.world,s.id,a.after,a.limit);
+ },e));
  add('session_close','Cancel work and release your world.',session,a=>manager.close(owner,a.worldSessionId));
  add('asset_build_submit','Submit versioned createAsset(THREE) source to the configured code executor. Optional definition enables physical admission; inspect execution and physics evidence separately.',{contract:z.literal(proceduralContract),source:z.string().min(1).max(32768),definition:definitionSchema.optional(),requestId:z.uuid(),forceRebuild:z.boolean().default(false)},a=>assets.submit(owner,a));
  add('asset_build_status','Read your build status, immutable asset version, admission or diagnostic code.',{buildId:z.uuid()},a=>assets.status(owner,a.buildId));

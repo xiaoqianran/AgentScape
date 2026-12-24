@@ -1,3 +1,4 @@
+import { advanceWorldRevision } from './WorldRevisions.js';
 import { EntityResidency } from './spatial/EntityResidency.js';
 import { CrowdRenderer } from '../../rendering/CrowdRenderer.js';
 import * as THREE from 'three';
@@ -248,7 +249,7 @@ export class WorldRuntime {
     this.spatial = new SpatialSystem({ store:this.store,entities:this.entities,physics:this.physics });
     this.sceneGraph = new SceneGraph({ store: this.store, spatial: this.spatial, events: this.events });
     this.history = new CommandHistory({
-      onCommit: () => { this.revision++; },
+      onCommit: () => { advanceWorldRevision(this); },
       apply: (scene, physics) => this.restoreSnapshot(scene, physics),
       assertAvailable: () => assertWorldLive(this),
       runExclusive: (operation) => this.exclusiveMutation('history:restore', operation),
@@ -803,7 +804,7 @@ export class WorldRuntime {
         if (running && !this.disposed && !this.faultCode) this.simulation.play();
       }
       assertWorldLive(this);
-      this.revision++;
+      advanceWorldRevision(this);
       if(oldEnvironment!==environment) {
         this.events.emit('environment.replaced',{id:environment.id,previousId:oldEnvironment?.id,reason:'environment-replaced'},{isolateListeners:true});
       }
@@ -813,7 +814,7 @@ export class WorldRuntime {
   async restore(scene) {
     return this.exclusiveMutation('scene:restore', async () => {
       const result = await this.restoreSnapshot(scene);
-      this.revision++;
+      advanceWorldRevision(this);
       return result;
     });
   }

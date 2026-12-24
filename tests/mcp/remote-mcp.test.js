@@ -29,7 +29,7 @@ describe('Remote MCP real HTTP and physics',()=>{
    expect(names.filter(name=>!name.startsWith('scene_')).sort()).toEqual([
     'session_close','session_create','session_status','world_operation_execute','world_operation_list'
    ]);
-   expect(names).toEqual(expect.arrayContaining(['scene_import','scene_save']));
+   expect(names).toEqual(expect.arrayContaining(['scene_import','scene_save','scene_revision_read']));
    const canonical=await client.callTool({name:'world_operation_list',arguments:{}});
    expect(JSON.parse(canonical.content[0].text).operations.map(op=>op.name).sort()).toEqual(sceneOperations);
    const session=await client.callTool({name:'session_create',arguments:{}});
@@ -49,6 +49,7 @@ describe('Remote MCP real HTTP and physics',()=>{
    const agent=await fetch(new URL('/agent-mcp',url),{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})});
    const agentNames=(await agent.json()).result.tools.map(tool=>tool.name);
    expect(agentNames).toContain('studio_files');
+   expect(agentNames).not.toContain('scene_revision_read');
    expect(agentNames).not.toContain('session_create');
    expect(agentNames).not.toContain('world_operation_list');
    expect(agentNames).not.toContain('world_operation_execute');
@@ -71,7 +72,7 @@ describe('Remote MCP real HTTP and physics',()=>{
    await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${token}`}}}));
    await bob.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${other}`}}}));
    const discovered = (await client.listTools()).tools;
-   expect(discovered).toHaveLength(60);
+   expect(discovered).toHaveLength(61);
    expect(discovered.find(tool=>tool.name==='scene_commerce')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_keyframes')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_prefab')?.inputSchema.required).toContain('request');
