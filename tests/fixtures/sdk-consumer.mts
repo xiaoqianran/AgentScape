@@ -17,6 +17,14 @@ const created = await client.execute('world.create');
 const id: string = created.data.worldSessionId;
 const page = (await client.execute('query.objects', {limit: 1}, {world:id})).data;
 page.objects.map(o => o.id.toUpperCase());
+const inspected = (await client.execute('object.inspect', {id:'cabinet_01', actor:'agent_01'}, {world:id})).data;
+const door = inspected.capabilities.find(c => c.name === 'open');
+if (door) {
+  const job = (await client.execute('scene.interact', {interaction:{
+    action:door.action, actor:'agent_01', target:door.target, name:door.name, source:door.source, partName:door.partName
+  }}, {world:id, expectedRevision:page.revision})).data;
+  await client.waitTask(id, job.id);
+}
 const ext = (await client.execute('other.extension')).data;
 // @ts-expect-error No result type is invented for extensions.
 ext.status;

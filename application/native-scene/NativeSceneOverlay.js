@@ -69,8 +69,16 @@ export async function prepareNativeSceneOverlay(world, storage, root, identity, 
   const inspected = await inspectNativeSceneOverlay(storage, root, identity, { signal });
   checkCancelled(signal);
   const { prepareWorld } = await import('../scene/WorldIO.js');
+  // Reuse only the receiver's catalog definition, never the archive's claimed
+  // interaction evidence. Compare the archive resource to trusted host bytes.
+  const hostAssets = world.assetModule;
+  const templateAssets = { async get(id) {
+    try { return await hostAssets.readCatalogTemplate(id,signal); }
+    catch(error) { checkCancelled(signal); } // Unavailable template remains untrusted.
+  } };
   const prepared = await prepareWorld(storage, inspected.world, {
-    plugins: nativePlugins(world.environment), signal, active, maxActiveEntities, onStage
+    plugins: nativePlugins(world.environment), signal, active, maxActiveEntities, onStage,
+    templateAssets, assetBaseUrl: hostAssets.loader.assetBaseUrl?.href
   });
   let state = 'prepared';
   return {

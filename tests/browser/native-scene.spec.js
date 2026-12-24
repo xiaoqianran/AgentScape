@@ -119,13 +119,44 @@ test('native overlay survives detach and reattach without replacing host-owned o
       ids: session.scene.observe().objects.map(object => object.id).sort(),
       hostFloor: session.scene.native.scene.getObjectByName('NativeFloor') != null,
       rendererOwned: session.scene.capabilities.ownsRenderer,
+      cabinetSource: session.world.assetModule.getManifest('cabinet').source.kind,
+      cabinetActions: session.scene.inspect('native_cabinet',{actor:'native_agent'}).actions.map(action=>action.action)
     };
   }, root);
   expect(restored).toEqual({
     ids: ['native_agent', 'native_cabinet', 'native_cup'],
     hostFloor: true,
     rendererOwned: false,
+    cabinetSource: 'glb',
+    cabinetActions: expect.arrayContaining(['open'])
   });
+  // A correctly hashed archive is not a certificate of trusted asset origin.
+  // Change only the GLB generator (valid glTF, same geometry), then rewrite
+  // its content-addressed dependencies and retain the claimed catalog ID.
+  const changed = await page.evaluate(async root=>{
+    const {session,storage}=window.nativeDemo;
+    const overlay=(await storage.node(root)).data;
+    const world=(await storage.node(overlay.world)).data;
+    const entries=[];for await(const page of storage.pages(world.assets,'assets')) entries.push(...page);
+    const cabinet=entries.find(entry=>entry.id==='cabinet');
+    const parts=[];for await(const bytes of storage.resource(cabinet.resource)) parts.push(bytes);
+    const bytes=new Uint8Array(await new Blob(parts).arrayBuffer());
+    const jsonLength=new DataView(bytes.buffer,bytes.byteOffset).getUint32(12,true);
+    const text=new TextDecoder().decode(bytes.subarray(20,20+jsonLength));
+    const offset=text.indexOf('AgentScape demo asset generator');
+    if(offset<0)throw Error('unexpected fixture');
+    bytes[20+new TextEncoder().encode(text.slice(0,offset)).length]=88;
+    cabinet.resource=await storage.putResource([bytes],{format:'model/gltf-binary'});
+    const assets=await storage.writePages('assets',entries);
+    const changedWorld=await storage.putNode('world',{...world,assets},[world.entities,assets].filter(Boolean));
+    const changedRoot=await storage.putNode('native-overlay',{...overlay,world:changedWorld},[changedWorld]);
+    await session.scene.restoreOverlay(storage,changedRoot);
+    let reason;try{const inspected=session.scene.inspect('native_cabinet',{actor:'native_agent'});reason=inspected.actions.find(action=>action.action==='open')?.reason;}catch(e){reason=e.message;}
+    const source=session.world.assetModule.getManifest('cabinet').source.kind;
+    await session.scene.restoreOverlay(storage,root);
+    return {source,reason,recovered:session.world.assetModule.getManifest('cabinet').source.kind};
+  },root);
+  expect(changed).toEqual({source:'compiled',reason:expect.stringContaining('RUNTIME_VERIFICATION_REQUIRED'),recovered:'glb'});
   await page.getByRole('button', { name: '移除注入层' }).click();
 });
 test('published native overlay survives browser reload and restores automatically from OPFS and IndexedDB', async ({ page }) => {

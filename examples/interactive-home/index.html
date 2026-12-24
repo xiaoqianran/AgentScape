@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentScape · Interactive Home</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#e5e4dd;font:15px system-ui;color:#26372c}canvas{width:100vw;height:100vh;display:block}aside{position:fixed;inset:1rem auto auto 1rem;max-width:min(27rem,90vw);background:#fffcf5ed;border-radius:.8rem;padding:1rem}h1{font-size:1.3rem;margin:0}button{padding:.5rem 1rem}output{display:block;white-space:pre-line;margin:.5rem 0}a{color:#27563f}</style></head>
+<body><canvas></canvas><aside><h1>Interactive Home</h1><p>Open the kitchen cupboard. Find a blue cup, leave it on the study desk, switch off the kitchen light and return to the living-room seat.</p>
+<p>Layout: <a href="?cup=living">living room</a> · <a href="?cup=kitchen">kitchen</a> · <a href="?cup=missing">no cup</a></p>
+<button disabled id="run">Run scripted agent</button><button disabled id="reopen">Save and reopen</button><output role="status">Loading…</output></aside><script type="module" src="./main.js"></script></body></html>

@@ -55,7 +55,8 @@ const catalog = new Map(Object.entries({
   'history.status': history('status'),
   'history.undo': history('undo'),
   'history.redo': history('redo'),
-  'object.inspect': read(z.strictObject({ id: z.string().min(1).max(256) }), 'scene_observe', ({ id }) => ({ target: id })),
+  'object.inspect': read(z.strictObject({ id: z.string().min(1).max(256), actor: modelSchema.shape.id.optional() }), 'scene_observe',
+    ({ id, ...context }) => ({ target: id, ...context })),
   'query.objects': read(z.strictObject({
     offset: z.int().min(0).max(1000000).default(0), limit: z.int().min(1).max(1000).default(50)
   }), 'scene_observe'),
@@ -70,7 +71,7 @@ const catalog = new Map(Object.entries({
     criteria: z.array(sceneAcceptanceCheckSchema).min(1).max(32), snapshot:z.enum(['inspect','visual']).optional()
   }), 'scene_verify'),
   'scene.save': { ...read(worldOperationInputs.sceneSave, 'scene_save'), mode: 'export' },
-  'scene.interact': { ...read(z.strictObject({ interaction: sceneInteractionSchema }), 'scene_interact'), mode: 'action', requestId: true },
+  'scene.interact': { ...read(z.strictObject({ interaction: sceneInteractionSchema }), 'scene_interact'), mode: 'action', requestId: true, revision: true },
   'physics.inspect': { ...read(physicsInspectInput, 'scene_physics_inspect'), session: 'required' },
   'navigation.preview': { ...read(navigationInput, 'scene_navigation_preview'), session: 'required' },
   'navigation.diagnose': { ...read(navigationInput, 'scene_navigation'), session: 'required' },
@@ -167,8 +168,9 @@ export async function dispatchWorldOperation(raw, invoke) {
     if (entry.mode === 'transaction' && !failed && (data.schema !== 'agentscape.scene-result' ||
       data.operation !== 'transformTransaction' || data.status !== 'succeeded' ||
       data.appliedCount !== input.data.transforms.length || !['committed','none'].includes(data.mutation))) return fail('INVALID_OPERATION_RESULT');
-    if (operation === 'navigation.move' && !failed &&
-      (!/^job_[a-f0-9-]+$/.test(data.id) || data.status !== 'running')) return fail('INVALID_OPERATION_RESULT');
+    if (entry.tool === 'scene_interact' && !failed &&
+      (!/^job_[a-f0-9-]+$/.test(data.id) || data.status !== 'running' || data.verification != null))
+      return fail('INVALID_OPERATION_RESULT');
     if (operation === 'simulation.step' && !failed && (data.schema !== 'agentscape.scene-result' ||
       data.operation !== 'npc.step' || data.status !== 'succeeded' ||
       !Number.isSafeInteger(data.value?.advanced) || data.value.advanced < 0 ||

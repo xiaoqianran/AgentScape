@@ -129,6 +129,40 @@ it('uses physics and navigation commands through the scene-only owner protocol a
   });
 }, 30_000);
 
+it('discovers actor-scoped capabilities and guards their invocation across HTTP MCP, Node and CLI', async () => {
+  await withServer('scene', async (url, token, otherToken) => {
+    const owner = await connect({ url, token });
+    try {
+      const world = (await owner.execute('world.create')).data.worldSessionId;
+      const target = 'cabinet_01', actor = 'agent_01';
+      const raw = (await owner.call('scene_observe', { target, actor }, { world })).data;
+      const { data } = await owner.execute('object.inspect', { id:target, actor }, { world });
+      expect(data).toEqual(raw);
+      expect(success(await cli(url, token, 'inspect', target, '--actor', actor, {world})).data).toEqual(raw);
+      failure(await cli(url, otherToken, 'inspect', target, '--actor', actor, {world}), 1, 'SESSION_NOT_FOUND');
+      await expect(owner.execute('object.inspect', { id:target, actor:'not a valid ID' }, { world }))
+        .rejects.toMatchObject({code:'INVALID_ARGUMENTS'});
+
+      const open = data.capabilities.find(c => c.name === 'open' && c.partName === 'door');
+      expect(open).toBeDefined();
+      const interaction = {action:'invoke', target, actor, name:open.name, partName:open.partName, source:open.source};
+      const revision = (await owner.execute('query.objects', {limit:1}, {world})).revision;
+      const invoke = (expected, requestId) => cli(url, token, 'scene', 'interact', '--expected-revision', String(expected),
+        '--request-id', requestId, '--stdin', { world, stdin:JSON.stringify(interaction) });
+      failure(await invoke(revision + 1, randomUUID()), 1, 'REVISION_CONFLICT');
+      const requestId = randomUUID();
+      const accepted = success(await invoke(revision, requestId));
+      expect(accepted).toMatchObject({operation:'scene.interact', data:{status:'running'}});
+      expect(accepted.verification).toBeUndefined();
+      const replay = await owner.execute('scene.interact', {interaction}, { world, expectedRevision:revision, requestId });
+      expect(replay).toEqual(accepted);
+      const done = await owner.waitTask(world, accepted.data.id);
+      expect(done).toMatchObject({data:{status:'succeeded'}, verification:{status:'verified'}});
+      await owner.execute('world.close', {}, {world});
+    } finally { await owner.close(); }
+  });
+}, 30_000);
+
 it('uses one authenticated headless world across real HTTP MCP, Node client and CLI subprocesses', async () => {
   await withServer('full', async (url, token, otherToken) => {
     const run = (...args) => cli(url, token, ...args);

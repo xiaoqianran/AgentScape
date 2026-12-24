@@ -4,6 +4,7 @@ import { GltfAssetLoader } from './loading/GltfAssetLoader.js';
 import { AssetCatalog } from './registry/AssetCatalog.js';
 import { AssetRegistry } from './registry/AssetRegistry.js';
 import { AssetLoader } from './loading/AssetLoader.js';
+import { assetManifests } from './registry/manifests/index.js';
 import { AssetProductionError, createAssetProducer } from './production/AssetProductionPipeline.js';
 import { HttpCompilerProvider } from './production/compiler/providers/HttpCompilerProvider.js';
 import { CompiledAssetStore } from './persistence/CompiledAssetStore.js';
@@ -114,7 +115,22 @@ export function createAssetModule({
     return configuredCompilerGetter;
   };
 
+  const readGLB = async (manifest, signal) => {
+    const source = manifest.source;
+    const bundled = Object.hasOwn(assetManifests,manifest.id) && source.url===assetManifests[manifest.id].source.url;
+    const url = bundled && loader.assetBaseUrl ? new URL(source.url.slice(1),loader.assetBaseUrl).href : source.url;
+    const trusted = await loader.gltfLoader.readTrustedBytes?.(url);
+    if(trusted) return trusted;
+    const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
+    return new AssetCompiler({ store }).fetchBytes(url,signal);
+  };
   const module = {
+    async readCatalogTemplate(id, signal) {
+      const manifest = Object.hasOwn(assetManifests,id) && assetManifests[id];
+      if(manifest?.source?.kind !== 'glb') return;
+      const bytes = await readGLB(manifest,signal);
+      return { manifest:structuredClone(manifest), sha256:await assetDigest(bytes) };
+    },
     async readAssetBytes(id) {
       const manifest = registry.getManifest(id);
       if (manifest.source.kind === 'compiled') {
@@ -123,10 +139,7 @@ export function createAssetModule({
         return entry.bytes.slice();
       }
       if (manifest.source.kind !== 'glb') throw new Error('RESOURCE_UNAVAILABLE');
-      const trusted=await loader.gltfLoader.readTrustedBytes?.(manifest.source.url);
-      if(trusted) return trusted;
-      const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
-      return new AssetCompiler({ store }).fetchBytes(manifest.source.url);
+      return readGLB(manifest);
     },
     async installPreparedAssets(entries, operation) {
       const added = [];

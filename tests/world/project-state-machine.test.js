@@ -16,6 +16,19 @@ const pageDefinition = (options={}) => ({
 });
 
 describe('declarative project state machines',()=>{
+  it('validates controls against the same bounded transition namespace before touching visuals',()=>{
+    const control={field:'on',on:'enable',off:'disable'};
+    const onChange=vi.fn(), initialState={on:false};
+    for (const controls of [
+      [null],[{...control,field:'missing'}],[{...control,on:'disable'}],
+      [{...control,when:[{field:'missing',op:'eq',value:true}]}],Array(33).fill(control)
+    ]) expect(()=>new ProjectStateMachine({initialState,controls,onChange})).toThrow('PROJECT_MACHINE_DEFINITION_INVALID');
+    expect(()=>new ProjectStateMachine({initialState,controls:[control],onChange,
+      transitions:[{name:'enable',effects:[{field:'on',op:'set',value:true}]}]
+    })).toThrow('PROJECT_MACHINE_DEFINITION_INVALID');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid schema/guards, and gives a read-only snapshot',()=>{
     expect(()=>new ProjectStateMachine(pageDefinition({transitions:[{name:'next',effects:[{field:'page',op:'add',value:'wrong'}]}]}))).toThrow('PROJECT_MACHINE_DEFINITION_INVALID');
     const machine=new ProjectStateMachine(pageDefinition());

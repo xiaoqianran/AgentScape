@@ -74,6 +74,13 @@ it('never interprets acceptance, rollback, cancellation or a skill error as a co
   expect(JSON.stringify(hidden)).not.toContain('internal user');
 });
 
+it('requires a running job receipt, never a verification claim, at interaction admission', async () => {
+  const input = request('scene.interact', {interaction:{action:'open', actor:'agent_01', target:'cabinet_01'}},
+    {requestId:randomUUID(), expectedRevision:0});
+  for (const body of [{}, {status:'succeeded'}, {id:'job_123', status:'running', verification:{status:'verified'}}])
+    expect(await dispatchWorldOperation(input, () => body)).toMatchObject({ok:false, error:{code:'INVALID_OPERATION_RESULT'}});
+});
+
 it('reads failed and cancelled job outcomes without treating them as request failures', async () => {
   const jobId='job_1234';
   const input=request('task.status',{jobId});

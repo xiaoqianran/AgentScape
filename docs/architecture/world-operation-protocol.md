@@ -32,6 +32,12 @@
 
 结果为 `{version, operation, ok, data?, error?}`，回显通过校验的请求 ID；世界修订、mutation、verification **仅在底层返回时**提到外层。错误码保持有界，不返回内部异常堆栈。成功读取和受理任务均不意味着验证通过；必须查看终态、验证状态及证据对象。编辑返回业务失败时仍保留原始部分执行信息。只在支持重放的操作上用同一个 requestId、相同参数重试；窗口受时间、容量和会话生命周期限制。
 
+## 从发现到调用：同一扇柜门
+
+授权的世界所有者可用 `object.inspect({id, actor})` 读取角色视角下的可用能力，等同于 MCP 的 `scene_observe({target:id, actor})` 或 CLI 的 `agentscape inspect <id> --actor <actor> --world <uuid>`。这里的 actor 用于计算能否靠近和操作，不是登录身份，也不改变工具权限。
+
+提交前从同一世界读取管理修订（例如 `query.objects({limit:1})` 的 revision），再发现能力；如修订已变化，重新观察，不盲重试。Node 和 Python 均用 `execute("scene.interact", {interaction: ...})`，分别传入选项 `expectedRevision` / `expected_revision`；MCP 使用 `scene_interact` 的 `expectedRevision`，CLI 使用 `agentscape scene interact --stdin --expected-revision N`。旧客户端可继续省略修订。用发现的 `source`、`partName` 和 `name` 构造 `action:"invoke"`，不要用名称猜测权限。返回的 running 任务 ID 只表示已受理；等到 `task.status` 的终态再检查 verification。修订不追踪每个物理帧，不能保证动作最终成功。
+
 ## 离线姿态事务
 
 姿态事务参数为 `{"transforms":[{"id":"cup_01","transform":{"position":[2,1,2]}},{"id":"table_01","transform":{"position":[4,0,3]}}]}`。省略 quaternion 时保留现有旋转，始终保留缩放；不接受新增、删除、资产编译、原生 Studio 对象、持有中的物体或物理动作。实际变更产生一次修订和一条撤销记录；失败时只有明确收到 `data.value.rolledBack:true` 与 `mutation:"none"` 才证明已完成回滚，修订不变。断线、取消、超时不等于已回滚。事务限制 MCP 中途读取，并将 `object.transformed` 及导航失效延迟到成功提交后；不承诺所有内部事件或渲染帧级隔离。物理回滚覆盖现有可移植刚体状态，不宣称求解器内部缓存一致。完成或回滚结果可在当前会话的有限重放窗口内用同一请求 ID 和参数查询，不重新执行。

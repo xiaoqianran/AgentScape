@@ -83,8 +83,6 @@ export function attach(scene) {
   };
   const describe = entry => {
     const diagnostics = [];
-    const attached = inside(scene, entry.object);
-    if (attached === null) diagnostics.push({ code: 'SEMANTIC_PARENT_CYCLE', message: 'Object parent chain contains a cycle' });
     let state;
     try { state = entry.read ? requireSync(entry.read(), 'Semantic reader must be synchronous') : {}; }
     catch (error) {
@@ -103,10 +101,20 @@ export function attach(scene) {
     });
     return {
       id: entry.id, name: entry.object.name || '', type: entry.type, label: entry.label,
-      description: entry.description, properties: entry.properties, attached: attached === true,
+      description: entry.description, properties: entry.properties,
       state, actions, ...(diagnostics.length ? { diagnostics } : {})
     };
   };
+
+  // A host callback can reparent even an object described earlier in list().
+  // Sample membership after callbacks without running any of them twice.
+  function finish(entry, value) {
+    if (!value || entries.get(entry.id) !== entry) return null;
+    const attached = inside(scene, entry.object);
+    value.attached = attached === true;
+    if (attached === null) (value.diagnostics ??= []).push({ code: 'SEMANTIC_PARENT_CYCLE', message: 'Object parent chain contains a cycle' });
+    return value;
+  }
 
   function unregister(target) {
     ensureOpen();
@@ -215,8 +223,7 @@ export function attach(scene) {
       ensureOpen();
       const entry = find(target);
       if (!entry) return null;
-      const value = describe(entry);
-      return entries.get(entry.id) === entry ? value : null;
+      return finish(entry, describe(entry));
     },
     list({ attachedOnly = false } = {}) {
       ensureOpen();
@@ -225,7 +232,7 @@ export function attach(scene) {
         if (entries.get(entry.id) !== entry || (attachedOnly && !inside(scene, entry.object))) continue;
         result.push({ entry, value: describe(entry) });
       }
-      return result.filter(({entry}) => entries.get(entry.id) === entry).map(({value}) => value);
+      return result.map(({entry, value}) => finish(entry, value)).filter(value => value && (!attachedOnly || value.attached));
     },
     invoke,
     subscribe(listener) {

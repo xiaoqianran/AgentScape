@@ -104,6 +104,13 @@ export type PhysicsObservation = PhysicsInspection & (
     } }
   | { source: 'transform-state'; bodyType: null; motion: null }
 );
+export interface SemanticCapability {
+  id:string; target:string; name:string; action:'invoke'; source:'asset'|'environment'|'project'|'native-physics';
+  executor:'query'|'editor'|'interaction'|'world-action'|'project-action';
+  description:string; parameters:Record<string,unknown>; available:boolean|null;
+  partName?:string; reason?:string; canApproach?:boolean; verification:string;
+  capabilitySource?:'declared'|'physical-inference'; graspVerified?:false;
+}
 export interface WorldSessionInfo {
   worldSessionId: string; environmentId: string; tick: number; execution: 'running' | 'idle'; expiresAt: number | null;
   actionBudget: Record<string, unknown>;
@@ -119,6 +126,8 @@ export interface WorldOperationData {
   'world.revisions': RevisionPage;
   'query.objects': { revision: number; total: number; offset: number; nextOffset: number | null;
     objects: WorldSnapshot['objects'] };
+  'object.inspect': { id: string; capabilities: SemanticCapability[]; [field: string]: unknown };
+  'scene.interact': { id: string; status: 'running' };
   'physics.inspect': PhysicsObservation;
   'navigation.preview': NavigationPreview;
   'navigation.diagnose': NavigationDiagnosis;

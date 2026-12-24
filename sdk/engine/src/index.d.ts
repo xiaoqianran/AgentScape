@@ -1,5 +1,5 @@
-import type { NavigationPreview, PhysicsObservation } from '../client.mjs';
-export type { NavigationPreview, PhysicsObservation } from '../client.mjs';
+import type { NavigationPreview, PhysicsObservation, SemanticCapability } from '../client.mjs';
+export type { NavigationPreview, PhysicsObservation, SemanticCapability } from '../client.mjs';
 
 export declare function attach(scene: Parameters<typeof import('./core.js').attach>[0]): ReturnType<typeof import('./core.js').attach>;
 export declare function attach(scene: NativeSceneOptions['scene'], options: Omit<NativeSceneOptions, 'scene'>): Promise<ObjectScene>;
@@ -93,6 +93,7 @@ export interface KinematicEvidence { schema:'agentscape.kinematic-evidence';sche
 export interface KinematicScreenResult { id:string;source:string;jointType:string;status:'simulation-passed'|'simulation-failed'|'blocked';mechanicalFeasible:boolean;physicsVerified:false;functionVerified:false;admission:'not-granted';assumptions?:Record<string,unknown>|null;trials?:Array<{target:number|null;status:'simulation-passed'|'simulation-failed'|'blocked';mechanicalFeasible:boolean;assumptions?:Record<string,unknown>;evidence?:Record<string,unknown>;diagnostics?:Array<{code:string}>}>;evidence?:Record<string,unknown>;diagnostics?:Array<{code:string}> }
 export interface KinematicScreen { schema:'agentscape.kinematic-screen';schemaVersion:1;proposalId:string;sourceHash:string;results:KinematicScreenResult[];admission:'not-granted';interpretation:string }
 export interface CapabilityProposal { schema:'agentscape.capability-proposal';schemaVersion:1;proposalId:string;sourceHash:string;urdfHash:string|null;compilerVersion:string;
+  bindingTargets?:{meshNodes:number;nodes:string[];reason:'NO_SEPARATE_GEOMETRY'|'NO_UNIQUE_PART_NAMES'|null};
   physics:{body:null;mass:null;friction:null;colliders:unknown[]};kinematics:KinematicEvidence;
   parts:Array<{id:string;node:string;parent?:string;joint:Record<string,unknown>;physics?:Record<string,unknown>;confidence?:number;executable:false;physicsVerified:false;missing:string[]}>;
   operations:Array<{action:string;part?:string;executable:false;physicsVerified:false;requires:string}>;missing:string[];evidence:Record<string,unknown> }
@@ -111,13 +112,6 @@ export interface AffordanceAction {
   available: boolean | null; canApproach?:boolean; reason?: string | null; partName?: string; distance?: number; maxDistance?: number;
   targetPosition?: Vec3; blocker?: Record<string, unknown>; joint?: AffordanceJoint; state?: ArticulationState | null;
   contract?: { id: string; capability: string; action: string; target: { entityId: string; partName: string }; preconditions: unknown[]; effects: unknown[]; stateTransition: Record<string, unknown>; verifierTarget: Record<string, unknown> };
-}
-export interface SemanticCapability {
-  id:string; target:string; name:string; action:'invoke'; source:'asset'|'environment'|'project'|'native-physics';
-  executor:'query'|'editor'|'interaction'|'world-action'|'project-action';
-  description:string; parameters:Record<string,unknown>; available:boolean|null;
-  partName?:string; reason?:string; canApproach?:boolean; verification:string;
-  capabilitySource?:'declared'|'physical-inference'; graspVerified?:false;
 }
 export interface ObjectAffordances {
   schema: 'agentscape.object-affordances'; schemaVersion: 1; id: string; source: 'asset' | 'environment' | 'composite';
@@ -418,6 +412,17 @@ export interface NativeSceneSession {
   world: any;
   close(): void;
 }
+/** Native, rig-based kinematic seat. Call update from onFixedStep; dispose before session.close(). */
+export interface SeatPostureState {
+  posture:string; seatId:string|null; actorPosition:Vec3|null;
+  evidence: {supported:boolean; physicsContact:false; loadBearingVerified:false} | null;
+}
+export declare function createSeatPosture(session:NativeSceneSession, options:{
+  actorId:string; seatId:string; slot:{localPosition:Vec3; width:number; depth:number; localRotation?:[number,number,number,number]; floorOffset?:number; standingOffset?:number};
+}):{
+  read():SeatPostureState; approachPosition():Vec3; update(dt:number,tick:number):void; dispose():void;
+  sit(options?:{signal?:AbortSignal}):Promise<SeatPostureState>; stand(options?:{signal?:AbortSignal}):Promise<SeatPostureState>;
+};
 /** Bind a trusted native scene. Save/import/style takeover are explicitly unsupported. */
 export declare function attachNativeScene(options: NativeSceneOptions): Promise<NativeSceneSession>;
 export interface NativeSceneCandidate { id: string; scene: any; camera: any; renderer: any; renders: number; source?:'fiber'; isActive?:()=>boolean }
@@ -460,7 +465,8 @@ export interface ProjectMachineTimer {
 }
 export interface ProjectStateMachineDefinition {
   id:string;label?:string;description?:string;object?:any;attachTo?:'runtime';
-  initialState:Record<string,MachineValue>;transitions:ProjectMachineTransition[];
+  initialState:Record<string,MachineValue>;transitions?:ProjectMachineTransition[];
+  controls?:Array<{field:string;on:string;off:string;when?:MachineCondition[]}>;
   ranges?:Record<string,{min:number;max:number}>;timers?:ProjectMachineTimer[];
   onChange?(next:Record<string,MachineValue>,previous:Record<string,MachineValue>,meta:{kind:string;name?:string;seconds?:number;completed?:string[]}):void;
   verifyVisual?(state:Record<string,MachineValue>,context:{object:any;kind:string}):boolean;

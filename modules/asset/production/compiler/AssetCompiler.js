@@ -112,6 +112,7 @@ export class AssetCompiler {
     const sourceHash=await assetDigest(bytes);
     const parts=(output.partProposal?.parts || []).map(part=>({ ...part, executable:false, physicsVerified:false,
       missing:['mass','friction',...['axis','parentAnchor','childAnchor','limits'].filter(field=>part.joint?.[field]==null).map(field=>`joint.${field}`),'review-confirmation','runtime-verification'] }));
+    const partIds=new Map(parts.map(part=>[part.node,part.id]));
     const proposal={schema:'agentscape.capability-proposal',schemaVersion:1,sourceHash,urdfHash,compilerVersion:this.version,
       physics:{body:null,mass:null,friction:null,colliders:output.manifest.physics.colliders},parts,
       kinematics:output.kinematicEvidence || {schema:'agentscape.kinematic-evidence',schemaVersion:1,hypotheses:[],issues:[]},
@@ -120,9 +121,9 @@ export class AssetCompiler {
           ? ['pickup','drop','place'].map(action=>({action,executable:false,physicsVerified:false,requires:'reviewed-dynamic-body-mass-and-carry-geometry'})) : []),
         ...['push','drag','rotate'].map(action=>({action,executable:false,physicsVerified:false,requires:'reviewed-dynamic-body'})),
         ...parts.filter(part=>['prismatic','revolute'].includes(part.joint?.type)).map(part=>({action:part.joint.type==='prismatic'?'slide':'rotateJoint',part:part.id,executable:false,physicsVerified:false,requires:'reviewed-and-verified-joint'})),
-        ...(output.articulation.candidates||[]).flatMap(candidate=>(candidate.suggestedActions||[])
+        ...(output.articulation.candidates||[]).filter(candidate=>partIds.has(candidate.node)).flatMap(candidate=>(candidate.suggestedActions||[])
           .filter(action=>!['slide','rotateJoint'].includes(action))
-          .map(action=>({action,part:candidate.partId||candidate.node,executable:false,physicsVerified:false,
+          .map(action=>({action,part:partIds.get(candidate.node),executable:false,physicsVerified:false,
             requires:'semantic-review-and-verified-joint-target'})))
       ],
       missing:['physics.body','physics.mass','physics.friction','review-confirmation','runtime-verification'],
@@ -130,7 +131,7 @@ export class AssetCompiler {
         confidenceScope:'name-or-source-metadata-only; not physical verification',
         semanticConfidence:output.manifest.compiler.semanticConfidence,jointFrame:output.partProposal?.jointFrame || null,
         issues:output.partProposal?.issues || [],passes:['SemanticHeuristicPass','KinematicEvidencePass','ArticulationCandidatePass','PartColliderPass','JointFramePass']}};
-    return {...proposal,proposalId:await assetDigest(new TextEncoder().encode(canonicalAssetJson(proposal)))};
+    return {...proposal,bindingTargets:output.articulation.bindingTargets,proposalId:await assetDigest(new TextEncoder().encode(canonicalAssetJson(proposal)))};
   }
 
   async compile({ url, bytes, sourceName, assetId, label, partProposal = null, partSegmentation = null, providerEvidence = null, authoringIntent = null, definition = null,

@@ -23,7 +23,7 @@ In a client use `client.operations()`, or the CLI `agentscape connect`, to obtai
 | `history.status` | read | optional | unsupported | — | — |
 | `history.undo` | history | optional | required | optional | — |
 | `history.redo` | history | optional | required | optional | — |
-| `object.inspect` | read | optional | unsupported | — | `id` |
+| `object.inspect` | read | optional | unsupported | — | `id`, `actor`? |
 | `query.objects` | read | optional | unsupported | — | `offset`?, `limit`? |
 | `world.list` | read | none | unsupported | — | — |
 | `world.status` | read | required | unsupported | — | — |
@@ -34,7 +34,7 @@ In a client use `client.operations()`, or the CLI `agentscape connect`, to obtai
 | `world.restore` | persistence | none | required | — | `saveId` |
 | `scene.verify` | read | optional | unsupported | — | `criteria`, `snapshot`? |
 | `scene.save` | export | optional | unsupported | — | `format`? |
-| `scene.interact` | action | optional | required | — | `interaction` |
+| `scene.interact` | action | optional | required | optional | `interaction` |
 | `physics.inspect` | read | required | unsupported | — | `id` |
 | `navigation.preview` | read | required | unsupported | — | `actor`, `position` |
 | `navigation.diagnose` | read | required | unsupported | — | `actor`, `position` |

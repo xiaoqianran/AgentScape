@@ -211,7 +211,8 @@ export async function openCodeProject({ project: input, container = null, author
       capturing = true;
       try {
         const revision=session.scene.getRevision();
-        const state = projectJson(await instance.serialize?.() ?? null);
+        const state = instance.serialize == null ? project.state : (await instance.serialize()) ?? null;
+        const savedState = state === undefined ? {} : { state: projectJson(state) };
         const machines = session.world.projectCapabilities.exportStateMachines();
         const runtime = await exportRuntimeState(session.world, { name: project.name });
         const reviews=session.scene.native.semantics.snapshot();
@@ -220,7 +221,7 @@ export async function openCodeProject({ project: input, container = null, author
         const edits = session.scene.exportNativeEdits();
         const payload = { schema: project.schema, schemaVersion: 1, id: project.id, name: project.name,
           source: project.source, ...(project.entry ? { entry:project.entry, files:project.files || {} } : {}),
-          resources: project.resources, state, ...(machines ? {machines} : {}), runtime,
+          resources: project.resources, ...savedState, ...(machines ? {machines} : {}), runtime,
           ...(reviews.entries.length?{semanticReviews:{version:1,sourceHash,entries:reviews.entries}}:{}),
           ...(edits ? {edits} : {}) };
         const value = { ...payload, integrity: await digest(payload) };
