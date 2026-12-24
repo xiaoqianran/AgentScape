@@ -7,6 +7,7 @@ import { attachNativeScene } from '../../../application/native-scene/NativeScene
 import { openCodeProject } from '../../../application/native-scene/CodeProject.js';
 export { openCodeProject, parseCodeProject } from '../../../application/native-scene/CodeProject.js';
 export { listProjectLibraries } from '../../../application/native-scene/ProjectLibraries.js';
+export { createSeatPosture } from '../../../application/native-scene/NativeSeatPosture.js';
 export { attachNativeScene };
 export { createSceneObserver } from '../../../application/native-scene/SceneObserver.js';
 import { attachObjectScene } from '../../../application/native-scene/NativeObjectScene.js';

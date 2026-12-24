@@ -412,6 +412,17 @@ export interface NativeSceneSession {
   world: any;
   close(): void;
 }
+/** Native, rig-based kinematic seat. Call update from onFixedStep; dispose before session.close(). */
+export interface SeatPostureState {
+  posture:string; seatId:string|null; actorPosition:Vec3|null;
+  evidence: {supported:boolean; physicsContact:false; loadBearingVerified:false} | null;
+}
+export declare function createSeatPosture(session:NativeSceneSession, options:{
+  actorId:string; seatId:string; slot:{localPosition:Vec3; width:number; depth:number; localRotation?:[number,number,number,number]; floorOffset?:number; standingOffset?:number};
+}):{
+  read():SeatPostureState; approachPosition():Vec3; update(dt:number,tick:number):void; dispose():void;
+  sit(options?:{signal?:AbortSignal}):Promise<SeatPostureState>; stand(options?:{signal?:AbortSignal}):Promise<SeatPostureState>;
+};
 /** Bind a trusted native scene. Save/import/style takeover are explicitly unsupported. */
 export declare function attachNativeScene(options: NativeSceneOptions): Promise<NativeSceneSession>;
 export interface NativeSceneCandidate { id: string; scene: any; camera: any; renderer: any; renders: number; source?:'fiber'; isActive?:()=>boolean }
