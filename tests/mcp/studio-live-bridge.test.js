@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {randomBytes,randomUUID} from 'node:crypto';
+import {setImmediate as yieldLoop} from 'node:timers/promises';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -116,6 +117,35 @@ describe('Studio Live Bridge through real MCP HTTP',()=>{
       expect(added.id).toBe('live_cup');
       expect(session.world.store.has('live_cup')).toBe(true);
       expect((await call(client,'scene_observe',{worldSessionId,target:'live_cup'})).source).toBe('asset');
+      const operate = (mcp,operation,params,scope={}) => call(mcp,'world_operation_execute',{version:1,operation,params,worldSessionId,...scope});
+      const physics = await operate(client,'physics.inspect',{id:'live_cup'});
+      expect(physics).toMatchObject({ok:true,data:{id:'live_cup',source:'solver',bodyType:'dynamic'}});
+      expect(physics.data.position).toEqual(session.world.physics.getPosition('live_cup'));
+      expect(await operate(bob,'physics.inspect',{id:'live_cup'}))
+        .toMatchObject({ok:false,error:{code:'SESSION_NOT_FOUND'}});
+      expect(await operate(client,'navigation.preview',{actor:'live_cup',position:[1,0,1]}))
+        .toMatchObject({ok:false,error:{code:'ACTOR_NOT_AGENT'}});
+      await session.scene.addModel({id:'live_actor',asset:'builtin://agent',position:[-2,0,2]});
+      for (let tick=0;tick<30;tick++) session.scene.step();
+      const input={actor:'live_actor',position:[0,0,2]};
+      const preview=await operate(client,'navigation.preview',input);
+      expect(preview).toMatchObject({ok:true,data:{reachable:true,actor:'live_actor'}});
+      expect(await operate(bob,'navigation.preview',input)).toMatchObject({ok:false,error:{code:'SESSION_NOT_FOUND'}});
+      expect(await operate(client,'navigation.move',input,{requestId:randomUUID(),expectedRevision:physics.revision}))
+        .toMatchObject({ok:false,error:{code:'REVISION_CONFLICT'}});
+      expect(await operate(client,'navigation.move',input,{requestId:randomUUID()}))
+        .toMatchObject({ok:false,error:{code:'REVISION_REQUIRED'}});
+      const scope={requestId:randomUUID(),expectedRevision:preview.revision};
+      const walking=await operate(client,'navigation.move',input,scope);
+      expect(walking).toMatchObject({ok:true,data:{id:expect.stringMatching(/^job_/),status:'running'}});
+      const jobId=walking.data.id;
+      for(let tick=0;tick<600&&session.scene.getJob(jobId).status==='running';tick++){
+        session.scene.step();
+        if(tick%12===0)await yieldLoop();else await Promise.resolve();
+      }
+      expect(await operate(client,'task.status',{jobId}))
+        .toMatchObject({ok:true,data:{status:'succeeded',result:{verification:{status:'verified'}}}});
+      expect(await operate(client,'navigation.move',input,scope)).toEqual(walking);
       const captured=await call(client,'scene_prefab',{worldSessionId,request:{operation:'capture',name:'Bridge prefab',ids:['live_cup']}});
       expect(captured).toMatchObject({isError:false,value:{schema:'agentscape.prefab'}});
       const clone=await call(client,'scene_prefab',{worldSessionId,requestId:randomUUID(),request:{operation:'instantiate',prefab:captured.value,instanceId:'bridge_copy',transform:{position:[3,0,0]}}});
@@ -130,6 +160,8 @@ describe('Studio Live Bridge through real MCP HTTP',()=>{
       session.world.events.emit('environment.replaced',{});
       await new Promise(resolve=>setTimeout(resolve,20));
       expect(page.snapshot().status).toBe('disconnected');
+      expect(await operate(client,'physics.inspect',{id:'live_cup'}))
+        .toMatchObject({ok:false,error:{code:'SESSION_NOT_FOUND'}});
       expect((await call(client,'scene_observe',{worldSessionId})).code).toBe('SESSION_NOT_FOUND');
     }finally{
       page.dispose();session.scene.close();session.world.dispose();

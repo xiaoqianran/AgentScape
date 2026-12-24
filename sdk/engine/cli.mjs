@@ -6,7 +6,7 @@ const argv = process.argv.slice(2);
 const leadingJson = argv[0] === '--json';
 if (leadingJson) argv.shift();
 const [command, ...args] = argv;
-const remote = ['connect','doctor','tools','call','op','status','world','object','inspect','query','scene','task','asset','simulate'];
+const remote = ['connect','doctor','tools','call','op','status','world','object','inspect','query','scene','task','asset','simulate','physics','navigation'];
 
 if (command === 'mcp') {
   const { startServer } = await import('./dist/mcp.js');

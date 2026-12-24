@@ -1,3 +1,4 @@
+import { expectedSceneRevision, navigationInput, physicsInspectInput } from '../../application/scene/SceneControlContracts.js';
 import { sceneRevisionInputSchema } from '../../application/scene/SceneRevisionContract.js';
 import { readWorldRevisions } from '../../modules/world/runtime/WorldRevisions.js';
 import {commerceCommandSchema} from '../../modules/commerce/CommerceSystem.js';
@@ -212,8 +213,14 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   const query=scenePerceptionSchema.parse(input);
   return sceneRun(a,'perception',query,s=>s.host.scene.observeAgents(query),e);
  });
+ if(!agentOnly&&!projectScope){
+  add('scene_physics_inspect','Read one known object root pose and actual solver motion. Transform-only entries report no solver motion; this is not physics verification.',{...session,...physicsInspectInput.shape},
+   (a,e)=>sceneRun(a,'inspectPhysics',{id:a.id},s=>s.host.scene.inspectPhysics({id:a.id}),e));
+  add('scene_navigation_preview','Preview a route from the current actor position on the actual navmesh. This does not move the actor, reserve the route or verify arrival.',{...session,...navigationInput.shape},
+   (a,e)=>sceneRun(a,'previewNavigation',{actor:a.actor,position:a.position},s=>s.host.scene.previewNavigation({actor:a.actor,position:a.position}),e));
+ }
  add('scene_navigation','Read-only live route and actor-eligible provisional articulation recovery. If declared project traversal links exist, actionRoute contains a provisional multi-leg route; execute one recommendation, require a verified job and re-query. Partial-route-progress may advance a blocked route without making the destination reachable. Hypothetical target-pose routing does not move the actor or joint. After executing a justified recommended interaction, query again before navigating.',{
-  ...sceneSession,actor:id,position:vec
+  ...sceneSession,...navigationInput.shape
  },(a,e)=>sceneRun(a,'navigation',{actor:a.actor,position:a.position},s=>s.host.scene.diagnoseNavigation({actor:a.actor,position:a.position}),e));
  add('scene_thermal','Read or run real thermal simulation in the active Scene: list entities, inspect per-part temperatures, get measured time-series, set heat power or advance up to 10 seconds of WorldRuntime. Write operations require requestId; thermal simulation is a declared model, not real-world proof.',{
   ...sceneSession,
@@ -268,7 +275,10 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   return sceneRun(a,'history',{operation:a.operation,expectedRevision:a.expectedRevision},
     s=>s.host.scene.history({operation:a.operation,expectedRevision:a.expectedRevision}),e);
  });
- add('scene_interact','Start one action, then poll scene_job with jobId set to the returned id before the next action. Open, close, pickup and place already walk to a suitable pose. Do not navigate separately for these actions, especially while carrying. Use interaction={action:"open"|"close"|"pickup",actor:"actorId",target:"objectId"}. To place a held object use {action:"place",actor:"actorId",target:"supportId",surfaceId:"top"}. For walking use {action:"navigate",actor:"actorId",position:[x,y,z]}. For a declared portal use interaction={action:portal,actor,portalId} after walking to its entry; never supplies arbitrary teleport coordinates.',{...sceneSession,requestId:z.uuid(),interaction:sceneRecord(sceneInteractionSchema)},(a,e)=>sceneRun(a,'interact',{interaction:a.interaction},s=>s.host.startSceneInteraction(a.interaction),e));
+ add('scene_interact','Start one action, then poll scene_job with jobId set to the returned id before the next action. Open, close, pickup and place already walk to a suitable pose. Do not navigate separately for these actions, especially while carrying. Use interaction={action:"open"|"close"|"pickup",actor:"actorId",target:"objectId"}. To place a held object use {action:"place",actor:"actorId",target:"supportId",surfaceId:"top"}. For walking use {action:"navigate",actor:"actorId",position:[x,y,z]}. For a declared portal use interaction={action:portal,actor,portalId} after walking to its entry; never supplies arbitrary teleport coordinates.',{...sceneSession,requestId:z.uuid(),expectedRevision:expectedSceneRevision.optional(),interaction:sceneRecord(sceneInteractionSchema)},(a,e)=>{
+  const options={expectedRevision:a.expectedRevision};
+  return sceneRun(a,'interact',{interaction:a.interaction,...options},s=>s.host.startSceneInteraction(a.interaction,options),e);
+ });
  const job={...sceneSession,...worldOperationInputs.job.shape};
  add('scene_job','Read task completion and physical verification separately.',job,(a,e)=>sceneRun(a,'job',{jobId:a.jobId},s=>s.host.scene.getJob(a.jobId),e));
  add('scene_cancel','Request task cancellation and query until terminal.',job,(a,e)=>sceneRun(a,'cancel',{jobId:a.jobId},s=>s.host.scene.cancelJob(a.jobId),e));

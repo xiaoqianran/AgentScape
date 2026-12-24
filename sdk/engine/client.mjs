@@ -299,6 +299,16 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     return execute('scene.transformTransaction', { transforms }, { world, expectedRevision, requestId, signal });
   }
 
+  const inspectPhysics = (world, id, { signal } = {}) =>
+    execute('physics.inspect', { id }, { world, signal });
+  const previewNavigation = (world, request, { signal } = {}) =>
+    execute('navigation.preview', request, { world, signal });
+  const diagnoseNavigation = (world, request, { signal } = {}) =>
+    execute('navigation.diagnose', request, { world, signal });
+  const navigate = (world, request, { expectedRevision, requestId, signal } = {}) =>
+    execute('navigation.move', request, { world, expectedRevision, requestId, signal });
+
   return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot, revisions, watchRevisions, transformTransaction,
+    inspectPhysics, previewNavigation, diagnoseNavigation, navigate,
     close: () => { subscriptions.abort(); return client.close(); } };
 }

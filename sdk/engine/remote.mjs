@@ -16,6 +16,9 @@ export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
   scene observe | scene save [--format inline|world-file] | scene interact --stdin
   scene transaction --stdin --expected-revision N [--request-id UUID]
   task status|cancel <job-id> | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
+  physics inspect <object-id>
+  navigation preview|diagnose <actor-id> --to x,y,z
+  navigation move <actor-id> --to x,y,z --expected-revision N [--request-id UUID]
   simulate step --steps <1-600> [--world UUID --request-id UUID --expected-revision N]
 Options: --json --url <url> --world <uuid> --timeout <ms>.
 Edits may accept --request-id <uuid> and --expected-revision <integer>.
@@ -247,6 +250,21 @@ export async function runRemote(command, args, env = process.env) {
     if (edit.expectedRevision === undefined) throw usageError('Specify --expected-revision.', 'REVISION_REQUIRED');
     const selected = selectWorld();
     invoke = op('scene.transformTransaction', await readInput(signal), { ...edit, world: selected });
+  } else if (command === 'physics' && action === 'inspect') {
+    options('world');
+    const worldId = selectWorld(), objectId = required(id, 'object ID');
+    invoke = client => client.inspectPhysics(worldId, objectId, { signal });
+  } else if (command === 'navigation' && ['preview', 'diagnose', 'move'].includes(action)) {
+    options('world', 'to', ...(action === 'move' ? revisionFlags : []));
+    const worldId = selectWorld(), actor = required(id, 'actor ID'), position = vector(v.to, 3);
+    if (position.some(n => Math.abs(n) > 100)) throw usageError('Navigation coordinates must be between -100 and 100.');
+    if (action === 'move') {
+      const edit = editOptions();
+      if (edit.expectedRevision === undefined) throw usageError('Specify --expected-revision.', 'REVISION_REQUIRED');
+      invoke = client => client.navigate(worldId, { actor, position }, edit);
+    } else {
+      invoke = client => client[action === 'preview' ? 'previewNavigation' : 'diagnoseNavigation'](worldId, { actor, position }, { signal });
+    }
   } else if (command === 'simulate' && action === 'step') {
     options('world', 'steps', ...revisionFlags); noId();
     const steps = numeric(v.steps, '--steps', { min: 1, max: 600, integer: true });

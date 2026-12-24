@@ -3,6 +3,7 @@ import { modelSchema, operations, applySchema, sceneInteractionSchema, sceneAcce
 
 import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
 import { sceneRevisionInputSchema } from './SceneRevisionContract.js';
+import { navigationInput, physicsInspectInput } from './SceneControlContracts.js';
 
 const npcStepInput = npcCommandSchema.options.find(schema => schema.shape.operation.value === 'step').omit({ operation: true });
 const empty = z.strictObject({});
@@ -59,6 +60,13 @@ const catalog = new Map(Object.entries({
   }), 'scene_verify'),
   'scene.save': { ...read(worldOperationInputs.sceneSave, 'scene_save'), mode: 'export' },
   'scene.interact': { ...read(z.strictObject({ interaction: sceneInteractionSchema }), 'scene_interact'), mode: 'action', requestId: true },
+  'physics.inspect': { ...read(physicsInspectInput, 'scene_physics_inspect'), session: 'required' },
+  'navigation.preview': { ...read(navigationInput, 'scene_navigation_preview'), session: 'required' },
+  'navigation.diagnose': { ...read(navigationInput, 'scene_navigation'), session: 'required' },
+  'navigation.move': {
+    ...read(navigationInput, 'scene_interact', params => ({ interaction: { action: 'navigate', ...params } })),
+    mode: 'action', session: 'required', requestId: true, revision: true, revisionRequired: true
+  },
   'simulation.step': {
     ...read(npcStepInput, 'scene_npc', params => ({ request: { operation: 'step', ...params } })),
     mode: 'simulation', session: 'required', requestId: true, revision: true
@@ -133,6 +141,8 @@ export async function dispatchWorldOperation(raw, invoke) {
     if (entry.mode === 'transaction' && !failed && (data.schema !== 'agentscape.scene-result' ||
       data.operation !== 'transformTransaction' || data.status !== 'succeeded' ||
       data.appliedCount !== input.data.transforms.length || !['committed','none'].includes(data.mutation))) return fail('INVALID_OPERATION_RESULT');
+    if (operation === 'navigation.move' && !failed &&
+      (!/^job_[a-f0-9-]+$/.test(data.id) || data.status !== 'running')) return fail('INVALID_OPERATION_RESULT');
     if (operation === 'simulation.step' && !failed && (data.schema !== 'agentscape.scene-result' ||
       data.operation !== 'npc.step' || data.status !== 'succeeded' ||
       !Number.isSafeInteger(data.value?.advanced) || data.value.advanced < 0 ||

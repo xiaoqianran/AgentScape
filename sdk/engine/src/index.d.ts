@@ -1,3 +1,6 @@
+import type { NavigationPreview, PhysicsObservation } from '../client.mjs';
+export type { NavigationPreview, PhysicsObservation } from '../client.mjs';
+
 export declare function attach(scene: Parameters<typeof import('./core.js').attach>[0]): ReturnType<typeof import('./core.js').attach>;
 export declare function attach(scene: NativeSceneOptions['scene'], options: Omit<NativeSceneOptions, 'scene'>): Promise<ObjectScene>;
 type BodyKind = 'dynamic' | 'fixed' | 'kinematic';
@@ -224,8 +227,9 @@ export interface SceneHandle {
   actors():{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
   listPortals():PortalLink[];
   observeAgents(input:AgentPerceptionInput):AgentPerceptionBatch;
-  previewNavigation(input:{actor:string;position:Vec3}):Promise<{reachable:boolean;reason?:string|null;path:Vec3[];cost:number|null;buildVersion?:number}>;
-  diagnoseNavigation(input:{actor:string;position:Vec3}):Promise<{status:string;actor:string;position:Vec3;current:{reachable:boolean;reason?:string|null;path:Vec3[]};candidates:Array<{objectId:string;partName:string;source?:string;action:string;target?:number;eligibility:{eligible:boolean;reason?:string};actorEligibility:{eligible:boolean;reason?:string|null;approachChecked?:boolean;pose?:{position:Vec3;routeCost:number|null}};counterfactual:{provisional:true;assumption:string;reachable:boolean;finalDistance?:number|null;progress?:NavigationRecoveryProgress}}>;recommendation:{interaction:Interaction;provisional:true;then:{actor:string;position:Vec3};progress?:NavigationRecoveryProgress;instruction:string}|null;actionRoute?:ProjectActionRoute}>;
+  previewNavigation(input:{actor:string;position:Vec3}):Promise<NavigationPreview>;
+  inspectPhysics(input:{id:string}):PhysicsObservation;
+  diagnoseNavigation(input:{actor:string;position:Vec3}):Promise<{status:string;actor:string;position:Vec3;revision:number;current:{reachable:boolean;reason?:string|null;path:Vec3[]};candidates:Array<{objectId:string;partName:string;source?:string;action:string;target?:number;eligibility:{eligible:boolean;reason?:string};actorEligibility:{eligible:boolean;reason?:string|null;approachChecked?:boolean;pose?:{position:Vec3;routeCost:number|null}};counterfactual:{provisional:true;assumption:string;reachable:boolean;finalDistance?:number|null;progress?:NavigationRecoveryProgress}}>;recommendation:{interaction:Interaction;provisional:true;then:{actor:string;position:Vec3};progress?:NavigationRecoveryProgress;instruction:string}|null;actionRoute?:ProjectActionRoute}>;
   selectActor(actor:string):{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
   prepareAsset(input:Omit<GLBInput,'review'>):Promise<CapabilityProposal>;
   /** Temporary Rapier tests of source-bound hypotheses; never authorizes actions. */
@@ -249,7 +253,7 @@ export interface SceneHandle {
   prefab(input:PrefabCapture):Promise<SceneResult<PrefabDocument>>;
   prefab(input:PrefabInstantiate):Promise<SceneResult<PrefabInstance>>;
   apply(input: { requestId?: string; expectedRevision?: number; operations: Edit[] }): Promise<SceneResult>;
-  interact(input: Interaction): JobRef;
+  interact(input: Interaction, options?: { expectedRevision?: number }): JobRef;
   getJob(id: string): JobRef & { result: SceneResult | null };
   waitJob(id: string): Promise<JobRef & { result: SceneResult | null }>;
   cancelJob(id: string): JobRef & { cancellationRequested: boolean };
