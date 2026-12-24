@@ -15,6 +15,7 @@ export type SemanticTarget = string | SemanticObject3D;
 export interface SemanticActionContext<T extends SemanticObject3D = SemanticObject3D> {
   readonly object: T;
   readonly world: SemanticWorld;
+  /** Cancellation or invalidation signal; callbacks cooperate and own side effects. */
   readonly signal?: AbortSignal;
 }
 export type SemanticActionFn<T extends SemanticObject3D = SemanticObject3D> = (args: unknown, context: SemanticActionContext<T>) => unknown | Promise<unknown>;
@@ -42,11 +43,15 @@ export interface SemanticEntity {
   attached: boolean;
   state: unknown;
   actions: Array<{ name: string; description: string; available: boolean }>;
+  /** Present only for reader or availability failures; failed state is null. */
+  diagnostics?: Array<{ code: 'SEMANTIC_READ_FAILED' | 'SEMANTIC_AVAILABILITY_FAILED'; message: string; action?: string }>;
 }
 export interface SemanticEvent {
   type: 'entity.registered' | 'entity.unregistered' | 'action.registered' | 'action.unregistered' | 'action.invoked' | 'disposed';
   id: string | null;
   world: SemanticWorld;
+  /** Cleanup failures on disposed; remaining cleanup is still attempted. */
+  errors?: readonly unknown[];
 }
 export interface SemanticPluginScope {
   /** Register synchronous cleanup while installing; released in reverse order. */
@@ -73,6 +78,8 @@ export interface SemanticWorld {
   invoke(target: SemanticTarget, name: string, args?: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
   subscribe(listener: (event: SemanticEvent) => void): () => boolean;
   use(plugin: ScopedSemanticPlugin | ScopedSemanticPlugin['install'], options?: unknown): () => boolean;
+  /** Return cleanup failures on the first disposal; undefined on repeat or reentry. */
+  dispose(options: {report: true}): {errors: readonly unknown[]} | undefined;
   dispose(): void;
 }
 /** Attach without renderer takeover, Studio, task compiler, MCP, permissions or sandbox. */

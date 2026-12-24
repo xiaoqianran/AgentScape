@@ -21,6 +21,13 @@ world.dispose(); // Does not dispose the scene or door
 
 The same API works on objects imported through GLTFLoader or created in JavaScript. Use world.use(plugin) for optional extensions; there are no automatically installed plugins.
 
+### Callback and lifecycle boundaries
+
+- `inspect()` and `list()` run synchronous readers and availability callbacks. A failing reader returns `state: null` with diagnostic `SEMANTIC_READ_FAILED`. A failing availability callback marks only that action unavailable with diagnostic `SEMANTIC_AVAILABILITY_FAILED`; other entities remain discoverable. Invocation still calls availability and rejects if it fails. Promise-valued snapshot callbacks are invalid.
+- Invocation checks the current object and action registration before execution and after completion. Removing/replacing an entity or action, or disposing the world, invalidates the invocation and aborts its cooperative context signal. A late successful callback rejects with `SEMANTIC_ACTION_STALE` rather than emitting a successful action for a new object. An externally aborted signal likewise prevents success when the callback eventually completes. Arbitrary host side effects cannot be rolled back; callbacks must obey the signal, including after awaits.
+- A plugin installer is synchronous; recognizable async functions are rejected before execution. A normal function returning a thenable can only be rejected after it has started; queued work or external effects cannot be generally revoked. Its cleanup scope closes when installation returns or fails, so late cleanup registration is rejected. Asynchronous plugin services should start from a synchronous installer, return a synchronous cleanup immediately, and maintain their own cancellation state.
+
+
 ### Writing an optional plugin
 
 An installer runs synchronously. It can be a function or an object with an
@@ -40,7 +47,8 @@ If installation throws, scoped handles are released in reverse order. On a
 successful install the optional returned cleanup function (or `{ dispose() }`)
 runs first on uninstall, followed by the scoped handles. Uninstall runs once,
 attempts every cleanup, and surfaces errors to the caller. World disposal runs
-plugins last-installed-first, continues on cleanup errors, and never disposes
+plugins last-installed-first, continues on cleanup errors (available in the
+`disposed` event's optional `errors` array, or via `world.dispose({report:true})` on its first call), and never disposes
 the host's meshes or materials. Core cannot undo arbitrary external effects:
 supply a cleanup for each one you own. Install trusted local packages only;
 this is not plugin discovery, process isolation, or a marketplace.
