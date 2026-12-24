@@ -40,16 +40,7 @@
 }
 
 .avatar {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  background: #3a3a3a;
-  color: var(--color-text);
-  display: grid;
-  place-items: center;
-  font-size: 10px;
-  font-weight: 600;
-  flex-shrink: 0;
+  composes: workspaceAvatar from "./PrototypePage.module.css";
   letter-spacing: 0;
 }
 
@@ -154,9 +145,8 @@
 }
 
 .projectsHead {
+  composes: sectionHeaderRow from "./PrototypePage.module.css";
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   margin: 28px 0 8px;
 }
 
@@ -446,4 +436,3 @@
     white-space: normal;
   }
 }
-

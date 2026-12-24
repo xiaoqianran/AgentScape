@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import styles from "./AcademyPage.module.css";
+import pageStyles from "./PrototypePage.module.css";
 import Art from "./Art.jsx";
 import { IconSearch, IconCaret } from "./icons.jsx";
 import { academyTopics, academyCollections, academyTutorials } from "../data/pages.js";
@@ -24,8 +25,8 @@ export default function AcademyPage({ onToast }) {
 
   return (
     <div className={styles.wrap}>
-      <header className={styles.hero}>
-        <h1 className={styles.heroTitle}>Spline Academy</h1>
+      <header className={pageStyles.catalogHero}>
+        <h1 className={pageStyles.heroTitle}>Spline Academy</h1>
         <p className={styles.heroSub}>
           Learn to design and build in 3D with tutorials, guides, and courses — from basics to advanced.
         </p>
@@ -51,10 +52,10 @@ export default function AcademyPage({ onToast }) {
         </div>
       </header>
 
-      <section className={styles.section} aria-label="Collections">
+      <section className={pageStyles.section} aria-label="Collections">
         <div className={styles.sectionHead}>
           <h2>Collections</h2>
-          <div className={styles.arrows}>
+          <div className={pageStyles.carouselButtons}>
             <button type="button" aria-label="Scroll collections left" onClick={() => scrollCollections(-1)}>‹</button>
             <button type="button" aria-label="Scroll collections right" onClick={() => scrollCollections(1)}>›</button>
           </div>
@@ -80,7 +81,7 @@ export default function AcademyPage({ onToast }) {
         </div>
       </section>
 
-      <section className={styles.section} aria-label="Tutorials">
+      <section className={pageStyles.section} aria-label="Tutorials">
         <div className={styles.sectionHead}>
           <h2>Tutorials</h2>
         </div>
@@ -90,7 +91,7 @@ export default function AcademyPage({ onToast }) {
               {f} <IconCaret />
             </button>
           ))}
-          <span className={styles.spacer} />
+          <span className={pageStyles.spacer} />
           <span className={styles.showing}>Showing 140+ tutorials</span>
         </div>
         <div className={styles.grid}>

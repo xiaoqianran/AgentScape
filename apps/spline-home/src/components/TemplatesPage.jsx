@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import styles from "./TemplatesPage.module.css";
+import pageStyles from "./PrototypePage.module.css";
 import Art from "./Art.jsx";
 import { IconSearch } from "./icons.jsx";
 import { templateTabs, templateSections, moreCategories } from "../data/pages.js";
@@ -54,8 +55,8 @@ export default function TemplatesPage({ onToast }) {
 
   return (
     <div className={styles.wrap}>
-      <header className={styles.hero}>
-        <h1 className={styles.heroTitle}>Templates</h1>
+      <header className={pageStyles.catalogHero}>
+        <h1 className={pageStyles.heroTitle}>Templates</h1>
         <p className={styles.heroSub}>
           Jumpstart your next project with templates built by the Spline team and community.
         </p>
@@ -66,7 +67,7 @@ export default function TemplatesPage({ onToast }) {
               type="button"
               role="tab"
               aria-selected={tab === t}
-              className={`${styles.tabBtn} ${tab === t ? styles.tabActive : ""}`}
+              className={`${pageStyles.tab} ${tab === t ? pageStyles.tabActive : ""}`}
               onClick={() => setTab(t)}
             >
               {t}
@@ -86,7 +87,7 @@ export default function TemplatesPage({ onToast }) {
       </header>
 
       {sections.map((section) => (
-        <section key={section.id} className={styles.section} aria-label={section.title}>
+        <section key={section.id} className={pageStyles.section} aria-label={section.title}>
           <div className={styles.sectionHead}>
             <h2>{section.title}</h2>
             <button type="button" className={styles.showMore} onClick={() => onToast(`Show more — ${section.title}`)}>
@@ -113,7 +114,7 @@ export default function TemplatesPage({ onToast }) {
 
       {sections.length === 0 ? <p className={styles.empty}>No templates match “{query}”.</p> : null}
 
-      <section className={styles.section} aria-label="More Categories">
+      <section className={pageStyles.section} aria-label="More Categories">
         <div className={styles.sectionHead}>
           <h2>More Categories</h2>
         </div>

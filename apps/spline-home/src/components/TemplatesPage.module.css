@@ -1,121 +1,39 @@
 .wrap {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
+  composes: pageStack from "./PrototypePage.module.css";
   gap: 44px;
 }
 
-.hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding-top: 12px;
-}
-
-.heroTitle {
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--color-text);
-}
-
 .heroSub {
-  margin-top: 10px;
+  composes: heroDescription from "./PrototypePage.module.css";
   max-width: 520px;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--color-text-3);
 }
 
 .tabs {
-  display: flex;
+  composes: tabs from "./PrototypePage.module.css";
   flex-wrap: wrap;
   justify-content: center;
-  gap: 2px;
   margin-top: 22px;
-  padding: 3px;
-  border-radius: var(--radius-pill);
-  background: #242424;
-}
-
-.tabBtn {
-  height: 30px;
-  padding: 0 16px;
-  border-radius: var(--radius-pill);
-  color: var(--color-text-2);
-  font-size: var(--type-nav);
-  transition: background var(--t-base), color var(--t-base);
-}
-
-.tabBtn:hover {
-  color: var(--color-text);
-}
-
-.tabActive {
-  background: #363636;
-  color: var(--color-text);
 }
 
 .search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  composes: wideSearch searchField from "./PrototypePage.module.css";
   width: min(560px, 100%);
-  height: 44px;
   margin-top: 16px;
-  padding: 0 14px;
-  border-radius: var(--radius-2);
-  background: #242424;
-  border: 1px solid var(--color-border-soft);
-  color: var(--color-text-3);
-}
-
-.search:focus-within {
-  border-color: rgba(117, 133, 255, 0.6);
-  color: var(--color-text-2);
 }
 
 .search input {
-  flex: 1;
-  min-width: 0;
-  color: var(--color-text);
   font-size: var(--type-name);
 }
 
-.search input::placeholder {
-  color: var(--color-text-4);
-}
-
-.section {
-  display: flex;
-  flex-direction: column;
-}
-
 .sectionHead {
+  composes: sectionHeaderRow catalogSectionHead from "./PrototypePage.module.css";
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
-}
-
-.sectionHead h2 {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--color-text);
 }
 
 .showMore {
-  color: var(--color-text-3);
-  font-size: var(--type-nav);
+  composes: actionLink from "./PrototypePage.module.css";
   padding: 4px 8px;
-  border-radius: var(--radius-0);
   transition: color var(--t-base), background var(--t-base);
-}
-
-.showMore:hover {
-  color: var(--color-text);
-  background: var(--color-bg-hover);
 }
 
 .grid {
@@ -125,23 +43,12 @@
 }
 
 .card {
-  display: flex;
-  flex-direction: column;
+  composes: mediaCard from "./PrototypePage.module.css";
   gap: 10px;
-  text-align: left;
-  min-width: 0;
 }
 
 .cardArt {
-  display: block;
-  width: 100%;
-  border-radius: var(--radius-2);
-  overflow: hidden;
-  transition: transform var(--t-fast);
-}
-
-.card:hover .cardArt {
-  transform: translateY(-1px);
+  composes: hoverArt mediaArt from "./PrototypePage.module.css";
 }
 
 .cardTitle {
@@ -154,10 +61,8 @@
 }
 
 .empty {
+  composes: empty from "./PrototypePage.module.css";
   padding: 32px 0;
-  text-align: center;
-  color: var(--color-text-3);
-  font-size: var(--type-name);
 }
 
 .carouselWrap {
@@ -165,37 +70,15 @@
 }
 
 .carouselBtns {
+  composes: carouselButtons from "./PrototypePage.module.css";
   position: absolute;
   right: 0;
   top: -44px;
-  display: flex;
-  gap: 6px;
-}
-
-.carouselBtns button {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: #242424;
-  color: var(--color-text-2);
-  font-size: 16px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  transition: background var(--t-base), color var(--t-base);
-}
-
-.carouselBtns button:hover {
-  background: #303030;
-  color: var(--color-text);
 }
 
 .carousel {
-  display: flex;
+  composes: carouselTrack from "./PrototypePage.module.css";
   gap: 14px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-  scroll-snap-type: x proximity;
 }
 
 .collageCard {
@@ -235,4 +118,3 @@
     grid-template-columns: 1fr;
   }
 }
-

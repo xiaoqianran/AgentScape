@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import styles from "./CommunityPage.module.css";
+import pageStyles from "./PrototypePage.module.css";
 import Art from "./Art.jsx";
 import { IconSearch, IconCaret } from "./icons.jsx";
 import { CategoryCarousel } from "./TemplatesPage.jsx";
@@ -32,7 +33,7 @@ function CommunityCard({ card, onToast }) {
 
 function CardSection({ title, badge, cards, onToast }) {
   return (
-    <section className={styles.section} aria-label={title}>
+    <section className={pageStyles.section} aria-label={title}>
       <div className={styles.sectionHead}>
         <h2>
           {title}
@@ -79,14 +80,14 @@ export default function CommunityPage({ onToast }) {
               type="button"
               role="tab"
               aria-selected={tab === t}
-              className={`${styles.tabBtn} ${tab === t ? styles.tabActive : ""}`}
+              className={`${pageStyles.tab} ${tab === t ? pageStyles.tabActive : ""}`}
               onClick={() => setTab(t)}
             >
               {t}
             </button>
           ))}
         </div>
-        <span className={styles.spacer} />
+        <span className={pageStyles.spacer} />
         <label className={styles.search}>
           <IconSearch />
           <input
@@ -111,7 +112,7 @@ export default function CommunityPage({ onToast }) {
         </p>
       ) : (
         <>
-          <section className={styles.section} aria-label="For you">
+          <section className={pageStyles.section} aria-label="For you">
             <div className={styles.sectionHead}>
               <h2>
                 For you based on Brand &amp; Marketing <IconCaret />
@@ -127,7 +128,7 @@ export default function CommunityPage({ onToast }) {
 
           <CardSection title="Spline Hana" badge="NEW" cards={communityHana} onToast={onToast} />
 
-          <section className={styles.section} aria-label="Meet the creators">
+          <section className={pageStyles.section} aria-label="Meet the creators">
             <div className={styles.sectionHead}>
               <h2>Meet the creators</h2>
             </div>
@@ -155,14 +156,14 @@ export default function CommunityPage({ onToast }) {
             <CardSection key={section.id} title={section.title} cards={section.cards} onToast={onToast} />
           ))}
 
-          <section className={styles.section} aria-label="More Categories">
+          <section className={pageStyles.section} aria-label="More Categories">
             <div className={styles.sectionHead}>
               <h2>More Categories</h2>
             </div>
             <CategoryCarousel onToast={onToast} />
           </section>
 
-          <section className={styles.section} aria-label="All Resources">
+          <section className={pageStyles.section} aria-label="All Resources">
             <div className={styles.sectionHead}>
               <h2>All Resources</h2>
             </div>
@@ -179,8 +180,8 @@ export default function CommunityPage({ onToast }) {
                   </button>
                 ))}
               </div>
-              <span className={styles.spacer} />
-              <button type="button" className={styles.selectBtn} onClick={() => onToast("Filter — All types")}>
+              <span className={pageStyles.spacer} />
+              <button type="button" className={pageStyles.selectButton} onClick={() => onToast("Filter — All types")}>
                 All types <IconCaret />
               </button>
             </div>
