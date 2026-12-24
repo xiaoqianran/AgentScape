@@ -1,0 +1,1653 @@
+{
+  "baseline": "c1bd1137c57301f1caa1d9ce1de6cbb4eeab6576 + c5eca9f9 (BVH cleanup only)",
+  "candidate": "8e70570f (skinned spatial bounds)",
+  "scope": "CPU-only local admitted GLB assets, shared geometry, no renderer or external model",
+  "profileBaseline": {
+    "totalSampledMs": 6024.596,
+    "SceneGraphUpdateInclusivePercent": 74.31,
+    "SceneGraphRebuildInclusivePercent": 71.31,
+    "addRelationBoundSelfPercent": 45.52,
+    "SceneGraphRebuildSelfPercent": 25.33,
+    "garbageCollectorSelfPercent": 6.62
+  },
+  "rows": {
+    "green-1-batch32": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.57421875,
+        "heap": 36.75726318359375,
+        "external": 16.17948818206787,
+        "freeRam": 13851.71484375
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 72.56450000000007,
+          "parseMs": 4.353600000000029
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 48.76710000000003,
+          "parseMs": 8.680200000000013
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 72.99360000000001,
+      "sampledPeakRss": 153.30859375,
+      "buildMs": 90.69670000000008,
+      "buildPerObject": {
+        "p50": 3.0323919999999998,
+        "p95": 3.0323919999999998,
+        "max": 5.701600000000099
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 158.625,
+        "heap": 44.48516845703125,
+        "external": 37.186076164245605,
+        "freeRam": 13485.31640625
+      },
+      "step": {
+        "p50": 0.5682000000000471,
+        "p95": 2.217899999999986,
+        "max": 2.217899999999986
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 0.6740999999999531,
+      "querySamples": [
+        {
+          "liveMs": 17.94399999999996,
+          "indexedMs": 1.088200000000029,
+          "refreshMs": 0.3351000000000113,
+          "indexTotalMs": 1.4233000000000402
+        },
+        {
+          "liveMs": 13.245499999999993,
+          "indexedMs": 0.24860000000001037,
+          "refreshMs": 0.24889999999993506,
+          "indexTotalMs": 0.49749999999994543
+        },
+        {
+          "liveMs": 12.338799999999992,
+          "indexedMs": 0.12239999999997053,
+          "refreshMs": 0.19060000000013133,
+          "indexTotalMs": 0.31300000000010186
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 13.245499999999993,
+        "indexedMs": 0.24860000000001037,
+        "refreshMs": 0.24889999999993506,
+        "indexTotalMs": 0.49749999999994543
+      },
+      "sampledEnd": {
+        "rss": 233.4765625,
+        "heap": 62.69517517089844,
+        "external": 36.138190269470215,
+        "freeRam": 13469.7734375
+      },
+      "closeMs": 7.628500000000031,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "green-100-batch32": {
+      "profile": "mixed-physical",
+      "count": 100,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 106.94140625,
+        "heap": 36.702186584472656,
+        "external": 16.228317260742188,
+        "freeRam": 13593.93359375
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 64.35810000000004,
+          "parseMs": 4.2152999999999565
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 39.382600000000025,
+          "parseMs": 7.467099999999959
+        }
+      ],
+      "native": 50,
+      "managed": 50,
+      "nativeDynamic": 10,
+      "managedArticulated": 10,
+      "meshes": 540,
+      "objectNodes": 1720,
+      "triangles": 66660,
+      "skinnedMeshes": 80,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 66.45119999999997,
+      "sampledPeakRss": 160.421875,
+      "buildMs": 146.36980000000005,
+      "buildPerObject": {
+        "p50": 2.22153888888889,
+        "p95": 2.707484375,
+        "max": 5.6954999999999245
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 50,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 360,
+      "loaded": {
+        "rss": 177.82421875,
+        "heap": 49.87274169921875,
+        "external": 37.291056632995605,
+        "freeRam": 13516.8984375
+      },
+      "step": {
+        "p50": 0.7023000000000366,
+        "p95": 2.672300000000064,
+        "max": 2.672300000000064
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 1.4623000000000275,
+      "querySamples": [
+        {
+          "liveMs": 24.70900000000006,
+          "indexedMs": 0.3207999999999629,
+          "refreshMs": 0.7875000000000227,
+          "indexTotalMs": 1.1082999999999856
+        },
+        {
+          "liveMs": 20.024999999999864,
+          "indexedMs": 0.12710000000015498,
+          "refreshMs": 0.23720000000002983,
+          "indexTotalMs": 0.3643000000001848
+        },
+        {
+          "liveMs": 18.141700000000128,
+          "indexedMs": 0.15020000000004075,
+          "refreshMs": 0.43460000000004584,
+          "indexTotalMs": 0.5848000000000866
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 20.024999999999864,
+        "indexedMs": 0.15020000000004075,
+        "refreshMs": 0.43460000000004584,
+        "indexTotalMs": 0.5848000000000866
+      },
+      "sampledEnd": {
+        "rss": 248.078125,
+        "heap": 75.70782470703125,
+        "external": 36.319403648376465,
+        "freeRam": 13440.39453125
+      },
+      "closeMs": 5.894199999999955,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "green-2-batch1": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 1,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.17578125,
+        "heap": 36.67164611816406,
+        "external": 16.17948818206787,
+        "freeRam": 13672.3984375
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 63.2595,
+          "parseMs": 4.130800000000022
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 35.59890000000007,
+          "parseMs": 7.493400000000065
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 66.84879999999998,
+      "sampledPeakRss": 158.6875,
+      "buildMs": 111.74039999999991,
+      "buildPerObject": {
+        "p50": 2.028799999999933,
+        "p95": 6.760699999999929,
+        "max": 13.120999999999981
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 159.33203125,
+        "heap": 44.39094543457031,
+        "external": 37.18610668182373,
+        "freeRam": 13628.05078125
+      },
+      "step": {
+        "p50": 0.5019000000000915,
+        "p95": 1.7257999999999356,
+        "max": 1.7257999999999356
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 0.5028999999999542,
+      "querySamples": [
+        {
+          "liveMs": 12.702099999999973,
+          "indexedMs": 0.268100000000004,
+          "refreshMs": 0.1653999999999769,
+          "indexTotalMs": 0.4334999999999809
+        },
+        {
+          "liveMs": 8.171299999999974,
+          "indexedMs": 0.1833000000000311,
+          "refreshMs": 0.10170000000005075,
+          "indexTotalMs": 0.28500000000008185
+        },
+        {
+          "liveMs": 8.83660000000009,
+          "indexedMs": 0.11000000000001364,
+          "refreshMs": 0.11340000000006967,
+          "indexTotalMs": 0.2234000000000833
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 8.83660000000009,
+        "indexedMs": 0.1833000000000311,
+        "refreshMs": 0.11340000000006967,
+        "indexTotalMs": 0.28500000000008185
+      },
+      "sampledEnd": {
+        "rss": 293.66796875,
+        "heap": 63.01593780517578,
+        "external": 36.138190269470215,
+        "freeRam": 13494.84765625
+      },
+      "closeMs": 13.498399999999947,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "green-3-batch1": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 1,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.3203125,
+        "heap": 36.53423309326172,
+        "external": 16.236336708068848,
+        "freeRam": 13573.76953125
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 72.15129999999999,
+          "parseMs": 4.8437000000000126
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 43.854799999999955,
+          "parseMs": 9.84540000000004
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 68.70830000000001,
+      "sampledPeakRss": 158.16015625,
+      "buildMs": 115.42059999999992,
+      "buildPerObject": {
+        "p50": 1.933300000000031,
+        "p95": 5.3156999999999925,
+        "max": 12.899999999999977
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 159.43359375,
+        "heap": 44.40178680419922,
+        "external": 37.47044277191162,
+        "freeRam": 13494.33984375
+      },
+      "step": {
+        "p50": 0.5905999999999949,
+        "p95": 2.800999999999931,
+        "max": 2.800999999999931
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 0.4775999999999385,
+      "querySamples": [
+        {
+          "liveMs": 10.718800000000101,
+          "indexedMs": 0.26289999999994507,
+          "refreshMs": 0.15629999999987376,
+          "indexTotalMs": 0.41919999999981883
+        },
+        {
+          "liveMs": 9.542300000000068,
+          "indexedMs": 0.12649999999985084,
+          "refreshMs": 0.14879999999993743,
+          "indexTotalMs": 0.27529999999978827
+        },
+        {
+          "liveMs": 10.34719999999993,
+          "indexedMs": 0.15419999999994616,
+          "refreshMs": 0.12599999999997635,
+          "indexTotalMs": 0.2801999999999225
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 10.34719999999993,
+        "indexedMs": 0.15419999999994616,
+        "refreshMs": 0.14879999999993743,
+        "indexTotalMs": 0.2801999999999225
+      },
+      "sampledEnd": {
+        "rss": 272.15625,
+        "heap": 62.25049591064453,
+        "external": 36.138190269470215,
+        "freeRam": 13419.4375
+      },
+      "closeMs": 12.594500000000153,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "green-4-batch32": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.52734375,
+        "heap": 36.78321838378906,
+        "external": 16.17948818206787,
+        "freeRam": 13590.3203125
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 65.39689999999996,
+          "parseMs": 4.2368000000000166
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 42.20090000000005,
+          "parseMs": 7.29340000000002
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 66.81640000000004,
+      "sampledPeakRss": 153.4765625,
+      "buildMs": 85.08530000000007,
+      "buildPerObject": {
+        "p50": 2.9137599999999977,
+        "p95": 2.9137599999999977,
+        "max": 5.249899999999911
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 158.875,
+        "heap": 44.48121643066406,
+        "external": 37.186076164245605,
+        "freeRam": 13547.45703125
+      },
+      "step": {
+        "p50": 0.6009000000000242,
+        "p95": 2.2413999999999987,
+        "max": 2.2413999999999987
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 0.6784999999999854,
+      "querySamples": [
+        {
+          "liveMs": 15.080699999999979,
+          "indexedMs": 0.32550000000003365,
+          "refreshMs": 0.1693000000000211,
+          "indexTotalMs": 0.49480000000005475
+        },
+        {
+          "liveMs": 10.505499999999984,
+          "indexedMs": 0.18430000000000746,
+          "refreshMs": 0.22889999999995325,
+          "indexTotalMs": 0.4131999999999607
+        },
+        {
+          "liveMs": 9.651200000000017,
+          "indexedMs": 0.14249999999992724,
+          "refreshMs": 0.13009999999997035,
+          "indexTotalMs": 0.2725999999998976
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 10.505499999999984,
+        "indexedMs": 0.18430000000000746,
+        "refreshMs": 0.1693000000000211,
+        "indexTotalMs": 0.4131999999999607
+      },
+      "sampledEnd": {
+        "rss": 268.125,
+        "heap": 63.02128601074219,
+        "external": 36.138190269470215,
+        "freeRam": 13431.1328125
+      },
+      "closeMs": 10.313699999999926,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "green-managed100-batch32": {
+      "profile": "managed-visual",
+      "count": 100,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.28515625,
+        "heap": 36.550537109375,
+        "external": 16.236336708068848,
+        "freeRam": 13585.27734375
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 78.0077,
+          "parseMs": 4.592600000000061
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 37.42859999999996,
+          "parseMs": 7.087599999999952
+        }
+      ],
+      "native": 0,
+      "managed": 100,
+      "nativeDynamic": 0,
+      "managedArticulated": 0,
+      "meshes": 625,
+      "objectNodes": 2050,
+      "triangles": 82725,
+      "skinnedMeshes": 100,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 65.4461,
+      "sampledPeakRss": 188.109375,
+      "buildMs": 133.38440000000003,
+      "buildPerObject": {
+        "p50": 1.0852343749999989,
+        "p95": 1.7462562500000018,
+        "max": 3.017900000000026
+      },
+      "sharedAssets": {
+        "resources": 2,
+        "references": 100,
+        "estimatedResidentBytes": 220448,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 525,
+      "loaded": {
+        "rss": 195.8828125,
+        "heap": 51.23094177246094,
+        "external": 37.91780376434326,
+        "freeRam": 13488.76953125
+      },
+      "step": {
+        "p50": 0.2839000000000169,
+        "p95": 0.48450000000002547,
+        "max": 0.48450000000002547
+      },
+      "nativeDynamicY": [
+        null,
+        null
+      ],
+      "snapshotCaptureMs": 1.0895000000000437,
+      "querySamples": [
+        {
+          "liveMs": 26.166000000000054,
+          "indexedMs": 0.5117999999999938,
+          "refreshMs": 0.25720000000001164,
+          "indexTotalMs": 0.7690000000000055
+        },
+        {
+          "liveMs": 24.1579999999999,
+          "indexedMs": 0.2555999999999585,
+          "refreshMs": 0.39789999999993597,
+          "indexTotalMs": 0.6534999999998945
+        },
+        {
+          "liveMs": 25.635400000000118,
+          "indexedMs": 0.11120000000005348,
+          "refreshMs": 0.21000000000003638,
+          "indexTotalMs": 0.32120000000008986
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 25.635400000000118,
+        "indexedMs": 0.2555999999999585,
+        "refreshMs": 0.25720000000001164,
+        "indexTotalMs": 0.6534999999998945
+      },
+      "sampledEnd": {
+        "rss": 249.4453125,
+        "heap": 54.855674743652344,
+        "external": 36.251097679138184,
+        "freeRam": 13429.58203125
+      },
+      "closeMs": 4.8008000000002085,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "mixed50-batch1-profile": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 1,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 118.20703125,
+        "heap": 38.74635314941406,
+        "external": 16.17948818206787,
+        "freeRam": 13092.05078125
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 83.19989999999996,
+          "parseMs": 5.4506000000000085
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 55.54160000000002,
+          "parseMs": 11.99860000000001
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 85.79200000000003,
+      "sampledPeakRss": 407.59375,
+      "buildMs": 4949.372,
+      "buildPerObject": {
+        "p50": 8.142900000000054,
+        "p95": 489.74029999999993,
+        "max": 717.3216999999995
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 407.9453125,
+        "heap": 100.9686279296875,
+        "external": 36.11967182159424,
+        "freeRam": 12897.55078125
+      },
+      "step": {
+        "p50": 1.1067000000002736,
+        "p95": 3.458599999999933,
+        "max": 3.458599999999933
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 1.008600000000115,
+      "querySamples": [
+        {
+          "liveMs": 12.693100000000413,
+          "indexedMs": 0.3828000000003158,
+          "refreshMs": 0.19909999999981665,
+          "indexTotalMs": 0.5819000000001324
+        },
+        {
+          "liveMs": 15.847200000000157,
+          "indexedMs": 0.13299999999981083,
+          "refreshMs": 0.1529000000000451,
+          "indexTotalMs": 0.28589999999985594
+        },
+        {
+          "liveMs": 15.355099999999766,
+          "indexedMs": 0.21530000000075233,
+          "refreshMs": 0.2169000000003507,
+          "indexTotalMs": 0.43220000000110304
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 15.355099999999766,
+        "indexedMs": 0.21530000000075233,
+        "refreshMs": 0.19909999999981665,
+        "indexTotalMs": 0.43220000000110304
+      },
+      "sampledEnd": {
+        "rss": 471.0625,
+        "heap": 150.60061645507812,
+        "external": 36.13340473175049,
+        "freeRam": 12768.71484375
+      },
+      "closeMs": 8.896300000000338,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "native-1000": {
+      "profile": "native-visual",
+      "count": 1000,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.13671875,
+        "heap": 36.547950744628906,
+        "external": 16.236336708068848,
+        "freeRam": 13455.8515625
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 64.5503,
+          "parseMs": 3.697599999999966
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 41.56510000000003,
+          "parseMs": 7.643399999999929
+        }
+      ],
+      "native": 1000,
+      "managed": 0,
+      "nativeDynamic": 0,
+      "managedArticulated": 0,
+      "meshes": 6250,
+      "objectNodes": 20500,
+      "triangles": 827250,
+      "skinnedMeshes": 1000,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 65.98749999999995,
+      "sampledPeakRss": 222.2578125,
+      "buildMs": 154.29989999999998,
+      "buildPerObject": {
+        "p50": 0.05829999999991742,
+        "p95": 0.39400000000000546,
+        "max": 6.255400000000009
+      },
+      "sharedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 0,
+      "loaded": {
+        "rss": 234.375,
+        "heap": 83.33438110351562,
+        "external": 38.19261455535889,
+        "freeRam": 13330.01171875
+      },
+      "step": {
+        "p50": 0.04809999999997672,
+        "p95": 0.12760000000002947,
+        "max": 0.12760000000002947
+      },
+      "nativeDynamicY": [
+        null,
+        null
+      ],
+      "snapshotCaptureMs": 1.8438999999999623,
+      "querySamples": [
+        {
+          "liveMs": 30.274099999999976,
+          "indexedMs": 0.365099999999984,
+          "refreshMs": 0.844600000000014,
+          "indexTotalMs": 1.209699999999998
+        },
+        {
+          "liveMs": 27.670699999999897,
+          "indexedMs": 0.26559999999994943,
+          "refreshMs": 0.5742000000000189,
+          "indexTotalMs": 0.8397999999999683
+        },
+        {
+          "liveMs": 28.4833000000001,
+          "indexedMs": 0.5281999999999698,
+          "refreshMs": 0.6747000000000298,
+          "indexTotalMs": 1.2028999999999996
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 28.4833000000001,
+        "indexedMs": 0.365099999999984,
+        "refreshMs": 0.6747000000000298,
+        "indexTotalMs": 1.2028999999999996
+      },
+      "sampledEnd": {
+        "rss": 317.734375,
+        "heap": 145.8589324951172,
+        "external": 38.19261455535889,
+        "freeRam": 13238.6953125
+      },
+      "closeMs": 6.606099999999969,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "native-3000": {
+      "profile": "native-visual",
+      "count": 3000,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.03125,
+        "heap": 36.55219268798828,
+        "external": 16.236336708068848,
+        "freeRam": 13313.60546875
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 69.48829999999998,
+          "parseMs": 4.885400000000004
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 43.032100000000014,
+          "parseMs": 8.274499999999989
+        }
+      ],
+      "native": 3000,
+      "managed": 0,
+      "nativeDynamic": 0,
+      "managedArticulated": 0,
+      "meshes": 18750,
+      "objectNodes": 61500,
+      "triangles": 2481750,
+      "skinnedMeshes": 3000,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 71.24059999999997,
+      "sampledPeakRss": 373.61328125,
+      "buildMs": 437.2678000000001,
+      "buildPerObject": {
+        "p50": 0.051000000000044565,
+        "p95": 0.3913000000000011,
+        "max": 9.174800000000005
+      },
+      "sharedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 0,
+      "loaded": {
+        "rss": 378.4453125,
+        "heap": 170.71493530273438,
+        "external": 43.44163799285889,
+        "freeRam": 12969.578125
+      },
+      "step": {
+        "p50": 0.06580000000008113,
+        "p95": 0.21690000000012333,
+        "max": 0.21690000000012333
+      },
+      "nativeDynamicY": [
+        null,
+        null
+      ],
+      "snapshotCaptureMs": 6.1922000000001844,
+      "querySamples": [
+        {
+          "liveMs": 148.83870000000002,
+          "indexedMs": 0.9740000000001601,
+          "refreshMs": 3.0006999999998243,
+          "indexTotalMs": 3.9746999999999844
+        },
+        {
+          "liveMs": 146.7385999999999,
+          "indexedMs": 0.6424999999999272,
+          "refreshMs": 2.3410999999998694,
+          "indexTotalMs": 2.9835999999997966
+        },
+        {
+          "liveMs": 138.52769999999987,
+          "indexedMs": 0.7694000000001324,
+          "refreshMs": 1.685799999999972,
+          "indexTotalMs": 2.4552000000001044
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 146.7385999999999,
+        "indexedMs": 0.7694000000001324,
+        "refreshMs": 2.3410999999998694,
+        "indexTotalMs": 2.9835999999997966
+      },
+      "sampledEnd": {
+        "rss": 397.40234375,
+        "heap": 199.5692596435547,
+        "external": 43.44163799285889,
+        "freeRam": 12888.13671875
+      },
+      "closeMs": 15.42410000000018,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "native-500": {
+      "profile": "native-visual",
+      "count": 500,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.07421875,
+        "heap": 36.6783447265625,
+        "external": 16.17948818206787,
+        "freeRam": 13328.375
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 65.56989999999996,
+          "parseMs": 4.0715000000000146
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 40.12059999999997,
+          "parseMs": 7.803999999999974
+        }
+      ],
+      "native": 500,
+      "managed": 0,
+      "nativeDynamic": 0,
+      "managedArticulated": 0,
+      "meshes": 3125,
+      "objectNodes": 10250,
+      "triangles": 413625,
+      "skinnedMeshes": 500,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 69.33000000000004,
+      "sampledPeakRss": 191.58984375,
+      "buildMs": 87.22800000000007,
+      "buildPerObject": {
+        "p50": 0.07439999999996871,
+        "p95": 0.4716999999999416,
+        "max": 3.6605999999999312
+      },
+      "sharedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 0,
+      "loaded": {
+        "rss": 194.19921875,
+        "heap": 61.400474548339844,
+        "external": 38.298312187194824,
+        "freeRam": 13283.76953125
+      },
+      "step": {
+        "p50": 0.07180000000005293,
+        "p95": 0.16380000000003747,
+        "max": 0.16380000000003747
+      },
+      "nativeDynamicY": [
+        null,
+        null
+      ],
+      "snapshotCaptureMs": 1.384200000000078,
+      "querySamples": [
+        {
+          "liveMs": 11.877399999999966,
+          "indexedMs": 0.5294000000000096,
+          "refreshMs": 0.28339999999991505,
+          "indexTotalMs": 0.8127999999999247
+        },
+        {
+          "liveMs": 12.416500000000042,
+          "indexedMs": 0.2800999999999476,
+          "refreshMs": 0.44220000000007076,
+          "indexTotalMs": 0.7223000000000184
+        },
+        {
+          "liveMs": 11.421699999999987,
+          "indexedMs": 0.20270000000004984,
+          "refreshMs": 0.27090000000009695,
+          "indexTotalMs": 0.4736000000001468
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 11.877399999999966,
+        "indexedMs": 0.2800999999999476,
+        "refreshMs": 0.28339999999991505,
+        "indexTotalMs": 0.7223000000000184
+      },
+      "sampledEnd": {
+        "rss": 293.8984375,
+        "heap": 68.26283264160156,
+        "external": 36.88035869598389,
+        "freeRam": 13193.2109375
+      },
+      "closeMs": 9.14269999999999,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "red-1-batch1": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 1,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.2421875,
+        "heap": 36.54676055908203,
+        "external": 16.236336708068848,
+        "freeRam": 13808.98828125
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 62.187200000000075,
+          "parseMs": 3.8595000000000255
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 36.6001,
+          "parseMs": 8.480000000000018
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 66.69939999999997,
+      "sampledPeakRss": 394.0703125,
+      "buildMs": 4393.5239,
+      "buildPerObject": {
+        "p50": 5.360500000000002,
+        "p95": 458.97829999999976,
+        "max": 577.6377000000002
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 394.9375,
+        "heap": 98.70541381835938,
+        "external": 36.11967182159424,
+        "freeRam": 13485.33203125
+      },
+      "step": {
+        "p50": 0.6221999999997934,
+        "p95": 2.191399999999703,
+        "max": 2.191399999999703
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 1.029500000000553,
+      "querySamples": [
+        {
+          "liveMs": 11.562399999999798,
+          "indexedMs": 0.24659999999948923,
+          "refreshMs": 0.248899999999594,
+          "indexTotalMs": 0.49549999999908323
+        },
+        {
+          "liveMs": 10.66859999999997,
+          "indexedMs": 0.1809000000002925,
+          "refreshMs": 0.13040000000000873,
+          "indexTotalMs": 0.3113000000003012
+        },
+        {
+          "liveMs": 9.08560000000034,
+          "indexedMs": 0.09619999999995343,
+          "refreshMs": 0.13189999999940483,
+          "indexTotalMs": 0.22809999999935826
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 10.66859999999997,
+        "indexedMs": 0.1809000000002925,
+        "refreshMs": 0.13189999999940483,
+        "indexTotalMs": 0.3113000000003012
+      },
+      "sampledEnd": {
+        "rss": 519.47265625,
+        "heap": 148.28628540039062,
+        "external": 36.13340473175049,
+        "freeRam": 13362.90234375
+      },
+      "closeMs": 13.02520000000004,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "red-2-batch32": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.1640625,
+        "heap": 36.537681579589844,
+        "external": 16.236336708068848,
+        "freeRam": 13762.3359375
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 64.0797,
+          "parseMs": 3.9221999999999753
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 43.65700000000004,
+          "parseMs": 7.168199999999956
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 64.85030000000006,
+      "sampledPeakRss": 153.671875,
+      "buildMs": 594.6470999999999,
+      "buildPerObject": {
+        "p50": 5.172800000000052,
+        "p95": 23.202439999999996,
+        "max": 23.202439999999996
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 321.60546875,
+        "heap": 103.6086196899414,
+        "external": 36.124457359313965,
+        "freeRam": 13555.83984375
+      },
+      "step": {
+        "p50": 0.615099999999984,
+        "p95": 2.8817999999998847,
+        "max": 2.8817999999998847
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 0.5975000000000819,
+      "querySamples": [
+        {
+          "liveMs": 12.727500000000191,
+          "indexedMs": 0.7939000000001215,
+          "refreshMs": 0.2341999999998734,
+          "indexTotalMs": 1.028099999999995
+        },
+        {
+          "liveMs": 8.457200000000057,
+          "indexedMs": 0.15670000000000073,
+          "refreshMs": 0.11410000000000764,
+          "indexTotalMs": 0.27080000000000837
+        },
+        {
+          "liveMs": 9.915500000000065,
+          "indexedMs": 0.08200000000010732,
+          "refreshMs": 0.10810000000014952,
+          "indexTotalMs": 0.19010000000025684
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 9.915500000000065,
+        "indexedMs": 0.15670000000000073,
+        "refreshMs": 0.11410000000000764,
+        "indexTotalMs": 0.27080000000000837
+      },
+      "sampledEnd": {
+        "rss": 418.5546875,
+        "heap": 153.2850799560547,
+        "external": 36.138190269470215,
+        "freeRam": 13455.53125
+      },
+      "closeMs": 10.491600000000062,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "red-3-batch32": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 32,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.0546875,
+        "heap": 36.533241271972656,
+        "external": 16.236336708068848,
+        "freeRam": 13795.5625
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 63.59450000000004,
+          "parseMs": 5.280799999999999
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 44.50819999999999,
+          "parseMs": 9.406499999999937
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 70.2405,
+      "sampledPeakRss": 153.85546875,
+      "buildMs": 658.6388000000001,
+      "buildPerObject": {
+        "p50": 5.168999999999983,
+        "p95": 25.874800000000004,
+        "max": 25.874800000000004
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 321.8984375,
+        "heap": 103.61154174804688,
+        "external": 36.124457359313965,
+        "freeRam": 13644.16796875
+      },
+      "step": {
+        "p50": 0.6335999999998876,
+        "p95": 1.9738999999999578,
+        "max": 1.9738999999999578
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 0.7020999999999731,
+      "querySamples": [
+        {
+          "liveMs": 11.817299999999932,
+          "indexedMs": 0.22280000000000655,
+          "refreshMs": 0.16810000000009495,
+          "indexTotalMs": 0.3909000000001015
+        },
+        {
+          "liveMs": 8.428299999999808,
+          "indexedMs": 0.1468000000002121,
+          "refreshMs": 0.1226000000001477,
+          "indexTotalMs": 0.2694000000003598
+        },
+        {
+          "liveMs": 7.371699999999919,
+          "indexedMs": 0.08649999999988722,
+          "refreshMs": 0.11889999999993961,
+          "indexTotalMs": 0.20539999999982683
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 8.428299999999808,
+        "indexedMs": 0.1468000000002121,
+        "refreshMs": 0.1226000000001477,
+        "indexTotalMs": 0.2694000000003598
+      },
+      "sampledEnd": {
+        "rss": 441.84765625,
+        "heap": 153.4540557861328,
+        "external": 36.138190269470215,
+        "freeRam": 13536.69921875
+      },
+      "closeMs": 11.42470000000003,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    },
+    "red-4-batch1": {
+      "profile": "mixed-physical",
+      "count": 50,
+      "batchSize": 1,
+      "node": "v24.24.0",
+      "three": "187",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "ramMiB": 32621.359375,
+      "before": {
+        "rss": 107.28125,
+        "heap": 36.62940979003906,
+        "external": 16.17948818206787,
+        "freeRam": 13872.6484375
+      },
+      "assets": [
+        {
+          "file": "cabinet.glb",
+          "sourceBytes": 1992,
+          "sourceSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+          "admittedBytes": 2988,
+          "admittedSha256": "ee87977b04dee73bdc567acdf14f9aac5ee0f5848ad05b3e68431c02e955487a",
+          "admitMs": 66.19569999999999,
+          "parseMs": 3.8644999999999072
+        },
+        {
+          "file": "agent-robot.glb",
+          "sourceBytes": 464216,
+          "sourceSha256": "39a562b25a46a38f73b26c58eeb882001367278d35805840f89da9a42eca687a",
+          "admittedBytes": 435820,
+          "admittedSha256": "81bdbd830a5fa1d1c661c780911e40b9df0832b2b2307358da34fc286f17ab80",
+          "admitMs": 40.67939999999999,
+          "parseMs": 7.097399999999993
+        }
+      ],
+      "native": 25,
+      "managed": 25,
+      "nativeDynamic": 5,
+      "managedArticulated": 5,
+      "meshes": 270,
+      "objectNodes": 860,
+      "triangles": 33330,
+      "skinnedMeshes": 40,
+      "queryRequestsPerKind": 100,
+      "bvhBefore": 0,
+      "attachMs": 65.76440000000002,
+      "sampledPeakRss": 392.86328125,
+      "buildMs": 4136.43,
+      "buildPerObject": {
+        "p50": 5.664800000000014,
+        "p95": 415.07140000000027,
+        "max": 526.9925999999996
+      },
+      "sharedAssets": {
+        "resources": 3,
+        "references": 25,
+        "estimatedResidentBytes": 221096,
+        "maxResidentBytes": 268435456
+      },
+      "accelerated": 180,
+      "loaded": {
+        "rss": 391.95703125,
+        "heap": 98.71347045898438,
+        "external": 36.11967182159424,
+        "freeRam": 13597.3671875
+      },
+      "step": {
+        "p50": 0.4952999999995882,
+        "p95": 2.299300000000585,
+        "max": 2.299300000000585
+      },
+      "nativeDynamicY": [
+        0.9867156744003296,
+        0.6883282661437988
+      ],
+      "snapshotCaptureMs": 0.6394000000000233,
+      "querySamples": [
+        {
+          "liveMs": 10.868399999999383,
+          "indexedMs": 0.775100000000748,
+          "refreshMs": 0.2559000000001106,
+          "indexTotalMs": 1.0310000000008586
+        },
+        {
+          "liveMs": 8.33140000000003,
+          "indexedMs": 0.18260000000009313,
+          "refreshMs": 0.11749999999938154,
+          "indexTotalMs": 0.3000999999994747
+        },
+        {
+          "liveMs": 8.22689999999966,
+          "indexedMs": 0.10780000000067957,
+          "refreshMs": 0.2925999999997657,
+          "indexTotalMs": 0.4004000000004453
+        }
+      ],
+      "equalResults": 1000,
+      "queryMedian": {
+        "liveMs": 8.33140000000003,
+        "indexedMs": 0.18260000000009313,
+        "refreshMs": 0.2559000000001106,
+        "indexTotalMs": 0.4004000000004453
+      },
+      "sampledEnd": {
+        "rss": 507.74609375,
+        "heap": 148.5449676513672,
+        "external": 36.13340473175049,
+        "freeRam": 13475.05078125
+      },
+      "closeMs": 12.726999999999862,
+      "bvhAfter": 0,
+      "releasedAssets": {
+        "resources": 0,
+        "references": 0,
+        "estimatedResidentBytes": 0,
+        "maxResidentBytes": 268435456
+      }
+    }
+  }
+}
