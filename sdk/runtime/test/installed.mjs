@@ -33,3 +33,9 @@ try {
 } finally { w.dispose(); w.dispose(); }
 assert.equal(w.simulation.step().skipped, true);
 assert.equal(w.store.list().length, 0);
+
+if (profile === 'transform') {
+  const { exerciseExtensionSnapshots } = await import('./extension-roundtrip.mjs');
+  await exerciseExtensionSnapshots(createHeadlessWorld);
+  console.log('Installed extension snapshot roundtrip passed');
+}

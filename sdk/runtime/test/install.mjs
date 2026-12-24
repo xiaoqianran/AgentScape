@@ -16,6 +16,7 @@ try {
   const [packed] = JSON.parse(npm(['pack','--ignore-scripts','--json','--pack-destination',consumer],sdk));
   writeFileSync(join(consumer,'package.json'),JSON.stringify({name:'clean-headless-consumer',private:true,type:'module'}));
   copyFileSync(new URL('./installed.mjs',import.meta.url),join(consumer,'installed.mjs'));
+  copyFileSync(new URL('./extension-roundtrip.mjs',import.meta.url),join(consumer,'extension-roundtrip.mjs'));
   install('./'+packed.filename);
   const lock = JSON.parse(readFileSync(join(consumer,'package-lock.json'),'utf8'));
   const names = Object.keys(lock.packages).filter(Boolean).map(id=>id.split('node_modules/').at(-1)).sort();

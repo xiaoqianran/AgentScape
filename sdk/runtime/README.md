@@ -43,3 +43,37 @@ in-memory and limited to the procedural built-ins; GLB files/decoders are not bu
 For a custom asset catalog, inject the existing Engine-compatible asset module.
 This package does not provide durable import, authoring, compilation, CLI, MCP,
 remote sessions, GS, framework integrations or Studio. Engine remains the existing full installation.
+
+## Extension snapshot preview
+
+A headless world uses the same versioned JSON codec validation as Engine. This
+preview exposes detached `snapshot()` and validated `restore()`, not the
+Engine SceneHandle extensionState or project/archive persistence API.
+
+```js
+const world = createHeadlessWorld({
+  extensionCodecs: [{
+    id:'demo.caption', version:1,
+    parse(value) {
+      if (typeof value?.text !== 'string') throw new Error('Caption text is required');
+      return { text:value.text };
+    }
+  }]
+});
+try {
+  await world.init();
+  const draft = world.snapshot();
+  draft.extensions = {
+    ...draft.extensions,
+    'demo.caption': { version:1, required:false, state:{ text:'North' } }
+  };
+  await world.restore(draft);
+  console.log(world.snapshot().extensions['demo.caption'].state);
+} finally { world.dispose(); }
+```
+
+Only locally installed, trusted codecs are executable. A codec may declare migrations
+from older versions. A host without a matching codec retains optional extension JSON
+as opaque data, not active functionality; unsupported required extensions reject
+restore before changing world state. The host controls whether a snapshot is imported.
+This is a canonical scene snapshot, not an exact live solver checkpoint.

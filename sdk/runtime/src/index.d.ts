@@ -5,8 +5,22 @@ export interface PhysicsProvider {
   profile():ProviderProfile & { solverEnabled:boolean };
 }
 export interface NavigationProvider { profile():ProviderProfile }
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:string]:JsonValue };
+export interface SceneExtensionCodec {
+  id:string;
+  version:number;
+  parse(state:unknown):unknown;
+  migrate?:Record<number,(state:unknown)=>unknown>;
+}
+export interface SceneExtensionEnvelope {
+  version:number;
+  required:boolean;
+  state:JsonValue;
+  [key:string]:JsonValue;
+}
 export interface WorldSnapshot {
   schema:'agentscape.scene'; schemaVersion:1;
+  extensions?:Record<string,SceneExtensionEnvelope>;
   objects:Array<{ id:string; assetId:string; transform:{ position:Vec3; quaternion:Quat; scale:Vec3 } }>;
 }
 export interface HeadlessWorld {
@@ -30,6 +44,7 @@ export interface HeadlessWorld {
 }
 /** The stable preview surface. Custom factories must return full WorldRuntime-compatible providers. */
 export declare function createHeadlessWorld(options?:{
+  extensionCodecs?:SceneExtensionCodec[];
   physicsFactory?:()=>PhysicsProvider;
   navigationBackendFactory?:()=>NavigationProvider;
   assetModule?:{ registry:object; loader:object; catalog:object; compiledStore:object; getManifest:Function; hasAsset:Function; assertCompatibleManifest:Function; instantiate:Function };
