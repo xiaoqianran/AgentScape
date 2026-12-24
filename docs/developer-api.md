@@ -37,6 +37,14 @@ Both Core and the native Engine handle expose `getObject(idOrObject)` for identi
 
 Local frame-by-frame updates stay in-process. Not all native objects or custom callbacks are remotely managed. Do not use the wire protocol for every animation frame.
 
+### Reliability and larger worlds
+
+- Native bindings reconcile physical roots at operation/frame boundaries. A removed mesh cannot remain a live ghost collider; supported fixed pose edits synchronize, while unsupported scale/complex changes detach with a diagnostic and require explicit rebind. Use `onDiagnostic` to observe host mutation or collision callback errors. During an active action, unsafe host mutation fails closed rather than falsely verifying the action.
+- Native spatial queries default to explicit native bindings. Use `{scope:'managed'}` or `{scope:'all'}` when intentionally querying managed or combined root objects. Non-finite coordinates are omitted. InstancedMesh roots are still one semantic object; per-instance physics/identity is not automatic.
+- For many queries against the same sampled state, the optional [Extras point snapshot](../sdk/extras/README.md) captures host-provided root positions and returns their original Object3D references. Refresh explicitly after movement or membership changes. The Extras package is separate from the three published npm packages; the source checkout and compiled Code Project library can use it. See [measured results](evidence/point-snapshot-2026-12-24.md).
+- Ordinary `save()` is portable authoring, not a deterministic simulation checkpoint. Inspect `saveBudget()` first and choose a chunked world archive for a larger asset set. For supported simple managed bodies, [`saveCheckpoint()` and `AgentScape.open({checkpoint})`](capabilities/managed-checkpoint.md) add solver motion and the fixed simulation clock without changing existing save semantics.
+- `level` is a minimum capability requirement, not a physics switch. Use `addModel(input,{renderOnly:true})` for supported visual-only asset variants; unsupported inputs fail rather than silently attaching physics.
+
 ## Remote APIs
 
 - [Generated operation index](modules/world-operation-reference.md) lists every canonical operation, required envelope fields and top-level parameters. `node dev/generate-world-operation-reference.mjs --json` yields the exact source schemas.
@@ -46,6 +54,8 @@ Local frame-by-frame updates stay in-process. Not all native objects or custom c
 - [Node client types](../sdk/engine/client.d.mts), [CLI guide](../sdk/engine/README.md#remote-cli-and-node-client) and [recovery contract](architecture/world-reconnection.md).
 - [Real-time revision streams](architecture/world-revision-streams.md): the Node client `watchRevisions()` and CLI `world watch` receive live revision invalidations. This is a bounded resume stream for headless managed edits, not a physics/rendering feed.
 - The live server catalog (`client.operations()` / `agentscape connect`) is authoritative for the currently authenticated identity. A generic operation may be absent from a restricted profile.
+
+For new world creation, retain an explicit request ID when you may lose the response. The live catalog advertises optional request-ID support, preserving older clients. To retry a transform safely, persist the exact result of `client.prepareUpdate()` and submit that envelope; do not rebuild a write from newer state. `client.waitTask()` (and the CLI/Python equivalents) waits within a bounded deadline; local cancellation stops waiting, not the remote action. Local services may opt into an idle TTL. Use `agentscape-python` for Python's generation CLI when both command-line tools are installed.
 
 ### Try the source checkout
 
