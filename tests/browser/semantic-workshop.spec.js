@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
 import {startServer} from '../../apps/mcp-server/main.mjs';
 
-test('real Chromium + HTTP MCP drive a declarative book and cooker, save and reopen visual state',async({page})=>{
+test('real Chromium + HTTP MCP drive a declarative book and cooker, save and reopen visual state',async({page,baseURL})=>{
   const project=JSON.parse(await readFile('examples/code-project/semantic-workshop.json','utf8'));
   const root=await mkdtemp(path.join(tmpdir(),'agentscape-workshop-'));
   const token=randomBytes(32).toString('hex'),errors=[];
@@ -14,7 +14,7 @@ test('real Chromium + HTTP MCP drive a declarative book and cooker, save and reo
   let app,client;
   try {
     app=await startServer({tokens:[{identity:'workshop',token}],root,port:0,
-      dataRoot:path.join(root,'assets'),studioOrigins:['http://127.0.0.1:4178']});
+      dataRoot:path.join(root,'assets'),studioOrigins:[new URL(baseURL).origin]});
     client=new Client({name:'semantic-workshop-e2e',version:'1'});
     await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+app.port+'/mcp'),
       {requestInit:{headers:{Authorization:'Bearer '+token}}}));
