@@ -1,6 +1,10 @@
 import { it, expect } from 'vitest';
 import { publicMcpError } from '../../apps/mcp-server/errorDiagnostics.js';
 
+it('reports registry input errors using the same public MCP code as transport schema errors', () => {
+  expect(publicMcpError(Object.assign(new Error('private input'),{code:'invalid_input'}))).toEqual({state:'failed',code:'INVALID_ARGUMENTS'});
+});
+
 it('returns bounded actionable part-collision diagnostics without exposing stacks', () => {
   const error=Object.assign(new Error('Package articulation failed validation'),{
     code:'ASSET_PHYSICS_VERIFICATION_FAILED',

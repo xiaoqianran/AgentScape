@@ -60,7 +60,7 @@ export async function attachNativeScene({
   staticMeshes = [], walkableMesh = null, hostProjectId = null, hostRevision = null,
   partition = null, assetModule = null, audioListener = null, audioThree = THREE, autoStart = true, codeExecutor = null, codeGLTFLoader,
   assetBaseUrl = globalThis.location?.origin ? globalThis.location.origin + '/' : null,
-  onAttach = null, onFixedStep = null,
+  onAttach = null, onFixedStep = null, afterWriteback = null,
 } = {}) {
   if (three.Object3D !== THREE.Object3D || three.REVISION !== THREE.REVISION) throw fail('NATIVE_THREE_INSTANCE_MISMATCH');
   if (!nativeScene?.isScene || !camera?.isCamera || typeof renderer?.render !== 'function') throw fail('NATIVE_BINDING_INVALID');
@@ -86,6 +86,8 @@ export async function attachNativeScene({
   bindings.set(nativeScene, true); // Reserve before asynchronous physics initialization.
   let assets, world, facade, frameId, closed = false;
   const injectedComponents = new Map();
+  const kinematic = new Set();
+  const positionBuffer = new THREE.Vector3(), rotationBuffer = new THREE.Quaternion();
   const componentId = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(value);
   const unsupported = code => async () => { throw fail(code); };
   const restoreMount = component => {
@@ -135,10 +137,9 @@ export async function attachNativeScene({
     facade = createSceneFacade(world, { name, codeExecutor, codeGLTFLoader, lifecycle, nativeEditables });
     nativeScene.add(world.scene);
     function syncKinematicComponents() {
-      for (const component of injectedComponents.values()) {
-        if (component.bodyType !== 'kinematic') continue;
-        const position = component.object.getWorldPosition(new THREE.Vector3());
-        const rotation = component.object.getWorldQuaternion(new THREE.Quaternion());
+      for (const component of kinematic) {
+        const position = component.object.getWorldPosition(positionBuffer);
+        const rotation = component.object.getWorldQuaternion(rotationBuffer);
         world.physics.setHeldTarget(component.id, position.toArray(), rotation.toArray());
       }
     }
@@ -152,12 +153,14 @@ export async function attachNativeScene({
       if(!onFixedStep)syncKinematicComponents();
       facade.frame(timestamp);
       writebackPhysicsComponents();
+      afterWriteback?.();
     };
     const step = () => {
       if (closed) throw fail('SCENE_CLOSED');
       if(!onFixedStep)syncKinematicComponents();
       const result = facade.step();
       writebackPhysicsComponents();
+      afterWriteback?.();
       return result;
     };
     const tick = timestamp => {
@@ -170,6 +173,7 @@ export async function attachNativeScene({
       if (!closed) lifecycle.assertIdle();
       world.interactions?.beforeRemove(component.id);
       injectedComponents.delete(component.id);
+      kinematic.delete(component);
       clearInteractionEvidenceForTarget(world,component.id);
       world.audio?.unregisterEmitter(component.id);
       if (component.physics) world.physics.removeObject(component.id);
@@ -196,7 +200,7 @@ export async function attachNativeScene({
       if (!componentId(id)) throw fail('NATIVE_COMPONENT_ID_INVALID');
       if (!(object instanceof THREE.Object3D) || !object.isObject3D) throw fail('NATIVE_COMPONENT_OBJECT_INVALID');
       if (!(parent instanceof THREE.Object3D) || !parent.isObject3D) throw fail('NATIVE_COMPONENT_PARENT_INVALID');
-      if (injectedComponents.has(id) || [...injectedComponents.values()].some(component => component.object === object)) throw fail('NATIVE_COMPONENT_CONFLICT');
+      if (injectedComponents.has(id) || world.entities.bindings.has(object)) throw fail('NATIVE_COMPONENT_CONFLICT');
       if (mounted) {
         for (let ancestor = parent; ancestor; ancestor = ancestor.parent) {
           if (ancestor === object) throw fail('NATIVE_COMPONENT_PARENT_INVALID');
@@ -291,6 +295,7 @@ export async function attachNativeScene({
         }
         clearInteractionEvidenceForTarget(world,id);
         injectedComponents.set(id, component);
+        if (component.bodyType === 'kinematic') kinematic.add(component);
         lifecycle.incrementRevision();
         return Object.freeze({ id, object, remove: component.remove });
       } catch (error) {

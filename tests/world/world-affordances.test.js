@@ -98,7 +98,7 @@ describe('Agent world affordance contracts', { timeout: 30000 },()=>{
   },15000);
 
   it('blocks remote, occluded, invalid and unsupported actions without changing source state',async()=>{
-    const {runtime,invoke,standNear}=fixture();
+    const {runtime,invoke,standNear,registry}=fixture();
     const id='cabin:note-1';
     const before=runtime.affordances.get(id).read();
     runtime.physics.getPosition=()=>[100,0,100];
@@ -108,8 +108,13 @@ describe('Agent world affordance contracts', { timeout: 30000 },()=>{
     runtime.physics.raycast=()=>({distance:.1,provenance:{environmentId:'wall'}});
     expect(await invoke('executeWorldAction',{targetId:id,action:'read'})).toMatchObject({reason:'OCCLUDED'});
     runtime.physics.raycast=()=>null;
-    expect(await invoke('executeWorldAction',{targetId:id,action:'write',text:42})).toMatchObject({reason:'TEXT_MUST_BE_AT_MOST_100_CHARACTERS'});
-    expect(await invoke('executeWorldAction',{targetId:id,action:'pickup'})).toMatchObject({reason:'ACTION_UNSUPPORTED'});
+    const invalid=await registry.invoke('executeWorldAction',{targetId:id,action:'write',text:42},{profile:'builder',actor:'agent_01'});
+    expect(invalid).toMatchObject({success:false,error:{code:'invalid_input',details:[{path:'text',code:'type'}]}});
+    expect(runtime.affordances.get(id).read()).toEqual(before);
+    const invalidAction=await registry.invoke('executeWorldAction',{targetId:id,action:'pickup'},{profile:'builder',actor:'agent_01'});
+    expect(invalidAction).toMatchObject({success:false,error:{code:'invalid_input',details:[{path:'action',code:'enum'}]}});
+    // A globally valid action that this particular note cannot perform reaches the runtime.
+    expect(await invoke('executeWorldAction',{targetId:id,action:'open'})).toMatchObject({reason:'ACTION_UNSUPPORTED',verified:false});
     expect(runtime.affordances.get(id).read()).toEqual(before);
     expect(runtime.affordances.execute({targetId:id,action:'read'})).toMatchObject({reason:'ACTOR_NOT_FOUND'});
   });

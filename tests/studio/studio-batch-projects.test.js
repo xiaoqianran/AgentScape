@@ -161,9 +161,33 @@ describe('Studio coordinated multi-file batch review',()=>{
    const result=await agent.run('同时修改主模块与两个辅助文件，然后运行并保存代码世界');
    expect(result.taskStatus).toBe('completed');
    expect(result.execution.filter(item=>item.executed).map(item=>item.tool)).toEqual(plan.map(item=>item[0]));
+   expect(result.execution.find(item=>item.tool==='runStudioProject').outcome).toMatchObject({
+     state:'verified',verified:true,evidenceKind:'project-runtime-observation'});
+   expect(result.lastMutation.outcome).toMatchObject({state:'verified',verified:true,evidenceKind:'project-storage-readback'});
    expect(f.controller.draft.files['lib/step.js']).toContain('step = 3');
    expect(f.controller.runningRevision).toBe(2);
    expect((await f.store.load(f.controller.draft.id)).document.revision).toBe(2);
+  }finally{f.close();}
+ },30000);
+
+ it('does not verify a running label or a save without matching observed storage',async()=>{
+  const f=await fixture();
+  try {
+   await f.controller.write({create:true,project});
+   const running=await f.tools.call('runStudioProject',{expectedRevision:1});
+   expect(f.tools.executionPolicy('runStudioProject',running).outcome.verified).toBe(true);
+   expect(f.tools.executionPolicy('runStudioProject',{...running,observation:null}).outcome.verified).toBe(false);
+   const saved=await f.tools.call('saveStudioProject');
+   expect(saved.storageEvidence).toMatchObject({id:project.id,revision:1,version:2});
+   expect(f.tools.executionPolicy('saveStudioProject',saved).outcome.verified).toBe(true);
+   f.store.list=async()=>[]; // Persist succeeds but independent version readback is missing.
+   const unconfirmed=await f.tools.call('saveStudioProject');
+   expect(unconfirmed.storageEvidence).toBeNull();
+   expect((await f.store.load(project.id)).version).toBe(3);
+   expect(f.tools.executionPolicy('saveStudioProject',unconfirmed).outcome).toMatchObject({state:'committed',verified:false});
+   expect(f.tools.executionPolicy('saveStudioProject',saved).outcome.verified).toBe(false);
+   await f.controller.write({expectedRevision:1,name:'New draft'});
+   expect(f.tools.executionPolicy('runStudioProject',running).outcome.verified).toBe(false);
   }finally{f.close();}
  },30000);
 

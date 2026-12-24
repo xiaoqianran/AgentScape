@@ -332,6 +332,17 @@ const definitions = [
     }, { partName:part(a) })
   },
   {
+    name:'physics.watchContacts', group:'碰撞', readOnly:false,
+    description:'【碰撞】本地工作台切换已注册对象的实时接触对采集；不启用事件队列、传感器或回调，不证明已产生碰撞。对象移除后需重新设置。',
+    parameters:obj({ id:ID, enabled:BOOL }, ['id','enabled']),
+    invoke:(ctx, a) => {
+      if (typeof a.enabled !== 'boolean') throw new TypeError('enabled 必须为布尔值');
+      recordOf(ctx, a.id);
+      physicsOf(ctx).watchContacts(a.id, a.enabled);
+      return null;
+    }
+  },
+  {
     name:'physics.getCollisionEvents', group:'碰撞', readOnly:true,
     description:'【碰撞】取出累积的 collision-started / ended / sensor-entered / exited 事件。',
     parameters:obj({ clear:BOOL }),

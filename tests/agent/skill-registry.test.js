@@ -17,9 +17,36 @@ describe('SkillRegistry', () => {
     expect(registry.definitions()[0]).toEqual({ name:'move', description:'move', parameters:{ type:'object', properties:{id:{type:'string'}}, required:['id'], additionalProperties:false } });
   });
 
+  it('enforces published types, bounds and strict keys before policy, mutation or handler', async () => {
+    const {registry, trace, runtime}=setup();
+    const handler=vi.fn(value=>value);
+    const properties={n:{type:'number',minimum:1},items:{type:'array',items:{enum:['a','b']}},selector:{type:'object',anyOf:[{required:['id']},{required:['query']}]},note:{type:['string','null']}};
+    registry.register({name:'contract',properties,required:['n','note'],handler,mutates:true});
+    registry.definitions()[0].parameters.properties.n.type='string';
+    for (const invalid of [{n:'2',note:null},{n:0,note:null},{n:2,note:null,extra:1},{n:2,note:null,items:['c']},{n:2,note:null,selector:{}},null,[]]) {
+      expect(await registry.invoke('contract',invalid)).toMatchObject({success:false,error:{code:'invalid_input'}});
+    }
+    expect(handler).not.toHaveBeenCalled();
+    expect(runtime.mutate).not.toHaveBeenCalled();
+    expect(trace.list({type:'policy.decision'})).toHaveLength(0);
+    const good={n:2,items:['a'],selector:{query:'ok'},note:null};
+    expect(await registry.invoke('contract',good)).toEqual({success:true,result:good});
+  });
+
+  it('supports optional composed inputs and contains bad registered schemas without calling the handler', async()=>{
+    const {registry}=setup(),handler=vi.fn(()=>true);
+    registry.register({name:'union',properties:{x:{oneOf:[{type:'integer'},{type:'string'}]}},handler});
+    for(const input of [{},{x:1},{x:'one'}])expect((await registry.invoke('union',input)).success).toBe(true);
+    expect((await registry.invoke('union',{x:false})).error.code).toBe('invalid_input');
+    registry.register({name:'bad',properties:{x:{type:'invalid-private-type'}},handler});
+    expect(await registry.invoke('bad',{x:'private-value'})).toEqual({success:false,error:{
+      code:'invalid_skill_schema',message:'Invalid registered tool schema'}});
+    expect(handler).toHaveBeenCalledTimes(3);
+  });
+
   it('validates, authorizes, executes and traces a skill', async () => {
     const { registry, trace } = setup();
-    registry.register({ name: 'read', permissions: ['world.read'], handler: ({ x }) => x + 1 });
+    registry.register({ name: 'read', properties:{x:{type:'number'}}, permissions: ['world.read'], handler: ({ x }) => x + 1 });
     const result = await registry.invoke('read', { x: 2 }, { profile: 'viewer', actor: 'a1' });
     expect(result).toEqual({ success: true, result: 3 });
     expect(trace.list({ type: 'policy.decision' })[0].payload.allow).toBe(true);
@@ -50,7 +77,7 @@ describe('SkillRegistry', () => {
     const { registry } = setup();
     registry.register({ name:'read', description:'read', handler:()=>({}) });
     registry.register({ name:'act', description:'act', mutates:true, batchable:false, handler:()=>({}) });
-    expect(registry.executionPolicy('read',{status:'arrived'})).toMatchObject({mutates:false,barrier:false,batchable:true,outcome:{state:'verified',verified:true}});
+    expect(registry.executionPolicy('read',{status:'arrived',targetReached:true,target:[0,0,0],position:[0,0,0]})).toMatchObject({mutates:false,barrier:false,batchable:true,outcome:{state:'verified',verified:true}});
     expect(registry.executionPolicy('act',{status:'action-failed',reason:'STALL'})).toMatchObject({mutates:true,barrier:true,batchable:false,batchAcceptable:false,outcome:{state:'failed',verified:false,reason:'STALL'}});
     expect(registry.executionPolicy('act',{status:'action-unverified',reason:'TIMEOUT'}).outcome.state).toBe('unverified');
     expect(registry.executionPolicy('act',{requested:true})).toMatchObject({batchAcceptable:false,outcome:{state:'requested',verified:false}});
@@ -60,6 +87,19 @@ describe('SkillRegistry', () => {
     expect(registry.definitions().find((item)=>item.name==='act')).not.toHaveProperty('mutates');
   });
 
+
+  it('distinguishes admission, execution, commit, and observed postconditions', () => {
+    const {registry}=setup(), policy=value=>registry.executionPolicy('act',value);
+    expect(policy({accepted:true})).toMatchObject({batchAcceptable:false,outcome:{state:'accepted',verified:false}});
+    expect(policy({id:'job_1',status:'running'})).toMatchObject({batchAcceptable:false,outcome:{state:'executing',verified:false}});
+    expect(policy({committed:true,rolledBack:false})).toMatchObject({batchAcceptable:true,outcome:{state:'committed',verified:false}});
+    expect(policy({schema:'agentscape.scene-result',operation:'apply',status:'failed',mutation:'partial'}).outcome.state).toBe('failed');
+    expect(policy({schema:'agentscape.scene-result',operation:'apply',status:'succeeded',mutation:'committed'}).outcome).toMatchObject({state:'committed',verified:false});
+    expect(policy({committed:true,rolledBack:false,status:'action-unverified'}).outcome.state).toBe('unverified');
+    expect(policy({committed:true,rolledBack:false,status:'action-completed',targetReached:true,settled:true}).outcome.verified).toBe(true);
+    for (const status of ['held','arrived','repair-applied']) expect(policy({status}).outcome.verified).toBe(false);
+    expect(policy({schema:'agentscape.scene-result',operation:'interact',status:'succeeded',verification:{status:'verified',evidence:null}}).outcome.verified).toBe(false);
+  });
 
   it('does not confuse numeric physics error metrics with tool exceptions', () => {
     const { registry } = setup();
@@ -171,7 +211,7 @@ describe('SkillRegistry', () => {
   it('rejects missing required fields before the handler runs', async () => {
     const { registry } = setup();
     const handler = vi.fn();
-    registry.register({ name: 'needs', required: ['id'], handler });
+    registry.register({ name: 'needs', properties:{id:{type:'string'}}, required: ['id'], handler });
     const result = await registry.invoke('needs', {});
     expect(result).toEqual({ success: false, error: { code: 'invalid_input', message: 'Missing required fields: id' } });
     expect(handler).not.toHaveBeenCalled();
@@ -258,7 +298,7 @@ describe('SkillRegistry', () => {
       expect(registry.executionPolicy('act2', result).batchAcceptable).toBe(false);
     }
     expect(registry.executionPolicy('act2', { status: 'action-completed', targetReached: true, settled: true }).batchAcceptable).toBe(true);
-    expect(registry.executionPolicy('act2', { status: 'arrived' }).batchAcceptable).toBe(true);
+    expect(registry.executionPolicy('act2', { status: 'arrived',targetReached:true,position:[1,0,0],target:[1,0,0] }).batchAcceptable).toBe(true);
   });
 
   it('classifies provider-succeeded and artifact-imported as unverified, never as completion', () => {

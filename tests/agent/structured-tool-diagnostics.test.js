@@ -8,7 +8,7 @@ describe('model-visible structured validation diagnostics', () => {
   it('preserves field paths through SkillRegistry, AgentTools and AgentToolInvoker', async () => {
     const registry=new SkillRegistry();
     registry.register({
-      name:'addSceneModel',required:['model'],
+      name:'addSceneModel',required:['model'],properties:{model:{type:'object'}},
       mutates:true,manualMutation:true,
       handler:({model})=>sceneAgentModelSchema.parse(model)
     });

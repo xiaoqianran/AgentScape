@@ -68,6 +68,7 @@ const ARGUMENTS = {
 
   'physics.setSensor':{ id:'box_01', enabled:true },
   'physics.setCollisionFilter':{ id:'box_01', groups:['prop'], collidesWith:['environment', 'prop'] },
+  'physics.watchContacts':{ id:'box_01', enabled:true },
   'physics.getCollisionEvents':{ clear:true },
   'physics.getNavigationObstacles':{},
 

@@ -25,6 +25,10 @@ describe('single Scene application service', () => {
       const mesh=new THREE.Mesh(new THREE.BoxGeometry(.2,.2,.2),new THREE.MeshBasicMaterial());
       mesh.position.set(0,1,0.5);
       world.environment.root.add(mesh);
+      const tools=new AgentTools(world,{scene,source:'studio-ui'});
+      const malformed={id:'agent',position:[1,'oops',0]};
+      await expect(tools.call('moveObject',malformed)).rejects.toMatchObject({code:'invalid_input',diagnostics:[{path:'position.1'}]});
+      await expect(scene.executeSkill('moveObject',{id:'agent',position:[0,0,0],extra:true})).rejects.toMatchObject({code:'invalid_input'});
       let activated=0;
       world.environment.interactions=[{id:'switch_1',label:'Demo switch',object:mesh,activate:()=>{activated++;}}];
 

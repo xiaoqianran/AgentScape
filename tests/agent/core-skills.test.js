@@ -7,6 +7,9 @@ import { registerCoreSkills } from '../../application/skills/registerCoreSkills.
 import { WorldBuilder } from '../../modules/world/build/WorldBuilder.js';
 import { WorldRecovery } from '../../modules/world/runtime/WorldRecovery.js';
 
+const emptyPlan=()=>({schema:'agentscape.world-ir',schemaVersion:1,revision:{id:'fixture'},provenance:{source:'test'},
+  intent:{name:'Fixture'},entities:[],spatial:{relations:[]},interactions:[],rules:[],acceptance:[]});
+
 function runtime() {
   let value = 0;
   const r = {
@@ -69,6 +72,18 @@ function runtime() {
 }
 
 describe('core skills', () => {
+  it('keeps Studio file bytes out of the JSON tool payload and trace', async () => {
+    const r=runtime(),fileBytes=new Uint8Array([1,2,3]);
+    const registry=registerCoreSkills(new SkillRegistry({runtime:r,trace:r.trace}),r);
+    const compile=vi.fn(async()=>({manifest:{id:'fixture'}}));
+    r.generation.getAssetCompiler=()=>({compile});
+    expect(await registry.invoke('compileAsset',{bytes:fileBytes})).toMatchObject({success:false,error:{code:'invalid_input'}});
+    expect(compile).not.toHaveBeenCalled();
+    expect(await registry.invoke('compileAsset',{sourceName:'file.glb'},{actor:'human',fileBytes})).toMatchObject({success:true});
+    expect(compile).toHaveBeenCalledWith({sourceName:'file.glb',bytes:fileBytes});
+    expect(r.trace.list({type:'skill.executed'})[0].payload.input).toEqual({sourceName:'file.glb'});
+  });
+
   it('atomically rolls back a batch when a nested skill fails', async () => {
     const r = runtime();
     const registry = registerCoreSkills(new SkillRegistry({ policy:r.policy, trace:r.trace, runtime:r }), r, { worldBuilder:r.worldBuilder });
@@ -106,7 +121,7 @@ describe('core skills', () => {
     const r = runtime();
     r.policy = new PolicyEngine({ profiles: { worldOnly: ['world.write'] } });
     const registry = registerCoreSkills(new SkillRegistry({ policy:r.policy, trace:r.trace, runtime:r }), r, { worldBuilder:r.worldBuilder });
-    const result = await registry.invoke('runWorldPipeline', { plan:{} }, { profile:'worldOnly' });
+    const result = await registry.invoke('runWorldPipeline', { plan:emptyPlan() }, { profile:'worldOnly' });
     expect(result.success).toBe(false);
     expect(result.error.code).toBe('forbidden');
     expect(r.pipeline.run).not.toHaveBeenCalled();
@@ -118,7 +133,7 @@ describe('core skills', () => {
       builder:['generation.read','generation.submit','artifact.import','world.write','asset.read','asset.write','physics.read']
     }});
     const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder});
-    const denied=await registry.invoke('runWorldPipeline',{plan:{}},{profile:'worldNoGeneration',actor:'test'});
+    const denied=await registry.invoke('runWorldPipeline',{plan:emptyPlan()},{profile:'worldNoGeneration',actor:'test'});
     expect(denied).toMatchObject({success:false,error:{code:'forbidden'}});
     expect(denied.error.message).toContain('generation.read');
     expect(denied.error.message).toContain('generation.submit');
@@ -128,7 +143,7 @@ describe('core skills', () => {
     ]);
     expect(registry.executionPolicy('runWorldPipeline')).toMatchObject({mutates:true,barrier:true,batchable:false});
 
-    const batch=await registry.invoke('executeBatch',{calls:[{name:'runWorldPipeline',args:{plan:{}}}]},{profile:'builder',actor:'test'});
+    const batch=await registry.invoke('executeBatch',{calls:[{name:'runWorldPipeline',args:{plan:emptyPlan()}}]},{profile:'builder',actor:'test'});
     expect(batch).toMatchObject({success:true,result:{committed:false,rolledBack:false,reason:'UNBATCHABLE_SKILL',skill:'runWorldPipeline'}});
     expect(r.pipeline.run).not.toHaveBeenCalled();
   });
@@ -145,10 +160,13 @@ describe('core skills', () => {
         entities:{type:'array'},spatial:{type:'object'},interactions:{type:'array'},rules:{type:'array'},acceptance:{type:'array'}
       }
     });
-    expect(def.parameters.properties.plan.properties.spatial.properties).not.toHaveProperty('constraints');
+    expect(def.parameters.properties.plan.properties.spatial.properties.constraints).toEqual({type:'array',maxItems:0});
     r.pipeline.run=vi.fn(async()=>({state:{reports:{worldAdmission:{status:'ready',reasons:[]}}},timeline:[]}));
-    await registry.invoke('runWorldPipeline',{plan:{},stages:['instantiate']},{profile:'builder',actor:'test'});
-    expect(r.pipeline.run).toHaveBeenCalledWith({});
+    expect(await registry.invoke('runWorldPipeline',{plan:emptyPlan(),stages:['instantiate']},{profile:'builder',actor:'test'})).toMatchObject({success:false,error:{code:'invalid_input'}});
+    expect(r.pipeline.run).not.toHaveBeenCalled();
+    const plan=emptyPlan();
+    await registry.invoke('runWorldPipeline',{plan},{profile:'builder',actor:'test'});
+    expect(r.pipeline.run).toHaveBeenCalledWith(plan);
   });
 
 
@@ -157,18 +175,18 @@ describe('core skills', () => {
     const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder});
 
     r.pipeline.run=vi.fn(async()=>({state:{reports:{worldAdmission:{status:'ready',reasons:[]}}},timeline:[]}));
-    const ready=await registry.invoke('runWorldPipeline',{plan:{}},{profile:'builder',actor:'test'});
+    const ready=await registry.invoke('runWorldPipeline',{plan:emptyPlan()},{profile:'builder',actor:'test'});
     expect(ready).toMatchObject({success:true,result:{status:'world-ready',admission:{status:'ready'}}});
     expect(registry.executionPolicy('runWorldPipeline',ready.result).outcome).toMatchObject({state:'verified',verified:true,status:'world-ready'});
 
     r.pipeline.run=vi.fn(async()=>({state:{reports:{worldAdmission:{status:'provisional',reasons:['ASSET_PROVISIONAL']}}},timeline:[]}));
-    const provisional=await registry.invoke('runWorldPipeline',{plan:{}},{profile:'builder',actor:'test'});
+    const provisional=await registry.invoke('runWorldPipeline',{plan:emptyPlan()},{profile:'builder',actor:'test'});
     expect(provisional).toMatchObject({success:true,result:{status:'world-provisional',admission:{status:'provisional'}}});
     expect(registry.executionPolicy('runWorldPipeline',provisional.result).outcome).toMatchObject({state:'unverified',verified:false,status:'world-provisional',reason:'WORLD_PROVISIONAL'});
 
     r.restoreSnapshot.mockClear();
     r.pipeline.run=vi.fn(async()=>({state:{reports:{worldAdmission:{status:'rejected',reasons:['ASSET_UNRESOLVED']}}},timeline:[]}));
-    const rejected=await registry.invoke('runWorldPipeline',{plan:{}},{profile:'builder',actor:'test'});
+    const rejected=await registry.invoke('runWorldPipeline',{plan:emptyPlan()},{profile:'builder',actor:'test'});
     expect(rejected).toMatchObject({success:true,result:{status:'world-rejected',reason:'ASSET_UNRESOLVED',rolledBack:true,admission:{status:'rejected'}}});
     expect(r.restoreSnapshot).toHaveBeenCalledOnce();
     expect(registry.executionPolicy('runWorldPipeline',rejected.result).outcome).toMatchObject({state:'failed',verified:false,reason:'ASSET_UNRESOLVED'});
@@ -595,7 +613,7 @@ it('replaces the current world before candidate execution and restores committed
     return {state:{artifacts:{},reports:{worldAdmission:{status:'rejected',reasons:['VALIDATION_HARD']}}},timeline:[]};
   });
   const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder});
-  const result=await registry.invoke('runWorldPipeline',{plan:{}},{profile:'builder',actor:'test'});
+  const result=await registry.invoke('runWorldPipeline',{plan:emptyPlan()},{profile:'builder',actor:'test'});
   expect(result).toMatchObject({success:true,result:{status:'world-rejected',rolledBack:true,reason:'VALIDATION_HARD'}});
   expect(r.clearObjects).toHaveBeenCalledWith({silent:true});
   expect(order).toEqual(['pause-rules','clear-world','candidate-pipeline','restore-scene','load-rules']);
@@ -650,7 +668,7 @@ it('carries an observation-anchored WorldIR proposal unchanged from Agent propos
 
 it('exposes one bounded generated-hybrid-world product entry without model-owned runtime evidence',async()=>{
   const r=runtime();
-  const promptHybridWorldOrchestrator={run:vi.fn(async(request)=>({status:'world-ready',worldRevisionId:'runtime-issued',request}))};
+  const promptHybridWorldOrchestrator={run:vi.fn(async(request)=>({status:'world-ready',admission:{status:'ready'},worldRevisionId:'runtime-issued',request}))};
   const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder,promptHybridWorldOrchestrator});
   const def=registry.definitions().find((item)=>item.name==='buildGeneratedHybridWorld');
   expect(def.parameters).toMatchObject({type:'object',additionalProperties:false,required:['request']});

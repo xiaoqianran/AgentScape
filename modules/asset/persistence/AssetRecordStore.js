@@ -5,13 +5,48 @@ export async function openAssetDatabase(indexedDB, name, storeName) {
   if (!indexedDB) return null;
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, 1);
+    let blocked = false;
+    request.onblocked = () => {
+      blocked = true;
+      reject(Object.assign(new Error('Asset database open is blocked'), { code: 'ASSET_DATABASE_BLOCKED' }));
+    };
     request.onupgradeneeded = () => {
+      if (blocked) { request.transaction.abort(); return; }
       const db = request.result;
       if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName);
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      if (blocked) request.result.close();
+      else resolve(request.result);
+    };
     request.onerror = () => reject(request.error);
   });
+}
+
+async function useAssetDatabase(open, fallback, operation) {
+  const db = await open();
+  if (!db) return fallback();
+  try { return await operation(db); }
+  finally { db.close(); }
+}
+
+export function readAssetDatabase(open, storeName, operation, fallback) {
+  return useAssetDatabase(open, fallback, db => new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const request = operation(tx.objectStore(storeName));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    tx.onabort = () => reject(tx.error || new Error('Asset database read aborted'));
+  }));
+}
+
+export function writeAssetDatabase(open, storeName, operation, result, fallback) {
+  return useAssetDatabase(open, fallback, db => new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    operation(tx.objectStore(storeName));
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = tx.onabort = event => reject(tx.error || event?.target?.error || new Error('Asset database write failed'));
+  }));
 }
 
 export class AssetRecordStore {
@@ -25,30 +60,12 @@ export class AssetRecordStore {
 
   open() { return openAssetDatabase(this.indexedDB, this.database, this.storeName); }
 
-  async read(operation, memoryRead) {
-    const db = await this.open();
-    if (!db) return memoryRead();
-    try {
-      return await new Promise((resolve, reject) => {
-        const request = operation(db.transaction(this.storeName, 'readonly').objectStore(this.storeName));
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    } finally { db.close(); }
+  read(operation, memoryRead) {
+    return readAssetDatabase(() => this.open(), this.storeName, operation, memoryRead);
   }
 
-  async write(operation, result, memoryWrite) {
-    const db = await this.open();
-    if (!db) return memoryWrite();
-    try {
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction(this.storeName, 'readwrite');
-        operation(tx.objectStore(this.storeName));
-        tx.oncomplete = resolve;
-        tx.onerror = tx.onabort = () => reject(tx.error);
-      });
-      return result;
-    } finally { db.close(); }
+  write(operation, result, memoryWrite) {
+    return writeAssetDatabase(() => this.open(), this.storeName, operation, result, memoryWrite);
   }
 
   async put(entry) {

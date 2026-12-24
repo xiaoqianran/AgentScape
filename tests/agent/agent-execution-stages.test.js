@@ -77,6 +77,26 @@ describe('Agent result verification boundary', () => {
     expect(state.log).toHaveBeenCalledWith(expect.stringContaining('task incomplete'),'error');
   });
 
+  it.each(['accepted','executing','committed'])('does not turn %s into a completed physical task', state => {
+    const input=defaultFinalState();
+    input.lastMutation={tool:'interactScene',outcome:{state,verified:false}};
+    expect(finalizeModelResponse({response:{message:'done'},step:0,...input})).toMatchObject({
+      taskStatus:'incomplete',message:expect.not.stringContaining('done')
+    });
+  });
+
+  it('can complete a committed edit only against independent live goals', () => {
+    const state=defaultFinalState(), edit={tool:'executeBatch',outcome:{state:'committed',verified:false}};
+    state.lastMutation=edit; state.unresolvedMutations.set('edit',edit);
+    state.sceneTaskPlan={criteria:[{id:'target-position'}]};
+    state.sceneGoalEvidence={status:'world-accepted',verifiedCount:0,failedCount:0,checks:[]};
+    expect(finalizeModelResponse({response:{message:'done'},step:0,...state}).taskStatus).toBe('incomplete');
+    state.sceneGoalEvidence={status:'world-accepted',verifiedCount:1,failedCount:0,checks:[{id:'target-position',verified:true}]};
+    expect(finalizeModelResponse({response:{message:'done'},step:0,...state})).toMatchObject({taskStatus:'completed',unresolvedMutations:[]});
+    state.unresolvedMutations.set('other',{outcome:{state:'failed',verified:false}});
+    expect(finalizeModelResponse({response:{message:'done'},step:0,...state}).taskStatus).toBe('incomplete');
+  });
+
   it('requires live scene goal evidence even if the last mutation succeeded', () => {
     const state=defaultFinalState();
     state.sceneTaskPlan={criteria:[{id:'goal'}],dependencies:{}};
@@ -93,6 +113,20 @@ describe('Agent result verification boundary', () => {
     const outcome=finalizePlanningLimit({maxSteps:3,recordSequence,...state});
     expect(outcome).toMatchObject({taskStatus:'incomplete',termination:'planning-limit',steps:3});
     expect(recordSequence).toHaveBeenCalledWith(expect.objectContaining({termination:'planning-limit',unresolved:1}));
+  });
+
+  it('requires actual coverage of the declared goals even after a verified tool response',()=>{
+    const state=defaultFinalState();
+    state.lastMutation={tool:'open',outcome:{state:'verified',verified:true}};
+    state.sceneTaskPlan={criteria:[{id:'door'}]};
+    for(const checks of [undefined,[],[{id:'wrong',verified:true}],[{id:'door',verified:false}]]) {
+      state.sceneGoalEvidence={status:'world-accepted',checks};
+      expect(finalizeModelResponse({response:{message:'done'},step:0,...state}).taskStatus).toBe('incomplete');
+      expect(finalizePlanningLimit({maxSteps:1,...state}).taskStatus).toBe('incomplete');
+    }
+    state.sceneTaskPlan=null;
+    state.taskAcceptanceBundle={required:true,result:{status:'world-accepted'}};
+    expect(finalizeModelResponse({response:{message:'done'},step:0,...state}).taskStatus).toBe('incomplete');
   });
 
   it('permits a verified scene plan at the exact planning limit', () => {

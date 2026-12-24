@@ -1,3 +1,6 @@
+import { hasVerifiedChecks } from '../../modules/agent/execution/AgentExecutionRules.js';
+import { skillValidator, schemaDetails } from './SkillInputContract.js';
+
 // Return bounded schema issues to the model, never rejected raw input values.
 function validationDetails(error) {
   if (!Array.isArray(error?.issues)) return [];
@@ -36,11 +39,18 @@ for (const status of ["generation-pending","generation-cancelling"]) REQUESTED_S
 function classifyResult(result) {
   if (result && typeof result === 'object' && !Array.isArray(result)) {
     if(result.schema==='agentscape.scene-result' && result.operation==='interact') {
-      const verified=result.status==='succeeded' && result.verification?.status==='verified';
+      const verified=result.status==='succeeded' && result.verification?.status==='verified'
+        && result.verification.evidence != null && result.outcome?.verified !== false;
       if (result.status === 'succeeded' && result.value?.status === 'project-action-completed' && !verified)
         return { state:result.value.verificationRequested ? 'unverified' : 'accepted', verified:false, status:result.status, reason:'PROJECT_ACTION_UNVERIFIED' };
       return {state:verified?'verified':result.status==='cancelled'?'unverified':'failed',verified,status:result.status,
         reason:verified?null:result.value?.reason || result.diagnostics?.[0]?.code || 'SCENE_INTERACTION_UNVERIFIED'};
+    }
+    if(result.schema==='agentscape.scene-result') {
+      if(result.status==='failed' || result.status==='quarantined' || result.status==='cancelled')
+        return {state:'failed',verified:false,status:result.status,reason:result.diagnostics?.[0]?.code || 'SCENE_OPERATION_FAILED'};
+      if(result.status==='succeeded' && result.mutation==='committed')
+        return {state:'committed',verified:false,status:'committed'};
     }
     const toolError = typeof result.error === 'string'
       || (result.error && typeof result.error === 'object' && (result.error.code || result.code));
@@ -53,9 +63,11 @@ function classifyResult(result) {
     }
     if (result.committed === false || result.rolledBack === true) return { state:'failed', verified:false, reason:result.reason || 'BATCH_NOT_COMMITTED' };
     if (result.accepted === false) return { state:'failed', verified:false, reason:result.reason || 'RESULT_NOT_ACCEPTED' };
-    if (result.committed === true && result.rolledBack === false) return { state:'verified', verified:true, status:'committed' };
+    if (result.ok === false) return { state:'failed', verified:false, reason:result.reason || 'RESULT_NOT_OK' };
     const status = typeof result.status === 'string' ? result.status : null;
     if (status) {
+      if (status === 'running' || status === 'executing') return {state:'executing',verified:false,status};
+      if (status === 'accepted' || status === 'queued') return {state:'accepted',verified:false,status};
       if (status === 'authoring-provisional') return { state:'unverified', verified:false, status, reason:'ASSET_PROVISIONAL' };
       if (status === 'authoring-code-applied') return { state:'accepted', verified:null, status };
       if (status === 'authoring-code-rejected') return { state:'failed', verified:false, status, reason:result.reason || 'AUTHORING_CODE_REJECTED' };
@@ -70,6 +82,16 @@ function classifyResult(result) {
       if(status==='world-action-completed') return result.verified===true && typeof result.evidenceKind==='string' && result.after
         ? {state:'verified',verified:true,status} : {state:'unverified',verified:false,status,reason:'POST_CONDITION_NOT_VERIFIED'};
       if (VERIFIED_STATUSES.has(status)) {
+        if (status === 'arrived' || status === 'held' || status === 'repair-applied') {
+          const vector=v=>Array.isArray(v) && v.length===3 && v.every(Number.isFinite);
+          const observed=status==='arrived' ? result.targetReached===true && vector(result.position) && vector(result.target)
+            : status==='held' ? Boolean(result.id && result.heldBy?.kind==='human' ||
+                result.actorId && result.targetId && result.attachment==='kinematic-anchor' &&
+                (result.alreadyHeld===true || result.heldBy?.id===result.actorId || result.transfer?.clear===true && vector(result.anchor?.position)))
+            : result.accepted===true && Number.isFinite(result.before?.hard) &&
+                Number.isFinite(result.after?.hard) && result.after.hard<=result.before.hard && result.applied?.length>0;
+          return {state:observed?'verified':'unverified',verified:observed,status,...(!observed?{reason:'POST_CONDITION_NOT_VERIFIED'}:{})};
+        }
         const contractVerified = status === 'action-completed'
           ? result.targetReached === true && result.settled === true
           : status === 'placed'
@@ -87,24 +109,31 @@ function classifyResult(result) {
       if (FAILED_STATUSES.has(status) || status.endsWith('-failed')) return { state:'failed', verified:false, status, reason:result.reason || null };
       if (UNVERIFIED_STATUSES.has(status) || status.endsWith('-unverified')) return { state:'unverified', verified:false, status, reason:result.reason || null };
       if (REQUESTED_STATUSES.has(status) || status.endsWith('-requested')) return { state:'requested', verified:false, status, reason:result.reason || null };
-      if (status === 'asset-ready') return { state:'verified', verified:true, status };
+      if (status === 'asset-ready' || status === 'world-ready') {
+        const verified=result.admission?.status==='ready';
+        return {state:verified?'verified':'unverified',verified,status,evidenceKind:'admission'};
+      }
       if (status === 'asset-provisional') return { state:'unverified', verified:false, status, reason:'ASSET_PROVISIONAL' };
       if (status === 'asset-rejected') return { state:'failed', verified:false, status, reason:'ASSET_REJECTED' };
-      if (status === 'world-accepted') return { state:'verified', verified:true, status };
+      if (status === 'world-accepted') {
+        const verified=hasVerifiedChecks(result);
+        return {state:verified?'verified':'unverified',verified,status};
+      }
       if (status === 'world-incomplete') return { state:'unverified', verified:false, status, reason:result.reason || result.replay?.reason || 'WORLD_ACCEPTANCE_INCOMPLETE' };
-      if (status === 'world-ready') return { state:'verified', verified:true, status };
       if (status === 'world-provisional') return { state:'unverified', verified:false, status, reason:'WORLD_PROVISIONAL' };
       if (status === 'world-rejected') return { state:'failed', verified:false, status, reason:result.reason || 'WORLD_REJECTED' };
       if (status === 'empty') return { state:'noop', verified:false, status, reason:'NO_ACTIVE_OBJECT' };
       if (status === 'recovery-stale') return { state:'noop', verified:false, status, reason:result.reason || 'RECOVERY_STALE' };
     }
     if (result.requested === true) return { state:'requested', verified:false, reason:'REQUEST_ONLY' };
-    if (result.ok === false) return { state:'failed', verified:false, reason:result.reason || 'RESULT_NOT_OK' };
+    // Persistence/atomicity is not independent evidence of a world effect.
+    if (result.committed === true && result.rolledBack !== true) return {state:'committed',verified:false,status:status || 'committed'};
+    if (result.accepted === true) return {state:'accepted',verified:false,status:status || 'accepted'};
   }
   return { state:'accepted', verified:null };
 }
 
-const BATCH_REJECT_STATES = new Set(['blocked', 'failed', 'unverified', 'requested', 'error', 'noop']);
+const BATCH_REJECT_STATES = new Set(['blocked', 'failed', 'unverified', 'requested', 'executing', 'error', 'noop']);
 
 export class SkillRegistry {
   constructor({ policy, trace, runtime } = {}) {
@@ -117,7 +146,9 @@ export class SkillRegistry {
   register(skill) {
     if (!skill?.name || typeof skill.handler !== 'function') throw new Error('Skill requires name and handler');
     if (this.skills.has(skill.name)) throw new Error(`Skill already registered: ${skill.name}`);
-    this.skills.set(skill.name, { version:'1.0.0', permissions:[], required:[], properties:{}, mutates:false, history:true, manualMutation:false, batchable:true, auxiliary:false, agent:true, ...skill });
+    const registered = { version:'1.0.0', permissions:[], required:[], properties:{}, mutates:false, history:true, manualMutation:false, batchable:true, auxiliary:false, agent:true, ...skill };
+    const parameters = structuredClone(objectSchema(registered));
+    this.skills.set(skill.name, { ...registered, parameters });
     return this;
   }
 
@@ -128,7 +159,7 @@ export class SkillRegistry {
   definitions() {
     return [...this.skills.values()]
       .filter((skill) => skill.agent)
-      .map((skill) => ({ name:skill.name, description:skill.description, parameters:objectSchema(skill) }));
+      .map((skill) => ({ name:skill.name, description:skill.description, parameters:structuredClone(skill.parameters) }));
   }
 
   authorization(name, context = {}) {
@@ -150,7 +181,7 @@ export class SkillRegistry {
       auxiliary:Boolean(skill?.auxiliary),
       tracksUnresolved:!skill?.auxiliary,
       batchable:skill?.batchable !== false,
-      batchAcceptable:!BATCH_REJECT_STATES.has(outcome.state),
+      batchAcceptable:!BATCH_REJECT_STATES.has(outcome.state) && !(outcome.state === 'accepted' && outcome.verified === false),
       outcome
     };
   }
@@ -159,9 +190,16 @@ export class SkillRegistry {
     const skill = this.skills.get(name);
     if (!skill) return { success:false, error:{ code:'not_found', message:`Unknown skill: ${name}` } };
 
-    const missing = skill.required.filter((key) => input?.[key] == null);
+    let validate;
+    try { validate=skill.inputContract ||= skillValidator(skill.parameters); }
+    catch { return {success:false,error:{code:'invalid_skill_schema',message:'Invalid registered tool schema'}}; }
+    const missing = (skill.parameters.required || []).filter((key) => input?.[key] === undefined);
     if (missing.length) return { success:false, error:{ code:'invalid_input', message:`Missing required fields: ${missing.join(', ')}` } };
-    const validation = skill.validate?.(input);
+    if (!validate(input)) {
+      const details=schemaDetails(validate.errors);
+      return { success:false, error:{ code:'invalid_input', message:`Invalid input at ${details[0]?.path || 'root'}: ${details[0]?.message || 'Invalid input'}`, details } };
+    }
+    const validation = skill.validate?.(input,context);
     if (validation?.ok === false) return { success:false, error:{ code:'invalid_input', message:validation.message } };
 
     const actor = context.actor || 'agent';

@@ -1,7 +1,7 @@
 import {commerceCommandSchema} from '../../modules/commerce/CommerceSystem.js';
 import * as z from 'zod/v4';
 import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist.js';
-import { operations, sceneInteractionSchema, scenePerceptionSchema } from '../../application/scene/SceneContracts.js';
+import { operations, sceneInteractionSchema, scenePerceptionSchema, worldAcceptanceCheckSchema, sceneAcceptanceCheckSchema } from '../../application/scene/SceneContracts.js';
 import {npcCommandSchema} from '../../modules/world/runtime/WorldNpcSystem.js';
 import {keyframeCommandSchema} from '../../modules/world/runtime/simulation/WorldKeyframes.js';
 import { capturePrefabSchema,instantiatePrefabSchema } from '../../application/scene/ScenePrefab.js';
@@ -15,6 +15,7 @@ import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { publicMcpError } from './errorDiagnostics.js';
 import { exportSceneGLB, sceneGLBOptions } from '../../application/world-authoring/SceneGLBExport.js';
 import { registerStudioProjectTools } from './StudioProjectToolContracts.js';
+import { dispatchWorldOperation, listWorldOperations, worldOperationInputs, worldOperationRequestSchema } from '../../application/scene/WorldOperationProtocol.js';
 const id=z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);
 const targetId=z.string().min(1).max(256);
 const vec=z.array(z.number().finite().min(-100).max(100)).length(3);
@@ -39,12 +40,9 @@ const sceneRecord=schema=>z.record(z.string(),z.unknown()).meta({
 const sceneSessionTools=new Set(['session_create','session_status','session_close']);
 
 export function registerTools(server,manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope,toolProfile='full',actorRoles}={}) {
- const session={worldSessionId:z.uuid()};
- const sceneSession={worldSessionId:z.uuid().optional()};
- const add=(name,description,shape,fn)=>{
-  if(agentOnly && !AGENT_STUDIO_MCP_SET.has(name)) return;
-  if(toolProfile==='scene' && !name.startsWith('scene_') && !sceneSessionTools.has(name)) return;
-  return server.registerTool(name,{description,inputSchema:z.object(shape).strict()},async(a,extra)=>{
+ const registry=createOperationRegistry(manager,owner,assets,studioBridge,{agentOnly,projectScope,toolProfile,actorRoles});
+ for(const {name,description,inputSchema,execute:fn} of registry.values()){
+  server.registerTool(name,{description,inputSchema},async(a,extra)=>{
   try {
     const result=await fn(a,extra);
     if(name==='scene_capture'&&a.operation==='capture'&&a.imageMode==='mcp'&&result?.status==='captured'){
@@ -60,6 +58,38 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   }
   catch(e) { return {isError:true,content:[{type:'text',text:JSON.stringify(publicMcpError(e))}]}; }
   });
+ }
+ // Only owner MCP gets this adapter. Restricted agent and actor routes keep
+ // their existing tool allowlists and never inherit owner operations.
+ if(!agentOnly&&!projectScope){
+  server.registerTool('world_operation_list',{
+    description:'List the version 1 operations available to this authenticated owner and tool profile.',
+    inputSchema:z.strictObject({})
+  },async()=>({content:[{type:'text',text:JSON.stringify({version:1,operations:listWorldOperations(name=>registry.has(name))})}]}));
+  server.registerTool('world_operation_execute',{
+    description:'Execute one discovered version 1 operation. A successful request is not physical verification.',
+    inputSchema:worldOperationRequestSchema
+  },async(request,extra)=>{
+    const result=await dispatchWorldOperation(request,(name,args)=>{
+      const entry=registry.get(name);
+      if(!entry)throw new Error('OPERATION_UNAVAILABLE');
+      return entry.execute(entry.inputSchema.parse(args),extra);
+    });
+    return {isError:!result.ok,content:[{type:'text',text:JSON.stringify(result)}]};
+  });
+ }
+}
+
+// Each registry is bound to one authenticated owner and profile.
+export function createOperationRegistry(manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope,toolProfile='full',actorRoles}={}){
+ const registry=new Map();
+ const session={worldSessionId:z.uuid()};
+ const sceneSession={worldSessionId:z.uuid().optional()};
+ const add=(name,description,shape,fn)=>{
+  if(agentOnly && !AGENT_STUDIO_MCP_SET.has(name)) return;
+  if(toolProfile==='scene' && !name.startsWith('scene_') && !sceneSessionTools.has(name)) return;
+  if(registry.has(name)) throw new Error('Duplicate operation '+name);
+  registry.set(name,{name,description,inputSchema:z.object(shape).strict(),execute:fn});
  };
  if(actorRoles){
   add('studio_actor_grant','Grant a short-lived bearer capability for one actor in one explicitly selected live Studio world. The returned token is secret and cannot use owner MCP.',{worldSessionId:z.uuid(),actorId:id,ttlSeconds:z.number().int().min(30).max(900).default(600)},a=>actorRoles.grant(owner,a));
@@ -81,7 +111,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
  add('asset_build_status','Read your build status, immutable asset version, admission or diagnostic code.',{buildId:z.uuid()},a=>assets.status(owner,a.buildId));
  add('asset_build_cancel','Cancel your build and terminate its execution Worker or container.',{buildId:z.uuid()},a=>assets.cancel(owner,a.buildId));
  add('asset_publish','Publish a successful immutable asset for your worlds. Provisional requires explicit editing-state opt-in.',{buildId:z.uuid(),allowProvisional:z.boolean().default(false)},a=>assets.publish(owner,a.buildId,a.allowProvisional));
- add('asset_inspect','Inspect your asset, original source (optional), hashes, Manifest and runtime verification evidence.',{assetId:id,includeSource:z.boolean().default(false)},a=>assets.inspect(owner,a.assetId,a.includeSource));
+ add('asset_inspect','Inspect your asset, original source (optional), hashes, Manifest and runtime verification evidence.',{...worldOperationInputs.assetInspect.shape,includeSource:z.boolean().default(false)},a=>assets.inspect(owner,a.assetId,a.includeSource));
  add('asset_publish_project','Explicitly publish one ready local Object Forge instance to the owner-scoped immutable global library. Publishing does not mutate the project or automatically upgrade any instance.',{
   ...session,objectId:id,requestId:z.uuid()
  },(a,e)=>manager.run(owner,a.worldSessionId,async s=>{
@@ -96,7 +126,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
     reference:'asset://sha256/'+prepared.build.version,sourceObjectId:a.objectId,
     sourceRevision:entry.revision,admission:prepared.build.admission};
  },{signal:e?.signal,requestId:a.requestId,fingerprint:JSON.stringify(['asset_publish_project',a.objectId])}));
- add('asset_list','List your published asset versions, paginated.',{offset:z.number().int().min(0).max(128).default(0),limit:z.number().int().min(1).max(20).default(20)},async a=>{const all=await assets.repository.list(owner);return {assets:all.slice(a.offset,a.offset+a.limit),total:all.length,nextOffset:a.offset+a.limit<all.length?a.offset+a.limit:null};});
+ add('asset_list','List your published asset versions, paginated.',worldOperationInputs.assetList.shape,async a=>{const all=await assets.repository.list(owner);return {assets:all.slice(a.offset,a.offset+a.limit),total:all.length,nextOffset:a.offset+a.limit<all.length?a.offset+a.limit:null};});
  const run=(a,fn,extra)=>manager.run(owner,a.worldSessionId,fn,{signal:extra?.signal});
  const sceneRun=async(a,method,args,fn,extra)=>{
   const target=projectScope?.worldSessionId || a.worldSessionId || studioBridge.currentSession(owner).worldSessionId;
@@ -160,11 +190,10 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
    return {...result,actionBudget:s.host.actionBudget};
   },{requestId:a.requestId,fingerprint:JSON.stringify([a.skill,args]),signal:e.signal});
  });
- const check=z.object({id,kind:z.enum(['world-valid','object-exists','state-equals','interaction-verified','relation-exists','no-unresolved']),targetId:targetId.optional(),stateKey:id.optional(),value:z.union([z.string().max(200),z.number().finite(),z.boolean(),z.null()]).optional(),capability:id.optional(),partName:id.optional(),source:z.string().min(1).max(64).optional(),subject:targetId.optional(),predicate:z.enum(['ON','NEAR','INSIDE','CONTAINS','SUPPORTS']).optional(),object:targetId.optional(),objectAnyOf:z.array(targetId).min(1).max(32).optional(),surfaceId:id.optional()}).strict();
- add('world_verify','Verify caller-supplied criteria using Runtime evidence. With no criteria, runs the original cabinet/cup preset.',{...session,criteria:z.array(check).min(1).max(32).optional()},(a,e)=>{if(a.criteria) compileWorldAcceptance(a.criteria); return run(a,s=>s.host.verify(a.criteria),e);});
+ add('world_verify','Verify caller-supplied criteria using Runtime evidence. With no criteria, runs the original cabinet/cup preset.',{...session,criteria:z.array(worldAcceptanceCheckSchema).min(1).max(32).optional()},(a,e)=>{if(a.criteria) compileWorldAcceptance(a.criteria); return run(a,s=>s.host.verify(a.criteria),e);});
  add('world_export','Atomically save and return SceneSerializer JSON; assets are not bundled.',session,(a,e)=>run(a,s=>manager.export(s),e));
  add('world_save','Save an owned world and immutable published asset dependencies for recovery after service restart.',session,(a,e)=>run(a,s=>manager.save(owner,s),e));
- add('world_restore','Create a new private session from your server-issued save ID. Verifies all hashes and restores via SceneSerializer; historical action evidence is not reused.',{saveId:z.uuid(),requestId:z.uuid()},a=>manager.restore(owner,a.saveId,a.requestId));
+ add('world_restore','Create a new private session from your server-issued save ID. Verifies all hashes and restores via SceneSerializer; historical action evidence is not reused.',{...worldOperationInputs.restore.shape,requestId:z.uuid()},a=>manager.restore(owner,a.saveId,a.requestId));
  add('scene_observe','Observe a target, the full scene, or a lightweight paginated object list. Choose exactly one mode: {} for full scene, {target} for one known object ID (never use a wildcard or world name), or {limit,offset} for a page. Never combine target and pagination.',{...sceneSession,target:z.string().min(1).max(256).optional(),actor:id.optional(),offset:z.number().int().nonnegative().max(1000000).optional(),limit:z.number().int().min(1).max(1000).optional()},(a,e)=>{
   if(a.target && (a.offset!=null||a.limit!=null))throw new Error('SCENE_OBSERVE_MODE_CONFLICT');
   if(a.offset!=null && a.limit==null)throw new Error('PAGE_LIMIT_REQUIRED');
@@ -225,13 +254,10 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
     s=>s.host.scene.history({operation:a.operation,expectedRevision:a.expectedRevision}),e);
  });
  add('scene_interact','Start one action, then poll scene_job with jobId set to the returned id before the next action. Open, close, pickup and place already walk to a suitable pose. Do not navigate separately for these actions, especially while carrying. Use interaction={action:"open"|"close"|"pickup",actor:"actorId",target:"objectId"}. To place a held object use {action:"place",actor:"actorId",target:"supportId",surfaceId:"top"}. For walking use {action:"navigate",actor:"actorId",position:[x,y,z]}. For a declared portal use interaction={action:portal,actor,portalId} after walking to its entry; never supplies arbitrary teleport coordinates.',{...sceneSession,requestId:z.uuid(),interaction:sceneRecord(sceneInteractionSchema)},(a,e)=>sceneRun(a,'interact',{interaction:a.interaction},s=>s.host.startSceneInteraction(a.interaction),e));
- const job={...sceneSession,jobId:z.string().regex(/^job_[a-f0-9-]+$/)};
+ const job={...sceneSession,...worldOperationInputs.job.shape};
  add('scene_job','Read task completion and physical verification separately.',job,(a,e)=>sceneRun(a,'job',{jobId:a.jobId},s=>s.host.scene.getJob(a.jobId),e));
  add('scene_cancel','Request task cancellation and query until terminal.',job,(a,e)=>sceneRun(a,'cancel',{jobId:a.jobId},s=>s.host.scene.cancelJob(a.jobId),e));
- const sceneCheck=check.extend({kind:z.enum(['world-valid','visual-layout','object-exists','state-equals','interaction-verified','relation-exists']),
-  expectedOverlaps:z.array(z.object({object:targetId,other:targetId,reason:z.string().trim().min(1).max(200)}).strict()).max(64).optional(),
-  expectedFloating:z.array(z.object({object:targetId,reason:z.string().trim().min(1).max(200)}).strict()).max(64).optional()});
- add('scene_verify','Evaluate observable scene postconditions. visual-layout acknowledges explicitly declared findings only for visual-only objects, not physical validity. Omit snapshot in headless worlds. Optional snapshot=inspect or visual samples native evidence at the same code-world frame (visual includes JPEG). Snapshot is not continuous proof. Agent execution-log checks belong to the Host.',{...sceneSession,criteria:z.array(sceneCheck).min(1).max(32),snapshot:z.enum(['inspect','visual']).optional()},(a,e)=>sceneRun(a,'verify',{criteria:a.criteria,...(a.snapshot?{snapshot:a.snapshot}:{})},s=>{if(a.snapshot)throw new Error('PROJECT_SNAPSHOT_UNAVAILABLE');return s.host.scene.verify(a.criteria);},e));
+ add('scene_verify','Evaluate observable scene postconditions. visual-layout acknowledges explicitly declared findings only for visual-only objects, not physical validity. Omit snapshot in headless worlds. Optional snapshot=inspect or visual samples native evidence at the same code-world frame (visual includes JPEG). Snapshot is not continuous proof. Agent execution-log checks belong to the Host.',{...sceneSession,criteria:z.array(sceneAcceptanceCheckSchema).min(1).max(32),snapshot:z.enum(['inspect','visual']).optional()},(a,e)=>sceneRun(a,'verify',{criteria:a.criteria,...(a.snapshot?{snapshot:a.snapshot}:{})},s=>{if(a.snapshot)throw new Error('PROJECT_SNAPSHOT_UNAVAILABLE');return s.host.scene.verify(a.criteria);},e));
  add('scene_add_model','Add a recipe using model={id,asset:{schema:"agentscape.asset-recipe",schemaVersion:1,id,parts:[{id,geometry:{type:"box",size:[1,1,1]}}]},position:[0,0,0]}. Analyze GLB/URDF with mode=prepare; mode=screen runs bounded, isolated Rapier tests of source-bound kinematic candidates (model.proposalId and optional model.hypothesisIds), never grants actions; mode=add imports reviewed assets. GLB uses bytesBase64.',{
   ...sceneSession,requestId:z.uuid(),mode:z.enum(['prepare','screen','add']).default('add'),model:z.object({
     id:sceneObjectIdSchema.optional(),position:sceneVector3Schema.optional(),transform:sceneTransformSchema.optional(),
@@ -295,7 +321,7 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
     return {...result,value:{status:result.value.status,objects:result.value.objects,editableRestored:result.value.editable?.length||0}};
   },e);
  });
- add('scene_save','Export a small inline project bundle or a streamed .asworld file (format: world-file, private offline session). Download via GET /files/:id/content.',{...sceneSession,format:z.enum(['inline','world-file']).default('inline')},(a,e)=>{
+ add('scene_save','Export a small inline project bundle or a streamed .asworld file (format: world-file, private offline session). Download via GET /files/:id/content.',{...sceneSession,...worldOperationInputs.sceneSave.shape},(a,e)=>{
   if(a.format==='world-file'){
    if(projectScope||!a.worldSessionId||studioBridge?.isStudioSession(a.worldSessionId)||!manager.transfers)throw new Error('WORLD_FILE_OFFLINE_ONLY');
    return manager.run(owner,a.worldSessionId,async(s,signal)=>{
@@ -329,4 +355,5 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
   },{signal:e?.signal});
  });
  add('scene_set_style','Select a declarative StylePack. Headless worlds report deferred rendering.',{...sceneSession,style:z.union([z.string().max(128),z.record(z.string(),z.unknown())]),fallback:z.enum(['reject','declared']).default('reject')},(a,e)=>sceneRun(a,'setStyle',{style:a.style,fallback:a.fallback},s=>s.host.scene.setStyle(a.style,{fallback:a.fallback}),e));
+ return registry;
 }

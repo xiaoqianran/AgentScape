@@ -19,4 +19,4 @@ export function parseDefinition(input) {
  try{validateAssetManifest({...value,source:{kind:'compiled',key:'pending'}});}catch{throw new Error('PROCEDURAL_MANIFEST_INVALID');}
  return value;
 }
-export function canonical(value) {if(value===null||typeof value!=='object')return JSON.stringify(value);if(Array.isArray(value))return `[${value.map(canonical).join(',')}]`;return `{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;}
+export { canonicalJson as canonical } from '../../foundation/canonicalJson.js';

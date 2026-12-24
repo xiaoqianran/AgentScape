@@ -2,7 +2,8 @@ import * as z from 'zod/v4';
 
 // Expose bounded, structured physics evidence without leaking internal exception stacks.
 export function publicMcpError(error) {
-  const code=error instanceof z.ZodError ? 'INVALID_ARGUMENTS'
+  const code=(error instanceof z.ZodError || error?.code === 'invalid_input') ? 'INVALID_ARGUMENTS'
+    : error?.code === 'invalid_skill_schema' ? 'INVALID_TOOL_SCHEMA'
     : /^[A-Z_]+$/.test(error?.code || '') ? error.code
     : /^[A-Z_]+$/.test(error?.message || '') ? error.message : 'RUNTIME_ERROR';
   if (code === 'AUTHORING_PLACEMENT_BLOCKED' && Array.isArray(error?.details?.blockedBy)) {

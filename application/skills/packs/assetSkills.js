@@ -14,11 +14,11 @@ export function registerAssetSkills(add,runtime) {
   add('replaceAsset',{...meta('显式升级实体引用的资产版本，保留实体标识和变换，重置交互状态；失败恢复原实体。',['world.write','asset.read','physics.read'],['id','assetId'],{id:string,assetId:string}),mutates:true,manualMutation:true,batchable:false},a=>commands.replaceAsset(a.id,a.assetId));
   add('compileAsset', {
     ...meta('把 GLB 编译为可运行的 Agent 资产。', ['asset.write'], [], { url:string, sourceName:string, assetId:string, label:string, partProposal:{type:'object'}, partSegmentation:{type:'object'} }),
-    validate: (input) => input?.url || input?.bytes ? { ok: true } : { ok: false, message: 'url or bytes required' }
-  }, async (input) => {
+    validate: (input,context) => input?.url || context.fileBytes instanceof Uint8Array ? { ok: true } : { ok: false, message: 'url or bytes required' }
+  }, async (input,{context}) => {
     const compiler = await runtime.generation?.getAssetCompiler?.();
     if (!compiler) throw Object.assign(new Error('Asset Compiler is not configured'), { code:'ASSET_COMPILER_UNAVAILABLE' });
-    const result = await compiler.compile(input);
+    const result = await compiler.compile(context.fileBytes instanceof Uint8Array ? {...input,bytes:context.fileBytes} : input);
     await registerManifest(runtime, result.manifest);
     runtime.events.emit('asset.compiled', { assetId: result.manifest.id, report: result });
     return result;

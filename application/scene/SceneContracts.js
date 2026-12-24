@@ -50,4 +50,18 @@ export const sceneInteractionSchema = z.discriminatedUnion('action', [
     target: z.number().finite().optional(), angle: z.number().finite().min(-Math.PI).max(Math.PI).optional()
   }).strict().refine(value => (value.target != null) !== (value.angle != null), 'Use target or angle') }).strict()
 ]);
+const acceptanceId = z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);
+const acceptanceTarget = z.string().min(1).max(256);
+export const worldAcceptanceCheckSchema = z.object({
+  id:acceptanceId,kind:z.enum(['world-valid','object-exists','state-equals','interaction-verified','relation-exists','no-unresolved']),
+  targetId:acceptanceTarget.optional(),stateKey:acceptanceId.optional(),value:z.union([z.string().max(200),z.number().finite(),z.boolean(),z.null()]).optional(),
+  capability:acceptanceId.optional(),partName:acceptanceId.optional(),source:z.string().min(1).max(64).optional(),
+  subject:acceptanceTarget.optional(),predicate:z.enum(['ON','NEAR','INSIDE','CONTAINS','SUPPORTS']).optional(),
+  object:acceptanceTarget.optional(),objectAnyOf:z.array(acceptanceTarget).min(1).max(32).optional(),surfaceId:acceptanceId.optional()
+}).strict();
+export const sceneAcceptanceCheckSchema = worldAcceptanceCheckSchema.extend({
+  kind:z.enum(['world-valid','visual-layout','object-exists','state-equals','interaction-verified','relation-exists']),
+  expectedOverlaps:z.array(z.object({object:acceptanceTarget,other:acceptanceTarget,reason:z.string().trim().min(1).max(200)}).strict()).max(64).optional(),
+  expectedFloating:z.array(z.object({object:acceptanceTarget,reason:z.string().trim().min(1).max(200)}).strict()).max(64).optional()
+});
 export const diagnostic = error => ({ code: error.code || 'INVALID_OPERATION', message: error.code || 'Operation failed', stage: 'scene', retryable: false });

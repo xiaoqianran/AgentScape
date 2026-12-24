@@ -115,6 +115,40 @@ describe("Physics Studio workbench invocation", () => {
     } finally { ctx.dispose(); }
   });
 
+  it.each(["rapier", "jolt"])("%s: toggles local contact observation without enabling event delivery", async (backendId) => {
+    const backend = await createPhysicsBackend(backendId);
+    const ctx = await new PhysicsScenarioContext({ scene:new THREE.Scene(), backend }).init();
+    try {
+      ctx.addBox({ id:"floor", type:"fixed", position:[0,-.5,0], halfExtents:[2,.5,2] });
+      ctx.addBox({ id:"watched", position:[0,.49,0] });
+      const tool = physicsApiToolDefinitions().find(entry => entry.name === "physics.watchContacts");
+      expect(tool.parameters.required).toEqual(["id","enabled"]);
+      expect(tool.parameters.properties.enabled.type).toBe("boolean");
+      for (const invalid of [{id:"watched"},{id:"watched",enabled:"false"},{id:"missing",enabled:true}]) {
+        expect((await invoke(ctx,"physics.watchContacts",invalid)).error).toBeDefined();
+      }
+      for(let i=0;i<30;i++)ctx.step(1/60);
+      expect(ctx.physics.collisionPairs.size).toBe(0);
+      expect(await invoke(ctx,"physics.watchContacts",{id:"watched",enabled:true})).toMatchObject({readOnly:false,result:null});
+      ctx.step(1/60);
+      const pairs=[...ctx.physics.collisionPairs.values()];
+      expect(pairs.some(pair=>new Set([pair.a.objectId,pair.b.objectId]).has("watched") &&
+        new Set([pair.a.objectId,pair.b.objectId]).has("floor"))).toBe(true);
+      expect((await invoke(ctx,"physics.getCollisionEvents",{clear:false})).result).toEqual([]);
+      expect(await invoke(ctx,"physics.watchContacts",{id:"watched",enabled:false})).toMatchObject({readOnly:false,result:null});
+      ctx.step(1/60);
+      expect(ctx.physics.collisionPairs.size).toBe(0);
+      expect((await invoke(ctx,"physics.getCollisionEvents",{})).result).toEqual([]);
+      // Watching is tied to the registered collider lifetime, not its textual ID.
+      await invoke(ctx,"physics.watchContacts",{id:"watched",enabled:true});
+      const old=ctx.store.get("watched");
+      ctx.physics.removeObject("watched");
+      ctx.physics.addObject("watched",old.manifest,old.object);
+      ctx.step(1/60);
+      expect(ctx.physics.collisionPairs.size).toBe(0);
+    } finally {ctx.dispose();}
+  });
+
   it.each(["rapier", "jolt"])("%s: freezes and releases a dynamic body through workbench tools", async (backendId) => {
     const backend = await createPhysicsBackend(backendId);
     const ctx = await new PhysicsScenarioContext({ scene:new THREE.Scene(), backend }).init();

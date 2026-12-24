@@ -1,0 +1,35 @@
+--- a/modules/world/runtime/CommandHistory.js
++++ b/modules/world/runtime/CommandHistory.js
+@@ -36 +36 @@
+-  commit(after, meta = {}, afterPhysics) {
++  commit(after, meta = {}, afterPhysics, transformId) {
+@@ -41 +41,6 @@
+-    if (JSON.stringify(command.before) === JSON.stringify(command.after) && JSON.stringify(command.beforePhysics) === JSON.stringify(afterPhysics)) return false;
++    // Only a measured difference in the detached snapshots can skip full equality.
++    const index = transformId ? command.before?.objects?.findIndex(item => item.id === transformId) : -1;
++    const previous = command.before?.objects?.[index], next = command.after?.objects?.[index];
++    const moved = previous?.transform && next?.id === transformId && next.transform
++      && JSON.stringify(previous.transform) !== JSON.stringify(next.transform);
++    if (!moved && JSON.stringify(command.before) === JSON.stringify(command.after) && JSON.stringify(command.beforePhysics) === JSON.stringify(afterPhysics)) return false;
+--- a/modules/world/runtime/WorldRuntime.js
++++ b/modules/world/runtime/WorldRuntime.js
+@@ -661 +661,2 @@
+-        this.history.commit(after, meta, this.physics?.captureState?.());
++        const movedId = transformOnly && result?.status === 'object-transformed' ? result.id : undefined;
++        this.history.commit(after, meta, this.physics?.captureState?.(), movedId);
+--- a/tests/world/command-history.test.js
++++ b/tests/world/command-history.test.js
+@@ -23,0 +24,13 @@
++  });
++
++  it('treats a transform hint only as a witness, never as proof of a change', () => {
++    const history = new CommandHistory();
++    const snapshot = (x, label='A') => ({objects:[{id:'part',transform:{position:[x,0,0]},label}]});
++    const commit = (after, id='part', physics=[]) => {
++      history.begin('edit',snapshot(0),[]); return history.commit(after,{},physics,id);
++    };
++    expect(commit(snapshot(0))).toBe(false);
++    expect(commit(snapshot(0),'missing')).toBe(false);
++    expect(commit(snapshot(1))).toBe(true);
++    expect(commit(snapshot(0,'B'))).toBe(true);
++    expect(commit(snapshot(0),'part',[{id:'part',sleeping:true}])).toBe(true);

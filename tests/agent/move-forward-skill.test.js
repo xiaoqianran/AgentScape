@@ -30,6 +30,7 @@ function agentRuntime({ position = [0, 0, 0], rotation = [0, 0, 0, 1], navigateR
       navigate: vi.fn(async () => navigateResult || {
         status: 'arrived',
         id: 'agent_01',
+        target:[0,0,-0.8], targetReached:true,
         position: [0, 0, -0.8]
       })
     },
@@ -88,6 +89,14 @@ it('refuses to mark near-zero displacement as verified arrival', async () => {
   });
 });
 
+it('does not invent travel when the solver omits the measured pose', async () => {
+  const runtime=agentRuntime({navigateResult:{status:'arrived'}});
+  const registry=registerCoreSkills(new SkillRegistry({runtime}),runtime);
+  const result=await registry.invoke('moveForward',{id:'agent_01',distance:.8});
+  expect(result.result).toMatchObject({status:'blocked',moved:0});
+  expect(registry.executionPolicy('moveForward',result.result).outcome.verified).toBe(false);
+});
+
 it('exposes moveForward as a relative-movement contract that does not accept invented targets', async () => {
   const runtime = agentRuntime();
   const registry = registerCoreSkills(new SkillRegistry({ policy: runtime.policy, runtime }), runtime);
@@ -100,6 +109,6 @@ it('exposes moveForward as a relative-movement contract that does not accept inv
 
   const invalid = await registry.invoke('moveForward', { id: 'agent_01', distance: 9 }, { profile: 'builder' });
   expect(invalid.success).toBe(false);
-  expect(invalid.error.message).toContain('distance must be within');
+  expect(invalid.error).toMatchObject({code:'invalid_input',details:[{path:'distance',code:'maximum',message:'must be <= 4'}]});
   expect(runtime.locomotion.navigate).not.toHaveBeenCalled();
 });

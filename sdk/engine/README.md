@@ -127,3 +127,205 @@ including other actors and keyframes. It does not create an undo entry.
 ## Optional Runtime Host
 
 With the separately installed Studio package, `agentscape start --worlds ./worlds` enables a single local host for dynamic worlds. Use `agentscape list`, `agentscape open <slug>`, or `agentscape run <entry> --worlds ./worlds` to register and open an explicit local source entry. The Node-only `agentscape3d-engine/runtime-host` export provides the shared Rolldown compiler and world catalogue routes. See [Runtime Host](https://github.com/xiaoqianran/AgentScape/blob/main/docs/architecture/runtime-host.md).
+
+## 使用已有 Three.js 对象（开发分支）
+
+从 Engine 调用单参数 attach(scene) 仍同步返回轻量语义 Core。
+传第二个参数时异步创建完整 Engine，默认由宿主驱动帧循环。
+原有 attachNativeScene(options) 仍返回 session，使用 session.scene.frame(time)。
+
+```js
+import { attach } from 'agentscape3d-engine';
+
+const world = await attach(scene, { camera, renderer, walkableMesh: floor });
+world.physics.add(parcel, { id: 'parcel', body: 'dynamic', mass: 1,
+  carryable: true, manipulable: true });
+world.register(desk, { id: 'desk', physics: { body: 'fixed' },
+  surfaces: [{ id: 'top', localPosition: [0, .4, 0], size: [1.1, 1.1] }] });
+renderer.setAnimationLoop(time => {
+  world.update(time);
+  renderer.render(scene, camera);
+});
+await world.addModel({ id: 'worker', asset: 'builtin://agent', position: [0,0,0] });
+const worker = world.actor('worker');
+const pickup = await worker.pickup(parcel);
+if (pickup.result?.verification?.status === 'verified') {
+  console.log(await worker.place(desk, 'top'));
+}
+```
+
+floor、parcel、desk 应预先加入场景。示例桌面尺寸和支撑面位置需按模型调整。
+两个绑定方法择一使用，默认以 mesh-bounds 推导碰撞体，解除绑定调用返回值的 remove()。
+角色须已存在，navigateTo 接受 THREE.Vector3 或三元素坐标。动作等待期间保持帧循环运行。
+宿主退出时停止自己的循环并调用 world.dispose()。不要同时开启 autoStart 和手动更新。
+
+### Optional physics bridge
+
+```js
+import { attach } from 'agentscape3d';
+import { physics } from 'agentscape3d-engine/physics';
+const world = attach(scene);
+const plugin = physics({ camera, renderer, walkableMesh: floor });
+const uninstall = world.use(plugin);
+const engine = await plugin.ready;
+// Drive engine.update(time) from the host loop.
+// Stop updating and finish pending mutations before uninstall().
+```
+The bridge loads the full native engine lazily, not a standalone solver.
+Engine bindings reuse existing core IDs and publish missing semantic entries.
+Remove bindings via their handles. Pre-existing core entries survive removal.
+Each plugin instance is single-use. Dispose the core or uninstall the plugin
+when the engine is idle; the host retains its original scene and renderer.
+
+### 原生角色和可交互世界
+
+将下面代码放在已有 Three.js 应用的异步初始化函数内。宿主已添加地面、包裹和桌子，
+角色出生点在地面上，包裹在角色附近。loader 为宿主的 GLTFLoader。
+桌面示例采用中心为原点、高 0.8、宽深 1.1 的桌子。按真实模型调整尺寸。
+角色模型使用脚底原点和 Y 轴向上。需要纠正朝向或缩放时，先包一层 Group。
+
+```js
+import { attach } from 'agentscape3d-engine';
+
+const engine = await attach(scene, {
+  camera, renderer, walkableMesh: floor,
+  hostProjectId: 'workshop', hostRevision: 'v1'
+});
+renderer.setAnimationLoop(time => {
+  engine.update(time);
+  renderer.render(scene, camera);
+});
+
+engine.physics.add(parcel, {
+  id: 'parcel', type: 'dynamic', mass: 1,
+  tags: ['cargo'], carryable: true, manipulable: true
+});
+engine.register(desk, {
+  id: 'desk', physics: { body: 'fixed' },
+  surfaces: [{ id: 'top', localPosition: [0,.4,0], size: [1.1,1.1] }]
+});
+const gltf = await engine.assetIO.load(loader, '/worker.glb');
+const worker = await engine.agents.add(gltf.scene, {
+  id: 'worker', animations: gltf.animations, position: [0,0,0]
+});
+if (gltf.animations.some(clip => clip.name === 'Idle')) worker.play('Idle');
+console.log(worker.observe(), worker.tools());
+const cargo = engine.nearest(worker.object, { tag: 'cargo' });
+if (!cargo) throw Error('NO_CARGO');
+for (const action of [() => worker.pickup(cargo), () => worker.place(desk, 'top')]) {
+  const job = await action();
+  if (job.status !== 'succeeded' || job.result?.verification?.status !== 'verified') {
+    throw Object.assign(Error('UNVERIFIED_ACTION'), { job });
+  }
+}
+// Later, after all work has settled:
+// renderer.setAnimationLoop(null);
+// engine.dispose();
+```
+
+- 每帧只选一种驱动方式。update(time) 接收绝对毫秒，advance(dt) 接收秒增量。
+  autoStart 默认关闭。动作等待期间保持循环运行。cancel() 请求取消当前 SDK 任务。
+- place 的目标是支撑对象，物品来自当前持有关系。navigateTo(object,{distance})
+  使用对象原点与角色之间的水平偏移点，实际寻路由引擎负责，不保证自动找到可达交互点。
+  raycast(from,to) 的两个参数均为世界坐标端点。
+- 角色沿用内置控制器尺寸。动画根位移会被物理姿态覆盖。已挂载模型保留父级及最后姿态，
+  自动挂载的角色在移除时脱离场景。宿主负责释放模型资源。避免非均匀缩放父级。
+- 通过 engine.register 或 physics.add 绑定一次。使用返回的 remove() 解绑定。
+  physics.remove 同样解除整个绑定，不删除宿主网格。动态物体的 teleport 在下次同步反映到网格。
+  onCollision 在帧末报告新接触对，短于一帧的接触可能丢失。环境接触的 other 可以为 null。
+- tools() 返回本地命令名称。execute(name,args) 仅分派已定义命令。远程调用方需要自行鉴权及限制参数。
+  actions.define 仅影响当前角色句柄。assetIO.generate(provider,prompt,{loader,signal})
+  接受返回 GLTF、Object3D 或 URL 的宿主函数。生成结果不会自动加入场景。
+- 保存使用 await engine.saveOverlay(storage)，恢复使用 await engine.restoreOverlay(storage, root)。
+  storage 为已有 WorldStorage 实例。保留相同项目标识和版本，先重建宿主资源和绑定。
+  原始 GLB、回调、动画进度和自定义外观不随 Overlay 保存。恢复替换角色实体时需重新获取句柄。
+  snapshot() 仍用于原有运行时快照。
+
+### 后续验收
+
+在仓库根目录准备好锁文件对应依赖和项目库后，执行
+`node dev/verify-native-sdk.mjs`。脚本会运行相关 Vitest 套件、TypeScript 检查、
+引擎构建和 dist 导入，重新生成 sdk/engine/dist。附加 `--scale` 可测一万个无渲染 Group
+的注册和查询耗时。另需浏览器实测真实 GLB、动画、带碰撞的移动、卸载重装、存档恢复及 GPU 帧耗时。
+
+## Remote CLI and Node client
+
+Start the existing MCP service with an authorized owner token in
+`AGENTSCAPE_MCP_TOKENS` (`npm run mcp:serve` in a checkout, or `agentscape mcp`
+with a built engine). The service listens on loopback. In a second shell set
+`AGENTSCAPE_MCP_TOKEN` from your own credential store. The client defaults to
+`http://127.0.0.1:39015/mcp`, supports `--url` or `AGENTSCAPE_MCP_URL`, and
+requires HTTPS outside loopback. It does not write credentials or connection state.
+
+```powershell
+agentscape doctor
+$env:AGENTSCAPE_WORLD = (agentscape world create | ConvertFrom-Json).data.worldSessionId
+agentscape object create cup --name demo --position 4,1,4 --json
+agentscape object update demo --position 5,1,4
+agentscape query --limit 20
+agentscape inspect demo
+agentscape scene save
+$saved = (agentscape world save | ConvertFrom-Json).data.saveId
+agentscape world restore $saved
+agentscape object delete demo
+agentscape world close
+```
+
+In a checkout, use `node sdk/engine/cli.mjs` in place of `agentscape`.
+`world open` is an alias for `world create` (a fresh private headless world).
+`--world UUID` overrides `AGENTSCAPE_WORLD`; `world list` and `world restore`
+always operate without an existing world ID. Restoring opens a **new** world;
+it does not change the environment variable. `world attach` reports the
+existing live Studio connection using the legacy tool; it does not start Studio.
+`world save` requires persistent dependencies to be built-ins or published
+assets. An unpublished recipe such as `object create box` is not silently
+published. Use `scene save` for an export or resolve the dependency explicitly.
+
+- `connect` and `tools` read the actual endpoint's capabilities. `doctor`
+  checks runtime, authentication, protocol and optionally an owned world.
+  `call <tool> --stdin` accepts a JSON object according to the displayed tool
+  schema, and still works with legacy MCP servers. `op <operation> --stdin`
+  accepts parameters for any discovered V1 operation. The typed commands use
+  V1 when advertised; they do not invent a fallback for missing permissions.
+- `scene interact --stdin` accepts a Scene interaction object such as
+  `{"action":"open","actor":"agent_01","target":"cabinet_01"}`.
+  Use `task status <job-id>` to inspect completion and verification separately.
+  `task cancel` requests cancellation. A job ID alone is not evidence of success.
+- Remote success writes one JSON record to stdout (with or without `--json`).
+  Errors write JSON only to stderr. Codes: `0` success; `1` remote/domain failure;
+  `2` usage or unavailable command; `124` timeout; `130` cancellation.
+  `--timeout` bounds the command after option parsing, in milliseconds (default 30000).
+- `--expected-revision` is supported for resolved asset creation, deletion
+  and transform edits, not `object create box` (a legacy recipe). Shorthand
+  transform updates read object pages and guard the full replacement with the
+  same snapshot revision. They can scan an entire world; use the full
+  `object.setTransform` operation for an exact payload.
+- Scene edits, supported action submissions and restore accept `--request-id`.
+  Reuse it only through the **same entrypoint with the exact same payload**,
+  including world, explicit object ID and revision when applicable. Do not
+  assume replay is interchangeable between legacy tools and V1 operations.
+  Shorthand updates read current state again,
+  so use the full operation for an exact retry. A timeout is not a rollback.
+  Inspect state before repeating writes; there is no automatic reconnect or retry.
+
+```js
+import { connect } from 'agentscape3d-engine/client';
+
+const client = await connect({
+  token: process.env.AGENTSCAPE_MCP_TOKEN,
+  url: process.env.AGENTSCAPE_MCP_URL
+});
+try {
+  const world = process.env.AGENTSCAPE_WORLD;
+  const page = await client.execute('query.objects', { limit: 20 }, { world });
+  console.log(page.revision, page.data.objects);
+} finally {
+  await client.close();
+}
+```
+
+The owner `/mcp` endpoint exposes `world_operation_list` and
+`world_operation_execute` alongside the existing MCP tools. The catalog follows
+the server's tool profile. Project/agent and actor routes keep their own
+allowlists; the V1 dispatcher is not an alternate authorization path.
+Native SDK and browser rendering do not go through this HTTP adapter.

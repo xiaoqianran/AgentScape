@@ -112,7 +112,7 @@ export const assetPackageSchema = z.object({
   dependencies: z.array(z.object({ path: packagePath, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict()).max(128).default([])
 }).strict().refine(p => new Set(p.dependencies.map(d => d.path.toLowerCase())).size === p.dependencies.length, 'Duplicate dependency path');
 
-export const canonicalAssetJson = value => value === null || typeof value !== 'object' ? JSON.stringify(value) : Array.isArray(value) ? `[${value.map(canonicalAssetJson).join(',')}]` : `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonicalAssetJson(value[k])}`).join(',')}}`;
+export { canonicalJson as canonicalAssetJson } from '../../../foundation/canonicalJson.js';
 export async function assetDigest(bytes) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join(''); }
 
 export { assertEmbeddedGLB } from '../../../foundation/EmbeddedGLB.js';

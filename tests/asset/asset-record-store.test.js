@@ -31,6 +31,22 @@ describe('asset record persistence', () => {
     await expect(outcome).rejects.toBe(error);
   });
 
+  it('rejects a blocked v1 open without falling back to memory and closes any late success', async () => {
+    const db = { close: vi.fn() };
+    const request = { result: db, transaction: { abort: vi.fn() } };
+    const store = new AssetManifestStore({ indexedDBImpl: { open: () => request } });
+    const pending = store.put({ id: 'key' });
+    expect(request.onblocked).toBeTypeOf('function');
+    const outcome = expect(pending).rejects.toMatchObject({ code: 'ASSET_DATABASE_BLOCKED' });
+    request.onblocked();
+    await outcome;
+    expect(store.memory.size).toBe(0);
+    request.onupgradeneeded();
+    expect(request.transaction.abort).toHaveBeenCalledOnce();
+    request.onsuccess();
+    expect(db.close).toHaveBeenCalledOnce();
+  });
+
   it.each(['oncomplete', 'onabort'])('waits for transaction %s before returning and closes the connection', async event => {
     const error = new Error('transaction aborted');
     const put = vi.fn();

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
+import { AssetManifestStore } from '../../modules/asset/persistence/AssetManifestStore.js';
 import { createArtifactModule } from '../../modules/artifact/ArtifactModule.js';
 
 const NOW = Date.parse('2026-08-28T00:00:00.000Z');
@@ -148,6 +149,48 @@ describe('Asset module produceAsset public API', () => {
       assetRef: { assetId: 'asset_publish_reuse' }
     });
     expect(compile).toHaveBeenCalledOnce();
+  });
+
+  it('does not reuse an undurable publication after a failed manifest write', async () => {
+    const manifestStore = new AssetManifestStore({ indexedDBImpl: null });
+    const put = vi.spyOn(manifestStore, 'put');
+    put.mockRejectedValueOnce(Object.assign(new Error('disk unavailable'), { code: 'STORE_OFFLINE' }));
+    const { module, artifacts } = harness({ manifestStore });
+    const events = { emit: vi.fn() };
+    const compile = vi.fn(async ({ assetId, bytes }) => {
+      await module.compiledStore.put(assetId, bytes);
+      return { manifest: readyManifest(assetId), quality: { status: 'ready' } };
+    });
+    module.configureProduction({ artifacts, getAssetCompiler: async () => ({ compile }), events });
+    const { id, bytes } = await registerVerifiedGlb(artifacts);
+    const request = { artifactId: id, assetId: 'asset_retry_publication' };
+    const reopen = async () => {
+      const reopened = createAssetModule({ manifests: {}, manifestStore, compiledStore: module.compiledStore });
+      await reopened.hydrate();
+      return reopened;
+    };
+
+    const failure = await module.produceAsset(request).catch(error => error);
+    const visibleAfterFailure = module.hasAsset(request.assetId);
+    const restoredAfterFailure = (await reopen()).hasAsset(request.assetId);
+    const publishedAfterFailure = events.emit.mock.calls.some(([name]) => name === 'assetProduction.registered');
+    const leasesAfterFailure = artifacts.registry.leasesFor(id);
+    const [published, reused] = await Promise.all([module.produceAsset(request), module.produceAsset(request)]);
+    const reopened = await reopen();
+
+    expect({ visibleAfterFailure, restoredAfterFailure, publishedAfterFailure, leasesAfterFailure,
+      registeredOnRetry: published.registered, restoredOnRetry: reopened.hasAsset(request.assetId), writes: put.mock.calls.length
+    }).toEqual({ visibleAfterFailure: false, restoredAfterFailure: false, publishedAfterFailure: false, leasesAfterFailure: [],
+      registeredOnRetry: true, restoredOnRetry: true, writes: 2
+    });
+    expect(failure).toMatchObject({ code: 'MANIFEST_REGISTRATION_FAILED', details: { cause: 'STORE_OFFLINE' } });
+    expect(published).toMatchObject({ registered: true, status: 'asset-ready' });
+    expect(reused).toMatchObject({ registered: false, reused: true });
+    expect(compile).toHaveBeenCalledTimes(2);
+    expect(reopened.getManifest(request.assetId)).toEqual(published.manifest);
+    expect(await reopened.readAssetBytes(request.assetId)).toEqual(bytes);
+    expect(await module.produceAsset(request)).toMatchObject({ registered: false, reused: true });
+    expect(put).toHaveBeenCalledTimes(2);
   });
 
   it('rejects a different Artifact trying to claim an existing assetId', async () => {

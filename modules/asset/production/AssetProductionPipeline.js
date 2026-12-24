@@ -76,7 +76,7 @@ function buildProvenance({artifact,assetId,admission,definitionHash=null}) {
 }
 
 export class AssetProductionPipeline {
-  constructor({artifactRegistry,byteStore,assetCompiler,assetRegistry,onManifestRegistered=null,events=null,now=()=>Date.now(),idFactory=defaultIdFactory}={}) {
+  constructor({artifactRegistry,byteStore,assetCompiler,assetRegistry,registerManifest=null,events=null,now=()=>Date.now(),idFactory=defaultIdFactory}={}) {
     if (!artifactRegistry?.get || !artifactRegistry?.acquireLease || !artifactRegistry?.releaseLease) {
       throw new AssetProductionError('ASSET_PIPELINE_INVALID','AssetProductionPipeline requires ArtifactRegistry');
     }
@@ -87,7 +87,7 @@ export class AssetProductionPipeline {
     this.byteStore=byteStore;
     this.assetCompiler=assetCompiler;
     this.assetRegistry=assetRegistry;
-    this.onManifestRegistered=typeof onManifestRegistered==='function'?onManifestRegistered:null;
+    this.registerManifest=registerManifest || ((manifest)=>assetRegistry.registerManifest(manifest));
     this.events=events;
     this.now=now;
     this.idFactory=idFactory;
@@ -260,13 +260,12 @@ export class AssetProductionPipeline {
 
       let registered;
       try {
-        registered=this.assetRegistry.registerManifest(manifest);
+        registered=await this.registerManifest(manifest);
       } catch (error) {
         throw new AssetProductionError('MANIFEST_REGISTRATION_FAILED','Compiled manifest could not be registered',{
           artifactId:input.artifact.id,assetId:input.assetId,cause:error?.code||error?.name||'Error'
         });
       }
-      if (registered && this.onManifestRegistered) await this.onManifestRegistered(manifest);
       const status=admission.status==='ready'?'asset-ready':'asset-provisional';
       const result={
         status,stage:'registered',registered:Boolean(registered),
@@ -287,7 +286,7 @@ export class AssetProductionPipeline {
 
 
 export function createAssetProducer({
-  artifactRegistry, byteStore, getAssetCompiler, assetRegistry, onManifestRegistered = null, events = null,
+  artifactRegistry, byteStore, getAssetCompiler, assetRegistry, registerManifest = null, events = null,
   now = () => Date.now(), idFactory = defaultIdFactory
 } = {}) {
   if (typeof getAssetCompiler !== 'function') {
@@ -297,7 +296,7 @@ export function createAssetProducer({
   return async function produceAsset(request = {}) {
     if (!pipelinePromise) {
       const initializing=Promise.resolve().then(getAssetCompiler).then(assetCompiler=>new AssetProductionPipeline({
-        artifactRegistry, byteStore, assetCompiler, assetRegistry, onManifestRegistered, events, now, idFactory
+        artifactRegistry, byteStore, assetCompiler, assetRegistry, registerManifest, events, now, idFactory
       }));
       pipelinePromise=initializing;
       initializing.catch(()=>{if(pipelinePromise===initializing)pipelinePromise=null;});

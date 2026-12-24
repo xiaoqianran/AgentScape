@@ -176,10 +176,10 @@ export class DeveloperSettings {
     }
   }
 
-  async compileAndRegister(input) {
+  async compileAndRegister({bytes:fileBytes,...input}) {
     try {
       this.compilerReport.textContent = '编译中…';
-      const response = await this.world.skills.invoke('compileAsset', input, { profile: 'builder', actor: 'human' });
+      const response = await this.world.skills.invoke('compileAsset', input, { profile: 'builder', actor: 'human', fileBytes });
       if (!response.success) throw new Error(response.error.message);
       const result = response.result;
       const manifest = result.manifest;

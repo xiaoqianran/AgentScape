@@ -43,3 +43,51 @@ Repeat the timing runs at 256; do not use proof-mode timings. For the held-out 1
 If an active object is inserted into the object store after the current relation grid was built, then invalidate(id) followed by update() used to enter partial repair and iterate a nonexistent cell set. Normal WorldRuntime.spawn already invalidates the graph correctly; this reproducer concerns lower-level store/graph composition and ID reuse. Require membership in the current grid before choosing the partial path. A miss takes the existing full rebuild once. Subsequent moves keep local repair. No public API, geometric rule, edge ordering or event policy was changed.
 
 The regression compares the entire ordered graph, provenance and event sequence to explicit full invalidation, then checks that the next move no longer takes a full snapshot. Other cases cover geometry, catalog IDs overlapping ordinary object IDs, manual edges, removal/reactivation, resetting, authenticated HTTP and physical pickup/place.
+
+## Follow-up static review: physics writeback → dirty object IDs
+
+**Decision: retain full lazy invalidation.** This is a source review of
+`WorldRuntime.stepSimulation`, `PhysicsSystem.writeback` and the existing
+SceneGraph partial repair at baseline `82aa06e8`, not a measured experiment.
+No candidate was executed or timed.
+
+The existing physics return value says that at least one managed root or
+articulated part moved above a small pose threshold (1e-10). It does not
+identify every transformation that can affect graph geometry. Writeback
+compares the solver pose to its previous pose, updates the previous pose
+every tick, skips fixed roots with the solver enabled, and may skip
+unchanged inactive sleeping bodies. Native or unrelated Three.js geometry
+is not completely represented by those comparisons.
+
+Graph invalidation is deliberately deferred until observation. The tick
+first runs the environment, affordances, residency, NPCs and locomotion,
+then physics; animation, thermal and interaction updates follow. The
+graph's spatial snapshot uses `Box3.setFromObject`, so child transforms,
+scale, parent transforms and visual geometry can matter even without a
+reported rigid-body pose change.
+
+A static counterexample to forwarding only physics-reported IDs is a
+tick in which an environment hook resizes a managed fixed object's mesh
+while another managed dynamic body moves. The current full invalidation
+captures both objects at the next relation read; a repair limited to the
+dynamic ID leaves the fixed object's cached bounds/surfaces stale. Tiny
+pose changes in other bodies may also change a rounded relation or cross
+a geometric boundary. Reporting exact instead of thresholded solver poses
+would still not capture arbitrary child/scale/animation changes.
+
+`SceneGraph.invalidate(id)` already accumulates multiple IDs; a missing,
+inactive or unindexed dirty ID falls back to full repair. That does not
+establish completeness of a reported physics change set. Additionally,
+partial repair leaves unaffected rebuilt edges in Map insertion order;
+full repair deletes and reinserts derived edges. The bounded relation
+reader observes that order, so even equal edge sets are not sufficient to
+justify replacing full repair everywhere.
+
+Only revisit this direction if scene mutations have a unified authority
+covering geometry, transforms, animation and parent-child lifecycle, and
+if dirty generations can be observed exactly through all tick writers.
+Any candidate then needs real before/after public step → bounded relations
+traces, ordered edge/provenance and update-event equivalence, insertion,
+removal, sleep/wake and articulated cases, and a measured benefit over
+the current full path. Introducing a second mutable cache or a full-scene
+scan just to discover changed IDs is not justified on the current design.

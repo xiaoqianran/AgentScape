@@ -98,12 +98,6 @@ export function createAssetModule({
   let configuredCompilerGetter = null;
   let articulationVerifier = null;
 
-  const persistManifest = async (manifest) => {
-    if (manifest?.source?.kind !== 'compiled' || !durableManifests?.put) return false;
-    await durableManifests.put(manifest);
-    return true;
-  };
-
   const configureCompiler = ({ provider = null, endpoint = '', events = null, version = 'dev' } = {}) => {
     configuredCompilerProvider = provider || new HttpCompilerProvider({ endpoint:String(endpoint || '').trim() });
     configuredCompiler = null;
@@ -379,9 +373,10 @@ export function createAssetModule({
     },
 
     async registerManifest(manifest, options = {}) {
-      const changed = registry.registerManifest(manifest, options);
-      await persistManifest(registry.getManifest(manifest.id));
-      return changed;
+      if (manifest?.source?.kind === 'compiled' && durableManifests?.put) {
+        return registry.registerPersistedManifest(manifest, (value) => durableManifests.put(value), options);
+      }
+      return registry.registerManifest(manifest, options);
     },
 
     async approveAsset(assetId, metadata = {}) {
@@ -415,7 +410,7 @@ export function createAssetModule({
         byteStore:artifacts.byteStore,
         getAssetCompiler:compilerGetter,
         assetRegistry:registry,
-        onManifestRegistered:persistManifest,
+        registerManifest:(manifest) => module.registerManifest(manifest),
         events,
         now,
         ...(idFactory ? { idFactory } : {})
