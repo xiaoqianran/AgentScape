@@ -1,0 +1,184 @@
+{
+  "agentscape3d": {
+    "deps": [],
+    "entries": [
+      ".#default",
+      ".#import",
+      "./core#default",
+      "./core#import"
+    ],
+    "api": {
+      ".#node": [
+        "AgentScape",
+        "attach"
+      ],
+      "./core#node": [
+        "attach"
+      ]
+    }
+  },
+  "agentscape3d-engine": {
+    "deps": [
+      "@babel/parser",
+      "@dimforge/rapier3d-compat",
+      "@gltf-transform/core",
+      "@gltf-transform/extensions",
+      "@gltf-transform/functions",
+      "@modelcontextprotocol/client",
+      "@modelcontextprotocol/node",
+      "@modelcontextprotocol/server",
+      "@recast-navigation/core",
+      "@recast-navigation/generators",
+      "@sparkjsdev/spark",
+      "ajv",
+      "es-module-lexer",
+      "jolt-physics",
+      "quickjs-emscripten",
+      "react",
+      "react-dom",
+      "rolldown",
+      "semver",
+      "sharp",
+      "sucrase",
+      "three-gsmesh",
+      "three-mesh-bvh",
+      "zod",
+      "zustand"
+    ],
+    "entries": [
+      ".#browser",
+      ".#import",
+      ".#node",
+      "./client#node",
+      "./fiber-vite#import",
+      "./mcp#import",
+      "./node#import",
+      "./physics#import",
+      "./runtime-host#import",
+      "bin:agentscape",
+      "bin:agentscape3d-engine"
+    ],
+    "api": {
+      "./physics#node": [
+        "physics"
+      ],
+      "./fiber-vite#node": [
+        "agentScapeFiber"
+      ],
+      ".#node": [
+        "AgentScape",
+        "IndexedDBNativeOverlayHeadStore",
+        "MemoryNativeOverlayHeadStore",
+        "WorldDirectory",
+        "WorldDiskStorage",
+        "WorldStorage",
+        "assetPackageSchema",
+        "attach",
+        "attachNativeScene",
+        "blobChunks",
+        "createCodeExecutor",
+        "createFiberCanvas",
+        "createNativeOverlayCheckpoint",
+        "createSceneObserver",
+        "listNativeScenes",
+        "listProjectLibraries",
+        "observeNativeRenderer",
+        "officialStylePacks",
+        "openCodeProject",
+        "openNativeOverlayCheckpoint",
+        "parseCodeProject",
+        "parseSceneProject",
+        "recipeSchema",
+        "recordFiberSource",
+        "stylePackSchema",
+        "subscribeNativeScenes"
+      ],
+      ".#browser": [
+        "AgentScape",
+        "IndexedDBNativeOverlayHeadStore",
+        "MemoryNativeOverlayHeadStore",
+        "WorldDirectory",
+        "WorldStorage",
+        "assetPackageSchema",
+        "attach",
+        "attachNativeScene",
+        "blobChunks",
+        "createFiberCanvas",
+        "createNativeOverlayCheckpoint",
+        "createSceneObserver",
+        "listNativeScenes",
+        "listProjectLibraries",
+        "observeNativeRenderer",
+        "officialStylePacks",
+        "openCodeProject",
+        "openNativeOverlayCheckpoint",
+        "parseCodeProject",
+        "parseSceneProject",
+        "recipeSchema",
+        "recordFiberSource",
+        "stylePackSchema",
+        "subscribeNativeScenes"
+      ],
+      "./node#node": [
+        "AgentScape",
+        "IndexedDBNativeOverlayHeadStore",
+        "MemoryNativeOverlayHeadStore",
+        "WorldDirectory",
+        "WorldDiskStorage",
+        "WorldStorage",
+        "assetPackageSchema",
+        "attach",
+        "attachNativeScene",
+        "blobChunks",
+        "createCodeExecutor",
+        "createFiberCanvas",
+        "createNativeOverlayCheckpoint",
+        "createSceneObserver",
+        "listNativeScenes",
+        "listProjectLibraries",
+        "observeNativeRenderer",
+        "officialStylePacks",
+        "openCodeProject",
+        "openNativeOverlayCheckpoint",
+        "parseCodeProject",
+        "parseSceneProject",
+        "recipeSchema",
+        "recordFiberSource",
+        "stylePackSchema",
+        "subscribeNativeScenes"
+      ],
+      "./client#node": [
+        "AgentScapeClientError",
+        "connect",
+        "usageError"
+      ],
+      "./mcp#node": [
+        "startServer"
+      ],
+      "./runtime-host#node": [
+        "buildCodeProject",
+        "createWorldRegistry",
+        "createWorldRuntimeHandler",
+        "runWorldRuntimeCli"
+      ]
+    }
+  },
+  "agentscape3d-studio": {
+    "deps": [],
+    "entries": [
+      ".",
+      "./cli",
+      "bin:agentscape3d-studio"
+    ],
+    "api": {
+      ".#node": [
+        "runStudioCli",
+        "startStudio"
+      ],
+      "./cli#node": [
+        "runStudioCli",
+        "startStudio"
+      ]
+    }
+  }
+}

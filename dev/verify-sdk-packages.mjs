@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { isBuiltin } from 'node:module';
 import { init, parse } from 'es-module-lexer';
 
+import { inspectArchive, boundaryFailures } from './sdk-entry-audit.mjs';
 await init;
 
 const root = resolve(import.meta.dirname, '..');
@@ -19,6 +20,7 @@ const packages = [
   { folder: 'sdk/studio', name: 'agentscape3d-studio' }
 ];
 const checks = {};
+const entryBaseline = JSON.parse(readFileSync(join(root,'dev/sdk-entry-baseline.json'),'utf8'));
 for (const item of packages) {
   const directory = join(root, item.folder);
   const envelope = JSON.parse(npm(['pack', '--dry-run', '--ignore-scripts', '--json'], directory));
@@ -27,6 +29,9 @@ for (const item of packages) {
   const paths = new Set(pack.files.map(file => file.path));
   const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
   const includes = (file) => paths.has(file);
+  const graph = inspectArchive(directory,paths,manifest);
+  const failures = boundaryFailures(manifest,graph,entryBaseline[item.name]);
+  if (failures.length) throw new Error(item.name+': '+failures.join('; '));
   if (item.name === 'agentscape3d') {
     for (const file of ['dist/index.js', 'dist/index.d.ts', 'dist/core.js', 'dist/core.d.ts']) {
       if (!includes(file)) throw new Error('Core is missing ' + file);

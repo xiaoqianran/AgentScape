@@ -85,6 +85,20 @@ const worldCore = productJs.filter((file) => relative(file).startsWith("modules/
 const coreFiles = productJs.filter((file) => relative(file).startsWith("foundation/"));
 
 const failures = [];
+// Check original sources too: bundling a forbidden import can hide it from an archive audit.
+const corePrefix = 'sdk/typescript/src/';
+const sharedLifecycle = 'sdk/extras/lifecycle.js'; // pre-existing, inline-only cleanup helper
+for (const file of [...walk(path.join(root,corePrefix)),path.join(root,sharedLifecycle)]) {
+  if (!fs.existsSync(file) || !/\.[cm]?[jt]sx?$/.test(file)) continue;
+  for (const specifier of imports(file)) {
+    const target = resolveImport(file,specifier);
+    const inCore = target?.startsWith(corePrefix);
+    const legacyEdge = relative(file) === corePrefix+'core.js' && target === sharedLifecycle;
+    if (inCore && relative(file)!==sharedLifecycle || legacyEdge || specifier==='three' && relative(file)!==sharedLifecycle) continue;
+    failures.push('Lightweight SDK imports outside its contract: '+relative(file)+' -> '+specifier);
+  }
+}
+
 if (!fs.existsSync(path.join(root,'docs/architecture/target-architecture.md'))) failures.push('Missing target architecture decision');
 // Traverse the actual dependencies of the M0 domains, including indirect imports.
 for (const domain of ['WorldTimeline.js','AudioSystem.js','SceneExtensions.js']) {
