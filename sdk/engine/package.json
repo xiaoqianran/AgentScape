@@ -1,6 +1,6 @@
 {
   "name": "agentscape3d-engine",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Optional WorldRuntime, physics, assets, native scene and MCP integration for AgentScape",
   "license": "MIT",
