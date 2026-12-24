@@ -5,7 +5,7 @@ import { recipeSchema, glbInputSchema, threeCodeInputSchema, compiledCodeInputSc
 import { mechanicalDraftSchema } from '../../modules/asset/model/MechanicalAssetDraft.js';
 import { prepareThreeCodeAsset, prepareEmbeddedCodeAsset } from '../programmatic-assets/ThreeCodeAsset.js';
 import { sceneTransformSchema } from './SceneProject.js';
-import { applySchema, modelSchema, operations, ref, sceneError, diagnostic } from './SceneContracts.js';
+import { applySchema, modelSchema, operations, ref, sceneError, diagnostic, transformTransactionSchema } from './SceneContracts.js';
 import { capturePrefab, planPrefab, prefabRequestSchema } from './ScenePrefab.js';
 import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
 import { keyframeCommandSchema } from '../../modules/world/runtime/simulation/WorldKeyframes.js';
@@ -206,6 +206,57 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
         });
       }));
       if (args.requestId) requestWindow.track(args.requestId, signature, promise);
+      return structuredClone(await promise);
+    },
+    async transformTransaction(input) {
+      const args = transformTransactionSchema.parse(input); assertOpen();
+      const signature = JSON.stringify({ transformTransaction:args });
+      const replay = requestWindow.replay(args.requestId, signature);
+      if (replay) return structuredClone(await replay);
+      requestWindow.ensureCapacity();
+      const promise = exclusive(async () => {
+        if (nativeEditables || world.simulation.running) throw sceneError('POSE_TRANSACTION_OFFLINE_ONLY');
+        if (args.expectedRevision !== getRevision()) throw sceneError('REVISION_CONFLICT');
+        const beforeRevision = getRevision();
+        const checkpoint = [];
+        let failedIndex = null;
+        let transformed;
+        try {
+          transformed = await world.mutate('scene:transformTransaction', () => {
+            const values = [];
+            for (const [index, {id,transform}] of args.transforms.entries()) {
+              try {
+                assertEditable(id);
+                const object = world.store.get(id).object;
+                checkpoint.push({object,position:object.position.clone(),quaternion:object.quaternion.clone()});
+                values.push(world.commands.transform(id,transform,{source:'scene-api',poseOnly:true,notify:false}));
+              } catch (error) {
+                failedIndex = index;
+                // Restore the scene nodes in place before the Runtime restores physics.
+                // An unrelated resource must not be recreated on a failed pose change.
+                for (const saved of checkpoint) {
+                  saved.object.position.copy(saved.position);
+                  saved.object.quaternion.copy(saved.quaternion);
+                  saved.object.updateMatrixWorld(true);
+                }
+                throw error;
+              }
+            }
+            return values;
+          },{source:'scene-api'},{transformOnly:true});
+        } catch (error) {
+          // Quarantined/disposed worlds never produce a successful rollback receipt.
+          if (world.faultCode || world.disposed || failedIndex === null || getRevision() !== beforeRevision) throw error;
+          const failure = diagnostic(error);
+          return result('transformTransaction',{rolledBack:true,failedIndex},
+            {status:'failed',mutation:'none',appliedCount:0,failedIndex,diagnostics:[failure]});
+        }
+        const committed = getRevision() !== beforeRevision;
+        if (committed) for (const { id, position, quaternion, scale, physicsRebuilt } of transformed)
+          world.events.emit('object.transformed',{id,position,quaternion,scale,physicsRebuilt,source:'scene-api'},{isolateListeners:true});
+        return result('transformTransaction',{transforms:transformed},{mutation:committed?'committed':'none',appliedCount:transformed.length});
+      });
+      requestWindow.track(args.requestId, signature, promise);
       return structuredClone(await promise);
     },
     async prepareAsset(input) {

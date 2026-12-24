@@ -19,6 +19,7 @@ export interface OperationSpec {
   worldSessionId: 'none' | 'optional' | 'required';
   requestId: 'unsupported' | 'required';
   supportsExpectedRevision: boolean;
+  requiresExpectedRevision?: true;
 }
 export interface ToolSpec {
   name: string;

@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { modelSchema, operations, applySchema, sceneInteractionSchema, sceneAcceptanceCheckSchema } from './SceneContracts.js';
+import { modelSchema, operations, applySchema, sceneInteractionSchema, sceneAcceptanceCheckSchema, transformTransactionParams } from './SceneContracts.js';
 
 import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
 import { sceneRevisionInputSchema } from './SceneRevisionContract.js';
@@ -38,6 +38,8 @@ const catalog = new Map(Object.entries({
   'object.setTransform': edit(shapeOf('setTransform'), params => ({ type: 'setTransform', ...params })),
   'object.remove': edit(shapeOf('remove'), params => ({ type: 'remove', ...params })),
   'scene.batch': { ...read(applySchema.pick({ operations: true }), 'scene_apply'), mode: 'edit', requestId: true, revision: true },
+  'scene.transformTransaction': { ...read(transformTransactionParams, 'scene_transform_transaction'),
+    mode:'transaction', session:'required', requestId:true, revision:true, revisionRequired:true },
   'history.status': history('status'),
   'history.undo': history('undo'),
   'history.redo': history('redo'),
@@ -71,7 +73,7 @@ export function listWorldOperations(isAvailable = () => true) {
   return Array.from(catalog, ([name, entry]) => isAvailable(entry.tool) ? {
     name, mode: entry.mode, inputSchema: z.toJSONSchema(entry.input, { io: 'input' }),
     worldSessionId: entry.session ?? 'optional', requestId: entry.requestId ? 'required' : 'unsupported',
-    supportsExpectedRevision: Boolean(entry.revision)
+    supportsExpectedRevision: Boolean(entry.revision), ...(entry.revisionRequired && { requiresExpectedRevision:true })
   } : null).filter(Boolean);
 }
 
@@ -101,6 +103,7 @@ export async function dispatchWorldOperation(raw, invoke) {
   if (entry.requestId && !requestId) return fail('REQUEST_ID_REQUIRED');
   if (!entry.requestId && requestId) return fail('REQUEST_ID_UNSUPPORTED');
   if (!entry.revision && expectedRevision !== undefined) return fail('EXPECTED_REVISION_UNSUPPORTED');
+  if (entry.revisionRequired && expectedRevision === undefined) return fail('REVISION_REQUIRED');
 
   const args = entry.args(input.data);
   if (worldSessionId) args.worldSessionId = worldSessionId;
@@ -127,6 +130,9 @@ export async function dispatchWorldOperation(raw, invoke) {
       safeCode(data.reason) ?? (data.status === 'cancelled' ? 'ACTION_CANCELLED' : 'OPERATION_FAILED');
     if (entry.mode === 'edit' && !failed && (data.schema !== 'agentscape.scene-result' ||
       data.operation !== 'apply' || data.status !== 'succeeded')) return fail('INVALID_OPERATION_RESULT');
+    if (entry.mode === 'transaction' && !failed && (data.schema !== 'agentscape.scene-result' ||
+      data.operation !== 'transformTransaction' || data.status !== 'succeeded' ||
+      data.appliedCount !== input.data.transforms.length || !['committed','none'].includes(data.mutation))) return fail('INVALID_OPERATION_RESULT');
     if (operation === 'simulation.step' && !failed && (data.schema !== 'agentscape.scene-result' ||
       data.operation !== 'npc.step' || data.status !== 'succeeded' ||
       !Number.isSafeInteger(data.value?.advanced) || data.value.advanced < 0 ||

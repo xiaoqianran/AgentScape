@@ -507,7 +507,7 @@ export class WorldRuntime {
     this.events.emit('object.activation', { id, active });
   }
 
-  applyObjectTransform(id,{position=null,quaternion=null,rotationDegrees=null,scale=null}={}, {source='runtime'}={}) {
+  applyObjectTransform(id,{position=null,quaternion=null,rotationDegrees=null,scale=null}={}, {source='runtime',poseOnly=false,notify=true}={}) {
     assertWorldWritable(this);
     const record=this.store.get(id);
     const object=record.object;
@@ -533,8 +533,11 @@ export class WorldRuntime {
       nextQuaternion=new THREE.Quaternion().setFromEuler(euler).toArray();
     }
     const nextScale=scale==null?previous.scale:uniformScaleValue(scale);
-    this.thermal?.assertScale?.(id,nextScale);
+    if (!poseOnly) this.thermal?.assertScale?.(id,nextScale);
     const scaleChanged=record.manifest.capabilityLevel !== 'visual' && !scalesEqual(nextScale,previous.physicsScale);
+    if (poseOnly && (scaleChanged || scale !== null || nextScale !== object.scale.x || object.scale.x !== object.scale.y || object.scale.x !== object.scale.z)) {
+      throw Object.assign(new Error('Pose transaction cannot change object scale'),{code:'TRANSACTION_SCALE_UNSUPPORTED'});
+    }
     if (scaleChanged && record.state?.heldBy) {
       const error=new Error(`Cannot scale held object: ${id}`); error.code='OBJECT_SCALE_HELD_UNSUPPORTED'; throw error;
     }
@@ -542,11 +545,11 @@ export class WorldRuntime {
     const previousPhysicsManifest=scaleChanged?physicsManifestForUniformScale(record.manifest,previous.physicsScale):null;
 
     object.position.fromArray(nextPosition);
-    object.quaternion.fromArray(nextQuaternion).normalize();
+    if (!poseOnly || quaternion !== null) object.quaternion.fromArray(nextQuaternion).normalize();
     object.scale.setScalar(nextScale);
     object.updateMatrixWorld(true);
     try {
-      if (record.active === false) { record.physicsScale = nextScale; }
+      if (record.active === false) { if (!poseOnly) record.physicsScale = nextScale; }
       else if (scaleChanged) {
         this.physics.removeObject(id);
         this.physics.addObject(id,nextPhysicsManifest,object);
@@ -566,13 +569,13 @@ export class WorldRuntime {
       } else this.physics.syncTransform(id,object);
       throw error;
     }
-    this.thermal?.setScale?.(id,nextScale);
+    if (!poseOnly) this.thermal?.setScale?.(id,nextScale);
     this.invalidateNavigationForObject(id,'object.transformed');
     this.sceneGraph?.invalidate?.(id);
-    this.events.emit('object.transformed',{
+    if (notify) this.events.emit('object.transformed',{
       id,source,position:[...nextPosition],quaternion:[...nextQuaternion],scale:nextScale,physicsRebuilt:scaleChanged
     });
-    return {status:'object-transformed',id,position:[...nextPosition],quaternion:[...nextQuaternion],scale:nextScale,physicsRebuilt:scaleChanged};
+    return {status:'object-transformed',id,position:[...nextPosition],quaternion:poseOnly ? object.quaternion.toArray() : [...nextQuaternion],scale:nextScale,physicsRebuilt:scaleChanged};
   }
 
   snapshot() {

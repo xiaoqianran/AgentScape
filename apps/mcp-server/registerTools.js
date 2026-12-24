@@ -3,7 +3,7 @@ import { readWorldRevisions } from '../../modules/world/runtime/WorldRevisions.j
 import {commerceCommandSchema} from '../../modules/commerce/CommerceSystem.js';
 import * as z from 'zod/v4';
 import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist.js';
-import { operations, sceneInteractionSchema, scenePerceptionSchema, worldAcceptanceCheckSchema, sceneAcceptanceCheckSchema } from '../../application/scene/SceneContracts.js';
+import { operations, sceneInteractionSchema, scenePerceptionSchema, worldAcceptanceCheckSchema, sceneAcceptanceCheckSchema, transformTransactionSchema } from '../../application/scene/SceneContracts.js';
 import {npcCommandSchema} from '../../modules/world/runtime/WorldNpcSystem.js';
 import {keyframeCommandSchema} from '../../modules/world/runtime/simulation/WorldKeyframes.js';
 import { capturePrefabSchema,instantiatePrefabSchema } from '../../application/scene/ScenePrefab.js';
@@ -251,6 +251,14 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   },e);
  });
  add('scene_apply','For built-in objects use scene_prefab instantiate, with member asset builtin://agent, builtin://table, builtin://cup or builtin://cabinet. For custom geometry use scene_add_model. Remove with {type:"remove",id}. Apply structured scene edits with revision protection and explicit partial results. Use type=setPresentation with presentation={camera,lights} to replace the saved creative camera and punctual lights; an empty presentation clears the rig.',{...sceneSession,requestId:z.uuid(),expectedRevision:z.number().int().nonnegative().optional(),operations:z.array(sceneRecord(operations)).min(1).max(32)},(a,e)=>sceneRun(a,'apply',{requestId:a.requestId,expectedRevision:a.expectedRevision,operations:a.operations},async s=>{await attachSceneAssets(s,a.operations.map(op=>op.type==='add'?op.model?.asset:op.asset));return s.host.scene.apply({expectedRevision:a.expectedRevision,operations:a.operations});},e));
+ if(!projectScope) add('scene_transform_transaction','Apply 2–16 managed object poses together in a private offline world. Requires requestId and current revision. No scale, assets, native Studio objects or physics actions.',{
+  worldSessionId:z.uuid(),...transformTransactionSchema.shape
+ },(a,e)=>{
+  const {worldSessionId,...input}=a;
+  return manager.run(owner,worldSessionId,s=>s.host.scene.transformTransaction(input),{
+   signal:e?.signal,requestId:input.requestId,fingerprint:JSON.stringify(['scene_transform_transaction',input])
+  });
+ });
  add('scene_history','Read or undo/redo the shared Scene history. One timeline for Studio GUI changes, native Three.js registered properties, native physics interactions and managed Scene edits. Supply the current scene_observe revision for mutations to reject stale requests.',{
   ...sceneSession,operation:z.enum(['status','undo','redo']).default('status'),
   expectedRevision:z.number().int().nonnegative().optional(),requestId:z.uuid().optional()
