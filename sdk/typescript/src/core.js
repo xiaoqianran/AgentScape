@@ -1,3 +1,5 @@
+import { requireSync, runCleanups } from '../../extras/lifecycle.js';
+
 /**
  * A framework-agnostic semantic extension for a user-owned Three.js scene.
  * It never creates a renderer, starts a loop, rewrites Object3D or executes code.
@@ -12,26 +14,11 @@ function messageOf(error) {
   catch { return 'Unknown callback error'; }
 }
 
-function snapshotValue(value, label) {
-  if (typeof value?.then === 'function') {
-    Promise.resolve(value).catch(() => {});
-    fail(label + ' must be synchronous');
-  }
-  return value;
-}
 function availableNow(action, context) {
-  return !action.available || Boolean(snapshotValue(action.available(context), 'Action availability'));
+  return !action.available || Boolean(requireSync(action.available(context), 'Action availability must be synchronous'));
 }
 
-// world.use is synchronous. Observe a mistakenly returned promise before rejecting
-// its contract, so a later rejection cannot become an unhandled host error.
-function synchronous(value) {
-  if (typeof value?.then === 'function') {
-    Promise.resolve(value).catch(() => {});
-    fail('Plugin install and cleanup must be synchronous');
-  }
-  return value;
-}
+const synchronous = value => requireSync(value, 'Plugin install and cleanup must be synchronous');
 
 function actionOf(value) {
   if (typeof value === 'function') return { execute: value, description: '', available: null };
@@ -90,7 +77,7 @@ export function attach(scene) {
   const describe = entry => {
     const diagnostics = [];
     let state;
-    try { state = entry.read ? snapshotValue(entry.read(), 'Semantic reader') : {}; }
+    try { state = entry.read ? requireSync(entry.read(), 'Semantic reader must be synchronous') : {}; }
     catch (error) {
       state = null;
       diagnostics.push({ code: 'SEMANTIC_READ_FAILED', message: messageOf(error) });
@@ -235,10 +222,7 @@ export function attach(scene) {
         cleanups.push(cleanup);
       } };
       function teardown() {
-        const errors = [];
-        for (const cleanup of cleanups.splice(0).reverse()) {
-          try { synchronous(cleanup()); } catch (error) { errors.push(error); }
-        }
+        const errors = runCleanups(cleanups.splice(0).reverse(), cleanup => synchronous(cleanup()));
         if (errors.length === 1) throw errors[0];
         if (errors.length) throw new AggregateError(errors, 'Plugin cleanup failed');
       }
