@@ -46,8 +46,11 @@ it('runs a real multi-file book and cooker as discoverable, guarded, visually ve
   } finally {session.close();}
 },30000);
 
-it('automatically persists machine states, reopens with the actual visuals and resumes a cooking timer',async()=>{
-  const session=await openCodeProject({project:await fixture(),authorized:true,autoStart:false});
+it.each([
+  ['absent state',{}],
+  ['legacy null state',{state:null}]
+])('automatically persists machine states, reopens with the actual visuals and resumes a cooking timer (%s)',async(_name,fields)=>{
+  const session=await openCodeProject({project:{...await fixture(),...fields},authorized:true,autoStart:false});
   let reopened;
   try {
     await invoke(session.scene,'book_01','openBook');
@@ -60,7 +63,9 @@ it('automatically persists machine states, reopens with the actual visuals and r
     session.frame(0);session.frame(1250);
     expect(session.scene.inspect('cooker_01').state).toMatchObject({mode:'cooking',elapsed:1.25});
     const saved=(await session.save()).value;
-    expect(saved.state).toBeNull(); // No per-project serialize() is required.
+    // No per-project serialize() is required; preserve the optional input field exactly.
+    expect(Object.hasOwn(saved,'state')).toBe(Object.hasOwn(fields,'state'));
+    expect(saved.state).toBe(fields.state);
     expect(saved.machines).toMatchObject({schema:'agentscape.project-machine-state',schemaVersion:1,
       entities:{book_01:{cover:'open',page:2},cooker_01:{mode:'cooking',elapsed:1.25}}});
     expect((await parseCodeProject(saved)).machines.entities.book_01.page).toBe(2);
