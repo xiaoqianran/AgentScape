@@ -30,4 +30,3 @@ for(let i=0;i<4;i++){
   samples.push({full, moveMs, movedRelations:graph.list().map(e=>JSON.stringify(e)).sort()});
 }
 console.log(JSON.stringify({node:process.version,samples}));
-
