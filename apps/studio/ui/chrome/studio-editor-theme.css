@@ -141,7 +141,6 @@ input::placeholder,textarea::placeholder {
 .shell[data-page=world] .utility-rail { border-radius:9px; box-shadow:var(--studio-shadow-float); }
 .shell[data-page=world] .code-project-commandbar { background:var(--studio-surface-1); }
 .shell[data-page=world] .code-project-heading h2 { font-weight:500; letter-spacing:-.035em; }
-.shell[data-page=world] .code-source-label textarea { background:var(--studio-viewport); border-color:var(--studio-border); }
 .shell[data-page=world] .code-project-primary-actions .code-project-run { border-radius:7px; }
 .shell[data-page=world] .code-world-mode-tabs button[aria-pressed=true] { background:var(--studio-accent-soft); color:var(--studio-accent); }
 .shell .screen-heading .eyebrow { color:var(--ds-secondary); font-family:var(--studio-font-mono); font-size:11px; }

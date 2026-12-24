@@ -235,21 +235,6 @@
   color: var(--studio-danger);
 }
 
-.editor-toolbar-title {
-  margin-right: 6px;
-  color: var(--studio-text-3);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.toolbar-divider {
-  width: 1px;
-  height: 20px;
-  flex-shrink: 0;
-  margin: 0 4px;
-  background: var(--studio-border);
-}
-
 kbd {
   color: var(--studio-text-3);
   font: 11px/1.2 var(--studio-font-ui);

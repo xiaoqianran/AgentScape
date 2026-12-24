@@ -130,23 +130,6 @@
   font: 10px/1.8 var(--studio-font-mono);
 }
 
-.action-list {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.action-list button {
-  min-height: 35px;
-  padding: 0 14px;
-  border: 1px solid var(--studio-border);
-  border-radius: 6px;
-  color: var(--studio-text-2);
-  background: var(--studio-surface-3);
-  font-size: 12px;
-  cursor: pointer;
-}
-
 .action-list button:hover:not(:disabled) {
   border-color: rgba(var(--ds-accent-rgb),.5);
   color: var(--studio-accent);
@@ -263,7 +246,6 @@
 .inspect-section h3 { display:flex; align-items:center; gap:8px; }
 .inspect-section h3::before { content:""; width:3px; height:12px; border-radius:2px; background:var(--ds-secondary); flex:none; }
 .inspector :is(input,select):focus-visible { outline:2px solid var(--studio-accent); outline-offset:2px; }
-.action-list button { border-radius:10px; background:var(--studio-surface-2); }
 .inspector-chrome button { border-radius:8px; }
 
 /* Object properties are primary, independent world tools are secondary. */

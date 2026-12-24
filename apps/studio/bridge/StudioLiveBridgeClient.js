@@ -1,3 +1,4 @@
+import {createStudioSubscriptions} from '../ui/StudioSubscriptions.js';
 import { INLINE_WORLD_BYTES } from '../../mcp-server/TransferLimits.js';
 import { createRequestWindow } from '../../../application/scene/RequestWindow.js';
 import { SceneObjectForge } from '../../../application/object-forge/SceneObjectForge.js';
@@ -52,7 +53,7 @@ export class StudioLiveBridgeClient {
     this.retryDelay=1200;
     this.autoEnabled=false;
     this.disposed=false;
-    this.listeners=new Set();
+    this.subscriptions=createStudioSubscriptions();
     this.current=Object.freeze({status:'disconnected',worldSessionId:null,error:null,autoEnabled:false,mode:null});
     this.stopEvents=[
       world.events.on('environment.replaced',()=>this.disconnect('WORLD_CHANGED',{retry:false})),
@@ -62,11 +63,11 @@ export class StudioLiveBridgeClient {
       world.events.on('world.disposing',()=>this.dispose())
     ];
   }
-  subscribe=(listener)=>{this.listeners.add(listener);return ()=>this.listeners.delete(listener);};
+  subscribe = listener => this.subscriptions.subscribe(listener);
   snapshot=()=>this.current;
   emit(update){
     this.current=Object.freeze({...this.current,...update});
-    for(const listener of this.listeners)listener();
+    this.subscriptions.emit();
   }
   async post(path,body,signal){
     const result=await this.fetch(this.base+'/studio-bridge/'+path,{
@@ -425,6 +426,6 @@ export class StudioLiveBridgeClient {
     this.registerAbort?.abort();
     this.disconnect(null,{retry:false});
     for(const stop of this.stopEvents)stop?.();
-    this.listeners.clear();
+    this.subscriptions.clear();
   }
 }

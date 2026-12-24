@@ -161,10 +161,6 @@
   text-overflow: ellipsis;
 }
 
-.editor-shortcuts {
-  margin-left: auto;
-}
-
 .utility-rail {
   position: absolute;
   z-index: 24;
@@ -339,10 +335,6 @@
   .world-select {
     max-width: 145px;
   }
-
-  .editor-toolbar-title {
-    display: none;
-  }
 }
 
 @media (max-width:1060px) {
@@ -369,10 +361,6 @@
 
   .editor-toolbar .toolbar-more:last-of-type {
     margin-left: auto;
-  }
-
-  .editor-shortcuts {
-    display: none;
   }
 }
 

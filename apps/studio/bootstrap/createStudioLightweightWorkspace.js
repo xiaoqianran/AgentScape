@@ -1,3 +1,4 @@
+import {createStudioSubscriptions} from '../ui/StudioSubscriptions.js';
 import { AuthoringWorldStore } from '../persistence/AuthoringWorldStore.js';
 import { authoringWorldUrl, builtInWorldUrl, codeWorldUrl } from '../navigation/StudioRoutes.js';
 
@@ -5,12 +6,12 @@ import { authoringWorldUrl, builtInWorldUrl, codeWorldUrl } from '../navigation/
 // The full Studio remains the only owner of world editing and generation capabilities.
 export function createStudioLightweightWorkspace({ ui, environments, location = globalThis.location, onEnterRuntime = null, store = new AuthoringWorldStore() }) {
   let disposed = false;
-  const listeners = new Set();
+  const {subscribe,emit:notify,clear}=createStudioSubscriptions();
   let state = Object.freeze({ worlds:[], status:null, loading:true, fileError:'' });
   const notify = (patch) => {
     if (disposed) return;
     state = Object.freeze({ ...state, ...patch });
-    for (const listener of listeners) listener();
+    notify();
   };
   const navigate = (url) => { location.assign(url); };
   const currentHref = () => location.href;
@@ -20,7 +21,7 @@ export function createStudioLightweightWorkspace({ ui, environments, location = 
     catch (error) { notify({ loading:false, fileError:error.message }); return false; }
   };
   const authoring = {
-    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    subscribe,
     snapshot:() => state,
     refresh,
     async open(id) { navigate(authoringWorldUrl(currentHref(),id)); return null; },
@@ -105,7 +106,7 @@ export function createStudioLightweightWorkspace({ ui, environments, location = 
     dispose() {
       disposed = true;
       stop();
-      listeners.clear();
+      clear();
       codeListeners.clear();
       ui.setWorldCollectionChangeHandler(null);
       ui.attachAuthoring(null);
