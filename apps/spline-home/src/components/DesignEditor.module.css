@@ -594,9 +594,9 @@
 
 @media (max-width: 900px) {
   .root { flex-direction: column; }
-  .left, .stage, .right { display: none; width: 100%; min-width: 0; height: auto; min-height: 0; flex: 1; }
-  .left.mobilePanelActive { display: flex; }
-  .stage.mobilePanelActive, .right.mobilePanelActive { display: block; }
+  .root .left, .root .stage, .root .right { display: none; width: 100%; min-width: 0; height: auto; min-height: 0; flex: 1; }
+  .root .left.mobilePanelActive { display: flex; }
+  .root .stage.mobilePanelActive, .root .right.mobilePanelActive { display: block; }
   .leftHead .backBtn { display: none; }
   .agentPane { overflow-y: auto; }
   .floatTools { max-height: calc(100% - 24px); overflow-y: auto; }

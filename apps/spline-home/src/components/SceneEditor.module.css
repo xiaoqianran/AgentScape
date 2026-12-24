@@ -434,9 +434,9 @@
 
 @media (max-width: 900px) {
   .root { flex-direction: column; }
-  .left, .center, .right { display: none; width: 100%; min-width: 0; height: auto; min-height: 0; flex: 1; }
-  .left.mobilePanelActive, .center.mobilePanelActive { display: flex; }
-  .right.mobilePanelActive { display: block; }
+  .root .left, .root .center, .root .right { display: none; width: 100%; min-width: 0; height: auto; min-height: 0; flex: 1; }
+  .root .left.mobilePanelActive, .root .center.mobilePanelActive { display: flex; }
+  .root .right.mobilePanelActive { display: block; }
   .leftHead .backBtn { display: none; }
   .center { padding: 8px; }
   .centerTop { flex: 0 0 auto; overflow-x: auto; }
