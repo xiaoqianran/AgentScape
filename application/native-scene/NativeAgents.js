@@ -1,4 +1,5 @@
 import { AnimationMixer, Quaternion, Vector3 } from 'three';
+import { isBorrowedNativeRoot } from './NativePhysicsGeometry.js';
 
 export function point(value) {
   const v = value?.isObject3D ? value.getWorldPosition(new Vector3()).toArray()
@@ -11,6 +12,7 @@ export function point(value) {
 export function nativeAgents(api, world, resolve) {
   const visuals = new Map(), visualIds = new WeakMap(), pending = new Set(), jobs = new Map();
   const pos = new Vector3(), rot = new Quaternion(), parentRot = new Quaternion();
+  const inHost = object => isBorrowedNativeRoot(api.native.scene,api.native.root,object);
 
   function actor(id) {
     if (!api.actors().agents.some(entry => entry.id === id)) throw new Error('ACTOR_NOT_FOUND');
@@ -76,8 +78,12 @@ export function nativeAgents(api, world, resolve) {
     visuals.delete(id);
     visualIds.delete(item.object);
     item.proxy.visible = item.visible;
-    item.mixer.stopAllAction();
-    item.mixer.uncacheRoot(item.object);
+    // Stopping a mixer restores the original animated properties. Once the host
+    // moved its visual elsewhere, discard our private mixer without writing them.
+    if (inHost(item.object)) {
+      item.mixer.stopAllAction();
+      item.mixer.uncacheRoot(item.object);
+    }
     if (item.mounted && item.object.parent === api.native.scene) item.object.removeFromParent();
   }
 
@@ -88,9 +94,12 @@ export function nativeAgents(api, world, resolve) {
       if (world.entities.get(id) !== item.entity) { detach(id); continue; }
       const elapsed = tick - item.tick;
       item.tick = tick;
+      if (!inHost(object)) { proxy.visible = item.visible; continue; }
+      proxy.visible = false;
       if (elapsed > 0 && item.action) {
         mixer.update(elapsed / 60);
         if (visuals.get(id) !== item) continue;
+        if (!inHost(object)) { proxy.visible = item.visible; continue; }
       }
       proxy.getWorldPosition(pos);
       proxy.getWorldQuaternion(rot);
@@ -134,6 +143,7 @@ export function nativeAgents(api, world, resolve) {
         return {...actor(id), object,
           play(name) {
             check();
+            if (!inHost(object)) throw new Error('NATIVE_AGENT_VISUAL_DETACHED');
             const clip = animations.find(clip => clip.name === name);
             if (!clip) throw new Error('ANIMATION_NOT_FOUND');
             item.action?.stop();

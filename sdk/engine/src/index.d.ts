@@ -352,6 +352,7 @@ export interface NativeArticulationPart {
 }
 export interface NativeSceneComponentInput {
   id: string; object: any; parent?: any;
+  tags?: string[];
   semantic?: { category?: string; label?: string; description?: string; read?: () => Record<string, unknown>; capabilities?: string[] } | null;
   audio?: boolean; audioOptions?: { bus?: AudioBus; refDistance?: number; rolloffFactor?: number };
   surfaces?:Array<{id:string;localPosition:Vec3;size:[number,number]}>;

@@ -17,7 +17,7 @@ import { NativeEditableRegistry } from './NativeEditableRegistry.js';
 import { parseNativeArticulation } from './NativeArticulation.js';
 import { extractNativeStaticColliders } from './NativeEnvironmentGeometry.js';
 import { discoverTrafficPassages } from './NativePassageDiscovery.js';
-import { analyzeNativePhysicsGeometry, nativeHullHasVolume, containsNativeObject, overlapsNativeObject, watchNativeColliderGeometry } from './NativePhysicsGeometry.js';
+import { analyzeNativePhysicsGeometry, nativeHullHasVolume, containsNativeObject, overlapsNativeObject, isBorrowedNativeRoot, watchNativeColliderGeometry } from './NativePhysicsGeometry.js';
 import { writeNativeSceneOverlay, prepareNativeSceneOverlay, restoreNativeSceneOverlay, exportNativeSceneOverlay, importNativeSceneOverlay } from './NativeSceneOverlay.js';
 
 function nativePhysicsSignature(physics,surfaces,colliderSource,articulation=null){
@@ -240,15 +240,14 @@ export async function attachNativeScene({
     };
     const analyzePhysics = object => {
       if(closed)throw fail('SCENE_CLOSED');
-      if(!object?.isObject3D||object===nativeScene||!containsNativeObject(nativeScene,object)||
-        overlapsNativeObject(world.scene,object))throw fail('NATIVE_COMPONENT_NOT_IN_HOST_SCENE');
+      if(!object?.isObject3D||!isBorrowedNativeRoot(nativeScene,world.scene,object))throw fail('NATIVE_COMPONENT_NOT_IN_HOST_SCENE');
       const existing=[...injectedComponents.values()].find(component=>component.physics&&overlapsNativeObject(component.object,object));
       if(existing)throw fail('NATIVE_PHYSICS_COMPONENT_OVERLAP');
       if([...staticMeshes,walkableMesh].filter(Boolean).some(mesh=>overlapsNativeObject(mesh,object)))
         throw fail('NATIVE_PHYSICS_ENVIRONMENT_OVERLAP');
       return analyzeNativePhysicsGeometry(object);
     };
-    const registerComponent = ({ id, object, parent = world.scene, semantic = null, audio = false, audioOptions = {}, physics = null, actions = [], surfaces = [], parts = {} } = {}, mounted = true) => {
+    const registerComponent = ({ id, object, parent = world.scene, semantic = null, tags = [], audio = false, audioOptions = {}, physics = null, actions = [], surfaces = [], parts = {} } = {}, mounted = true) => {
       if (closed) throw fail('SCENE_CLOSED');
       lifecycle.assertIdle();
       if (!componentId(id)) throw fail('NATIVE_COMPONENT_ID_INVALID');
@@ -256,16 +255,13 @@ export async function attachNativeScene({
       if (!(parent instanceof THREE.Object3D) || !parent.isObject3D) throw fail('NATIVE_COMPONENT_PARENT_INVALID');
       if (injectedComponents.has(id) || world.entities.bindings.has(object)) throw fail('NATIVE_COMPONENT_CONFLICT');
       if (mounted) {
-        for (let ancestor = parent; ancestor; ancestor = ancestor.parent) {
-          if (ancestor === object) throw fail('NATIVE_COMPONENT_PARENT_INVALID');
-        }
-      }
-      if (!mounted) {
-        let ancestor = object.parent;
-        while (ancestor && ancestor !== nativeScene && ancestor !== world.scene) ancestor = ancestor.parent;
-        if (ancestor !== nativeScene) throw fail('NATIVE_COMPONENT_NOT_IN_HOST_SCENE');
+        if (!containsNativeObject(nativeScene,parent) || containsNativeObject(object,parent))
+          throw fail('NATIVE_COMPONENT_PARENT_INVALID');
+      } else if (!isBorrowedNativeRoot(nativeScene,world.scene,object)) {
+        throw fail('NATIVE_COMPONENT_NOT_IN_HOST_SCENE');
       }
       if (semantic != null && (typeof semantic !== 'object' || Array.isArray(semantic))) throw fail('NATIVE_COMPONENT_SEMANTIC_INVALID');
+      if (!Array.isArray(tags) || tags.some(tag => typeof tag !== 'string')) throw fail('INVALID_TAGS');
       if (!Array.isArray(actions)) throw fail('NATIVE_COMPONENT_ACTIONS_INVALID');
       if (world.entities.has(id) || world.store.has(id) || world.physics.entries.has(id)) throw fail('NATIVE_COMPONENT_CONFLICT');
       const parsedSurfaces=z.array(nativeSurfaceSchema).max(16).safeParse(surfaces);
@@ -293,7 +289,6 @@ export async function attachNativeScene({
         if(physics.manipulable===true||physics.carryable===true){
           if(physics.body!=='dynamic')throw fail('NATIVE_MANIPULATION_REQUIRES_DYNAMIC');
           if(physics.mass==null)throw fail('NATIVE_PHYSICS_MASS_REQUIRED');
-          if(mounted&&!containsNativeObject(nativeScene,parent))throw fail('NATIVE_COMPONENT_NOT_IN_HOST_SCENE');
         }
         const parsed = nativePhysicsSchema.safeParse(physics);
         if (!parsed.success) throw fail('NATIVE_PHYSICS_INVALID');
@@ -330,7 +325,7 @@ export async function attachNativeScene({
         if (mounted) parent.add(object);
         world.entities.register({ id, object, source:'native', manifest, phase:'visual-mounted', transformAuthority:physicsSpec ? physicsSpec.body === 'kinematic' ? 'host' : 'physics' : 'host',
           capabilities:['semantic', ...(physicsSpec ? ['physics'] : []), ...(articulation?['articulation']:[]), ...(actions.length||articulation ? ['interaction'] : []), ...(semantic?.capabilities || [])],
-          metadata:{label:semantic?.label??id,...(physicsSpec?{colliderSource,manipulable:physicsSpec.manipulable===true,carryable:physicsSpec.carryable===true,surfaces:parsedSurfaces.data,hostSceneUuid:nativeScene.uuid,bindingId:crypto.randomUUID(),physicsSignature:nativePhysicsSignature(physicsSpec,parsedSurfaces.data,colliderSource,articulation),...(articulation?{articulationRest:articulation.rest,articulationNodeUuids:Object.fromEntries(Object.entries(articulation.parts).map(([name,part])=>[name,object.getObjectByName(part.node).uuid]))}:{})}: {})} });
+          metadata:{label:semantic?.label??id,ownership:mounted?'mounted':'borrowed',tags:[...new Set(tags)],...(physicsSpec?{colliderSource,manipulable:physicsSpec.manipulable===true,carryable:physicsSpec.carryable===true,surfaces:parsedSurfaces.data,hostSceneUuid:nativeScene.uuid,bindingId:crypto.randomUUID(),physicsSignature:nativePhysicsSignature(physicsSpec,parsedSurfaces.data,colliderSource,articulation),...(articulation?{articulationRest:articulation.rest,articulationNodeUuids:Object.fromEntries(Object.entries(articulation.parts).map(([name,part])=>[name,object.getObjectByName(part.node).uuid]))}:{})}: {})} });
         if (physicsSpec) {
           world.physics.addObject(id, manifest, object);
           component.physics = true;

@@ -13,6 +13,9 @@ export function containsNativeObject(root,object){
   return false;
 }
 export function overlapsNativeObject(a,b){return containsNativeObject(a,b)||containsNativeObject(b,a);}
+export function isBorrowedNativeRoot(host,owned,object){
+  return object!==host&&containsNativeObject(host,object)&&!overlapsNativeObject(owned,object);
+}
 
 // Capture the finite nodes already admitted by mesh-bounds. Checking these
 // inexpensive local fields never walks a scene tree or reads vertex arrays.

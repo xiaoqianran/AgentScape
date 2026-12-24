@@ -263,10 +263,20 @@ for (const action of [() => worker.pickup(cargo), () => worker.place(desk, 'top'
   `world-valid` checks the managed world, not a comprehensive proof of all host geometry.
   Never call step/update/advance recursively from collision listeners: schedule host
   work after the outer frame instead.
-- `find`, `within` and `nearest` default to borrowed native roots, not every mesh or instance.
-  Specify `scope:'managed'` for runtime roots (including actor visuals) or `scope:'all'`
-  for both. Detached and non-finite roots are excluded. This is an origin-distance query,
-  not collider intersection or a per-instance spatial index.
+- `find`, `within` and `nearest` default to borrowed native roots (`register` or
+  `native.bindComponent`), not every mesh or instance. `scope:'managed'` selects
+  runtime roots (including actor visuals); `scope:'all'` additionally includes
+  engine-mounted native components (`native.addComponent`), not just managed assets.
+  Mount parents must already belong to the attached host scene. Native registrations
+  use the same runtime ID and optional `tags`. Detached, non-finite and borrowed roots
+  moved into the engine-owned subtree are excluded from queries. Non-physical borrowed
+  roots can be reattached without re-registering; physical bindings follow the above
+  expiration/rebuild contract. Queries measure origin distances, not collider intersection.
+- Custom actor visuals outside the attached host or inside its engine-owned subtree
+  are excluded from lookup and pause pose/animation writeback; the runtime proxy remains
+  available to simulate and is shown with its original visibility. Move the visual back
+  to the host to resume. `play` rejects while detached. The host owns the borrowed
+  visual and must move it out of the engine-owned subtree before disposal.
 - tools() 返回本地命令名称。execute(name,args) 仅分派已定义命令。远程调用方需要自行鉴权及限制参数。
   actions.define 仅影响当前角色句柄。assetIO.generate(provider,prompt,{loader,signal})
   接受返回 GLTF、Object3D 或 URL 的宿主函数。生成结果不会自动加入场景。
