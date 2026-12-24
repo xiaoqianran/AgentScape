@@ -1,5 +1,5 @@
 import {commerceSnapshot,restoreCommerce,validateCommerce} from '../../commerce/CommerceSystem.js';
-import { validateSceneExtensions, captureSceneExtensions, restoreSceneExtensions } from './SceneExtensions.js';
+import { prepareSceneExtensions, captureSceneExtensions, applySceneExtensions } from './SceneExtensions.js';
 import { npcStateSchema } from './WorldNpcSystem.js';
 import { timelineSnapshotSchema } from './simulation/WorldTimeline.js';
 import {validateKeyframeSnapshotTargets} from './simulation/WorldKeyframes.js';
@@ -14,6 +14,7 @@ export const SCENE_SCHEMA = 'agentscape.scene';
 export const SCENE_VERSION = 1;
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
+const extensionKey=Symbol('extensionPreflight');
 const preflightKey=Symbol('nativeRestorePreflight');
 const isFiniteVec = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
 
@@ -78,7 +79,8 @@ export class SceneSerializer {
     if (scene.schemaVersion !== SCENE_VERSION) throw new Error(`Unsupported scene version: ${scene.schemaVersion}`);
     if (!Array.isArray(scene.objects)) throw new Error('Scene objects must be an array');
     if (!Array.isArray(scene.assets)) throw new Error('Scene assets must be an array');
-    validateSceneExtensions(scene.extensions,runtime);
+    const extensions=prepareSceneExtensions(scene.extensions,runtime);
+    options?.[extensionKey]?.(extensions);
     if (scene.camera != null && (!isFiniteVec(scene.camera.position,3) || !isFiniteVec(scene.camera.target,3))) throw new Error('Scene camera requires finite position and target');
     if (scene.configuration?.commerce != null) validateCommerce(scene.configuration.commerce);
     if (scene.configuration?.timeline != null) timelineSnapshotSchema.parse(scene.configuration.timeline);
@@ -158,8 +160,8 @@ export class SceneSerializer {
   }
 
   async restore(runtime, input, physics) {
-    let preflight;
-    const scene = this.validate(clone(input),runtime,this.validate===SceneSerializer.prototype.validate?{[preflightKey]:check=>{preflight=check;}}:undefined);
+    let preflight,extensions;
+    const scene = this.validate(clone(input),runtime,this.validate===SceneSerializer.prototype.validate?{[preflightKey]:check=>{preflight=check;},[extensionKey]:value=>{extensions=value;}}:undefined);
     runtime.rendering?.validateStyle?.(scene.metadata?.stylePack || null);
     const sceneEnvironment = scene.metadata?.environment;
     const runtimeEnvironment = runtime.environment?.id;
@@ -210,7 +212,7 @@ export class SceneSerializer {
       }
       // A custom apply hook can edit the detached scene; never reuse parsed data
       // across such a boundary. The ordinary path only exposes it to this class.
-      const options=this.validate===SceneSerializer.prototype.validate&&this.applyScene===SceneSerializer.prototype.applyScene?{[preflightKey]:preflight}:undefined;
+      const options=this.validate===SceneSerializer.prototype.validate&&this.applyScene===SceneSerializer.prototype.applyScene?{[preflightKey]:preflight,[extensionKey]:extensions}:undefined;
       const applied = await this.applyScene(runtime, scene, options);
       runtime.assertWritable?.();
       if (physics) { runtime.physics.restoreState(physics); runtime.sceneGraph?.invalidate(); }
@@ -241,13 +243,14 @@ export class SceneSerializer {
   }
 
   // 破坏性应用。调用方必须保证 scene 已经 validate 并通过全部预检。
-  async applyScene(runtime, scene, { signal,[preflightKey]:preflight } = {}) {
+  async applyScene(runtime, scene, { signal,[preflightKey]:preflight,[extensionKey]:extensions } = {}) {
     const check = () => {
       runtime.assertWritable?.();
       if (signal?.aborted) throw Object.assign(new Error('WORLD_CANCELLED'), {code:'WORLD_CANCELLED'});
     };
     check();
     const nativePhysics=scene.nativePhysics??captureNativePhysics(runtime,{identity:true});
+    extensions??=prepareSceneExtensions(scene.extensions,runtime);
     const preparedNative=preflight?preflight(runtime,{managed:scene.objects}):nativePhysics?prepareNativePhysics(runtime,nativePhysics,scene.objects):null;
     runtime.npcs?.clear();
     runtime.affordances?.cancel('SCENE_RESTORE');
@@ -314,7 +317,7 @@ export class SceneSerializer {
     runtime.currentPhysicsRequirements=scene.configuration?.physicsRequirements ? clone(scene.configuration.physicsRequirements) : null;
     runtime.interactionEvidence?.clear?.();
     runtime.loadRuleGraph?.(runtime.currentBehaviorBundle?.ruleGraph || []);
-    restoreSceneExtensions(runtime,scene.extensions);
+    applySceneExtensions(runtime,extensions);
     runtime.timeline?.restore(scene.configuration?.timeline);
     restoreCommerce(runtime,scene.configuration?.commerce);
     runtime.events.emit('scene.restored', { objects: scene.objects.length, worldRevisionId:runtime.currentWorldRevision?.revision?.id || null, hasAcceptanceEvidence:Boolean(runtime.restoredAcceptanceEvidence) });

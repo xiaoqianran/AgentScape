@@ -110,7 +110,7 @@ export async function exportRuntimeState(world, { name = 'Untitled World', readR
 
 /** Restore into a newly created code-project Runtime, retaining its native environment. */
 export async function restoreRuntimeState(world, { snapshot, assets }, {deferNativePhysics=false}={}) {
-  world.serializer.validate(snapshot);
+  world.serializer.validate(snapshot,world);
   if (snapshot.assets.length || snapshot.metadata?.environment !== world.environment.id || !Array.isArray(assets)) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   if (assets.length > maxAssets) throw new Error('RESOURCE_LIMIT');
   const {prepared} = await preparePortableAssets(assets);
@@ -147,8 +147,8 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
 }
 
 /** Prepare entirely in a fresh Runtime. Failure never mutates the caller's world. */
-/** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number}} options */
-export async function openScenePackage(input, { container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
+/** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[]}} options */
+export async function openScenePackage(input, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
   checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   if (typeof input === 'string') {
     input = JSON.parse(input);
@@ -170,7 +170,7 @@ export async function openScenePackage(input, { container = null, assetModule = 
   assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
   await installPortableAssets(assets,prepared);
   const { openScene } = await import('./SceneFacade.js');
-  const scene = await openScene({ container, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, project: { ...project, objects: [], style: undefined } });
+  const scene = await openScene({ container, extensionCodecs, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, project: { ...project, objects: [], style: undefined } });
   try { await scene.restoreSnapshot(bundle.snapshot, { prepared: true }); if (bundle.style) await scene.setStyle(bundle.style); return scene; }
   catch (error) { scene.close(); throw error; }
 }
@@ -184,7 +184,7 @@ export async function importScenePackageInto(world, input, { applyStyle, getStyl
   if (world.rendering?.renderer) assets.configureRenderer(world.rendering.renderer);
   let staged;
   try {
-    staged = await openScenePackage(bundle, { assetModule: assets });
+    staged = await openScenePackage(bundle, { assetModule: assets, extensionCodecs:[...world.extensionCodecs.values()] });
     if (bundle.project.environment.id !== world.environment.id) throw new Error('ENVIRONMENT_MISMATCH');
     SceneObjectForge.validateTransfer(bundle.snapshot,bundle.editable||[]);
     const snapshot = staged.snapshot(), entries = [];

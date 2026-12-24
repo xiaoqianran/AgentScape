@@ -34,6 +34,10 @@ Supported entrypoints: agentscape3d-engine (browser and Node), agentscape3d-engi
 
 CLI: `npx agentscape3d-engine starter my-world`, then `cd my-world`, `npm install` and `npm run dev`. Open the printed URL and click **Pick up cup**; the status changes to **Verified** only when the runtime confirms the pickup. For MCP, use `npx agentscape3d-engine mcp`. The web CLI forwards to the optional agentscape3d-studio package if installed.
 
+For versioned, optional application state, pass host-owned `extensionCodecs` and use
+`scene.extensionState.get/set`. See the [save/reopen walkthrough](https://github.com/xiaoqianran/AgentScape/tree/main/examples/extension-state)
+for migration, unavailable codecs, and the existing bundle lock.
+
 The old AgentScape.attach({scene,camera,renderer}) and AgentScape.openProject() APIs remain in this package, including legacy execution policies for explicitly selected applications. The Core attach(scene) API is separate and imposes none of those policies.
 
 The full engine bundle is deliberately larger. It reuses implementation sources from the monorepo without duplicating a second WorldRuntime. See docs/sdk-packages.md.

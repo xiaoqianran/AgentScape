@@ -26,8 +26,9 @@ export const AgentScape = {
   attach: attachNativeScene,
   extend: extendSemanticScene,
   openProject: openCodeProject,
-  async open({ canvas, project, bundle, checkpoint, environment = 'woodland-workshop', autoStart = true, rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null, assetBaseUrl = null }: {
+  async open({ canvas, project, bundle, checkpoint, environment = 'woodland-workshop', autoStart = true, extensionCodecs = [], rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null, assetBaseUrl = null }: {
     canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: unknown; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number;
+    extensionCodecs?: Array<{id:string;version:number;parse:(state:unknown)=>unknown;migrate?:Record<number,(state:unknown)=>unknown>}>;
     codeExecution?: {mode?:string;authorized?:boolean;wallTimeoutMs?:number}; codeExecutor?: any; codeGLTFLoader?: any; assetModule?: any; assetBaseUrl?: string|null;
   } = {}) {
     if ([bundle,project,checkpoint].filter(value=>value!=null).length>1) throw Object.assign(new Error('Use project, bundle or checkpoint'), { code: 'INVALID_OPTIONS' });
@@ -39,7 +40,7 @@ export const AgentScape = {
       environment: { type: 'builtin', id: environment }, objects: [] };
     const executor = codeExecutor || createBrowserCodeExecutor(codeExecution);
     let scene;
-    try { scene = bundle ? await openScenePackage(bundle, { container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, rendererMode, pixelRatioScale }) : await openScene({ project: definition, container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, rendererMode, pixelRatioScale }); }
+    try { scene = bundle ? await openScenePackage(bundle, { container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, extensionCodecs, rendererMode, pixelRatioScale }) : await openScene({ project: definition, container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, extensionCodecs, rendererMode, pixelRatioScale }); }
     catch(error) { executor?.close(); throw error; }
     if(saved) { try { scene[restoreCheckpointKey](saved); } catch(error) { scene.close(); executor?.close(); throw error; } }
     let frameId: number | undefined;

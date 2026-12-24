@@ -10,6 +10,7 @@ import { InteractionSystem } from './systems/InteractionSystem.js';
 import { SpatialSystem } from './systems/SpatialSystem.js';
 import { NavigationSystem } from './systems/NavigationSystem.js';
 import { LocomotionSystem } from './systems/LocomotionSystem.js';
+import { createExtensionCodecs } from './SceneExtensions.js';
 import { SceneSerializer } from './SceneSerializer.js';
 import { ScenePresentation } from './ScenePresentation.js';
 import { nativePhysicsBindings,prepareNativePhysics } from './NativePhysicsSnapshot.js';
@@ -115,7 +116,7 @@ async function rollbackMutation(runtime, before, authority, physics) {
 }
 
 export class WorldRuntimeKernel {
-  constructor({ environmentFactory, assetModule, audioListener = null, audioThree = THREE, physicsFactory, navigationBackendFactory, replay = null, partition = null } = {}) {
+  constructor({ environmentFactory, assetModule, extensionCodecs = [], audioListener = null, audioThree = THREE, physicsFactory, navigationBackendFactory, replay = null, partition = null } = {}) {
     const assetMethods=['getManifest','hasAsset','assertCompatibleManifest','instantiate'];
     if (
       !assetModule?.registry || !assetModule?.loader || !assetModule?.catalog || !assetModule?.compiledStore ||
@@ -125,6 +126,7 @@ export class WorldRuntimeKernel {
     }
     if (typeof physicsFactory !== 'function') throw new TypeError('WorldRuntime physicsFactory must be a function');
     if (typeof navigationBackendFactory !== 'function') throw new TypeError('WorldRuntime navigationBackendFactory must be a function');
+    this.extensionCodecs = createExtensionCodecs(extensionCodecs);
     this.version = RUNTIME_VERSION;
     this.revision = 0;
     this.ready = false;
