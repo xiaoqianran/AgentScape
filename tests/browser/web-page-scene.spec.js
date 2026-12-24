@@ -239,7 +239,7 @@ test('web dynamic deletion discards only the stale history entry and both select
   await expect(canvas).toBeVisible();
   await page.getByRole('button',{name:'场景编辑',exact:true}).click();
   const visual=page.getByLabel('代码世界可视化编辑'),choices=visual.getByLabel('可视化对象列表');
-  const interaction=page.getByLabel('交互对象');
+  const interaction=page.getByLabel('交互对象',{exact:true});
   await expect(visual.getByLabel('网页对象发现状态')).toContainText('301 / 301');
   await expect.poll(()=>interaction.locator('option').count()).toBeLessThanOrEqual(130);
   await page.getByLabel('搜索交互对象').fill('Audit298');
