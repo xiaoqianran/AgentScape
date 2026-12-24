@@ -1,10 +1,23 @@
 import { sceneObjectIdSchema as id } from './SceneProject.js';
 import { sceneError } from './SceneContracts.js';
+import { portableSaveBudget } from './ScenePackage.js';
+import { exportManagedCheckpoint,applyManagedCheckpoint,restoreCheckpointKey } from './ManagedCheckpoint.js';
 
 /** Scene snapshots, project packages and content-addressed world archives. */
-export function createScenePersistence(world, { name, styles, assertIdle, exclusive, result }) {
+export function createScenePersistence(world, { name, styles, assertIdle, exclusive, result, managed }) {
   return {
     snapshot() { assertIdle(); return world.serialize({ name }); },
+    saveBudget() {
+      // Advisory count only; available while simulation or an edit is running.
+      const used = new Set();
+      for (const [,record] of world.store.entries()) {
+        const manifest=world.assetModule.getManifest(record.assetId);
+        if (['glb','compiled'].includes(manifest.source?.kind)) used.add(record.assetId);
+      }
+      return portableSaveBudget(used.size);
+    },
+    async saveCheckpoint() { if(!managed) throw sceneError('CHECKPOINT_UNSUPPORTED_STATE'); return exclusive(async()=>result('saveCheckpoint',await exportManagedCheckpoint(world,{name,style:styles.export()}))); },
+    [restoreCheckpointKey](checkpoint) { if(!managed) throw sceneError('CHECKPOINT_UNSUPPORTED_STATE'); assertIdle(); applyManagedCheckpoint(world,checkpoint); },
     async save(options = {}) {
       return exclusive(async () => {
         const { exportScenePackage } = await import('./ScenePackage.js');

@@ -13,6 +13,10 @@ world.close();
 
 Browser hosts: `npx agentscape3d-engine assets public` installs the built-in robot and cabinet visuals in your static directory. For a subpath such as `/demo/`, pass `assetBaseUrl:'/demo/'` to `AgentScape.open`. The [starter walkthrough](https://github.com/xiaoqianran/AgentScape/blob/main/docs/developer-api.md) handles both automatically.
 
+### World save formats and physics continuation
+
+The normal portable project save is not a complete physics checkpoint. Use scene.saveBudget() for count-only export preflight, scene.saveCheckpoint() and AgentScape.open({checkpoint}) for supported simple managed dynamics, or scene.addModel(input, {renderOnly:true}) for explicitly visual-only assets. See [managed asset and world persistence boundaries](https://github.com/xiaoqianran/AgentScape/blob/main/docs/capabilities/managed-checkpoint.md).
+
 ### React Three Fiber with Vite
 
 Add the plugin to your existing Vite plugin list. It intercepts client imports of Canvas from `@react-three/fiber` in the selected source folders. The host supplies React, Fiber and Three.js.

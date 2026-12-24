@@ -275,10 +275,43 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
       const glb=glbInputSchema.omit({review:true}).parse(source);
       return exclusive(()=>world.assetModule.screenInteraction({...glb,proposalId,hypothesisIds}));
     },
-    async addModel(input, { signal, switchToken } = {}) {
+    async addModel(input, { signal, switchToken, renderOnly = false } = {}) {
       const switching=world.ownsWorldSwitch?.(switchToken);
       if(!switching) assertIdle();
       const prepare=operation=>switching ? operation(switchToken) : exclusive(()=>world.withEditBatch(operation));
+      // Explicit render-only is an SDK operation, not a changed interpretation
+      // of the legacy minimum capability setting. Use a visual-only asset so
+      // the existing spawn, inspect, and persistence paths cannot disagree.
+      if (renderOnly) {
+        if(input?.level && input.level!=='visual') throw sceneError('RENDER_ONLY_LEVEL_CONFLICT');
+        const model=modelSchema.parse({...input,asset:'builtin://pending',level:'visual'});
+        if(world.store.has(model.id)) throw sceneError('DUPLICATE_ID');
+        return prepare(async batch=>{
+          const source=input.asset;
+          let resolved;
+          if(typeof source==='string') {
+            const key=resolveSceneAsset(world,source,'visual');
+            const manifest=world.assetModule.getManifest(key);
+            if(manifest.capabilityLevel==='visual' && !manifest.physics && !manifest.actions?.length && !Object.keys(manifest.parts||{}).length)
+              resolved={asset:source,manifest};
+            else {
+              if(!['compiled','glb'].includes(manifest.source.kind)) throw sceneError('RENDER_ONLY_SOURCE_UNSUPPORTED');
+              resolved=await world.assetModule.importGLB({bytes:await world.assetModule.readAssetBytes(key),level:'visual'});
+            }
+          } else if(source?.schema==='agentscape.asset-recipe') {
+            const recipe=recipeSchema.parse(source);
+            resolved=await world.assetModule.importRecipe({...recipe,capabilities:{level:'visual',actions:[]}});
+          } else if(source?.kind==='glb') {
+            const glb=glbInputSchema.parse(source);
+            resolved=await world.assetModule.importGLB({bytes:glb.bytes,level:'visual'});
+          } else throw sceneError('RENDER_ONLY_SOURCE_UNSUPPORTED');
+          if(resolved.manifest.physics || resolved.manifest.actions?.length ||
+             Object.keys(resolved.manifest.parts||{}).length || resolved.manifest.capabilityLevel!=='visual')
+            throw sceneError('RENDER_ONLY_ASSET_CONFLICT');
+          if(signal?.aborted) throw sceneError('BUILD_CANCELLED');
+          return executeEditOperation({type:'add',model:{...model,asset:resolved.asset}},batch);
+        });
+      }
       if (typeof input?.asset !== 'string') {
         const source = input?.asset;
         if (['three-code','compiled-code'].includes(source?.kind)) {
