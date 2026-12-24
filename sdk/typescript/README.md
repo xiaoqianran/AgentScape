@@ -21,6 +21,23 @@ world.dispose(); // Does not dispose the scene or door
 
 The same API works on objects imported through GLTFLoader or created in JavaScript. Use world.use(plugin) for optional extensions; there are no automatically installed plugins.
 
+### Host object lifecycle
+
+Core registration is explicit and independent of Three.js parenting:
+
+| Host change | What to do |
+|---|---|
+| Add or remove an object | Register it once. Temporary removal sets `attached: false`; `list({attachedOnly:true})` omits it. Release the registration when the object is permanently gone. |
+| Move, reparent or animate it | Keep using Three.js. A semantic `read` can sample the current object or its world position; Core does not run the mixer, render, or step physics. |
+| Replace a visual mesh | Register a stable `Group` and swap its visual children. Keep actions on the group; resolve the current child when invoked rather than closing over the old mesh. |
+| Replace the semantic root itself | Release the old registration, then register the new root with the same application ID and the appropriate callbacks. A stale release handle cannot unregister its successor. |
+| Clone a model | Three.js clones visuals, not Core registrations. Register the clone separately; its UUID is the default ID. |
+| Dispose Core | The host retains its scene, resources and animation loop. Core does not dispose geometries or materials. |
+
+Physical bindings in Engine have a different lifetime. Removing a physical root,
+changing collider geometry or changing scale can expire that binding; it is not
+a transparent mesh replacement. See the [native integration guide](https://github.com/xiaoqianran/AgentScape/blob/main/docs/native-threejs-integration.md).
+
 ### Callback and lifecycle boundaries
 
 - `inspect()` and `list()` run synchronous readers and availability callbacks. A malformed parent cycle is reported as detached with a diagnostic instead of hanging. A failing reader returns `state: null` with diagnostic `SEMANTIC_READ_FAILED`. A failing availability callback marks only that action unavailable with diagnostic `SEMANTIC_AVAILABILITY_FAILED`; other entities remain discoverable. Discovery omits entries invalidated during callbacks. Invocation still calls availability and rejects if it fails. Promise-valued snapshot callbacks are invalid.
