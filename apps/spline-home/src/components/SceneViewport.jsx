@@ -49,7 +49,7 @@ export function highlightSelection(root, selected) {
   }
 }
 
-function createViewport(mount, onSelect) {
+function createViewport(mount, onSelect, isVisible) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -87,6 +87,24 @@ function createViewport(mount, onSelect) {
   canvas.addEventListener("click", click);
   mount.appendChild(canvas);
   let t = 0, last = null, running = false;
+  const setRunning = value => {
+    if (running === value) return;
+    running = value;
+    last = null;
+    renderer.setAnimationLoop(value ? now => {
+      // ResizeObserver can run after this frame, or be delayed by other work.
+      // Recheck actual visibility before animation and GPU submission.
+      if (!isVisible()) {
+        setRunning(false);
+        return;
+      }
+      if (last !== null) t += Math.min((now - last) / 1000, 0.05) * 0.6;
+      last = now;
+      animate(t);
+      controls.update();
+      renderer.render(scene, camera);
+    } : null);
+  };
   return {
     root,
     resize(width, height) {
@@ -94,20 +112,9 @@ function createViewport(mount, onSelect) {
       camera.updateProjectionMatrix();
       resizeDrawingBuffer(renderer, width, height, Math.min(nativePixelRatio(), 2));
     },
-    setRunning(value) {
-      if (running === value) return;
-      running = value;
-      last = null;
-      renderer.setAnimationLoop(value ? now => {
-        if (last !== null) t += Math.min((now - last) / 1000, 0.05) * 0.6;
-        last = now;
-        animate(t);
-        controls.update();
-        renderer.render(scene, camera);
-      } : null);
-    },
+    setRunning,
     dispose() {
-      renderer.setAnimationLoop(null);
+      setRunning(false);
       canvas.removeEventListener("click", click);
       controls.dispose();
       disposeObject3D(root);
@@ -131,12 +138,13 @@ export default function SceneViewport({ selected, onSelect }) {
     const mount = mountRef.current;
     const view = mount.closest("[data-view]");
     let failed = false;
+    const isVisible = () => (!view || view.getAttribute("data-active") === "1") && mount.clientWidth > 0 && mount.clientHeight > 0;
     const sync = () => {
       const width = mount.clientWidth, height = mount.clientHeight;
-      const visible = (!view || view.getAttribute("data-active") === "1") && width > 0 && height > 0;
+      const visible = isVisible();
       if (visible && !apiRef.current && !failed) {
         try {
-          apiRef.current = createViewport(mount, name => onSelectRef.current?.(name));
+          apiRef.current = createViewport(mount, name => onSelectRef.current?.(name), isVisible);
           highlightSelection(apiRef.current.root, selectionRef.current);
           setUnavailable(false);
         } catch {

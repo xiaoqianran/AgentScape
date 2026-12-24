@@ -147,8 +147,8 @@ export class SceneGraph {
     if (!partial) for (const fact of this.environmentFacts) this.set(fact.subject, fact.predicate, fact.object, fact.meta);
     const records = partial ? [...this.dirtyObjects].map(id => [id,this.store.get(id)]) : this.store.list().filter(([, record]) => record.active !== false);
     const spatialSnapshot = partial ? this.index.spatialSnapshot : snapshot || this.spatial.snapshot();
-    const { surfaces, containmentBounds, relationBounds, relationGrid, cells } = partial ? this.index : {
-      surfaces:new Map(), containmentBounds:new Map(), relationBounds:new Map(), relationGrid:new Map(), cells:new Map()
+    const { surfaces, containmentBounds, relationBounds, relationGrid, cells, overflow } = partial ? this.index : {
+      surfaces:new Map(), containmentBounds:new Map(), relationBounds:new Map(), relationGrid:new Map(), cells:new Map(), overflow:new Set()
     };
 
     // Keep the expensive exact geometry checks out of unrelated pairs. A target
@@ -157,16 +157,31 @@ export class SceneGraph {
     const cellSize = 4;
     const cellKey = (x, y, z) => `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)},${Math.floor(z / cellSize)}`;
 
+    // Large or very distant bounds fall back to exact candidate filtering.
+    // A fixed cell budget prevents volume and unsafe integer loops from
+    // turning a valid world-scale asset into an unbounded allocation.
+    const cellBudget = 4096;
+    const gridRange = (box, margin = 0, budget = cellBudget) => {
+      const minX = Math.floor((box.min.x-margin)/cellSize), maxX = Math.floor((box.max.x+margin)/cellSize);
+      const minY = Math.floor((box.min.y-margin)/cellSize), maxY = Math.floor((box.max.y+margin)/cellSize);
+      const minZ = Math.floor((box.min.z-margin)/cellSize), maxZ = Math.floor((box.max.z+margin)/cellSize);
+      if (maxX < minX || maxY < minY || maxZ < minZ) return [];
+      const range = [minX,minY,minZ,maxX,maxY,maxZ];
+      const count = (maxX-minX+1)*(maxY-minY+1)*(maxZ-minZ+1);
+      return count <= budget && range.every(Number.isSafeInteger) ? range : null;
+    };
     const addRelationBound = (id, box) => {
       if (!box) return;
       const bounds = relationBounds.get(id) || [];
+      if (bounds.includes(box)) return;
       bounds.push(box);
       relationBounds.set(id, bounds);
-      const minX = Math.floor(box.min.x / cellSize), maxX = Math.floor(box.max.x / cellSize);
-      const minY = Math.floor(box.min.y / cellSize), maxY = Math.floor(box.max.y / cellSize);
-      const minZ = Math.floor(box.min.z / cellSize), maxZ = Math.floor(box.max.z / cellSize);
+      if (overflow.has(id)) return;
+      const range = gridRange(box, 0, cellBudget - cells.get(id).size);
+      if (!range) { overflow.add(id); return; }
+      const [minX,minY,minZ,maxX,maxY,maxZ] = range;
       for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) for (let z = minZ; z <= maxZ; z++) {
-        const key = cellKey(x * cellSize, y * cellSize, z * cellSize);
+        const key = `${x},${y},${z}`;
         let bucket = relationGrid.get(key);
         if (!bucket) relationGrid.set(key, bucket = new Set());
         bucket.add(id);
@@ -183,6 +198,7 @@ export class SceneGraph {
           if (!bucket.size) relationGrid.delete(key);
         }
         relationBounds.delete(id);
+        overflow.delete(id);
       }
       cells.set(id,new Set());
       surfaces.set(id, (record.manifest.surfaces || [])
@@ -258,6 +274,9 @@ export class SceneGraph {
           if (!moved.has(otherId) || id < otherId) neighbors.add(otherId);
         }
       }
+      for (const other of overflow) {
+        if (!moved.has(other) || id < other) neighbors.add(other);
+      }
       for (const other of oldNeighbors) {
         if (!moved.has(other) || id < other) neighbors.add(other);
       }
@@ -266,7 +285,7 @@ export class SceneGraph {
         const distance = a.center.distanceTo(spatialSnapshot.get(other).center);
         const forward = this.key(id, 'NEAR', other);
         const reverse = this.key(other, 'NEAR', id);
-        if (distance > 2) {
+        if (!Number.isFinite(distance) || distance > 2) {
           if (!oldNeighbors.delete(other)) continue;
           this.neighbors.get(other)?.delete(id);
           this.edges.delete(forward);
@@ -287,18 +306,23 @@ export class SceneGraph {
       const a = spatialSnapshot.get(id);
       const seenTargets = new Set();
       const box = partial ? relationBounds.get(id).reduce((region,bound)=>region.union(bound),a.box.clone()) : a.box;
-      const minX = Math.floor((box.min.x - 0.12) / cellSize), maxX = Math.floor((box.max.x + 0.12) / cellSize);
-      const minY = Math.floor((box.min.y - 0.12) / cellSize), maxY = Math.floor((box.max.y + 0.12) / cellSize);
-      const minZ = Math.floor((box.min.z - 0.12) / cellSize), maxZ = Math.floor((box.max.z + 0.12) / cellSize);
-      for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) for (let z = minZ; z <= maxZ; z++) {
-        for (const targetId of relationGrid.get(cellKey(x * cellSize, y * cellSize, z * cellSize)) || []) {
-          if (targetId === id || seenTargets.has(targetId)) continue;
-          seenTargets.add(targetId);
-          if (relationBounds.get(targetId)?.some((bound) => intersectsExpanded(box, bound, 0.12))) {
-            const pair = id < targetId ? `${id}\0${targetId}` : `${targetId}\0${id}`;
-            candidates.add(pair);
-          }
+      const range = gridRange(box, 0.12);
+      const considerTarget = (targetId) => {
+        if (targetId === id || seenTargets.has(targetId)) return;
+        seenTargets.add(targetId);
+        if (relationBounds.get(targetId)?.some((bound) => intersectsExpanded(box, bound, 0.12))) {
+          const pair = id < targetId ? `${id}\0${targetId}` : `${targetId}\0${id}`;
+          candidates.add(pair);
         }
+      };
+      if (!range) {
+        for (const targetId of relationBounds.keys()) considerTarget(targetId);
+      } else {
+        const [minX,minY,minZ,maxX,maxY,maxZ] = range;
+        for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) for (let z = minZ; z <= maxZ; z++) {
+          for (const targetId of relationGrid.get(`${x},${y},${z}`) || []) considerTarget(targetId);
+        }
+        for (const targetId of overflow) considerTarget(targetId);
       }
     }
     for (const pair of candidates) {
@@ -308,7 +332,7 @@ export class SceneGraph {
       deriveDirected(otherId, b, id, a);
     }
 
-    this.index = {spatialSnapshot,surfaces,containmentBounds,relationBounds,relationGrid,cells};
+    this.index = {spatialSnapshot,surfaces,containmentBounds,relationBounds,relationGrid,cells,overflow};
     const changedKeys = partial ? new Set([...this.rebuiltKeys].filter(key => {
       const edge = this.edges.get(key);
       return this.dirtyObjects.has(edge.subject) || this.dirtyObjects.has(edge.object);

@@ -1,0 +1,41 @@
+diff --git a/modules/world/runtime/CommandHistory.js b/modules/world/runtime/CommandHistory.js
+index 86c210bb..ab12920b 100644
+--- a/modules/world/runtime/CommandHistory.js
++++ b/modules/world/runtime/CommandHistory.js
+@@ -3,0 +4,21 @@ const detachedCommand=({apply,...data})=>({...copy(data),...(apply?{apply}:{})})
++// The Runtime retains full scene/portable-physics snapshots. Compact only the
++// detached JSON subset that round-trips without losing types, aliasing or -0.
++const jsonGetter=json=>()=>JSON.parse(json);
++function compactField(command,key){
++  const seen=new Set();
++  function safe(value){
++    if(value===null || typeof value==='string' || typeof value==='boolean')return true;
++    if(typeof value==='number')return Number.isFinite(value)&&!Object.is(value,-0);
++    if(typeof value!=='object'||seen.has(value))return false;
++    seen.add(value);
++    if(Array.isArray(value)){
++      return Object.keys(value).every((key,index)=>key===String(index)) && Object.keys(value).length===value.length &&
++        value.every((entry,index)=>Object.hasOwn(value,index)&&safe(entry));
++    }
++    return Object.getPrototypeOf(value)===Object.prototype&&Object.values(value).every(safe);
++  }
++  if(!safe(command[key]))return;
++  const json=JSON.stringify(command[key]);
++  Object.defineProperty(command,key,{enumerable:true,configurable:true,get:jsonGetter(json)});
++}
++
+@@ -5 +26 @@ export class CommandHistory {
+-  constructor({ apply, runExclusive = (operation) => operation(), limit = 100, onCommit = () => {}, events = null, assertAvailable = () => {} } = {}) {
++  constructor({ apply, runExclusive = (operation) => operation(), limit = 100, compactSnapshots = false, onCommit = () => {}, events = null, assertAvailable = () => {} } = {}) {
+@@ -11 +32 @@ export class CommandHistory {
+-    this.limit = limit;
++    this.limit = limit; this.compactSnapshots = compactSnapshots;
+@@ -42,0 +64 @@ export class CommandHistory {
++    if(this.compactSnapshots)for(const key of ['before','after','beforePhysics','afterPhysics'])compactField(command,key);
+diff --git a/modules/world/runtime/WorldRuntime.js b/modules/world/runtime/WorldRuntime.js
+index 6b23f39d..a91e35ac 100644
+--- a/modules/world/runtime/WorldRuntime.js
++++ b/modules/world/runtime/WorldRuntime.js
+@@ -252 +252 @@ export class WorldRuntime {
+-    this.history = new CommandHistory({
++    this.history = new CommandHistory({ compactSnapshots:true,

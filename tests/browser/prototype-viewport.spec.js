@@ -68,3 +68,57 @@ test('prototype home and navigation stay usable when the preview cannot initiali
     await browser.close();
   }
 });
+
+test('prototype stops rendering a hidden mobile canvas before ResizeObserver delivery', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.prototypeDraws = 0;
+    for (const key of ['drawElements','drawArrays']) {
+      const original = WebGL2RenderingContext.prototype[key];
+      WebGL2RenderingContext.prototype[key] = function (...args) {
+        if (this.canvas.closest('[data-view="scene"]')) window.prototypeDraws++;
+        return original.apply(this,args);
+      };
+    }
+    // Simulate late observation without changing CSS or skipping render calls.
+    const Original = window.ResizeObserver;
+    window.ResizeObserver = class extends Original {
+      constructor(callback) {
+        super((entries, observer) => {
+          if (window.holdViewportResize && entries.some(({ target }) =>
+            target.querySelector('canvas')?.closest('[data-view="scene"]'))) {
+            window.pendingViewportResize = () => callback(entries, observer);
+            return;
+          }
+          callback(entries, observer);
+        });
+      }
+    };
+  });
+  await page.setViewportSize({ width:390, height:800 });
+  await page.goto('/?prototype=1#/scene');
+  await expect(scene(page)).toHaveAttribute('data-active','1');
+  const canvas = scene(page).locator('canvas');
+  const draws = () => page.evaluate(() => window.prototypeDraws);
+  await expect(canvas).toBeVisible();
+  await expect.poll(draws).toBeGreaterThan(0);
+  await canvas.evaluate(node => { node.dataset.retained = 'yes'; });
+  await page.evaluate(() => { window.holdViewportResize = true; });
+  await scene(page).getByRole('button', { name:'Objects', exact:true }).first().click();
+  await expect(canvas).not.toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean(window.pendingViewportResize))).toBe(true);
+  const hidden = await draws();
+  await page.waitForTimeout(350);
+  expect(await draws()).toBe(hidden);
+  await page.evaluate(() => {
+    window.holdViewportResize = false;
+    window.pendingViewportResize?.();
+    window.pendingViewportResize = null;
+  });
+  await scene(page).getByRole('button', { name:'Canvas', exact:true }).click();
+  await expect(canvas).toHaveAttribute('data-retained','yes');
+  await expect(canvas).toBeVisible();
+  await expect.poll(draws).toBeGreaterThan(hidden);
+  expect(errors).toEqual([]);
+});
