@@ -90,3 +90,99 @@ it('quarantines before a detached collider can affect an in-flight task and neve
     expect(diagnostics).toContainEqual(expect.objectContaining({code:'NATIVE_HOST_MUTATION_DURING_ACTION',id:'blocker'}));
   } finally {w.dispose();}
 });
+it('expires changed relative mesh geometry and supports explicit idle rebuild',async()=>{
+  const scene=new THREE.Scene(),diagnostics=[],root=new THREE.Group();scene.add(root);
+  const child=box(root,[1,1,1],[3,.5,0]);
+  const w=await attach(scene,options(diagnostics));
+  try{
+    let old=w.physics.add(root,{id:'group',body:'fixed'});w.step();
+    expect(w.raycast([3,2,0],[3,.1,0])?.id).toBe('group');
+    child.position.x=6;
+    const fresh=w.physics.rebuild(root);
+    expect(old.remove()).toBe(false);
+    expect(fresh.object).toBe(root);
+    expect(w.raycast([3,2,0],[3,.1,0])).toBeNull();
+    expect(w.raycast([6,2,0],[6,.1,0])?.id).toBe('group');
+    child.position.x=7;
+    w.step();
+    expect(w.raycast([6,2,0],[6,.1,0])).toBeNull();
+    expect(w.getObject('group')).toBeNull();
+    expect(diagnostics).toContainEqual(expect.objectContaining({code:'NATIVE_COLLIDER_GEOMETRY_CHANGED',id:'group'}));
+    old=w.physics.add(root,{id:'group',body:'fixed'});
+    child.removeFromParent();box(root,[1,1,1],[8,.5,0]); // same child count, changed identity
+    expect(w.raycast([7,2,0],[7,.1,0])).toBeNull();
+    expect(old.remove()).toBe(false);
+    w.physics.add(root,{id:'group',body:'fixed'});
+    root.children[0].geometry.getAttribute('position').needsUpdate=true;
+    w.step();expect(w.getObject(root)).toBeNull();
+  }finally{w.dispose();}
+});
+
+it('rejects borrowed physics roots crossing into runtime-owned subtree without moving the host mesh',async()=>{
+  const scene=new THREE.Scene(),diagnostics=[],fixed=box(scene,[1,1,1],[3,.5,0]);
+  const w=await attach(scene,options(diagnostics));
+  try{
+    w.physics.add(fixed,{id:'fixed',body:'fixed'});
+    w.native.root.attach(fixed);w.step();
+    expect(fixed.parent).toBe(w.native.root);
+    expect(w.getObject('fixed')).toBeNull();
+    expect(w.raycast([3,2,0],[3,.1,0])).toBeNull();
+    expect(diagnostics).toContainEqual(expect.objectContaining({code:'NATIVE_BINDING_OWNERSHIP_CHANGED',id:'fixed'}));
+    scene.attach(fixed);
+  }finally{w.dispose();}
+  expect(fixed.parent).toBe(scene);
+});
+
+it('reconciles before snapshots, revisions and verification without stale native rows',async()=>{
+  const scene=new THREE.Scene(),diagnostics=[],fixed=box(scene,[1,1,1],[3,.5,0]);
+  const w=await attach(scene,options(diagnostics));
+  try{
+    w.physics.add(fixed,{id:'fixed',body:'fixed'});w.step();
+    const revision=w.getRevision();
+    fixed.position.x=6;
+    expect(w.snapshot().nativePhysics.bodies[0].pose.position[0]).toBeCloseTo(6);
+    expect(w.getRevision()).toBeGreaterThan(revision);
+    fixed.removeFromParent();
+    w.verify([{id:'valid',kind:'world-valid'}]);
+    expect(w.snapshot().nativePhysics?.bodies||[]).toHaveLength(0);
+    expect(diagnostics).toContainEqual(expect.objectContaining({code:'NATIVE_BINDING_DETACHED',id:'fixed'}));
+  }finally{w.dispose();}
+});
+
+it('prevents synchronous reentrant steps from collision callbacks without skipping peers',async()=>{
+  const scene=new THREE.Scene(),diagnostics=[],floor=box(scene,[10,.2,10],[0,-.1,0]),cargo=box(scene,[.4,.4,.4],[0,2,0]);
+  const w=await attach(scene,options(diagnostics));
+  try{
+    w.physics.add(floor,{id:'floor',body:'fixed'});
+    w.physics.add(cargo,{id:'cargo',body:'dynamic',mass:1});
+    const ticks=[];
+    w.physics.onCollision(cargo,()=>{ticks.push(w.native.timeline.tick);w.step();});
+    w.physics.onCollision(cargo,()=>ticks.push(w.native.timeline.tick));
+    for(let i=0;i<180;i++)w.step();
+    expect(ticks).toHaveLength(2);expect(ticks[0]).toBe(ticks[1]);
+    expect(w.native.timeline.tick).toBe(180);
+    expect(diagnostics).toContainEqual(expect.objectContaining({code:'NATIVE_COLLISION_LISTENER_FAILED',error:expect.objectContaining({code:'NATIVE_FRAME_REENTRANT'})}));
+  }finally{w.dispose();}
+});
+it('rebuild resets dynamic motion, refuses active work, and leaves a failed geometry rebuild unbound',async()=>{
+  const scene=new THREE.Scene(),diagnostics=[],floor=box(scene,[20,.2,20],[0,-.1,0]),root=new THREE.Group();
+  scene.add(root);root.position.set(0,1,0);const child=box(root,[.4,.4,.4],[0,0,0]);
+  const w=await attach(scene,{...options(diagnostics),walkableMesh:floor});
+  try{
+    w.physics.add(root,{id:'crate',body:'dynamic',mass:1});
+    w.physics.setVelocity(root,[1,0,0]);
+    child.position.x=.1;
+    w.physics.rebuild(root);
+    expect(w.inspectPhysics({id:'crate'}).motion.linearSpeed).toBe(0);
+    const worker=await w.agents.add(new THREE.Group(),{id:'worker',position:[0,0,3]});
+    const move=worker.navigateTo([7,0,3]);w.step();
+    expect(()=>w.physics.rebuild(root)).toThrow('SCENE_BUSY');
+    worker.cancel();
+    for(let i=0;i<10;i++){w.step();await new Promise(resolve=>setImmediate(resolve));}
+    await move;
+    child.removeFromParent();
+    expect(()=>w.physics.rebuild(root)).toThrow('NATIVE_PHYSICS_GEOMETRY_EMPTY');
+    expect(w.getObject('crate')).toBeNull();
+    expect(root.parent).toBe(scene);
+  }finally{w.dispose();}
+});

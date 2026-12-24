@@ -250,6 +250,19 @@ for (const action of [() => worker.pickup(cargo), () => worker.place(desk, 'top'
   Removing a physics root from the host tree or changing it to unsupported scale expires the
   binding at the next query/frame boundary; the host still owns its mesh and must rebind it.
   Invalid changes during active mutations quarantine the session rather than continue with stale evidence.
+- Automatic mesh-bounds freezes the admitted subtree geometry, including child topology,
+  local transforms and position attributes. Changing it expires the collider on the next
+  operation/frame. Before that boundary, call `world.physics.rebuild(object)` while idle
+  and not holding the object to re-admit its current geometry; the old handle/listeners
+  expire and motion resets. Failed re-admission leaves the mesh host-owned and unbound.
+  Raw buffer edits must set `needsUpdate=true` or explicitly rebuild; no vertex arrays
+  are rescanned per frame. Declared colliders are authored separately and need explicit rebind.
+  Move borrowed objects only within the host-owned scene (not into `world.native.root`).
+  If ownership changes the collider expires; the host must move its object back itself.
+- Snapshot, overlay and verification calls synchronize pending native binding changes first.
+  `world-valid` checks the managed world, not a comprehensive proof of all host geometry.
+  Never call step/update/advance recursively from collision listeners: schedule host
+  work after the outer frame instead.
 - `find`, `within` and `nearest` default to borrowed native roots, not every mesh or instance.
   Specify `scope:'managed'` for runtime roots (including actor visuals) or `scope:'all'`
   for both. Detached and non-finite roots are excluded. This is an origin-distance query,

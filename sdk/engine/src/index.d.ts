@@ -34,6 +34,8 @@ export interface ObjectScene extends NativeSceneHandle {
   physics: {
     add(object:NativeSceneComponentInput['object'],options:ObjectPhysics & Pick<ObjectOptions,'id'|'label'|'surfaces'|'tags'>):NativeSceneComponent;
     remove(target:NativeTarget):boolean;
+    /** Re-admit changed mesh-bounds geometry while idle; replaces the binding and resets motion. */
+    rebuild(target:NativeTarget):NativeSceneComponent;
     getBody(target:NativeTarget):unknown;
     teleport(target:NativeTarget,position:NativePoint):void;
     setVelocity(target:NativeTarget,velocity:NativePoint):void;

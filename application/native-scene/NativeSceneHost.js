@@ -17,7 +17,7 @@ import { NativeEditableRegistry } from './NativeEditableRegistry.js';
 import { parseNativeArticulation } from './NativeArticulation.js';
 import { extractNativeStaticColliders } from './NativeEnvironmentGeometry.js';
 import { discoverTrafficPassages } from './NativePassageDiscovery.js';
-import { analyzeNativePhysicsGeometry, nativeHullHasVolume, containsNativeObject, overlapsNativeObject } from './NativePhysicsGeometry.js';
+import { analyzeNativePhysicsGeometry, nativeHullHasVolume, containsNativeObject, overlapsNativeObject, watchNativeColliderGeometry } from './NativePhysicsGeometry.js';
 import { writeNativeSceneOverlay, prepareNativeSceneOverlay, restoreNativeSceneOverlay, exportNativeSceneOverlay, importNativeSceneOverlay } from './NativeSceneOverlay.js';
 
 function nativePhysicsSignature(physics,surfaces,colliderSource,articulation=null){
@@ -149,6 +149,8 @@ export async function attachNativeScene({
         const {id, object} = component;
         let reason = null;
         if (!containsNativeObject(nativeScene, object)) reason = 'NATIVE_BINDING_DETACHED';
+        else if (!component.mounted && overlapsNativeObject(world.scene,object)) reason = 'NATIVE_BINDING_OWNERSHIP_CHANGED';
+        else if (component.geometryChanged?.()) reason = 'NATIVE_COLLIDER_GEOMETRY_CHANGED';
         else {
           object.updateWorldMatrix(true, false);
           const matrix = object.matrixWorld;
@@ -196,24 +198,23 @@ export async function attachNativeScene({
       has: id => Boolean(injectedComponents.get(id)?.physics) && injectedComponents.get(id)?.bodyType !== 'kinematic',
       get: id => injectedComponents.get(id),
     });
-    const frame = timestamp => {
+    let advancing=false;
+    function advanceFrame(run) {
       if (closed) throw fail('SCENE_CLOSED');
-      reconcileBindings();
-      // Do not call renderer.render: the original project owns every render pass.
-      if(!onFixedStep)syncKinematicComponents();
-      facade.frame(timestamp);
-      writebackPhysicsComponents();
-      afterWriteback?.();
-    };
-    const step = () => {
-      if (closed) throw fail('SCENE_CLOSED');
-      reconcileBindings();
-      if(!onFixedStep)syncKinematicComponents();
-      const result = facade.step();
-      writebackPhysicsComponents();
-      afterWriteback?.();
-      return result;
-    };
+      if (advancing) throw fail('NATIVE_FRAME_REENTRANT');
+      advancing=true;
+      try {
+        reconcileBindings();
+        if(!onFixedStep)syncKinematicComponents();
+        const result=run();
+        writebackPhysicsComponents();
+        afterWriteback?.();
+        return result;
+      } finally { advancing=false; }
+    }
+    // The original project owns every render pass.
+    const frame = timestamp => advanceFrame(()=>facade.frame(timestamp));
+    const step = () => advanceFrame(()=>facade.step());
     const tick = timestamp => {
       if (closed) return;
       frame(timestamp);
@@ -323,7 +324,8 @@ export async function attachNativeScene({
       const manifest=physicsSpec?{physics:physicsSpec,nativeNavigation:true,...(articulation?{parts:articulation.parts,nativeArticulation:true}:{})}:null;
       const component = { id, object, parent, mounted, semantic, originalParent: object.parent,
         originalIndex: object.parent?.children.indexOf(object) ?? -1,
-        physics: false, bodyType: physicsSpec?.body ?? null, hasSurfaces:parsedSurfaces.data.length > 0, unregister: null, remove: () => removeComponent(component) };
+        physics: false, bodyType: physicsSpec?.body ?? null, hasSurfaces:parsedSurfaces.data.length > 0,
+        geometryChanged:colliderSource==='mesh-bounds'?watchNativeColliderGeometry(object):null, unregister: null, remove: () => removeComponent(component) };
       try {
         if (mounted) parent.add(object);
         world.entities.register({ id, object, source:'native', manifest, phase:'visual-mounted', transformAuthority:physicsSpec ? physicsSpec.body === 'kinematic' ? 'host' : 'physics' : 'host',
@@ -437,14 +439,11 @@ export async function attachNativeScene({
     };
     const handle = {
       ...facade,
-      inspect(...args) { reconcileBindings(); return facade.inspect(...args); },
-      inspectPhysics(...args) { reconcileBindings(); return facade.inspectPhysics(...args); },
-      observe(...args) { reconcileBindings(); return facade.observe(...args); },
-      observeAgents(...args) { reconcileBindings(); return facade.observeAgents(...args); },
-      interactActor(...args) { reconcileBindings(); return facade.interactActor(...args); },
-      interact(...args) { reconcileBindings(); return facade.interact(...args); },
-      previewNavigation(...args) { reconcileBindings(); return facade.previewNavigation(...args); },
-      diagnoseNavigation(...args) { reconcileBindings(); return facade.diagnoseNavigation(...args); },
+      ...Object.fromEntries([
+        'getRevision','inspect','inspectPhysics','observe','observeAgents','interactActor','interact',
+        'previewNavigation','diagnoseNavigation','snapshot','verify','history','apply','addModel','setTransform',
+        'remove','replaceAsset','prefab','transformTransaction','npc','keyframes'
+      ].map(method=>[method,(...args)=>{reconcileBindings();return facade[method](...args);}])),
       frame,
       step,
       close,
@@ -452,35 +451,35 @@ export async function attachNativeScene({
       save: unsupported('NATIVE_PROJECT_SAVE_UNSUPPORTED'),
       exportWorld: unsupported('NATIVE_PROJECT_SAVE_UNSUPPORTED'),
       saveOverlay: async (storage, options = {}) => {
-        if (closed) throw fail('SCENE_CLOSED');
+        reconcileBindings();
         if (!hostProjectId) throw fail('NATIVE_HOST_IDENTITY_REQUIRED');
         return writeNativeSceneOverlay(world, storage, { projectId: hostProjectId, revision: hostRevision }, options);
       },
       prepareOverlay: async (storage, root, options = {}) => {
-        if (closed) throw fail('SCENE_CLOSED');
+        reconcileBindings();
         if (!hostProjectId) throw fail('NATIVE_HOST_IDENTITY_REQUIRED');
         const prepared = await prepareNativeSceneOverlay(world, storage, root,
           { projectId: hostProjectId, revision: hostRevision }, options);
         return {
           summary: prepared.summary,
-          commit: () => { if (closed) throw fail('SCENE_CLOSED');return prepared.commit(); },
+          commit: () => { reconcileBindings();return prepared.commit(); },
           dispose: () => prepared.dispose()
         };
       },
       restoreOverlay: async (storage, root, options = {}) => {
-        if (closed) throw fail('SCENE_CLOSED');
+        reconcileBindings();
         if (!hostProjectId) throw fail('NATIVE_HOST_IDENTITY_REQUIRED');
         return restoreNativeSceneOverlay(world, storage, root,
           { projectId: hostProjectId, revision: hostRevision }, options);
       },
       exportOverlay: async (storage, root, writer, options = {}) => {
-        if (closed) throw fail('SCENE_CLOSED');
+        reconcileBindings();
         if (!hostProjectId) throw fail('NATIVE_HOST_IDENTITY_REQUIRED');
         return exportNativeSceneOverlay(storage, root,
           { projectId: hostProjectId, revision: hostRevision }, writer, options);
       },
       importOverlay: async (storage, source, options = {}) => {
-        if (closed) throw fail('SCENE_CLOSED');
+        reconcileBindings();
         if (!hostProjectId) throw fail('NATIVE_HOST_IDENTITY_REQUIRED');
         return importNativeSceneOverlay(storage, source,
           { projectId: hostProjectId, revision: hostRevision }, options);
