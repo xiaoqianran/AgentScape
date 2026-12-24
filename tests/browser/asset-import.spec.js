@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {test,expect,enterWorld} from './fixtures.js';
 import {compileRecipeGeometry} from '../../modules/asset/production/AssetRecipe.js';
 
@@ -12,6 +13,7 @@ test('reviews an unknown GLB and registers it only after parameter confirmation 
   await page.locator('#prepare-interaction-button').click();
   await expect(page.locator('#interaction-review')).toBeVisible();
   await expect(page.locator('#interaction-proposal')).toContainText('均未验证、不可执行');
+  await expect(page.locator('#interaction-proposal')).toContainText('未找到独立部件');
   const review=JSON.parse(await page.locator('#interaction-review-json').inputValue());
   expect(review.parts).toEqual([]);expect(review.physics.mass).toBeNull();
   await page.locator('#register-interaction-button').click();
@@ -25,4 +27,10 @@ test('reviews an unknown GLB and registers it only after parameter confirmation 
   await page.locator('#compiler-file').setInputFiles(file);
   await expect(page.locator('#interaction-review')).toBeHidden();
   await expect(page.locator('#interaction-proposal')).toContainText('文件已变化');
+  await page.locator('#compiler-file').setInputFiles({name:'cabinet.glb',mimeType:'model/gltf-binary',buffer:await readFile('public/assets/cabinet.glb')});
+  await page.locator('#prepare-interaction-button').click();
+  await expect(page.locator('#interaction-proposal')).toContainText('可在审核 JSON 中指定节点');
+  await expect(page.locator('#interaction-proposal')).toContainText('doorHinge');
+  const cabinet=JSON.parse(await page.locator('#interaction-review-json').inputValue());
+  expect(cabinet.parts.map(part=>part.node)).toEqual(['doorHinge']);
 });

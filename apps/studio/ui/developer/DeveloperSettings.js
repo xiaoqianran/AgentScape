@@ -213,9 +213,13 @@ export class DeveloperSettings {
         }}))};
       this.dialog.querySelector('#interaction-review-json').value=JSON.stringify(review,null,2);
       this.dialog.querySelector('#interaction-review-confirmed').checked=false;
+      const targets=proposal.bindingTargets;
+      const bindingHint=targets?.reason==='NO_SEPARATE_GEOMETRY'?'未找到独立部件。可按整件审核；要单独开门或抽屉，请先在建模工具中拆出并命名部件。':
+        targets?.reason==='NO_UNIQUE_PART_NAMES'?'未找到可按唯一名称绑定的部件。请在源模型中分别命名，再导入。':
+        targets?.nodes.length?'可在审核 JSON 中指定节点（不代表能活动）：'+targets.nodes.join('、'):'';
       report.textContent=`候选 ${proposal.parts.length} 个部件；操作：${proposal.operations.map(operation=>operation.action).join('、')}。均未验证、不可执行。\n`+
         proposal.parts.map(part=>`${part.node} · ${part.joint.type} · 置信度 ${part.confidence ?? '未知'} · 缺失 ${part.missing.join('、')}`).join('\n')+
-        `\n碰撞代理（请检查）：${JSON.stringify(proposal.physics.colliders)}\n证据：${JSON.stringify(proposal.evidence)}`;
+        `\n${bindingHint}\n碰撞代理（请检查）：${JSON.stringify(proposal.physics.colliders)}\n证据：${JSON.stringify(proposal.evidence)}`;
       panel.hidden=false;
     } catch(error) {if(version===this.interactionVersion)report.textContent=`分析失败：${error.message}`;}
     finally {button.disabled=false;}

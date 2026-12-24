@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {setImmediate as yieldToEventLoop} from 'node:timers/promises';
 import {it,expect} from 'vitest';
 import {createSession} from '../../application/createSession.js';
@@ -30,6 +31,50 @@ async function finish(scene,job) {
   for(let n=0;n<1200 && scene.getJob(job.id).status==='running';n++) {scene.step();if(n%12===0)await yieldToEventLoop();else await Promise.resolve();}
   expect(scene.getJob(job.id).status).not.toBe('running');return scene.waitJob(job.id);
 }
+
+it('lists actual GLB binding nodes; a hinge and its only door mesh are alternatives, not two joints',async()=>{
+  const {scene,world}=await fixture();
+  try {
+    const bytes=new Uint8Array(await readFile('public/assets/cabinet.glb')),original=bytes.slice();
+    const proposal=await scene.prepareAsset({kind:'glb',bytes});
+    expect(proposal.parts.map(p=>p.node)).toEqual(['doorHinge']);
+    expect(proposal.bindingTargets.nodes).toEqual(expect.arrayContaining(['Body','doorHinge','Door']));
+    expect(proposal.operations.filter(op=>op.part).every(op=>proposal.parts.some(p=>p.id===op.part))).toBe(true);
+    expect(proposal.operations).toContainEqual(expect.objectContaining({action:'open',part:proposal.parts[0].id,executable:false}));
+    expect(bytes).toEqual(original);
+  } finally { scene.close();world.dispose(); }
+});
+
+it('does not invent a door inside a single mesh, even if the mesh name says door',async()=>{
+  const {scene,world}=await fixture();
+  try {
+    const {bytes}=await compileRecipeGeometry({schema:'agentscape.asset-recipe',schemaVersion:1,id:'fixture/solid',
+      parts:[{id:'RefrigeratorDoor',geometry:{type:'box',size:[.5,.8,.4]}}]});
+    const proposal=await scene.prepareAsset({kind:'glb',bytes});
+    expect(proposal.parts).toEqual([]);
+    expect(proposal.bindingTargets).toEqual({meshNodes:1,nodes:[],reason:'NO_SEPARATE_GEOMETRY'});
+    expect(proposal.operations.some(op=>op.part)).toBe(false);
+  } finally { scene.close();world.dispose(); }
+});
+
+it('lets an author bind a uniquely named but unrecognized GLB part, then verifies real sliding',async()=>{
+  const {scene,world}=await fixture();
+  try {
+    const {bytes}=await compileRecipeGeometry({schema:'agentscape.asset-recipe',schemaVersion:1,id:'fixture/authored',
+      parts:[{id:'piece_A',position:[-.6,.1,0],geometry:{type:'box',size:[.2,.2,.2]}},
+        {id:'piece_B',position:[0,.8,0],geometry:{type:'box',size:[.4,.2,.4]}}]});
+    const source={kind:'glb',bytes},proposal=await scene.prepareAsset(source);
+    expect(proposal.parts).toEqual([]);
+    expect(proposal.bindingTargets.nodes).toContain('piece_B');
+    const review=reviewOf(proposal,'drawer');
+    review.parts=[{id:'tray',node:'piece_B',physics:{body:'dynamic',mass:1,friction:.5},
+      joint:{type:'prismatic',axis:[0,0,1],parentAnchor:[0,.8,0],childAnchor:[0,0,0],limits:[0,.3]}}];
+    await scene.addModel({id:'authored',asset:{...source,review},position:[.65,0,0]});
+    const done=await finish(scene,scene.interact({actor:'actor',target:'authored',action:'slide',args:{part:'tray',target:.25}}));
+    expect(done).toMatchObject({status:'succeeded',result:{value:{physicsVerified:true}}});
+    expect(done.result.value.coordinate).toBeCloseTo(.25,1);
+  } finally { scene.close();world.dispose(); }
+});
 
 it.each(['box','drawer','valve'])('imports a new %s GLB through proposal, review, verification and generic execution',async type=>{
   const {scene,world}=await fixture();

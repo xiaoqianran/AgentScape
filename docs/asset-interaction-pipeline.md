@@ -28,6 +28,12 @@ const completed = await scene.waitJob(job.id); // 宿主必须推进模拟
 
 示例中的质量和摩擦是审核者选定的参数，不是从 GLB 测量得出的真实材质属性。实际站位、距离、碰撞或力不足仍可能使任务失败，应检查 Job 的终态和验证证据。
 
+### 为现有 GLB 指定可动部件
+
+`proposal.bindingTargets.nodes` 列出默认场景中可按唯一名称引用、且能与其余网格分开的节点。它们只是审核时可填入 `parts[].node` 的名字，不代表可动。选择其中一个节点，填写真实的轴、锚点、行程和物理参数，按上述流程验证。已知枢轴及其唯一叶网格可能对应同一块几何，名称提示只保留一个候选，仍可人工改选。操作候选的 `part` 指向审核部件的 `id`，不是网格名。
+
+对于一个整体网格，`NO_SEPARATE_GEOMETRY` 表示不能仅凭名字推断内部有门。可以审核整个物体的搬运能力，也可以先在建模工具中拆分并命名活动部件，再导入。重名或无名的节点不能作为基于名称的绑定目标。该工具不自动切割网格或修改原 GLB。
+
 ## 自动关节候选与隔离物理筛选（P0-A/B）
 
 `prepareAsset` 现可返回 `proposal.kinematics.hypotheses`，证据来自真实 GLB 的动画轨道和已分离节点的局部几何，不靠柜子/门等类别白名单。静态板件可能返回左右两个铰链候选；任何候选都始终 `executable:false`、`physicsVerified:false`、`functionVerified:false`。
