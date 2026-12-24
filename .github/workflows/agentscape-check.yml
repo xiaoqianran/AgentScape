@@ -43,6 +43,15 @@ jobs:
       - run: npm run assets:validate
       - run: npm run world:viability
       - run: npm run typecheck
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: 3.12
+          enable-cache: true
+          cache-dependency-glob: sdk/python/uv.lock
+      - name: Verify Python client against the real owner MCP runtime
+        run: uv run --directory sdk/python --frozen --extra dev pytest -q tests/test_world_runtime_e2e.py
+        env:
+          AGENTSCAPE_TEST_WORLD_MCP: '1'
       - run: npm run build
       - name: Dependency security gate
         run: npm audit --audit-level=moderate
