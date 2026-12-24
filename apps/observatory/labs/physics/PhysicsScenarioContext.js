@@ -1,3 +1,4 @@
+import { disposeScenarioVisuals } from "../disposeScenarioVisuals.js";
 import * as THREE from "three";
 import { ObjectStore } from "../../../../modules/world/runtime/ObjectStore.js";
 import { PhysicsSystem } from "../../../../modules/world/runtime/systems/PhysicsSystem.js";
@@ -169,14 +170,7 @@ export class PhysicsScenarioContext {
 
   dispose() {
     this.physics.dispose();
-    for (const object of this.visuals) {
-      this.scene.remove(object);
-      object.traverse?.((node) => {
-        node.geometry?.dispose?.();
-        if (Array.isArray(node.material)) node.material.forEach((material) => material.dispose?.());
-        else node.material?.dispose?.();
-      });
-    }
+    disposeScenarioVisuals(this.scene, this.visuals);
     this.visuals = [];
     this.entities.clear();
     this.store.clear();

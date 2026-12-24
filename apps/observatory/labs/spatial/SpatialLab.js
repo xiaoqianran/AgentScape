@@ -45,25 +45,14 @@ export class SpatialLab extends ScenarioLab {
     this.debugRenderer.update(snapshot || null);
   }
 
-  telemetry() {
-    const scenario = this.runner.scenario;
-    const context = this.runner.context;
-    if (!scenario || !context) return null;
-    const snapshot = this.lastDebugSnapshot || context.debugSnapshot();
+  telemetryMetrics(_context, snapshot) {
     return {
-      scenario,
-      clock: this.clock,
-      checkpointFrame: this.checkpointFrame,
-      inspector: context.inspect(scenario.inspect),
-      assertions: this.runner.assertions(),
-      metrics: {
-        backend: snapshot.bvh?.raycast || "unknown",
-        objects: snapshot.metrics?.objectCount ?? 0,
-        overlaps: snapshot.metrics?.overlapPairCount ?? 0,
-        "ray hits": snapshot.ray?.hits?.length ?? 0,
-        "free space": snapshot.freeSpace?.point ? snapshot.freeSpace.point.map((value) => Number(value.toFixed(3))).join(", ") : "—",
-        "fixed dt": `${(this.clock.fixedDt * 1000).toFixed(3)} ms`
-      }
+      backend: snapshot.bvh?.raycast || "unknown",
+      objects: snapshot.metrics?.objectCount ?? 0,
+      overlaps: snapshot.metrics?.overlapPairCount ?? 0,
+      "ray hits": snapshot.ray?.hits?.length ?? 0,
+      "free space": snapshot.freeSpace?.point ? snapshot.freeSpace.point.map((value) => Number(value.toFixed(3))).join(", ") : "—",
+      "fixed dt": `${(this.clock.fixedDt * 1000).toFixed(3)} ms`
     };
   }
 }

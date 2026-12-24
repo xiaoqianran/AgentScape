@@ -69,32 +69,21 @@ export class AgentToolsLab extends ScenarioLab {
     this.colliderRenderer.update(snapshot?.physics || null);
   }
 
-  telemetry() {
-    const scenario = this.runner.scenario;
-    const context = this.runner.context;
-    if (!scenario || !context) return null;
-    const snapshot = this.lastDebugSnapshot || context.debugSnapshot();
+  telemetryMetrics(_context, snapshot) {
     return {
-      scenario,
-      clock: this.clock,
-      checkpointFrame: this.checkpointFrame,
-      inspector: context.inspect(),
-      assertions: this.runner.assertions(),
-      metrics: {
-        backend: snapshot.agent ? "ToolCallingAgent + AgentTools" : "AgentTools + domain skills",
-        definitions: snapshot.definitions?.length ?? 0,
-        tool: snapshot.lastTool?.name || "—",
-        outcome: snapshot.lastTool?.policy?.outcome?.state || "—",
-        verified: snapshot.lastTool?.policy?.outcome?.verified ?? "—",
-        "tool.called": snapshot.toolCalls?.length ?? 0,
-        "elapsed": snapshot.lastTool?.elapsedMs ? `${snapshot.lastTool.elapsedMs.toFixed(3)} ms` : "—",
-        ...(snapshot.agent ? {
-          "task status": snapshot.agent.taskStatus,
-          "planning steps": snapshot.agent.steps,
-          "gateway rounds": snapshot.gateway?.requests?.length ?? 0,
-          "sequence events": snapshot.sequences?.length ?? 0
-        } : {})
-      }
+      backend: snapshot.agent ? "ToolCallingAgent + AgentTools" : "AgentTools + domain skills",
+      definitions: snapshot.definitions?.length ?? 0,
+      tool: snapshot.lastTool?.name || "—",
+      outcome: snapshot.lastTool?.policy?.outcome?.state || "—",
+      verified: snapshot.lastTool?.policy?.outcome?.verified ?? "—",
+      "tool.called": snapshot.toolCalls?.length ?? 0,
+      "elapsed": snapshot.lastTool?.elapsedMs ? `${snapshot.lastTool.elapsedMs.toFixed(3)} ms` : "—",
+      ...(snapshot.agent ? {
+        "task status": snapshot.agent.taskStatus,
+        "planning steps": snapshot.agent.steps,
+        "gateway rounds": snapshot.gateway?.requests?.length ?? 0,
+        "sequence events": snapshot.sequences?.length ?? 0
+      } : {})
     };
   }
 }

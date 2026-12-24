@@ -121,35 +121,27 @@ export class PhysicsLab extends ScenarioLab {
     this.vectorRenderer.update(snapshot || null);
   }
 
-  telemetry() {
-    const scenario = this.runner.scenario;
-    const context = this.runner.context;
-    if (!scenario || !context) return null;
+  telemetrySnapshot() { return this.lastDebugSnapshot; }
+
+  telemetryMetrics(context) {
     const profile = context.profile();
     return {
-      scenario,
-      clock: this.clock,
-      checkpointFrame: this.checkpointFrame,
-      inspector: context.inspect(scenario.inspect),
-      assertions: this.runner.assertions(),
-      metrics: {
-        "physics.step": `${context.lastStepMs.toFixed(3)} ms`,
-        backend: profile.identity,
-        solver: profile.solverEnabled ? "enabled" : "disabled",
-        "native debug": this.lastDebugSnapshot?.nativeGeometryAvailable ? "available" : "unavailable",
-        bodies: this.lastDebugSnapshot?.metrics?.bodyCount ?? 0,
-        colliders: this.lastDebugSnapshot?.metrics?.colliderCount ?? 0,
-        joints: this.lastDebugSnapshot?.metrics?.jointCount ?? 0,
-        contacts: this.lastDebugSnapshot?.metrics?.contactPairCount ?? 0,
-        "manifest colliders": this.lastManifestSnapshot?.colliders?.length ?? 0,
-        "manifest→physics pos Δ": this.lastTruthComparison?.summary?.maxPositionDelta?.toExponential?.(2) ?? "—",
-        "manifest→physics rot Δ": this.lastTruthComparison?.summary?.maxRotationDelta?.toExponential?.(2) ?? "—",
-        "manifest→physics shape Δ": this.lastTruthComparison?.summary?.maxShapeDelta?.toExponential?.(2) ?? "—",
-        "manifest missing": this.lastTruthComparison?.summary?.missingCount ?? 0,
-        "manifest shape mismatch": this.lastTruthComparison?.summary?.shapeMismatchCount ?? 0,
-        entities: context.entities.size,
-        "fixed dt": `${(this.clock.fixedDt * 1000).toFixed(3)} ms`
-      }
+      "physics.step": `${context.lastStepMs.toFixed(3)} ms`,
+      backend: profile.identity,
+      solver: profile.solverEnabled ? "enabled" : "disabled",
+      "native debug": this.lastDebugSnapshot?.nativeGeometryAvailable ? "available" : "unavailable",
+      bodies: this.lastDebugSnapshot?.metrics?.bodyCount ?? 0,
+      colliders: this.lastDebugSnapshot?.metrics?.colliderCount ?? 0,
+      joints: this.lastDebugSnapshot?.metrics?.jointCount ?? 0,
+      contacts: this.lastDebugSnapshot?.metrics?.contactPairCount ?? 0,
+      "manifest colliders": this.lastManifestSnapshot?.colliders?.length ?? 0,
+      "manifest→physics pos Δ": this.lastTruthComparison?.summary?.maxPositionDelta?.toExponential?.(2) ?? "—",
+      "manifest→physics rot Δ": this.lastTruthComparison?.summary?.maxRotationDelta?.toExponential?.(2) ?? "—",
+      "manifest→physics shape Δ": this.lastTruthComparison?.summary?.maxShapeDelta?.toExponential?.(2) ?? "—",
+      "manifest missing": this.lastTruthComparison?.summary?.missingCount ?? 0,
+      "manifest shape mismatch": this.lastTruthComparison?.summary?.shapeMismatchCount ?? 0,
+      entities: context.entities.size,
+      "fixed dt": `${(this.clock.fixedDt * 1000).toFixed(3)} ms`
     };
   }
 }

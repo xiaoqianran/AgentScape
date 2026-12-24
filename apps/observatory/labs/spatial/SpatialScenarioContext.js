@@ -1,7 +1,8 @@
+import { disposeScenarioVisuals } from "../disposeScenarioVisuals.js";
 import * as THREE from "three";
 import { ObjectStore } from "../../../../modules/world/runtime/ObjectStore.js";
 import { SpatialSystem } from "../../../../modules/world/runtime/systems/SpatialSystem.js";
-import { ensureBoundsTrees, bvhRuntimeStatus, disposeBoundsTrees } from "../../../../modules/rendering/spatial/ThreeBvhRuntime.js";
+import { ensureBoundsTrees, bvhRuntimeStatus } from "../../../../modules/rendering/spatial/ThreeBvhRuntime.js";
 
 export class SpatialScenarioContext {
   constructor({ scene }) {
@@ -95,15 +96,7 @@ export class SpatialScenarioContext {
   }
 
   dispose() {
-    for (const object of this.visuals) {
-      this.scene.remove(object);
-      object.traverse?.((node) => {
-        disposeBoundsTrees(node);
-        node.geometry?.dispose?.();
-        if (Array.isArray(node.material)) node.material.forEach((material) => material.dispose?.());
-        else node.material?.dispose?.();
-      });
-    }
+    disposeScenarioVisuals(this.scene, this.visuals, { bvh: true });
     this.visuals = [];
     this.store.clear();
   }

@@ -1,3 +1,4 @@
+import { disposeScenarioVisuals } from "../disposeScenarioVisuals.js";
 import * as THREE from "three";
 import { ObjectStore } from "../../../../modules/world/runtime/ObjectStore.js";
 import { NavigationSystem } from "../../../../modules/world/runtime/systems/NavigationSystem.js";
@@ -207,14 +208,7 @@ export class NavigationScenarioContext {
     this.navigation.dispose();
     this.physics?.dispose?.();
     this.physics = null;
-    for (const object of this.visuals) {
-      this.scene.remove(object);
-      object.traverse?.((node) => {
-        node.geometry?.dispose?.();
-        if (Array.isArray(node.material)) node.material.forEach((material) => material.dispose?.());
-        else node.material?.dispose?.();
-      });
-    }
+    disposeScenarioVisuals(this.scene, this.visuals);
     this.visuals = [];
     this.store.clear();
   }
