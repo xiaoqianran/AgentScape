@@ -20,10 +20,10 @@ const needsAnotherFrame = trail.update(deltaSeconds)
 scope.dispose()
 ~~~
 
-- scope 接收同步函数或有 dispose 的实例，逆序调用，失败继续并汇总。不要重复登记同一资源。
-- trail 返回值表示轨迹仍需后续帧。当前帧仍应绘制，才能清掉最后一段。零时间不采样，容量为 2 至 32768，不允许奇异变换。轨迹是视觉对象，不参与拾取。
-- spatial 只索引显式传入的静态 Mesh。顶点位置变化调用 refit(mesh)，替换几何体或拓扑变化调用 rebuild(mesh)。查询按世界距离排序，调用者可传 filter。不会添加全局原型方法。
-- particles 的 createParticleLayer() 每场景创建一个批次管理对象。将 layer.object 和 layer.add(options) 返回的系统的 emitter 挂入场景，随后在宿主循环调用 layer.update(dt)。该入口面向 WebGL，材质、纹理、输入几何体由调用者管理。释放时调用 layer.dispose()。粒子参数可用同一入口导出的 ConstantValue、ConstantColor、Vector4。
+- scope 接收同步函数或有 dispose 的实例，逆序调用，失败继续并汇总。清理函数必须同步；Promise 返回会报告同步契约错误并避免未处理拒绝。不要重复登记同一资源。
+- trail 返回值表示轨迹仍需后续帧。当前帧仍应绘制，才能清掉最后一段。零时间不采样，容量为 2 至 32768，不允许奇异变换或不可表示的局部 Float32 坐标；拒绝非有限采样时保留上一有效帧。轨迹是视觉对象，不参与拾取。
+- spatial 只索引显式传入的静态 Mesh。共享 BufferGeometry 的 Mesh 共用一棵局部 BVH。顶点位置变化调用任一关联 Mesh 的 refit(mesh)，拓扑变化调用 rebuild(mesh)，对所有使用该 geometry 的 Mesh 生效；单个 Mesh 替换几何后对该 Mesh rebuild。查询按世界距离排序，调用者可传同步 filter；异步返回不合法。查询回调不要重入修改同一 BVH 索引。不会添加全局原型方法。
+- particles 的 createParticleLayer() 每场景创建一个批次管理对象。将 layer.object 和 layer.add(options) 返回的系统的 emitter 挂入场景，随后在宿主循环调用 layer.update(dt)。该入口面向 WebGL，材质、纹理、输入几何体由调用者管理。释放时调用 layer.dispose()。即使一个清理回调出错也继续释放其他资源，最后汇总错误；trail 同样执行完整的资源清理。粒子参数可用同一入口导出的 ConstantValue、ConstantColor、Vector4。
 
 完整示例位于仓库 examples/code-project/extension-orbit/main.js。普通工程可用 scope.own 代替示例中的 onDispose，保留自己的 renderer 和绘制循环。
 
@@ -43,9 +43,9 @@ query.refresh(world.find({tag:'cargo'}))
 query.dispose()
 ~~~
 
-- 返回原始 Object3D 引用；范围结果按传入顺序，最近等距离选择最后一个。支持显式 exclude/filter（过滤函数由调用方管理）。
+- 返回原始 Object3D 引用；范围结果按传入顺序，最近等距离选择最后一个。支持显式 exclude/filter（过滤函数必须同步，由调用方管理）。
 - 成员由调用方选定、去重；不会遍历场景，也不假设托管/借用/已脱离 scene 对象如何归属。需要过滤脱离对象或加入托管角色时，传入相应列表。传入对象自身作为查询原点时使用同一采样坐标、排除自身；未采样的对象需提供坐标或 Vector3。
-- 只测根世界原点，不测网格表面、包围盒或 InstancedMesh 每个实例。非有限根坐标跳过（`skipped`），无效原点/半径拒绝，刷新前后的原生移动不会隐式更新快照。不要用旧快照作物理/碰撞安全判定。
+- 只测根世界原点，不测网格表面、包围盒或 InstancedMesh 每个实例。非有限根坐标跳过（`skipped`），无效原点/半径拒绝，刷新前后的原生移动不会隐式更新快照。刷新期间禁止再次刷新；宿主采样函数销毁快照后本次刷新不会重新保留成员。不要用旧快照作物理/碰撞安全判定。
 - 每次刷新采样 O(n) 并按最宽轴排序 O(n log n)；查询用轴向剪枝，分布退化或极大范围仍可能遍历全部。一次查询或需要逐次即时最新位置时使用已有 live 查询。无新增依赖（spatial 入口原有 three-mesh-bvh 仍需安装）。
 
 可复现 CPU 对照：`node --expose-gc dev/benchmarks/point-snapshot.mjs`，100/1K/10K Group、每轮 100 次最近 + 100 次半径5查询；逐一比对原始对象身份和范围顺序。包含刷新成本、保留 heap 估计；不是 GPU 渲染/FPS 或物理仿真基准。

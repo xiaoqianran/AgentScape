@@ -10,7 +10,7 @@ export function requireSync(value, message) {
   return value;
 }
 
-export function runCleanups(cleanups, run = cleanup => cleanup()) {
+export function runCleanups(cleanups, run = cleanup => requireSync(cleanup(), 'CLEANUP_MUST_BE_SYNCHRONOUS')) {
   const errors = [];
   for (const cleanup of cleanups) {
     try { run(cleanup); } catch (error) { errors.push(error); }
