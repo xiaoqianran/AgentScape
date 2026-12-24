@@ -6,12 +6,12 @@ import { authoringWorldUrl, builtInWorldUrl, codeWorldUrl } from '../navigation/
 // The full Studio remains the only owner of world editing and generation capabilities.
 export function createStudioLightweightWorkspace({ ui, environments, location = globalThis.location, onEnterRuntime = null, store = new AuthoringWorldStore() }) {
   let disposed = false;
-  const {subscribe,emit:notify,clear}=createStudioSubscriptions();
+  const {subscribe,emit:notifyListeners,clear}=createStudioSubscriptions();
   let state = Object.freeze({ worlds:[], status:null, loading:true, fileError:'' });
   const notify = (patch) => {
     if (disposed) return;
     state = Object.freeze({ ...state, ...patch });
-    notify();
+    notifyListeners();
   };
   const navigate = (url) => { location.assign(url); };
   const currentHref = () => location.href;

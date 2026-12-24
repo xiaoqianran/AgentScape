@@ -67,6 +67,7 @@ export function bindRuntimeEvents({ world, editor, inspector, taskPanel, ui, aut
   listen('object.duplicated',({ sourceId, id })=>log(`已复制：${sourceId} → ${id}`,'tool'));
   listen('history.recorded',({ label })=>log(`历史记录：${label}`,'history'));
   listen('history.applied',({ direction, label })=>log(`${direction === 'undo' ? '撤销' : direction === 'redo' ? '重做' : direction}：${label}`,'history'));
+  listen('history.skipped',({id})=>log('已跳过失效对象的历史记录：'+id+'；未修改其他对象，原编辑覆盖仍保留。','history'));
   listen('sceneGraph.updated',({ edges })=>{
     log(`场景图 · ${edges} 条关系`,'graph');
     if (editor.selectedId && world.queries.hasObject(editor.selectedId)) inspector.render(editor.selectedId);

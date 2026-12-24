@@ -1,3 +1,4 @@
+import {StudioObjectSelector} from './StudioObjectSelector';
 import { SourceWorkspace } from './SourceWorkspace';
 import {projectCompatibility} from '../../code-project/ProjectCompatibility.js';
 import {sourceBytes,encodeResource} from '../../../../application/native-scene/ProjectSize.js';
@@ -588,7 +589,7 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
     setHistoryBusy(true);setError('');setHistoryFeedback('');
     try{
       const result=await session.scene.history({operation,expectedRevision:session.scene.getRevision()});
-      setHistoryFeedback(result.value?.applied?(operation==='undo'?'已撤销':'已重做'):'无可用历史记录');refresh();
+      setHistoryFeedback(result.value?.skipped?'已跳过失效对象的历史记录：'+result.value.skipped.id+'；原编辑覆盖仍保留。':result.value?.applied?(operation==='undo'?'已撤销':'已重做'):'无可用历史记录');refresh();
     }catch(cause){setError(cause instanceof Error?cause.message:String(cause));}
     finally{setHistoryBusy(false);}
   };
@@ -601,12 +602,9 @@ export function CodeProjectActions({controller,selected,onSelect}:{controller:an
     <h3>对象与交互</h3>
     {!session||!commands?<p>运行项目后，注册的对象和动作会显示在这里。</p>:<>
       <ProjectInteractionDirectory controller={controller} groups={groups} actor={actor} refresh={refresh} disabled={anyBusy||actionsDisabled} acquire={acquireAction} onSelect={onSelect} query={query} setQuery={setQuery} setPage={setPage} visible={visible} live={live} pageCount={pageCount} currentPage={currentPage}/>
-      <label className="code-world-target">场景对象
-        <select aria-label="交互对象" value={selected} disabled={anyBusy} onChange={event=>onSelect(event.target.value)}>
-          <option value="">请选择对象</option>
-          {targets.map(item=><option key={item.id} value={item.id}>{item.label} · {item.source}</option>)}
-        </select>
-      </label>
+      <StudioObjectSelector key={state.runtimeId} items={targets} selected={selected} onSelect={onSelect} disabled={anyBusy}
+        className="code-world-target" selectLabel="交互对象" searchLabel="搜索交互对象" pageLabel="交互对象分页"
+        placeholder="请选择对象" optionLabel={item=>item.label+' · '+item.source}/>
       {target?<div className="code-world-target-header"><strong>{target.label}</strong><small>{target.id} · {target.source}</small></div>:null}
       {current?<PhysicsSummary inspection={current}/>:null}
       {actionsDisabled?<p className="affordance-reason" role="note">模拟已暂停，恢复世界时间后才能执行物理操作。</p>:null}
