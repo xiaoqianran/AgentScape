@@ -34,6 +34,10 @@ In a client use `client.operations()`, or the CLI `agentscape connect`, to obtai
 | `scene.verify` | read | optional | unsupported | — | `criteria`, `snapshot`? |
 | `scene.save` | export | optional | unsupported | — | `format`? |
 | `scene.interact` | action | optional | required | — | `interaction` |
+| `physics.inspect` | read | required | unsupported | — | `id` |
+| `navigation.preview` | read | required | unsupported | — | `actor`, `position` |
+| `navigation.diagnose` | read | required | unsupported | — | `actor`, `position` |
+| `navigation.move` | action | required | required | required | `actor`, `position` |
 | `simulation.step` | simulation | required | required | optional | `steps` |
 | `task.status` | read | optional | unsupported | — | `jobId` |
 | `task.cancel` | action | optional | unsupported | — | `jobId` |

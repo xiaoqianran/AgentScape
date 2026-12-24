@@ -25,8 +25,9 @@ Local frame-by-frame updates stay in-process. Not all native objects or custom c
 ## Remote APIs
 
 - [Generated operation index](modules/world-operation-reference.md) lists every canonical operation, required envelope fields and top-level parameters. `node dev/generate-world-operation-reference.mjs --json` yields the exact source schemas.
+- [Physics and navigation control](capabilities/remote-physics-navigation.md): typed physics observations, real route preview/diagnosis and revision-checked navigation jobs for authorized worlds.
 - [Protocol semantics](architecture/world-operation-protocol.md) explains authorization, request IDs, errors, transactions and verification.
-- [Python SDK](../sdk/python/README.md#control-a-world-from-python): the same discovered v1 operation catalog, typed receipts, snapshot and transaction helpers. Its existing generation CLI is distinct from the Node world-control CLI.
+- [Python SDK](../sdk/python/README.md#control-a-world-from-python): the same discovered v1 operation catalog, typed receipts, snapshot, transaction and `watch_revisions()` streaming helpers. Its existing generation CLI is distinct from the Node world-control CLI.
 - [Node client types](../sdk/engine/client.d.mts), [CLI guide](../sdk/engine/README.md#remote-cli-and-node-client) and [recovery contract](architecture/world-reconnection.md).
 - [Real-time revision streams](architecture/world-revision-streams.md): the Node client `watchRevisions()` and CLI `world watch` receive live revision invalidations. This is a bounded resume stream for headless managed edits, not a physics/rendering feed.
 - The live server catalog (`client.operations()` / `agentscape connect`) is authoritative for the currently authenticated identity. A generic operation may be absent from a restricted profile.
@@ -39,5 +40,7 @@ Local frame-by-frame updates stay in-process. Not all native objects or custom c
 4. `node sdk/engine/cli.mjs --help` shows available shorthand commands; use `op <operation> --stdin` with a JSON object for the remaining advertised operations.
 
 The example uses the source checkout client. In an installed package import `connect` from `agentscape3d-engine/client`. New main-branch capabilities may not exist in the last published npm version; don't infer published status from the source version.
+
+For performance planning, see [10,000 mixed roots and real RTX 4060 rendering evidence](evidence/mixed-world-2026-12-24.md). The current benchmark differentiates independent GLB decode, body simulation, visible rendering, combined work, and a pixel-identical static instancing control (not an automatic runtime optimization).
 
 For general development, use [documentation navigation](README.md), [package boundaries](sdk-packages.md), and [all runnable examples](../examples/README.md).
