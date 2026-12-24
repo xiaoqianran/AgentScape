@@ -1,0 +1,62 @@
+{
+  "name": "agentscape3d-runtime",
+  "version": "0.0.0-development",
+  "private": true,
+  "type": "module",
+  "description": "Headless AgentScape world with explicit physics and navigation providers",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./rapier": {
+      "types": "./dist/rapier.d.ts",
+      "import": "./dist/rapier.js"
+    },
+    "./recast": {
+      "types": "./dist/recast.d.ts",
+      "import": "./dist/recast.js"
+    },
+    "./jolt": {
+      "types": "./dist/jolt.d.ts",
+      "import": "./dist/jolt.js"
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "npm run build",
+    "verify": "node test/install.mjs"
+  },
+  "dependencies": {
+    "three-mesh-bvh": "^0.9.18",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "three": "^0.187.0",
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@recast-navigation/core": "^0.44.0",
+    "@recast-navigation/generators": "^0.44.0",
+    "jolt-physics": "1.1.1"
+  },
+  "peerDependenciesMeta": {
+    "@dimforge/rapier3d-compat": {
+      "optional": true
+    },
+    "@recast-navigation/core": {
+      "optional": true
+    },
+    "@recast-navigation/generators": {
+      "optional": true
+    },
+    "jolt-physics": {
+      "optional": true
+    }
+  },
+  "types": "./dist/index.d.ts"
+}

@@ -1,0 +1,37 @@
+export type Vec3 = [number, number, number];
+export type Quat = [number, number, number, number];
+export interface ProviderProfile { identity:string; capabilities:string[] }
+export interface PhysicsProvider {
+  profile():ProviderProfile & { solverEnabled:boolean };
+}
+export interface NavigationProvider { profile():ProviderProfile }
+export interface WorldSnapshot {
+  schema:'agentscape.scene'; schemaVersion:1;
+  objects:Array<{ id:string; assetId:string; transform:{ position:Vec3; quaternion:Quat; scale:Vec3 } }>;
+}
+export interface HeadlessWorld {
+  readonly ready:boolean;
+  readonly revision:number;
+  readonly physics:PhysicsProvider;
+  readonly navigation:null | NavigationProvider & {
+    findPath(start:Vec3, end:Vec3):Promise<{ reachable:boolean; path:Vec3[]; reason?:string }>;
+  };
+  readonly commands:{
+    spawn(assetId:string, options?:{ id?:string; position?:Vec3; quaternion?:Quat; scale?:number; signal?:AbortSignal }):Promise<string | {status:string; assetId:string}>;
+    transform(id:string, pose:{position?:Vec3; quaternion?:Quat; scale?:number}):{status:string; id:string};
+  };
+  readonly history?:{ undo():Promise<unknown>; redo():Promise<unknown> };
+  readonly simulation:{ readonly tick:number; step():{ tick:number; time:number; dt:number; skipped?:boolean } };
+  init():Promise<this>;
+  mutate<T>(label:string, change:()=>T|Promise<T>):Promise<T>;
+  snapshot():WorldSnapshot;
+  restore(snapshot:WorldSnapshot):Promise<unknown>;
+  dispose():void;
+}
+/** The stable preview surface. Custom factories must return full WorldRuntime-compatible providers. */
+export declare function createHeadlessWorld(options?:{
+  physicsFactory?:()=>PhysicsProvider;
+  navigationBackendFactory?:()=>NavigationProvider;
+  assetModule?:{ registry:object; loader:object; catalog:object; compiledStore:object; getManifest:Function; hasAsset:Function; assertCompatibleManifest:Function; instantiate:Function };
+  environmentFactory?:(host:{scene:object; renderer:object|null})=>{root:object; colliders:unknown[]; dispose?():void} | Promise<{root:object; colliders:unknown[]; dispose?():void}>;
+}):HeadlessWorld;
