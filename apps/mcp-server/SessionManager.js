@@ -91,12 +91,16 @@ export class SessionManager {
  }
  async export(s) {
   if(s.host.world.mutationOwner) throw new Error('SESSION_BUSY');
-  const snapshot=s.host.world.serialize({name:'Remote MCP snapshot'}),json=JSON.stringify(snapshot);
-  if(Buffer.byteLength(json)>this.maxExportBytes) throw new Error('EXPORT_LIMIT');
-  const name=`snapshot-${randomUUID()}.json`,temporary=path.join(s.directory,`${name}.tmp`),target=path.join(s.directory,name);
-  try { await writeFile(temporary,json,{flag:'wx'}); JSON.parse(await readFile(temporary,'utf8')); await rename(temporary,target); }
-  finally { await rm(temporary,{force:true}); }
-  return {state:'exported',fileName:name,bytes:Buffer.byteLength(json),snapshot,scope:'scene-json-only'};
+  const snapshot=s.host.world.serialize({name:'Remote MCP snapshot'});
+  return {...await this.writeExport(s,'snapshot',snapshot),snapshot,scope:'scene-json-only'};
+ }
+ async writeExport(s,prefix,value) {
+  const json=JSON.stringify(value),bytes=Buffer.byteLength(json);
+  if(bytes>this.maxExportBytes)throw new Error('EXPORT_LIMIT');
+  const fileName=`${prefix}-${randomUUID()}.json`,temporary=path.join(s.directory,`${fileName}.tmp`),target=path.join(s.directory,fileName);
+  try {await writeFile(temporary,json,{flag:'wx'});JSON.parse(await readFile(temporary,'utf8'));await rename(temporary,target);}
+  finally {await rm(temporary,{force:true});}
+  return {state:'exported',fileName,bytes};
  }
  async save(owner,s) {
   if(s.host.world.mutationOwner) throw new Error('SESSION_BUSY');
@@ -120,12 +124,7 @@ export class SessionManager {
  async exportAuthoring(s) {
   const document=s.host.session.authoring.export();
   const draft={schema:'agentscape.remote-authoring',schemaVersion:1,sources:s.host.authoringSources,document,promotions:s.host.session.promotion.exportState()};
-  const json=JSON.stringify(draft);
-  if(Buffer.byteLength(json)>this.maxExportBytes) throw new Error('EXPORT_LIMIT');
-  const fileName=`authoring-${randomUUID()}.json`,temporary=path.join(s.directory,`${fileName}.tmp`),target=path.join(s.directory,fileName);
-  try {await writeFile(temporary,json,{flag:'wx'});JSON.parse(await readFile(temporary,'utf8'));await rename(temporary,target);}
-  finally {await rm(temporary,{force:true});}
-  return {state:'exported',fileName,bytes:Buffer.byteLength(json),scope:'authoring-source-and-document-only',draft};
+  return {...await this.writeExport(s,'authoring',draft),scope:'authoring-source-and-document-only',draft};
  }
  close(owner,id) {
   const s=this.sessions.get(id);
