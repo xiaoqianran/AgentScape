@@ -138,12 +138,17 @@ export function attach(scene) {
 
   async function invoke(target, name, args = {}, options = {}) {
     ensureOpen();
+    options.signal?.throwIfAborted();
     const entry = find(target);
     if (!entry) fail('SEMANTIC_ENTITY_NOT_FOUND');
     const action = entry.actions.get(name);
     if (!action) fail('SEMANTIC_ACTION_NOT_FOUND');
     const context = { object: entry.object, world, signal: options.signal };
-    if (action.available && !action.available(context)) fail('SEMANTIC_ACTION_UNAVAILABLE');
+    if (action.available) {
+      const available = action.available(context);
+      options.signal?.throwIfAborted(); // availability is host code too
+      if (!available) fail('SEMANTIC_ACTION_UNAVAILABLE');
+    }
     const value = await action.execute(args, context);
     emit('action.invoked', entry.id);
     return value;

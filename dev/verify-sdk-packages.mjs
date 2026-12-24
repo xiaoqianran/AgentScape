@@ -2,6 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
+import { isBuiltin } from 'node:module';
+import { init, parse } from 'es-module-lexer';
+
+await init;
 
 const root = resolve(import.meta.dirname, '..');
 const npmCli = process.env.npm_execpath;
@@ -36,6 +40,17 @@ for (const item of packages) {
   } else if (item.name === 'agentscape3d-engine') {
     for (const file of ['dist/index.js', 'dist/node.js', 'dist/mcp.js', 'dist/runtime-host.js', 'dist/runtime-host.d.ts', 'dist/runtime/package.json', 'cli.mjs', 'client.mjs', 'client.d.mts', 'remote.mjs']) {
       if (!includes(file)) throw new Error('Engine is missing ' + file);
+    }
+    const dependencies = { ...manifest.dependencies, ...manifest.peerDependencies };
+    for (const file of [...paths].filter(path => /^dist\/[^/]+\.js$/.test(path))) {
+      for (const { n:id } of parse(readFileSync(join(directory, file), 'utf8'))[0]) {
+        if (!id || id.startsWith('.') || id.startsWith('/') || isBuiltin(id)) continue;
+        const pkg = id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/');
+        if (!Object.hasOwn(dependencies, pkg)) throw new Error(file + ' imports undeclared dependency ' + pkg);
+      }
+    }
+    for (const file of ['starter/index.html','starter/main.js','dist/runtime/public/assets/agent-robot.glb','dist/runtime/public/assets/cabinet.glb']) {
+      if (!includes(file)) throw new Error('Engine starter is missing ' + file);
     }
     if ([...paths].some(file => file.startsWith('site/'))) throw new Error('Engine must not bundle Studio site');
     for (const file of ['index.js','pages.js']) {
@@ -84,6 +99,17 @@ try {
     "console.log('Isolated npm core consumer passed');"
   ].join('\n'));
   execFileSync(process.execPath, ['smoke.mjs'], { cwd: consumer, stdio: 'inherit' });
+  // Type-check the public exports of the actual packed files, outside the monorepo.
+  const enginePack = JSON.parse(npm(['pack', '--json', '--ignore-scripts', '--pack-destination', temporary], join(root, 'sdk/engine')));
+  const engineArchive = enginePack['agentscape3d-engine'] || enginePack[0];
+  const engineDir = join(consumer, 'node_modules/agentscape3d-engine');
+  mkdirSync(engineDir);
+  execFileSync('tar', ['-xf', join(temporary, engineArchive.filename), '--strip-components=1', '-C', engineDir]);
+  writeFileSync(join(consumer, 'consumer.mts'), readFileSync(join(root, 'tests/fixtures/sdk-consumer.mts')));
+  writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({compilerOptions:{
+    strict:true, noEmit:true, module:'NodeNext', target:'ES2022', types:[]
+  }, files:['consumer.mts']}));
+  execFileSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', consumer], {stdio:'inherit'});
 } finally {
   if (dirname(temporary) !== resolve(tmpdir()) || !basename(temporary).startsWith('agentscape-core-pack-')) {
     throw new Error('Unsafe temp cleanup path');

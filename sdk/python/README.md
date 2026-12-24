@@ -52,6 +52,8 @@ On Windows, the SDK may discover a short-lived Connector handoff from Credential
 
 ## CLI
 
+This Python CLI is for generation. For Node world-control commands use `npx agentscape3d-engine doctor` explicitly if both packages provide an `agentscape` executable on PATH.
+
 ```bash
 agentscape probe
 agentscape image "a red apple" --output reference.png

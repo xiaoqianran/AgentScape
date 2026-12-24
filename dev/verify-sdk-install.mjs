@@ -32,7 +32,11 @@ try {
   const consumer = join(temporary, 'consumer'); mkdirSync(consumer);
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name: 'agentscape-clean-consumer', private: true, type: 'module' }));
   const installation = npm(['install', '--ignore-scripts', '--no-audit', '--no-fund',
-    'meshline@3.3.1', ...[packed,enginePacked,studioPacked,extrasPacked].map(item => join(temporary,item.filename))], consumer);
+    'vite@' + JSON.parse(readFileSync(join(root, 'node_modules/vite/package.json'))).version, 'meshline@3.3.1', ...[packed,enginePacked,studioPacked,extrasPacked].map(item => join(temporary,item.filename))], consumer);
+  // Build the real emitted starter as a third-party Vite app (no repository module resolution).
+  const starter = join(consumer, 'first-world');
+  execFileSync(process.execPath, [join(consumer,'node_modules/agentscape3d-engine/cli.mjs'),'starter',starter]);
+  execFileSync(process.execPath, [join(consumer,'node_modules/vite/bin/vite.js'),'build','--base','/first-world/'], {cwd:starter, stdio:'inherit'});
   writeFileSync(join(consumer,'extras.mjs'), `
 import assert from 'node:assert/strict';
 import * as T from 'three';

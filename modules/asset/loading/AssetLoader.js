@@ -3,13 +3,18 @@ import { Errors } from '../model/errors.js';
 import { disposeObject3D, RELEASE_RESOURCE } from '../../rendering/disposeObject3D.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { builtinAssetFactories } from './builtins/BuiltinAssets.js';
-import { builtinVisualSources } from '../registry/manifests/index.js';
+import { assetManifests, builtinVisualSources } from '../registry/manifests/index.js';
 
 export class AssetLoader {
-  constructor({ registry, compiledStore = null, gltfLoader = new GltfAssetLoader(), factories = builtinAssetFactories, maxResidentBytes = 256 * 1024 * 1024, headless = typeof globalThis.window === 'undefined' || typeof globalThis.document === 'undefined' } = {}) {
+  constructor({ registry, assetBaseUrl = null, compiledStore = null, gltfLoader = new GltfAssetLoader(), factories = builtinAssetFactories, maxResidentBytes = 256 * 1024 * 1024, headless = typeof globalThis.window === 'undefined' || typeof globalThis.document === 'undefined' } = {}) {
     if (!registry?.getManifest || !registry?.has) throw new TypeError('AssetLoader requires an AssetRegistry');
     if (!gltfLoader || typeof gltfLoader.loadScene !== 'function') throw new TypeError('AssetLoader requires a glTF asset loader');
     this.registry = registry;
+    // A relative browser path has no origin in a headless host; keep its native loader unchanged.
+    const documentBase = globalThis.document?.baseURI;
+    this.assetBaseUrl = assetBaseUrl && (documentBase || URL.canParse(assetBaseUrl))
+      ? new URL(assetBaseUrl, documentBase) : null;
+    if (this.assetBaseUrl && !this.assetBaseUrl.pathname.endsWith('/')) this.assetBaseUrl.pathname += '/';
     this.compiledStore = compiledStore;
     this.gltfLoader = gltfLoader;
     this.factories = new Map(Object.entries(factories || {}));
@@ -34,7 +39,12 @@ export class AssetLoader {
     // A builtin remains portable without embedded GLB bytes. Its browser
     // presentation can be a shared skinned model; headless uses its factory.
     const visualSource=manifest.source?.kind==='builtin'&&!this.headless?builtinVisualSources[manifest.id]:null;
-    if (visualSource) object=await this.instantiateShared({...manifest,source:visualSource},signal);
+    const builtinSource = visualSource || (manifest.source?.kind === 'glb' &&
+      manifest.source.url === assetManifests[manifest.id]?.source?.url ? manifest.source : null);
+    if (builtinSource) {
+      const source = this.assetBaseUrl ? { ...builtinSource, url:new URL(builtinSource.url.slice(1), this.assetBaseUrl).href } : builtinSource;
+      object = await this.instantiateShared({ ...manifest, source }, signal);
+    }
     else if (['glb', 'compiled'].includes(manifest.source?.kind)) object = await this.instantiateShared(manifest, signal);
     else {
       const factory = this.factories.get(assetId);

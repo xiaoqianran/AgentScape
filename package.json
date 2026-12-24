@@ -73,6 +73,7 @@
     "test:dev-startup": "node dev/benchmarks/dev-home-startup.mjs"
   },
   "dependencies": {
+    "@babel/parser": "7.29.14",
     "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5",
     "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5",
@@ -121,7 +122,6 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.14",
     "@playwright/test": "^1.65.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

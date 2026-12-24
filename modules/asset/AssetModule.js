@@ -69,6 +69,7 @@ export function createAssetModule({
   manifestStore = undefined,
   libraryStore = undefined,
   gltfLoader = undefined,
+  assetBaseUrl = null,
   now = () => Date.now()
 } = {}) {
   const store = compiledStore || new CompiledAssetStore({ indexedDBImpl: volatile ? null : optionalStorage('indexedDB') });
@@ -77,7 +78,7 @@ export function createAssetModule({
     : manifestStore;
 
   const registry = new AssetRegistry({ manifests });
-  const loader = new AssetLoader({ registry, compiledStore:store, ...(gltfLoader ? {gltfLoader} : {}) });
+  const loader = new AssetLoader({ registry, assetBaseUrl, compiledStore:store, ...(gltfLoader ? {gltfLoader} : {}) });
   const catalog = new AssetCatalog({ registry });
 
   const durableLibrary = libraryStore === undefined

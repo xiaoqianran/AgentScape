@@ -2,7 +2,7 @@
 
 ![AgentScape — A Shared 3D World for Humans & AI](docs/assets/agentscape-hero.png)
 
-> 当前工作区版本为 `2.0.0-dev.1`，Core、Engine 和 Studio 的包清单版本为 `1.0.0`，发布状态需另行核验。参见 [Beta 4 发布候选说明](docs/releases/1.0.0-beta.4.md)、[Beta 2 发布记录](docs/releases/1.0.0-beta.2.md)和 [SDK 安装指南](docs/sdk-packages.md)。
+> [开发者 API 与示例](docs/developer-api.md) · [SDK 安装与迁移](docs/sdk-packages.md)。工作区版本与 npm 包版本独立；安装版本以 npm 的 `latest` 标签为准。
 
 [原生工程导入与物品语义](docs/modules/native-semantics.md) · [普通 Three.js 书桌示例](examples/code-project/native-reading-desk)
 
@@ -10,7 +10,7 @@
 
 **让人和 AI 能够操作同一个交互式 3D 世界。**
 
-自由代码项目入口已加入开发工作区：运行多文件 Three.js、Shader 和持续逻辑，自定义可供 AI 发现的动作，保存代码与状态后重开。详见 [Code Project](docs/modules/code-project.md)，本地示例 `/examples/code-project/`；是否包含在现有 Beta 包中需以已发布 tarball 为准。
+自由代码项目入口已加入开发工作区：运行多文件 Three.js、Shader 和持续逻辑，自定义可供 AI 发现的动作，保存代码与状态后重开。详见 [Code Project](docs/modules/code-project.md)，本地示例 `/examples/code-project/`。
 
 Three.js 渲染、Rapier 物理和 Recast 导航共享真实世界状态。人物能够走近物体、拾取和放置；请求成功与实际行为验证分开报告。
 
@@ -45,7 +45,7 @@ npm run starter
 
 首页在 `/`，Studio 编辑器在 `/studio/`，Starter 教学页在 `/starter/`，诊断台在 `/observatory/`。公开 npm 包 `agentscape3d` 分发 SDK、CLI 和 MCP 能力，不包含网站前端；Starter CLI 生成独立 SDK 示例工程，不包含 Studio 工作台。现有 MCP 的独立世界、程序化资产、真实交互与可信恢复继续保留。本机代码资产默认可通过受限 QuickJS Worker 运行，无须 Docker；公网不可信源码执行必须配置操作系统隔离后端，否则明确拒绝。
 
-SDK 已支持自包含 GLB Visual、受约束 Recipe、完整项目包和三种 StylePack；Starter 的按钮仍保持最小学习范围，Studio 提供风格切换。Scene Project 使用内置世界目录；SDK 默认纪念大厅，浏览器专属环境不支持 Headless。实体总数不固定为 32，激活、分页与存储有独立预算；YAML、任意 Shader 插件和通用压缩包上传不属于 v1。发布后可使用 `npm install agentscape3d` 和 `npx agentscape3d starter my-world`；发布前请参考 [SDK 本地打包说明](sdk/typescript/README.md)。
+SDK 已支持自包含 GLB Visual、受约束 Recipe、完整项目包和三种 StylePack；Starter 的按钮仍保持最小学习范围，Studio 提供风格切换。Scene Project 使用内置世界目录；SDK 默认纪念大厅，浏览器专属环境不支持 Headless。实体总数不固定为 32，激活、分页与存储有独立预算；YAML、任意 Shader 插件和通用压缩包上传不属于 v1。运行 `npx agentscape3d-engine starter my-world` 创建独立示例；轻量 Core 没有 CLI。
 
 ## 验证与贡献
 

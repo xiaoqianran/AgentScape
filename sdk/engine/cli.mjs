@@ -38,6 +38,8 @@ if (command === 'mcp') {
 } else if (['list','open','run'].includes(command)) {
   const { runWorldRuntimeCli } = await import('./dist/runtime-host.js');
   await runWorldRuntimeCli(command,args);
+} else if (command === 'assets') {
+  await installBuiltinAssets(resolve(args[0] || 'public'));
 } else if (command === 'starter' || command === 'init') {
   const directory = resolve(args[0] || 'my-agentscape-world');
   await mkdir(directory, { recursive: true });
@@ -50,12 +52,13 @@ if (command === 'mcp') {
       dependencies: { 'agentscape3d-engine': pkg.version, three: '^0.187.0' },
       devDependencies: { vite: '^8.2.2' }
     }, null, 2),
-    'index.html': '<!doctype html><html><head><title>AgentScape Engine Starter</title></head><body style="margin:0"><div id="app" style="width:100vw;height:100vh"></div><script type="module" src="/main.js"></script></body></html>',
-    'main.js': "import { AgentScape } from 'agentscape3d-engine';\nconst world = await AgentScape.open({canvas:'#app'});\nawait world.addModel({id:'table',asset:'builtin://table',position:[0,0,3]});\nawait world.addModel({id:'cup',asset:'builtin://cup',position:[2,0,2]});\nwindow.world = world;\n"
+    'index.html': await readFile(new URL('./starter/index.html', import.meta.url), 'utf8'),
+    'main.js': await readFile(new URL('./starter/main.js', import.meta.url), 'utf8')
   };
   for (const [name, text] of Object.entries(files)) {
     await writeFile(resolve(directory, name), text, { flag: 'wx' });
   }
+  await installBuiltinAssets(resolve(directory, 'public'));
   console.log('Created ' + directory + '. Run npm install, then npm run dev.');
 } else if (remote.includes(command)) {
   try {
@@ -79,7 +82,25 @@ if (command === 'mcp') {
     process.exitCode = 2;
   } else {
     const { remoteHelp } = await import('./remote.mjs');
-    console.log('Local: agentscape starter [directory] | mcp | web/start [--worlds directory] | list | open <slug> | run <entry> --worlds directory');
+    console.log('Local: agentscape starter [directory] | assets [public-directory] | mcp | web/start [--worlds directory] | list | open <slug> | run <entry> --worlds directory');
     console.log(remoteHelp);
+  }
+}
+
+async function installBuiltinAssets(publicDir) {
+  const destination = resolve(publicDir, 'assets');
+  await mkdir(destination, { recursive: true });
+  for (const name of ['agent-robot.glb', 'cabinet.glb']) {
+    const source = new URL('./dist/runtime/public/assets/' + name, import.meta.url);
+    const bytes = await readFile(source).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return readFile(new URL('../../public/assets/' + name, import.meta.url)); // unbuilt source checkout
+    });
+    const target = resolve(destination, name);
+    try { await writeFile(target, bytes, { flag:'wx' }); }
+    catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      if (!(await readFile(target)).equals(bytes)) throw Error('Refusing to overwrite existing asset: ' + target);
+    }
   }
 }

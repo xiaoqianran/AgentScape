@@ -11,6 +11,21 @@ AgentScape extends a host-owned Three.js scene; it doesn't require replacing Thr
 | Remote authorized control | Node client, CLI or Python client | `agentscape3d-engine/client`, `agentscape`, Python `WorldClient` |
 | Agent tool discovery | MCP | `agentscape3d-engine/mcp` |
 
+## First verified interaction (no clone or AI key)
+
+Use Node 22.12+ and a WebGL2 browser:
+
+```sh
+npx agentscape3d-engine starter my-world
+cd my-world
+npm install
+npm run dev
+```
+
+Open the printed URL, click **Pick up cup** and wait for **Verified**. A submitted job alone does not mean the cup moved. Use the installed CLI version that includes this walkthrough; older starters may only display the objects.
+
+For an existing browser project, run `npx agentscape3d-engine assets public` to install the two bundled GLBs (no network fetch on startup). Use your bundler's static directory. For a non-root deployment, pass the public base directory, with a trailing slash: `AgentScape.open({ canvas, assetBaseUrl:'/my-world/' })`. The starter already passes Vite's configured base. Existing assets with different contents are never overwritten.
+
 ## Local APIs
 
 - [Core declarations](../sdk/typescript/src/core.d.ts): register, unregister, inspect, list, actions, subscriptions, plugin lifecycle, dispose. [Runnable Core example](../examples/semantic-core/basic.mjs).
@@ -18,7 +33,7 @@ AgentScape extends a host-owned Three.js scene; it doesn't require replacing Thr
 - [Physics](modules/physics.md), [Navigation](modules/navigation.md) and [Spatial](modules/spatial.md) describe the actual engine contracts, rather than a separate remote world.
 - Host-created Three.js resources remain host-owned; disposing a semantic binding is not the same as disposing geometry, materials or the renderer.
 
-Both Core and the native Engine handle expose `getObject(idOrObject)` for identity-preserving lookup. The Engine keeps its existing `get(id)` alias and returns `null` for missing/expired identities. `unregister` on the Engine detaches only borrowed bindings and returns `false` if already absent; managed actors still use their own remove action. Core and native registration return different teardown handles, and Core throws after disposal; those lifecycles are deliberately not interchangeable.
+Both Core and the native Engine handle expose `getObject(idOrObject)` for identity-preserving lookup. The Engine keeps its existing `get(id)` alias and returns `null` for missing/expired identities. `unregister` on the Engine detaches only borrowed bindings and returns `false` if already absent; managed actors still use their own remove action. Core registration returns an unregister function; native Engine registration returns a handle with `.remove()`. A single-argument Engine `attach(scene)` returns synchronous Core; pass the second options argument to activate the async native Engine. Both expose `.dispose()`; legacy `AgentScape.attach(options)` returns a session with `.close()`.
 
 Local frame-by-frame updates stay in-process. Not all native objects or custom callbacks are remotely managed. Do not use the wire protocol for every animation frame.
 

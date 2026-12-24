@@ -40,6 +40,14 @@ it('runs the bundled SDK without repository sources and creates a safe Starter',
     const starter = resolve(directory, 'starter');
     execFileSync(process.execPath, ['sdk/engine/cli.mjs', 'starter', starter]);
     expect(await readFile(resolve(starter, 'main.js'), 'utf8')).toContain("from 'agentscape3d-engine'");
+    const publicDir = resolve(starter, 'public');
+    const robot = resolve(publicDir, 'assets/agent-robot.glb');
+    expect(await readFile(robot)).toEqual(await readFile('public/assets/agent-robot.glb'));
+    const installAssets = () => execFileSync(process.execPath, ['sdk/engine/cli.mjs', 'assets', publicDir], { stdio:'pipe' });
+    installAssets();
+    await writeFile(robot, 'custom model');
+    expect(installAssets).toThrow();
+    expect(await readFile(robot, 'utf8')).toBe('custom model');
     expect(() => execFileSync(process.execPath, ['sdk/engine/cli.mjs', 'starter', starter], { stdio: 'pipe' })).toThrow();
   } finally {
     // mkdtemp returns a verified task-local path; no user paths are removed.
