@@ -41,3 +41,13 @@ Local candidate at a0efcae3, initial → all reachable internal JS files: Core 1
 Official registry 1.0.1, Windows x64, Node 24.24.0, npm 11.21.3: isolated Core installed 2 packages (Core + normal Three peer) totaling 21,087,030 bytes; the 9,807-byte Core tarball is not the install size. Engine installed 89 packages / 275,782,940 bytes from an 18,866,626-byte tarball. Repacking that exact Engine with only its three UI dependencies removed installed 85 packages / 267,339,727 bytes: **8,443,213 bytes (3.06%) and 4 installed packages saved**, not a rendering speedup. All eight tested Engine public entry/condition combinations loaded; semantic scene registration and the host-injected Fiber adapter passed with the three UI packages absent. Timings from differently warmed installs should not be compared. This is not a claim about user code that relied on undeclared transitive React imports; applications must declare their own React when using it.
 
 For a new local package, build its artifacts first and use e.g. `npm run sdk:audit:install -- --folder=sdk/extras --output=extras.json`. Unknown packages are explicitly **inventory-only**, not implicitly certified. `--baseline=path.json` can pin reviewed entries, exports and direct dependencies using the same schema. The default measures normal installation, without optional peers. Optional-only entries are identified in `requiresOptionalPeers` instead of counted as a successful import; `--with-optional-peers` explicitly installs and probes those integrations and changes the measured footprint. The three compatibility packages remain the only default audit targets; no additional target is published.
+
+On source baseline a0efcae3, the separately built and installed local packages measured:
+
+| Package | Files in archive | Packed B | Unpacked B | Installed packages | Installed B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Core | 9 | 13,984 | 82,259 | 2 | 21,113,569 |
+| Engine before change | 682 | 18,935,064 | 47,041,185 | 89 | 276,009,725 |
+| Studio | 463 | 52,862,917 | 84,273,699 | 1 | 84,275,757 |
+
+The local Engine's temporary 22-dependency trial installed 85 packages / 267,566,512 bytes, preserved all eight public export sets, and passed the host-injection smoke. The actual edited Engine manifest (not a trial tarball) then installed 85 packages / 267,566,505 bytes; tiny byte differences between consumers are not significant. No root dependencies, versions or public entry paths changed. `createSeatPosture`, present on this development line but not in published 1.0.1, is included in the API compatibility check. The independent Studio package includes its own prebuilt UI; its CLI can serve the site with no Engine or React installation.

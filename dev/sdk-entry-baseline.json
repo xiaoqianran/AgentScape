@@ -34,16 +34,13 @@
       "es-module-lexer",
       "jolt-physics",
       "quickjs-emscripten",
-      "react",
-      "react-dom",
       "rolldown",
       "semver",
       "sharp",
       "sucrase",
       "three-gsmesh",
       "three-mesh-bvh",
-      "zod",
-      "zustand"
+      "zod"
     ],
     "entries": [
       ".#browser",
@@ -80,6 +77,7 @@
         "createFiberCanvas",
         "createNativeOverlayCheckpoint",
         "createSceneObserver",
+        "createSeatPosture",
         "listNativeScenes",
         "listProjectLibraries",
         "observeNativeRenderer",
@@ -106,6 +104,7 @@
         "createFiberCanvas",
         "createNativeOverlayCheckpoint",
         "createSceneObserver",
+        "createSeatPosture",
         "listNativeScenes",
         "listProjectLibraries",
         "observeNativeRenderer",
@@ -134,6 +133,7 @@
         "createFiberCanvas",
         "createNativeOverlayCheckpoint",
         "createSceneObserver",
+        "createSeatPosture",
         "listNativeScenes",
         "listProjectLibraries",
         "observeNativeRenderer",
@@ -171,11 +171,11 @@
       "bin:agentscape3d-studio"
     ],
     "api": {
-      ".#node": [
+      "./cli#node": [
         "runStudioCli",
         "startStudio"
       ],
-      "./cli#node": [
+      ".#node": [
         "runStudioCli",
         "startStudio"
       ]
