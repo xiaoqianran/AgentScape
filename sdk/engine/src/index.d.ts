@@ -42,8 +42,12 @@ export interface ObjectScene extends NativeSceneHandle {
     load<T>(loader:{loadAsync(url:string):Promise<T>},url:string):Promise<T>;
     generate(provider:(prompt:string,options:{signal?:AbortSignal})=>unknown,prompt:string,options?:{loader?:{loadAsync(url:string):Promise<unknown>};signal?:AbortSignal}):Promise<unknown>;
   };
+  /** Remove a borrowed binding; false if it is absent. Does not delete host geometry or managed actors. */
   unregister(target:NativeTarget):boolean;
   get(id:string):any|null;
+  /** Resolve the current public object by ID or exact Object3D reference, as in Core. */
+  getObject<T extends Exclude<NativeTarget,string>>(target:T):T|null;
+  getObject(target:NativeTarget):NativeSceneComponent['object']|null;
   find(filter?:{tag?:string}):any[];
   within(origin:NativePoint,radius:number,filter?:{tag?:string}):any[];
   nearest(origin:NativePoint,filter?:{tag?:string}):any|null;

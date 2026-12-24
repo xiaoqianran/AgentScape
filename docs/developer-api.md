@@ -18,6 +18,8 @@ AgentScape extends a host-owned Three.js scene; it doesn't require replacing Thr
 - [Physics](modules/physics.md), [Navigation](modules/navigation.md) and [Spatial](modules/spatial.md) describe the actual engine contracts, rather than a separate remote world.
 - Host-created Three.js resources remain host-owned; disposing a semantic binding is not the same as disposing geometry, materials or the renderer.
 
+Both Core and the native Engine handle expose `getObject(idOrObject)` for identity-preserving lookup. The Engine keeps its existing `get(id)` alias and returns `null` for missing/expired identities. `unregister` on the Engine detaches only borrowed bindings and returns `false` if already absent; managed actors still use their own remove action. Core and native registration return different teardown handles, and Core throws after disposal; those lifecycles are deliberately not interchangeable.
+
 Local frame-by-frame updates stay in-process. Not all native objects or custom callbacks are remotely managed. Do not use the wire protocol for every animation frame.
 
 ## Remote APIs
