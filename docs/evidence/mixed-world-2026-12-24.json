@@ -1,0 +1,236 @@
+{
+  "cpu": [
+    {
+      "profile": "mixed",
+      "count": 10000,
+      "node": "v24.24.0",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "assetBytes": 1992,
+      "assetSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+      "glbParses": 2500,
+      "primitiveMeshes": 5000,
+      "emptyGroups": 2500,
+      "steps": 90,
+      "dt": 0.016666666666666666,
+      "warmupSteps": 5,
+      "hostBuildAndParseMs": 248.26420000000002,
+      "registerMs": 5.658799999999985,
+      "lookup": {
+        "p50Ms": 0.0006000000000199179,
+        "p95Ms": 0.0011999999999829924,
+        "maxMs": 0.06749999999999545
+      },
+      "createBodiesMs": 29.959099999999978,
+      "dynamicBodies": 2500,
+      "physicsStep": {
+        "p50Ms": 6.298600000000079,
+        "p95Ms": 9.932900000000018,
+        "maxMs": 30.90530000000001
+      },
+      "copyPoses": {
+        "p50Ms": 0.8657000000000608,
+        "p95Ms": 2.7769000000000688,
+        "maxMs": 12.50789999999995
+      },
+      "sampledRssMiB": 277.94140625
+    },
+    {
+      "profile": "dense",
+      "count": 10000,
+      "node": "v24.24.0",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "assetBytes": 1992,
+      "assetSha256": "6bce21aa67b07faf8147c66e11a906289e2c71af5ba3712675553609403413b8",
+      "glbParses": 10000,
+      "primitiveMeshes": 0,
+      "emptyGroups": 0,
+      "steps": 90,
+      "dt": 0.016666666666666666,
+      "warmupSteps": 5,
+      "hostBuildAndParseMs": 823.1712,
+      "registerMs": 4.433799999999906,
+      "lookup": {
+        "p50Ms": 0.0006999999999379725,
+        "p95Ms": 0.0020999999999276042,
+        "maxMs": 0.0765999999999849
+      },
+      "createBodiesMs": 67.12579999999991,
+      "dynamicBodies": 10000,
+      "physicsStep": {
+        "p50Ms": 21.54340000000002,
+        "p95Ms": 27.316100000000006,
+        "maxMs": 216.24469999999997
+      },
+      "copyPoses": {
+        "p50Ms": 2.247100000000046,
+        "p95Ms": 3.6260000000002037,
+        "maxMs": 22.90930000000003
+      },
+      "sampledRssMiB": 412.921875
+    }
+  ],
+  "renderCheck": [
+    {
+      "browser": "159.0.8154.6",
+      "count": 1000,
+      "width": 640,
+      "height": 360,
+      "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "drawCalls": 1000,
+      "triangles": 12000,
+      "nonBlackPixels": 15411,
+      "warmup": 5,
+      "measured": 24,
+      "renderAndReadbackMs": {
+        "p50": 2.2000000029802322,
+        "p95": 3.5999999940395355,
+        "max": 96.79999999701977
+      }
+    },
+    {
+      "browser": "159.0.8154.6",
+      "count": 10000,
+      "width": 640,
+      "height": 360,
+      "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "drawCalls": 10000,
+      "triangles": 120000,
+      "nonBlackPixels": 15367,
+      "warmup": 5,
+      "measured": 24,
+      "renderAndReadbackMs": {
+        "p50": 15.200000002980232,
+        "p95": 17,
+        "max": 17.400000005960464
+      }
+    }
+  ],
+  "browserProfiles": [
+    {
+      "browser": "159.0.8154.6",
+      "mode": "render-only",
+      "count": 1000,
+      "width": 640,
+      "height": 360,
+      "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "dynamicBodies": 0,
+      "drawCalls": 1000,
+      "triangles": 12000,
+      "nonBlackPixels": 15411,
+      "warmup": 5,
+      "measured": 24,
+      "renderAndReadbackMs": {
+        "p50": 3.5999999940395355,
+        "p95": 5.700000002980232,
+        "max": 118.40000000596046
+      },
+      "rafIntervalMs": {
+        "p50": 5.599999999999909,
+        "p95": 127.80000000000018,
+        "max": 127.80000000000018
+      }
+    },
+    {
+      "browser": "159.0.8154.6",
+      "mode": "render-only",
+      "count": 10000,
+      "width": 640,
+      "height": 360,
+      "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "dynamicBodies": 0,
+      "drawCalls": 10000,
+      "triangles": 120000,
+      "nonBlackPixels": 15367,
+      "warmup": 5,
+      "measured": 24,
+      "renderAndReadbackMs": {
+        "p50": 18.200000002980232,
+        "p95": 20.700000002980232,
+        "max": 21
+      },
+      "rafIntervalMs": {
+        "p50": 16.800000000000182,
+        "p95": 22.5,
+        "max": 22.59999999999991
+      }
+    },
+    {
+      "browser": "159.0.8154.6",
+      "mode": "mixed-physics",
+      "count": 10000,
+      "width": 640,
+      "height": 360,
+      "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "dynamicBodies": 2500,
+      "drawCalls": 10000,
+      "triangles": 120000,
+      "nonBlackPixels": 15367,
+      "warmup": 5,
+      "measured": 24,
+      "renderAndReadbackMs": {
+        "p50": 23.899999991059303,
+        "p95": 32.70000000298023,
+        "max": 33
+      },
+      "rafIntervalMs": {
+        "p50": 27.800000000000182,
+        "p95": 38.900000000000546,
+        "max": 77.69999999999982
+      },
+      "physicsStepMs": {
+        "p50": 2.6000000089406967,
+        "p95": 13.599999994039536,
+        "max": 38.79999999701977
+      },
+      "copyPosesMs": {
+        "p50": 0.8999999910593033,
+        "p95": 1.5,
+        "max": 2.9000000059604645
+      },
+      "stepSyncRenderReadbackMs": {
+        "p50": 28,
+        "p95": 47.599999994039536,
+        "max": 73.20000000298023
+      }
+    },
+    {
+      "browser": "159.0.8154.6",
+      "mode": "dense-physics",
+      "count": 10000,
+      "width": 640,
+      "height": 360,
+      "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "dynamicBodies": 10000,
+      "drawCalls": 20000,
+      "triangles": 240000,
+      "nonBlackPixels": 31486,
+      "warmup": 5,
+      "measured": 24,
+      "renderAndReadbackMs": {
+        "p50": 35.5,
+        "p95": 56,
+        "max": 58.1000000089407
+      },
+      "rafIntervalMs": {
+        "p50": 44.899999999999636,
+        "p95": 72.59999999999945,
+        "max": 222.30000000000018
+      },
+      "physicsStepMs": {
+        "p50": 6.800000011920929,
+        "p95": 33.1000000089407,
+        "max": 181.19999998807907
+      },
+      "copyPosesMs": {
+        "p50": 1.7999999970197678,
+        "p95": 3.2000000029802322,
+        "max": 3.2999999970197678
+      },
+      "stepSyncRenderReadbackMs": {
+        "p50": 44.099999994039536,
+        "p95": 77.20000000298023,
+        "max": 220.79999999701977
+      }
+    }
+  ]
+}
