@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { PHYSICS_BACKEND_CAPABILITIES, PhysicsBackend } from './PhysicsBackend.js';
+import { PHYSICS_BACKEND_CAPABILITIES, PhysicsBackend, normalizedRay, validateColliderGeometry } from './PhysicsBackend.js';
 
 const v3=(value=[0,0,0])=>Array.isArray(value)
   ? {x:value[0],y:value[1],z:value[2]}
@@ -34,7 +34,7 @@ const createColliderDesc=(spec)=>{
   else if(spec.shape==='capsule') desc=RAPIER.ColliderDesc.capsule(spec.halfHeight,spec.radius);
   else if(spec.shape==='convexHull') desc=RAPIER.ColliderDesc.convexHull(new Float32Array(spec.vertices));
   else if(spec.shape==='trimesh') desc=RAPIER.ColliderDesc.trimesh(new Float32Array(spec.vertices),new Uint32Array(spec.indices));
-  else return null;
+  else throw new TypeError(`RapierPhysicsBackend unsupported collider shape: ${spec.shape}`);
   if(!desc) throw new Error(`Rapier rejected collider shape: ${spec.shape}`);
   return desc;
 };
@@ -123,18 +123,24 @@ export class RapierPhysicsBackend extends PhysicsBackend {
   removeBody(world,body) { if(body) world.removeRigidBody(body); }
   createColliders(world,body,specs=[],{mass,friction,restitution}={}) {
     const colliderMass=mass!=null && specs.length ? mass/specs.length : null;
-    const created=[];
-    for(const spec of specs) {
+    const descriptors=specs.map(spec=>{
+      validateColliderGeometry(spec,{trimesh:true});
       const desc=createColliderDesc(spec);
-      if(!desc) continue;
       if(spec.translation) desc.setTranslation(...spec.translation);
       if(spec.rotation) desc.setRotation(q4(spec.rotation));
       if(colliderMass!=null) desc.setMass(colliderMass);
       if(friction!=null) desc.setFriction(friction);
       if(restitution!=null) desc.setRestitution(restitution);
-      created.push(world.createCollider(desc,body));
+      return desc;
+    });
+    const created=[];
+    try {
+      for(const desc of descriptors) created.push(world.createCollider(desc,body));
+      return created;
+    } catch(error) {
+      for(const collider of created) world.removeCollider(collider,true);
+      throw error;
     }
-    return created;
   }
   colliders(body) {
     if(!body) return [];
@@ -189,10 +195,10 @@ export class RapierPhysicsBackend extends PhysicsBackend {
     if(wake) body.wakeUp?.();
     return true;
   }
-  clearBodyMotion(body,{wake=false}={}) {
+  clearBodyMotion(body,{wake=false,linear=true,angular=true}={}) {
     if(!body) return false;
-    body.setLinvel?.({x:0,y:0,z:0},wake);
-    body.setAngvel?.({x:0,y:0,z:0},wake);
+    if(linear) body.setLinvel?.({x:0,y:0,z:0},wake);
+    if(angular) body.setAngvel?.({x:0,y:0,z:0},wake);
     if(wake) body.wakeUp?.();
     return true;
   }
@@ -366,8 +372,10 @@ export class RapierPhysicsBackend extends PhysicsBackend {
     return best ? {...best,collider:world.getCollider(best.colliderKey)} : null;
   }
   raycast(world,origin,direction,maxDistance,{solid=true,predicate=null}={}) {
+    const normalized=normalizedRay(origin,direction,maxDistance);
+    if(!normalized)return null;
     this.syncSceneQueries(world);
-    const ray=new RAPIER.Ray(v3(origin),v3(direction));
+    const ray=new RAPIER.Ray(v3(normalized.origin),v3(normalized.direction));
     let best=null;
     world?.forEachCollider((collider)=>{
       if(collider.isEnabled?.()===false) return;

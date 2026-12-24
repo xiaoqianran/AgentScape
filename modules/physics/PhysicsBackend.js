@@ -2,6 +2,37 @@ export const PHYSICS_BACKEND_CAPABILITIES = Object.freeze([
   'rigid-body','articulated-body','character-controller','collision','joints','scene-query'
 ]);
 
+// A ray's maximum range is a world-space distance, independent of direction magnitude.
+export function normalizedRay(origin,direction,maxDistance) {
+  const tuple=value=>Array.isArray(value)||ArrayBuffer.isView(value)?Array.from(value):[value?.x,value?.y,value?.z];
+  const start=tuple(origin),vector=tuple(direction);
+  if(start.length!==3||vector.length!==3||!start.every(Number.isFinite)||!vector.every(Number.isFinite)||!Number.isFinite(maxDistance)||maxDistance<=0)return null;
+  const length=Math.hypot(...vector);
+  if(!Number.isFinite(length)||length<=1e-12)return null;
+  return {origin:start,direction:vector.map(component=>component/length)};
+}
+
+// Guard direct backend calls before passing invalid geometry into native WASM.
+export function validateColliderGeometry(spec,{trimesh=false}={}) {
+  const tuple=(value,length)=>value?.length===length&&Array.from(value).every(Number.isFinite);
+  const positive=value=>Number.isFinite(value)&&value>0;
+  const vertices=spec?.vertices;
+  if(spec?.translation!=null&&!tuple(spec.translation,3))throw new TypeError('Collider translation must be finite [3]');
+  if(spec?.rotation!=null&&!tuple(spec.rotation,4))throw new TypeError('Collider rotation must be finite [4]');
+  switch(spec?.shape){
+    case 'box': if(tuple(spec.halfExtents,3)&&Array.from(spec.halfExtents).every(positive))return;break;
+    case 'cylinder': case 'capsule': if(positive(spec.halfHeight)&&positive(spec.radius))return;break;
+    case 'convexHull': if(vertices?.length>=12&&vertices.length%3===0&&Array.from(vertices).every(Number.isFinite))return;break;
+    case 'trimesh': {
+      if(!trimesh)break;
+      const indices=spec.indices;
+      if(vertices?.length>=9&&vertices.length%3===0&&Array.from(vertices).every(Number.isFinite)&&indices?.length>=3&&indices.length%3===0&&Array.from(indices).every(index=>Number.isInteger(index)&&index>=0&&index<vertices.length/3))return;
+      break;
+    }
+  }
+  throw new TypeError(`Invalid or unsupported collider shape: ${spec?.shape}`);
+}
+
 const missing=(identity,method)=>{ throw new Error(`Physics backend ${identity} ${method}() must be implemented`); };
 
 export class PhysicsBackend {
