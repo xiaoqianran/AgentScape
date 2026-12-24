@@ -27,6 +27,7 @@ Local frame-by-frame updates stay in-process. Not all native objects or custom c
 - [Generated operation index](modules/world-operation-reference.md) lists every canonical operation, required envelope fields and top-level parameters. `node dev/generate-world-operation-reference.mjs --json` yields the exact source schemas.
 - [Protocol semantics](architecture/world-operation-protocol.md) explains authorization, request IDs, errors, transactions and verification.
 - [Node client types](../sdk/engine/client.d.mts), [CLI guide](../sdk/engine/README.md#remote-cli-and-node-client) and [recovery contract](architecture/world-reconnection.md).
+- [Real-time revision streams](architecture/world-revision-streams.md): the Node client `watchRevisions()` and CLI `world watch` receive live revision invalidations. This is a bounded resume stream for headless managed edits, not a physics/rendering feed.
 - The live server catalog (`client.operations()` / `agentscape connect`) is authoritative for the currently authenticated identity. A generic operation may be absent from a restricted profile.
 
 ### Try the source checkout
