@@ -1,104 +1,47 @@
 .root {
-  display: flex;
-  width: 100%;
-  height: 100%;
+  composes: root from "./EditorPanels.module.css";
   background: #141414;
-  color: var(--color-text);
-  font-size: var(--type-body);
-  overflow: hidden;
 }
-
-.mobileNav { display: none; }
 
 /* ── Left ─────────────────────────────────── */
 
 .left {
-  width: 320px;
-  min-width: 320px;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  background: #1e1e1e;
-  border-right: 1px solid var(--color-border-soft);
+  composes: left from "./EditorPanels.module.css";
 }
 
 .leftHead {
+  composes: leftHead from "./EditorPanels.module.css";
   height: 56px;
   min-height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
 }
 
 .backBtn {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--radius-1);
-  color: var(--color-text-2);
-  font-size: 12px;
-  text-align: left;
-  transition: background var(--t-base), color var(--t-base);
-  flex-shrink: 0;
-}
-
-.backBtn:hover {
-  background: #2b2b2b;
-  color: var(--color-text);
+  composes: backBtn from "./EditorPanels.module.css";
 }
 
 .fileTitle {
-  flex: 1;
-  min-width: 0;
+  composes: fileTitle from "./EditorPanels.module.css";
   font-size: 12px;
-  font-weight: 600;
   color: var(--color-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0 4px;
 }
 
 .iconBtn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  color: var(--color-text-2);
-  transition: background var(--t-base), color var(--t-base);
-}
-
-.iconBtn:hover {
-  background: #2b2b2b;
-  color: var(--color-text);
+  composes: iconBtn from "./EditorPanels.module.css";
 }
 
 .tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  composes: tabs from "./EditorPanels.module.css";
   padding: 0 8px 10px;
 }
 
 .tab {
-  height: 24px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  color: var(--color-text-2);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
+  composes: tab from "./EditorPanels.module.css";
   transition: background var(--t-base), color var(--t-base);
 }
 
-.tab:hover {
-  color: var(--color-text);
-}
-
 .tabActive {
+  composes: tabActive from "./EditorPanels.module.css";
   background: #ffffff0d;
-  color: var(--color-text);
 }
 
 .version {
@@ -286,11 +229,8 @@
 }
 
 .swatch {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
+  composes: swatch from "./EditorPanels.module.css";
   flex-shrink: 0;
-  border: 1px solid #ffffff1a;
 }
 
 .agentBox {
@@ -376,19 +316,12 @@
 }
 
 .ghostBtn {
+  composes: ghostBtn from "./EditorPanels.module.css";
   height: 28px;
   padding: 6px 12px;
-  border-radius: 6px;
-  color: var(--color-text-2);
-  font-size: 11px;
   font-weight: 500;
   background: transparent;
   transition: background var(--t-base), color var(--t-base);
-}
-
-.ghostBtn:hover {
-  background: #ffffff14;
-  color: var(--color-text);
 }
 
 .viewHud {
@@ -406,20 +339,14 @@
 /* ── Right ────────────────────────────────── */
 
 .right {
-  width: 230px;
-  min-width: 230px;
-  height: 100%;
-  overflow-y: auto;
-  background: #1e1e1e;
-  border-left: 1px solid var(--color-border-soft);
+  composes: right from "./EditorPanels.module.css";
   padding-bottom: 20px;
 }
 
 .rightHead {
+  composes: rightHead from "./EditorPanels.module.css";
   height: 56px;
   min-height: 56px;
-  display: flex;
-  align-items: center;
   gap: 8px;
   padding: 0 12px;
 }
@@ -447,45 +374,29 @@
 }
 
 .row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 28px;
+  composes: row from "./EditorPanels.module.css";
 }
 
 .rowLabel {
-  color: var(--color-text-2);
-  opacity: 0.85;
-  font-size: 11px;
+  composes: rowLabel from "./EditorPanels.module.css";
 }
 
-.panel .panelHead,
 .section .sectionHead {
   font-size: 11px;
   font-weight: 500;
   color: var(--color-text);
 }
 
-.section {
-  border-top: 1px solid var(--color-border-soft);
-}
-
 .rowValue {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  composes: rowValue from "./EditorPanels.module.css";
   color: var(--color-text-2);
   font-size: var(--type-nav);
   min-width: 0;
 }
 
 .value {
-  color: var(--color-text);
+  composes: value from "./EditorPanels.module.css";
   max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .colorInput {
@@ -523,27 +434,9 @@
 
 @media (max-width: 900px) {
   .root { flex-direction: column; }
-  .mobileNav {
-    display: flex;
-    flex: 0 0 auto;
-    gap: 4px;
-    padding: 8px;
-    overflow-x: auto;
-    background: #1e1e1e;
-    border-bottom: 1px solid var(--color-border-soft);
-  }
-  .mobileNav button {
-    flex: 1 0 auto;
-    min-height: 40px;
-    padding: 0 10px;
-    border-radius: 6px;
-    color: var(--color-text-2);
-    white-space: nowrap;
-  }
-  .mobileNav button[aria-pressed="true"] { background: var(--color-accent-soft); color: var(--color-text); }
-  .left, .center, .right { display: none; width: 100%; min-width: 0; height: auto; min-height: 0; flex: 1; }
-  .left.mobilePanelActive, .center.mobilePanelActive { display: flex; }
-  .right.mobilePanelActive { display: block; }
+  .root .left, .root .center, .root .right { display: none; width: 100%; min-width: 0; height: auto; min-height: 0; flex: 1; }
+  .root .left.mobilePanelActive, .root .center.mobilePanelActive { display: flex; }
+  .root .right.mobilePanelActive { display: block; }
   .leftHead .backBtn { display: none; }
   .center { padding: 8px; }
   .centerTop { flex: 0 0 auto; overflow-x: auto; }

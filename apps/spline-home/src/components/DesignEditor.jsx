@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import styles from "./DesignEditor.module.css";
+import { EditorMobileNav, EditorFileHeader } from "./EditorPanels.jsx";
 import {
   designSuggestions,
   hanaFrames,
@@ -59,29 +60,14 @@ export default function DesignEditor({ title = "Hana starter file", onBack, onTo
   const [review, setReview] = useState("Review 1x");
   const [mcpVisible, setMcpVisible] = useState(true);
   const [mobilePanel, setMobilePanel] = useState("canvas");
-  const canvasRef = useRef(null);
-
-  const selectedName = useMemo(
-    () => hanaLayers.find((l) => l.id === selected)?.name || "—",
-    [selected]
-  );
+  const selectedName = hanaLayers.find((l) => l.id === selected)?.name || "—";
 
   return (
     <div className={styles.root}>
-      <nav className={styles.mobileNav} aria-label="Design editor panels">
-        <button type="button" onClick={onBack}>← Back</button>
-        {[["left", "Layers & agent"], ["canvas", "Canvas"], ["right", "Inspector"]].map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={mobilePanel === id} onClick={() => setMobilePanel(id)}>{label}</button>
-        ))}
-      </nav>
+      <EditorMobileNav label="Design editor panels" leftLabel="Layers & agent" panel={mobilePanel} onPanelChange={setMobilePanel} onBack={onBack} />
       {/* Left sidebar */}
       <aside className={`${styles.left} ${mobilePanel === "left" ? styles.mobilePanelActive : ""}`}>
-        <div className={styles.leftHead}>
-          <button type="button" className={styles.backBtn} onClick={onBack}>
-            ← Back
-          </button>
-          <div className={styles.fileTitle}>{title}</div>
-        </div>
+        <EditorFileHeader styles={styles} title={title} onBack={onBack} />
 
         <div className={styles.tabs}>
           <button
@@ -219,7 +205,6 @@ export default function DesignEditor({ title = "Hana starter file", onBack, onTo
         </div>
 
         <div
-          ref={canvasRef}
           className={styles.canvas}
           style={{ background: `#${bg}` }}
           onClick={() => setSelected("page")}
@@ -228,7 +213,7 @@ export default function DesignEditor({ title = "Hana starter file", onBack, onTo
             <button
               key={frame.id}
               type="button"
-              className={`${styles.frame} ${selected === `frame-${frame.id.replace(/-/g, "-")}` || selected === `frame-${frame.id}` || (frame.title && selected === `frame-${frame.id}`) ? "" : ""}`}
+              className={styles.frame}
               style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }}
               onClick={(e) => {
                 e.stopPropagation();

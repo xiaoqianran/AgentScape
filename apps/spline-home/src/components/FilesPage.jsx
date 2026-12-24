@@ -19,6 +19,7 @@ export default function FilesPage({ files = recents, onOpen, onToast, onNewProje
   const [tab, setTab] = useState("mine");
   const [view, setView] = useState("grid");
   const [chip, setChip] = useState("All Files");
+  const visibleFiles = chip === "Recent Files" ? files.filter((file) => file.group === "previous") : files;
 
   return (
     <div className={styles.wrap}>
@@ -109,7 +110,7 @@ export default function FilesPage({ files = recents, onOpen, onToast, onNewProje
         </div>
       ) : view === "grid" ? (
         <div className={styles.grid}>
-          {files.filter((file) => chip !== "Recent Files" || file.group === "previous").map((file) => (
+          {visibleFiles.map((file) => (
             <div key={file.id} className={styles.card}>
               <div className={styles.thumbWrap}>
                 <button type="button" className={styles.thumbOpen} onClick={() => onOpen(file)} aria-label={`Open ${file.name}`}>
@@ -136,7 +137,7 @@ export default function FilesPage({ files = recents, onOpen, onToast, onNewProje
         </div>
       ) : (
         <ul className={styles.listView}>
-          {files.filter((file) => chip !== "Recent Files" || file.group === "previous").map((file) => (
+          {visibleFiles.map((file) => (
             <li key={file.id}>
               <button type="button" className={styles.listRow} onClick={() => onOpen(file)}>
                 <span className={styles.listThumb}>

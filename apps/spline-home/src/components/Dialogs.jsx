@@ -1,35 +1,33 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./Dialogs.module.css";
 import Art from "./Art.jsx";
 import { IconClose } from "./icons.jsx";
 import { workspace } from "../data/home.js";
 import { importTiles } from "../data/pages.js";
 
-function Backdrop({ children, onClose, dim = true, modal = false }) {
-  const backdropRef = useRef(null);
-
-  useEffect(() => {
-    if (!modal) return undefined;
+export function useModalFocus(ref, active) {
+  useLayoutEffect(() => {
+    if (!active || !ref.current) return;
     const previousFocus = document.activeElement;
-    const focusable = () => [...(backdropRef.current?.querySelectorAll(
+    const focusable = () => [...(ref.current?.querySelectorAll(
       'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-    ) || [])];
-    focusable()[0]?.focus();
+    ) || [])].filter(element => element.tabIndex >= 0 && element.getClientRects().length);
+    (focusable()[0] ?? ref.current).focus();
 
     const keepFocusInside = (event) => {
       if (event.key !== "Tab") return;
       const items = focusable();
       if (!items.length) {
         event.preventDefault();
-        backdropRef.current?.focus();
+        ref.current?.focus();
         return;
       }
       const first = items[0];
       const last = items[items.length - 1];
-      if (event.shiftKey && (document.activeElement === first || !backdropRef.current?.contains(document.activeElement))) {
+      if (event.shiftKey && (document.activeElement === first || !ref.current?.contains(document.activeElement))) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !backdropRef.current?.contains(document.activeElement))) {
+      } else if (!event.shiftKey && (document.activeElement === last || !ref.current?.contains(document.activeElement))) {
         event.preventDefault();
         first.focus();
       }
@@ -37,13 +35,19 @@ function Backdrop({ children, onClose, dim = true, modal = false }) {
     document.addEventListener("keydown", keepFocusInside);
     return () => {
       document.removeEventListener("keydown", keepFocusInside);
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && previousFocus.getClientRects().length) previousFocus.focus();
     };
-  }, [modal]);
+  }, [ref, active]);
+}
+
+function Backdrop({ children, onClose, dim = true, modal = false }) {
+  const backdropRef = useRef(null);
+  useModalFocus(backdropRef, modal);
 
   return (
     <div
       ref={backdropRef}
+      tabIndex={modal ? -1 : undefined}
       className={`${styles.backdrop} ${dim ? "" : styles.backdropClear}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();

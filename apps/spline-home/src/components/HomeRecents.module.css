@@ -4,9 +4,8 @@
 }
 
 .sectionHead {
+  composes: sectionHeaderRow from "./PrototypePage.module.css";
   display: flex;
-  justify-content: space-between;
-  align-items: center;
   margin-bottom: 8px;
 }
 
@@ -20,15 +19,8 @@
 }
 
 .viewAll {
-  color: var(--color-text-3);
-  font-size: var(--type-nav);
+  composes: actionLink from "./PrototypePage.module.css";
   padding: 4px 7px;
-  border-radius: var(--radius-0);
-}
-
-.viewAll:hover {
-  color: var(--color-text);
-  background: var(--color-bg-hover);
 }
 
 .list {
@@ -107,4 +99,3 @@
   color: var(--color-text);
   text-decoration: underline;
 }
-

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 // The shared HTML uses absolute /apps/spline-home/... paths for the root build.
-// In isolated dev, rewrite that prefix back to this config's root.
+// In isolated dev and build, resolve that entry from this config's root.
 function rootPrefixPlugin() {
   const strip = (req, res, next) => {
     if (req.url?.startsWith('/apps/spline-home/')) req.url = req.url.slice('/apps/spline-home'.length);
@@ -14,8 +14,9 @@ function rootPrefixPlugin() {
   };
   return {
     name: 'spline-home-root-prefix',
-    configureServer: (server) => server.middlewares.use(strip),
-    configurePreviewServer: (server) => server.middlewares.use(strip)
+    transformIndexHtml: { order: 'pre', handler: (html) => html.replace('src="/apps/spline-home/src/main.jsx"', 'src="/src/main.jsx"') },
+    configureServer(server) { server.middlewares.use(strip); },
+    configurePreviewServer(server) { server.middlewares.use(strip); }
   };
 }
 

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import styles from "./GeneratePage.module.css";
+import pageStyles from "./PrototypePage.module.css";
 import DropdownMenu from "./DropdownMenu.jsx";
 import Art from "./Art.jsx";
 import {
@@ -166,7 +167,7 @@ export default function GeneratePage({ onBack, onToast }) {
                 <span className={styles.selectLabel}>3D model engine</span> {engine}
               </button>
 
-              <span className={styles.spacer} />
+              <span className={pageStyles.spacer} />
               <button type="button" className={styles.generateBtn} disabled={!canGenerate} onClick={queue}>
                 Generate
               </button>

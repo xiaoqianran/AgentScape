@@ -12,7 +12,7 @@ import TemplatesPage from "./components/TemplatesPage.jsx";
 import CommunityPage from "./components/CommunityPage.jsx";
 import AcademyPage from "./components/AcademyPage.jsx";
 import ArenaPage from "./components/ArenaPage.jsx";
-import { WorkspaceMenu, InboxPanel, NewProjectModal, ImportModal } from "./components/Dialogs.jsx";
+import { WorkspaceMenu, InboxPanel, NewProjectModal, ImportModal, useModalFocus } from "./components/Dialogs.jsx";
 import { IconSearch, IconClose } from "./components/icons.jsx";
 import { workspace, recents, routeTitles, importAccept, paintThumb } from "./data/home.js";
 import { loadAuthoringRecents } from "./data/localDrafts.js";
@@ -22,7 +22,7 @@ const ROUTES = ["home", "scene", "design", "generate", "files", "templates", "co
 
 function readRoute() {
   const raw = (typeof location !== "undefined" && location.hash.replace(/^#\/?/, "")) || "home";
-  return routeTitles[raw] ? raw : "home";
+  return ROUTES.includes(raw) ? raw : "home";
 }
 
 function View({ active, children, label }) {
@@ -55,50 +55,47 @@ export default function App() {
   const [mcpVisible, setMcpVisible] = useState(true);
   const [toast, setToast] = useState("");
   const [toastOn, setToastOn] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [panel, setPanel] = useState(null);
-  const [newProjectOpen, setNewProjectOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
+  const [overlay, setOverlay] = useState(null);
   const [sceneFile, setSceneFile] = useState("Spline 3D Starter File");
   const [designFile, setDesignFile] = useState("Hana starter file");
   const [authoringRecents, setAuthoringRecents] = useState([]);
   const importRef = useRef(null);
-  const skipHashSync = useRef(false);
+  const searchRef = useRef(null);
+  const toastTimer = useRef(null);
+  useModalFocus(searchRef, overlay === "search");
 
   const showToast = useCallback((message) => {
     setToast(message);
     setToastOn(true);
-    window.clearTimeout(showToast._t);
-    showToast._t = window.setTimeout(() => setToastOn(false), 1600);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastOn(false), 1600);
   }, []);
 
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  const closeOverlay = useCallback(() => setOverlay(null), []);
   const onRoute = useCallback((next) => {
     if (!ROUTES.includes(next)) next = "home";
-    setPanel(null);
-    skipHashSync.current = true;
+    closeOverlay();
     if (location.hash !== `#/${next}`) {
       window.history.pushState(null, "", `#/${next}`);
     }
     setRoute(next);
-    requestAnimationFrame(() => {
-      skipHashSync.current = false;
-    });
-  }, []);
+  }, [closeOverlay]);
 
   useEffect(() => {
-    const onHash = () => {
-      if (skipHashSync.current) return;
+    const syncLocation = () => {
       setRoute(readRoute());
+      closeOverlay();
     };
-    const onPop = () => setRoute(readRoute());
-    window.addEventListener("hashchange", onHash);
-    window.addEventListener("popstate", onPop);
+    window.addEventListener("hashchange", syncLocation);
+    window.addEventListener("popstate", syncLocation);
     return () => {
-      window.removeEventListener("hashchange", onHash);
-      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("hashchange", syncLocation);
+      window.removeEventListener("popstate", syncLocation);
     };
-  }, []);
+  }, [closeOverlay]);
 
   useEffect(() => {
     let disposed = false;
@@ -115,31 +112,28 @@ export default function App() {
     };
   }, []);
 
+  const openSearch = useCallback(() => {
+    setSearchQuery("");
+    setOverlay("search");
+  }, []);
+
   useEffect(() => {
     const onShortcut = (event) => {
+      if (event.isComposing) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setSearchQuery("");
-        setSearchOpen(true);
+        // A modal already owns focus; never open a second independent trap.
+        if (overlay === "newProject" || overlay === "import" || overlay === "search") return;
+        openSearch();
       }
-      if (event.key === "Escape") {
-        setSearchOpen(false);
-        setPanel(null);
-        setNewProjectOpen(false);
-        setImportOpen(false);
-      }
+      if (event.key === "Escape") closeOverlay();
     };
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
-  }, []);
-
-  const openSearch = useCallback(() => {
-    setSearchQuery("");
-    setSearchOpen(true);
-  }, []);
+  }, [overlay, openSearch, closeOverlay]);
 
   const togglePanel = useCallback((name) => {
-    setPanel((cur) => (cur === name ? null : name));
+    setOverlay((cur) => (cur === name ? null : name));
   }, []);
 
   const onCreate = (action) => {
@@ -150,7 +144,7 @@ export default function App() {
       setDesignFile("Hana starter file");
       onRoute("design");
     } else if (action === "generate") onRoute("generate");
-    else if (action === "import") setImportOpen(true);
+    else if (action === "import") setOverlay("import");
   };
 
   const createProject = (name) => {
@@ -205,7 +199,7 @@ export default function App() {
           }}
           onWorkspaceClick={() => togglePanel("workspace")}
           onInbox={() => togglePanel("inbox")}
-          onNewProject={() => setNewProjectOpen(true)}
+          onNewProject={() => setOverlay("newProject")}
         />
       </div>
 
@@ -249,7 +243,7 @@ export default function App() {
                   files={recentFiles}
                   onOpen={openFile}
                   onToast={showToast}
-                  onNewProject={() => setNewProjectOpen(true)}
+                  onNewProject={() => setOverlay("newProject")}
                 />
               ) : route === "templates" ? (
                 <TemplatesPage onToast={showToast} />
@@ -294,37 +288,36 @@ export default function App() {
         }}
       />
 
-      {panel === "workspace" ? (
-        <WorkspaceMenu onClose={() => setPanel(null)} onToast={showToast} />
+      {overlay === "workspace" ? (
+        <WorkspaceMenu onClose={closeOverlay} onToast={showToast} />
       ) : null}
-      {panel === "inbox" ? <InboxPanel onClose={() => setPanel(null)} /> : null}
-      {newProjectOpen ? (
-        <NewProjectModal onClose={() => setNewProjectOpen(false)} onCreate={createProject} />
+      {overlay === "inbox" ? <InboxPanel onClose={closeOverlay} /> : null}
+      {overlay === "newProject" ? (
+        <NewProjectModal onClose={closeOverlay} onCreate={createProject} />
       ) : null}
-      {importOpen ? (
+      {overlay === "import" ? (
         <ImportModal
-          onClose={() => setImportOpen(false)}
+          onClose={closeOverlay}
           onPickFiles={() => {
-            setImportOpen(false);
+            closeOverlay();
             importRef.current?.click();
           }}
           onGenerate={() => {
-            setImportOpen(false);
+            closeOverlay();
             onRoute("generate");
           }}
           onToast={showToast}
         />
       ) : null}
 
-      {searchOpen ? (
+      {overlay === "search" ? (
         <div className={styles.searchBackdrop} onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setSearchOpen(false);
+          if (event.target === event.currentTarget) closeOverlay();
         }}>
-          <section className={styles.searchDialog} role="dialog" aria-modal="true" aria-label="Search files">
+          <section ref={searchRef} tabIndex={-1} className={styles.searchDialog} role="dialog" aria-modal="true" aria-label="Search files">
             <div className={styles.searchInputRow}>
               <IconSearch />
               <input
-                autoFocus
                 className={styles.searchInput}
                 type="search"
                 placeholder="Search files in this workspace"
@@ -337,7 +330,7 @@ export default function App() {
                   <IconClose />
                 </button>
               ) : null}
-              <button type="button" className={styles.searchCloseBtn} onClick={() => setSearchOpen(false)}>
+              <button type="button" className={styles.searchCloseBtn} onClick={() => closeOverlay()}>
                 Close search
               </button>
             </div>
@@ -351,7 +344,7 @@ export default function App() {
                       type="button"
                       className={styles.searchResult}
                       onClick={() => {
-                        setSearchOpen(false);
+                        closeOverlay();
                         openFile(file);
                       }}
                     >

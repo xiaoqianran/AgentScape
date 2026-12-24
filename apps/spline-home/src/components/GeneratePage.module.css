@@ -175,10 +175,6 @@
   margin-right: 2px;
 }
 
-.spacer {
-  flex: 1;
-}
-
 .generateBtn {
   height: 34px;
   padding: 0 18px;
@@ -258,33 +254,22 @@
 }
 
 .grid {
-  max-width: 840px;
-  margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
+  max-width: 840px;
+  margin: 0 auto;
   gap: 18px 16px;
 }
 
 .card {
-  display: flex;
-  flex-direction: column;
+  composes: mediaCard from "./PrototypePage.module.css";
   gap: 8px;
-  text-align: left;
-  min-width: 0;
 }
 
 .cardArt {
+  composes: hoverArt mediaArt from "./PrototypePage.module.css";
   position: relative;
-  display: block;
-  width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: var(--radius-2);
-  overflow: hidden;
-  transition: transform var(--t-fast);
-}
-
-.card:hover .cardArt {
-  transform: translateY(-1px);
 }
 
 .cardPrompt {
@@ -312,11 +297,9 @@
 }
 
 .empty {
+  composes: empty from "./PrototypePage.module.css";
   grid-column: 1 / -1;
   padding: 40px 0;
-  text-align: center;
-  color: var(--color-text-3);
-  font-size: var(--type-name);
 }
 
 @media (max-width: 720px) {
@@ -336,4 +319,3 @@
     padding: 16px 16px 40px;
   }
 }
-

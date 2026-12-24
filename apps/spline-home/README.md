@@ -13,23 +13,24 @@ npm run dev
 # 打开 /home/
 ```
 
-独立开发这个界面：
+独立开发这个界面（先在仓库根安装依赖，因为本页复用 Studio 模块）：
 
 ```sh
 cd apps/spline-home
-npm install
 npm run dev
 # http://127.0.0.1:5175/
 ```
 
-也可以在仓库根用这份配置启动：
+也可以在仓库根用这份配置启动、构建及预览：
 
 ```sh
 npx vite --config apps/spline-home/vite.config.js
+npx vite build --config apps/spline-home/vite.config.js
+npx vite preview --config apps/spline-home/vite.config.js
 ```
 
 独立配置会把 `/apps/spline-home/...` 前缀重写到自身 root，并复用仓库 `public/` 资源，
-因此同一份 `index.html` 在两种构建下都能工作。
+因此同一份 `index.html` 在两种构建下都能工作。独立配置只运行主页界面；需要跳转 Studio、示例或使用完整服务时，请从仓库根启动。
 
 ## 结构
 

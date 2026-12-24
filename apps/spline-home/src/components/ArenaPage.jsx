@@ -1,5 +1,6 @@
 import { useState } from "react";
 import styles from "./ArenaPage.module.css";
+import pageStyles from "./PrototypePage.module.css";
 import Art from "./Art.jsx";
 import {
   IconChevron,
@@ -235,7 +236,7 @@ export default function ArenaPage({ onRoute, onSearch, onToast }) {
         </nav>
         <div className={styles.subBottom}>
           <button type="button" className={styles.wsRow} onClick={() => onToast(workspace.name)}>
-            <span className={styles.wsAvatar}>{workspace.avatar}</span>
+            <span className={pageStyles.workspaceAvatar}>{workspace.avatar}</span>
             <span className={styles.wsName}>{workspace.name}</span>
             <IconChevron />
           </button>
