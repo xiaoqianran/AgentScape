@@ -2,6 +2,7 @@ import * as z from 'zod/v4';
 import { modelSchema, operations, applySchema, sceneInteractionSchema, sceneAcceptanceCheckSchema } from './SceneContracts.js';
 
 import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
+import { sceneRevisionInputSchema } from './SceneRevisionContract.js';
 
 const npcStepInput = npcCommandSchema.options.find(schema => schema.shape.operation.value === 'step').omit({ operation: true });
 const empty = z.strictObject({});
@@ -46,6 +47,7 @@ const catalog = new Map(Object.entries({
   }), 'scene_observe'),
   'world.list': { ...read(empty, 'session_status'), session: 'none' },
   'world.status': { ...read(empty, 'session_status'), session: 'required' },
+  'world.revisions': { ...read(sceneRevisionInputSchema, 'scene_revision_read'), session: 'required' },
   'world.create': { input: empty, tool: 'session_create', mode: 'lifecycle', session: 'none', args: () => ({}) },
   'world.close': { input: empty, tool: 'session_close', mode: 'lifecycle', session: 'required', args: () => ({}) },
   'world.save': { ...read(empty, 'world_save'), mode: 'persistence', session: 'required' },

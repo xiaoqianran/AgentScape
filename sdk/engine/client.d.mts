@@ -62,6 +62,13 @@ export interface WorldSnapshot {
   total: number;
   objects: Array<{ id: string } & Record<string, unknown>>;
 }
+export interface RevisionCursor { worldSessionId: string; revision: number; }
+export interface RevisionPage {
+  status: 'ok' | 'snapshot-required';
+  cursor: RevisionCursor;
+  revisions: number[];
+  hasMore: boolean;
+}
 export interface AgentScapeClient {
   readonly server?: { name: string; version: string };
   readonly tools: readonly ToolSpec[];
@@ -71,6 +78,8 @@ export interface AgentScapeClient {
   update<T = unknown>(world: string, id: string, changes: TransformChange, options?: Omit<OperationOptions, 'world'>): Promise<OperationResult<T>>;
   /** Read a revision-checked object projection from an authorized headless session. */
   snapshot(world: string, options?: SnapshotOptions): Promise<WorldSnapshot>;
+  /** Read bounded managed-edit invalidations; snapshot-required means refresh the object projection. */
+  revisions(world: string, options?: { after?: RevisionCursor; limit?: number; signal?: AbortSignal }): Promise<OperationResult<RevisionPage>>;
   close(): Promise<void>;
 }
 export function connect(options: ConnectionOptions): Promise<AgentScapeClient>;

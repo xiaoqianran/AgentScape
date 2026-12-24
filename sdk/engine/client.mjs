@@ -218,6 +218,27 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     throw new AgentScapeClientError('REVISION_CONFLICT', 'World changed during snapshot recovery. Try again later.');
   }
 
-  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot,
+  async function revisions(world, { after, limit = 32, signal } = {}) {
+    if (typeof world !== 'string' || !world || !Number.isSafeInteger(limit) || limit < 1 || limit > 128 ||
+        (after !== undefined && (!isObject(after) || typeof after.worldSessionId !== 'string' ||
+          !Number.isSafeInteger(after.revision) || after.revision < 0))) throw usageError('Invalid revision cursor or page bounds.');
+    const result = await execute('world.revisions', { after, limit }, { world, signal });
+    const page = result.data;
+    if (!isObject(page) || !['ok', 'snapshot-required'].includes(page.status) ||
+        page.cursor?.worldSessionId !== world || !Number.isSafeInteger(page.cursor.revision) || page.cursor.revision < 0 ||
+        !Array.isArray(page.revisions) || page.revisions.length > limit || typeof page.hasMore !== 'boolean') {
+      throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+    }
+    if (page.status === 'snapshot-required') {
+      if (page.revisions.length || page.hasMore) throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+    } else if (!after || after.worldSessionId !== world ||
+        page.revisions.some((revision, i) => !Number.isSafeInteger(revision) || revision !== after.revision + i + 1) ||
+        page.cursor.revision !== after.revision + page.revisions.length || (page.hasMore && !page.revisions.length)) {
+      throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+    }
+    return result;
+  }
+
+  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot, revisions,
     close: () => client.close() };
 }

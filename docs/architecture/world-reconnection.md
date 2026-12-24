@@ -21,4 +21,20 @@ try {
 
 A missing or inaccessible session is an error, not permission to create a replacement. Malformed pages fail closed. An exhausted limit returns SNAPSHOT_LIMIT, repeated revision changes REVISION_CONFLICT. Authentication/transport errors are not retried. There is no resend of an unresolved edit, automatic reconnect, event replay, or persistent recovery journal. Use the returned revision when explicitly submitting a subsequent supported edit.
 
-The revision reflects managed scene edits; native transforms, physics and observations may evolve between pages at the same revision. This is a revision-checked object projection, **not a frame-atomic simulation snapshot**, event-history cursor or guarantee of physical verification.
+The revision reflects managed scene edits; native transforms, physics and observations may evolve between pages at the same revision. This is a revision-checked object projection, **not a frame-atomic simulation snapshot** or guarantee of physical verification.
+
+## Bounded revision invalidations
+
+Start the journal with `client.revisions(worldSessionId)`. It returns `snapshot-required` and a cursor bound to that headless session. Read the snapshot, replace the local projection, then poll with `{ after: { worldSessionId, revision: snapshot.revision } }`. If the page contains revisions or requires a snapshot, refresh the projection again; never replay a write. Save the last applied snapshot's cursor, not a cursor returned before refreshing. A changed or expired session cannot be resumed as another world implicitly.
+
+The journal begins on first read, retains 128 revision numbers per observed runtime and is released with that runtime. A read returns at most 128 entries (32 by default), `hasMore` and a cursor. Missing history, a future or foreign cursor, or a detected revision gap returns `snapshot-required`. It does not retain object payloads, historical world state, job events, or physical frames; a revision invalidation means **read current state**, not apply a delta. It is polling on demand, not a push subscription. Runtime closure and owner isolation are enforced by the same headless session manager.
+
+CLI equivalents:
+
+```sh
+agentscape world revisions --world UUID
+agentscape world snapshot --world UUID --page-size 100
+agentscape world revisions --world UUID --after-revision N --limit 32
+```
+
+Use the revision from the completed snapshot for `N`. A response with `status: 'snapshot-required'` is a successful read request, not a successful synchronization.

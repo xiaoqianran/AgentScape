@@ -18,6 +18,7 @@
 | history.status / undo / redo | scene_history | status 只读；undo/redo 需 requestId，支持 expectedRevision；成功返回 value.applied 与新 revision，未发生撤销不等于已修改。|
 | object.inspect / query.objects | scene_observe | 单目标或分页。分页默认 50 个，查询总版本与该页数据来自同一次读取。不要把跨页读当快照。|
 | world.list / status / create / close | session_status / create / close | 管理自己的离线世界。list/create 不带会话 ID，status/close 要求显式 ID；create 没有重放保护，断线后不能盲重试。|
+| world.revisions | scene_revision_read | 只读、显式 headless 会话；按游标分页返回被记录的管理修订失效通知，窗口或身份不符则要求重读快照；不是对象差量、物理帧或任务事件。|
 | world.save / restore | world_save / world_restore | 存档 ID 受所有者隔离。恢复要新 requestId，不带旧会话 ID；恢复为新世界，不搬运历史动作证明。|
 | scene.verify | scene_verify | 读回真实验收 criteria 结果；ok 表示成功完成查询，verification.status 才区分通过/未通过，未通过不是传输错误。|
 | simulation.step | scene_npc（step） | 显式世界会话，1–600 固定时步，需 requestId，可校验 expectedRevision。读取 data.value.advanced；可能推进 NPC 与环境等共享模拟，不是物理验收，不控制 Studio 播放。|
