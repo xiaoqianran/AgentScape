@@ -23,9 +23,29 @@ it('only advertises operations whose underlying tool is available and rejects in
     [request('query.objects', { worldSessionId: randomUUID() }), 'INVALID_ARGUMENTS'],
     [request('scene.batch', { operations: [{type:'remove',id:'cup'}], atomic:true }, {requestId:randomUUID()}), 'INVALID_ARGUMENTS'],
     [request('history.undo'), 'REQUEST_ID_REQUIRED'],
+    [request('simulation.step', { steps: 1 }, { requestId: randomUUID() }), 'WORLD_SESSION_REQUIRED'],
+    [request('simulation.step', { steps: 1 }, { worldSessionId: randomUUID() }), 'REQUEST_ID_REQUIRED'],
+    [request('simulation.step', { steps: 0 }), 'INVALID_ARGUMENTS'],
+    [request('simulation.step', { steps: 1.5 }), 'INVALID_ARGUMENTS'],
+    [request('simulation.step', { steps: 601 }), 'INVALID_ARGUMENTS'],
+    [request('simulation.step', { steps: 1, operation: 'status' }), 'INVALID_ARGUMENTS'],
     [request('asset.inspect', {assetId:'asset',includeSource:true}), 'INVALID_ARGUMENTS']
   ]) expect(await dispatchWorldOperation(input, invoke)).toMatchObject({ ok: false, error: { code } });
   expect(invoke).not.toHaveBeenCalled();
+});
+
+it('reports actual fixed ticks, including a partial advance, without inventing verification', async () => {
+  const input = request('simulation.step', { steps: 5 }, { worldSessionId: randomUUID(), requestId: randomUUID() });
+  const receipt = { schema: 'agentscape.scene-result', operation: 'npc.step', status: 'succeeded', value: { advanced: 2 } };
+  const invoke = vi.fn(() => receipt);
+  expect(await dispatchWorldOperation(input, invoke)).toMatchObject({ ok: true, data: receipt });
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('scene_npc', {
+    worldSessionId: input.worldSessionId, requestId: input.requestId, request: { operation: 'step', steps: 5 }
+  });
+  for (const invalid of [undefined, -1, 1.5, 6]) {
+    expect(await dispatchWorldOperation(input, () => ({ ...receipt, value: { advanced: invalid } })))
+      .toMatchObject({ ok: false, error: { code: 'INVALID_OPERATION_RESULT' } });
+  }
 });
 
 it('never interprets acceptance, rollback, cancellation or a skill error as a completed edit', async () => {

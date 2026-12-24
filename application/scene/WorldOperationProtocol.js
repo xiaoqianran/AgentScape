@@ -1,6 +1,9 @@
 import * as z from 'zod/v4';
 import { modelSchema, operations, applySchema, sceneInteractionSchema, sceneAcceptanceCheckSchema } from './SceneContracts.js';
 
+import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
+
+const npcStepInput = npcCommandSchema.options.find(schema => schema.shape.operation.value === 'step').omit({ operation: true });
 const empty = z.strictObject({});
 const uuid = z.uuid();
 const revision = z.int().nonnegative();
@@ -52,6 +55,10 @@ const catalog = new Map(Object.entries({
   }), 'scene_verify'),
   'scene.save': { ...read(worldOperationInputs.sceneSave, 'scene_save'), mode: 'export' },
   'scene.interact': { ...read(z.strictObject({ interaction: sceneInteractionSchema }), 'scene_interact'), mode: 'action', requestId: true },
+  'simulation.step': {
+    ...read(npcStepInput, 'scene_npc', params => ({ request: { operation: 'step', ...params } })),
+    mode: 'simulation', session: 'required', requestId: true, revision: true
+  },
   'task.status': read(worldOperationInputs.job, 'scene_job'),
   'task.cancel': { ...read(worldOperationInputs.job, 'scene_cancel'), mode: 'action' },
   'asset.list': { ...read(worldOperationInputs.assetList, 'asset_list'), session: 'none' },
@@ -118,6 +125,10 @@ export async function dispatchWorldOperation(raw, invoke) {
       safeCode(data.reason) ?? (data.status === 'cancelled' ? 'ACTION_CANCELLED' : 'OPERATION_FAILED');
     if (entry.mode === 'edit' && !failed && (data.schema !== 'agentscape.scene-result' ||
       data.operation !== 'apply' || data.status !== 'succeeded')) return fail('INVALID_OPERATION_RESULT');
+    if (operation === 'simulation.step' && !failed && (data.schema !== 'agentscape.scene-result' ||
+      data.operation !== 'npc.step' || data.status !== 'succeeded' ||
+      !Number.isSafeInteger(data.value?.advanced) || data.value.advanced < 0 ||
+      data.value.advanced > input.data.steps)) return fail('INVALID_OPERATION_RESULT');
     return {
       ...base, ok: !failed, data, ...(failed && { error: { code } }),
       ...(Number.isSafeInteger(evidence.revision) && evidence.revision >= 0 && { revision: evidence.revision }),

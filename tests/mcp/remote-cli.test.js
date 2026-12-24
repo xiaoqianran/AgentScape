@@ -182,6 +182,36 @@ it('filters the canonical catalog and execution identically, without adding oper
   });
 }, 45000);
 
+it('advances exactly the requested fixed ticks through the scene-profile CLI and replays without advancing again', async () => {
+  await withServer('scene', async (url, token, otherToken) => {
+    const client = await connect({ url, token });
+    const other = await connect({ url, token: otherToken });
+    try {
+      const spec = (await client.operations()).find(item => item.name === 'simulation.step');
+      expect(spec).toMatchObject({ mode: 'simulation', worldSessionId: 'required', requestId: 'required',
+        supportsExpectedRevision: true, inputSchema: { properties: { steps: { minimum: 1, maximum: 600 } } } });
+      const { data: { worldSessionId: world, tick } } = await client.execute('world.create');
+      const { revision } = await client.execute('query.objects', { limit: 1 }, { world });
+      expect(Number.isSafeInteger(revision)).toBe(true);
+      const requestId = randomUUID();
+      const args = ['simulate', 'step', '--steps', '4', '--request-id', requestId, '--expected-revision', String(revision), { world }];
+      const first = success(await cli(url, token, ...args));
+      expect(first).toMatchObject({ operation: 'simulation.step', requestId, worldSessionId: world, data: { value: { advanced: 4 } } });
+      expect(first.verification).toEqual({ status: 'not-requested', evidence: null });
+      expect(success(await cli(url, token, ...args))).toEqual(first);
+      await expect(client.execute('simulation.step', { steps: 5 }, { world, requestId, expectedRevision: revision }))
+        .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+      await expect(client.execute('simulation.step', { steps: 1 }, { world, expectedRevision: revision + 1 }))
+        .rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+      await expect(other.execute('simulation.step', { steps: 1 }, { world }))
+        .rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+      failure(await cli(url, token, 'simulate', 'step', '--steps', '601', { world }), 2, 'INVALID_ARGUMENTS');
+      expect((await client.execute('world.status', {}, { world })).data.tick).toBe(tick + 4);
+      await client.execute('world.close', {}, { world });
+    } finally { await Promise.all([client.close(), other.close()]); }
+  });
+}, 45000);
+
 it('reports a bounded real network timeout and refuses to send bearer credentials over remote HTTP', async () => {
   let requests = 0;
   const slow = createServer(() => { requests++; });
