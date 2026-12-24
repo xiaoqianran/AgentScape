@@ -17,8 +17,9 @@ it('serves modern per-request discovery and tools without a legacy handshake', a
    const result=JSON.parse(body.startsWith('event:')||body.startsWith('data:')?body.split('\n').find(line=>line.startsWith('data:')).slice(5):body);
    expect(result.error).toBeUndefined();
    if(method==='tools/list'){
-     expect(result.result.tools).toHaveLength(60);
+     expect(result.result.tools).toHaveLength(62);
      const catalog = new Map(result.result.tools.map(tool => [tool.name, tool]));
+     expect(catalog.has('scene_revision_read')).toBe(true);
      expect(catalog.has('scene_commerce')).toBe(true);
      expect(catalog.has('world_operation_list')).toBe(true);
      expect(catalog.get('world_operation_execute').inputSchema.required).toEqual(expect.arrayContaining(['version','operation','params']));

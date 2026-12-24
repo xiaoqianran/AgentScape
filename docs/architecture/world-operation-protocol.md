@@ -15,9 +15,11 @@
 |---|---|---|
 | object.create / setTransform / remove | scene_apply | 每次一项；UUID requestId 必填，支持 expectedRevision。create 使用内置或已发布引用；setTransform 是完整姿态替换，不是部分更新。|
 | scene.batch | scene_apply | 1–32 operations，requestId 必填、expectedRevision 可选；完整输入先校验，但域内后续失败不自动回滚，保留 applied、failed、notRun、revision。拒绝 atomic 字段。|
+| scene.transformTransaction | scene_transform_transaction | 2–16 个不重复的托管对象，只改位置、可选旋转。仅私有离线世界；会话、requestId 和 expectedRevision 必填。一次提交或整组回滚。|
 | history.status / undo / redo | scene_history | status 只读；undo/redo 需 requestId，支持 expectedRevision；成功返回 value.applied 与新 revision，未发生撤销不等于已修改。|
 | object.inspect / query.objects | scene_observe | 单目标或分页。分页默认 50 个，查询总版本与该页数据来自同一次读取。不要把跨页读当快照。|
 | world.list / status / create / close | session_status / create / close | 管理自己的离线世界。list/create 不带会话 ID，status/close 要求显式 ID；create 没有重放保护，断线后不能盲重试。|
+| world.revisions | scene_revision_read | 只读、显式 headless 会话；按游标分页返回被记录的管理修订失效通知，窗口或身份不符则要求重读快照；不是对象差量、物理帧或任务事件。|
 | world.save / restore | world_save / world_restore | 存档 ID 受所有者隔离。恢复要新 requestId，不带旧会话 ID；恢复为新世界，不搬运历史动作证明。|
 | scene.verify | scene_verify | 读回真实验收 criteria 结果；ok 表示成功完成查询，verification.status 才区分通过/未通过，未通过不是传输错误。|
 | simulation.step | scene_npc（step） | 显式世界会话，1–600 固定时步，需 requestId，可校验 expectedRevision。读取 data.value.advanced；可能推进 NPC 与环境等共享模拟，不是物理验收，不控制 Studio 播放。|
@@ -26,6 +28,10 @@
 | scene.interact / task.status / task.cancel | scene_interact / scene_job / scene_cancel | 动作用原有交互 schema 和 requestId；按 jobId 查终态。task.status 可成功读到 failed/cancelled/quarantined，顶层 ok 表示查询成功，实际任务结果以 data.status 和 verification 为准。task.cancel 返回 cancellationRequested 和当前状态，已终态请求不再次执行，不表示任务已经停止。不存在的 job 或无权访问仍为错误。|
 
 结果为 `{version, operation, ok, data?, error?}`，回显通过校验的请求 ID；世界修订、mutation、verification **仅在底层返回时**提到外层。错误码保持有界，不返回内部异常堆栈。成功读取和受理任务均不意味着验证通过；必须查看终态、验证状态及证据对象。编辑返回业务失败时仍保留原始部分执行信息。只在支持重放的操作上用同一个 requestId、相同参数重试；窗口受时间、容量和会话生命周期限制。
+
+## 离线姿态事务
+
+姿态事务参数为 `{"transforms":[{"id":"cup_01","transform":{"position":[2,1,2]}},{"id":"table_01","transform":{"position":[4,0,3]}}]}`。省略 quaternion 时保留现有旋转，始终保留缩放；不接受新增、删除、资产编译、原生 Studio 对象、持有中的物体或物理动作。实际变更产生一次修订和一条撤销记录；失败时只有明确收到 `data.value.rolledBack:true` 与 `mutation:"none"` 才证明已完成回滚，修订不变。断线、取消、超时不等于已回滚。事务限制 MCP 中途读取，并将 `object.transformed` 及导航失效延迟到成功提交后；不承诺所有内部事件或渲染帧级隔离。物理回滚覆盖现有可移植刚体状态，不宣称求解器内部缓存一致。完成或回滚结果可在当前会话的有限重放窗口内用同一请求 ID 和参数查询，不重新执行。
 
 ## 为什么没有新增一个 Runtime
 
@@ -39,7 +45,7 @@
 | 阶段 | 仓库已有 / 本次覆盖 | 不应据此宣称 |
 |---|---|---|
 | 0 审计 | 已区分原生对象、Runtime、Skill、Scene 与传输适配的职责 | 所有历史接口已去重 |
-| 1 操作协议 | 共享请求、23 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
+| 1 操作协议 | 共享请求、25 项可发现映射、严格 schema、错误与证据 | 所有旧工具都已迁移 |
 | 2 Runtime | 真实编辑、交互与保存仍走同一现有处理器 | 原生帧循环也必须走协议 |
 | 3 SDK | 既有 NativeObjectScene 和 native-object-sdk 回归 | 新 SDK 发布或所有原生对象均可远程编辑 |
 | 4 Client | 连接与调用属于客户端适配验收 | 已有断线事件补发或任意写入安全重试 |

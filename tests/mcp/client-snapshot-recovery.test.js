@@ -55,13 +55,21 @@ it('restarts only reads on changed revisions and rejects invalid or permanently 
     const handler = createMcpHandler(() => {
       const server = new McpServer({ name: 'snapshot-fixture', version: '1' });
       server.registerTool('world_operation_list', { description: 'List', inputSchema: z.object({}) },
-        async () => ({ content: [{ type: 'text', text: JSON.stringify({ version: 1, operations: listWorldOperations(n => ['scene_observe', 'session_status'].includes(n)) }) }] }));
+        async () => ({ content: [{ type: 'text', text: JSON.stringify({ version: 1, operations: listWorldOperations(n => ['scene_observe', 'session_status', 'scene_revision_read'].includes(n)) }) }] }));
       server.registerTool('world_operation_execute', { description: 'Execute', inputSchema: worldOperationRequestSchema },
         async args => {
           if (args.operation === 'world.status') {
             const status = mode === 'studio' ? { ok: false, error: { code: 'SESSION_NOT_FOUND' } } : { ok: true, data: { worldSessionId: args.worldSessionId } };
             return { content: [{ type: 'text', text: JSON.stringify({ version: 1, operation: args.operation,
               worldSessionId: args.worldSessionId, ...status }) }] };
+          }
+          if (args.operation === 'world.revisions') {
+            const cursor = { worldSessionId: world, revision: 6 };
+            const data = mode === 'revision-gap' ? { status:'ok', cursor:{...cursor,revision:7}, revisions:[7],hasMore:false } :
+              mode === 'revision-stalled' ? { status:'ok',cursor:{...cursor,revision:5},revisions:[],hasMore:true } :
+              mode === 'revision-foreign' ? { status:'snapshot-required',cursor:{...cursor,worldSessionId:randomUUID()},revisions:[],hasMore:false } :
+              {status:'snapshot-required',cursor,revisions:[6],hasMore:false};
+            return {content:[{type:'text',text:JSON.stringify({version:1,operation:args.operation,worldSessionId:world,ok:true,data})}]};
           }
           const { offset } = args.params;
           calls.push([args.operation, offset]);
@@ -109,6 +117,10 @@ it('restarts only reads on changed revisions and rejects invalid or permanently 
     mode = 'studio'; calls.length = 0;
     await expect(client.snapshot(world)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
     expect(calls).toEqual([]);
+    for (const invalid of ['revision-gap','revision-stalled','revision-foreign','revision-reset-with-entries']) {
+      mode = invalid;
+      await expect(client.revisions(world,{ after:{worldSessionId:world,revision:5} })).rejects.toMatchObject({code:'INVALID_REVISION_PAGE'});
+    }
   } finally {
     await client?.close();
     http.closeAllConnections();

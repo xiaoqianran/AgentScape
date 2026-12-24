@@ -19,6 +19,13 @@ export const operations = z.discriminatedUnion('type', [
   z.object({ type: z.literal('editNative'), id, changes:nativeEditableChangesSchema }).strict()
 ]);
 export const applySchema = z.object({ requestId: z.union([id,z.uuid()]).optional(), expectedRevision: z.number().int().nonnegative().optional(), operations: z.array(operations).min(1).max(32) }).strict();
+const poseEdit = z.strictObject({ id, transform:z.strictObject({
+  position:sceneVector3Schema, quaternion:sceneTransformSchema.shape.quaternion.unwrap().optional()
+}) });
+export const transformTransactionParams = z.strictObject({
+  transforms: z.array(poseEdit).min(2).max(16).refine(items => new Set(items.map(item => item.id)).size === items.length, 'Each target must be unique')
+});
+export const transformTransactionSchema = transformTransactionParams.extend({ requestId:z.uuid(), expectedRevision:z.int().nonnegative() });
 const operationVector = sceneVector3Schema.refine(value => Math.hypot(...value) > 1e-6, 'Direction must be nonzero');
 const affordanceTarget = z.string().regex(/^[A-Za-z][A-Za-z0-9_:-]{0,255}$/);
 export const scenePerceptionSchema = z.object({actorIds:z.array(id).min(1).max(16),radius:z.number().min(.25).max(50).optional(),horizontalFov:z.number().min(1).max(360).optional(),verticalFov:z.number().min(1).max(180).optional(),maxResults:z.number().int().min(1).max(128).optional(),includeOccluded:z.boolean().optional(),view:z.enum(["diagnostic","actor"]).optional()}).strict().refine(v=>new Set(v.actorIds).size===v.actorIds.length&&v.actorIds.length*(v.maxResults??32)<=512&&(v.view!=="actor"||(!v.includeOccluded&&(v.horizontalFov??120)<=120&&(v.verticalFov??90)<=90&&(v.radius??12)<=12)),'Invalid perception batch budget');

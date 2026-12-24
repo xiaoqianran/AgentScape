@@ -98,7 +98,7 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     const versioned = name === 'world_operation_execute' && data?.version === 1 && typeof data.ok === 'boolean';
     // Status tools can report a failed job without making the status read fail.
     if (result.isError || (versioned && !data.ok) ||
-        (['scene_apply', 'scene_add_model'].includes(name) && (data?.status === 'failed' || data?.state === 'failed'))) {
+        (['scene_apply', 'scene_add_model', 'scene_transform_transaction'].includes(name) && (data?.status === 'failed' || data?.state === 'failed'))) {
       const details = redact({ ...(isObject(data) && data),
         ...(name !== 'world_operation_execute' && typeof args.requestId === 'string' && { requestId: args.requestId }) });
       throw new AgentScapeClientError(safeCode(details.error?.code) ?? safeCode(details.diagnostics?.[0]?.code) ??
@@ -136,6 +136,7 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     if (world === undefined && spec.worldSessionId === 'required') throw usageError('Specify --world UUID or AGENTSCAPE_WORLD.');
     if (requestId !== undefined && spec.requestId === 'unsupported') throw usageError('This operation does not accept a request ID.');
     if (expectedRevision !== undefined && !spec.supportsExpectedRevision) throw usageError('This operation does not accept an expected revision.');
+    if (spec.requiresExpectedRevision && expectedRevision === undefined) throw usageError('This operation requires an expected revision.', 'REVISION_REQUIRED');
     if (spec.requestId === 'required') requestId ??= randomUUID();
     return call('world_operation_execute', { version: 1, operation, params, worldSessionId: world, requestId, expectedRevision }, { signal });
   }
@@ -218,6 +219,31 @@ export async function connect({ url = 'http://127.0.0.1:39015/mcp', token, timeo
     throw new AgentScapeClientError('REVISION_CONFLICT', 'World changed during snapshot recovery. Try again later.');
   }
 
-  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot,
+  async function revisions(world, { after, limit = 32, signal } = {}) {
+    if (typeof world !== 'string' || !world || !Number.isSafeInteger(limit) || limit < 1 || limit > 128 ||
+        (after !== undefined && (!isObject(after) || typeof after.worldSessionId !== 'string' ||
+          !Number.isSafeInteger(after.revision) || after.revision < 0))) throw usageError('Invalid revision cursor or page bounds.');
+    const result = await execute('world.revisions', { after, limit }, { world, signal });
+    const page = result.data;
+    if (!isObject(page) || !['ok', 'snapshot-required'].includes(page.status) ||
+        page.cursor?.worldSessionId !== world || !Number.isSafeInteger(page.cursor.revision) || page.cursor.revision < 0 ||
+        !Array.isArray(page.revisions) || page.revisions.length > limit || typeof page.hasMore !== 'boolean') {
+      throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+    }
+    if (page.status === 'snapshot-required') {
+      if (page.revisions.length || page.hasMore) throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+    } else if (!after || after.worldSessionId !== world ||
+        page.revisions.some((revision, i) => !Number.isSafeInteger(revision) || revision !== after.revision + i + 1) ||
+        page.cursor.revision !== after.revision + page.revisions.length || (page.hasMore && !page.revisions.length)) {
+      throw new AgentScapeClientError('INVALID_REVISION_PAGE');
+    }
+    return result;
+  }
+
+  async function transformTransaction(world, transforms, { expectedRevision, requestId, signal } = {}) {
+    return execute('scene.transformTransaction', { transforms }, { world, expectedRevision, requestId, signal });
+  }
+
+  return { server: client.getServerVersion(), tools: [...catalog.values()], operations, call, execute, update, snapshot, revisions, transformTransaction,
     close: () => client.close() };
 }

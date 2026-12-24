@@ -19,6 +19,7 @@ export interface OperationSpec {
   worldSessionId: 'none' | 'optional' | 'required';
   requestId: 'unsupported' | 'required';
   supportsExpectedRevision: boolean;
+  requiresExpectedRevision?: true;
 }
 export interface ToolSpec {
   name: string;
@@ -62,6 +63,14 @@ export interface WorldSnapshot {
   total: number;
   objects: Array<{ id: string } & Record<string, unknown>>;
 }
+export interface PoseEdit { id: string; transform: { position: [number,number,number]; quaternion?: [number,number,number,number] }; }
+export interface RevisionCursor { worldSessionId: string; revision: number; }
+export interface RevisionPage {
+  status: 'ok' | 'snapshot-required';
+  cursor: RevisionCursor;
+  revisions: number[];
+  hasMore: boolean;
+}
 export interface AgentScapeClient {
   readonly server?: { name: string; version: string };
   readonly tools: readonly ToolSpec[];
@@ -71,6 +80,10 @@ export interface AgentScapeClient {
   update<T = unknown>(world: string, id: string, changes: TransformChange, options?: Omit<OperationOptions, 'world'>): Promise<OperationResult<T>>;
   /** Read a revision-checked object projection from an authorized headless session. */
   snapshot(world: string, options?: SnapshotOptions): Promise<WorldSnapshot>;
+  /** Read bounded managed-edit invalidations; snapshot-required means refresh the object projection. */
+  revisions(world: string, options?: { after?: RevisionCursor; limit?: number; signal?: AbortSignal }): Promise<OperationResult<RevisionPage>>;
+  /** Atomically edit 2–16 managed object poses in a headless world; no scale, assets or native objects. */
+  transformTransaction<T = unknown>(world: string, transforms: PoseEdit[], options: { expectedRevision: number; requestId?: string; signal?: AbortSignal }): Promise<OperationResult<T>>;
   close(): Promise<void>;
 }
 export function connect(options: ConnectionOptions): Promise<AgentScapeClient>;

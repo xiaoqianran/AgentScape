@@ -6,12 +6,14 @@ import { AgentScapeClientError, connect, usageError } from './client.mjs';
 export const remoteHelp = `Remote commands (JSON on stdout, errors on stderr):
   connect | doctor [--world UUID] | tools [tool] | call <tool> [--stdin] | op <operation> [--stdin]
   status | world list|create|open|status|attach|save|restore <save-id>|close
+  world revisions [--after-revision N --limit 1-128] | world snapshot [--page-size 1-1000]
   query | object list [--limit 50 --offset 0]
   inspect <id> | object get <id> | object delete <id>
   object create <builtin-name|asset-ref|box> [--name <id> --position x,y,z]
   object update <id> [--position x,y,z --scale n --quaternion x,y,z,w]
   object move <id> --to x,y,z | object scale <id> --uniform n
   scene observe | scene save [--format inline|world-file] | scene interact --stdin
+  scene transaction --stdin --expected-revision N [--request-id UUID]
   task status|cancel <job-id> | scene <tool-suffix> [--stdin] | asset <tool-suffix> [--stdin]
   simulate step --steps <1-600> [--world UUID --request-id UUID --expected-revision N]
 Options: --json --url <url> --world <uuid> --timeout <ms>.
@@ -21,7 +23,8 @@ Use AGENTSCAPE_MCP_TOKEN; AGENTSCAPE_MCP_URL and AGENTSCAPE_WORLD are optional.`
 const string = { type: 'string' };
 const flags = { url: string, world: string, timeout: string, json: { type: 'boolean' }, help: { type: 'boolean' },
   stdin: { type: 'boolean' }, to: string, uniform: string, scale: string, quaternion: string, position: string,
-  name: string, limit: string, offset: string, format: string, steps: string, 'expected-revision': string, 'request-id': string };
+  name: string, limit: string, offset: string, format: string, steps: string, 'after-revision': string, 'page-size': string,
+  'expected-revision': string, 'request-id': string };
 const globals = ['url', 'timeout', 'json', 'help'];
 const revisionFlags = ['expected-revision', 'request-id'];
 const numeric = (value, label, { min = -Infinity, max = Infinity, integer = false } = {}) => {
@@ -140,6 +143,23 @@ export async function runRemote(command, args, env = process.env) {
         options('world'); noId();
         invoke = status();
         break;
+      case 'revisions': {
+        options('world', 'after-revision', 'limit'); noId();
+        const worldId = selectWorld();
+        const after = v['after-revision'] === undefined ? undefined : {
+          worldSessionId: worldId, revision: numeric(v['after-revision'], '--after-revision', { min: 0, integer: true })
+        };
+        const limit = numeric(v.limit ?? '32', '--limit', { min: 1, max: 128, integer: true });
+        invoke = client => client.revisions(worldId, { after, limit, signal });
+        break;
+      }
+      case 'snapshot': {
+        options('world', 'page-size'); noId();
+        const worldId = selectWorld();
+        const pageSize = numeric(v['page-size'] ?? '100', '--page-size', { min: 1, max: 1000, integer: true });
+        invoke = async client => ({ version: 1, ok: true, data: await client.snapshot(worldId, { pageSize, signal }) });
+        break;
+      }
       case 'attach':
         options('world'); noId();
         invoke = legacy('session_attach', {}, { world });
@@ -210,6 +230,13 @@ export async function runRemote(command, args, env = process.env) {
       const selected = selectWorld();
       invoke = op('scene.interact', { interaction: await readInput(signal) }, { world: selected, requestId: v['request-id'] });
     }
+  } else if (command === 'scene' && action === 'transaction') {
+    options('world', 'stdin', ...revisionFlags); noId();
+    if (!v.stdin) throw usageError('Pass a JSON object containing transforms with --stdin.');
+    const edit = editOptions();
+    if (edit.expectedRevision === undefined) throw usageError('Specify --expected-revision.', 'REVISION_REQUIRED');
+    const selected = selectWorld();
+    invoke = op('scene.transformTransaction', await readInput(signal), { ...edit, world: selected });
   } else if (command === 'simulate' && action === 'step') {
     options('world', 'steps', ...revisionFlags); noId();
     const steps = numeric(v.steps, '--steps', { min: 1, max: 600, integer: true });

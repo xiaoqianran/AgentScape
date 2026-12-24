@@ -1,3 +1,4 @@
+import { advanceWorldRevision } from '../../modules/world/runtime/WorldRevisions.js';
 import { sceneError } from './SceneContracts.js';
 
 /** Owns Scene API lifecycle state shared by mutation, jobs and persistence services. */
@@ -44,11 +45,11 @@ export function createSceneLifecycle(world) {
     getState: () => unavailable() ? 'closed' : isolated() ? 'quarantined' : busy || world.mutationOwner ? 'executing' : 'ready',
     quarantine: () => {
       if (unavailable() || isolated()) return;
-      world.revision++;
+      advanceWorldRevision(world);
       if (world.quarantine) world.quarantine(); else world.faultCode = 'PROJECT_RUNTIME_QUARANTINED';
     },
     getRevision: () => world.revision,
-    incrementRevision: () => { world.revision++; },
+    incrementRevision: () => { advanceWorldRevision(world); },
     setBusy: value => { busy = value; },
     assertOpen,
     assertIdle,

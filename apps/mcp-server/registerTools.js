@@ -1,7 +1,9 @@
+import { sceneRevisionInputSchema } from '../../application/scene/SceneRevisionContract.js';
+import { readWorldRevisions } from '../../modules/world/runtime/WorldRevisions.js';
 import {commerceCommandSchema} from '../../modules/commerce/CommerceSystem.js';
 import * as z from 'zod/v4';
 import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist.js';
-import { operations, sceneInteractionSchema, scenePerceptionSchema, worldAcceptanceCheckSchema, sceneAcceptanceCheckSchema } from '../../application/scene/SceneContracts.js';
+import { operations, sceneInteractionSchema, scenePerceptionSchema, worldAcceptanceCheckSchema, sceneAcceptanceCheckSchema, transformTransactionSchema } from '../../application/scene/SceneContracts.js';
 import {npcCommandSchema} from '../../modules/world/runtime/WorldNpcSystem.js';
 import {keyframeCommandSchema} from '../../modules/world/runtime/simulation/WorldKeyframes.js';
 import { capturePrefabSchema,instantiatePrefabSchema } from '../../application/scene/ScenePrefab.js';
@@ -106,6 +108,11 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
  add('studio_session_close','Revoke the paired Studio capability and reject outstanding Scene requests.',{worldSessionId:z.uuid()},a=>studioBridge.close(owner,a.worldSessionId));
  add('session_create','Create a private offline woodland-workshop world with agent, cabinet, cup and table.',{template:z.literal('woodland-workshop').default('woodland-workshop')},()=>manager.create(owner));
  add('session_status','Omit worldSessionId to list your open offline worlds without extending idle time. With an ID read one session. Null expiresAt means no idle expiry. Unlimited mode has no action cap, renewable waits for refill, fixed has a lifetime cap. totalUsed is cumulative.',sceneSession,a=>a.worldSessionId?manager.status(owner,a.worldSessionId):manager.list(owner));
+ if(!agentOnly&&!projectScope) add('scene_revision_read','Read headless revision invalidations, not object deltas, simulation frames or job events. On snapshot-required observe the scene then poll from the returned cursor. Refresh if it changed during observation; never replay writes automatically.',{...session,...sceneRevisionInputSchema.shape},(a,e)=>run(a,s=>{
+  s.host.scene.getRevision(); // Reuse the Scene lifecycle closed/quarantine guard.
+  if(s.host.world.mutationOwner) throw new Error('SESSION_BUSY');
+  return readWorldRevisions(s.host.world,s.id,a.after,a.limit);
+ },e));
  add('session_close','Cancel work and release your world.',session,a=>manager.close(owner,a.worldSessionId));
  add('asset_build_submit','Submit versioned createAsset(THREE) source to the configured code executor. Optional definition enables physical admission; inspect execution and physics evidence separately.',{contract:z.literal(proceduralContract),source:z.string().min(1).max(32768),definition:definitionSchema.optional(),requestId:z.uuid(),forceRebuild:z.boolean().default(false)},a=>assets.submit(owner,a));
  add('asset_build_status','Read your build status, immutable asset version, admission or diagnostic code.',{buildId:z.uuid()},a=>assets.status(owner,a.buildId));
@@ -245,6 +252,14 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   },e);
  });
  add('scene_apply','For built-in objects use scene_prefab instantiate, with member asset builtin://agent, builtin://table, builtin://cup or builtin://cabinet. For custom geometry use scene_add_model. Remove with {type:"remove",id}. Apply structured scene edits with revision protection and explicit partial results. Use type=setPresentation with presentation={camera,lights} to replace the saved creative camera and punctual lights; an empty presentation clears the rig.',{...sceneSession,requestId:z.uuid(),expectedRevision:z.number().int().nonnegative().optional(),operations:z.array(sceneRecord(operations)).min(1).max(32)},(a,e)=>sceneRun(a,'apply',{requestId:a.requestId,expectedRevision:a.expectedRevision,operations:a.operations},async s=>{await attachSceneAssets(s,a.operations.map(op=>op.type==='add'?op.model?.asset:op.asset));return s.host.scene.apply({expectedRevision:a.expectedRevision,operations:a.operations});},e));
+ if(!projectScope) add('scene_transform_transaction','Apply 2–16 managed object poses together in a private offline world. Requires requestId and current revision. No scale, assets, native Studio objects or physics actions.',{
+  worldSessionId:z.uuid(),...transformTransactionSchema.shape
+ },(a,e)=>{
+  const {worldSessionId,...input}=a;
+  return manager.run(owner,worldSessionId,s=>s.host.scene.transformTransaction(input),{
+   signal:e?.signal,requestId:input.requestId,fingerprint:JSON.stringify(['scene_transform_transaction',input])
+  });
+ });
  add('scene_history','Read or undo/redo the shared Scene history. One timeline for Studio GUI changes, native Three.js registered properties, native physics interactions and managed Scene edits. Supply the current scene_observe revision for mutations to reject stale requests.',{
   ...sceneSession,operation:z.enum(['status','undo','redo']).default('status'),
   expectedRevision:z.number().int().nonnegative().optional(),requestId:z.uuid().optional()
