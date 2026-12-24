@@ -57,3 +57,19 @@ it('preserves the install error and any cleanup error, and refuses invalid teard
   expect(() => world.use(() => 42)).toThrow('synchronous teardown');
   world.dispose();
 });
+
+it('rejects promise-valued lifecycle hooks synchronously and still releases handles', async () => {
+  const world = attach(new Scene()), events=[];
+  expect(() => world.use((_w, _, scope) => {
+    scope.defer(() => events.push('install cleanup'));
+    return Promise.reject(Error('async install'));
+  })).toThrow('must be synchronous');
+  const off=world.use((_w, _, scope) => {
+    scope.defer(() => events.push('sibling cleanup'));
+    return () => Promise.reject(Error('async cleanup'));
+  });
+  expect(() => off()).toThrow('must be synchronous');
+  await new Promise(resolve => setTimeout(resolve, 0)); // unhandled rejections fail Vitest
+  expect(events).toEqual(['install cleanup','sibling cleanup']);
+  world.dispose();
+});

@@ -6,6 +6,16 @@
 const isObject = object => object?.isObject3D === true;
 const fail = message => { throw new TypeError(message); };
 
+// world.use is synchronous. Observe a mistakenly returned promise before rejecting
+// its contract, so a later rejection cannot become an unhandled host error.
+function synchronous(value) {
+  if (typeof value?.then === 'function') {
+    Promise.resolve(value).catch(() => {});
+    fail('Plugin install and cleanup must be synchronous');
+  }
+  return value;
+}
+
 function actionOf(value) {
   if (typeof value === 'function') return { execute: value, description: '', available: null };
   if (!value || typeof value.execute !== 'function') fail('Action requires a function or { execute }');
@@ -186,13 +196,13 @@ export function attach(scene) {
       function teardown() {
         const errors = [];
         for (const cleanup of cleanups.splice(0).reverse()) {
-          try { cleanup(); } catch (error) { errors.push(error); }
+          try { synchronous(cleanup()); } catch (error) { errors.push(error); }
         }
         if (errors.length === 1) throw errors[0];
         if (errors.length) throw new AggregateError(errors, 'Plugin cleanup failed');
       }
       try {
-        const result = install(world, options, scope);
+        const result = synchronous(install(world, options, scope));
         if (typeof result === 'function') scope.defer(result);
         else if (typeof result?.dispose === 'function') scope.defer(() => result.dispose());
         else if (result != null) fail('Plugin install must return a synchronous teardown or nothing');
