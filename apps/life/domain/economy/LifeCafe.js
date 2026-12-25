@@ -17,7 +17,9 @@ export async function readLifeCafe(scene,economy){
   if(!order)fail('LIFE_CAFE_ORDER_MISSING');
   const wallet=economy.status(),stock=state.inventory?.find(i=>i.ownerId==='cafe_station'&&i.itemId==='coffee_beans')?.available;
   if(!Number.isSafeInteger(stock))fail('LIFE_CAFE_STOCK_MISSING');
-  return {balance:wallet.balance,orderStatus:order.status,orderId,objectId:order.objectId??null,stock,receipts:wallet.receipts,supported:support(scene,order.objectId)};
+  const supported=support(scene,order.objectId);
+  if(order.status==='completed'&&!supported)fail('LIFE_CAFE_DELIVERY_UNVERIFIED');
+  return {balance:wallet.balance,orderStatus:order.status,orderId,objectId:order.objectId??null,stock,receipts:wallet.receipts,supported};
 }
 export async function fulfillLifeCoffee(scene,economy,physical){
   const initial=await readLifeCafe(scene,economy);

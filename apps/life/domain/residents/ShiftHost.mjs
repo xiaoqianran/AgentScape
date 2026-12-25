@@ -128,7 +128,7 @@ export async function withResidentShiftHost(options,serve){
       if(migrated&&existing)await persist({...record,bundle:(await scene.save()).value});
       const fulfilled=(record.playerRequests??[]).filter(r=>r.activity==='coffee'&&r.status==='verified');
       if(fulfilled.length>1||fulfilled.some(r=>r.objectId!==economyView.objectId||
-        economyView.orderStatus!=='completed'||!economyView.receipts.some(w=>Object.keys(r.wage).every(key=>w[key]===r.wage[key]))))fail('LIFE_CAFE_BAD_CHECKPOINT');
+        economyView.orderStatus!=='completed'||!economyView.supported||!economyView.receipts.some(w=>Object.keys(r.wage).every(key=>w[key]===r.wage[key]))))fail('LIFE_CAFE_BAD_CHECKPOINT');
       poses=committedPositions();
       const authorize=(p,write=false)=>{
         if(closed||p!==principal&&(write||!readers.has(p)&&!(playerPrincipal&&p===playerPrincipal)))fail('LIFE_SHIFT_FORBIDDEN');
@@ -167,9 +167,9 @@ export async function withResidentShiftHost(options,serve){
         const started={id:event.id,residentId:event.residentId,status:'started'};
         try{
           await persist({...record,receipts:[...record.receipts,started]});
-          const result=await arrive(scene,event,maxSteps),nextPoses=committedPositions();
+          const result=await arrive(scene,event,maxSteps),nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy);
           await persist({...record,bundle:(await scene.save()).value,receipts:[...record.receipts.slice(0,-1),result]});
-          poses=nextPoses;
+          poses=nextPoses;economyView=nextEconomy;
         }catch(error){fault=true;clearInterval(timer);throw error;}
       }
       const api=Object.freeze({observe,
@@ -187,9 +187,9 @@ export async function withResidentShiftHost(options,serve){
             try{
               await persist({...record,playerRequests:[...rows,started]});
               const {jobId,position,steps}=await navigate(scene,actorId,destination[place],maxSteps);
-              const result={...started,status:'verified',jobId,position,steps},nextPoses=committedPositions();
+              const result={...started,status:'verified',jobId,position,steps},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy);
               await persist({...record,bundle:(await scene.save()).value,playerRequests:[...rows,result]});
-              poses=nextPoses;return structuredClone(result);
+              poses=nextPoses;economyView=nextEconomy;return structuredClone(result);
             }catch(error){fault=true;clearInterval(timer);throw error;}
           });
         },

@@ -31,7 +31,7 @@ const makeLegacy=async directory=>{
   });return legacy;
 };
 
-it.each(['before','after'])('host coffee survives a lost response %s commit with strictly durable actual outcomes',async when=>{
+it.each(['before','precommit','after'])('host coffee survives a lost response %s commit with strictly durable actual outcomes',async when=>{
   const directory=await mkdtemp(join(tmpdir(),'life-host-coffee-')),workers=new Set();
   const player=randomUUID(),owner=randomUUID(),a=randomUUID(),b=randomUUID();
   async function launch(){
@@ -56,16 +56,16 @@ it.each(['before','after'])('host coffee survives a lost response %s commit with
     expect(await first.call('observe',null,a)).not.toHaveProperty('economy');
     expect((await first.call('coffee',{...req,id:legacy.receipt.id})).error).toBe('LIFE_PLAYER_REQUEST_CONFLICT');
     expect((await first.call('coffee',{...req,expectedVersion:0})).error).toBe('LIFE_PLAYER_VERSION_CONFLICT');
-    first.child.send(when==='before'?'crash-when-coffee-started':'crash-after-coffee');
+    first.child.send(when==='before'?'crash-when-coffee-started':when==='precommit'?'crash-before-coffee-rename':'crash-after-coffee');
     // Fixture kills the actual process after durably recording started, or after bundle+receipt write and before HTTP reply.
     const lost=first.call('coffee',req).then(()=>false,()=>true);
-    expect(await first.died).toBe(when==='before'?91:92);expect(await lost).toBe(true);
+    expect(await first.died).toBe(when==='before'?91:when==='precommit'?93:92);expect(await lost).toBe(true);
     const fresh=await launch(),state=await fresh.call('observe');
     expect(state.epoch).not.toBe(initial.epoch);expect(state.playerRequests[0]).toEqual(legacy.receipt);
     expect((await fresh.call('coffee',req)).error).toBe('LIFE_PLAYER_STALE_SESSION');
     const recovered=await fresh.call('coffee',{...req,epoch:state.epoch});
     expect(recovered).toEqual(state.playerRequests[1]);
-    if(when==='before'){
+    if(when!=='after'){
       expect(recovered.status).toBe('unknown');expect(state.economy).toEqual(initial.economy);
       expect(state.positions).toEqual(initial.positions);
     }else{
@@ -74,9 +74,16 @@ it.each(['before','after'])('host coffee survives a lost response %s commit with
       expect(state.positions.life_player[0]).toBeCloseTo(1.55,0);
     }
     const another=await fresh.call('coffee',{...req,epoch:state.epoch,expectedVersion:2,id:randomUUID()});
-    expect(another.error).toBe(when==='before'?'LIFE_CAFE_REVIEW_REQUIRED':'LIFE_CAFE_ALREADY_COMPLETED');
+    expect(another.error).toBe(when!=='after'?'LIFE_CAFE_REVIEW_REQUIRED':'LIFE_CAFE_ALREADY_COMPLETED');
     expect(await fresh.call('observe')).toMatchObject({playerRequests:state.playerRequests,economy:state.economy,positions:state.positions});
-    await fresh.stop();
+    if(when==='after'){
+      const walked=await fresh.call('walk',{id:randomUUID(),epoch:state.epoch,expectedVersion:2,place:'home'});
+      expect(walked.status).toBe('verified');expect((await fresh.call('observe')).economy).toEqual(state.economy);
+      await fresh.stop();
+      const last=await launch(),final=await last.call('observe');
+      expect(final.economy).toEqual(state.economy);expect(final.positions.life_player).toEqual(walked.position);
+      await last.stop();
+    }else await fresh.stop();
   }finally{
     await Promise.all([...workers].map(async worker=>{const done=once(worker,'exit');worker.kill();await done;}));
     await rm(directory,{recursive:true,force:true});

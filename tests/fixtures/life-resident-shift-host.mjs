@@ -1,6 +1,8 @@
 // Test transport: opaque capabilities are assigned server-side, never decoded from a client field.
 import {createServer} from 'node:http';
 import {once} from 'node:events';
+import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import {withResidentShiftHost} from '../../apps/life/domain/residents/ShiftHost.mjs';
 const [directory,wall,poll]=process.argv.slice(2);
 const principal={},player={},a={},b={},grants=new Map([[a,'life_resident_a'],[b,'life_resident_b']]);
@@ -29,6 +31,25 @@ try {
     process.on('message',msg=>{
       if(msg==='stop')stop();
       if(msg==='crash-after-coffee')crashAfterCoffee=true;
+      if(msg==='crash-before-coffee-rename'){
+        // Test process only: intercept the existing atomic rename, AFTER its
+        // candidate was fsynced. No hook or injected filesystem in production.
+        const rename=fs.promises.rename;
+        fs.promises.rename=async(from,to)=>{
+          if(String(to).includes('life-resident-shifts-')){
+            const candidate=JSON.parse(await fs.promises.readFile(from,'utf8'));
+            const row=candidate.playerRequests?.find(r=>r.activity==='coffee'&&r.status==='verified');
+            if(row){
+              const snapshot=candidate.bundle.snapshot;
+              const wallet=snapshot.extensions?.['agentscape.life.economy']?.state?.state;
+              const supported=snapshot.relations?.some(r=>r.subject===row.objectId&&r.predicate==='ON'&&r.object==='cafe_guest_table');
+              process.exit(wallet?.balance===12&&wallet.receipts.length===1&&row.wage?.amount===12&&supported?93:94);
+            }
+          }
+          return rename(from,to);
+        };
+        syncBuiltinESMExports();
+      }
       if(msg==='crash-when-coffee-started'){
         const watch=()=>{if(api.observe(player).playerRequests.some(r=>r.activity==='coffee'&&r.status==='started'))process.exit(91);setImmediate(watch);};watch();
       }
