@@ -122,7 +122,7 @@ finally { session.close(); }
 console.log('Installed extras and SDK offline catalogue passed');
 `);
   execFileSync(process.execPath,['extras.mjs'],{cwd:consumer,stdio:'inherit'});
-  for (const path of ['site/index.html', 'site/studio/index.html']) {
+  for (const path of ['site/index.html', 'site/studio/index.html', 'site/apps/life/index.html']) {
     if (!studioPacked.files.some(file => file.path === path)) throw new Error(`npm archive is missing the packaged website entry: ${path}`);
   }
   writeFileSync(join(consumer, 'web.mjs'), `
@@ -147,14 +147,39 @@ try {
  const studio=await fetch(address+'/studio/');
  assert.equal(studio.status,200);
  assert.match(await studio.text(),/AgentScape/);
+ const life=await fetch(address+'/apps/life/');
+ assert.equal(life.status,200);
+ const lifeHtml=await life.text();
+ assert.ok(lifeHtml.includes('晨光街区'),'packaged Life page');
+ const lifeScripts=[...lifeHtml.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match=>match[1]);
+ assert.ok(lifeScripts.length,'packaged Life JavaScript reference');
+ for(const path of lifeScripts) {
+   const asset=await fetch(new URL(path,life.url));
+   assert.equal(asset.status,200);
+   assert.match(asset.headers.get('content-type'),/javascript/);
+   await asset.body.cancel();
+ }
  const assetPath=homeHtml.match(/src="([^\"]+home-[^\"]+\\.js)"/)?.[1];
  assert.ok(assetPath,'homepage JS asset reference exists');
  assert.equal((await fetch(address+assetPath)).status,200);
  assert.equal((await fetch(address+'/missing-page')).status,404);
- console.log('Installed npm web CLI serves homepage, Studio and bundled assets');
+ console.log('Installed npm web CLI serves homepage, Studio, standalone Life and bundled assets');
 } finally { server.kill('SIGTERM'); }
 `);
   execFileSync(process.execPath, ['web.mjs'], { cwd: consumer, stdio: 'inherit' });
+  writeFileSync(join(consumer,'life-district.mjs'),readFileSync(join(root,'examples/life-sdk/district.mjs')));
+  for (const command of ['create','reopen']) {
+    execFileSync(process.execPath,['life-district.mjs',command],{cwd:consumer,stdio:'inherit'});
+  }
+  // Build the custom player with the actual authored bundle, only from installed packages.
+  const lifePlayer=join(consumer,'life-player');mkdirSync(join(lifePlayer,'public'),{recursive:true});
+  for(const file of ['index.html','player.js'])
+    writeFileSync(join(lifePlayer,file),readFileSync(join(root,'examples/life-sdk',file)));
+  writeFileSync(join(lifePlayer,'public/life-district.bundle.json'),readFileSync(join(consumer,'life-district.bundle.json')));
+  execFileSync(process.execPath,[join(consumer,'node_modules/agentscape3d-engine/cli.mjs'),'assets','public'],{cwd:lifePlayer,stdio:'inherit'});
+  execFileSync(process.execPath,[join(consumer,'node_modules/vite/bin/vite.js'),'build','--base','/life-player/'],{cwd:lifePlayer,stdio:'inherit'});
+  if(!readFileSync(join(lifePlayer,'dist/life-district.bundle.json')).equals(readFileSync(join(consumer,'life-district.bundle.json'))))
+    throw new Error('Authored bundle changed in player build');
   writeFileSync(join(consumer, 'table.json'), readFileSync(join(root, 'examples/recipes/table.json')));
   writeFileSync(join(consumer, 'create.mjs'), `
 import { AgentScape } from 'agentscape3d-engine';
