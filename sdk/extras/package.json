@@ -4,6 +4,7 @@
   "type": "module",
   "license": "MIT",
   "exports": {
+    "./audio-decision": "./audio-decision.js",
     "./trail": "./trail.js",
     "./spatial": "./spatial.js",
     "./particles": "./particles.js",
