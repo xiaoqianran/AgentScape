@@ -47,7 +47,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org/
@@ -70,7 +70,7 @@ jobs:
         env:
           RELEASE_TARGETS: ${{ steps.release.outputs.targets }}
         run: node dev/publish-npm.mjs preflight
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         with:
           node-version: '24'
@@ -117,7 +117,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org/
@@ -149,7 +149,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false

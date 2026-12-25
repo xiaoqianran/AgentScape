@@ -34,7 +34,7 @@ jobs:
         run: |
           git diff --check
           test -z "$(git status --porcelain)"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -94,7 +94,7 @@ jobs:
         group: [core, ui, world]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -113,7 +113,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -162,7 +162,7 @@ jobs:
             echo "mode=full" >> "$GITHUB_OUTPUT"
             echo "Trusted classifier unavailable; full browser acceptance required."
           fi
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         if: steps.scope.outputs.mode != 'reports'
         with:
           node-version: 22
