@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {WorldStorage} from '../../application/scene/WorldStorage.js';
 import {WorldDiskStorage} from '../shared/node/WorldDiskStorage.js';
 import {ownerSnapshotFile} from './OwnerSnapshotFile.mjs';
-import {createArtifacts} from './AgentArtifacts.mjs';
+import {unpackArtifactSnapshot} from './AgentArtifacts.mjs';
 
 const KIND='home-publication', limit=32;
 const fail=code=>{throw Object.assign(new Error(code),{code});};
@@ -53,7 +53,7 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
       !Array.isArray(data.files) || data.files.length<1 || data.files.length>2 ||
       !data.files[0]?.path?.endsWith('.html') || (data.files.length===2 && !data.files[1]?.path?.endsWith('.css')) ||
       refs.length!==1 || !exact(refs[0],['hash','bytes']))fail('PUBLICATION_BAD_SNAPSHOT');
-    await createArtifacts()({action:'artifact.import',snapshot:{version:1,files:data.files}});
+    unpackArtifactSnapshot({version:1,files:data.files});
     if(!png(await blocks.read(refs[0])))fail('PUBLICATION_BAD_FRAME');
     return {root,frame:refs[0]};
   }

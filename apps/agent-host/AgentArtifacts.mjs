@@ -24,7 +24,7 @@ function exact(obj,keys) {
   return obj && typeof obj==='object' && !Array.isArray(obj) && Object.keys(obj).length===keys.length &&
     keys.every(k=>Object.hasOwn(obj,k));
 }
-function unpack(snapshot) {
+export function unpackArtifactSnapshot(snapshot) {
   if (!exact(snapshot,['version','files']) || snapshot.version!==1 || !Array.isArray(snapshot.files) || snapshot.files.length>32)
     fail('ARTIFACT_BAD_SNAPSHOT');
   let next=new Map();
@@ -42,7 +42,7 @@ export function createArtifacts() {
       case 'artifact.list': return {paths:[...files.keys()].sort()};
       case 'artifact.read': return {path,content:get(files,path)};
       case 'artifact.export': return {version:1,files:[...files.keys()].sort().map(path=>({path,content:files.get(path)}))};
-      case 'artifact.import': files=unpack(command.snapshot);break;
+      case 'artifact.import': files=unpackArtifactSnapshot(command.snapshot);break;
       case 'artifact.write': files=put(files,path,command.content);break;
       case 'artifact.delete': get(files,path);files.delete(path);break;
       case 'artifact.capture': // trusted host only: one dispatch pins source and frame together
