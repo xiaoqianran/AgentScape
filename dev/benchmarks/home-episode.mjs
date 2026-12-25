@@ -3,13 +3,13 @@ import {createInterface} from 'node:readline';
 import {runHomeEpisode} from '../../apps/agent-host/HomeEpisode.js';
 import {createHomeModelPolicy} from '../../apps/agent-host/HomeModelPolicy.js';
 if (process.argv.includes('--help')) {
-  console.log('Usage: node dev/benchmarks/home-episode.mjs [blind-a|blind-b|blind-c|blind-d|desk] [--model]\n' +
-    'Default: JSONL turns on stdout; send {"actionId":"current-id"} or {"done":true} on stdin. --model: call your explicitly configured model.');
+  console.log('Usage: node dev/benchmarks/home-episode.mjs [blind-a|blind-b|blind-c|blind-d|blind-e|desk] [--model]\n' +
+    'If dependencies were installed without postinstall, run npm run libraries:build first.\nDefault: JSONL turns on stdout; send {"actionId":"current-id"} or {"done":true} on stdin. --model: call your explicitly configured model.');
   process.exit(0);
 }
 
 const token = process.argv[2] ?? 'blind-a';
-if (!['blind-a','blind-b','blind-c','blind-d','desk'].includes(token)) throw new Error('Expected blind-a, blind-b, blind-c, blind-d or desk');
+if (!['blind-a','blind-b','blind-c','blind-d','blind-e','desk'].includes(token)) throw new Error('Expected blind-a, blind-b, blind-c, blind-d, blind-e or desk');
 if (process.argv.slice(3).some(arg => arg !== '--model')) throw new Error('Only optional argument: --model');
 // Never auto-select a model merely because the machine has credentials.
 const model = process.argv.includes('--model') ? createHomeModelPolicy({configuration:{

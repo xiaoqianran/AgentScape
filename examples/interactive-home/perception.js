@@ -1,3 +1,5 @@
+import {createExploration,turnInPlace} from './exploration.js';
+
 // Trusted host adapter. The policy receives only the public view and selects one issued action ID.
 const handle = () => crypto.randomUUID();
 const stale = () => ({status:'stale',code:'HOME_VIEW_STALE'});
@@ -36,13 +38,14 @@ function publicInvocations(api,actor,item) {
   return result;
 }
 
-export function createHomePerception({api,actor,places=[]}) {
+export function createHomePerception({api,actor,places=[],world=null}) {
   if(!api || typeof actor!=='string' || !actor.trim()) throw Error('HOME_ACTOR_REQUIRED');
   const map=places.map(({label,position})=>{
     if(!label || !Array.isArray(position) || position.length!==3 || !position.every(Number.isFinite))
       throw Error('HOME_MAP_INVALID');
     return {label,position:[...position]};
   });
+  const exploration=createExploration(map);
   let revision=0,sceneRevision,issued=new Map(),busy=false;
   const capture=()=>{
     const view=api.observeAgents({actorIds:[actor],view:'actor'}).observations[0];
@@ -56,6 +59,8 @@ export function createHomePerception({api,actor,places=[]}) {
     sceneRevision=api.getRevision();
     const view=capture(),actions=[],objects=[];
     const issue=(pub,privateData)=>{const id=handle(); issued.set(id,privateData); actions.push({...pub,id});};
+    if(world && api.getLifecycleState()==='ready' && !view.heldObject) for(const direction of ['left','right'])
+      issue({verb:'look',direction,label:'Look '+direction+' (90°)'},{direction,origin:view.origin,forward:view.forward});
     for(const {label,position} of map) issue({verb:'navigate',label:'Navigate: '+label,targetLabel:label},{position});
     for(const item of view.observations.filter(o=>o.visibility==='visible')) {
       const targetLabel=displayName(item),targetHandle=handle(),target=item.id;
@@ -67,7 +72,7 @@ export function createHomePerception({api,actor,places=[]}) {
           {target,cap});
       }
     }
-    return {revision,objects,actions,holding:Boolean(view.heldObject)};
+    return {revision,objects,actions,holding:Boolean(view.heldObject),exploration:exploration(view)};
   }
 
   async function act({action,expectedRevision,signal}={}) {
@@ -79,6 +84,12 @@ export function createHomePerception({api,actor,places=[]}) {
     issued.clear(); busy=true;
     try {
       const view=capture();
+      if(grant.direction){
+        if(api.getLifecycleState()!=='ready')return {status:'rejected',code:'HOME_SCENE_BUSY'};
+        if(Math.hypot(...grant.origin.map((v,i)=>v-view.origin[i]))>.05 ||
+          grant.forward[0]*view.forward[0]+grant.forward[2]*view.forward[2]<.999)return stale();
+        return turnInPlace(world,actor,view,grant.direction,capture);
+      }
       let command;
       if(grant.position) command={action:'navigate',position:grant.position};
       else {
