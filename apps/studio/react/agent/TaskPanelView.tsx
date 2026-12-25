@@ -63,6 +63,8 @@ export function TaskPanelView({ controller }: { controller:TaskController }) {
         <div className="eyebrow">AGENT</div>
         <h1>让世界发生变化</h1>
         <p>描述目标，查看执行过程，并确认世界中真实发生的变化。</p>
+        {typeof window !== 'undefined' && typeof (window as any).openLocalHomeDesk === 'function' &&
+          <button type="button" onClick={()=>void (window as any).openLocalHomeDesk()}>打开居民工作台</button>}
         <div className="product-flow" aria-label="Agent workflow">
           <span>目标</span><i>→</i><span>行动</span><i>→</i><span>验证</span><i>→</i><span>结果</span>
         </div>

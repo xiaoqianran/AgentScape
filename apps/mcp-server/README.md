@@ -503,3 +503,5 @@ Studio 的 NPC 自主行为在任务/团队终止失败后显示 AI 恢复建议
 - 运行 node apps/mcp-server/budget-probe.mjs 可在临时私有服务复测 150 次送杯和收杯，含第 257 次动作重放。此脚本不调用模型。
 
 scene_apply.operations.items 与 scene_interact.interaction 通过 anyOf 声明具体参数。放置时若持物转向的扫掠检测受阻，运行时在同一预留中最多再尝试一次不同站位。previousAttempt 记录先前受阻的姿态。第二次仍失败时读取 stillHeld 和 reason 后重新规划。只有最终结果才表示放置是否成功。
+
+可选的[常驻工作间宿主](./persistent-home.md)：客户端断开后完成有限的物理任务，重启后恢复上次已提交的场景。

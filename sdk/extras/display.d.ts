@@ -24,7 +24,7 @@ export function elementSource(kind:'canvas',element:HTMLCanvasElement):ScreenSou
 export function elementSource(kind:'video',element:HTMLVideoElement):ScreenSource;
 export function textureSource(texture:Texture):ScreenSource;
 export function createDisplay(mesh:Mesh):Display;
-export function browserSource(session:WorkspaceSession):ScreenSource;
+export function browserSource(session:Pick<WorkspaceSession,'width'|'height'|'capture'>&Partial<Pick<WorkspaceSession,'click'>>):ScreenSource;
 export const displayPlugin:{
   manifest:{id:string;version:string;apiVersion:1;requires:{core:string};provides:string[]};
   install(world:unknown,setup:(mount:(mesh:Mesh)=>Display)=>void,scope:{defer(fn:()=>void):void}):void;

@@ -13,6 +13,12 @@ export function screenWorkspaceProvider(transport) {
           if (!input) throw new Error('Input permission required');
           return transport.click(key, pixel, guard);
         },
+        ...Object.fromEntries(['text','press'].filter(name=>typeof transport[name]==='function').map(name=>[
+          name, (value, guard) => {
+            if (!input) throw new Error('Input permission required');
+            return transport[name](key, value, guard);
+          },
+        ])),
         close: () => transport.closeScreen(key),
       };
     } catch (err) { await transport.closeScreen(key); throw err; }

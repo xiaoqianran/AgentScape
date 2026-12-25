@@ -2,7 +2,7 @@
 // No URLs, HTML, command strings or shell can be supplied by a remote client.
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
-import {openWorkspace} from '../../sdk/extras/workspace.js';
+import {openWorkspace, validWorkspaceText, validWorkspaceKey} from '../../sdk/extras/workspace.js';
 
 const fail = status => Object.assign(new Error('Workspace request rejected'), {status});
 async function readBody(req, allowed) {
@@ -64,7 +64,7 @@ export function createScreenServer(provider, {authenticate, maxSessions = 8, ttl
         } finally {openings.delete(ctl);done.resolve();res.off('close',abort);}
         return;
       }
-      const match = /^\/screens\/([\w-]{1,128})(?:\/(frame|click))?$/.exec(req.url);
+      const match = /^\/screens\/([\w-]{1,128})(?:\/(frame|click|text|press))?$/.exec(req.url);
       const id = match?.[1], verb = match?.[2], entry = sessions.get(id);
       if (!entry || entry.owner !== grant.owner) throw fail(404);
       if (!verb && req.method === 'DELETE') {await release(id);return send(204);}
@@ -76,6 +76,13 @@ export function createScreenServer(provider, {authenticate, maxSessions = 8, ttl
         if (verb === 'frame' && req.method === 'GET') {
           const frame = await entry.screen.capture(ctl.signal);
           return send(200, Buffer.from(await frame.arrayBuffer()), 'image/png');
+        }
+        if ((verb === 'text' || verb === 'press') && req.method === 'POST') {
+          if (!entry.input || grant.input !== true) throw fail(403);
+          if (typeof entry.screen[verb] !== 'function') throw fail(405);
+          const {value} = await readBody(req,['value']);
+          if (!(verb === 'text' ? validWorkspaceText : validWorkspaceKey)(value)) throw fail(400);
+          await entry.screen[verb](value,ctl.signal); return send(204);
         }
         if (verb === 'click' && req.method === 'POST') {
           if (!entry.input || grant.input !== true) throw fail(403);

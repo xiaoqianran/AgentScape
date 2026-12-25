@@ -69,3 +69,25 @@ modal deploy services/workspace-providers/modal_app.py
 `node node_modules/vitest/vitest.mjs run tests/integration/digital-workspace.test.js tests/integration/workspace-http.test.js` 检查源生命周期、有效和过期权限、所属用户、视口限制、容量、关停与失效回收。集成示例默认使用 Playwright 管理的 Chromium，也可通过 `CHROMIUM_PATH` 指定独立的测试可执行文件（不能传用户配置目录）。
 
 12 月 25 日，独立服务进程与预览进程实测通过；Chromium 158.0.8127.0、320×180、PNG HTTP。单击后桌面帧与实际渲染像素改变，另一个只读上下文未改变，重开页面未读取远端帧，关闭会话后回到本地卡片，无页面异常。Modal 1.7.1 仅验证了模块定义可加载、HTTP 客户端的双层认证头和本地协议；未构建远端镜像、部署或测云端延迟。
+
+## A dynamic screen without a sandbox
+
+The lamp remains the default static document with JavaScript **off**. A trusted host may instead open `localBrowserProvider(browser,{app:'note'})`. This one bundled note app runs a single CSP-hashed script, offline, with service workers and downloads disabled. It accepts no URL, custom document, script or controls. It does not execute agent-generated HTML or open a remote computer.
+
+```js
+const session = await openWorkspace(localBrowserProvider(browser,{app:'note'}),{width:320,height:180,input:true});
+const desk = createWorkspaceControl(session); // from agentscape3d-extras/workspace
+try {
+  const agent = desk.take('agent',{ttlMs:30000});
+  await agent.click({x:40,y:46}); await agent.text('Draft');
+  const human = desk.take('user'); // revokes agent, does not resume agent on release
+  await human.text(' reviewed'); await human.press('Enter');
+  human.release();
+} finally { await desk.close(); }
+```
+
+The trusted host authenticates the person/agent and hands each **only its lease**, not the arbiter, original input-enabled session or a transport token. The actor label is not authentication. Another user is not a co-owner of the HTTP session. `capture` is independent of input ownership: forward frames only to authorized viewers. Do not save handles/credentials in world state. Authorized host routing may connect Three's `browserSource` to `{width,height,capture}` for passive viewing, or forward clicks with the current lease.
+
+A lease expires after at most five minutes. Closing, release, cancellation or takeover invalidates old calls and ignores late replies. Writes through the arbiter are ordered; relinquishing control **cannot undo a write already accepted** by the page or a remote provider. A lost transport reply is not proof a write failed: refresh; do not retry automatically. Text is limited to 128 code units per event; `press` accepts Enter, Tab, Backspace, Delete, ArrowLeft/Right, Home, End or Escape (no shortcuts). The optional HTTP routes use the existing owner/input authentication. Providers without these methods remain click-only.
+
+**Repeat the offline end-to-end acceptance:** pack `sdk/extras` and the installed `node_modules/three` with `npm pack`; in a **separate** new directory run `npm init -y` and `npm install --offline --ignore-scripts --no-audit <extras.tgz> <three.tgz>`. From this repository run `node examples/digital-workspace/controlled-note.mjs <that-directory>`. The script exercises authenticated HTTP, an independent host browser page, the consumer's installed display package and real Three/WebGL canvas pixels. It does not contact Modal or start a GPU job.
