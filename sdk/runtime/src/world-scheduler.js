@@ -11,7 +11,7 @@ function assertAvailable(world) {
 }
 
 export function getWorldScheduler(world) {
-  if (lanes.has(world)) return lanes.get(world);
+  if (lanes.has(world)) return lanes.get(world).lane;
 
   const waiting = new Set();
   let running = false;
@@ -61,6 +61,14 @@ export function getWorldScheduler(world) {
       }, signal);
     },
   });
-  lanes.set(world, lane);
+  lanes.set(world, {lane, schedule});
   return lane;
+}
+
+// Internal trusted host composition, deliberately not part of the public SDK exports.
+// A SceneFacade job owns its mutation and may need fixed steps to finish. Do not
+// wrap it in another mutate(), or queue its own ticks behind it. No rollback implied.
+export function runWorldTurn(world, operation, signal) {
+  getWorldScheduler(world);
+  return lanes.get(world).schedule(operation, signal);
 }
