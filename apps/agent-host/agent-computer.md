@@ -53,3 +53,22 @@ try {
 - Preview accepts static HTML fragments and small stylesheets: e.g. headings, paragraphs, lists, tables, class/id, simple tag/class/id selectors, colors, font size, margins and padding. Scripts, links, images, embedded frames, forms, arbitrary style rules and external references are not supported. Chromium runs offline with JS disabled. Only freshly constructed allowed nodes reach the preview. After writing or deleting, explicitly preview again before requesting a frame.
 - Authoring, snapshots and capture need the actor's live lease. Closing/expiring releases the browser and its previews; files survive that lease only in the same host. A **trusted host**, not the model tool, can call `dispatch(principal,{actorId,action:'artifact.export'})` and later `artifact.import` with `snapshot:{version:1,files:[{path,content}]}` after opening a new lease. Invalid imports leave existing files intact. Snapshots are plain owner-authored content, not confidential storage; never include credentials or store them in a public world checkpoint. They do not automatically persist sessions, handles, pixels, world state or agent memory.
 - For a 3D screen, the trusted host transfers only the PNG Blob returned by `artifact.frame` into `browserSource({width:480,height:250,capture})`; never put the principal inside the page. This is a pull on demand, not a video stream. `node dev/acceptance/agent-artifacts.mjs` exercises the tool, checks actual screen pixels with `createDisplay`, restores a page on a fresh host and tests expiry/isolation.
+
+### Durable private artifacts (host opt-in)
+
+An application may persist these files without giving the model or browser a filesystem grant.
+
+```js
+import {bindAgentArtifactFile} from './AgentArtifactFile.mjs';
+// The host supplies an application-private directory, stable world/actor identity,
+// and its authenticated principal. Open a lease before either operation.
+const store = bindAgentArtifactFile(host,{directory:privateDataDirectory,
+  worldId:'home', actorId:'writer', principal});
+await store.load(); // {status:'missing'} or {status:'restored'}
+// ... agent authors files ...
+await store.save(); // {status:'saved'}; no implicit save on every action
+```
+
+On restart, provision a new principal for the same trusted world/actor and load. The hashed filename and validated envelope bind files to that scope. Reads and writes are bounded (1 MiB serialized JSON), saves use a temporary private file and atomic replacement; malformed, oversize and wrong-scope loads do not replace live files. The same 32-file/128 KiB raw content quotas apply on import. Missing snapshots leave the current workspace unchanged. Use one writer per world/actor and do not run loads concurrently with authoring. Choose a directory inaccessible to untrusted users/processes (POSIX private modes, Windows private ACL); this is not a sandbox against hostile local filesystem changes or an encrypted secrets vault. It persists only the authored file contents and scope envelope, never session IDs, browser state, principal or credentials. Do not author credentials/secret contents in this store. A model has no access to the store itself, OS directory, or arbitrary imports.
+
+Run `node dev/acceptance/agent-artifact-persistence.mjs` for a full fresh-process author/restore gate: both Node processes launch new Chromium, the restored page and PNG are identical, cross-actor/world files are isolated, mis-scoped and damaged snapshots are rejected, and expired/closed leases cannot load.
