@@ -54,18 +54,23 @@ function render({html,css}) {
 }
 export function artifactPreview(desk) {
   let page;
+  const current=async(p,html,css)=>{
+    const result=await p.evaluate(render,{html,css});
+    if(!result)throw unsupported();
+    return result.text;
+  };
+  const image=async p=>new Blob([await p.screenshot({type:'png',timeout:5000})],{type:'image/png'});
   return {
     async preview(html,css) {
-      if(!page) {
-        page=await desk.context().newPage();
-        await page.setContent(shell);
-      }
-      const result=await page.evaluate(render,{html,css});
-      if(!result)throw unsupported();
-      return result.text;
+      if(!page){page=await desk.context().newPage();await page.setContent(shell);}
+      return current(page,html,css);
     },
-    async frame() {
-      return new Blob([await page.screenshot({type:'png',timeout:5000})],{type:'image/png'});
+    frame:()=>image(page),
+    // A publish cannot change the author's currently displayed private preview.
+    async capture(html,css) {
+      const temporary=await desk.context().newPage();
+      try{await temporary.setContent(shell);await current(temporary,html,css);return await image(temporary);}
+      finally{await temporary.close();}
     },
   };
 }

@@ -52,3 +52,31 @@ as a JSON object and pass the parsed object as the second argument to `createHom
 
 Run `node node_modules/vitest/vitest.mjs run tests/agent-host/home-memory.test.js` for
 two-actor isolation, fresh Node process reopen, stale layout, and corrupt/oversize coverage.
+
+## Stable residents (Home application, source preview)
+
+Bind once per actor/world in the trusted host. Only pass an already authenticated principal
+and a private directory. Do not accept those values as model or browser request fields.
+
+```js
+import {bindHomeResident} from './apps/agent-host/HomeResident.mjs';
+const home = bindHomeResident({directory, worldId: 'home', actorId: 'ada', principal, signal});
+const resident = await home.open(principal, {
+  roomId: 'study', workspaceId: 'desk', adapterId: 'pi', modelId: 'example/alpha'
+});
+await home.select(principal, {adapterId: 'dsh', modelId: 'example/beta'});
+```
+
+`residentId` is the stable actor ID within the world, not a credential. Reopening preserves
+the saved selection and requires the same room/workspace references. `read(principal)`
+never creates a missing resident. A room/desk reference neither creates a room nor opens
+a live workspace. Pass the same world/actor IDs to existing memory and artifact stores.
+The host validates adapter availability against its existing registry when starting a run;
+changing the selection neither calls a model nor changes an already-running job.
+
+Use public adapter/model identifiers only, never provider URLs with credentials or secrets.
+Revocation is a host operation: abort the binding signal to deny new calls, and revoke
+the separate workspace/agent session if applicable. A fresh process must authenticate
+again and open a new lease. Snapshots contain neither principals, grants nor browser
+handles. Like HomeMemory, this assumes one host writer for each world/actor pair; it
+does not provide a cross-process write lock, cross-store transactions or power-loss guarantees.

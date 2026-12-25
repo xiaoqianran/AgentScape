@@ -72,3 +72,35 @@ await store.save(); // {status:'saved'}; no implicit save on every action
 On restart, provision a new principal for the same trusted world/actor and load. The hashed filename and validated envelope bind files to that scope. Reads and writes are bounded (1 MiB serialized JSON), saves use a temporary private file and atomic replacement; malformed, oversize and wrong-scope loads do not replace live files. The same 32-file/128 KiB raw content quotas apply on import. Missing snapshots leave the current workspace unchanged. Use one writer per world/actor and do not run loads concurrently with authoring. Choose a directory inaccessible to untrusted users/processes (POSIX private modes, Windows private ACL); this is not a sandbox against hostile local filesystem changes or an encrypted secrets vault. It persists only the authored file contents and scope envelope, never session IDs, browser state, principal or credentials. Do not author credentials/secret contents in this store. A model has no access to the store itself, OS directory, or arbitrary imports.
 
 Run `node dev/acceptance/agent-artifact-persistence.mjs` for a full fresh-process author/restore gate: both Node processes launch new Chromium, the restored page and PNG are identical, cross-actor/world files are isolated, mis-scoped and damaged snapshots are rejected, and expired/closed leases cannot load.
+
+### Publish a static artifact to a specific display (trusted Node host)
+
+`createHomePublication(host, {directory, worldId, actorId, principal, displays})` in
+`HomePublication.mjs` takes a private host-owned directory outside the web root. Each
+registered display is `{worldId, displayId, principal}` with its own fresh object credential.
+The owner publishes a selected HTML fragment and optional CSS, not the workspace:
+
+```js
+const {version} = await publications.publish(owner, {path:'notice.html', stylePath:'sheet.css'});
+await publications.grant(owner, {displayId:'tv-a', version, expiresAt:Date.now()+60_000});
+// Bind just this capture callback to the explicitly allowed, read-only viewer.
+const captureA = () => publications.frame(tvAPrincipal);
+```
+
+The capture is a fixed Chromium PNG. Editing the draft, closing the author's desk or
+publishing a second version does not replace TV A's assignment. Another TV has no
+access by default. The live private preview is not replaced during publication.
+On process restart construct a new host, owner and display credentials; explicitly
+`restore(owner)`, then `resume(owner,'tv-a')` only for a saved, still-valid assignment.
+`revoke(owner,'tv-a')` removes that placement; `withdraw(owner,version)` removes the
+publication and all its placements. Both are asynchronous: await the receipt. A viewer
+can keep pixels it already received; revocation denies subsequent and in-flight frame
+reads. Neither source text, live input, browser handles nor credentials go to viewers.
+
+One trusted writer at a time per owner/world directory (no multi-process writer lock).
+Up to 32 versions and 32 display placements. Each frame is at most 1 MiB. The private
+CAS deduplicates frames within that owner; withdrawal releases unreferenced blocks,
+and explicit restore or the next new publication sweeps abandoned blocks. Restore
+validates the version and frame hashes before granting anything. No JavaScript,
+network access, live webpage, or video stream is implied. Run
+`node dev/acceptance/home-publication.mjs` for the two-process Chromium acceptance.

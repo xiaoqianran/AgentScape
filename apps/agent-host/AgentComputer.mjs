@@ -73,6 +73,8 @@ export function createAgentComputerHost(browser,{owners,ttlMs=60000,creative=fal
     if (!entry || entry.closing || owner.entry!==entry) throw error(owner.reason);
   }
   return Object.freeze({
+    // Host-only identity check; opening a live workspace is not required to view a publication.
+    owns:(principal,actorId)=>!stopped && byActor.has(actorId) && byActor.get(actorId).principal===principal,
     async dispatch(principal,command,{signal}={}) {
       const owner=byActor.get(command?.actorId);
       if (!owner || owner.principal!==principal) throw error('WORKSPACE_FORBIDDEN');
