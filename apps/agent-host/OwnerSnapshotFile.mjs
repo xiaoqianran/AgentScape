@@ -5,11 +5,12 @@ import {join,resolve} from 'node:path';
 
 const scope=s=>typeof s==='string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(s);
 const fail=code=>{throw new TypeError(code);};
+export const ownerScopeHash=(worldId,actorId)=>createHash('sha256').update(JSON.stringify([worldId,actorId])).digest('hex');
 export function ownerSnapshotFile(directory,{kind,worldId,actorId,maxBytes}) {
   if (typeof directory!=='string' || !directory || !scope(worldId) || !scope(actorId) ||
       !/^[a-z][a-z-]{0,31}$/.test(kind) || !Number.isSafeInteger(maxBytes) || maxBytes<1 || maxBytes>1048576)
     fail('OWNER_SNAPSHOT_CONFIG');
-  const hash=createHash('sha256').update(JSON.stringify([worldId,actorId])).digest('hex');
+  const hash=ownerScopeHash(worldId,actorId);
   directory=resolve(directory);
   const target=join(directory,kind+'-'+hash+'.json');
   return {

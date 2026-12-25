@@ -32,6 +32,7 @@ if(!phase) {
   const principal={},actorId='resident',worldId='house',other={},tvA={},tvB={};
   const displays=[{worldId,displayId:'tv-a',principal:tvA},{worldId,displayId:'tv-b',principal:tvB}];
   const config={directory,principal,actorId,worldId,displays};
+  const blockDir=join(directory,'publication-blocks-'+hash(JSON.stringify([worldId,actorId])));
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   const host=createAgentComputerHost(browser,{owners:[{actorId,principal},{actorId:'visitor',principal:other}],creative:true});
   const author=bindAgentCreativeTool(host,{actorId,principal});
@@ -53,7 +54,12 @@ if(!phase) {
       assert.match((await author.execute({action:'preview',...source})).text,/Friday exhibition/);
       const rendered=await author.execute({action:'frame'});
       png=hash(Buffer.from(rendered.data,'base64'));
+      await write('private.html','<p>Owner-only current screen</p>');
+      await author.execute({action:'preview',path:'private.html'});
+      const currentFrame=async()=>(await author.execute({action:'frame'})).data;
+      const privateFrame=await currentFrame(),pages=browser.contexts()[0].pages().length;
       const published=await pub.publish(principal,source);
+      assert.equal(await currentFrame(),privateFrame);assert.equal(browser.contexts()[0].pages().length,pages);
       version=published.version;assert.equal(published.frameHash,png);
       await denied(()=>pub.grant(other,{version,displayId:'tv-b',expiresAt:expiry()}));
       await denied(()=>pub.grant(principal,{version,displayId:'unknown',expiresAt:expiry()}));
@@ -68,7 +74,7 @@ if(!phase) {
       await assert.rejects(pub.publish(principal,{path:'unsupported.html'}),/ARTIFACT_UNSUPPORTED_PREVIEW/);
       await assert.rejects(author.execute({action:'capture',...source}),/ARTIFACT_BAD_COMMAND/);
       await author.execute({action:'close'});assert.equal(await capture(),png);
-      const node=JSON.parse(await readFile(join(directory,'publication-blocks',version),'utf8'));
+      const node=JSON.parse(await readFile(join(blockDir,version),'utf8'));
       assert.deepEqual(node.data.files.map(f=>f.path),[source.path,source.stylePath]);
       assert.equal(node.data.files[0].content,'<main><h1>Friday exhibition</h1></main>');
     }else{
@@ -90,7 +96,7 @@ if(!phase) {
       const foreignFile=join(directory,'home-publication-'+hash(JSON.stringify(['another',actorId]))+'.json');
       await writeFile(foreignFile,manifest);
       await assert.rejects(foreign.restore(principal),/BAD_SNAPSHOT/);foreign.close();
-      const block=join(directory,'publication-blocks',png),bytes=await readFile(block);
+      const block=join(blockDir,png),bytes=await readFile(block);
       const changed=Buffer.from(bytes);changed[changed.length-1]^=1;await writeFile(block,changed);
       await assert.rejects(pub.frame(tvA),/INTEGRITY/);await assert.rejects(pub.restore(principal),/INTEGRITY/);
       await denied(()=>pub.frame(tvA));await writeFile(block,bytes);await pub.restore(principal);

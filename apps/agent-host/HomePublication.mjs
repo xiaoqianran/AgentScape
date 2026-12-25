@@ -1,8 +1,9 @@
 // Trusted single host/writer per owner. Only a registered display's frame callback goes to a viewer.
 import {join} from 'node:path';
+import {opendir,unlink} from 'node:fs/promises';
 import {WorldStorage} from '../../application/scene/WorldStorage.js';
 import {WorldDiskStorage} from '../shared/node/WorldDiskStorage.js';
-import {ownerSnapshotFile} from './OwnerSnapshotFile.mjs';
+import {ownerScopeHash,ownerSnapshotFile} from './OwnerSnapshotFile.mjs';
 import {unpackArtifactSnapshot} from './AgentArtifacts.mjs';
 
 const KIND='home-publication', limit=32;
@@ -24,7 +25,16 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
     targets.set(d.displayId,d.principal); credentials.set(d.principal,d.displayId);
   }
   // Private CAS, separate from all publicly served world archives. Identical bytes use one block.
-  const blocks=new WorldStorage(await new WorldDiskStorage(join(directory,'publication-blocks')).initialize());
+  const rootDir=join(directory,'publication-blocks-'+ownerScopeHash(worldId,actorId));
+  const blocks=new WorldStorage(await new WorldDiskStorage(rootDir).initialize());
+  const describe=bytes=>({hash:blocks.hashBytes(bytes),bytes:bytes.length});
+  // Only this single writer's private CAS. A committed version can share its frame block with another.
+  async function sweep(rs) {
+    const referenced=new Set([...rs.values()].flatMap(r=>[r.root.hash,r.frame.hash]));
+    for await(const e of await opendir(rootDir))
+      if(e.isFile() && /^(?:[a-f0-9]{64}|\.pending-[a-f0-9-]{36})$/.test(e.name) && !referenced.has(e.name))
+        await unlink(join(rootDir,e.name));
+  }
   let records=new Map(),placements=new Map(),ready=false,busy=false,closed=false;
   const live=new Map(); // object capabilities only in memory, never in the snapshot
   const owner=p=>{if(closed || p!==principal || !host.owns(principal,actorId))fail('PUBLICATION_FORBIDDEN');};
@@ -62,9 +72,12 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
       const {files,frame}=await host.dispatch(p,{actorId,action:'artifact.capture',path,stylePath});
       if(frame?.type!=='image/png'||frame.size>1048576)fail('PUBLICATION_BAD_FRAME');
       const bytes=new Uint8Array(await frame.arrayBuffer());if(!png(bytes))fail('PUBLICATION_BAD_FRAME');
-      const image=await blocks.put(bytes),root=await blocks.putNode(KIND,{worldId,actorId,files},[image]);
+      const image=describe(bytes);
+      const node=Buffer.from(JSON.stringify({kind:KIND,data:{worldId,actorId,files},refs:[image]}));
+      const root={...describe(node),kind:KIND};
       if(!records.has(root.hash)) {
         if(records.size>=limit)fail('PUBLICATION_LIMIT');
+        await sweep(records);await blocks.put(bytes,{expectedHash:image.hash});await blocks.put(node,{expectedHash:root.hash});
         const next=new Map(records).set(root.hash,{root,frame:image});
         owner(p);await save(next,placements);records=next;
       }
@@ -72,12 +85,13 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
     }),
     grant:(p,{version,displayId,expiresAt})=>operation(p,async()=>{
       if(!targets.has(displayId) || !records.has(version) || !future(expiresAt))fail('PUBLICATION_FORBIDDEN');
-      const g={displayId,version,expiresAt},next=new Map(placements).set(displayId,g);
+      const g={displayId,version,expiresAt},next=new Map([...placements].filter(([,v])=>future(v.expiresAt)));
+      next.set(displayId,g);if(next.size>limit)fail('PUBLICATION_LIMIT');
       live.delete(displayId);await save(records,next);placements=next;owner(p);
       live.set(displayId,g);return {status:'granted'};
     }),
     revoke:(p,displayId)=>operation(p,async()=>{
-      if(!targets.has(displayId))fail('PUBLICATION_FORBIDDEN');
+      if(!targets.has(displayId) && !placements.has(displayId))fail('PUBLICATION_FORBIDDEN');
       live.delete(displayId);
       const next=new Map(placements);next.delete(displayId);
       await save(records,next);placements=next;return {status:'revoked'};
@@ -87,7 +101,7 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
       const next=new Map(records);next.delete(version);
       const ps=new Map(placements);
       for(const [k,g] of ps)if(g.version===version){ps.delete(k);live.delete(k);}
-      await save(next,ps);records=next;placements=ps;return {status:'withdrawn'};
+      await save(next,ps);records=next;placements=ps;await sweep(records);return {status:'withdrawn'};
     }),
     async frame(displayPrincipal) {
       const g=active(displayPrincipal);
@@ -98,7 +112,7 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
     restore:p=>operation(p,async()=>{
       ready=false;live.clear();records.clear();placements.clear();
       const state=await file.read();
-      if(state===undefined){ready=true;return {status:'missing'};}
+      if(state===undefined){await sweep(records);ready=true;return {status:'missing'};}
       if(!exact(state,['schema','worldId','actorId','versions','placements']) || state.schema!==1 ||
          state.worldId!==worldId || state.actorId!==actorId ||
          !Array.isArray(state.versions) || state.versions.length>limit ||
@@ -112,7 +126,7 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
           !Number.isSafeInteger(g.expiresAt) || ps.has(g.displayId))fail('PUBLICATION_BAD_SNAPSHOT');
         ps.set(g.displayId,g);
       }
-      owner(p);records=rs;placements=ps;ready=true;return {status:'restored',versions:[...rs.keys()]};
+      await sweep(rs);owner(p);records=rs;placements=ps;ready=true;return {status:'restored',versions:[...rs.keys()]};
     },true),
     resume:(p,displayId)=>operation(p,()=>{
       const g=placements.get(displayId);

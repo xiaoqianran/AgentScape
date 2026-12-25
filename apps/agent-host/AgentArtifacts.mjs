@@ -47,16 +47,16 @@ export function createArtifacts() {
       case 'artifact.delete': get(files,path);files.delete(path);break;
       case 'artifact.capture': // trusted host only: one dispatch pins source and frame together
       case 'artifact.preview': {
-        entry.previewReady=false;
+        if(action==='artifact.preview')entry.previewReady=false;
         const html=get(files,path),style=command.stylePath===undefined?'':get(files,command.stylePath);
         if (!path.endsWith('.html') || (command.stylePath!==undefined && !command.stylePath.endsWith('.css')))
           fail('ARTIFACT_BAD_PATH');
-        const text=await entry.resource.controls.preview(html,style);
         if(action==='artifact.capture') {
           const files=[{path,content:html}];
           if(command.stylePath!==undefined)files.push({path:command.stylePath,content:style});
-          return {files,frame:await entry.resource.controls.frame()};
+          return {files,frame:await entry.resource.controls.capture(html,style)};
         }
+        const text=await entry.resource.controls.preview(html,style);
         entry.previewReady=true;
         return {path,text};
       }
