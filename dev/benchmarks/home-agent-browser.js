@@ -17,11 +17,12 @@ async function drive(api,operation) {
   try{return await operation();}finally{clearInterval(timer);}
 }
 
-export async function createCase(goal,variant,blind=false) {
+export async function createCase(goal,variant,blind=false,turnCase=false) {
   const alt=variant==='relocated', absent=variant==='unavailable';
   const layout=alt?{desk:[3.35,.4,-1.60],seat:[-4.45,.145,2.65],light:[-2.5,1.6,-1.55],
     cabinet:[4.5,0,.8],spawn:[-3.6,0,1.2]}:{};
   if(blind){layout.spawn=alt?[-2.35,0,1.35]:[-3.3,0,.75];if(alt)layout.cabinet=[-4.6,0,-2.35];}
+  if(turnCase)layout.spawn=[-2,0,-3.15]; // Facing away from the switch; no walk is necessary.
   if(absent)layout.without=({2:'cabinet',5:'seat',7:'desk'})[goal];
   const renderer=new THREE.WebGLRenderer({antialias:false});
   let home;
@@ -54,7 +55,7 @@ export async function createCase(goal,variant,blind=false) {
       if(outcome.status!=='succeeded')throw Error('Could not establish the initial open door');
     }
     for(let i=0;i<30;i++)api.step();
-    const perception=createHomePerception({api,actor:'helper',places});
+    const perception=createHomePerception({api,world,actor:'helper',places});
     function verify(){
       let evidence,passed=false,reason;
       if(goal<=2) {

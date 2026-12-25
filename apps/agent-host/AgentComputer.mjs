@@ -2,6 +2,9 @@
 import {randomUUID} from 'node:crypto';
 import {localBrowserProvider} from '../../services/workspace-providers/local-browser.mjs';
 
+import {artifactKeys,createArtifacts} from './AgentArtifacts.mjs';
+import {artifactPreview} from './AgentArtifactPreview.mjs';
+
 const html = `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Agent desk</title><style>body{font:18px system-ui;background:#eff5fa;color:#172b43} label{display:block;padding:8px}</style>
@@ -30,9 +33,10 @@ function controls(page) {
 }
 
 const commandKeys = {open:[],close:[],observe:[],click:['view','element'],type:['view','element','text']};
-function validate(command) {
-  if (!command || typeof command !== 'object' || typeof command.action!=='string' || !Object.hasOwn(commandKeys,command.action) ||
-      Object.keys(command).some(k => !['actorId','action',...commandKeys[command.action]].includes(k)))
+function validate(command,creative) {
+  const keys=creative && Object.hasOwn(artifactKeys,command?.action) ? artifactKeys : commandKeys;
+  if (!command || typeof command !== 'object' || typeof command.action!=='string' || !Object.hasOwn(keys,command.action) ||
+      Object.keys(command).some(k => !['actorId','action',...keys[command.action]].includes(k)))
     throw error('WORKSPACE_BAD_COMMAND');
   if (command.action==='type' && (typeof command.text!=='string' || command.text.length>120 ||
       /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u.test(command.text))) throw error('WORKSPACE_BAD_TEXT');
@@ -40,17 +44,17 @@ function validate(command) {
 
 // owners are trusted host registrations, NOT model-provided claims. One fresh offline
 // context per registered actor; the caller retains ownership of the dedicated browser.
-export function createAgentComputerHost(browser,{owners,ttlMs=60000}={}) {
-  if (!Array.isArray(owners) || !owners.length || owners.length>32 ||
+export function createAgentComputerHost(browser,{owners,ttlMs=60000,creative=false}={}) {
+  if (typeof creative!=='boolean' || !Array.isArray(owners) || !owners.length || owners.length>32 ||
       !Number.isSafeInteger(ttlMs) || ttlMs<1 || ttlMs>2147483647) throw error('WORKSPACE_BAD_CONFIG');
   const byActor=new Map(), principals=new Set();
   for (const {actorId,principal} of owners) {
     if (typeof actorId!=='string' || !/^[\w.-]{1,128}$/.test(actorId) ||
         !principal || typeof principal!=='object' || byActor.has(actorId) || principals.has(principal))
       throw error('WORKSPACE_BAD_CONFIG');
-    byActor.set(actorId,{principal,entry:null,reason:'WORKSPACE_NOT_OPEN'}); principals.add(principal);
+    byActor.set(actorId,{principal,artifacts:creative?createArtifacts():null,entry:null,reason:'WORKSPACE_NOT_OPEN'}); principals.add(principal);
   }
-  const provider=localBrowserProvider(browser,{pageHTML:html,bindControls:controls});
+  const provider=localBrowserProvider(browser,{pageHTML:html,bindControls:page=>({...controls(page),...(creative?artifactPreview(page):{})})});
   let stopped=false,closing;
   function retire(owner,reason) {
     const entry=owner.entry;
@@ -72,7 +76,7 @@ export function createAgentComputerHost(browser,{owners,ttlMs=60000}={}) {
     async dispatch(principal,command,{signal}={}) {
       const owner=byActor.get(command?.actorId);
       if (!owner || owner.principal!==principal) throw error('WORKSPACE_FORBIDDEN');
-      validate(command); signal?.throwIfAborted();
+      validate(command,creative); signal?.throwIfAborted();
       if (stopped) throw error('WORKSPACE_HOST_CLOSED');
       const {action}=command;
       if (action==='close') { await retire(owner,'WORKSPACE_NOT_OPEN'); return {status:'closed'}; }
@@ -101,6 +105,17 @@ export function createAgentComputerHost(browser,{owners,ttlMs=60000}={}) {
           return {status:'open'};
         }
         live(owner,entry);
+        if (Object.hasOwn(artifactKeys,action)) {
+          let result;
+          try { result=await owner.artifacts(command,entry); }
+          catch (cause) {
+            live(owner,entry);
+            if (typeof cause?.code==='string' && cause.code.startsWith('ARTIFACT_')) throw cause;
+            throw error('WORKSPACE_READ_FAILED'); // do not expose host browser diagnostics to a model
+          }
+          live(owner,entry); signal?.throwIfAborted();
+          return result;
+        }
         const controls=entry.resource.controls;
         if (action==='observe') {
           entry.view=null;

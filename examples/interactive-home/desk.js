@@ -7,7 +7,7 @@ import {captureHome,publishHome,readSaved} from './checkpoint.js';
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),note=$('note');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true}),params=new URLSearchParams(location.search);
-const layout=params.get('cup')||'kitchen',saveKey='desk-'+layout,bridge=window.homeDeskGrant;
+const layout=params.get('cup')||'kitchen',saveKey='desk-'+layout,bridge=window.homeDeskGrant,artifactFrame=window.homeArtifactFrame;
 let home,core;
 try {
   const saved=params.has('saved')?await readSaved(saveKey):null;
@@ -19,7 +19,7 @@ try {
   const card=document.createElement('canvas');card.width=320;card.height=180;
   const ctx=card.getContext('2d');ctx.fillStyle='#344e58';ctx.fillRect(0,0,320,180);
   ctx.fillStyle='white';ctx.font='22px system-ui';ctx.fillText('Local study monitor',50,96);
-  const local=elementSource('canvas',card), labels={local:'Local card',connected:'Desk browser: click screen',reconnect:'Local card: reconnect explicitly',unavailable:'Desk unavailable: local card'};
+  const local=elementSource('canvas',card), labels={local:'Local card',connected:'Desk browser: click screen',artifact:'Private page (read only)',reconnect:'Local card: reconnect explicitly',unavailable:'Desk unavailable: local card'};
   let reason=saved?'reconnect':'local',visible=saved?.host.display?displayStateCodec.parse(saved.host.display).visible:true;
   let busy=false;
   function refreshUI(){
@@ -27,6 +27,9 @@ try {
     $('visibility').textContent=visible?'Hide screen':'Show screen';
     for(const id of ['visibility','save','mission']) $(id).disabled=busy;
     $('authorize').disabled=busy||typeof bridge!=='function';
+    $('artifact').hidden=typeof artifactFrame!=='function';
+    $('artifact').disabled=busy||typeof artifactFrame!=='function';
+    $('artifact').textContent=reason==='artifact'?'Refresh private page':'Show private page';
   }
   const run=async fn=>{
     if(busy)return;busy=true;refreshUI();
@@ -49,6 +52,15 @@ try {
         capture:async()=>new Blob([Uint8Array.from(await window.homeDeskFrame())],{type:'image/png'}),
         click:pixel=>window.homeDeskClick(pixel)}));
       reason='connected';
+    }catch{await fallback();}
+  });
+  $('artifact').onclick=()=>run(async()=>{
+    try {
+      if(reason==='connected')await window.homeDeskRelease();
+      if(reason==='artifact')await display.refresh();
+      else await display.connect(browserSource({width:480,height:250,
+        capture:async()=>new Blob([Uint8Array.from(await artifactFrame())],{type:'image/png'})}));
+      reason='artifact';
     }catch{await fallback();}
   });
   const ray=new THREE.Raycaster();

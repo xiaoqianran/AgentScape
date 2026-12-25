@@ -29,3 +29,46 @@ try {
 - **集成边界：**这是仓库内可选的 Node 宿主能力；不改变公共 MCP 工具表、Core 或 Runtime，不把电脑操作隐式下发给现有 Studio 代理。支持点击和文字输入不等同于能操作任意网站。已有面向人的 3D 显示器仍使用其独立的授权路径。
 
 实际验收：`node dev/acceptance/agent-own-computer.mjs`（依赖现有开发环境的 Playwright Chromium）。覆盖真实 DOM 和帧变化、文字写入、访客隔离、失去回执、过期重开、无页面网络请求/授权弹窗及资源释放。
+
+## Optional creative tool (Node host)
+
+Enable `creative:true` when registering a trusted actor. Bind the principal in the host; give the model only the tool definition and its execute callback. No human approval is needed per operation on that actor's private files. The motion policy and public MCP catalog do not change.
+
+```js
+import {createAgentComputerHost} from './AgentComputer.mjs';
+import {bindAgentCreativeTool} from './AgentCreativeTool.mjs';
+const principal = {}; // host authentication result, never model input
+const host = createAgentComputerHost(browser, {creative:true, owners:[{actorId:'writer', principal}]});
+const {definition,execute} = bindAgentCreativeTool(host,{principal,actorId:'writer'});
+try {
+  await execute({action:'open'});
+  await execute({action:'write',path:'desk/page.html',content:'<h1>My desk</h1><p>First draft</p>'});
+  await execute({action:'write',path:'desk/theme.css',content:'body { background-color: #174d71; color: white; }'});
+  const {text} = await execute({action:'preview',path:'desk/page.html',stylePath:'desk/theme.css'});
+  const png = await execute({action:'frame'}); // image block, never render as HTML
+} finally { await host.close(); }
+```
+
+- `write` creates or replaces. `list/read/delete` operate only on this owner's in-memory text files. Allow-listed paths are relative, ASCII, ≤96 characters, ending in .html/.css/.txt/.md/.json. Limit: 32 files, 16 KiB/file, 128 KiB total (UTF-8). No host disk, shell, downloads, external URL, browser login or paid provider.
+- Preview accepts static HTML fragments and small stylesheets: e.g. headings, paragraphs, lists, tables, class/id, simple tag/class/id selectors, colors, font size, margins and padding. Scripts, links, images, embedded frames, forms, arbitrary style rules and external references are not supported. Chromium runs offline with JS disabled. Only freshly constructed allowed nodes reach the preview. After writing or deleting, explicitly preview again before requesting a frame.
+- Authoring, snapshots and capture need the actor's live lease. Closing/expiring releases the browser and its previews; files survive that lease only in the same host. A **trusted host**, not the model tool, can call `dispatch(principal,{actorId,action:'artifact.export'})` and later `artifact.import` with `snapshot:{version:1,files:[{path,content}]}` after opening a new lease. Invalid imports leave existing files intact. Snapshots are plain owner-authored content, not confidential storage; never include credentials or store them in a public world checkpoint. They do not automatically persist sessions, handles, pixels, world state or agent memory.
+- For a 3D screen, the trusted host transfers only the PNG Blob returned by `artifact.frame` into `browserSource({width:480,height:250,capture})`; never put the principal inside the page. This is a pull on demand, not a video stream. `node dev/acceptance/agent-artifacts.mjs` exercises the tool, checks actual screen pixels with `createDisplay`, restores a page on a fresh host and tests expiry/isolation.
+
+### Durable private artifacts (host opt-in)
+
+An application may persist these files without giving the model or browser a filesystem grant.
+
+```js
+import {bindAgentArtifactFile} from './AgentArtifactFile.mjs';
+// The host supplies an application-private directory, stable world/actor identity,
+// and its authenticated principal. Open a lease before either operation.
+const store = bindAgentArtifactFile(host,{directory:privateDataDirectory,
+  worldId:'home', actorId:'writer', principal});
+await store.load(); // {status:'missing'} or {status:'restored'}
+// ... agent authors files ...
+await store.save(); // {status:'saved'}; no implicit save on every action
+```
+
+On restart, provision a new principal for the same trusted world/actor and load. The hashed filename and validated envelope bind files to that scope. Reads and writes are bounded (1 MiB serialized JSON), saves use a temporary private file and atomic replacement; malformed, oversize and wrong-scope loads do not replace live files. The same 32-file/128 KiB raw content quotas apply on import. Missing snapshots leave the current workspace unchanged. Use one writer per world/actor and do not run loads concurrently with authoring. Choose a directory inaccessible to untrusted users/processes (POSIX private modes, Windows private ACL); this is not a sandbox against hostile local filesystem changes or an encrypted secrets vault. It persists only the authored file contents and scope envelope, never session IDs, browser state, principal or credentials. Do not author credentials/secret contents in this store. A model has no access to the store itself, OS directory, or arbitrary imports.
+
+Run `node dev/acceptance/agent-artifact-persistence.mjs` for a full fresh-process author/restore gate: both Node processes launch new Chromium, the restored page and PNG are identical, cross-actor/world files are isolated, mis-scoped and damaged snapshots are rejected, and expired/closed leases cannot load.

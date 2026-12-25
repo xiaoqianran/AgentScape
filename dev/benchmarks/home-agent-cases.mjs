@@ -7,7 +7,7 @@ import {goals,variants} from './home-agent-goals.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 // Names are intentionally opaque at the public console. Policy receives only objective and menu.
-const blindCases={'blind-a':[0,'relocated'],'blind-b':[6,'standard'],'blind-c':[3,'unavailable'],'blind-d':[4,'relocated']};
+const blindCases={'blind-a':[0,'relocated'],'blind-b':[6,'standard'],'blind-c':[3,'unavailable'],'blind-d':[4,'relocated'],'blind-e':[6,'standard']};
 export async function openBenchmarkCases(){
   const base=join(root,'.tmp');await mkdir(base,{recursive:true});
   const dir=await mkdtemp(join(base,'home-bench-'));let server,browser;
@@ -33,7 +33,7 @@ export async function openBenchmarkCases(){
       const page=await browser.newPage({viewport:{width:320,height:240}});
       try{
         await page.goto(origin+'/blank.html');
-        await page.evaluate(async([goal,variant,blind])=>{const {createCase}=await import('/fixture.js');globalThis.fixture=await createCase(goal,variant,blind);},[goal,variant,blind]);
+        await page.evaluate(async([goal,variant,blind,turnCase])=>{const {createCase}=await import('/fixture.js');globalThis.fixture=await createCase(goal,variant,blind,turnCase);},[goal,variant,blind,token==='blind-e']);
         const close=async()=>{try{await page.evaluate(()=>globalThis.fixture.close());}finally{await page.close();}};
         return {objective:goals[goal],observe:()=>page.evaluate(()=>globalThis.fixture.observe()),
           async act({action,expectedRevision,signal}){
