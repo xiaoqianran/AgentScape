@@ -40,6 +40,8 @@ In a client use `client.operations()`, or the CLI `agentscape connect`, to obtai
 | `navigation.diagnose` | read | required | unsupported | — | `actor`, `position` |
 | `navigation.move` | action | required | required | required | `actor`, `position` |
 | `simulation.step` | simulation | required | required | optional | `steps` |
+| `commerce.status` | read | required | unsupported | — | `orderId`?, `status`?, `offset`? |
+| `commerce.mutate` | commerce | required | required | optional | `operation`, variant fields (see schema) |
 | `task.status` | read | optional | unsupported | — | `jobId` |
 | `task.cancel` | action | optional | unsupported | — | `jobId` |
 | `asset.list` | read | none | unsupported | — | `offset`?, `limit`? |

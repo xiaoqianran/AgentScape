@@ -220,10 +220,49 @@ export interface SceneProjectBundle {
 }
 export interface ManagedCheckpoint { schema:'agentscape.managed-checkpoint'; schemaVersion:1; exact:false; backend:string; clock:{fixedDt:number;tick:number;time:number}; bodies:Array<{id:string;linearVelocity:Vec3;angularVelocity:Vec3;sleeping:boolean}>; bundle:SceneProjectBundle; integrity:string }
 
+export type CommerceOrderStatus = 'pending'|'claimed'|'waiting'|'reserved'|'producing'|'ready'|'carrying'|'completed'|'cancelled';
+export interface CommerceSlot { ownerId:string; itemId:string; quantity:number; capacity:number }
+export interface CommerceStock extends CommerceSlot { reserved:number; available:number }
+export interface CommerceRecipe {
+  productId:string; stationId:string; assetId:string; inputs:Array<{itemId:string;quantity:number}>; durationTicks:number; outputOffset?:Vec3;
+}
+export interface CommerceOrderFields { orderId:string; customerId:string; destinationId:string; productId:string }
+export interface CommerceOrder extends CommerceOrderFields { status:CommerceOrderStatus; actorId?:string; objectId?:string; finishTick?:number }
+export type CommerceStatus = {configured:false} | {configured:true;tick:number;inventory:CommerceStock[];recipes:CommerceRecipe[];total:number;orders:CommerceOrder[]};
+export type CommerceStatusInput = {operation:'status';orderId?:string;status?:CommerceOrderStatus;offset?:number};
+export type CommerceMutation =
+  | {operation:'setup';inventory:CommerceSlot[];recipes:CommerceRecipe[]}
+  | {operation:'transfer';from:string;to:string;itemId:string;quantity:number;transferId:string}
+  | ({operation:'create'} & CommerceOrderFields)
+  | {operation:'claim'|'reserve'|'release'|'start'|'cancel';orderId:string;actorId:string}
+  | {operation:'collect';orderId:string;actorId:string;objectId?:string}
+  | {operation:'pickup'|'deliver';orderId:string;actorId:string;objectId:string};
+export type CommerceMutationValue = CommerceStatus | CommerceOrder | {inventory:CommerceStock[]};
+export type ThermalModel = 'lumped-thermal-v1'|'thermal-network-v1';
+export interface ThermalEntity { id:string; model:ThermalModel; nodeCount:number; temperatureK:number }
+export interface ThermalSample { temperatureK:number; internalEnergyJ:number; heatPowerW:number }
+export interface ThermalState extends ThermalSample { massKg:number; heatCapacityJPerK:number }
+export interface ThermalNode { id:string; partName:string; material:Record<string,unknown> }
+export interface ThermalObservation {
+  model:ThermalModel; evidenceKind:'simulated-lumped-thermal'; material:Record<string,unknown>; state:ThermalState;
+  nodes?:Array<ThermalNode & {state:ThermalState}>; links?:Array<Record<string,unknown>>;
+}
+export interface ThermalSeries {
+  schema:'agentscape.thermal-series'; schemaVersion:1; targetId:string; model:ThermalModel;
+  units:{timeSec:'s';temperatureK:'K';internalEnergyJ:'J';heatPowerW:'W'};
+  nodes:ThermalNode[]; samples:Array<{timeSec:number;nodes:Record<string,ThermalSample>}>;
+}
+export type ThermalExperimentInput =
+  | {operation:'list'} | {operation:'inspect';targetId:string}
+  | {operation:'series';targetId:string;nodeId?:string;limit?:number}
+  | {operation:'setPower';targetId:string;nodeId?:string;powerW:number}
+  | {operation:'run';durationSec:number};
+export interface ThermalRun { elapsedSec:number; frames:number; entities:ThermalEntity[] }
+
 /** Trusted host-owned codec. parse and migrations are pure and synchronous; only durable JSON leaves parse. */
 export interface SceneExtensionCodec { id:string; version:number; parse(state:unknown):unknown; migrate?:Record<number,(state:unknown)=>unknown> }
 export interface SceneHandle {
-  readonly extensionState:{get(id:string):unknown;set(id:string,state:unknown,options?:{required?:boolean}):Promise<void>};
+  readonly extensionState:{get(id:string):unknown;set(id:string,state:unknown,options?:{required?:boolean;expectedRevision?:number}):Promise<void>};
   registerEntity(definition: ProjectEntityDefinition): () => void;
   registerAction(definition: ProjectActionDefinition): () => void;
   registerStateMachine(definition: ProjectStateMachineDefinition): ProjectStateMachineHandle;
@@ -245,6 +284,16 @@ export interface SceneHandle {
   setTransform(input: { id: string; transform: Transform }): Promise<SceneResult>;
   remove(input: { id: string }): Promise<SceneResult>;
   replaceAsset(input: { id: string; asset: string; level?: CapabilityLevel }): Promise<SceneResult>;
+  /** Shared stock and orders. Mutations require a unique requestId; status is read-only. */
+  commerce(input:CommerceStatusInput):Promise<SceneResult<CommerceStatus>>;
+  commerce(input:CommerceMutation,options:{requestId:string;expectedRevision?:number}):Promise<SceneResult<CommerceMutationValue>>;
+  commerce(input:CommerceStatusInput|CommerceMutation,options:{requestId:string;expectedRevision?:number}):Promise<SceneResult<CommerceMutationValue>>;
+  thermalExperiment(input:{operation:'list'}):Promise<SceneResult<ThermalEntity[]>>;
+  thermalExperiment(input:{operation:'inspect';targetId:string}):Promise<SceneResult<ThermalObservation>>;
+  thermalExperiment(input:{operation:'series';targetId:string;nodeId?:string;limit?:number}):Promise<SceneResult<ThermalSeries>>;
+  thermalExperiment(input:{operation:'setPower';targetId:string;nodeId?:string;powerW:number}):Promise<SceneResult<ThermalState>>;
+  thermalExperiment(input:{operation:'run';durationSec:number}):Promise<SceneResult<ThermalRun>>;
+  thermalExperiment(input:ThermalExperimentInput):Promise<SceneResult<ThermalEntity[]|ThermalObservation|ThermalSeries|ThermalState|ThermalRun>>;
   npc(input:{operation:'catalog';actorId:string},options?:{expectedRevision?:number}):Promise<SceneResult<NpcPlanCatalog>>;
   npc(input:{operation:'preview';actorId:string;config:NpcConfig},options?:{expectedRevision?:number}):Promise<SceneResult<NpcPlanPreview>>;
   npc(input:{operation:'repair-context';actorId:string},options?:{expectedRevision?:number}):Promise<SceneResult<NpcRepairContext>>;
@@ -448,6 +497,8 @@ export interface ProjectActionRoute {
 }
 export interface ProjectActionDefinition {
   target: string; name: string; description?: string; parameters?: Record<string, unknown>;
+  /** Opt-in resident action: visible sit or own available stand. Host verification is required. */
+  actorAccess?: 'visible'|'self';
   /** Default 60s; null disables automatic cancellation for long-running project actions. */
   timeoutMs?:number|null;
   execute(args: any, context: ProjectActionContext): unknown | Promise<unknown>;

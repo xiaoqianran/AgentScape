@@ -224,3 +224,29 @@ def test_create_retry_and_typed_wait_helpers(live_mcp):
                 recovered.execute("object.create", {"id": "bad", "asset": "builtin://cup", "unknownSecret": "sentinel"}, world=world)
             assert error.value.code == "INVALID_ARGUMENTS" and error.value.receipt.issues
             recovered.execute("world.close", world=world)
+
+
+@pytest.mark.parametrize("live_mcp", ["scene"], indirect=True)
+def test_commerce_live_catalog(live_mcp):
+    url, token, other = live_mcp
+    with WorldClient(url=url, token=token) as client:
+        names = {op.name for op in client.operations()}
+        assert {"commerce.status", "commerce.mutate"} <= names
+        world = client.execute("world.create").data["worldSessionId"]
+        try:
+            assert client.execute("commerce.status", world=world).data["value"] == {"configured": False}
+            setup = {"operation": "setup", "inventory": [
+                {"ownerId": "cabinet_01", "itemId": "tea", "quantity": 2, "capacity": 2}
+            ], "recipes": [{"productId": "tea", "stationId": "cabinet_01", "assetId": "cup",
+                            "inputs": [{"itemId": "tea", "quantity": 1}], "durationTicks": 0,
+                            "outputOffset": [1, 1, 0]}]}
+            request_id = str(uuid4())
+            receipt = client.execute("commerce.mutate", setup, world=world, request_id=request_id)
+            assert receipt.data["value"]["configured"] is True
+            assert client.execute("commerce.mutate", setup, world=world, request_id=request_id) == receipt
+            with WorldClient(url=url, token=other) as foreign:
+                with pytest.raises(WorldOperationError, match="SESSION_NOT_FOUND"):
+                    foreign.execute("commerce.status", world=world)
+            assert client.execute("commerce.status", world=world).data["value"]["inventory"][0]["available"] == 2
+        finally:
+            client.execute("world.close", world=world)

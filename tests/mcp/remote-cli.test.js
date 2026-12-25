@@ -381,3 +381,34 @@ it('can require an actually verified terminal action without changing default wa
     }finally{await client.close();}
   });
 },30000);
+
+it('uses one commerce catalog through real Node and generic CLI, including replay and ownership', async () => {
+  await withServer('scene', async (url,token,otherToken)=>{
+    const owner=await connect({url,token}),other=await connect({url,token:otherToken});
+    try {
+      const {data:{worldSessionId:world}}=await owner.execute('world.create');
+      const config={world};
+      expect((await owner.execute('commerce.status',{},config)).data.value).toEqual({configured:false});
+      expect(success(await cli(url,token,'op','commerce.status',config)).data.value).toEqual({configured:false});
+      const setup={operation:'setup',inventory:[{ownerId:'cabinet_01',itemId:'tea',quantity:2,capacity:2}],recipes:[
+        {productId:'tea',stationId:'cabinet_01',assetId:'cup',inputs:[{itemId:'tea',quantity:1}],durationTicks:0,outputOffset:[1,1,0]}
+      ]};
+      const requestId=randomUUID();
+      const args=['op','commerce.mutate','--stdin','--request-id',requestId,{world,stdin:JSON.stringify(setup)}];
+      const setupReceipt=success(await cli(url,token,...args));
+      expect(setupReceipt.data).toMatchObject({operation:'commerce.setup',status:'succeeded',value:{configured:true}});
+      expect(await owner.execute('commerce.mutate',setup,{world,requestId})).toEqual(setupReceipt);
+      await expect(other.execute('commerce.status',{},config)).rejects.toMatchObject({code:'SESSION_NOT_FOUND'});
+      const create={operation:'create',orderId:'tea_order',customerId:'guest',destinationId:'table_01',productId:'tea'};
+      const created=await owner.execute('commerce.mutate',create,config);
+      expect(created.data.value).toMatchObject({orderId:'tea_order',status:'pending'});
+      expect(success(await cli(url,token,'op','commerce.status',config)).data.value.orders).toHaveLength(1);
+      const restricted=await connect({url:new URL('/agent-mcp',url).href,token});
+      try {
+        expect(await restricted.operations()).toEqual([]);
+        await expect(restricted.execute('commerce.mutate',create,config)).rejects.toMatchObject({code:'OPERATION_UNAVAILABLE'});
+      }finally{await restricted.close();}
+      await owner.execute('world.close',{},config);
+    }finally{await Promise.all([owner.close(),other.close()]);}
+  });
+},45000);

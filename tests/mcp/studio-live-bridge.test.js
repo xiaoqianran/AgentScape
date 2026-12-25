@@ -126,6 +126,26 @@ describe('Studio Live Bridge through real MCP HTTP',()=>{
       expect(await operate(client,'navigation.preview',{actor:'live_cup',position:[1,0,1]}))
         .toMatchObject({ok:false,error:{code:'ACTOR_NOT_AGENT'}});
       await session.scene.addModel({id:'live_actor',asset:'builtin://agent',position:[-2,0,2]});
+      const grant=await call(client,'studio_actor_grant',{worldSessionId,actorId:'live_actor'});
+      expect(grant.isError).toBe(false);
+      const role=new Client({name:'life-sdk-actor-boundary',version:'1'});
+      try{
+        await role.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${app.port}${grant.endpoint}`),
+          {requestInit:{headers:{Authorization:'Bearer '+grant.token}}}));
+        const roleTools=(await role.listTools()).tools.map(tool=>tool.name);
+        expect(roleTools).toContain('scene_perception');
+        expect(roleTools).not.toContain('scene_commerce');
+        expect(roleTools.some(name=>name.startsWith('world_operation_'))).toBe(false);
+        for(const [name,args] of [
+          ['world_operation_execute',{version:1,operation:'commerce.status',params:{},worldSessionId}],
+          ['scene_commerce',{worldSessionId,request:{operation:'status'}}]
+        ]){
+          const outcome=await role.callTool({name,arguments:args}).catch(error=>({isError:true,message:error.message}));
+          expect(outcome.isError).toBe(true);
+        }
+      }finally{await role.close();}
+      expect((await call(client,'world_operation_execute',{version:1,operation:'commerce.status',params:{},worldSessionId})))
+        .toMatchObject({ok:true,data:{value:{configured:false}}});
       for (let tick=0;tick<30;tick++) session.scene.step();
       const input={actor:'live_actor',position:[0,0,2]};
       const preview=await operate(client,'navigation.preview',input);

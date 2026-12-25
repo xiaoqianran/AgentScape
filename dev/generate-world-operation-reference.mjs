@@ -11,9 +11,11 @@ if (options[0] === '--json') {
   console.log(JSON.stringify(operations, null, 2));
 } else {
   const rows = operations.map(operation => {
-    const required = new Set(operation.inputSchema.required || []);
+    const variants = operation.inputSchema.oneOf ?? operation.inputSchema.anyOf;
+    const required = new Set(operation.inputSchema.required ?? (variants?.[0]?.required || []).filter(key=>variants.every(variant=>variant.required?.includes(key))));
     const keys = Object.keys(operation.inputSchema.properties || {});
-    const params = keys.map(key => '`' + key + '`' + (required.has(key) ? '' : '?')).join(', ') || '—';
+    const common = variants ? Object.keys(variants[0]?.properties || {}).filter(key=>variants.every(variant=>Object.hasOwn(variant.properties || {},key))) : keys;
+    const params = [ ...common.map(key => '`' + key + '`' + (required.has(key) ? '' : '?')), ...(variants ? ['variant fields (see schema)'] : []) ].join(', ') || '—';
     const revision = operation.requiresExpectedRevision ? 'required' : operation.supportsExpectedRevision ? 'optional' : '—';
     return '| `' + operation.name + '` | ' + operation.mode + ' | ' + operation.worldSessionId + ' | ' +
       (operation.supportsOptionalRequestId ? 'optional' : operation.requestId) + ' | ' + revision + ' | ' + params + ' |';
