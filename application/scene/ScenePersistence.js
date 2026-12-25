@@ -1,5 +1,6 @@
 import { sceneObjectIdSchema as id } from './SceneProject.js';
 import { sceneError } from './SceneContracts.js';
+import { expectedSceneRevision } from './SceneControlContracts.js';
 import { readExtensionState,writeExtensionState } from '../../modules/world/runtime/SceneExtensions.js';
 import { portableSaveBudget } from './ScenePackage.js';
 import { exportManagedCheckpoint,applyManagedCheckpoint,restoreCheckpointKey } from './ManagedCheckpoint.js';
@@ -9,7 +10,14 @@ export function createScenePersistence(world, { name, styles, assertIdle, exclus
   return {
     extensionState:Object.freeze({
       get(id) { assertIdle(); return readExtensionState(world,id); },
-      set(id,state,options) { return exclusive(()=>world.mutate('scene:extension-state',()=>writeExtensionState(world,id,state,options))); }
+      set(id,state,options={}) {
+        const revision=options.expectedRevision;
+        if(revision!==undefined)expectedSceneRevision.parse(revision);
+        return exclusive(()=>{
+          if(revision!==undefined && revision!==world.revision)throw sceneError('REVISION_CONFLICT');
+          return world.mutate('scene:extension-state',()=>writeExtensionState(world,id,state,options));
+        });
+      }
     }),
     snapshot() { assertIdle(); return world.serialize({ name }); },
     saveBudget() {
