@@ -49,6 +49,8 @@ const decode = text => {
   return Uint8Array.from(atob(text), c => c.charCodeAt(0));
 };
 const digestContent = value => assetDigest(new TextEncoder().encode(canonicalAssetJson(value)));
+const portableAssetId = async (globalId, sha256, definition) =>
+  'asset_'+await digestContent({globalId,sha256,definition});
 
 async function preparePortableAssets(assets) {
   const ids = new Set(), prepared = []; let total = 0;
@@ -64,7 +66,7 @@ async function preparePortableAssets(assets) {
 
 // Old v1 bundles embedded the builtin cabinet under its catalog id. Reuse
 // only the identical trusted definition and bytes; never overwrite it.
-async function installPortableAssets(module,prepared) {
+async function installPortableAssets(module,prepared,templateAssets) {
   for(const item of prepared) {
     if(Object.hasOwn(assetManifests,item.id) && module.hasAsset(item.id)) {
       const existing=module.getManifest(item.id);
@@ -72,7 +74,25 @@ async function installPortableAssets(module,prepared) {
         await assetDigest(await module.readAssetBytes(item.id))!==item.sha256) throw new Error('ASSET_ID_CONFLICT');
       continue;
     }
-    await module.importPackageAsset(item);
+    // A host may explicitly vouch for a shipped asset. The incoming bytes,
+    // portable definition and name must all match that exact local template.
+    // This is not a fast path for arbitrary compiled or external resources.
+    let trusted;
+    for (const [id,template] of templateAssets ?? []) {
+      if (template.sha256 !== item.sha256 || template.manifest.id !== id || template.manifest.source?.kind !== 'glb') continue;
+      const definition=portableAssetDefinition(template.manifest);
+      if (canonicalAssetJson(definition)===canonicalAssetJson(item.definition) &&
+          (item.id===id || item.id===await portableAssetId(id,item.sha256,definition))) {
+        trusted=template.manifest;
+        break;
+      }
+    }
+    if (trusted) {
+      const key=item.id;
+      await module.compiledStore.put(key,item.bytes,{manifestId:item.id});
+      try { await module.registerManifest({...structuredClone(trusted),id:item.id,source:{kind:'compiled',key}}); }
+      catch (error) { await module.compiledStore.delete(key); throw error; }
+    } else await module.importPackageAsset(item);
   }
 }
 
@@ -96,7 +116,7 @@ export async function exportRuntimeState(world, { name = 'Untitled World', readR
     const sha256=await assetDigest(bytes),definition=portableAssetDefinition(manifest);
     // Portable bundles own the compiled bytes; never write into immutable owner-global pa_ storage.
     const portableId=/^pa_[a-f0-9]{64}$/.test(manifest.id) || Object.hasOwn(assetManifests,manifest.id)
-      ? 'asset_'+await assetDigest(new TextEncoder().encode(canonicalAssetJson({globalId:manifest.id,sha256,definition})))
+      ? await portableAssetId(manifest.id,sha256,definition)
       : manifest.id;
     assetAliases[manifest.id]=portableId;
     assets.push(descriptor.parse({ id:portableId, sha256, bytes: encode(bytes), definition }));
@@ -147,8 +167,8 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
 }
 
 /** Prepare entirely in a fresh Runtime. Failure never mutates the caller's world. */
-/** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[]}} options */
-export async function openScenePackage(input, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
+/** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[], templateAssets?: Map<string,{sha256:string,manifest:any}>}} options */
+export async function openScenePackage(input, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1, templateAssets } = {}) {
   checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   if (typeof input === 'string') {
     input = JSON.parse(input);
@@ -168,7 +188,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
   const {ids,prepared} = await preparePortableAssets(bundle.assets);
   const assets = assetModule || createAssetModule({ assetBaseUrl, volatile: true, manifests: Object.fromEntries(Object.entries(assetManifests).filter(([id]) => !ids.has(id))), manifestStore: null, libraryStore: null });
   assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
-  await installPortableAssets(assets,prepared);
+  await installPortableAssets(assets,prepared,templateAssets);
   const { openScene } = await import('./SceneFacade.js');
   const scene = await openScene({ container, extensionCodecs, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, project: { ...project, objects: [], style: undefined } });
   try { await scene.restoreSnapshot(bundle.snapshot, { prepared: true }); if (bundle.style) await scene.setStyle(bundle.style); return scene; }
@@ -176,7 +196,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
 }
 
 /** Validate in an isolated session, then reuse Runtime's own transactional restore. */
-export async function importScenePackageInto(world, input, { applyStyle, getStyle, gltfLoader } = {}) {
+export async function importScenePackageInto(world, input, { applyStyle, getStyle, gltfLoader, templateAssets } = {}) {
   checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   const bundle = schema.parse(structuredClone(typeof input === 'string' ? JSON.parse(input) : input));
   const ids = new Set(bundle.assets.map(asset => asset.id));
@@ -184,7 +204,7 @@ export async function importScenePackageInto(world, input, { applyStyle, getStyl
   if (world.rendering?.renderer) assets.configureRenderer(world.rendering.renderer);
   let staged;
   try {
-    staged = await openScenePackage(bundle, { assetModule: assets, extensionCodecs:[...world.extensionCodecs.values()] });
+    staged = await openScenePackage(bundle, { assetModule: assets, templateAssets, extensionCodecs:[...world.extensionCodecs.values()] });
     if (bundle.project.environment.id !== world.environment.id) throw new Error('ENVIRONMENT_MISMATCH');
     SceneObjectForge.validateTransfer(bundle.snapshot,bundle.editable||[]);
     const snapshot = staged.snapshot(), entries = [];

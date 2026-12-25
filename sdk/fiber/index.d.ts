@@ -1,6 +1,10 @@
+export interface NativeSceneSourceHint {
+  readonly entry:string; readonly variable:string; readonly line:number; readonly actions: readonly unknown[];
+}
 export interface NativeSceneCandidate {
   id:string; scene:unknown; camera:unknown; renderer:unknown; renders:number;
   source?:'fiber'; isActive?:()=>boolean;
+  sourceHints?:{get(object:unknown):NativeSceneSourceHint|undefined};
 }
 export declare function recordFiberSource(object:unknown,source:{entry:string;variable:string;line:number}):void;
 export declare function createFiberCanvas<C>(

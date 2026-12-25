@@ -3,6 +3,7 @@
 const AXES=['x','y','z'];
 const ROUNDING_MARGIN=.001;
 const finiteVec3=value=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite);
+const copyBounds=({id,min,max,center,size})=>({id,min:[...min],max:[...max],center:[...center],size:[...size]});
 
 function sortAxis(entries){
   if(entries.length<64)return null;
@@ -37,7 +38,10 @@ export class SpatialCenterQuery {
     this.entries.sort((a,b)=>a.center[AXES[axis]]-b.center[AXES[axis]]);
   }
 
-  getBounds(id){return this.snapshot.get(id)?.bounds||null;}
+  getBounds(id){
+    const bounds=this.snapshot.get(id)?.bounds;
+    return bounds ? copyBounds(bounds) : null;
+  }
 
   within(origin,radius,{rounded=false,excludeId=null}={}){
     if(!finiteVec3(origin)||!Number.isFinite(radius)||radius<0)throw new RangeError('Invalid center query');
@@ -83,7 +87,7 @@ export class SpatialCenterQuery {
       if(entry.id===excludeId)continue;
       const center=rounded?entry.bounds.center:[entry.center.x,entry.center.y,entry.center.z];
       const distance=Math.hypot(center[0]-origin[0],center[1]-origin[1],center[2]-origin[2]);
-      if(distance<=radius)results.push({id:entry.id,bounds:entry.bounds,distance});
+      if(distance<=radius)results.push({id:entry.id,bounds:copyBounds(entry.bounds),distance});
     }
     return results;
   }

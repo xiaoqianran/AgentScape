@@ -11,6 +11,7 @@ export declare class WorldStorage {
   hashBytes(bytes:Uint8Array):string;
   put(bytes:Uint8Array,options?:{signal?:AbortSignal;expectedHash?:string}):Promise<WorldBlockRef>;
   read(ref:WorldBlockRef,options?:{signal?:AbortSignal}):Promise<Uint8Array>;
+  resource(ref:WorldBlockRef,options?:{signal?:AbortSignal}):AsyncIterable<Uint8Array>;
 }
 export declare class MemoryWorldBlocks implements WorldBlockBackend {
   constructor(options?:{maxBytes?:number});

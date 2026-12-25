@@ -52,4 +52,4 @@ query.dispose()
 
 ## 数字屏幕与工作台（可选）
 
-`agentscape3d-extras/display` 提供宿主 mesh 的可卸载显示器、图片/canvas/video/浏览器帧源。`agentscape3d-extras/workspace` 是与具体服务无关的单会话接口，默认只读。参见 [数字工作台](../../examples/digital-workspace/README.md) 的离线 Chromium 验收、运行命令和支持边界。
+`agentscape3d-extras/display` 提供宿主 mesh 的可卸载显示器、图片/canvas/video/浏览器帧源。`agentscape3d-extras/workspace` 是与具体服务无关的单会话接口，默认只读。显示器仅在自身材质、网格及祖先均可见时转发点击；宿主仍负责光线拾取和遮挡判断。参见 [数字工作台](../../examples/digital-workspace/README.md) 的离线 Chromium 验收、运行命令和支持边界。

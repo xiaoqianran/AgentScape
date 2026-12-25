@@ -29,6 +29,9 @@ try {
   assert.ok(captures>0);
   const origin=atSpawn.getBounds('cup-1').center;
   assert.deepEqual(atSpawn.within(origin,0,{rounded:true}).map(x=>x.id),['cup-1']);
+  atSpawn.getBounds('cup-1').center[0]+=100;
+  atSpawn.within(origin,0,{rounded:true})[0].bounds.center[2]+=100;
+  assert.deepEqual(atSpawn.within(origin,0,{rounded:true}).map(x=>x.id),['cup-1']);
   assert.deepEqual(atSpawn.within(origin,1,{excludeId:'cup-1'}),[]);
   const pos = () => w.snapshot().objects[0].transform.position;
   for (let i=0; i<120; i++) assert.equal(w.simulation.step().tick, i+1);

@@ -54,6 +54,14 @@ result. A declared navigation capability is not proof that a path exists.
 Import only the adapters you install. Physics backends are alternatives, not additive.
 A successful world mutation is not evidence of physical contact or task completion.
 
+**Scheduling.** Await each `world.mutate()` before reading the next committed
+world state or advancing the simulation from the host. A rejected mutation can
+restore its scene without rolling back simulation ticks already advanced during
+the callback. Concurrent mutations are rejected; reads during an awaited
+callback can observe its uncommitted pose. Queue mutations, observations and
+clock steps in one host scheduler if they must observe only committed state.
+
+
 **Ownership.** Each world owns spawned instances, its environment and provider instances.
 Pass factories that create fresh resources, not an existing world’s solver. An
 injected `assetModule` is borrowed, never closed. Default runtime assets are
@@ -72,6 +80,18 @@ A custom durable store implements the existing `WorldBlockBackend.read/write`
 contract; `WorldDirectory` supports browser OPFS and `MemoryWorldBlocks` is
 bounded volatile storage. No database, Node imports or external providers
 are installed by this entry.
+
+- Archive readers accept non-empty byte chunks of at most 1 MiB. Await writes
+  (or wait for stream drain) before handing the writer to the next block.
+- Restore defaults to `active: 'saved'` with a 256-active-entity budget.
+  An archive can contain more. Restore it with
+  `{ active: 'bounded', maxActiveEntities: 64 }` to load up to 64 active
+  entities and keep the rest dormant, or deliberately raise the budget.
+- The world header (including extension JSON) is one content block, at most
+  1 MiB before framing. Store larger application data separately; extension
+  state should reference it rather than embed it.
+- `{ linked: true }` writes only a reference to an existing CAS root. It
+  is not a portable copy unless the receiving store already has every block.
 
 ```js
 import { WorldStorage, MemoryWorldBlocks, exportWorld, importWorld, createWorldLock } from 'agentscape3d-runtime/storage';
@@ -95,8 +115,9 @@ archive is not an exact native physics checkpoint; default `snapshot()` and
 ## Extension snapshot preview
 
 A headless world uses the same versioned JSON codec validation as Engine. This
-preview exposes detached `snapshot()` and validated `restore()`, not the
-Engine SceneHandle extensionState or project/archive persistence API.
+root entry exposes detached `snapshot()` and validated `restore()`, not
+the Engine SceneHandle `extensionState` API. For portable archive persistence,
+use the optional `agentscape3d-runtime/storage` entry above.
 
 ```js
 const world = createHeadlessWorld({
@@ -139,5 +160,6 @@ Use a pure in-memory adapter, not a network service or a resource needing dispos
 
 `world.spatial.captureCenterQuery()` after initialization captures a fresh pose.
 A previous snapshot remains unchanged even if the host directly moves a Three.js
-object. `indexed:false` always runs the reference scan. This hook does not alter
+object. Bounds returned from a capture are detached records, so local edits do not
+change subsequent queries. `indexed:false` always runs the reference scan. This hook does not alter
 physics collision, raycasts, AABB overlap, or world mutation semantics.

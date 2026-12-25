@@ -81,6 +81,20 @@ describe('optional snapshot candidate index',()=>{
       expect(spatial.captureCenterQuery().within([0,0,0],1).map(x=>x.id)).toEqual(['zero','far']);
     } finally {close();}
   });
+  it('detaches bounds returned by both public query methods',()=>{
+    const {spatial,close}=sample(centers=>()=>centers.map((_,i)=>i));
+    try {
+      const capture=spatial.captureCenterQuery(), origin=[0,0,0], options={rounded:true};
+      const expected=capture.within(origin,0,options);
+      const bounds=capture.getBounds('zero'), hits=capture.within(origin,0,options);
+      bounds.center[0]=10;
+      bounds.min[1]=99;
+      hits[0].bounds.center[2]=10;
+      hits[0].bounds.size[0]=42;
+      expect(capture.getBounds('zero')).toEqual(expected[0].bounds);
+      expect(capture.within(origin,0,options)).toEqual(expected);
+    } finally {close();}
+  });
   it('supports declining a snapshot or query and rejects malformed output',()=>{
     for(const [valid,factory] of [[true,()=>null],[true,()=>()=>null],[false,()=>()=>[-1]],[false,()=>()=>[99]],[false,()=>()=>[NaN]],[false,()=>()=>Array(1)],[false,()=>()=>({})],[false,()=>42]]) {
       const {spatial,close}=sample(factory);

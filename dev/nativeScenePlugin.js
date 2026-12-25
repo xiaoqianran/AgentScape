@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
  */
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
-export function nativeScenePlugin({ projectRoots = [], fiber = false, discoveryModule, sourceHints = false } = {}) {
-  // Resolve against the repository, not the shell's cwd.
-  const roots = projectRoots.map(root => path.resolve(REPO_ROOT, root));
+export function nativeScenePlugin({ projectRoots = [], fiber = false, discoveryModule, sourceHints = false, useViteRoot = false } = {}) {
+  const resolveRoots = base => projectRoots.map(root => path.resolve(base, root));
+  // Preserve repository-relative paths for the internal native Three shim.
+  let roots = resolveRoots(useViteRoot ? process.cwd() : REPO_ROOT);
   const shim = fileURLToPath(new URL('../application/native-scene/NativeThreeModule.js', import.meta.url));
   const discovery = discoveryModule || fileURLToPath(new URL('../application/native-scene/NativeRenderDiscovery.js', import.meta.url)).replaceAll('\\','/');
   const fiberId = '\0agentscape-fiber-canvas';
@@ -24,6 +25,9 @@ export function nativeScenePlugin({ projectRoots = [], fiber = false, discoveryM
   };
   return {
     name: 'agentscape-native-scene', enforce: 'pre',
+    configResolved(config) {
+      if (useViteRoot) roots = resolveRoots(config.root);
+    },
     resolveId(source, importer, options) {
       const isFiber = fiber && source === '@react-three/fiber';
       if ((!isFiber && (source !== 'three' || discoveryModule)) || !importer || importer.startsWith('\0') || options?.ssr) return null;
@@ -53,5 +57,5 @@ export function nativeScenePlugin({ projectRoots = [], fiber = false, discoveryM
 
 // The compatibility Engine and the standalone adapter choose their own default discovery registry.
 export function fiberVitePlugin(defaultModule, {projectRoots=['src'], sourceHints=true, discoveryModule=defaultModule}={}) {
-  return nativeScenePlugin({fiber:true, sourceHints, discoveryModule, projectRoots:projectRoots.map(root=>path.resolve(root))});
+  return nativeScenePlugin({fiber:true, sourceHints, discoveryModule, projectRoots, useViteRoot:true});
 }

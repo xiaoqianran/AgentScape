@@ -13,7 +13,7 @@ node examples/digital-workspace/demo.mjs --show   # 打开可交互预览窗口
 **各自负责什么**
 
 - Three.js 宿主自己创建 mesh、相机与渲染器；Core 只注册对象与管理插件安装/卸载。
-- extras 的 `display` 负责单材质、带 UV 的屏幕。连接新源成功后才切换；旧源晚到不会覆盖新源。只释放插件自己创建的材质和纹理，不释放视频、canvas、mesh、借来的会话或宿主材质。不注册 RAF。显示/隐藏不会改动宿主 mesh.visible。
+- extras 的 `display` 负责单材质、带 UV 的屏幕。连接新源成功后才切换；旧源晚到不会覆盖新源。若切换后上一个源释放失败，`connect()` 会抛出 `DisplayCleanupError`（`committed === true`，`cause` 为原始错误）；新源仍可用，不应回退或重连。只释放插件自己创建的材质和纹理，不释放视频、canvas、mesh、借来的会话或宿主材质。不注册 RAF。显示/隐藏不会改动宿主 mesh.visible。
 - `elementSource('image'|'canvas'|'video', element)` 借用当前元素；图片/canvas 内容更改后由宿主调用 `display.refresh()`。视频播放/静音/权限由宿主决定。本版输入只处理标准、未平铺/裁切的平面 UV 和单击；多材质模型请选独立屏幕子网格，不支持键盘、滚动或文本编辑。
 - `browserSource(session)` 只读取登记会话的 PNG 帧并转成纹理；当一个刷新还没完成时共享该请求。不可见/未提供输入的屏不会自己执行网页代码。显示偏好 codec 版本 1 仅保存 `{visible:boolean}`，不会从存档恢复登录、网络会话、地址或权限。
 - `workspace` 发放单会话句柄，默认只读；Pixel 坐标限于该视口，关闭后旧结果失效。宿主必须在退出时 `await session.close()`，即使显示器已卸载。该 JS 引用不是跨网络身份验证，也不是运行不可信插件的沙盒。
@@ -50,7 +50,7 @@ node examples/digital-workspace/demo.mjs --local-backend --show
 
 服务也可从命令行接收一个**宿主选定的静态 HTML 文件**；不接受客户端 URL/文件路径/脚本。预览页只在本地记住“浏览器”或“卡片”偏好；重新打开会显示本地卡片，不自动发起远程调用。已关闭的会话在下次点击时回退到卡片。文档在新的离线、禁 JavaScript 的 Chromium context 显示。默认回归 demo 以随附的开关页面为测试对象；传自定义页面不保证点击后一定改变画面。
 
-协议：`POST /screens` 创建，`GET /screens/:id/frame` 取 PNG，`POST /screens/:id/click` 传视口整数像素，`DELETE /screens/:id` 释放。每次请求都从宿主认证回调取得 owner 和输入权限。仅会话所属 owner 可读；写入还需创建时允许输入且当前仍有输入权限。默认每个进程最多 8 个（含正在打开的）会话，寿命 60 秒，单会话同一时间只有一个取帧/点击。到期/退出都会清理上下文。示例没有公网开放、租户配额计费、键盘、终端或持久登录。
+协议：`POST /screens` 创建，`GET /screens/:id/frame` 取 PNG，`POST /screens/:id/click` 传视口整数像素，`DELETE /screens/:id` 释放。每次请求都从宿主认证回调取得 owner 和输入权限。仅会话所属 owner 可读；写入还需创建时允许输入且当前仍有输入权限。默认每个进程最多 8 个（含正在打开及正在关闭的）会话，寿命 60 秒，单会话同一时间只有一个取帧/点击。到期/退出都会清理上下文。释放失败的槽位保持占用，服务仍可处理其他会话，关停时向宿主报告错误；宿主负责关闭底层浏览器实例。示例没有公网开放、租户配额计费、键盘、终端或持久登录。
 
 部署端必须把一个会话的请求路由到拥有它的实例；这个单进程示例不提供分布式会话存储。真实 Modal 部署还需配置服务端身份与配额；没有代理认证并不表示可以相信客户端提供的 owner。离线测试不替代这些运维要求。
 

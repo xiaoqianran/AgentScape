@@ -22,8 +22,8 @@ async function size(path){
     else if(file.isFile())total+=(await stat(item)).size;
   } return total;
 }
-async function install(folder,extra=[]){
- const cwd=join(tmp,folder);await mkdir(cwd,{recursive:true});
+async function install(folder,extra=[],target=folder){
+ const cwd=join(tmp,target);await mkdir(cwd,{recursive:true});
  await writeFile(join(cwd,'package.json'),JSON.stringify({private:true,type:'module'}));
  await callNpm(['install','--no-audit','--no-fund','--ignore-scripts',tars[folder],...extra],cwd);
  const modules=join(cwd,'node_modules'),lock=JSON.parse(await readFile(join(modules,'.package-lock.json'),'utf8'));
@@ -39,7 +39,7 @@ async function install(folder,extra=[]){
  return cwd;
 }
 async function program(cwd,code,...args){let p=await run(process.execPath,['--input-type=module','-e',code,...args],{cwd,env,timeout:60000});return p.stdout;}
-async function exerciseServer(cwd,withCompiler){
+async function exerciseServer(cwd,withCompiler,externalBundle){
  const owner=randomUUID(),other=randomUUID(),tokens=[{identity:'alice',token:owner},{identity:'bob',token:other}];
  const child=spawn(process.execPath,[join(cwd,'node_modules/agentscape3d-mcp-server/cli.mjs')],{cwd,env:{...env,AGENTSCAPE_MCP_PORT:'0',AGENTSCAPE_MCP_TOKENS:JSON.stringify(tokens)},stdio:['ignore','pipe','pipe']});
  const lines=createInterface({input:child.stdout});let errors='';child.stderr.on('data',data=>{errors+=data;});
@@ -51,11 +51,45 @@ async function exerciseServer(cwd,withCompiler){
    const {data:{worldSessionId:world}}=await a.execute('world.create');
    assert((await a.execute('object.inspect',{id:'agent_01'},{world})).ok);
    await assert.rejects(b.execute('world.status',{},{world}),e=>e.code==='SESSION_NOT_FOUND');
+   // Ordinary users can edit, export and reopen the bundled workshop without
+   // installing a compiler for its host-shipped cabinet.
+   const builtIn={id:'test_builtin_cup',asset:'builtin://cup',position:[1.5,2,-1.5]};
+   assert((await a.execute('object.create',builtIn,{world})).ok);
+   const save=async()=> (await a.execute('scene.save',{format:'inline'},{world})).data.value;
+   const stocked=await save();
+   assert(stocked.assets.length>0,'exercise the actual included GLB, not just procedural assets');
+   const revisionBefore=(await a.snapshot(world)).revision;
+   let restored;
+   try{
+     restored=(await a.execute('world.create')).data.worldSessionId;
+     const importBundle=bundle=>a.call('scene_import',{bundle},{world:restored});
+     assert((await importBundle(stocked)).ok);
+     const reopened=await a.snapshot(restored,{pageSize:2});
+     assert.equal(reopened.total,5);
+     assert(reopened.objects.some(o=>o.id===builtIn.id));
+     assert.equal((await a.inspectPhysics(restored,'cabinet_01')).data.source,'solver');
+     // The restored template remains exportable and can be re-imported again.
+     const second=(await a.execute('scene.save',{format:'inline'},{world:restored})).data.value;
+     assert((await importBundle(second)).ok);
+     const before=await a.snapshot(restored);
+     const bad=structuredClone(second);
+     bad.lock.content='0'.repeat(64);
+     await assert.rejects(importBundle(bad),e=>e.code==='PROJECT_INTEGRITY_MISMATCH');
+     assert.deepEqual(await a.snapshot(restored),before);
+     if(externalBundle){
+       await assert.rejects(importBundle(externalBundle),e=>e.code==='ASSET_COMPILER_REQUIRED');
+       assert.deepEqual(await a.snapshot(restored),before);
+     }
+   }finally{if(restored)await a.execute('world.close',{},{world:restored});}
+   assert.equal((await a.snapshot(world)).revision,revisionBefore);
    const recipe={id:'test_recipe',asset:{schema:'agentscape.asset-recipe',schemaVersion:1,id:'example/visual',parts:[{id:'body',geometry:{type:'box',size:[1,1,1]}}]}};
    const create=()=>a.call('scene_add_model',{model:recipe,worldSessionId:world,requestId:randomUUID()});
+   let compiled;
    if(withCompiler){
      assert((await create()).ok);
      assert((await a.execute('object.inspect',{id:'test_recipe'},{world})).ok);
+     compiled=await save();
+     assert.equal(compiled.assets.length,stocked.assets.length+1);
    }else{
      const before=await a.snapshot(world);
      assert(Number.isSafeInteger(before.revision));
@@ -63,6 +97,7 @@ async function exerciseServer(cwd,withCompiler){
      assert.deepEqual(await a.snapshot(world),before);
    }
    assert((await a.execute('world.close',{},{world})).ok);
+   return compiled;
  }finally{
    await a?.close();await b?.close();lines.close();child.kill();await closed;
  }
@@ -72,7 +107,7 @@ try{
    const {stdout}=await callNpm(['pack','--json','--pack-destination',tmp],join(root,'sdk',folder));
    const [p]=JSON.parse(stdout);tars[folder]=join(tmp,p.filename);results[folder]={packedBytes:p.size,unpackedBytes:p.unpackedSize,files:p.entryCount};
  }
- const server=await install('mcp-server');await exerciseServer(server,false);
+
  const assets=await install('asset-compiler');
  const fixture=join(root,'public/assets/cabinet.glb');
  await program(assets,`
@@ -84,7 +119,8 @@ try{
    assert.equal(Buffer.from(result.optimizedBytes.subarray(0,4)).toString(),'glTF');
    await assert.rejects(compileVisualAsset({bytes:data.slice(0,7),assetId:'bad'}));
  `,fixture);
- await install('mcp-server',[tars['asset-compiler']]);await exerciseServer(server,true);
+ const compiled=await exerciseServer(await install('mcp-server',[tars['asset-compiler']],'mcp-with-compiler'),true);
+ await exerciseServer(await install('mcp-server'),false,compiled);
  const code=await install('code-compiler');
  await program(code,`
    import assert from 'node:assert/strict';import {buildCodeProject} from 'agentscape3d-code-compiler';
@@ -96,5 +132,5 @@ try{
    const module=await import('data:text/javascript;base64,'+Buffer.from(out.source).toString('base64'));assert.equal(module.createProject(),37);
    await assert.rejects(buildCodeProject({id:'bad',entry:'main.ts',files:{'main.ts':"import './missing.js';"}}));
  `);
- console.log(JSON.stringify({products:results,sceneServer:true,missingCompilerRejected:true,installedCompilerRecipe:true,visualGLB:true,typescriptProject:true},null,2));
+ console.log(JSON.stringify({products:results,sceneServer:true,builtinInlineRestore:true,missingCompilerRestoreRejected:true,missingCompilerRejected:true,installedCompilerRecipe:true,visualGLB:true,typescriptProject:true},null,2));
 }finally{await rm(tmp,{force:true,recursive:true,maxRetries:3});}

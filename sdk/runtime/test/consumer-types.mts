@@ -18,6 +18,14 @@ const preview=createHeadlessWorld({extensionCodecs:[captionCodec],
   centerIndexFactory:centers=>(origin,radius)=>centers.flatMap(([x],i)=>Math.abs(x-origin[0])<=radius?[i]:[])
 });
 await preview.init();
+const capture=preview.spatial?.captureCenterQuery();
+const capturedBounds=capture?.getBounds('cup');
+if(capturedBounds) {
+  capture?.within(capturedBounds.center,1);
+  // @ts-expect-error Captured bounds are a read-only value contract.
+  capturedBounds.center[0]=42;
+}
+
 const snapshot=preview.snapshot();
 snapshot.extensions={'example.caption':{version:1,required:false,state:{text:'North'}}};
 await preview.restore(snapshot);

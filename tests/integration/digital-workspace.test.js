@@ -27,6 +27,27 @@ describe('optional display',()=>{
     d.dispose();d.dispose();expect(mesh.material).toBe(original);expect(b.dispose).toHaveBeenCalledTimes(1);
     expect(hostDispose).not.toHaveBeenCalled();
   });
+  it('distinguishes a committed source switch from a failing previous cleanup',async()=>{
+    const mesh=make(),original=mesh.material,d=createDisplay(mesh),old=lease(),next=lease();
+    const problem=new Error('external cleanup failed');old.dispose.mockImplementationOnce(()=>{throw problem;});
+    let oldSignal;
+    await d.connect({open(signal){oldSignal=signal;return old;}});
+    await expect(d.connect({open:()=>next})).rejects.toMatchObject({
+      name:'DisplayCleanupError',code:'DISPLAY_PREVIOUS_SOURCE_CLEANUP_FAILED',committed:true,cause:problem,
+    });
+    expect(oldSignal.aborted).toBe(true);
+    expect(old.dispose).toHaveBeenCalledOnce();expect(mesh.material.map).toBe(next.texture);
+    expect(await d.click({x:.5,y:.5})).toBe(true);
+    d.dispose();expect(mesh.material).toBe(original);expect(next.dispose).toHaveBeenCalledOnce();
+  });
+  it('restores host ownership and permits a new display even if unmount cleanup fails',async()=>{
+    const mesh=make(),original=mesh.material,d=createDisplay(mesh),a=lease();
+    a.dispose.mockImplementationOnce(()=>{throw Error('unmount failed');});
+    await d.connect({open:()=>a});const owned=vi.spyOn(mesh.material,'dispose');
+    expect(()=>d.dispose()).toThrow('unmount failed');expect(mesh.material).toBe(original);
+    expect(owned).toHaveBeenCalledOnce();d.dispose();expect(a.dispose).toHaveBeenCalledOnce();
+    createDisplay(mesh).dispose();expect(mesh.material).toBe(original);
+  });
   it('drops a stale asynchronous frame, even after uninstall or a newer connection',async()=>{
     const d=createDisplay(make()), waiter=delayed(),a=lease(),b=lease();
     let signal;const p=d.connect({open(s){signal=s;return waiter.promise;}});

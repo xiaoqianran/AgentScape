@@ -46,7 +46,9 @@ The full engine bundle is deliberately larger. It reuses implementation sources 
 
 Trusted native host or Code Project definitions can declare directed links:
 
-```js
+```
+
+Relative `projectRoots` are resolved against Vite's configured application root; absolute paths are preserved.js
 const portals = [
   { id: 'east', entry: [-4, 0, 0], exit: [4, 0, 0], entryRadius: 1.2 },
   { id: 'west', entry: [4, 0, 0], exit: [-4, 0, 0] }

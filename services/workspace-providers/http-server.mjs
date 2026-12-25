@@ -23,12 +23,20 @@ async function readBody(req, allowed) {
 export function createScreenServer(provider, {authenticate, maxSessions = 8, ttlMs = 60000} = {}) {
   if (typeof authenticate !== 'function' || !Number.isSafeInteger(maxSessions) || maxSessions < 1 ||
       !Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > 2147483647) throw new TypeError('Invalid screen server options');
-  const sessions = new Map(), openings = new Map();
+  const sessions = new Map(), openings = new Map(), closing = new Set(), failedCloses = [];
   let stopped = false, stopping;
-  async function release(id) {
+  async function closeScreen(screen) {
+    try { await screen.close(); }
+    // A failed close does not prove the resource was released. Keep its slot charged.
+    catch (error) { failedCloses.push(error); throw error; }
+  }
+  function release(id) {
     const entry = sessions.get(id);
-    if (!entry) return;
-    sessions.delete(id); clearTimeout(entry.timer); await entry.screen.close();
+    if (!entry) return Promise.resolve();
+    sessions.delete(id); clearTimeout(entry.timer);
+    const work = closeScreen(entry.screen).finally(() => closing.delete(work));
+    closing.add(work);
+    return work;
   }
   const server = createServer({requestTimeout:10000,headersTimeout:10000}, async (req,res) => {
     res.setHeader('cache-control','no-store'); res.setHeader('x-content-type-options','nosniff');
@@ -43,13 +51,13 @@ export function createScreenServer(provider, {authenticate, maxSessions = 8, ttl
         if (Object.entries(options).some(([k,v]) => k === 'input' ? typeof v !== 'boolean' :
             !Number.isSafeInteger(v) || v < 1 || v > 4096)) throw fail(400);
         if (stopped || res.destroyed) throw fail(503);
-        if (sessions.size + openings.size >= maxSessions) throw fail(429);
+        if (sessions.size + openings.size + closing.size + failedCloses.length >= maxSessions) throw fail(429);
         const ctl = new AbortController(), done = Promise.withResolvers(); openings.set(ctl,done.promise);
         const abort = () => { if (!res.writableEnded) ctl.abort(); };
         res.once('close',abort);
         try {
           const screen = await openWorkspace(provider,{...options,signal:ctl.signal});
-          if (stopped || res.destroyed || ctl.signal.aborted) { await screen.close(); throw fail(503); }
+          if (stopped || res.destroyed || ctl.signal.aborted) { await closeScreen(screen); throw fail(503); }
           const id = randomUUID(), timer = setTimeout(() => { release(id).catch(()=>{}); }, ttlMs);
           timer.unref(); sessions.set(id,{owner:grant.owner,input:options.input===true,screen,timer,busy:false});
           send(201,JSON.stringify({id}),'application/json');
@@ -85,7 +93,10 @@ export function createScreenServer(provider, {authenticate, maxSessions = 8, ttl
       stopped = true;
       for (const ctl of openings.keys()) ctl.abort();
       const drained = server.listening ? new Promise(resolve => server.close(resolve)) : Promise.resolve();
-      stopping = Promise.all([drained,...openings.values(),...Array.from(sessions.keys(),release)]).then(()=>{});
+      for (const id of sessions.keys()) release(id);
+      stopping = Promise.allSettled([drained,...openings.values(),...closing]).then(() => {
+        if (failedCloses.length) throw new AggregateError(failedCloses,'Workspace cleanup failed');
+      });
       server.closeAllConnections();
     }
     return stopping;

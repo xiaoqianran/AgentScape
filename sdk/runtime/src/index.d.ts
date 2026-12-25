@@ -3,10 +3,11 @@ export type Vec3 = [number, number, number];
 export type CenterIndexFactory = (centers:ReadonlyArray<Readonly<Vec3>>)=>null | ((
   origin:Readonly<Vec3>, paddedRadius:number
 )=>readonly number[] | null);
-export interface BoundsRecord { id:string; min:Vec3; max:Vec3; center:Vec3; size:Vec3 }
+// Detached data; editing a returned record in JavaScript never changes a capture.
+export interface BoundsRecord { readonly id:string; readonly min:Readonly<Vec3>; readonly max:Readonly<Vec3>; readonly center:Readonly<Vec3>; readonly size:Readonly<Vec3> }
 export interface CenterQuery {
   getBounds(id:string):BoundsRecord|null;
-  within(origin:Vec3,radius:number,options?:{ excludeId?:string; rounded?:boolean }):Array<{id:string;bounds:BoundsRecord;distance:number}>;
+  within(origin:Readonly<Vec3>,radius:number,options?:{ excludeId?:string; rounded?:boolean }):Array<{id:string;bounds:BoundsRecord;distance:number}>;
 }
 export type Quat = [number, number, number, number];
 export interface ProviderProfile { identity:string; capabilities:string[] }

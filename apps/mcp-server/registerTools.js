@@ -359,7 +359,7 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   }
   if(Buffer.byteLength(JSON.stringify(a.bundle))>manager.maxExportBytes)throw new Error('IMPORT_LIMIT');
   return sceneRun(a,'importProject',{bundle:a.bundle},async s=>{
-    const result=await s.host.scene.importProject(a.bundle,{gltfLoader:createHeadlessGLTFLoader()});
+    const result=await s.host.scene.importProject(a.bundle,{gltfLoader:createHeadlessGLTFLoader(),templateAssets:s.host.templateAssets});
     s.forge.restore(s.host.world,result.value.editable||[]);
     return {...result,value:{status:result.value.status,objects:result.value.objects,editableRestored:result.value.editable?.length||0}};
   },e);

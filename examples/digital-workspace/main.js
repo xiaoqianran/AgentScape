@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { attach } from 'agentscape3d';
-import { displayPlugin, elementSource, browserSource } from 'agentscape3d-extras/display';
+import { DisplayCleanupError, displayPlugin, elementSource, browserSource } from 'agentscape3d-extras/display';
 
 const scene = new THREE.Scene(), world = attach(scene);
 const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6,.9),new THREE.MeshBasicMaterial());
@@ -23,7 +23,10 @@ let generation=0;
 async function select(source,label) {
   const current=++generation;
   try {await display.connect(source);if(current!==generation)return false;render();status.value=label;return true;}
-  catch{
+  catch(error){
+    if (current===generation && error instanceof DisplayCleanupError) {
+      render();status.value=label+' · previous source cleanup failed';return true;
+    }
     if(current===generation && source!==local) await select(local,'Browser unavailable · local card');
     return false;
   }

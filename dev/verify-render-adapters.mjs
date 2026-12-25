@@ -48,9 +48,12 @@ async function verifyBrowser(dir) {
   // Install the render stack only after measuring the isolated adapter itself.
   npm(dir,'install','--no-fund','--no-audit','--prefer-offline','react@19.3.1','react-dom@19.3.1',
     '@react-three/fiber@9.8.1','vite@8.3.8','three@0.187.0');
-  cpSync(join(fixture,'host'),dir,{recursive:true});
+  // Reproduce a monorepo invocation: Vite root is the app, not process.cwd().
+  const app=join(dir,'apps','warehouse');
+  mkdirSync(app,{recursive:true});
+  cpSync(join(fixture,'host'),app,{recursive:true});
   const {createServer}=await import(pathToFileURL(join(dir,'node_modules/vite/dist/node/index.js')));
-  const server=await createServer({root:dir,configFile:join(dir,'vite.config.mjs'),server:{host:'127.0.0.1',port:0}});
+  const server=await createServer({root:app,configFile:join(app,'vite.config.mjs'),server:{host:'127.0.0.1',port:0}});
   let browser;
   try {
     await server.listen();
@@ -90,6 +93,11 @@ try {
     console.log(JSON.stringify({name,compressedBytes:pack.size,unpackedBytes:pack.unpackedSize,installedPackages:pkgs.length,installedBytes:bytes(join(cwd,'node_modules'))}));
     cpSync(join(fixture,folder+'.mjs'),join(cwd,'accept.mjs'));
     execFileSync(process.execPath,['accept.mjs'],{cwd,stdio:'inherit'});
+    if(folder==='fiber'){
+      cpSync(join(fixture,'fiber-types.mts'),join(cwd,'fiber-types.mts'));
+      execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),
+        '--strict','--noEmit','--target','ES2022','--module','NodeNext','fiber-types.mts'],{cwd,stdio:'inherit'});
+    }
     if(folder==='gaussian' && process.argv.includes('--webgpu'))await verifyWebGpu(cwd);
     if(folder==='fiber' && process.argv.includes('--browser'))await verifyBrowser(cwd);
   }

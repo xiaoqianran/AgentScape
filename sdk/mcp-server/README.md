@@ -18,6 +18,7 @@ await server.close();
 The installed `agentscape-scene-server` CLI accepts `AGENTSCAPE_MCP_TOKENS` (a JSON array like the above; 32+ character tokens), optional `AGENTSCAPE_MCP_PORT`, `AGENTSCAPE_MCP_ROOT`, `AGENTSCAPE_MCP_DATA_ROOT`. Do not commit credentials. This profile fixes code execution to disabled and advertises scene rather than full authoring tools. Running trusted scripts or deploying Docker is **not** part of this package.
 
 - Built-in scenes use Rapier and Recast, not the transform-only lightweight Runtime. Three is a peer.
+- Use `scene.save` followed by `scene_import` for portable scene restore. The scene profile does not advertise `world.save`/save-ID restore. Stock assets need no compiler when the imported template matches this host exactly; other inline resources still need the asset compiler.
 - To compile a recipe or import a model, also pack and install `sdk/asset-compiler`. Without it compilation returns `ASSET_COMPILER_REQUIRED` and leaves the scene unchanged.
 - Textured GLBs additionally require a compatible `sharp` installation; the ordinary woodland cabinet is not textured. Advanced optional rendering features retain their own upstream requirements. This is not a browser renderer.
 - Full offline authoring, publishing and external workers stay in `agentscape3d-engine/mcp`. A scene-only distribution does not ship code workers, the Studio website, full model gallery, or a second operation protocol.

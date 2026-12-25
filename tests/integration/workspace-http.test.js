@@ -4,13 +4,13 @@ import {httpScreenTransport} from '../../services/workspace-providers/http.mjs';
 import {modalHttpWorkspaceProvider} from '../../services/workspace-providers/modal.mjs';
 import {openWorkspace} from '../../sdk/extras/workspace.js';
 
-async function start(options={}) {
+async function start(options={}, closeHook) {
   const events=[], opened=[], headers=[];
   const provider={async open({input}){
     const state={clicks:0,closed:false}; opened.push(state);
     return {capture: async()=>new Blob([String(state.clicks)],{type:'image/png'}),
       click:async()=>{if(!input) throw Error('Read only');state.clicks++;},
-      close:async()=>{state.closed=true;events.push('close');}};
+      close:async()=>{await closeHook?.();state.closed=true;events.push('close');}};
   }};
   const service=createScreenServer(provider,{authenticate(req){
     headers.push(req.headers);
@@ -52,6 +52,34 @@ test('Modal HTTP adapter supplies proxy credentials only to configured host; no 
     expect(()=>httpScreenTransport('http://remote.invalid',{token:'A'})).toThrow('HTTPS');
     expect(()=>httpScreenTransport(url+'?token=x',{token:'A'})).toThrow();
   } finally {await service.close();}
+});
+
+test('closing a session keeps its resource slot occupied until cleanup finishes',async()=>{
+  const began=Promise.withResolvers(),finish=Promise.withResolvers();
+  const {service,url,opened}=await start({maxSessions:1},async()=>{began.resolve();await finish.promise;});
+  const a=httpScreenTransport(url,{token:'A'});let close;
+  try {
+    const key=await a.createScreen({});close=a.closeScreen(key);
+    await began.promise;expect(opened[0].closed).toBe(false);
+    await expect(a.readFrame(key)).rejects.toThrow('HTTP 404');
+    await expect(a.createScreen({})).rejects.toThrow('HTTP 429');
+    expect(opened).toHaveLength(1);
+    finish.resolve();await close;
+    const next=await a.createScreen({});expect(opened[0].closed).toBe(true);
+    await a.closeScreen(next);
+  } finally {finish.resolve();await close;await service.close();}
+});
+
+test('failed cleanup stays charged and is reported at service shutdown',async()=>{
+  const problem=Error('backend close failed');
+  const {service,url,opened}=await start({maxSessions:1},()=>{throw problem;});
+  const a=httpScreenTransport(url,{token:'A'});
+  try {
+    const key=await a.createScreen({});
+    await expect(a.closeScreen(key)).rejects.toThrow('HTTP 500');
+    await expect(a.createScreen({})).rejects.toThrow('HTTP 429');
+    expect(opened).toHaveLength(1);
+  } finally {await expect(service.close()).rejects.toMatchObject({errors:[problem]});}
 });
 
 test('expired sessions release browser leases; a late close is harmless',async()=>{
