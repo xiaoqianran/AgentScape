@@ -35,6 +35,17 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
   const request=async(path,role,body,source=origin,headers={})=>fetch('http://127.0.0.1:'+port+'/life/'+path,{method:body?'POST':'GET',
     headers:{origin:source,authorization:'Bearer '+keys[role],...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});
   const pose=(page,id)=>page.locator('[data-pose="'+id+'"]').getAttribute('data-position');
+  async function blueMarker(page){
+    const png=(await page.locator('.host-render canvas').screenshot()).toString('base64');
+    return page.evaluate(async bytes=>{
+      const image=await createImageBitmap(await(await fetch('data:image/png;base64,'+bytes)).blob());
+      const canvas=new OffscreenCanvas(image.width,image.height),ctx=canvas.getContext('2d');
+      ctx.drawImage(image,0,0);image.close();
+      const {data}=ctx.getImageData(0,0,canvas.width,canvas.height);let count=0,sum=0;
+      for(let i=0;i<data.length;i+=4)if(data[i]<80&&data[i+1]<130&&data[i+2]>220){count++;sum+=(i/4)%canvas.width;}
+      return {count,x:count?sum/count:0};
+    },png);
+  }
   try{
     await start();
     const player=await tab('player',true),second=await tab('player'),operator=await tab('operator'),a=await tab('a');
@@ -46,6 +57,10 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     expect(await player.evaluate(()=>localStorage.getItem('agentscape.life.district.v1'))).toBe('preserve-local-checkpoint');
     // Core pilot has no local Engine: local scene container is absent and corrupt local save is not opened.
     await expect(player.locator('#viewport')).toHaveCount(0);
+    await expect(player.locator('.host-render.ready canvas')).toHaveCount(1);
+    await expect(player.locator('canvas')).toHaveCount(1);
+    await expect.poll(async()=>(await blueMarker(player)).count).toBeGreaterThan(30);
+    const initialMarker=await blueMarker(player);
     const v=await (await request('state','player')).json();
     expect(v).not.toHaveProperty('events');expect(v).not.toHaveProperty('receipts');
     expect((await request('state','player',null,'http://evil.test')).status).toBe(403);
@@ -67,6 +82,9 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     expect(walked.positions.life_player).toEqual(receipt.position);
     expect(walked.positions.life_player[0]).toBeCloseTo(7,0);
     await expect.poll(()=>pose(second,'life_player')).toBe(JSON.stringify(receipt.position));
+    await expect.poll(async()=>(await blueMarker(player)).x).toBeGreaterThan(initialMarker.x+60);
+    const finalMarker=await blueMarker(player);expect(finalMarker.count).toBeGreaterThan(30);
+    console.log('Committed host player marker pixels',JSON.stringify({before:initialMarker,after:finalMarker}));
     const duplicate={epoch:walked.epoch,id:receipt.id,expectedVersion:0,place:'shop'};
     expect(await(await request('walk','player',duplicate)).json()).toEqual(receipt);
     expect((await request('walk','player',{...duplicate,place:'home'})).status).toBe(400);
@@ -93,5 +111,12 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     const after=await tab('player');
     await expect.poll(()=>pose(after,'life_player')).toBe(JSON.stringify(before.positions.life_player));
     await expect(after.locator('#host-receipts li')).toHaveCount(1);
+    await expect(after.locator('.host-render.ready canvas')).toHaveCount(1);
+    await after.locator('.host-render canvas').evaluate(canvas=>canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+    await expect(after.locator('#host-view-mode')).toContainText('二维布局');
+    await expect(after.locator('#host-map')).toBeVisible();
+    await expect.poll(()=>pose(after,'life_player')).toBe(JSON.stringify(before.positions.life_player));
+    await after.locator('#host-disconnect').click();
+    await expect(after.locator('canvas')).toHaveCount(0);
   }finally{for(const c of contexts)await c.close();await stop();await rm(directory,{recursive:true,force:true});}
 });

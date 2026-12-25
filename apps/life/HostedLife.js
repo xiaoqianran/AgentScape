@@ -13,7 +13,7 @@ export function mountHostedLife(){
   $('badge').textContent='宿主模式 · 未连接';
   document.querySelector('main').innerHTML=`<section class="world hosted-world" aria-label="宿主街区位置">
   <div id="host-visual"><div id="host-map" aria-label="街区布局"></div></div>
-  <p id="host-freshness" role="status">尚无已验证位置</p></section>
+  <p id="host-freshness" role="status">尚无已验证位置</p><span id="host-view-mode" class="subtle">二维布局</span><p class="subtle host-legend">蓝：玩家 · 紫：居民A · 橙：居民B（标记为已提交位置，不是实时动画）</p></section>
   <aside><a href="./">返回本地独立街区</a><h2>连接持久宿主</h2>
   <p class="subtle">此模式只读取服务端已提交的街区状态。所有步行均由宿主执行，不启动本地物理，不读取本地存档。</p>
   <form id="host-connect"><label>本机地址<input id="host-url" value="http://127.0.0.1:39016" required></label>
@@ -34,7 +34,23 @@ export function mountHostedLife(){
   for(const id of actors){
     const marker=document.createElement('div');marker.className='host-marker';marker.dataset.actor=id;marker.textContent=label[id];marker.hidden=true;map.append(marker);
   }
-  let connection=null,snapshot=null,stale=true,busy=false,reading=false,timer;
+  let connection=null,snapshot=null,stale=true,busy=false,reading=false,timer,projection=null;
+  function disposeProjection(){
+    const old=projection;projection=null;map.hidden=false;$('host-view-mode').textContent='二维布局（无本地物理）';
+    if(old){old.container.remove();if(old.view)void old.view.dispose()?.catch(()=>{});}
+  }
+  function mountProjection(c){
+    const container=document.createElement('div');container.className='host-render';container.setAttribute('aria-label','宿主街区三维位置标记');
+    $('host-visual').append(container);
+    const candidate={container,view:null};projection=candidate;
+    void import('./domain/residents/HostedDistrictView.js').then(({mountHostedDistrictView})=>mountHostedDistrictView(container)).then(view=>{
+      if(connection!==c||projection!==candidate){void view.dispose()?.catch(()=>{});return;}
+      candidate.view=view;$('host-view-mode').textContent='三维位置投影（无本地物理）';
+      const canvas=container.querySelector('canvas');
+      canvas?.addEventListener('webglcontextlost',()=>{if(projection===candidate)disposeProjection();},{once:true});
+      view.update(snapshot?.positions??{});container.classList.add('ready');map.hidden=true;
+    }).catch(()=>{if(projection===candidate)disposeProjection();});
+  }
   const controls=()=>{
     const enabled=Boolean(connection&&snapshot&&!stale&&!busy&&!snapshot.fault);
     $('host-disconnect').disabled=!connection;
@@ -63,6 +79,9 @@ export function mountHostedLife(){
     }));
     list('host-receipts',v.playerRequests??v.receipts??[],r=>r.id+' · '+r.status+(r.place?' · '+r.place:''));
     list('host-events',v.events??[],r=>r.label+' · '+r.status);
+    if(projection?.view){
+      try{projection.view.update(v.positions);}catch{disposeProjection();}
+    }
     controls();
   }
   async function request(c,path,body){
@@ -88,7 +107,7 @@ export function mountHostedLife(){
     finally{reading=false;}
   }
   function disconnect(){
-    connection?.controller.abort();connection=null;snapshot=null;stale=true;busy=false;
+    connection?.controller.abort();disposeProjection();connection=null;snapshot=null;stale=true;busy=false;
     $('badge').textContent='宿主模式 · 未连接';$('host-status').textContent='已断开，本地模式未启动';
     $('host-freshness').textContent='尚无已验证位置';
     for(const m of map.querySelectorAll('[data-actor]'))m.hidden=true;
@@ -99,7 +118,7 @@ export function mountHostedLife(){
     e.preventDefault();if(connection)return;
     try{
       connection={url:endpoint($('host-url').value.trim()),token:$('host-token').value.trim(),controller:new AbortController()};
-      $('host-token').value='';controls();void refresh();
+      $('host-token').value='';mountProjection(connection);controls();void refresh();
     }catch(e){failed(e.message);}
   };
   $('host-disconnect').onclick=disconnect;
