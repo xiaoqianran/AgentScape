@@ -7,10 +7,12 @@ export function createAgentAdapters({config,backends,adapters=[]}) {
   const add=(id,label,available,run,pinSession=false)=>{
     registry.set(id,{id,label,available:Boolean(available),run,pinSession});
   };
-  add('pi','Pi',config.baseUrl&&config.apiKey&&config.modelId&&config.mcpToken,
-    backends?.pi ?? (async args=>(await import('./PiAgentBackend.js')).runPiAgent(args)));
-  add('dsh','DSH',config.dshPatch&&config.dshProvider&&config.dshModel&&config.mcpToken,
-    backends?.dsh ?? (async args=>(await import('./DshAgentBackend.js')).runDshAgent(args)),true);
+  const builtin=backends ?? {
+    pi:async args=>(await import('./PiAgentBackend.js')).runPiAgent(args),
+    dsh:async args=>(await import('./DshAgentBackend.js')).runDshAgent(args)
+  };
+  add('pi','Pi',typeof builtin.pi==='function'&&config.baseUrl&&config.apiKey&&config.modelId&&config.mcpToken,builtin.pi);
+  add('dsh','DSH',typeof builtin.dsh==='function'&&config.dshPatch&&config.dshProvider&&config.dshModel&&config.mcpToken,builtin.dsh,true);
   for(const descriptor of adapters){
     const {id,label,run,isAvailable}=descriptor ?? {};
     if(typeof id!=='string'||!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id)||id.length>64||
@@ -71,6 +73,7 @@ export async function runRegisteredAdapter({id,run},{prompt,configuration,projec
         ? result.finishReason : null,usage:result?.usage};
   } finally {
     open=false;
-    try{await pending;}finally{await connection.close();}
+    if(pending)await pending.catch(()=>{}); // Its failure is already in execution.
+    await connection.close();
   }
 }

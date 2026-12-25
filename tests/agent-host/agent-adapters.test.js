@@ -27,6 +27,8 @@ describe('trusted host adapter contract',()=>{
     expect(registry([descriptor]).get(descriptor.id).available).toBe(true);
     expect(registry([descriptor],{}).get(descriptor.id).available).toBe(false);
     expect(registry([{...descriptor,isAvailable:()=>false}]).get(descriptor.id).available).toBe(false);
+    const injected=createAgentAdapters({config:{...config,dshPatch:'p',dshProvider:'p',dshModel:'m'},backends:{pi:vi.fn()}});
+    expect(injected.get('dsh').available).toBe(false);
   });
   it('rejects session drift before a framework sees tools',async()=>{
     const run=vi.fn(),f=fixture(run,undefined,'other-world');
@@ -62,6 +64,17 @@ describe('trusted host adapter contract',()=>{
     expect(result.execution).toMatchObject([{targetId:'real'}]);
     await expect(retained.execute('late',{})).rejects.toThrow('AGENT_TOOL_NOT_AVAILABLE');
     expect(f.close).toHaveBeenCalledOnce();expect(invoke).toHaveBeenCalledOnce();
+  });
+  it('records a pending failure even if the framework already returned',async()=>{
+    const entered=Promise.withResolvers(),release=Promise.withResolvers();
+    const f=fixture(({tools})=>{
+      void tools[0].execute('late-failure',{}).catch(()=>{});
+      entered.resolve();
+    },()=>release.promise);
+    const done=f.start();await entered.promise;await new Promise(r=>setImmediate(r));
+    release.reject(new Error('write receipt uncertain'));
+    expect((await done).execution[0].outcome.state).toBe('failed');
+    expect(f.close).toHaveBeenCalledOnce();
   });
   it('does not dispatch after cancellation',async()=>{
     const invoke=vi.fn(),f=fixture(async({tools})=>{f.abort.abort();await tools[0].execute('late',{});},invoke);
