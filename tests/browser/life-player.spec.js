@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 
-test('Life opens one district and fulfils a cafe order through real physics',async({page})=>{
+test('Life fulfils a real cafe order, pays once and buys a lamp that survives reload',async({page})=>{
   test.slow();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -20,16 +20,28 @@ test('Life opens one district and fulfils a cafe order through real physics',asy
   await expect(status).toContainText('订单履约完成',{timeout:60000});
   await expect(page.locator('#order')).toHaveText('已送达');
   await expect(page.getByRole('button',{name:'送到客桌'})).toBeDisabled();
+  await expect(page.locator('#wallet')).toHaveText('0');
+  await page.locator('#wage').click();
+  await expect(status).toContainText('工资已入账并保存',{timeout:60000});
+  await expect(page.locator('#wallet')).toHaveText('12');
+  await expect(page.locator('#wage')).toBeDisabled();
+  await page.getByRole('button',{name:'商店',exact:true}).click();
+  await expect(status).toContainText('已到达商店',{timeout:60000});
+  await page.locator('#buy').click();
+  await expect(status).toContainText('台灯已购买并保存',{timeout:60000});
+  await expect(page.locator('#wallet')).toHaveText('4');
+  await expect(page.locator('#buy')).toBeDisabled();
+  await page.locator('#place').click();
+  await expect(status).toContainText('台灯已放在住宅桌面并保存',{timeout:90000});
   await page.getByRole('button',{name:'保存并下次继续'}).click();
   await expect(status).toContainText('已保存');
   await page.reload();
   await expect(status).toContainText('已恢复街区存档',{timeout:90000});
   await expect(page.locator('#stock')).toHaveText('2');
   await expect(page.locator('#order')).toHaveText('已送达');
-  await page.getByRole('button',{name:'商店',exact:true}).click();
-  await expect(status).toContainText('已到达商店',{timeout:60000});
-  await page.getByRole('button',{name:'住宅',exact:true}).click();
-  await expect(status).toContainText('已到达住宅',{timeout:60000});
+  await expect(page.locator('#wallet')).toHaveText('4');
+  await expect(page.locator('#wage')).toBeDisabled();
+  await expect(page.locator('#buy')).toBeDisabled();
   await expect(page.locator('#viewport canvas')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
