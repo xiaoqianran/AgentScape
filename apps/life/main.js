@@ -5,6 +5,7 @@ import {mountLifeWorkshopDisplay} from './domain/workshop/WorkshopDisplay.js';
 import {LocalActorBridge,isLocalLife} from './LocalActorBridge.js';
 import {studioMeeting,studioMeetingCodec} from './domain/residents/StudioMeeting.js';
 import {mountMeeting} from './domain/residents/MeetingControls.js';
+import {initializeLifeCafe} from './domain/economy/LifeCafe.js';
 import './style.css';
 // This branch also runs before the independent economy package is merged.
 const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy.js',{eager:true}))[0];
@@ -158,14 +159,8 @@ async function start() {
       await save();
     }
   }
-  else {
-    await commerce({operation:'setup',inventory:[{ownerId:'cafe_station',itemId:'coffee_beans',quantity:3,capacity:3}],
-      recipes:[{productId:'coffee',stationId:'cafe_station',assetId:'cup',inputs:[{itemId:'coffee_beans',quantity:1}],durationTicks:0,outputOffset:[0,1.12,.35]}]});
-    await commerce({operation:'create',orderId,customerId:'cafe_guest',destinationId:'cafe_guest_table',productId:'coffee'});
-  }
+  else await initializeLifeCafe(scene);
   if(economyModule){
-    if(!checkpoint)await economyModule.initializeLifeEconomy(scene,{actorId,openingBalance:0,wages:[{productId:'coffee',amount:12}],
-      stock:[{sku:'desk-lamp',entityId:'shop_lamp',price:8,shopSupportId:'shop_counter'}]});
     economy=await economyModule.createLifeEconomy(scene,{actorId});
   }
   music=await mountLifeMusicHall(scene,{actorId});

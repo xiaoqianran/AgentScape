@@ -4,8 +4,10 @@ import * as z from 'zod/v4';
 import {openScene} from '../../../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../../../application/scene/ScenePackage.js';
 import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
-import {actorId,createDistrictProject,residentIds,destinations} from '../../district.js';
+import {actorId,orderId,createDistrictProject,residentIds,destinations} from '../../district.js';
 import {withResidentClock} from './ResidentClock.mjs';
+import {lifeEconomyCodec,createLifeEconomy} from '../economy/LifeEconomy.js';
+import {initializeLifeCafe,readLifeCafe,fulfillLifeCoffee} from '../economy/LifeCafe.js';
 
 const SHIFT='Studio opening shift', BREAK='Home break arrival', MEETING='Studio rendezvous';
 const labels=Object.freeze({shift:SHIFT,break:BREAK,meeting:MEETING});
@@ -18,11 +20,18 @@ const receipt=z.discriminatedUnion('status',[
   z.strictObject({...base,status:z.literal('verified'),jobId:z.string(),position:vec,steps:z.int().positive(),peer:z.strictObject({residentId:z.enum(residentIds),position:vec,jobId:z.string()}).optional()})
 ]);
 const destination=Object.fromEntries(destinations.map(([id,,position])=>[id,position]));
-const playerRequest=z.discriminatedUnion('status',[
+const walkReceipt=z.discriminatedUnion('status',[
   z.strictObject({id:z.uuid(),place:z.enum(Object.keys(destination)),status:z.literal('started')}),
   z.strictObject({id:z.uuid(),place:z.enum(Object.keys(destination)),status:z.literal('unknown')}),
   z.strictObject({id:z.uuid(),place:z.enum(Object.keys(destination)),status:z.literal('verified'),jobId:z.string(),position:vec,steps:z.int().positive()})
 ]);
+const wageReceipt=z.strictObject({id:z.literal('wage:'+orderId),kind:z.literal('wage'),actorId:z.literal(actorId),amount:z.int().positive(),orderId:z.literal(orderId),productId:z.literal('coffee')});
+const coffeeReceipt=z.discriminatedUnion('status',[
+  z.strictObject({id:z.uuid(),activity:z.literal('coffee'),status:z.literal('started')}),
+  z.strictObject({id:z.uuid(),activity:z.literal('coffee'),status:z.literal('unknown')}),
+  z.strictObject({id:z.uuid(),activity:z.literal('coffee'),status:z.literal('verified'),orderId:z.literal(orderId),objectId:z.string(),wage:wageReceipt})
+]);
+const playerRequest=z.union([walkReceipt,coffeeReceipt]);
 const fileShape=z.strictObject({schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(256).optional()});
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const isShift=e=>e.kind==='physical'&&Object.values(labels).includes(e.label)&&residentIds.includes(e.residentId);
@@ -31,8 +40,7 @@ const near=(position,target)=>Math.hypot(position[0]-target[0],position[2]-targe
   Math.abs(position[1]-target[1])<=1.25;
 const spot=(id,label)=>(label===BREAK?home:positions)[residentIds.indexOf(id)];
 
-async function navigate(scene,residentId,target,maxSteps){
-  const {id}=scene.interactActor({actor:residentId,action:'navigate',position:[...target]});
+async function runJob(scene,id,maxSteps){
   let done,steps=0;
   scene.waitJob(id).then(job=>{done={job};},error=>{done={error};});
   try{
@@ -53,9 +61,13 @@ async function navigate(scene,residentId,target,maxSteps){
   }
   if(done?.error)throw done.error;
   if(done?.job?.result?.verification?.status!=='verified')fail('LIFE_SHIFT_UNVERIFIED');
+  return {jobId:id,steps};
+}
+async function navigate(scene,residentId,target,maxSteps){
+  const job=await runJob(scene,scene.interactActor({actor:residentId,action:'navigate',position:[...target]}).id,maxSteps);
   const position=scene.inspectPhysics({id:residentId}).position;
   if(!near(position,target))fail('LIFE_SHIFT_NOT_ARRIVED');
-  return {residentId,jobId:id,position:[...position],steps};
+  return {residentId,...job,position:[...position]};
 }
 
 async function arrive(scene,event,maxSteps){
@@ -95,19 +107,28 @@ export async function withResidentShiftHost(options,serve){
               (!r.peer||r.peer.residentId!==r.residentId&&near(r.peer.position,spot(r.peer.residentId,e.label)))))))
         fail('LIFE_SHIFT_BAD_CHECKPOINT');
       const actions=record.playerRequests??[];
-      if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
+      if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&r.activity!=='coffee'&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
-    const scene=record?await openScenePackage(record.bundle):await openScene({project:createDistrictProject()});
+    const scene=record?await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]}):await openScene({project:createDistrictProject(),extensionCodecs:[lifeEconomyCodec]});
     let tail=Promise.resolve(),closed=false,fault=false,timer,sequence=0;
     const persist=async next=>{await disk.write(next);record=next;sequence++;};
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
-    let poses;
+    let poses,economyView;
     try{
+      const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
+      if(migrated&&record?.playerRequests?.some(r=>r.activity==='coffee'))fail('LIFE_CAFE_BAD_CHECKPOINT');
+      if(migrated)await initializeLifeCafe(scene);
+      const economy=createLifeEconomy(scene,{actorId});
+      economyView=await readLifeCafe(scene,economy);
       if(!record)await persist({schema:'agentscape.life-shifts.v1',scope,bundle:(await scene.save()).value,receipts:[]});
       else if(record.receipts.some(r=>r.status==='started')||record.playerRequests?.some(r=>r.status==='started')){
         const recover=rows=>rows.map(r=>r.status==='started'?{...r,status:'unknown'}:r);
         await persist({...record,receipts:recover(record.receipts),...(record.playerRequests?{playerRequests:recover(record.playerRequests)}:{})});
       }
+      if(migrated&&existing)await persist({...record,bundle:(await scene.save()).value});
+      const fulfilled=(record.playerRequests??[]).filter(r=>r.activity==='coffee'&&r.status==='verified');
+      if(fulfilled.length>1||fulfilled.some(r=>r.objectId!==economyView.objectId||
+        economyView.orderStatus!=='completed'||!economyView.receipts.some(w=>Object.keys(r.wage).every(key=>w[key]===r.wage[key]))))fail('LIFE_CAFE_BAD_CHECKPOINT');
       poses=committedPositions();
       const authorize=(p,write=false)=>{
         if(closed||p!==principal&&(write||!readers.has(p)&&!(playerPrincipal&&p===playerPrincipal)))fail('LIFE_SHIFT_FORBIDDEN');
@@ -121,7 +142,7 @@ export async function withResidentShiftHost(options,serve){
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({epoch:v.epoch,sequence,gameMinute:v.gameMinute,
-          fault:fault||v.fault,positions:poses,playerVersion:(record.playerRequests??[]).length,playerRequests:record.playerRequests??[]});
+          fault:fault||v.fault,positions:poses,playerVersion:(record.playerRequests??[]).length,playerRequests:record.playerRequests??[],economy:economyView});
         const events=v.events.filter(isShift);
         const complete=record.receipts.filter(r=>r.status==='verified');
         const label=r=>events.find(e=>e.id===r.id).label;
@@ -159,7 +180,7 @@ export async function withResidentShiftHost(options,serve){
             if(epoch!==clock.observe(principal).epoch)fail('LIFE_PLAYER_STALE_SESSION');
             const rows=record.playerRequests??[];
             const previous=rows.find(r=>r.id===id);
-            if(previous){if(previous.place!==place)fail('LIFE_PLAYER_REQUEST_CONFLICT');return structuredClone(previous);}
+            if(previous){if(previous.activity==='coffee'||previous.place!==place)fail('LIFE_PLAYER_REQUEST_CONFLICT');return structuredClone(previous);}
             if(rows.length!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
             if(rows.length>=256)fail('LIFE_PLAYER_CAPACITY');
             const started={id,place,status:'started'};
@@ -169,6 +190,28 @@ export async function withResidentShiftHost(options,serve){
               const result={...started,status:'verified',jobId,position,steps},nextPoses=committedPositions();
               await persist({...record,bundle:(await scene.save()).value,playerRequests:[...rows,result]});
               poses=nextPoses;return structuredClone(result);
+            }catch(error){fault=true;clearInterval(timer);throw error;}
+          });
+        },
+        coffee(p,input){
+          if(!playerPrincipal||p!==playerPrincipal||closed)fail('LIFE_PLAYER_FORBIDDEN');
+          const {id,epoch,expectedVersion}=z.strictObject({id:z.uuid(),epoch:z.uuid(),expectedVersion:z.int().nonnegative()}).parse(input);
+          return enqueue(async()=>{
+            if(epoch!==clock.observe(principal).epoch)fail('LIFE_PLAYER_STALE_SESSION');
+            const rows=record.playerRequests??[],previous=rows.find(r=>r.id===id);
+            if(previous){if(previous.activity!=='coffee')fail('LIFE_PLAYER_REQUEST_CONFLICT');return structuredClone(previous);}
+            if(rows.length!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
+            if(rows.some(r=>r.activity==='coffee'&&r.status==='unknown'))fail('LIFE_CAFE_REVIEW_REQUIRED');
+            if(economyView.orderStatus==='completed')fail('LIFE_CAFE_ALREADY_COMPLETED');
+            if(rows.length>=256)fail('LIFE_PLAYER_CAPACITY');
+            const started={id,activity:'coffee',status:'started'};
+            try{
+              await persist({...record,playerRequests:[...rows,started]});
+              const result={...started,status:'verified',...await fulfillLifeCoffee(scene,economy,async input=>{
+                await runJob(scene,scene.interact({actor:actorId,...input}).id,maxSteps);
+              })},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy);
+              await persist({...record,bundle:(await scene.save()).value,playerRequests:[...rows,result]});
+              poses=nextPoses;economyView=nextEconomy;return structuredClone(result);
             }catch(error){fault=true;clearInterval(timer);throw error;}
           });
         },
