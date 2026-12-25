@@ -72,7 +72,8 @@ test('two independent Life residents physically hand off a sample and review a r
     expect(proof.physical.checks.every(c=>c.verified),JSON.stringify(proof)).toBe(true);
     const {audit}=proof;
     expect(audit.authorPickup).not.toBeNull();expect(audit.authorPickup).toBeLessThan(audit.handoff);
-    expect(audit.handoff).toBeLessThan(audit.reviewerPickup);expect(audit.reviewerPickup).toBeLessThan(audit.delivered);
+    expect(audit.handoff).toBeLessThan(audit.authorClear);expect(audit.authorClear).toBeLessThanOrEqual(b.cleared.tick);
+    expect(b.cleared.tick).toBeLessThan(audit.reviewerPickup);expect(audit.reviewerPickup).toBeLessThan(audit.delivered);
     expect(audit.prematurePickup).toBe(false);expect(audit.decoyMoved).toBe(false);
     expect(proof.held).toEqual([null,null]);
     const replay=await connect('cross-role-probe',gb.token,gb.endpoint);

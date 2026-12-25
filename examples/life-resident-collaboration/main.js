@@ -16,7 +16,7 @@ const resize=new ResizeObserver(()=>{const {clientWidth:w,clientHeight:h}=stage;
 const final=project.objects.find(o=>o.id==='creation_studio_desk')??project.objects.find(o=>o.id==='home_desk');
 const finalX=final.transform.position[0];
 let host,bridge,stopped=false,auditing=false,decoyStart=null;
-const audit={authorPickup:null,handoff:null,reviewerPickup:null,delivered:null,prematurePickup:false,decoyMoved:false};
+const audit={authorPickup:null,handoff:null,authorClear:null,reviewerPickup:null,delivered:null,prematurePickup:false,decoyMoved:false};
 const status=(text,state)=>{el('status').textContent=text;el('status').dataset.state=state;};
 const supported=(piece,target)=>host.world.semantic.relation({subject:piece,predicate:'ON',object:target,surfaceId:'top'}).truth==='true';
 const sample=tick=>{
@@ -24,6 +24,8 @@ const sample=tick=>{
   const world=host.world,a=world.interactions.heldByAgent(AUTHOR),b=world.interactions.heldByAgent(REVIEWER);
   if(a===CUP&&audit.authorPickup===null)audit.authorPickup=tick;
   if(audit.authorPickup!==null&&a!==CUP&&b!==CUP&&audit.handoff===null&&supported(CUP,'cafe_guest_table'))audit.handoff=tick;
+  const authorPosition=world.physics.getPosition(AUTHOR);
+  if(audit.handoff!==null&&audit.authorClear===null&&authorPosition&&a!==CUP&&authorPosition[0]<-1&&authorPosition[2]>.1)audit.authorClear=tick;
   if(b===CUP&&audit.reviewerPickup===null){audit.reviewerPickup=tick;if(audit.handoff===null)audit.prematurePickup=true;}
   if(audit.reviewerPickup!==null&&b!==CUP&&a!==CUP&&audit.delivered===null&&supported(CUP,final.id))audit.delivered=tick;
   const p=world.physics.getPosition(DECOY);if(!p||Math.hypot(...p.map((v,i)=>v-decoyStart[i]))>.05||a===DECOY||b===DECOY)audit.decoyMoved=true;

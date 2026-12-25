@@ -20,3 +20,8 @@ npx playwright test tests/browser/life-m3-resident-collaboration.spec.js
 ## PC2 基线实际验收
 
 固定 956b5dce：生产 Chromium 1/1 通过，两个不同 PID；9 个物理动作 verified（作者4、审阅者5）；争抢同一样品的真实 job failed/unverified，最终支撑/释放/备用样品 3/3。两个居民执行同一真实世界，不得访问对方 job 或私有草稿；审阅 PNG 真实蓝色匹配比例 96.44%，独立作者核实同一 frame hash；撤销审阅者 bearer 返回 HTTP401。旧基线终点 home_desk；创作工作室集成后应重新验收 x14 终点。HomeCollaboration 与 ActorRoleRegistry 回归 14/14。
+
+## M3 五地点集成复验
+
+固定 e6af4b5b：原策略真实复现失败，B 在 [1.919,.020,-.835] 试图导航至客桌同一站位，A 尚在 [1.574,.020,-.242]，返回 failed/unverified，未假报取杯。杯已交接但不等于通道已让开。修复后 B 只根据自身感知确认样品到桌、A 可见且退到左侧安全区，再进入；独立物理固定步另验 authorClear。生产 Chromium 1/1 PASS：作者取杯1205→实际交接1717→作者让道1843→B本人观察1858→B取杯2043→创作工作室 x14 桌2949落稳。
+原有真实抢杯失败/未验证、越权拒绝、撤令401与真实PNG审核维持，物理3/3通过、备用杯未动。

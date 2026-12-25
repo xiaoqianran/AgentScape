@@ -66,8 +66,13 @@ process.once('message',async({url,token,policy,job,goal,color})=>{
       assert.equal(contention.blocked,true);
       await route([[0,0,4.4],[0,0,3.4]]);
       await call('home_review_accept',key);
-      // Observe the actual object arriving above the handoff table; do not use an owner callback or shared world state.
-      await wait(async()=>{const r=await sense(),item=seen(r,'青色咖啡样品','pickup');return item&&item.position[0]>.7&&item.position[0]<2.3&&item.position[2]<-1.32&&item.position[1]>1.17?item:null;},100);
+      // The previous route may still own the approach after physical placement. Observe both the sample and the author clear of the shared approach before leaving the street.
+      const cleared=await wait(async()=>{
+        const r=await sense(),item=seen(r,'青色咖啡样品','pickup');
+        const author=r.observations.find(o=>o.id==='life_m3_author'&&o.visibility==='visible');
+        const onHandoff=item&&item.position[0]>.7&&item.position[0]<2.3&&item.position[2]<-1.32&&item.position[1]>1.17;
+        return onHandoff&&author&&author.position[0]<-1&&author.position[2]>.1?{tick:r.tick,authorPosition:author.position}:null;
+      },100);
       await navigate([1.55,0,-.42]);
       const handoff=await sense(),item=seen(handoff,'青色咖啡样品','pickup');
       assert.ok(item,JSON.stringify(handoff));await act({action:'pickup',target:item.id});
@@ -82,7 +87,7 @@ process.once('message',async({url,token,policy,job,goal,color})=>{
       const ratio=matches/(info.width*info.height);
       const reply=await call('home_review_reply',{...key,verdict:ratio>.6?'approve':'changes-requested'});
       const frameHash=createHash('sha256').update(png).digest('hex');assert.equal(reply.reply.frameHash,frameHash);
-      process.send({policy,pid:process.pid,contention,ratio,frameHash,actions,reply});
+      process.send({policy,pid:process.pid,contention,cleared,ratio,frameHash,actions,reply});
     }
   }catch(e){process.send({policy,error:e.stack||e.message,actions});process.exitCode=1;}
   finally{await client.close().catch(()=>{});process.disconnect();}
