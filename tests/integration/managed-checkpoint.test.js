@@ -57,3 +57,22 @@ it('rejects contradictory sleeping velocities and invalid schema with stable cod
   expect(w.getLifecycleState()).toBe('ready');
  }finally{w.close();}
 });
+
+it('binds the managed SDK wrapper internally to its sole runtime and invalidates it at close',async()=>{
+ const {AgentScape}=await import('../../sdk/engine/src/index.ts');
+ const {managedHostWorld}=await import('../../application/scene/ManagedHostBindings.js');
+ const w=await AgentScape.open({project,autoStart:false});
+ let fresh;
+ try{
+   const world=managedHostWorld(w);
+   expect(w).not.toHaveProperty('world');expect(w).not.toHaveProperty('renderer');
+   await w.addModel({id:'binding-cup',asset:'builtin://cup',position:[0,3,0]});
+   expect(world.physics.getPosition('binding-cup')).toEqual(w.inspectPhysics({id:'binding-cup'}).position);
+   fresh=await AgentScape.open({bundle:(await w.save()).value,autoStart:false});
+   expect(managedHostWorld(fresh)).not.toBe(world);
+   expect(managedHostWorld(fresh).physics.getPosition('binding-cup')).toEqual(w.inspectPhysics({id:'binding-cup'}).position);
+   w.close();
+   expect(()=>managedHostWorld(w)).toThrow('MANAGED_HOST_UNAVAILABLE');
+   expect(world.disposed).toBe(true);
+ }finally{fresh?.close();w.close();}
+});

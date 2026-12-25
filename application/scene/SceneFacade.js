@@ -1,3 +1,4 @@
+import { bindManagedHost,releaseManagedHost } from './ManagedHostBindings.js';
 import { createSceneEditService, spawnSceneModel } from './SceneEditService.js';
 import { describeCapabilities, inspectCapabilities } from './CapabilityResolver.js';
 import { createSceneJobController } from './SceneJobController.js';
@@ -353,6 +354,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     step() { assertOpen(); jobController.cancelPending(); return world.simulation.step(); },
     close() {
       if (!lifecycle.close()) return;
+      releaseManagedHost(facade);
       services.delete(world);
       jobController.dispose();
       displays.dispose();
@@ -446,6 +448,7 @@ export async function openScene({ project, extensionCodecs = [], partition = nul
       target: camera?.target || [0, 0.8, 3]
     });
     world.simulation.play();
+    bindManagedHost(scene,world);
     return scene;
   } catch (error) { if (world.sceneGraph) world.dispose(); else { world.rendering?.dispose(); world.physics.dispose(); } throw error; }
 }

@@ -76,7 +76,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
     if(actorRoute){
       registerActorTools(server,actorRoles,principal);
       // Only a trusted startServer caller can install per-grant tools; no wire config.
-      if(extension)registerActorExtensions(server,extension.handle(principal));
+      if(extension&&!principal.navigationOnly)registerActorExtensions(server,extension.handle(principal));
     }
     else registerTools(server,manager,owner,assets,studioBridge,{toolProfile,actorRoles});
     connections.add(server);

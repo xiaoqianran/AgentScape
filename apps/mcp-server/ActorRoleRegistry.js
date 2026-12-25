@@ -6,9 +6,13 @@ import {sceneActorRouteSchema} from '../../application/scene/SceneContracts.js';
 const fail=code=>Object.assign(new Error(code),{code});
 const hash=token=>createHash('sha256').update(token).digest('hex');
 const target=z.string().min(1).max(256);
-const intent=z.discriminatedUnion('action',[
+const navigationIntents=[
   z.object({action:z.literal('navigate'),position:sceneVector3Schema}).strict(),
-  sceneActorRouteSchema.omit({actor:true}),
+  sceneActorRouteSchema.omit({actor:true})
+];
+const navigationIntent=z.discriminatedUnion('action',navigationIntents);
+const intent=z.discriminatedUnion('action',[
+  ...navigationIntents,
   z.object({action:z.literal('pickup'),target}).strict(),
   z.object({action:z.literal('sit'),target}).strict(),
   z.object({action:z.literal('stand'),target}).strict(),
@@ -44,11 +48,12 @@ export class ActorRoleRegistry {
     this.prune();
     const state=this.bridge.status(owner,worldSessionId),session=this.bridge.sessions.get(worldSessionId);
     if(!state.connected||!session||!session.runtimeId)throw fail('ROLE_WORLD_UNAVAILABLE');
+    if(session.navigationActors&&!session.navigationActors.includes(actorId))throw fail('ROLE_ACTOR_UNAVAILABLE');
     if(this.grants.size>=MAX_GRANTS)throw fail('ROLE_LIMIT');
     if([...this.grants.values()].some(r=>r.session===session&&r.actorId===actorId))throw fail('ROLE_ALREADY_GRANTED');
     const token=randomBytes(32).toString('hex'),digest=hash(token);
     const role={identity:randomUUID(),digest,owner,actorId,worldSessionId,session,
-      runtimeId:session.runtimeId,worldId:session.worldId,generation:session.generation??0,
+      runtimeId:session.runtimeId,worldId:session.worldId,generation:session.generation??0,navigationOnly:Boolean(session.navigationActors),
       expiresAt:this.now()+ttlSeconds*1000,visible:new Map(),selfActions:[],memory:new Map(),jobs:new Set(),requests:new Map(),actionCount:0,tick:null,observedAt:0};
     this.grants.set(digest,role);
     return {grantId:role.identity,actorId,worldSessionId,token,endpoint:'/actor-mcp',expiresAt:role.expiresAt};
@@ -71,18 +76,18 @@ export class ActorRoleRegistry {
     this.assert(role);return value;
   }
   async observe(role){
-    const result=await this.call(role,'perception',{actorIds:[role.actorId],view:'actor'});
+    const result=await this.call(role,role.navigationOnly?'actorRolePerception':'perception',{actorIds:[role.actorId],view:'actor'});
     const report=result?.observations?.[0];
     if(report?.actorId!==role.actorId||report.view!=='actor'||report.status!=='observed'||!Number.isSafeInteger(report.tick)){
       role.visible.clear();role.selfActions=[];throw fail('ROLE_OBSERVATION_UNAVAILABLE');
     }
     if(role.tick!==null&&report.tick<role.tick)role.memory.clear();
     role.tick=report.tick;role.observedAt=this.now();role.visible.clear();
-    role.selfActions=(report.selfActions??[]).filter(h=>h.name==='stand'&&h.source==='project'&&target.safeParse(h.target).success).map(h=>({name:h.name,source:h.source,target:h.target}));
+    role.selfActions=(role.navigationOnly?[]:report.selfActions??[]).filter(h=>h.name==='stand'&&h.source==='project'&&target.safeParse(h.target).success).map(h=>({name:h.name,source:h.source,target:h.target}));
     if(report.heldObject)role.memory.delete(report.heldObject);
     for(const item of report.observations){
       if(item.visibility!=='visible')continue;
-      role.visible.set(item.id,{...item,actionHints:(item.actionHints??[]).filter(h=>(h.source==='native-physics'&&['pickup','place'].includes(h.name))||isRoleSeatHint(h))});
+      role.visible.set(item.id,{...item,actionHints:(role.navigationOnly?[]:item.actionHints??[]).filter(h=>(h.source==='native-physics'&&['pickup','place'].includes(h.name))||isRoleSeatHint(h))});
       role.memory.delete(item.id);
       if(item.id!==report.heldObject)role.memory.set(item.id,{id:item.id,label:item.label,type:item.type,
         lastSeenPosition:item.position,lastSeenTick:report.tick});
@@ -99,6 +104,7 @@ export class ActorRoleRegistry {
   async interact(role,requestId,interaction){
     this.assert(role);
     const parsed=intent.parse(interaction),fingerprint=JSON.stringify(parsed);
+    if(role.navigationOnly&&!['navigate','navigate_route'].includes(parsed.action))throw fail('ROLE_ACTION_FORBIDDEN');
     const previous=role.requests.get(requestId);
     if(previous){
       if(previous.fingerprint!==fingerprint)throw fail('IDEMPOTENCY_CONFLICT');
@@ -144,7 +150,7 @@ export function registerActorTools(server,registry,role){
     }
   });
   add('scene_perception','Observe only your assigned actor. Returns current visible targets, sounds and your grant-local unconfirmed memory.',z.object({}).strict(),()=>registry.observe(role));
-  add('scene_interact','Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Observe before each new action; poll your own job before continuing.',z.object({requestId:z.uuid(),interaction:intent}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
+  add('scene_interact',role.navigationOnly?'Observe first and walk only your assigned resident (navigate or navigate_route). Poll your own job.':'Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Observe before each new action; poll your own job before continuing.',z.object({requestId:z.uuid(),interaction:role.navigationOnly?navigationIntent:intent}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
   add('scene_job','Read your own job status and verification (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
   add('scene_cancel','Cancel your own job.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'cancel'));
 }
