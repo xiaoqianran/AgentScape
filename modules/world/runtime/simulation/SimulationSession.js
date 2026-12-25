@@ -1,4 +1,5 @@
 import { SimulationClock } from './SimulationClock.js';
+import { notifyObserver } from '../../../../foundation/notifyObserver.js';
 
 export const SIMULATION_SESSION_SCHEMA = 'agentscape.simulation-session';
 export const SIMULATION_SESSION_VERSION = 1;
@@ -40,6 +41,12 @@ export class SimulationSession {
   play() { return this.clock.play(); }
   pause() { return this.clock.pause(); }
 
+  subscribeStep(listener) {
+    if(typeof listener!=='function')throw new TypeError('Simulation step listener must be a function');
+    (this.stepListeners??=new Set()).add(listener);
+    return ()=>this.stepListeners?.delete(listener);
+  }
+
   step() {
     const tick = this.clock.tick + 1;
     const time = tick * this.fixedDt;
@@ -50,6 +57,7 @@ export class SimulationSession {
     if (this.journal && this.snapshotWorld && tick % this.journal.checkpointEvery === 0)
       this.journal.checkpoint(tick, this.snapshotWorld());
     this.afterStep?.({tick,time});
+    if(this.stepListeners?.size)for(const listener of [...this.stepListeners])notifyObserver('Simulation step listener failed',()=>listener(this.fixedDt));
     return { tick:this.tick, time:this.time, dt:this.fixedDt };
   }
 

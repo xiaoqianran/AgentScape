@@ -9,7 +9,8 @@ import { createSceneDisplays } from './SceneDisplays.js';
 import { expectedSceneRevision, physicsInspectInput } from './SceneControlContracts.js';
 import { SCENE_LEGACY_SKILLS } from './SceneSkillNames.js';
 import * as z from 'zod/v4';
-import { Quaternion, Vector3 } from 'three';
+import { AudioListener, Quaternion, Vector3 } from 'three';
+import { AudioSystem } from '../../modules/world/runtime/systems/AudioSystem.js';
 import { planProjectActionRoute } from '../../modules/world/runtime/ActionRoute.js';
 import { navigationRecoveryCandidate } from '../../modules/world/runtime/systems/NavigationSystem.js';
 import { nativePhysicalTarget } from '../../modules/world/runtime/interaction/NativePhysicalTarget.js';
@@ -67,6 +68,37 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     captureProjectState(capture) { return exclusive(capture); },
     registerEntity(definition) { assertOpen(); world.assertWritable(); return world.projectCapabilities.registerEntity(definition); },
     registerAction(definition) { assertOpen(); world.assertWritable(); return world.projectCapabilities.registerAction(definition); },
+    // Trusted local host API. Audio is created only by an explicit browser user gesture.
+    async enableSpatialAudio(target,options={}) {
+      assertIdle(); world.assertWritable();
+      const record=world.store.get(target);
+      if(!record || record.active===false)throw sceneError('AUDIO_ENTITY_NOT_FOUND');
+      const camera=world.rendering?.camera;
+      if(!camera)throw sceneError('AUDIO_RENDERING_REQUIRED');
+      if(!world.audio){
+        const listener=new AudioListener();
+        camera.add(listener);
+        try{world.audio=new AudioSystem({entities:world.entities,listener});}
+        catch(error){listener.removeFromParent();throw error;}
+        world.events.on('world.disposing',()=>listener.removeFromParent());
+      }
+      await world.audio.context.resume();
+      assertOpen(); world.assertWritable();
+      if(world.store.get(target)!==record || record.active===false)throw sceneError('AUDIO_ENTITY_CHANGED');
+      const audio=world.audio,owned=!audio.emitters.has(target);
+      if(owned)audio.registerEmitter(target,record.object,options);
+      let released=false;
+      const release=()=>{if(released)return;released=true;
+        if(owned && audio.emitters.get(target)?.object===record.object)audio.unregisterEmitter(target);
+      };
+      return {audio,listener:audio.listener,object:record.object,release};
+    },
+    subscribeSimulationStep(listener) {
+      assertOpen();
+      const remove=world.simulation.subscribeStep(listener);
+      const release=world.events.on('world.disposing',remove);
+      return ()=>{remove();release();};
+    },
     registerStateMachine(definition) { assertOpen(); world.assertWritable(); return world.projectCapabilities.registerStateMachine(definition); },
     actors() {
       assertOpen();

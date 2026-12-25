@@ -270,6 +270,10 @@ export interface SceneHandle {
   readonly extensionState:{get(id:string):unknown;set(id:string,state:unknown,options?:{required?:boolean;expectedRevision?:number}):Promise<void>};
   registerEntity(definition: ProjectEntityDefinition): () => void;
   registerAction(definition: ProjectActionDefinition): () => void;
+  /** Trusted local browser only. Explicit host gesture enables spatial audio on an existing managed entity. */
+  enableSpatialAudio(target:string,options?:{bus?:'music'|'ambience'|'sfx'|'voice';refDistance?:number;rolloffFactor?:number}):Promise<{audio:NativeAudioRuntime;listener:any;object:any;release():void}>;
+  /** Subscribe to the existing fixed simulation clock; never starts a second render loop. */
+  subscribeSimulationStep(listener:(dt:number)=>void):()=>void;
   registerStateMachine(definition: ProjectStateMachineDefinition): ProjectStateMachineHandle;
   actors():{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
   listPortals():PortalLink[];
