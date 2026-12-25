@@ -43,5 +43,21 @@ test('Life fulfils a real cafe order, pays once and buys a lamp that survives re
   await expect(page.locator('#wage')).toBeDisabled();
   await expect(page.locator('#buy')).toBeDisabled();
   await expect(page.locator('#viewport canvas')).toHaveCount(1);
+
+  // Every location is reached by the same solver-backed actor after reload.
+  for(const label of ['音乐厅','住宅','咖啡店','商店','创作工作室','音乐厅']){
+    const button=page.getByRole('button',{name:label,exact:true});
+    await button.click();
+    await expect(status).toContainText('已到达'+label,{timeout:90000});
+    await expect(button).toHaveAttribute('aria-current','location');
+    await expect(page.locator('#viewport canvas')).toHaveCount(1);
+  }
+  await expect(page.locator('#workshop-status')).toHaveAttribute('data-workshop-state','unavailable');
+  await expect(page.locator('[data-midi="60"]')).toBeDisabled();
+  await page.locator('#music-audio').click();
+  await expect(status).toContainText('声音已启用',{timeout:30000});
+  await page.locator('[data-midi="60"]').click();
+  await expect(status).toContainText('琴键已演奏：C4',{timeout:90000});
+  await expect(page.locator('#wallet')).toHaveText('4');
   expect(errors).toEqual([]);
 });

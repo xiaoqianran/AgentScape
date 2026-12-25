@@ -44,13 +44,22 @@ const schema = z.object({ schema: z.literal('agentscape.project-bundle'), schema
 }).strict();
 const hashBuiltins = manifests => assetDigest(new TextEncoder().encode(canonicalAssetJson(manifests)));
 const builtinHash = () => hashBuiltins(assetManifests);
-// desk_lamp is append-only. Preserve existing locked archives without allowing
-// the prior manifest digest to authenticate a new lamp reference.
+// Explicit append-only builtin histories. The current manifest digest is
+// still authoritative for new packages, and content integrity is never relaxed.
 async function matchesBuiltinLock(bundle,project) {
   if(bundle.lock.builtins===await builtinHash())return true;
-  if(project.objects.some(item=>item.asset==='builtin://desk_lamp') || (Array.isArray(bundle.snapshot?.objects) && bundle.snapshot.objects.some(item=>item?.assetId==='desk_lamp')))return false;
-  const {desk_lamp:_added,...previous}=assetManifests;
-  return bundle.lock.builtins===await hashBuiltins(previous);
+  const {grand_piano:_piano,...m2}=assetManifests;
+  const {desk_lamp:_lamp,...m1}=m2;
+  const references=new Set([
+    ...project.objects.filter(item=>item.asset.startsWith('builtin://')).map(item=>item.asset.slice(10)),
+    ...(Array.isArray(bundle.snapshot?.objects)?bundle.snapshot.objects.map(item=>item?.assetId):[]),
+    ...(Array.isArray(bundle.snapshot?.configuration?.commerce?.recipes)?bundle.snapshot.configuration.commerce.recipes.map(item=>item?.assetId):[])
+  ]);
+  for(const [manifests,missing] of [[m2,['grand_piano']],[m1,['grand_piano','desk_lamp']]]) {
+    if(missing.some(id=>references.has(id)))continue;
+    if(bundle.lock.builtins===await hashBuiltins(manifests))return true;
+  }
+  return false;
 }
 const encode = bytes => { let text = ''; for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(text); };
 const decode = text => {

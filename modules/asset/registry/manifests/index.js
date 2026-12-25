@@ -37,6 +37,14 @@ export const assetManifests = {
     actions:['pickup','drop','place','move'],
     physics:{body:'dynamic',mass:0.7,colliders:[{shape:'box',halfExtents:[.19,.29,.17],translation:[0,.29,0]}]}
   },
+  grand_piano: {
+    id:'grand_piano',type:'prop',label:'Grand piano',tags:['piano','instrument','music','钢琴'],source:{kind:'builtin'},
+    actions:[],
+    physics:{body:'fixed',colliders:[
+      {shape:'box',halfExtents:[.74,.52,1.06],translation:[0,.52,-.61]},
+      {shape:'box',halfExtents:[.34,.145,.15],translation:[0,.145,.91]}
+    ]}
+  },
   table: {
     id: 'table', type: 'table', label: 'Table', tags: ['table', 'furniture', 'surface', '桌子'], aliases: ['desk'], source: { kind: 'builtin' }, actions: ['move'],
     physics: {

@@ -1,8 +1,19 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgentScape Life · 晨光街区</title></head><body>
 <header><div><small>AGENTSCAPE LIFE</small><h1>晨光街区</h1></div><div class="pill" id="badge">单人街区</div></header>
-<main><section class="world"><div id="viewport" aria-label="街区世界"></div><nav aria-label="步行地点"><button data-place="home">住宅</button><button data-place="cafe">咖啡店</button><button data-place="shop">商店</button></nav></section>
+<main><section class="world"><div id="viewport" aria-label="街区世界"></div><nav aria-label="步行地点"><button data-place="music_hall">音乐厅</button><button data-place="home">住宅</button><button data-place="cafe">咖啡店</button><button data-place="shop">商店</button><button data-place="creation_studio">创作工作室</button></nav></section>
 <aside><small>今日生活</small><h2>咖啡店的第一份订单</h2><p>从住宅出门，走进咖啡店。为客桌制作一杯咖啡，然后送到桌上。</p><div class="summary"><span>订单</span><strong id="order">载入中</strong></div><div class="summary"><span>咖啡原料</span><strong id="stock">—</strong></div><div class="summary"><span>钱包</span><strong id="wallet">尚未接入</strong></div>
 <div class="actions"><button id="make" disabled>制饮</button><button id="carry" disabled>取杯</button><button id="deliver" disabled>送到客桌</button><button id="wage" disabled>领取工资</button><button id="buy" disabled>购买台灯</button><button id="place" disabled>放置台灯</button></div>
+<section id="music-tools" class="place-tools" hidden>
+  <h2>音乐厅</h2><p class="subtle">钢琴的实际键程与音源；点击启用声音。</p>
+  <div class="summary"><span>音色</span><strong id="music-source">未启用</strong></div>
+  <button id="music-audio" disabled>启用声音</button>
+  <div class="music-keys" aria-label="钢琴独立琴键"><button data-midi="60" disabled>C4</button><button data-midi="62" disabled>D4</button><button data-midi="64" disabled>E4</button><button data-midi="67" disabled>G4</button></div>
+  <label class="subtle">可选本地实录音源包 <input id="music-samples" type="file" webkitdirectory multiple disabled></label>
+</section>
+<section id="workshop-tools" class="place-tools" hidden>
+  <h2>创作工作室</h2><div class="summary"><span>展出</span><strong id="workshop-status" data-workshop-state="unavailable">未连接受控工作室</strong></div>
+  <p class="subtle">屏幕仅显示居民明确授权的作品；私稿不显示。</p>
+</section>
 <p role="status" id="status">正在载入街区…</p><button id="save" disabled>保存并下次继续</button>
 <p class="subtle">点击地点以步行前往。场景操作均使用真实引擎交互；钱包未接入时购物不可用。</p></aside></main>
 <script type="module" src="./main.js"></script></body></html>

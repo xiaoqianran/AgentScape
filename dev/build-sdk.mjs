@@ -128,7 +128,9 @@ async function buildEngine() {
   const runtime = new URL('runtime/', dist);
   await mkdir(runtime);
   await mkdir(new URL('sdk/extras/', runtime), {recursive:true});
-  for (const file of ['scope.js','lifecycle.js']) await copyFile(new URL('sdk/extras/'+file,root),new URL('sdk/extras/'+file,runtime));
+  // The raw Node runtime follows these relative leaf imports; the browser bundle
+  // inlines them. Ship only the shared leaf sources, not an Extras dependency.
+  for (const file of ['scope.js','lifecycle.js','display.js']) await copyFile(new URL('sdk/extras/'+file,root),new URL('sdk/extras/'+file,runtime));
   for (const directory of ['application', 'modules', 'foundation', 'apps/mcp-server', 'apps/server', 'apps/shared/node', 'public/assets']) {
     await cp(new URL(directory, root), new URL(directory, runtime), { recursive: true,
       filter:source=>basename(source)!=='tasks.jsonl' });

@@ -203,6 +203,7 @@ export default defineConfig(({ mode, command }) => {
           canalStation: fromRoot('./examples/canal-station/index.html'),
           sampleLab: fromRoot('./examples/sample-lab/index.html'),
           archiveSearch: fromRoot('./examples/archive-search/index.html'),
+          lifeResidentCollaboration: fromRoot('./examples/life-resident-collaboration/index.html'),
           hearingHandoff: fromRoot('./examples/hearing-handoff/index.html'),
           parallelDepot: fromRoot('./examples/parallel-depot/index.html'),
           servicePassage: fromRoot('./examples/service-passage/index.html'),

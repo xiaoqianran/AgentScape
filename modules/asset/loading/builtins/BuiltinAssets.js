@@ -1,6 +1,7 @@
 import { createHouseDoor } from './HouseDoor.js';
 import { createIndustrialCabinet } from './IndustrialCabinet.js';
 import * as THREE from 'three';
+import {createGrandPianoGeometry} from '../../../rendering/geometry/GrandPiano.js';
 
 const createAgent = async () => {
   const group = new THREE.Group();
@@ -90,6 +91,7 @@ export const builtinAssetFactories = Object.freeze({
   cup: createCup,
   table: createTable,
   desk_lamp: createDeskLamp,
+  grand_piano:()=>createGrandPianoGeometry(THREE).object,
   house_door: createHouseDoor,
   industrial_cabinet: createIndustrialCabinet
 });

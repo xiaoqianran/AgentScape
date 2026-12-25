@@ -261,10 +261,19 @@ export interface ThermalRun { elapsedSec:number; frames:number; entities:Thermal
 
 /** Trusted host-owned codec. parse and migrations are pure and synchronous; only durable JSON leaves parse. */
 export interface SceneExtensionCodec { id:string; version:number; parse(state:unknown):unknown; migrate?:Record<number,(state:unknown)=>unknown> }
+export interface SceneDisplayHandle {
+  refresh():Promise<'published'|'no-signal'>; clear():Promise<'published'|'no-signal'>; status():'published'|'no-signal'; dispose():void;
+}
 export interface SceneHandle {
+  /** Local presentation only: authored environment display, no raw object access or MCP operation. */
+  attachDisplay(options:{id:string;width:number;height:number;capture:(signal:AbortSignal)=>Promise<Blob>}):SceneDisplayHandle;
   readonly extensionState:{get(id:string):unknown;set(id:string,state:unknown,options?:{required?:boolean;expectedRevision?:number}):Promise<void>};
   registerEntity(definition: ProjectEntityDefinition): () => void;
   registerAction(definition: ProjectActionDefinition): () => void;
+  /** Trusted local browser only. Explicit host gesture enables spatial audio on an existing managed entity. */
+  enableSpatialAudio(target:string,options?:{bus?:'music'|'ambience'|'sfx'|'voice';refDistance?:number;rolloffFactor?:number}):Promise<{audio:NativeAudioRuntime;listener:any;object:any;release():void}>;
+  /** Subscribe to the existing fixed simulation clock; never starts a second render loop. */
+  subscribeSimulationStep(listener:(dt:number)=>void):()=>void;
   registerStateMachine(definition: ProjectStateMachineDefinition): ProjectStateMachineHandle;
   actors():{agents:Array<{id:string;position:Vec3|null}>;selected:string|null};
   listPortals():PortalLink[];
