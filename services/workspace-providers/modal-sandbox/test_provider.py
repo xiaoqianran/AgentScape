@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from bridge import execute, validate, serve
-from provider import MAX_BYTES, MAX_RUNS, Principal, SandboxProvider, runtime
+from provider import MAX_BYTES, MAX_RUNS, Principal, SandboxProvider, runtime, resident_storage_path, resident_storage_key
 
 OWNER = Principal("house", "alice", "session1")
 REQUEST = {"owner": vars(OWNER), "project": {"version": 1, "files": {
@@ -181,6 +181,54 @@ class Contract(unittest.TestCase):
             self.assertTrue(opts["block_network"])
             self.assertEqual(opts["secrets"],[])
             self.assertEqual(opts["volumes"],{})
+
+    def test_volume_scope_stable_across_sessions_and_mount_only_subpath(self):
+        import modal
+        volume=MagicMock()
+        owner2=Principal(OWNER.world,OWNER.actor,"s2")
+        bob=Principal(OWNER.world,"bob","s")
+        self.assertEqual(resident_storage_path(OWNER),resident_storage_path(owner2))
+        self.assertNotEqual(resident_storage_key(OWNER),resident_storage_key(bob))
+        self.assertNotEqual(resident_storage_key(OWNER),resident_storage_key(Principal("other",OWNER.actor,"s")))
+        with patch.object(modal.Sandbox,"create",return_value=Box()) as create:
+            p=SandboxProvider.modal(modal.App("offline-test"),interactive=True,volume=volume)
+            with p.open(OWNER) as ws:
+                self.assertTrue(ws.persistent)
+                with self.assertRaisesRegex(RuntimeError,"capacity"),p.open(owner2):
+                    pass
+                ws.sync()
+                self.assertEqual(ws._sb.calls[-1][0],("/usr/bin/sync","/workspace"))
+            opts=create.call_args.kwargs
+            self.assertEqual(opts["name"],"resident-"+resident_storage_key(OWNER)[:48])
+            self.assertEqual(opts["volumes"],{"/workspace":volume.with_mount_options.return_value})
+            volume.with_mount_options.assert_called_once_with(sub_path=resident_storage_path(OWNER))
+            self.assertTrue(opts["block_network"])
+            self.assertEqual(opts["secrets"],[])
+        with self.assertRaises(ValueError):
+            SandboxProvider.modal(None,volume=volume)
+
+    def test_existing_program_only_in_volume_mode(self):
+        import io,json
+        saved={**REQUEST,"project":{"version":1,"files":{}}}
+        with self.assertRaises(ValueError):
+            validate(saved)
+        self.assertEqual(validate(saved,allow_existing=True),OWNER)
+        stream=io.BytesIO((json.dumps(saved)+"\n").encode())
+        out=io.BytesIO()
+        self.assertEqual(serve(lambda:self.provider,stream,out,persistent=True),0)
+        self.assertEqual(json.loads(out.getvalue())["exitCodes"],[0,0])
+
+    def test_sync_failure_never_reports_success(self):
+        box=Box()
+        original=box.exec
+        def fail_sync(*args,**kwargs):
+            if args[0]=="/usr/bin/sync":
+                return SimpleNamespace(wait=lambda:1)
+            return original(*args,**kwargs)
+        box.exec=fail_sync
+        with self.assertRaisesRegex(RuntimeError,"persistence not confirmed"):
+            execute(SandboxProvider(lambda:box,None,persistent=True),OWNER,REQUEST)
+        self.assertTrue(box.closed)
 
     def test_real_sdk_offline(self):
         try:

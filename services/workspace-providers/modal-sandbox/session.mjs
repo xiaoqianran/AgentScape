@@ -12,8 +12,9 @@ function identity(owner){
   return {world:values[0],actor:values[1],session:values[2]};
 }
 
-export function modalSessionProvider({python,app,idleMs=300000}, launch=spawn){
+export function modalSessionProvider({python,app,volume,idleMs=300000}, launch=spawn){
   if(typeof python!=='string'||!isAbsolute(python)||typeof app!=='string'||! /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(app)
+    ||(volume!==undefined&&(typeof volume!=='string'||! /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(volume)))
     ||!Number.isSafeInteger(idleMs)||idleMs<1||idleMs>300000)
     throw new TypeError('Invalid trusted computer configuration');
   const active=new Map();
@@ -22,7 +23,7 @@ export function modalSessionProvider({python,app,idleMs=300000}, launch=spawn){
     const entry={id,closing:false,unknown:false,pending:null,idle:null,buffer:Buffer.alloc(0)};
     active.set(key,entry);
     let child;
-    try{child=launch(python,['-E','-s','-B',bridge,app,'--session'],
+    try{child=launch(python,['-E','-s','-B',bridge,app,'--session',...(volume===undefined?[]:[volume])],
       {windowsHide:true,stdio:['pipe','pipe','ignore']});}
     catch{entry.unknown=true;throw Error('Computer allocation not confirmed');}
     entry.child=child;

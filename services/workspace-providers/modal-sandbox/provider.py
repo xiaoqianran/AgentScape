@@ -1,6 +1,8 @@
 """Host-only, optional Modal computer. No remote calls at import or construction."""
 from contextlib import contextmanager
 from dataclasses import dataclass
+from hashlib import sha256
+import json
 import re
 from threading import Lock
 
@@ -28,6 +30,18 @@ class Principal:
     def __post_init__(self):
         if not all(isinstance(v, str) and 0 < len(v) <= 128 for v in (self.world, self.actor, self.session)):
             raise ValueError("Invalid authenticated principal")
+
+
+def resident_storage_key(owner):
+    # The session expires; the canonical world and resident identity do not.
+    if not isinstance(owner, Principal):
+        raise ValueError("Authenticated principal required")
+    return sha256(json.dumps([owner.world, owner.actor], ensure_ascii=False,
+                             separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def resident_storage_path(owner):
+    return "/residents/" + resident_storage_key(owner)
 
 
 def filename(value):
@@ -70,17 +84,20 @@ class CompletionUnknown(RuntimeError):
 
 class SandboxProvider:
     """One provider per trusted host. No implicit deployment, retry, or provision."""
-    def __init__(self, create, devnull):
+    def __init__(self, create, devnull, *, scoped=False, persistent=False):
         self._create, self._devnull = create, devnull
+        self._scoped, self._persistent = scoped, persistent
         self._active, self._lock = set(), Lock()
 
     @classmethod
-    def modal(cls, app, domains=(), *, interactive=False):
+    def modal(cls, app, domains=(), *, interactive=False, volume=None):
         import modal
         from modal.stream_type import StreamType
 
         # An explicit, trusted operator allowlist; no wildcards, URLs, secrets or
         # caller-controlled network arguments. TLS routes do not inject credentials.
+        if volume is not None and not interactive:
+            raise ValueError("Persistent Volume requires an interactive session")
         domains = tuple(domains)
         if len(domains) > 8 or any(not isinstance(d, str) or len(d) > 253 or not _DOMAIN.fullmatch(d) for d in domains):
             raise ValueError("Expected up to eight exact TLS domains")
@@ -90,29 +107,39 @@ class SandboxProvider:
         # Host closes idle sessions; cloud timers bound cost even if the host crashes.
         lifetime, idle = (900, 360) if interactive else (LIFETIME, 45)
         cpu, memory = ((0.125, 1), (128, 512)) if interactive else ((1, 1), (512, 512))
-        def create():
+        def create(owner):
+            # Modal mounts only this directory (creating it when absent).
+            # A stable named guest also rejects a second live writer in the
+            # same dedicated App, even after the Node/Python host restarts.
+            storage = {}
+            if volume is not None:
+                storage["volumes"] = {ROOT: volume.with_mount_options(sub_path=resident_storage_path(owner))}
+                storage["name"] = "resident-" + resident_storage_key(owner)[:48]
+            else:
+                storage["volumes"] = {}
             return modal.Sandbox.create(
                 "/bin/sleep", str(lifetime), app=app, image=image, workdir=ROOT, timeout=lifetime, idle_timeout=idle,
-                cpu=cpu, memory=memory, secrets=[], volumes={}, include_oidc_identity_token=False,
-                **network,
+                cpu=cpu, memory=memory, secrets=[], include_oidc_identity_token=False,
+                **storage, **network,
             )
-        return cls(create, StreamType.DEVNULL)
+        return cls(create, StreamType.DEVNULL, scoped=True, persistent=volume is not None)
 
     @contextmanager
     def open(self, owner):
         if not isinstance(owner, Principal):
             raise ValueError("Authenticated principal required")
+        key = (owner.world, owner.actor)
         with self._lock:
-            if owner in self._active or len(self._active) >= 2:
+            if key in self._active or len(self._active) >= 2:
                 raise RuntimeError("Computer unavailable: capacity")
-            self._active.add(owner)
+            self._active.add(key)
         # On ambiguous cloud creation or unsuccessful termination, keep the slot
         # reserved. Operator reconciles out of band, rather than billing a retry.
         try:
-            sb = self._create()
+            sb = self._create(owner) if self._scoped else self._create()
         except Exception:
             raise CompletionUnknown("Sandbox allocation not confirmed") from None
-        ws = _Workspace(sb, self._devnull)
+        ws = _Workspace(sb, self._devnull, persistent=self._persistent)
         try:
             yield ws
         finally:
@@ -123,13 +150,14 @@ class SandboxProvider:
             except Exception:
                 raise CompletionUnknown("Sandbox termination not confirmed") from None
             with self._lock:
-                self._active.remove(owner)
+                self._active.remove(key)
 
 
 class _Workspace:
     """Capability handle: retain only in the authenticated request's trusted host."""
-    def __init__(self, sandbox, devnull):
+    def __init__(self, sandbox, devnull, *, persistent=False):
         self._sb, self._devnull = sandbox, devnull
+        self.persistent = persistent
         self.lock, self.closed, self.runs, self.operations = Lock(), False, 0, 0
 
     @contextmanager
@@ -169,6 +197,18 @@ class _Workspace:
             self.runs += 1
             return self._sb.exec(*argv, workdir=ROOT, timeout=10, stdout=self._devnull,
                                  stderr=self._devnull).wait()
+
+    def sync(self):
+        """Confirm a Volume v2 checkpoint before reporting a successful call."""
+        if not self.persistent:
+            return
+        with self.lock:
+            if self.closed:
+                raise RuntimeError("Computer closed")
+            code = self._sb.exec("/usr/bin/sync", ROOT, timeout=20, stdout=self._devnull,
+                                 stderr=self._devnull).wait()
+            if code != 0:
+                raise RuntimeError("Workspace persistence not confirmed")
 
     def checkpoint(self, names):
         if not isinstance(names, (list, tuple)) or len(names) > MAX_FILES:

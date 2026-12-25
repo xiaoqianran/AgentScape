@@ -1,6 +1,7 @@
 """Private stdin/stdout bridge for the trusted Node provider. Never run inside a guest."""
 from contextlib import ExitStack
 import json
+import re
 import sys
 
 from provider import MAX_FILES, MAX_RUNS, CompletionUnknown, Principal, SandboxProvider, filename, runtime, validate_project
@@ -8,7 +9,7 @@ from provider import MAX_FILES, MAX_RUNS, CompletionUnknown, Principal, SandboxP
 WIRE_LIMIT = 4 * 1024 * 1024
 
 
-def validate(request):
+def validate(request, *, allow_existing=False):
     if not isinstance(request, dict) or set(request) != {"owner", "project", "run", "export"}:
         raise ValueError("Invalid computer request")
     owner = Principal(**request["owner"])
@@ -18,7 +19,7 @@ def validate(request):
         raise ValueError("Invalid run list")
     for name in entries:
         runtime(name)
-        if name not in request["project"]["files"]:
+        if not allow_existing and name not in request["project"]["files"]:
             raise ValueError("Missing program")
     if not isinstance(exports, list) or len(exports) > MAX_FILES:
         raise ValueError("Invalid export list")
@@ -35,6 +36,7 @@ def run_in_workspace(ws, request):
         if codes[-1] != 0:
             break
     project = ws.checkpoint(request["export"]) if codes[-1] == 0 else None
+    ws.sync()
     return {"exitCodes": codes, "project": project}
 
 
@@ -43,7 +45,7 @@ def execute(provider, owner, request):
         return run_in_workspace(ws, request)
 
 
-def serve(provider_factory, source, sink):
+def serve(provider_factory, source, sink, *, persistent=False):
     """One trusted pipe, one authenticated owner, lazy guest; EOF closes it."""
     with ExitStack() as stack:
         workspace = owner = None
@@ -55,7 +57,7 @@ def serve(provider_factory, source, sink):
                 if len(line) > WIRE_LIMIT or not line.endswith(b"\n"):
                     raise ValueError("Invalid frame")
                 request = json.loads(line)
-                principal = validate(request)
+                principal = validate(request, allow_existing=persistent)
                 if owner is not None and principal != owner:
                     raise ValueError("Principal changed")
             except (TypeError, ValueError, UnicodeError, RecursionError):
@@ -69,12 +71,16 @@ def serve(provider_factory, source, sink):
 
 
 def session_main():
+    volume_name = sys.argv[3] if len(sys.argv) == 4 else None
+    if volume_name is not None and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", volume_name):
+        return 2
     def factory():
         import modal
         app = modal.App.lookup(sys.argv[1], create_if_missing=False)
-        return SandboxProvider.modal(app, interactive=True)
+        volume = modal.Volume.from_name(volume_name, create_if_missing=False, version=2) if volume_name is not None else None
+        return SandboxProvider.modal(app, interactive=True, volume=volume)
     try:
-        return serve(factory, sys.stdin.buffer, sys.stdout.buffer)
+        return serve(factory, sys.stdin.buffer, sys.stdout.buffer, persistent=volume_name is not None)
     except CompletionUnknown:
         return 1
     except Exception:
@@ -105,4 +111,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(session_main() if len(sys.argv) == 3 and sys.argv[2] == "--session" else main())
+    sys.exit(session_main() if len(sys.argv) in (3, 4) and sys.argv[2] == "--session" else main())

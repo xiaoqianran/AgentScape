@@ -8,8 +8,8 @@ const alice={world:'house',actor:'alice',session:'s1'};
 const req={project:{version:1,files:{'main.mjs':'// test'}},run:['main.mjs'],export:[]};
 function mock({code=0,replyDelay=0}={}){
   const children=[];
-  function launch(){
-    const child=new EventEmitter();child.stdout=new PassThrough();child.requests=[];
+  function launch(binary,args){
+    const child=new EventEmitter();child.stdout=new PassThrough();child.requests=[];child.args=args;
     child.stdin=new Writable({write(chunk,encoding,done){
       child.requests.push(JSON.parse(chunk.toString()));done();
       setTimeout(()=>child.stdout.write(JSON.stringify({exitCodes:[0],project:{version:1,files:{}}})+'\n'),replyDelay);
@@ -38,6 +38,16 @@ test('idle release with two concurrent residents, no third allocation',async()=>
   await delay(100);
   assert.ok(children.every(c=>c.stdin.writableEnded));
   await p.runProject(cat,req);assert.equal(children.length,3);await p.close(cat);
+});
+test('volume name is trusted host configuration only',async()=>{
+  const {children,launch}=mock();
+  assert.throws(()=>modalSessionProvider({python:process.execPath,app:'test',volume:'../bad'},launch),/configuration/);
+  const p=modalSessionProvider({python:process.execPath,app:'test',volume:'private-v2'},launch);
+  await p.runProject(alice,{...req,volume:'other',owner:{world:'other'}});
+  assert.equal(children[0].args.at(-1),'private-v2');
+  assert.deepEqual(children[0].requests[0].owner,alice);
+  assert.equal(Object.hasOwn(children[0].requests[0],'volume'),false);
+  await p.close(alice);
 });
 test('pending work is not reaped by the idle timer',async()=>{
   const {children,launch}=mock({replyDelay:75}),p=modalSessionProvider({python:process.execPath,app:'test',idleMs:20},launch);
