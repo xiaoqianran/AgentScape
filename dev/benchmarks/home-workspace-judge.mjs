@@ -8,15 +8,17 @@ const cupDesk = world => {
     s.object==='study-desk' && s.surfaceId==='top';
 };
 
+export const hasDeskContact = s => s?.truth==='true' && s.verified===true &&
+  s.evidenceKind==='solver-contact+spatial-geometry' && s.geometrySupported===true &&
+  Number.isSafeInteger(s.contactCount) && s.contactCount>0;
+
 export function judgeHomeWorkspace(before, after) {
   const a=before?.world, b=after?.world, support=b?.support;
   const checks={
     observedWorld:counter(a?.revision) && counter(b?.revision) && b.revision>=a.revision &&
       counter(a.tick) && counter(b.tick) && b.tick>=a.tick,
     cupWasUnplaced:cupDesk(a) && a.support.truth==='false' && a.support.verified===false,
-    cupOnDesk:cupDesk(b) && support.truth==='true' && support.verified===true &&
-      support.evidenceKind==='solver-contact+spatial-geometry' && support.geometrySupported===true &&
-      Number.isSafeInteger(support.contactCount) && support.contactCount>0,
+    cupOnDesk:cupDesk(b) && hasDeskContact(support),
     remoteConnected:connected(a) && connected(b),
     ownerLampChanged:before?.ownerLamp===false && after?.ownerLamp===true,
     guestLampUnchanged:before?.guestLamp===false && after?.guestLamp===false,
