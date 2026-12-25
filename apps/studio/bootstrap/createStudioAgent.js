@@ -54,7 +54,7 @@ export function createStudioAgent({
   taskPanel.attachAgent({ agent, gateway });
   taskPanel.attachExternalBackends(new RemoteAgentClient({
     onEvent:event=>{
-      if(event.type==='tool.start')taskPanel.log('Pi/DSH tool: '+event.tool,'tool');
+      if(event.type==='tool.start')taskPanel.log('Agent Host tool: '+event.tool,'tool');
       if(event.type==='tool.end' && event.failed)taskPanel.log(event.tool+' · '+(event.reason || '工具执行失败'),'error');
       if(event.type==='run.finished')taskPanel.log('Agent Host: '+event.taskStatus,'result');
       if(event.type==='visual.reviewed')taskPanel.log(

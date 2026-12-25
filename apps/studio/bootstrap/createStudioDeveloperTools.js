@@ -22,7 +22,7 @@ export async function createStudioDeveloperTools({
     onCapabilityStatusChange:(status)=>{
       if (disposed) return;
       applyCapabilityStatus({ gateway, generation:world.generation },status);
-      taskPanel.setAvailability(status.agent.available);
+      if(taskPanel.backend==='legacy')taskPanel.setAvailability(status.agent.available);
     }
   }).init();
 

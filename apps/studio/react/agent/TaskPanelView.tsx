@@ -17,7 +17,8 @@ type TaskController = {
   prepareStandardTask?:()=>Promise<unknown>;
   runStandardTask?:()=>Promise<unknown>;
   selectActor?:(actor:string)=>void;
-  selectBackend?:(backend:'legacy'|'pi'|'dsh')=>Promise<boolean>;
+  refreshBackends?:()=>Promise<void>;
+  selectBackend?:(backend:string)=>Promise<boolean>;
 };
 
 function entryState(entries:any[] = [], runningState = 'running') {
@@ -71,10 +72,13 @@ export function TaskPanelView({ controller }: { controller:TaskController }) {
         <div className="task-choice">
           <label htmlFor="task-agent-backend">Agent 引擎</label>
           <select id="task-agent-backend" value={state.backend||'legacy'} disabled={state.busy}
-            onChange={event=>void controller.selectBackend?.(event.target.value as 'legacy'|'pi'|'dsh')}>
+            onFocus={()=>void controller.refreshBackends?.()}
+            onChange={event=>void controller.selectBackend?.(event.target.value)}>
             <option value="legacy">Legacy（自研）</option>
-            <option value="pi">Pi {state.backendAvailability?.pi?'':'（需启动 Agent Host）'}</option>
-            <option value="dsh">DSH {state.backendAvailability?.dsh?'':'（需配置受限 Profile）'}</option>
+            {state.adapters?.map((a:{id:string;label:string;available:boolean})=>
+              <option key={a.id} value={a.id}>{a.label}{a.available?'':'（不可用）'}</option>)}
+            {state.backend && state.backend!=='legacy' && !state.adapters?.some((a:{id:string})=>a.id===state.backend) &&
+              <option value={state.backend} disabled>{state.backend}（已断开）</option>}
           </select>
         </div>
         <div className="task-choice">

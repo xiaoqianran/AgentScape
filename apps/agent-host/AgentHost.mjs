@@ -4,8 +4,7 @@ import { connectStudioMcp } from './McpWorldTools.js';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, readFileSync } from 'node:fs';
-import { runPiAgent } from './PiAgentBackend.js';
-import { runDshAgent } from './DshAgentBackend.js';
+import { createAgentAdapters } from './AgentAdapters.js';
 import { finalizeRun } from './AgentRunFinalizer.js';
 import {compileNpcPlan,npcPlanRequestSchema,compileNpcRepair,npcRepairRequestSchema} from './NpcPlanCompiler.js';
 import { reviewStudioVisual, iterateVisualProject } from './VisualReview.js';
@@ -59,10 +58,6 @@ export const getConfig=env=>({
     ...((env.AGENTSCAPE_DSH_PROVIDER||'agentscape-newapi')==='agentscape-newapi' ? [fileURLToPath(new URL('./dsh-newapi.patch.yml',import.meta.url))] : [])
   ]:[]
 });
-const readiness=c=>({
-  pi:Boolean(c.baseUrl&&c.apiKey&&c.modelId&&c.mcpToken),
-  dsh:Boolean(c.dshPatch&&c.dshProvider&&c.dshModel&&c.mcpToken)
-});
 async function readJson(req){
   const parts=[];let size=0;
   for await(const chunk of req){
@@ -98,7 +93,7 @@ async function attachWorldSession(config,signal) {
 }
 
 export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',port=8789,
-  origins=DEFAULT_ORIGINS,prepareProject=prepareWorld,backends={pi:runPiAgent,dsh:runDshAgent},
+  origins=DEFAULT_ORIGINS,prepareProject=prepareWorld,backends,adapters,
   finalize=finalizeRun,reviewVisual=reviewStudioVisual,
   attachSession=attachWorldSession,compileTask=compileTaskSpecWithModel,planNpc=compileNpcPlan,repairNpc=compileNpcRepair}={}) {
   if(host!=='127.0.0.1')throw new Error('AGENT_HOST_LOOPBACK_REQUIRED');
@@ -109,7 +104,9 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
   const visualMaxRevisions=config.visualMaxRevisions ?? 2;
   if(!Number.isSafeInteger(visualMaxRevisions)||visualMaxRevisions<0||visualMaxRevisions>3)
     throw new Error('VISUAL_MAX_REVISIONS_INVALID');
-  const runs=new Map(), enabled=readiness(config);
+  const runs=new Map(), registry=createAgentAdapters({config,backends,adapters});
+  const catalog=Array.from(registry.values(),({id,label,available})=>({id,label,available}));
+  const enabled=Object.fromEntries(catalog.map(({id,available})=>[id,available]));
   const respond=(res,status,payload,origin)=>{
     const body=JSON.stringify(payload);
     res.writeHead(status,{'content-type':'application/json; charset=utf-8',
@@ -125,7 +122,7 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
         'access-control-allow-headers':'content-type','vary':'Origin'}).end();return;
     }
     const url=new URL(req.url||'/', 'http://127.0.0.1');
-    if(url.pathname==='/health'&&req.method==='GET')return respond(res,200,{status:'ready',backends:enabled},origin);
+    if(url.pathname==='/health'&&req.method==='GET')return respond(res,200,{status:'ready',backends:enabled,adapters:catalog},origin);
     if(req.method!=='POST'||!['/run','/cancel','/plan-npc','/repair-npc'].includes(url.pathname))
       return respond(res,404,{code:'UNKNOWN_AGENT_ENDPOINT'},origin);
     let input;
@@ -159,9 +156,10 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
           (/^NPC_(?:PLAN|REPAIR)_[A-Z_]+$/.test(error?.code||'')?error.code:'NPC_PLAN_INVALID_OR_UNAVAILABLE')},origin);
       }finally{res.removeListener('close',disconnect);runs.delete(input.runId);}
     }
-    if(!['pi','dsh'].includes(input.backend)||typeof input.prompt!=='string'||!input.prompt.trim()||input.prompt.length>12000)
+    const adapter=registry.get(input.backend);
+    if(!adapter||typeof input.prompt!=='string'||!input.prompt.trim()||input.prompt.length>12000)
       return respond(res,400,{code:'INVALID_AGENT_REQUEST'},origin);
-    if(!enabled[input.backend])return respond(res,503,{code:'AGENT_BACKEND_UNCONFIGURED'},origin);
+    if(!adapter.available)return respond(res,503,{code:'AGENT_BACKEND_UNCONFIGURED'},origin);
     if(runs.size||runs.has(input.runId))return respond(res,409,{code:'AGENT_WORLD_BUSY'},origin);
     const controller=new AbortController();
     const events=[];
@@ -177,9 +175,9 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
         ? await compileTask(input.prompt,{configuration:config,signal:controller.signal}) : null;
       const project=isNewWorldRequest(input.prompt) ? await prepareProject(config,input.runId,controller.signal) : null;
       const projectScope=project ? project.worldSessionId+'/'+project.id : undefined;
-      // DSH SDK connects to MCP independently. Pin the authoritative Studio before it runs.
+      // Pin independently attached transports before handing the task to their framework.
       const expectedWorldSessionId=project?.worldSessionId ||
-        (input.backend==='dsh' ? await attachSession(config,controller.signal) : undefined);
+        (adapter.pinSession ? await attachSession(config,controller.signal) : undefined);
       if(project)emit({type:'project.created',projectId:project.id,revision:project.revision});
       const prompt=project ? [
         'The Host has prepared a dedicated draft for this task. Use studio_project read to obtain the starter and guide.',
@@ -198,11 +196,11 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
       // Preserve usage from every backend invocation, including visual revisions.
       let usage=null;
       const runBackend=async prompt=>{
-        const result=await backends[input.backend]({prompt,projectScope,configuration:config,signal:controller.signal,emit});
-        if(result.usage){
+        const {usage:reported,...result}=await adapter.run({prompt,projectScope,expectedWorldSessionId,configuration:config,signal:controller.signal,emit});
+        if(reported){
           usage ||= {};
           for(const key of ['modelCalls','reportedCalls','inputTokens','outputTokens','cacheReadTokens','cacheWriteTokens','totalTokens','reasoningTokens']){
-            if(Number.isSafeInteger(result.usage[key])&&result.usage[key]>=0)usage[key]=(usage[key]||0)+result.usage[key];
+            if(Number.isSafeInteger(reported[key])&&reported[key]>=0)usage[key]=(usage[key]||0)+reported[key];
           }
         }
         return result;
@@ -253,6 +251,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1]
     process.env.AGENTSCAPE_LLM_API_KEY=process.env.AGENTSCAPE_TEST_LLM_API_KEY;
   const app=createAgentHost();
   await app.listen();
-  console.log('AgentScape Agent Host listening on http://127.0.0.1:8789 (Pi / DSH)');
+  console.log('AgentScape Agent Host listening on http://127.0.0.1:8789');
   for(const event of ['SIGINT','SIGTERM'])process.once(event,()=>app.close().then(()=>process.exit(0)));
 }

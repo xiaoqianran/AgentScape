@@ -1,7 +1,33 @@
-# AgentScape 双 Agent Host（Pi / DeepSeek Harness）
+# AgentScape Agent Host（Pi / DeepSeek Harness / 自定义适配器）
 
 Studio 的 **WorldRuntime 始终在浏览器中**。这个 Node Agent Host 只负责模型 Agent 的运行；
 Pi / DSH 通过同一个 **受限的 AgentScape MCP** 接口操作当前 Studio 世界。
+
+## 接入自己的 Agent 框架
+
+在**受信任的 Node 启动代码**中注册，不用更改引擎或把依赖加进 Core。下面这个最小适配器直接观察当前 Studio 世界，不需要模型或 API Key：
+
+```js
+import { startLocalAgentStack } from './apps/agent-host/local-stack.mjs';
+
+const observer = {
+  id: 'room-observer', label: '房间观察员',
+  async run({prompt, tools, signal}) {
+    const observe = tools.find(tool => tool.name === 'scene_observe');
+    const result = await observe.execute('observe-1', {});
+    return {message: result.content.find(item => item.type === 'text')?.text};
+  }
+};
+const stack = await startLocalAgentStack({adapters: [observer]});
+// Studio 连接本地世界后选择“房间观察员”；退出时调用 await stack.close()。
+```
+
+- 两个入口都支持 `adapters`：上例启动本地 MCP 与 Host；已有 MCP 时用 `createAgentHost({config, adapters})`。这是源码入口，不是新的 npm 包。
+- `id` 使用小写字母开头的短横线名称，不能覆盖 Pi、DSH、Legacy 或其他已注册名称；`label` 仅展示。可选同步 `isAvailable()` 在启动时判断框架是否已配置。只公开 ID、标签和可用性；凭据保留在注册端的闭包里。
+- 自选框架将提供的 `tools` 转成自己的工具格式，每项包含 `name/label/description/parameters`。逐一等待 `execute(callId, args)`；每次新调用使用唯一 ID，不要盲目重复写操作。请将 `signal` 传给模型，取消时及时停止；忽略取消的 Node 代码不能被跨进程强杀。返回后不能继续使用工具，已发出的调用须先结束，取消不会回滚写入。HTTP 客户端请显式调用 `/cancel`，不要把断开连接视为取消。
+- 适配器可返回 `message`、`usage`、`finishReason`；不能自行宣布任务完成。Host 只根据实际工具调用记录和重新读取的世界状态验收。只读动作是 `no-mutation`，不代表完成了创建或修改任务。
+- 注册的是可信任的 Node 代码，**不是运行不可信插件的沙箱**。不扫描目录、不从浏览器安装模块，不给模型 Shell、本地文件或凭据。工具仍遵守原有 Studio 受限 MCP、会话及项目的权限；SDK、Home 策略和原有模式未改变。第三方框架包须由开发者自行集成并验证。
+- 通用 Host 使用官方 MCP 客户端；只在选择内置 Pi 或 DSH 时加载对应后端。开发仓库安装依赖时仍可能装入内置后端的软件包。
 
 ## Home：让策略逐步操作已绑定的世界
 

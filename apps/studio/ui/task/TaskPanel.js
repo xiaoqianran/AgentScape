@@ -1,3 +1,4 @@
+import {readAgentAdapters} from '../../agent/RemoteAgentClient.js';
 import {createStudioSubscriptions} from '../StudioSubscriptions.js';
 import {
   addAgentTool,
@@ -45,7 +46,7 @@ export class TaskPanel {
     this.backend = 'legacy';
     this.explicitBackendSelection = false;
     this.backendSelectionRevision = 0;
-    this.backendAvailability = {pi:false,dsh:false};
+    this.adapters = readAgentAdapters();
     this.busy = false;
     this.available = true;
     this.activeTaskKey = null;
@@ -68,7 +69,7 @@ export class TaskPanel {
       actors:this.getActors(),
       available:this.available,
       backend:this.backend,
-      backendAvailability:this.backendAvailability,
+      adapters:this.adapters,
       activeTaskKey:this.activeTaskKey,
       activityCount:this.activityCount,
       status:this.status,
@@ -92,31 +93,35 @@ export class TaskPanel {
 
   attachExternalBackends(remoteAgent,{probe=true}={}) {
     this.remoteAgent=remoteAgent;
-    if(!probe)return;
-    const revision=this.backendSelectionRevision;
-    void remoteAgent.availability().then(available=>{
-      if(revision!==this.backendSelectionRevision||this.remoteAgent!==remoteAgent)return;
-      this.backendAvailability=available;
-      this.emit();
-      if(this.backend==='legacy' && available.pi && !this.explicitBackendSelection)
-        void this.selectBackend('pi',{automatic:true});
-    });
+    if(probe)void this.refreshBackends({preferPi:true});
+  }
+
+  async refreshBackends({preferPi=false}={}) {
+    const remote=this.remoteAgent, revision=this.backendSelectionRevision;
+    if(!remote || this.busy)return;
+    const adapters=await remote.availability();
+    if(remote!==this.remoteAgent || revision!==this.backendSelectionRevision)return;
+    this.adapters=adapters;
+    if(this.backend!=='legacy')this.setAvailability(adapters.some(a=>a.id===this.backend && a.available));
+    this.emit();
+    if(preferPi && !this.explicitBackendSelection && this.backend==='legacy' && adapters.some(a=>a.id==='pi' && a.available))
+      void this.selectBackend('pi',{automatic:true});
   }
 
   async selectBackend(backend,{automatic=false}={}) {
-    if(this.busy || !['legacy','pi','dsh'].includes(backend))return false;
-    if(backend!=='legacy' && !this.remoteAgent)return false;
-    if(automatic && this.explicitBackendSelection)return false;
+    if(this.busy || (automatic && this.explicitBackendSelection))return false;
+    if(backend!=='legacy' && (!this.remoteAgent || !this.adapters.some(a=>a.id===backend)))return false;
     if(!automatic)this.explicitBackendSelection=true;
     const revision=++this.backendSelectionRevision;
     this.backend=backend;
-    if(backend!=='legacy'){
-      const availability=await this.remoteAgent.availability();
+    if(backend==='legacy')this.setAvailability(this.gateway?.isConfigured?.() ?? true);
+    else {
+      this.setAvailability(false); // Never dispatch under the previous selection while probing.
+      const adapters=await this.remoteAgent.availability();
       if(revision!==this.backendSelectionRevision)return false;
-      this.backendAvailability=availability;
+      this.adapters=adapters;
+      this.setAvailability(adapters.some(a=>a.id===backend && a.available));
     }
-    if(revision!==this.backendSelectionRevision)return false;
-    this.setAvailability(backend==='legacy' ? this.gateway?.isConfigured?.() ?? true : Boolean(this.backendAvailability[backend]));
     this.emit();
     return this.available;
   }

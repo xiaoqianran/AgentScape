@@ -7,7 +7,7 @@ import {createAgentHost,getConfig,loadPrivateEnv} from './AgentHost.mjs';
 /** One local-only MCP world bridge + Pi/DSH host, without exporting bearer keys. */
 export async function startLocalAgentStack({
   mcpPort=39015,agentPort=8789,env=process.env,
-  startMcp=startServer,createHost=createAgentHost
+  startMcp=startServer,createHost=createAgentHost,adapters
 }={}) {
   if(env.AGENTSCAPE_MCP_TOKEN)throw new Error('STACK_EXPECTS_PRIVATE_GENERATED_TOKEN');
   const token=randomBytes(32).toString('hex');
@@ -29,7 +29,11 @@ export async function startLocalAgentStack({
     mcp=await startMcp({port:mcpPort,tokens:[{identity:'agent-host-local',token}],
       toolProfile:env.AGENTSCAPE_MCP_TOOL_PROFILE,
       dataRoot:env.AGENTSCAPE_MCP_DATA_ROOT||path.resolve('.mcp-assets')});
-    host=createHost({config:getConfig(configEnv),port:agentPort});
+    if(mcpPort===0){
+      configEnv.AGENTSCAPE_MCP_URL='http://127.0.0.1:'+mcp.port+'/agent-mcp';
+      process.env.AGENTSCAPE_MCP_URL=configEnv.AGENTSCAPE_MCP_URL;
+    }
+    host=createHost({config:getConfig(configEnv),port:agentPort,adapters});
     await host.listen();
     return {mcp,host,close:async()=>{
       await host.close();
