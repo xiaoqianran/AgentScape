@@ -1,4 +1,5 @@
 """Private stdin/stdout bridge for the trusted Node provider. Never run inside a guest."""
+from contextlib import ExitStack
 import json
 import sys
 
@@ -26,17 +27,58 @@ def validate(request):
     return owner
 
 
-def execute(provider, owner, request):
+def run_in_workspace(ws, request):
     codes = []
-    with provider.open(owner) as ws:
-        ws.restore(request["project"])
-        for name in request["run"]:
-            codes.append(ws.run(name))
-            if codes[-1] != 0:
-                break
-        # A failed command never publishes a partially written artifact.
-        project = ws.checkpoint(request["export"]) if codes[-1] == 0 else None
+    ws.restore(request["project"])
+    for name in request["run"]:
+        codes.append(ws.run(name))
+        if codes[-1] != 0:
+            break
+    project = ws.checkpoint(request["export"]) if codes[-1] == 0 else None
     return {"exitCodes": codes, "project": project}
+
+
+def execute(provider, owner, request):
+    with provider.open(owner) as ws:
+        return run_in_workspace(ws, request)
+
+
+def serve(provider_factory, source, sink):
+    """One trusted pipe, one authenticated owner, lazy guest; EOF closes it."""
+    with ExitStack() as stack:
+        workspace = owner = None
+        while True:
+            line = source.readline(WIRE_LIMIT + 1)
+            if not line:
+                return 0
+            try:
+                if len(line) > WIRE_LIMIT or not line.endswith(b"\n"):
+                    raise ValueError("Invalid frame")
+                request = json.loads(line)
+                principal = validate(request)
+                if owner is not None and principal != owner:
+                    raise ValueError("Principal changed")
+            except (TypeError, ValueError, UnicodeError, RecursionError):
+                return 2
+            if workspace is None:
+                owner = principal
+                workspace = stack.enter_context(provider_factory().open(owner))
+            result = run_in_workspace(workspace, request)
+            sink.write(json.dumps(result, ensure_ascii=False).encode("utf-8") + b"\n")
+            sink.flush()
+
+
+def session_main():
+    def factory():
+        import modal
+        app = modal.App.lookup(sys.argv[1], create_if_missing=False)
+        return SandboxProvider.modal(app, interactive=True)
+    try:
+        return serve(factory, sys.stdin.buffer, sys.stdout.buffer)
+    except CompletionUnknown:
+        return 1
+    except Exception:
+        return 3
 
 
 def main():
@@ -63,4 +105,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(session_main() if len(sys.argv) == 3 and sys.argv[2] == "--session" else main())

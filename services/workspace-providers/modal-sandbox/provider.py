@@ -75,7 +75,7 @@ class SandboxProvider:
         self._active, self._lock = set(), Lock()
 
     @classmethod
-    def modal(cls, app, domains=()):
+    def modal(cls, app, domains=(), *, interactive=False):
         import modal
         from modal.stream_type import StreamType
 
@@ -87,10 +87,13 @@ class SandboxProvider:
         network = ({"outbound_policy": modal.OutboundPolicy(routes=[modal.OutboundRoute.tls(domains=domains)])}
                    if domains else {"block_network": True})
         image = modal.Image.from_registry("node:24-bookworm-slim", add_python="3.12").workdir(ROOT)
+        # Host closes idle sessions; cloud timers bound cost even if the host crashes.
+        lifetime, idle = (900, 360) if interactive else (LIFETIME, 45)
+        cpu, memory = ((0.125, 1), (128, 512)) if interactive else ((1, 1), (512, 512))
         def create():
             return modal.Sandbox.create(
-                "/bin/sleep", str(LIFETIME), app=app, image=image, workdir=ROOT, timeout=LIFETIME, idle_timeout=45,
-                cpu=(1, 1), memory=(512, 512), secrets=[], volumes={}, include_oidc_identity_token=False,
+                "/bin/sleep", str(lifetime), app=app, image=image, workdir=ROOT, timeout=lifetime, idle_timeout=idle,
+                cpu=cpu, memory=memory, secrets=[], volumes={}, include_oidc_identity_token=False,
                 **network,
             )
         return cls(create, StreamType.DEVNULL)

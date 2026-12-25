@@ -52,3 +52,23 @@ TEST_PYTHON="$(uv python find)" node --test index.test.mjs
 Offline checks include an injected fake cloud, the real Python SDK configuration/signatures, actual local fixed CPU fixtures, and a real Node→Python bridge rejection before Modal import. They do **not** demonstrate live Modal isolation, cloud filesystem latency or billing.
 
 **Only after separate cloud approval:** set `MODAL_HOST_PYTHON` and `AGENTSCAPE_MODAL_APP` for an existing dedicated App; independently note its baseline active sandboxes. Run `node smoke-live.mjs --live`. This creates **two sequential CPU-only Sandboxes**, checks Node→Python→file export and restoration into a fresh guest, waits for both terminations, and never deploys the App. Runtime ceiling: 240 CPU-seconds and 120 GiB-seconds of sandbox memory plus any first image build/control-plane overhead (not a dollar quote). Confirm both resources ended independently in Modal, not just that the client exited.
+
+## On-demand interactive lease (trusted host, opt-in)
+
+Use `modalSessionProvider` from `session.mjs` for a sequence of small commands. Each singleton host starts at most two active guests, and permits only one writer per world/actor (a new session cannot take over a still-open lease). Use the authenticated owner from your existing session, never a user-provided owner or a sandbox ID.
+
+```js
+import {modalSessionProvider} from './services/workspace-providers/modal-sandbox/index.mjs';
+const computer=modalSessionProvider({python:configuredPython,app:configuredModalApp});
+const result=await computer.runProject(owner,{project,run:['main.mjs'],export:['main.mjs','answer.txt']});
+// Save result.project in the trusted private project store before the next call.
+await computer.close(owner); // immediately releases the guest; no need to wait for idle
+```
+
+Subsequent calls from the same owner reuse the guest and see its previous files. After five minutes without a pending request, the host closes the pipe and waits for the guest to terminate. A 60-second economy mode can be configured by setting `idleMs:60000` at the trusted host. Never keep an idle instance alive just to display an old frame. Cloud backstops are 360 seconds of idle and a 900-second hard lifetime; the request/operation/file limits above still apply. Requests reserve only 0.125 CPU and 128 MiB, with burst hard caps of 1 CPU and 512 MiB. An ambiguous exit retains the slot until operator reconciliation. This is a single-host limit, not an account-wide quota. Current project persistence is explicit selected-file checkpoint and restore, not an automatic disk snapshot or mounted Volume. The host must durably store that checkpoint. Dependency installation, file trees, arbitrary terminal commands and live preview tunnels are not part of this first lease slice.
+
+Use a normal Function for existing trusted screens/model services. Restricted Functions can handle single isolated stateless executions; Modal's Sandbox rate is the non-preemptible Function rate (3× the ordinary Function list price), with active-resource billing, so compare total work rather than assuming a 3× bill. [Official pricing comparison](https://modal.com/products/sandboxes). No separate fee assumption is made for an App descriptor.
+
+Offline: also run `node --test session.test.mjs`. Live bounded CPU smoke (only when explicitly approved): `python smoke-session-live.py --live` in the existing authenticated Modal SDK environment. It makes one ephemeral App, two sequential guests, checks same-guest reuse and fresh-guest project restoration, then terminates them. Independently check the printed App/Sandbox IDs and active resources afterward.
+
+PC2 live smoke (2026-12-25): Modal SDK 1.7.1, first creation call 27.609 s, subsequent creation call 0.375 s (not end-to-end readiness). Node created a file; Python changed it in the same guest; a fresh guest restored the exported value. Both Sandbox statuses were independently re-read as TERMINATED, the ephemeral App was stopped, and scoped/account container lists were empty. No GPU, Volume or persistent deployment. Actual metered charges were not retrieved. Offline 12 Python and 8 Node checks passed; one Linux-only test skipped on the Windows host.

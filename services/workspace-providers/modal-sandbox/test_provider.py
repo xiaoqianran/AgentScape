@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from bridge import execute, validate
+from bridge import execute, validate, serve
 from provider import MAX_BYTES, MAX_RUNS, Principal, SandboxProvider, runtime
 
 OWNER = Principal("house", "alice", "session1")
@@ -147,6 +147,40 @@ class Contract(unittest.TestCase):
         for x in ("-flag.js", "/tmp/x.py", "file.py\u0000", "a\\b.js"):
             with self.assertRaises(ValueError):
                 runtime(x)
+
+    def test_session_reuses_one_guest_and_eof_closes(self):
+        import io, json
+        stream=io.BytesIO((json.dumps(REQUEST)+"\n"+json.dumps(REQUEST)+"\n").encode())
+        out=io.BytesIO()
+        self.assertEqual(serve(lambda:self.provider,stream,out),0)
+        self.assertEqual(len(self.boxes),1)
+        self.assertTrue(self.boxes[0].closed)
+        self.assertEqual(len(out.getvalue().splitlines()),2)
+        self.assertEqual(json.loads(out.getvalue().splitlines()[1])["project"]["files"]["result.txt"],"fixture result")
+
+    def test_session_rejects_owner_change_and_invalid_initial_request(self):
+        import io, json
+        def stream(*requests):
+            return io.BytesIO("".join(json.dumps(r)+"\n" for r in requests).encode())
+        self.assertEqual(serve(lambda:self.provider,stream({}),io.BytesIO()),2)
+        self.assertEqual(self.boxes,[])
+        changed={**REQUEST,"owner":{"world":"house","actor":"bob","session":"s"}}
+        self.assertEqual(serve(lambda:self.provider,stream(REQUEST,changed),io.BytesIO()),2)
+        self.assertEqual(len(self.boxes),1)
+        self.assertTrue(self.boxes[0].closed)
+
+    def test_interactive_resource_limits(self):
+        import modal
+        with patch.object(modal.Sandbox,"create",return_value=Box()) as create:
+            with SandboxProvider.modal(modal.App("offline-test"),interactive=True).open(OWNER):
+                pass
+            opts=create.call_args.kwargs
+            inspect.signature(modal.Sandbox.create).bind(*create.call_args.args,**opts)
+            self.assertEqual((opts["cpu"],opts["memory"],opts["timeout"],opts["idle_timeout"]),
+                             ((0.125,1),(128,512),900,360))
+            self.assertTrue(opts["block_network"])
+            self.assertEqual(opts["secrets"],[])
+            self.assertEqual(opts["volumes"],{})
 
     def test_real_sdk_offline(self):
         try:
