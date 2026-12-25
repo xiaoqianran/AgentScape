@@ -15,6 +15,7 @@ test('restored local district runs one due appointment; stale tabs cannot overwr
   const page=context.pages()[0];let stale=await context.newPage();
   for(const tab of [stale,page]){
     await tab.bringToFront();
+    await tab.addInitScript(()=>{const wall=Date.now;Date.now=()=>wall()+(window.testWallOffset??0);});
     await tab.goto('/apps/life/');
     await expect(tab.getByRole('status')).toContainText('欢迎来到晨光街区',{timeout:90000});
   }
@@ -24,6 +25,15 @@ test('restored local district runs one due appointment; stale tabs cannot overwr
   const saved=tab=>tab.evaluate(k=>localStorage.getItem(k),key);
   const scheduled=await saved(page);
   expect(scheduled).not.toBeNull();
+  // Simulate the BFCache lifecycle notification with time still advancing, a stricter
+  // admission check than a frozen tab. No physical job or save may start here.
+  await page.evaluate(()=>{
+    dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+    window.testWallOffset=86400000;
+  });
+  await expect(page.locator('#meeting-state')).toContainText('已到期');
+  await expect(page.locator('#meeting-action')).toBeDisabled();
+  expect(await saved(page)).toBe(scheduled);
   await page.close();
   await stale.bringToFront();
   await stale.locator('#save').click();
@@ -47,5 +57,12 @@ test('restored local district runs one due appointment; stale tabs cannot overwr
     expect(Math.hypot(p[0]-x,p[2]-.7)).toBeLessThan(.35);
   }
   await expect(stale.locator('#wallet')).toHaveText('0');
+  // Browsers without Web Locks retain the original manual save path, not multi-writer guarantees.
+  await stale.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined}));
+  await stale.reload();
+  await expect(stale.getByRole('status')).toContainText('已恢复街区存档',{timeout:90000});
+  await expect(stale.locator('#meeting-tools')).toBeHidden();
+  await stale.locator('#save').click();
+  await expect(stale.getByRole('status')).toContainText('已保存当前世界');
   }finally{await context?.close();await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
 });

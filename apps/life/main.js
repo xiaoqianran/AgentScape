@@ -12,7 +12,7 @@ const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy
 const $=id=>document.getElementById(id);
 const storageKey='agentscape.life.district.v1';
 let scene,busy=false,order,closed=false,economy,economyView,music,workshop;
-let stopMeeting,checkpointId=null,conflicted=false,playerHoldingLamp=false;
+let stopMeeting,checkpointId=null,conflicted=false,playerHoldingLamp=false,suspended=false;
 let locationId='home',residentBridge=null,residentTimer=null,refreshing=false,bridgeStopping=false;
 const ready=()=>scene?.getLifecycleState()==='ready';
 const disablePlayerControls=()=>document.querySelectorAll('nav button,.actions button,#save,#music-audio,#music-samples,[data-midi]').forEach(button=>button.disabled=true);
@@ -226,14 +226,16 @@ async function start() {
   });
   $('save').onclick=()=>run(async()=>{await save();status('已保存当前世界。');});
   stopMeeting=mountMeeting({meeting:studioMeeting(scene),exclusive,writeSave,run,
-    available:()=>!closed&&!document.hidden&&!residentBridge&&!bridgeStopping&&!conflicted,
+    available:()=>!closed&&!suspended&&!document.hidden&&!residentBridge&&!bridgeStopping&&!conflicted,
     idle:()=>!busy&&!refreshing&&ready()&&!playerHoldingLamp&&order?.status!=='carrying',
     conflicted:()=>conflicted});
   mountResidents();
   status(checkpoint?'已恢复街区存档。':'欢迎来到晨光街区，选择咖啡店开始。');
   await refresh();
 }
+addEventListener('pageshow',()=>{suspended=false;});
 addEventListener('pagehide',event=>{
+  suspended=true;
   const bridge=residentBridge;
   // Keepalive disconnect invalidates the broker grants on reload. No reconnect
   // or credentials are persisted. A frozen tab must not retain admissions.
