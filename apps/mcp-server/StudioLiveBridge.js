@@ -96,6 +96,7 @@ export class StudioLiveBridge {
     const session=this.authorized(id,token);
     if(typeof worldId!=='string'||!worldId.length||worldId.length>128)throw issue('STUDIO_WORLD_INVALID');
     if(session.runtimeId!==runtimeId || session.worldId!==worldId){
+      if(session.navigationActors){this.disconnect(id,'WORLD_RUNTIME_CHANGED');throw issue('WORLD_RUNTIME_CHANGED');}
       for(const request of session.queue.splice(0)){
         session.pending.get(request.requestId)?.reject(issue('WORLD_RUNTIME_CHANGED'));
         session.pending.delete(request.requestId);
@@ -120,11 +121,19 @@ export class StudioLiveBridge {
     return {worldSessionId:id,mode:s.auto?'automatic':'paired',worldId:s.worldId||null,runtimeId:s.runtimeId||null,status:s.connected?'connected':s.pairCode&&this.now()<s.expiresAt?'awaiting-studio':'disconnected',
       connected:s.connected,lastSeen:s.lastSeen||null};
   }
-  connect(pairCode,runtimeId=null) {
+  connect(pairCode,runtimeId=null,{worldId,navigationActors}={}) {
     const candidate=[...this.sessions.entries()].find(([,s])=>s.pairCode&&equal(s.pairCode,pairCode));
     if(!candidate)throw issue('PAIR_CODE_INVALID');
     const [id,s]=candidate;
     if(this.now()>s.expiresAt) {this.disconnect(id,'PAIR_CODE_EXPIRED');throw issue('PAIR_CODE_EXPIRED');}
+    if(navigationActors!==undefined){
+      if(!Array.isArray(navigationActors)||!navigationActors.length||navigationActors.length>32||
+        navigationActors.some(id=>typeof id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(id))||
+        new Set(navigationActors).size!==navigationActors.length||typeof worldId!=='string'||!worldId||worldId.length>128||typeof runtimeId!=='string'||!runtimeId||runtimeId.length>128)
+        throw issue('STUDIO_ROLE_SCOPE_INVALID');
+      s.navigationActors=Object.freeze([...navigationActors]);
+      s.worldId=worldId;
+    }
     s.runtimeId=runtimeId;
     s.pairCode=null;
     s.token=secret();

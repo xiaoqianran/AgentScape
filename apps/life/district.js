@@ -2,10 +2,13 @@ import {districtLocations} from '../../modules/world/content/lifeDistrictLayout.
 // Each place contributes its own instances. They are assembled once, not loaded as separate worlds.
 const physical=(id,asset,position)=>({id,asset:'builtin://'+asset,level:'physical',transform:{position}});
 export const actorId='life_player', orderId='morning_coffee';
-export const districtVersion=2;
+export const districtVersion=3;
+export const residentIds=Object.freeze(['life_resident_a','life_resident_b']);
 export const newFixtures=()=>[
   physical('music_hall_piano','grand_piano',[-14,0,-1.6]),
-  physical('creation_studio_desk','table',[14,0,-1.6])
+  physical('creation_studio_desk','table',[14,0,-1.6]),
+  physical(residentIds[0],'agent',[-11,0,3.3]),
+  physical(residentIds[1],'agent',[11,0,3.3])
 ];
 
 // Add only missing M3 fixtures when loading the original three-location save.

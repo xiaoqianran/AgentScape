@@ -78,7 +78,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
     if(actorRoute){
       registerActorTools(server,actorRoles,principal);
       // Only a trusted startServer caller can install per-grant tools; no wire config.
-      if(extension){
+      if(extension&&!principal.navigationOnly){
        const binding=extension.handle(principal);
        registerActorExtensions?.(server,binding);
        if(actorAudio){

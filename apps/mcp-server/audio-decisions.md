@@ -2,7 +2,7 @@
 
 This is a read-only extension of the existing authenticated `/actor-mcp` route. It does not listen to a microphone, collect audio from webpages or rooms, transcribe speech, generate audio, or change the world's spatial hearing model. Use `scene_perception` for the engine's audible cues and source direction. A classification or score is a model observation, not a physical fact or proof of a person's identity.
 
-The trusted Node host constructs **one** optional audio decision client and shares it across actors, then passes it to `startServer({ audioDecisionClient })` or `startLocalAgentStack({ audioDecisionClient })`. The host owns that client and should close it at shutdown. Without it, the existing tools and dependencies are unchanged. Both `/mcp` and `/agent-mcp` stay unchanged even when it is configured.
+The trusted Node host constructs **one** optional audio decision client and shares it across actors, then passes it to `startServer({ audioDecisionClient })` or `startLocalAgentStack({ audioDecisionClient })`. The host owns that client and should close it at shutdown. Without it, the existing tools and dependencies are unchanged. Both `/mcp` and `/agent-mcp` stay unchanged even when it is configured. Navigation-only resident grants never receive these optional extension tools.
 
 After the host has an authenticated Studio session and an existing `studio_actor_grant` response, register one authorized, in-memory PCM16 WAV clip:
 

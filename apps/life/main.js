@@ -1,7 +1,8 @@
 import {AgentScape} from '../../sdk/engine/src/index.ts';
-import {actorId,orderId,createDistrictProject,destinations,districtVersion,upgradeDistrict} from './district.js';
+import {actorId,orderId,createDistrictProject,destinations,districtVersion,upgradeDistrict,residentIds} from './district.js';
 import {mountLifeMusicHall} from './domain/music/LifeMusicHall.js';
 import {mountLifeWorkshopDisplay} from './domain/workshop/WorkshopDisplay.js';
+import {LocalActorBridge,isLocalLife} from './LocalActorBridge.js';
 import './style.css';
 // This branch also runs before the independent economy package is merged.
 const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy.js',{eager:true}))[0];
@@ -9,7 +10,9 @@ const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy
 const $=id=>document.getElementById(id);
 const storageKey='agentscape.life.district.v1';
 let scene,busy=false,order,closed=false,economy,economyView,music,workshop;
-let locationId='home';
+let locationId='home',residentBridge=null,residentTimer=null,refreshing=false,bridgeStopping=false;
+const ready=()=>scene?.getLifecycleState()==='ready';
+const disablePlayerControls=()=>document.querySelectorAll('nav button,.actions button,#save,#music-audio,#music-samples,[data-midi]').forEach(button=>button.disabled=true);
 const status=message=>{$('status').textContent=message};
 const orderLabels={pending:'待制作',claimed:'已接受',reserved:'原料已保留',producing:'制作中',ready:'待取杯',carrying:'待送达',completed:'已送达'};
 const commerce=async(request)=>(await scene.commerce(request,{requestId:crypto.randomUUID()})).value;
@@ -22,40 +25,45 @@ async function interact(input){
   }
 }
 async function refresh() {
-  const state=await commerce({operation:'status'});
-  order=state.orders?.find(x=>x.orderId===orderId);
-  $('order').textContent=orderLabels[order?.status]||'尚无订单';
-  $('stock').textContent=state.inventory?.[0]?.available??'—';
-  for(const button of document.querySelectorAll('[data-place]')){
-    button.disabled=busy;
-    button.setAttribute('aria-current',button.dataset.place===locationId?'location':'false');
-  }
-  $('make').disabled=busy||locationId!=='cafe'||!['pending','claimed','reserved','producing'].includes(order?.status);
-  $('carry').disabled=busy||locationId!=='cafe'||order?.status!=='ready';
-  $('deliver').disabled=busy||order?.status!=='carrying';
-  const inMusic=locationId==='music_hall';
-  $('music-tools').hidden=!inMusic;
-  $('workshop-tools').hidden=locationId!=='creation_studio';
-  const musicState=music?.read();
-  $('music-source').textContent=musicState?.audioLabel||'未启用';
-  $('music-audio').disabled=busy||!inMusic||!music||musicState.audioMode!=='unavailable';
-  $('music-samples').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
-  for(const button of document.querySelectorAll('[data-midi]'))button.disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
-  const heldLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
-  $('save').disabled=busy||order?.status==='carrying'||heldLamp;
-  if(economy){
-    economyView=await economy.status();
-    const lamp=economyView.stock.find(x=>x.sku==='desk-lamp');
-    const earned=economyView.receipts.some(x=>x.kind==='wage'&&x.orderId===orderId);
-    $('wallet').textContent=String(economyView.balance);
-    $('wage').disabled=busy||order?.status!=='completed'||earned;
-    $('buy').disabled=busy||order?.status==='carrying'||locationId!=='shop'||!lamp||lamp.ownerId!=null||economyView.balance<lamp.price;
-    const installed=scene.verify([{id:'installed-lamp',kind:'relation-exists',subject:'shop_lamp',predicate:'ON',object:'home_desk'}]).verification.status==='verified';
-    $('place').disabled=busy||order?.status==='carrying'||lamp?.ownerId!==actorId||installed;
-  }
+  if(closed||!ready()){disablePlayerControls();return;}
+  refreshing=true;
+  try {
+    const state=await commerce({operation:'status'});
+    order=state.orders?.find(x=>x.orderId===orderId);
+    $('order').textContent=orderLabels[order?.status]||'尚无订单';
+    $('stock').textContent=state.inventory?.[0]?.available??'—';
+    for(const button of document.querySelectorAll('[data-place]')){
+      button.disabled=busy;
+      button.setAttribute('aria-current',button.dataset.place===locationId?'location':'false');
+    }
+    $('make').disabled=busy||locationId!=='cafe'||!['pending','claimed','reserved','producing'].includes(order?.status);
+    $('carry').disabled=busy||locationId!=='cafe'||order?.status!=='ready';
+    $('deliver').disabled=busy||order?.status!=='carrying';
+    const inMusic=locationId==='music_hall';
+    $('music-tools').hidden=!inMusic;
+    $('workshop-tools').hidden=locationId!=='creation_studio';
+    const musicState=music?.read();
+    $('music-source').textContent=musicState?.audioLabel||'未启用';
+    $('music-audio').disabled=busy||!inMusic||!music||musicState.audioMode!=='unavailable';
+    $('music-samples').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
+    for(const button of document.querySelectorAll('[data-midi]'))button.disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
+    const heldLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
+    $('save').disabled=busy||order?.status==='carrying'||heldLamp;
+    if(economy){
+      economyView=await economy.status();
+      const lamp=economyView.stock.find(x=>x.sku==='desk-lamp');
+      const earned=economyView.receipts.some(x=>x.kind==='wage'&&x.orderId===orderId);
+      $('wallet').textContent=String(economyView.balance);
+      $('wage').disabled=busy||order?.status!=='completed'||earned;
+      $('buy').disabled=busy||order?.status==='carrying'||locationId!=='shop'||!lamp||lamp.ownerId!=null||economyView.balance<lamp.price;
+      const installed=scene.verify([{id:'installed-lamp',kind:'relation-exists',subject:'shop_lamp',predicate:'ON',object:'home_desk'}]).verification.status==='verified';
+      $('place').disabled=busy||order?.status==='carrying'||lamp?.ownerId!==actorId||installed;
+    }
+  }finally{refreshing=false;}
 }
 async function run(fn) {
   if(busy||!scene||closed)return;
+  if(!ready()){status('居民正在执行动作，完成后再操作。');return;}
   busy=true;
   try { await refresh(); await fn(); }
   catch(error){status('未完成：'+(error.code||error.message)); console.warn(error);}
@@ -65,6 +73,59 @@ async function save() {
   const bundle=(await scene.save()).value;
   localStorage.setItem(storageKey,JSON.stringify({bundle,locationId,districtVersion}));
 }
+function mountResidents(){
+  if(!isLocalLife())return;
+  $('resident-tools').hidden=false;
+  const render=()=>{
+    const connected=residentBridge?.snapshot().status==='connected';
+    $('badge').textContent=connected?'居民已连接':'本地街区';
+    $('resident-state').textContent=connected?'已连接（仅观察与步行）':residentBridge?.snapshot().status==='connecting'?'正在配对…':'未连接';
+    $('resident-connect').disabled=Boolean(residentBridge);
+    $('resident-disconnect').disabled=!residentBridge||bridgeStopping;
+    if(['closed','quarantined'].includes(scene.getLifecycleState()))return;
+    for(const a of scene.actors().agents.filter(a=>[actorId,...residentIds].includes(a.id))){
+      const el=$('pose-'+a.id);
+      el.dataset.position=JSON.stringify(a.position);
+      el.textContent=a.position?.map(n=>n.toFixed(2)).join(', ')||'未注册';
+    }
+  };
+  let wasReady=ready();
+  residentTimer=setInterval(()=>{
+    if(closed)return;
+    if(residentBridge||$('resident-tools').open)render();
+    const available=ready();
+    if(!busy&&!refreshing&&available!==wasReady){
+      if(!available)disablePlayerControls();
+      else void refresh().catch(error=>console.warn(error));
+    }
+    wasReady=available;
+  },250);
+  $('resident-tools').ontoggle=()=>{if(!closed)render();};
+  render();
+  $('resident-connect').onclick=async()=>{
+    if(residentBridge||closed||busy||!ready())return;
+    const code=$('resident-code').value.trim();$('resident-code').value='';
+    let bridge;
+    try {
+      bridge=new LocalActorBridge(scene,{serverUrl:$('resident-endpoint').value,canAdmit:()=>!busy&&!closed&&!refreshing});
+      residentBridge=bridge;render();
+      await bridge.connect(code);
+      if(residentBridge===bridge)render();
+    }catch(error){
+      bridge?.dispose();
+      if(residentBridge===bridge)residentBridge=null;
+      render();status('配对失败：'+(error.code||error.message));
+    }
+  };
+  $('resident-disconnect').onclick=async()=>{
+    const bridge=residentBridge;if(!bridge||bridgeStopping)return;
+    bridgeStopping=true;render();
+    try{await bridge.stop();}
+    catch(error){status('断开失败：'+(error.code||error.message));}
+    finally{if(residentBridge===bridge)residentBridge=null;bridgeStopping=false;render();await refresh();}
+  };
+}
+
 async function start() {
   const raw=localStorage.getItem(storageKey);
   const checkpoint=raw?JSON.parse(raw):null;
@@ -146,8 +207,20 @@ async function start() {
     locationId='home';await save();status('台灯已放在住宅桌面并保存。');
   });
   $('save').onclick=()=>run(async()=>{await save();status('已保存当前世界。');});
+  mountResidents();
   status(checkpoint?'已恢复街区存档。':'欢迎来到晨光街区，选择咖啡店开始。');
   await refresh();
 }
-addEventListener('pagehide',event=>{if(!event.persisted){closed=true; workshop?.dispose(); music?.dispose(); scene?.close();}},{once:true});
+addEventListener('pagehide',event=>{
+  const bridge=residentBridge;
+  // Keepalive disconnect invalidates the broker grants on reload. No reconnect
+  // or credentials are persisted. A frozen tab must not retain admissions.
+  residentBridge=null;
+  if(!event.persisted){
+    closed=true;clearInterval(residentTimer);
+    const finish=()=>{workshop?.dispose();music?.dispose();if(scene?.getLifecycleState()!=='executing')scene?.close();};
+    if(bridge)void bridge.stop().catch(()=>{}).finally(finish);
+    else finish();
+  }else if(bridge)void bridge.stop().catch(()=>{});
+});
 start().catch(error=>{status('启动失败：'+error.message);console.error(error);});

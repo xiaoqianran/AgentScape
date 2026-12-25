@@ -74,6 +74,19 @@ describe('opt-in actor audio decisions over the actual MCP server',()=>{
     expect(await listAudio(f.owner)).toEqual([]);
   });
 
+  it('keeps navigation-only Life grants free of optional audio tools',async()=>{
+    const shared=fixtureClient(),f=await setup(shared);
+    const pair=f.app.studioBridge.pair('owner');
+    f.app.studioBridge.connect(pair.pairCode,'life-runtime',{worldId:'life-district',navigationActors:['resident']});
+    const grant=await f.ownerCall('studio_actor_grant',{worldSessionId:pair.worldSessionId,actorId:'resident',ttlSeconds:60});
+    const actor=await f.connect(grant.token,grant.endpoint);
+    const binding=f.app.actorBindings.authenticate(grant.token);
+    const clip=f.app.actorAudio.provide(binding,{wav:wav(),source:'environment'});
+    expect(await listAudio(actor)).toEqual([]);
+    await expect(actor.callTool({name:'audio_verify',arguments:{clipIds:[clip.clipId],question:'Is it audible?'}})).rejects.toThrow('Tool audio_verify not found');
+    expect(shared.verify).not.toHaveBeenCalled();
+  });
+
   it('shares one client across grants and projects only decision data',async()=>{
     const shared=fixtureClient(),f=await setup(shared);
     const [a,b,empty]=await Promise.all([f.grant('alice'),f.grant('bob'),f.grant('no-clip')]);

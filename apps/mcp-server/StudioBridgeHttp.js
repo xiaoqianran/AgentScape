@@ -55,7 +55,7 @@ export async function handleStudioBridgeHttp(req,res,bridge,{origins=DEFAULT_ORI
       data=bridge.updateWorld(input.worldSessionId,input.studioToken,input.worldId,input.runtimeId);
     }else if(endpoint==='/studio-bridge/connect'){
       if(typeof input.pairCode!=='string')throw fail('PAIR_CODE_INVALID');
-      data=bridge.connect(input.pairCode,input.runtimeId);
+      data=bridge.connect(input.pairCode,input.runtimeId,{worldId:input.worldId,navigationActors:input.navigationActors});
     }else if(endpoint==='/studio-bridge/heartbeat'){
       data=bridge.heartbeat(input.worldSessionId,input.studioToken);
     }else if(endpoint==='/studio-bridge/poll'){
