@@ -1,5 +1,5 @@
 import {AgentScape} from '../../sdk/engine/src/index.ts';
-import {actorId,orderId,createDistrictProject,destinations} from './district.js';
+import {actorId,orderId,createDistrictProject,destinations,districtVersion,upgradeDistrict} from './district.js';
 import './style.css';
 // This branch also runs before the independent economy package is merged.
 const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy.js',{eager:true}))[0];
@@ -24,7 +24,10 @@ async function refresh() {
   order=state.orders?.find(x=>x.orderId===orderId);
   $('order').textContent=orderLabels[order?.status]||'尚无订单';
   $('stock').textContent=state.inventory?.[0]?.available??'—';
-  for(const button of document.querySelectorAll('[data-place]'))button.disabled=busy;
+  for(const button of document.querySelectorAll('[data-place]')){
+    button.disabled=busy;
+    button.setAttribute('aria-current',button.dataset.place===locationId?'location':'false');
+  }
   $('make').disabled=busy||locationId!=='cafe'||!['pending','claimed','reserved','producing'].includes(order?.status);
   $('carry').disabled=busy||locationId!=='cafe'||order?.status!=='ready';
   $('deliver').disabled=busy||order?.status!=='carrying';
@@ -50,15 +53,22 @@ async function run(fn) {
 }
 async function save() {
   const bundle=(await scene.save()).value;
-  localStorage.setItem(storageKey,JSON.stringify({bundle,locationId}));
+  localStorage.setItem(storageKey,JSON.stringify({bundle,locationId,districtVersion}));
 }
 async function start() {
   const raw=localStorage.getItem(storageKey);
   const checkpoint=raw?JSON.parse(raw):null;
+  if(checkpoint&&(checkpoint.districtVersion??1)>districtVersion)throw Error('存档来自较新的街区版本。');
   scene=await AgentScape.open({canvas:'#viewport',rendererMode:'webgl2',autoStart:true,
     extensionCodecs:economyModule?[economyModule.lifeEconomyCodec]:[],
     ...(checkpoint?{bundle:checkpoint.bundle}:{project:createDistrictProject()})});
-  if(checkpoint)locationId=checkpoint.locationId;
+  if(checkpoint){
+    locationId=checkpoint.locationId;
+    if((checkpoint.districtVersion??1)<districtVersion){
+      await upgradeDistrict(scene);
+      await save();
+    }
+  }
   else {
     await commerce({operation:'setup',inventory:[{ownerId:'cafe_station',itemId:'coffee_beans',quantity:3,capacity:3}],
       recipes:[{productId:'coffee',stationId:'cafe_station',assetId:'cup',inputs:[{itemId:'coffee_beans',quantity:1}],durationTicks:0,outputOffset:[0,1.12,.35]}]});

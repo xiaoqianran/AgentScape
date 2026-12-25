@@ -2,9 +2,13 @@
 
 Standalone player route: `/apps/life/` (root Vite development/build).
 Uses the shared Engine SceneFacade, one district environment and real Commerce.
-No Studio, iframe, GPU service or model provider is required. The residential,
-café and shop shell is composed from immutable place definitions; the actual
-entities are independent stable-ID instances in district.js.
+No Studio, iframe, GPU service or model provider is required. The five-place residential, café, shop, music hall and creation studio shell is composed from immutable place definitions; the actual
+entities are independent stable-ID instances in district.js. All five share
+one 38 x 15 m continuous collision floor. The new creation studio has an
+actual UV-mapped display surface (creation_studio_display); the music hall
+reserves the real piano position for the independently integrated asset.
+M2 saves are upgraded by adding only missing M3 fixtures and writing envelope
+version 2 after successful restoration. Existing ownership and orders survive.
 
 First play: choose 咖啡店, produce one coffee, pick it up, deliver to the
 customer's table. The order is completed by the engine's physical-support

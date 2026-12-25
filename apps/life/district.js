@@ -1,6 +1,29 @@
+import {districtLocations} from '../../modules/world/content/lifeDistrictLayout.js';
 // Each place contributes its own instances. They are assembled once, not loaded as separate worlds.
 const physical=(id,asset,position)=>({id,asset:'builtin://'+asset,level:'physical',transform:{position}});
 export const actorId='life_player', orderId='morning_coffee';
+export const districtVersion=2;
+export const newFixtures=()=>[
+  // Left room remains clear for the shared grand_piano asset at [-14,0,-1.6].
+  physical('creation_studio_desk','table',[14,0,-1.6])
+];
+
+// Add only missing M3 fixtures when loading the original three-location save.
+// Never replace existing instances or initialize previously saved business state.
+export async function upgradeDistrict(scene) {
+  const ids=new Set();
+  for(let offset=0;;){
+    const page=scene.observe({offset,limit:50});
+    for(const entry of page.objects)ids.add(entry.id);
+    if(page.nextOffset==null)break;
+    offset=page.nextOffset;
+  }
+  for(const fixture of newFixtures()){
+    if(ids.has(fixture.id))continue;
+    const result=await scene.addModel({id:fixture.id,asset:fixture.asset,position:fixture.transform.position,level:fixture.level});
+    if(result.status!=='succeeded')throw Error('DISTRICT_UPGRADE_FAILED: '+fixture.id);
+  }
+}
 export function createDistrictProject() {
   return {schema:'agentscape.scene-project',schemaVersion:1,name:'晨光街区',
     environment:{type:'builtin',id:'life-district'},
@@ -12,7 +35,8 @@ export function createDistrictProject() {
       physical('cafe_guest_table','table',[1.55,0,-1.8]),
       physical('cafe_guest','agent',[2.12,0,.48]),
       physical('shop_counter','table',[7,0,-1.65]),
-      physical('shop_lamp','desk_lamp',[7,1.09,-1.3])
+      physical('shop_lamp','desk_lamp',[7,1.09,-1.3]),
+      ...newFixtures()
     ]};
 }
-export const destinations=[['home','住宅',[-7,0,.7]],['cafe','咖啡店',[0,0,.7]],['shop','商店',[7,0,.7]]];
+export const destinations=districtLocations.map(room=>[room.id,room.label,[...room.arrival]]);
