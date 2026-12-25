@@ -1,4 +1,4 @@
-import { McpClient, StreamableHttpTransport, toLlmContent } from '@earendil-works/pi-mcp';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { AGENT_STUDIO_MCP_TOOLS } from '../../application/agent/StudioMcpAllowlist.js';
 import { STUDIO_PROJECT_TOOLS, STUDIO_PROJECT_TOOL_SET, projectToolMutates } from '../../application/agent/StudioProjectTools.js';
 
@@ -20,22 +20,45 @@ export function changesWorld(name, args = {}) {
   return ['scene_apply','scene_interact','scene_cancel'].includes(name);
 }
 
+// The restricted Studio server returns text and image blocks. Never dereference
+// content links or expose transport metadata to a framework.
+function modelContent(result) {
+  const content=[];
+  for(const block of result.content??[]){
+    if(block.type==='text')content.push({type:'text',text:block.text});
+    else if(block.type==='image')content.push({type:'image',data:block.data,mimeType:block.mimeType});
+    else if(block.type==='resource'&&typeof block.resource?.text==='string')content.push({type:'text',text:block.resource.text});
+    else content.push({type:'text',text:'[Unsupported Studio content omitted]'});
+  }
+  if(!content.length&&result.structuredContent!==undefined)content.push({type:'text',text:JSON.stringify(result.structuredContent)});
+  return content;
+}
+
 export async function connectStudioMcp({url='http://127.0.0.1:39015/agent-mcp',token,signal,projectScope}={}) {
   if (!token || token.length < 32) throw Object.assign(new Error('AGENTSCAPE_MCP_TOKEN_REQUIRED'),{code:'AGENTSCAPE_MCP_TOKEN_REQUIRED'});
   const address=new URL(url);
-  if (address.protocol!=='http:' || !['127.0.0.1','localhost'].includes(address.hostname) || address.pathname!=='/agent-mcp')
+  if (address.protocol!=='http:' || !['127.0.0.1','localhost'].includes(address.hostname) || address.pathname!=='/agent-mcp' || address.username || address.password || address.search || address.hash)
     throw new Error('AGENTSCAPE_MCP_LOCAL_ONLY');
-  const client=new McpClient({name:'agentscape-agent-host',version:'0.1.0'});
-  await client.connect(new StreamableHttpTransport({url:address.toString(),headers:{authorization:'Bearer '+token,
-    ...(projectScope?{'x-agentscape-project':projectScope}:{})}}));
+  const client=new Client({name:'agentscape-agent-host',version:'0.1.0'});
+  const transport=new StreamableHTTPClientTransport(address,{requestInit:{redirect:'error',headers:{
+    authorization:'Bearer '+token,...(projectScope?{'x-agentscape-project':projectScope}:{})}}});
+  const callTool=(name,args,options)=>client.callTool({name,arguments:args},undefined,options);
   try {
-    const session=await client.callTool('session_attach',{}, {signal});
+    await client.connect(transport,{signal});
+    const session=await callTool('session_attach',{}, {signal});
     if (session.isError) throw new Error('STUDIO_NOT_CONNECTED');
     const state=JSON.parse(session.content.find(item=>item.type==='text')?.text||'{}');
     if (!state.connected || !state.worldSessionId) throw new Error('STUDIO_NOT_CONNECTED');
-    const declared=await client.listTools();
-    const allowed=declared.filter(item=>STUDIO_TOOL_NAMES.includes(item.name));
-    return bindWorldTools(client,state,allowed);
+    const allowed=[],seen=new Set();
+    let cursor;
+    do {
+      const page=await client.listTools({cursor},{signal});
+      allowed.push(...page.tools.filter(item=>STUDIO_TOOL_NAMES.includes(item.name)));
+      cursor=page.nextCursor;
+      if(cursor&&(seen.has(cursor)||seen.size>=100))throw new Error('INVALID_TOOL_CATALOG');
+      if(cursor)seen.add(cursor);
+    } while(cursor);
+    return bindWorldTools({callTool,close:()=>client.close()},state,allowed);
   } catch(error) {await client.close();throw error;}
 }
 
@@ -64,8 +87,8 @@ export function bindWorldTools(client,state,allowed) {
             inputs.requestId=requestIds.get(callId);
           }
           const result=await client.callTool(item.name,inputs,{signal:toolSignal});
-          if(result.isError)throw new Error(toLlmContent(result).filter(x=>x.type==='text').map(x=>x.text).join(' ').slice(0,500));
-          const content=toLlmContent(result);
+          if(result.isError)throw new Error(modelContent(result).filter(x=>x.type==='text').map(x=>x.text).join(' ').slice(0,500));
+          const content=modelContent(result);
           const payload=JSON.parse(content.find(block=>block.type==='text').text);
           if (item.name !== 'scene_job' && payload?.mutation !== 'partial' && (['failed','rejected','interrupted'].includes(payload?.status) || payload?.state==='failed')) {
             throw new Error(JSON.stringify({code:payload.error || payload.code || 'TOOL_FAILED',
