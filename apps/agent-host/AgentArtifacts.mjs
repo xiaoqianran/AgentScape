@@ -3,7 +3,7 @@ const fail = code => {throw Object.assign(new Error(code), {code});};
 export const artifactKeys = {
   'artifact.list':[], 'artifact.read':['path'], 'artifact.write':['path','content'],
   'artifact.delete':['path'], 'artifact.preview':['path','stylePath'], 'artifact.frame':[],
-  'artifact.export':[], 'artifact.import':['snapshot'],
+  'artifact.capture':['path','stylePath'], 'artifact.export':[], 'artifact.import':['snapshot'],
 };
 function filePath(s) {
   if (typeof s !== 'string' || s.length > 96 || !/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:html|css|md|txt|json)$/.test(s))
@@ -45,12 +45,18 @@ export function createArtifacts() {
       case 'artifact.import': files=unpack(command.snapshot);break;
       case 'artifact.write': files=put(files,path,command.content);break;
       case 'artifact.delete': get(files,path);files.delete(path);break;
+      case 'artifact.capture': // trusted host only: one dispatch pins source and frame together
       case 'artifact.preview': {
         entry.previewReady=false;
         const html=get(files,path),style=command.stylePath===undefined?'':get(files,command.stylePath);
         if (!path.endsWith('.html') || (command.stylePath!==undefined && !command.stylePath.endsWith('.css')))
           fail('ARTIFACT_BAD_PATH');
         const text=await entry.resource.controls.preview(html,style);
+        if(action==='artifact.capture') {
+          const files=[{path,content:html}];
+          if(command.stylePath!==undefined)files.push({path:command.stylePath,content:style});
+          return {files,frame:await entry.resource.controls.frame()};
+        }
         entry.previewReady=true;
         return {path,text};
       }
