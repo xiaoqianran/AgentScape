@@ -1,6 +1,7 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {execFileSync} from 'node:child_process';
-import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHomeMemory,runRememberedHomeEpisode} from '../../apps/agent-host/HomeMemory.js';
@@ -106,6 +107,24 @@ describe('portable actor memory (history, never current world authority)', () =>
     await expect(loadHomeMemory(root,cfg)).rejects.toThrow();
     expect(await readFile(name,'utf8')).toBe('not JSON');
     await expect(saveHomeMemory(root,{snapshot:()=>s})).rejects.toThrow('HOME_MEMORY_INVALID');
+  });
+  it('reopens v1 files under the existing hash path and rejects non-file or malformed UTF-8 stores', async () => {
+    const root = await directory(), memory = make();
+    await play(memory,episode());
+    const name = 'home-memory-'+createHash('sha256').update(JSON.stringify([cfg.worldId,cfg.actorId])).digest('hex')+'.json';
+    const path = join(root,name);
+    const body = JSON.stringify(memory.snapshot());
+    await writeFile(path,body.padEnd(128*1024,' '));
+    expect((await loadHomeMemory(root,cfg)).snapshot()).toEqual(memory.snapshot());
+    await saveHomeMemory(root,memory);
+    expect(await readdir(root)).toEqual([name]);
+    expect(await readFile(path,'utf8')).toBe(body);
+    // Reject corrupt bytes without replacing the persisted snapshot.
+    await writeFile(path,Buffer.from([0xff]));
+    await expect(loadHomeMemory(root,cfg)).rejects.toThrow();
+    expect(await readFile(path)).toEqual(Buffer.from([0xff]));
+    await rm(path); await mkdir(path);
+    await expect(loadHomeMemory(root,cfg)).rejects.toThrow('OWNER_SNAPSHOT_NOT_FILE');
   });
   it('evicts the oldest records deterministically, preserves fresh names and prevents overlapping episodes', async () => {
     const names = Array.from({length:40},(_,i)=>'Cup '+i);
