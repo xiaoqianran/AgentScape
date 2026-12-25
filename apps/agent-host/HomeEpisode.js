@@ -56,17 +56,22 @@ export async function runHomeEpisode({ objective, observe, decide, act, verify, 
         objective, step, observation: structuredClone(observation), history: structuredClone(trace),
         previous: trace.length ? {...trace.at(-1)} : null, signal
       }));
-      if (decision?.done === true && Object.keys(decision).length === 1) {
+      const keys = Object.keys(decision ?? {});
+      if (keys.length === 1 && keys[0] === 'done' && decision.done === true) {
         return await check() ? end('GOAL_VERIFIED', 'completed') : end('GOAL_UNVERIFIED');
       }
       const action = index.get(decision?.actionId);
-      if (!action || Object.keys(decision).length !== 1) return end('INVALID_DECISION');
-      phase = 'decide';
+      // Text is the only parameter. It can be supplied only to a currently offered textbox;
+      // never merge policy objects into a command or let the policy supply target IDs.
+      const needsText = action?.input === 'text';
+      const text = decision?.text;
+      if (!action || !keys.includes('actionId') || keys.length !== (needsText ? 2 : 1) ||
+          (needsText && (!keys.includes('text') || typeof text !== 'string' || text.length > 256))) return end('INVALID_DECISION');
       signal.throwIfAborted();
       const event = {step, revision: observation.revision, actionId: action.id, label: action.label, status: 'unknown'};
       trace.push(event);
       // Record uncertainty before dispatch; no automatic retries after an ambiguous outcome.
-      const result = await call('act', () => act({action, expectedRevision: observation.revision, signal}));
+      const result = await call('act', () => act({action, expectedRevision: observation.revision, ...(needsText ? {text} : {}), signal}));
       event.status = statuses.has(result?.status) ? result.status : 'unknown';
       if (event.status === 'unknown') return end('ACTION_OUTCOME_UNKNOWN');
       if (await check()) return end('GOAL_VERIFIED', 'completed');

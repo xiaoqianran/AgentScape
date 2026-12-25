@@ -78,6 +78,28 @@ describe('bounded Home AgentHost episode', () => {
     await expect(runHomeEpisode({...env,timeoutMs:20,observe:() => new Promise(() => {})})).resolves.toMatchObject({code:'DEADLINE_EXCEEDED',steps:0});
     await expect(runHomeEpisode({...env,maxSteps:Infinity})).rejects.toThrow('INVALID_EPISODE_CONFIG');
   });
+  it('passes bounded text only to that observed input; never copies arbitrary policy fields or logs typed text', async () => {
+    const env = light(), view = env.observe();
+    const run = (input, fields) => runHomeEpisode({...env, observe:() => ({...view,actions:[{id:'edit',label:'Desk note',input}]}),
+      decide:() => ({actionId:'edit',...fields})});
+    for (const [input,fields] of [[undefined,{text:'no'}],['text',{text:'x'.repeat(257)}],['text',{text:123}],['text',{field:'secret'}],['text',{text:'x',selector:'bad'}]]) {
+      expect((await run(input,fields)).code).toBe('INVALID_DECISION');
+    }
+    expect(env.act).not.toHaveBeenCalled();
+    const result = await run('text',{text:'an ordinary note'});
+    expect(result.status).toBe('completed');
+    expect(env.act.mock.calls[0][0].text).toBe('an ordinary note');
+    expect(JSON.stringify(result.trace)).not.toContain('an ordinary note');
+  });
+  it('does not deliver typed input to a now-stale control', async () => {
+    const env = light();
+    env.observe.mockImplementationOnce(() => ({revision:1,actions:[{id:'old',label:'Text',input:'text'}]}));
+    env.act.mockImplementationOnce(() => ({status:'stale'}));
+    const result = await runHomeEpisode({...env,decide:() => ({actionId:'old',text:'note'})});
+    expect(result.code).toBe('INVALID_DECISION');
+    expect(env.act).toHaveBeenCalledTimes(1);
+    expect(env.act.mock.calls[0][0].expectedRevision).toBe(1);
+  });
   it('uses the configured JSON model proposal through the same public objective and choices', async () => {
     const env = light();
     const request = vi.fn(async (_url, options) => {
