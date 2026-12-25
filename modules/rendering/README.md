@@ -142,3 +142,29 @@ SH3 扩展复现：node dev/experiments/world/gaussian-hierarchy-check.mjs --sh3
 完整论文、项目路线、候选算法、实测准入与自定义资产运行命令见 [Gaussian Splatting 光学保真研究](../../docs/modules/gaussian-research.md)。默认 sample、现有运行时几何切面和叶级数据保持不变。
 
 新增 balanced scalable builder、PLY/splat 转换、opticalProfile、compact GPU residency、预算预取/滞后与实验渐变，详见上述研究文档第7节。默认路径不变。
+
+## Explicit WebGLBackend reversed depth (opt-in candidate)
+
+The GPU comparison probe used standalone Three r187 WebGLRenderer. The production webgl2 mode instead constructs WebGPURenderer with forceWebGL=true. In the installed r187 source common Renderer.js and WebGPURenderer.js support reversedDepthBuffer. WebGLBackend.js's init checks EXT_clip_control, disables the public renderer flag if unavailable, and sets clip control only for supported reverse. WebGPUBackend also knows reversed depth, but is intentionally excluded from this candidate.
+
+Trusted programmatic host options only:
+
+    createRenderer({mode:'webgl2',reversedDepthBuffer:true})
+    new RenderingSystem({container,scene,rendererMode:'webgl2',rendererReversedDepth:true})
+    createSession(container,{rendererMode:'webgl2',rendererReversedDepth:true})
+
+The existing renderer factory passes the official flag only when explicitly requested. No UI setting or scene serialization changes, no legacy renderer switch, renderer dependency, or new renderer instance. Unspecified option leaves default AUTO/WebGPU/WebGLBackend and legacy behavior unchanged. Invalid modes (including auto, webgpu, webgl-legacy) are rejected for this opt-in rather than opportunistically changing backends. The initialized actual backend must be WebGLBackend. RendererProbe exposes depthBuffer {requested,active,fallback} only on this opt-in; it reads the backend's actual flag after initialization. No extension means standard depth on the same renderer, not an advertised reverse mode.
+
+WebGpuPostFxPipeline.supportsWebGpuPostFx is WebGPU-only, so production WebGLBackend keeps its existing direct path (no hidden SSAO/FXAA/TSL depth effects activated). Existing GPU static instance/meshlet and Hi-Z paths are WebGPU-only and guard reversed or log depth; they are untouched. GPU renderer and all XR paths stay unchanged by default; opt-in is currently for controlled non-XR use only. Native Three shadow paths handle reverse; existing isolated legacy still capture honors the live renderer's actual reversed mode (otherwise errors explicitly if the still context cannot support it). Still clone and original light shadow are preserved. Custom depth shaders, offscreen compositors, XR, different adapters and full dynamic world acceptance are separate gates, not promised supported here.
+
+Software browser acceptance (PC2 Chromium ANGLE SwiftShader Vulkan, r187): default, real requested+supported, and actual backend fallback with EXT_clip_control explicitly suppressed. All three retained WebGPURenderer/WebGLBackend. Reverse sets renderer and perspective camera flags true; fallback flags false and diagnostics explicitly report active=standard. Real 320x240 lit image and shadow change passes: 0.7474% pixels change when shadow disabled in all three; active reverse differs from baseline in one of 76,800 pixels >2 RGB, fallback exactly matches. Center picking distance 5.18992376070933m before and after draw (same object, numeric epsilon), 1920x1440 isolated still nonblank, live shadow object and camera projection preserved. 91 test assertions across renderer factory, RenderingSystem, WebGPU PostFX, static GPU instances and meshlets pass (no physical GPU). No screenshot comparison alone is a simulator/performance claim.
+
+Run the software proof using the existing dependencies and installed Chromium:
+
+    node tests/fixtures/render-adapters/verify-webgl-depth.mjs
+
+Set CHROMIUM_PATH when needed. The optional production stress screenshot-only probe requires the exact frozen files from the Life common export (scene.json SHA 7962f60b… and scene.glb SHA 4786fb75…) under .tmp/life-render-stress, and an approved exclusive idle RTX4060 window:
+
+    node tests/fixtures/render-adapters/verify-webgl-depth-stress.mjs --live .tmp/production-depth-evidence
+
+The fixture uses actual RenderingSystem with explicit webgl2, same near/far and 5 camera poses. No FPS benchmark. It records runtime renderer, capability, actual camera flag, depth bits and screenshots across individual/global/tiled for default, reverse and forced-extension fallback, plus image parity. Hardware-specific results may differ. No production default or user project changed.
