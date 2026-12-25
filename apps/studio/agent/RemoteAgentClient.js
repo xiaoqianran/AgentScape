@@ -22,7 +22,7 @@ export class RemoteAgentClient {
   constructor({fetchImpl=globalThis.fetch,onEvent=()=>{}}={}) {
     this.fetch=fetchImpl.bind(globalThis);
     this.onEvent=onEvent;
-    this.adapters=readAgentAdapters();
+    this.adapters=null;
   }
   availability() {
     if(!isLocal())return Promise.resolve(this.adapters=readAgentAdapters());
@@ -61,7 +61,8 @@ export class RemoteAgentClient {
   }
   async run(prompt,{backend='pi',signal}={}) {
     if(!isLocal())throw fail('AGENT_HOST_LOCAL_ONLY');
-    if(!this.adapters.some(a=>a.id===backend && a.available))throw fail('AGENT_BACKEND_UNAVAILABLE');
+    const adapters=this.adapters ?? await this.availability();
+    if(!adapters.some(a=>a.id===backend && a.available))throw fail('AGENT_BACKEND_UNAVAILABLE');
     const runId=globalThis.crypto.randomUUID().replaceAll('-','');
     const cancel=()=>{void this.fetch(HOST_URL+'/cancel',{
       method:'POST',headers:{'content-type':'application/json'},

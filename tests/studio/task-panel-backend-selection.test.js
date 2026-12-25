@@ -84,3 +84,15 @@ it('clears cached plugin availability when a later discovery fails',async()=>{
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   } finally {vi.unstubAllGlobals();}
 });
+
+it('keeps direct RemoteAgentClient.run usable without manually probing first',async()=>{
+  vi.stubGlobal('location',{hostname:'127.0.0.1'});
+  try {
+    const result={taskStatus:'no-mutation',execution:[]};
+    const fetchImpl=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({backends:{pi:true}})))
+      .mockResolvedValueOnce(new Response(JSON.stringify({type:'run.result',result})+'\n'));
+    const client=new RemoteAgentClient({fetchImpl});
+    await expect(client.run('look')).resolves.toEqual(result);
+    expect(fetchImpl.mock.calls.map(([url])=>new URL(url).pathname)).toEqual(['/health','/run']);
+  } finally {vi.unstubAllGlobals();}
+});
