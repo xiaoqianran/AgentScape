@@ -84,13 +84,14 @@ class CompletionUnknown(RuntimeError):
 
 class SandboxProvider:
     """One provider per trusted host. No implicit deployment, retry, or provision."""
-    def __init__(self, create, devnull, *, scoped=False, persistent=False):
+    def __init__(self, create, devnull, *, scoped=False, persistent=False, profile='linux-cli'):
+        self.profile = profile
         self._create, self._devnull = create, devnull
         self._scoped, self._persistent = scoped, persistent
         self._active, self._lock = set(), Lock()
 
     @classmethod
-    def modal(cls, app, domains=(), *, interactive=False, volume=None):
+    def modal(cls, app, domains=(), *, interactive=False, volume=None, profile='linux-cli'):
         import modal
         from modal.stream_type import StreamType
 
@@ -107,22 +108,29 @@ class SandboxProvider:
         # Host closes idle sessions; cloud timers bound cost even if the host crashes.
         lifetime, idle = (900, 360) if interactive else (LIFETIME, 45)
         cpu, memory = ((0.125, 1), (128, 512)) if interactive else ((1, 1), (512, 512))
+        argv, root = ("/bin/sleep", str(lifetime)), ROOT
+        if profile != "linux-cli":
+            from desktop import profile_config
+            if not interactive or volume is None:
+                raise ValueError("Desktop requires a dedicated persistent Volume")
+            image, argv, root, memory = profile_config(modal, profile)
         def create(owner):
             # Modal mounts only this directory (creating it when absent).
             # A stable named guest also rejects a second live writer in the
             # same dedicated App, even after the Node/Python host restarts.
             storage = {}
             if volume is not None:
-                storage["volumes"] = {ROOT: volume.with_mount_options(sub_path=resident_storage_path(owner))}
+                path = resident_storage_path(owner) + ("" if profile == "linux-cli" else "/" + profile)
+                storage["volumes"] = {root: volume.with_mount_options(sub_path=path)}
                 storage["name"] = "resident-" + resident_storage_key(owner)[:48]
             else:
                 storage["volumes"] = {}
             return modal.Sandbox.create(
-                "/bin/sleep", str(lifetime), app=app, image=image, workdir=ROOT, timeout=lifetime, idle_timeout=idle,
+                *argv, app=app, image=image, workdir=root, timeout=lifetime, idle_timeout=idle,
                 cpu=cpu, memory=memory, secrets=[], include_oidc_identity_token=False,
                 **storage, **network,
             )
-        return cls(create, StreamType.DEVNULL, scoped=True, persistent=volume is not None)
+        return cls(create, StreamType.DEVNULL, scoped=True, persistent=volume is not None, profile=profile)
 
     @contextmanager
     def open(self, owner):
@@ -140,6 +148,7 @@ class SandboxProvider:
         except Exception:
             raise CompletionUnknown("Sandbox allocation not confirmed") from None
         ws = _Workspace(sb, self._devnull, persistent=self._persistent)
+        ws.profile = self.profile
         try:
             yield ws
         finally:
@@ -165,7 +174,7 @@ class _Workspace:
         with self.lock:
             if self.closed:
                 raise RuntimeError("Computer closed")
-            if self.operations >= 32:
+            if self.operations >= (480 if getattr(self, "profile", "linux-cli") != "linux-cli" else 32):
                 raise RuntimeError("Computer operation quota reached")
             self.operations += 1
             yield

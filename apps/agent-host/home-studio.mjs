@@ -27,7 +27,14 @@ try{
     [studioOrigin,homeOrigin]=servers.map(s=>'http://127.0.0.1:'+s.httpServer.address().port);
   }
   browser=await chromium.launch({headless:false,executablePath:process.env.CHROMIUM_PATH||undefined});
-  session=await openHomeStudio(browser,{studioOrigin,homeOrigin,directory,actorId,worldId});
+  let modalComputer;
+  if(process.env.AGENTSCAPE_MODAL_APP){
+    const {modalSessionProvider}=await import('../../services/workspace-providers/modal-sandbox/index.mjs');
+    const {MODAL_HOST_PYTHON:python,AGENTSCAPE_MODAL_APP:app,AGENTSCAPE_MODAL_VOLUME:volume,AGENTSCAPE_HOME_ACCOUNT:account}=process.env;
+    if(!volume||!account)throw Error('Configure a dedicated private Modal Volume and local operator account');
+    modalComputer={account,provider:modalSessionProvider({python,app,volume})};
+  }
+  session=await openHomeStudio(browser,{studioOrigin,homeOrigin,directory,actorId,worldId,modalComputer});
   console.log('Studio → Agent → 打开居民工作台。关闭 Studio 窗口以退出。');
   await new Promise(r=>{session.studio.once('close',r);browser.once('disconnected',r);process.once('SIGINT',r);process.once('SIGTERM',r);});
 }finally{try{await session?.close();}finally{await browser?.close();await Promise.allSettled(servers.map(s=>s.close()));await unlink(lock);}}

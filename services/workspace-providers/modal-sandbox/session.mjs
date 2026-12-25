@@ -19,11 +19,11 @@ export function modalSessionProvider({python,app,volume,idleMs=300000}, launch=s
     throw new TypeError('Invalid trusted computer configuration');
   const active=new Map();
   const keyFor=id=>JSON.stringify([id.world,id.actor]);
-  function start(id,key){
-    const entry={id,closing:false,unknown:false,pending:null,idle:null,buffer:Buffer.alloc(0)};
+  function start(id,key,profile){
+    const entry={id,profile,closing:false,unknown:false,pending:null,idle:null,buffer:Buffer.alloc(0)};
     active.set(key,entry);
     let child;
-    try{child=launch(python,['-E','-s','-B',bridge,app,'--session',...(volume===undefined?[]:[volume])],
+    try{child=launch(python,['-E','-s','-B',bridge,app,'--session',...(volume===undefined?[]:[volume]),...(profile==='linux-cli'?[]:[profile])],
       {windowsHide:true,stdio:['pipe','pipe','ignore']});}
     catch{entry.unknown=true;throw Error('Computer allocation not confirmed');}
     entry.child=child;
@@ -51,7 +51,7 @@ export function modalSessionProvider({python,app,volume,idleMs=300000}, launch=s
       if(newline!==entry.buffer.length-1){bad();return;}
       let result;
       try{result=JSON.parse(entry.buffer.toString('utf8',0,newline));
-        if(!Array.isArray(result?.exitCodes)||!Object.hasOwn(result,'project'))throw Error();}
+        if(profile==='linux-cli'?(!Array.isArray(result?.exitCodes)||!Object.hasOwn(result,'project')):!result?.desktop)throw Error();}
       catch{bad();return;}
       entry.buffer=Buffer.alloc(0);
       const p=entry.pending;entry.pending=null;clearTimeout(p.timeout);
@@ -68,23 +68,28 @@ export function modalSessionProvider({python,app,volume,idleMs=300000}, launch=s
     });
     return entry;
   }
-  return {
-    async runProject(owner,{project,run,export:files=[]}){
+  async function send(owner,profile,request){
       const id=identity(owner),key=keyFor(id);
-      const body=JSON.stringify({owner:id,project,run,export:files})+'\n';
+      const body=JSON.stringify({owner:id,...request})+'\n';
       if(Buffer.byteLength(body)>limit)throw RangeError('Project too large');
       let e=active.get(key);
-      if(e&&(e.id.session!==id.session||e.closing||e.unknown||e.pending))
+      if(e&&(e.profile!==profile||e.id.session!==id.session||e.closing||e.unknown||e.pending))
         throw Error('Computer unavailable: capacity or session');
-      if(!e){if(active.size>=2)throw Error('Computer unavailable: capacity');e=start(id,key);}
+      if(!e){if(profile!=='linux-cli'&&request.desktop?.action!=='frame')throw Error('Desktop expired: reconnect before input');if(active.size>=2)throw Error('Computer unavailable: capacity');e=start(id,key,profile);}
       clearTimeout(e.idle);
       return new Promise((resolve,reject)=>{
         const timeout=setTimeout(()=>{
           e.unknown=true;e.pending=null;reject(Error('Computer completion not confirmed'));void e.end();
-        },150000);
+        },profile==='linux-cli'?150000:300000);
         e.pending={resolve,reject,timeout};
         e.child.stdin.write(body,error=>{if(error&&e.pending){e.unknown=true;clearTimeout(timeout);e.pending=null;reject(Error('Computer completion not confirmed'));void e.end();}});
       });
+  }
+  return {
+    runProject:(owner,{project,run,export:files=[]})=>send(owner,'linux-cli',{project,run,export:files}),
+    async desktop(owner,profile,op){
+      if(!volume||!['linux-desktop','windows-desktop'].includes(profile))throw TypeError('Invalid desktop configuration');
+      const {desktop}=await send(owner,profile,{desktop:op});return desktop;
     },
     async close(owner){
       const id=identity(owner),e=active.get(keyFor(id));

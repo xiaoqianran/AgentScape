@@ -45,7 +45,7 @@ def execute(provider, owner, request):
         return run_in_workspace(ws, request)
 
 
-def serve(provider_factory, source, sink, *, persistent=False):
+def serve(provider_factory, source, sink, *, persistent=False, profile='linux-cli'):
     """One trusted pipe, one authenticated owner, lazy guest; EOF closes it."""
     with ExitStack() as stack:
         workspace = owner = None
@@ -57,7 +57,14 @@ def serve(provider_factory, source, sink, *, persistent=False):
                 if len(line) > WIRE_LIMIT or not line.endswith(b"\n"):
                     raise ValueError("Invalid frame")
                 request = json.loads(line)
-                principal = validate(request, allow_existing=persistent)
+                if profile == "linux-cli":
+                    principal = validate(request, allow_existing=persistent)
+                else:
+                    from desktop import validate as validate_input
+                    if not isinstance(request, dict) or set(request) != {"owner", "desktop"}:
+                        raise ValueError("Invalid desktop request")
+                    principal = Principal(**request["owner"])
+                    validate_input(request["desktop"])
                 if owner is not None and principal != owner:
                     raise ValueError("Principal changed")
             except (TypeError, ValueError, UnicodeError, RecursionError):
@@ -65,22 +72,29 @@ def serve(provider_factory, source, sink, *, persistent=False):
             if workspace is None:
                 owner = principal
                 workspace = stack.enter_context(provider_factory().open(owner))
-            result = run_in_workspace(workspace, request)
+            if profile == "linux-cli":
+                result = run_in_workspace(workspace, request)
+            else:
+                from desktop import request as desktop_request
+                result = {"desktop": desktop_request(workspace, request["desktop"])}
             sink.write(json.dumps(result, ensure_ascii=False).encode("utf-8") + b"\n")
             sink.flush()
 
 
 def session_main():
-    volume_name = sys.argv[3] if len(sys.argv) == 4 else None
+    volume_name = sys.argv[3] if len(sys.argv) >= 4 else None
+    profile = sys.argv[4] if len(sys.argv) == 5 else 'linux-cli'
+    if profile not in ('linux-cli','linux-desktop','windows-desktop'):
+        return 2
     if volume_name is not None and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", volume_name):
         return 2
     def factory():
         import modal
         app = modal.App.lookup(sys.argv[1], create_if_missing=False)
         volume = modal.Volume.from_name(volume_name, create_if_missing=False, version=2) if volume_name is not None else None
-        return SandboxProvider.modal(app, interactive=True, volume=volume)
+        return SandboxProvider.modal(app, interactive=True, volume=volume, profile=profile)
     try:
-        return serve(factory, sys.stdin.buffer, sys.stdout.buffer, persistent=volume_name is not None)
+        return serve(factory, sys.stdin.buffer, sys.stdout.buffer, persistent=volume_name is not None, profile=profile)
     except CompletionUnknown:
         return 1
     except Exception:
@@ -111,4 +125,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(session_main() if len(sys.argv) in (3, 4) and sys.argv[2] == "--session" else main())
+    sys.exit(session_main() if len(sys.argv) in (3, 4, 5) and sys.argv[2] == "--session" else main())

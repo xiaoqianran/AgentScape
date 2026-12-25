@@ -2,7 +2,7 @@
 <title>AgentScape · 居民工作台</title><style>
 *{box-sizing:border-box}body{margin:2rem auto;max-width:48rem;padding:0 1rem;color:#243435;font:16px system-ui}
 textarea,input,select,button{font:inherit;padding:.45rem}textarea{width:100%;height:12rem;font:15px monospace}button{cursor:pointer}
-fieldset{border:0;padding:0;margin:1rem 0}img{display:block;max-width:100%;margin:1rem 0}output{display:block;margin:1rem 0}
+fieldset{border:0;padding:0;margin:1rem 0}[hidden]{display:none!important}img{display:block;max-width:100%;margin:1rem 0}output{display:block;margin:1rem 0}
 </style>
 <h1>居民工作台</h1><p id="resident"></p><p>草稿只有居民可见。电视只显示明确发布的静态版本，不会跟随草稿修改。</p>
 <fieldset disabled><label id="framework" hidden>创作方式 <select id="engine"></select></label><p></p><label>私人网页 HTML<textarea id="html" maxlength="16384"></textarea></label>
@@ -11,4 +11,13 @@ fieldset{border:0;padding:0;margin:1rem 0}img{display:block;max-width:100%;margi
 <img id="image" hidden alt="私人草稿预览">
 <hr><label>房间电视 <select id="tv"><option value="tv-a">客厅电视 A</option><option value="tv-b">卧室电视 B</option></select></label>
 <button id="publish">发布已保存版本</button> <button id="revoke">撤销播放</button> <button id="view">查看访客画面</button></fieldset>
+<fieldset id="private-computer" hidden><legend>居民私人电脑 · Modal</legend>
+<label>环境 <select id="guest"><option value="linux-cli">Linux 无桌面（Python 任务）</option><option value="linux-desktop">Linux 桌面</option><option value="windows-desktop">Windows 桌面（Beta）</option></select></label>
+<button id="connect-computer">连接</button> <button id="close-computer" disabled>断开并释放</button>
+<p>按需计费，闲置后回收。工作文件保存在居民目录，不会投到电视。</p>
+<section id="cli" hidden><label>Python 代码<textarea id="program">print(1+1)</textarea></label><button id="run-computer">运行</button></section>
+<section id="gui" hidden><button id="capture">刷新画面</button> <input id="type-text" maxlength="512" aria-label="输入到桌面的文字">
+<button id="send-text">输入</button> <button data-key="selectAll">全选</button> <button data-key="save">保存</button> <button data-key="enter">回车</button>
+<img id="desktop-frame" alt="私人桌面：点击图像对应位置操作" draggable="false"></section>
+<pre id="computer-result" role="status"></pre></fieldset>
 <output role="status"></output><script type="module" src="/panel.js"></script></html>

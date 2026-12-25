@@ -9,7 +9,7 @@ it('scopes optional real MCP tools by authorized account, world and grant; revoc
   const blocked=Object.freeze({...alice,actorId:'visitor'});
   const active=new Set([alice,bob,blocked]),calls=[],closed=[];
   let revoke;
-  const provider={async runProject(owner,request){
+  const frames=[];const provider={async desktop(owner,profile,op){frames.push([owner,profile,op]);if(revoke)await revoke();return {png:'cHJpdmF0ZS1mcmFtZQ=='};},async runProject(owner,request){
     calls.push([owner,request]);if(revoke)await revoke();
     return {exitCodes:[0],project:{version:1,files:{'out.txt':'private'}}};
   },async close(owner){closed.push(owner);}};
@@ -33,6 +33,14 @@ it('scopes optional real MCP tools by authorized account, world and grant; revoc
     expect(calls[0][0]).toBe(calls[2][0]);
     const bad=await a.callTool({name:'home_computer_run',arguments:{...args,owner:{world:'bad'}}});
     expect(bad.isError).toBe(true);expect(calls).toHaveLength(3);
+    const frame={name:'home_computer_desktop',arguments:{profile:'windows-desktop',op:{action:'frame'}}};
+    expect((await a.callTool(frame)).content[0]).toMatchObject({type:'image',mimeType:'image/png',data:'cHJpdmF0ZS1mcmFtZQ=='});
+    expect(frames[0][0]).toBe(calls[0][0]);
+    expect((await a.callTool({...frame,arguments:{...frame.arguments,owner:'someone else'}})).isError).toBe(true);
+    expect(frames).toHaveLength(1);
+    revoke=async()=>active.delete(bob);
+    const stale=await b.callTool(frame);expect(stale.isError).toBe(true);expect(JSON.stringify(stale)).not.toContain('cHJpdmF0ZS1mcmFtZQ==');
+    active.add(bob);
     revoke=async()=>active.delete(alice);
     const r=await a.callTool({name:'home_computer_run',arguments:args});
     expect(r.isError).toBe(true);expect(JSON.stringify(r)).not.toContain('private');

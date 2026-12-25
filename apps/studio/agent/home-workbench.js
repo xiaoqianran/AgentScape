@@ -30,3 +30,5 @@ function selection(s){
 $('#engine').onchange=()=>act(async()=>{selection(await command('select',$('#engine').value));return '已保存居民的创作方式';});
 await act(async()=>{const s=await command('read');selection(s);$('#resident').textContent=s.world+' / '+s.resident;
   saved=html.value=s.content;$('#agent').hidden=!s.canAuthor;return '工作台已就绪';});
+
+const {bindComputer}=await import('/computer.js');await bindComputer(command);

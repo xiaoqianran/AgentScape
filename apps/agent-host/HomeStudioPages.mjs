@@ -1,3 +1,4 @@
+import {homeStudioComputer} from './HomeStudioComputer.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHomeStudio} from './HomeStudio.mjs';
 import {bindHomeTVs} from '../../examples/interactive-home/tv-viewer.mjs';
@@ -7,17 +8,17 @@ const origin=v=>{const u=new URL(v);if(u.origin!==v||u.protocol!=='http:'||!['12
   throw Error('Expected loopback origin');return v;};
 const main=(p,f)=>!p.isClosed()&&p.mainFrame()===f;
 // Studio can only focus this operator's workbench. Never give same-origin scene scripts private tools.
-export async function openHomeStudio(browser,{studioOrigin,homeOrigin,workspaceBrowser,onError=()=>{},...options}){
+export async function openHomeStudio(browser,{studioOrigin,homeOrigin,workspaceBrowser,modalComputer,onError=()=>{},...options}){
   origin(studioOrigin);origin(homeOrigin);
   const contexts=[],fresh=async()=>{const c=await browser.newContext({serviceWorkers:'block'});contexts.push(c);return c;};
-  let viewer,clear,panel,studio,home,opening,worker;
+  let viewer,clear,panel,studio,home,opening,worker,desk;
   const isViewer=p=>{const u=new URL(p.url());return u.origin===homeOrigin&&u.pathname==='/desk.html';};
   async function screenRefresh(p){
     if(!p||p.isClosed()||!isViewer(p))return;
     await p.waitForFunction(()=>document.querySelector('#room-tvs:not(:disabled)'),null,{polling:100,timeout:15000});
     if(!p.isClosed()&&isViewer(p))await p.evaluate(()=>document.querySelector('#room-tvs')?.click());
   }
-  async function close(){await Promise.allSettled(contexts.map(c=>c.close()));try{await home?.close();}finally{await worker?.close();}}
+  async function close(){try{await desk?.close();}finally{await Promise.allSettled(contexts.map(c=>c.close()));try{await home?.close();}finally{await worker?.close();}}}
   try{
     // Keep passive off-screen captures independent of the foreground Studio/TV WebGL compositor.
     const renderer=workspaceBrowser??(worker=await browser.browserType().launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined}));
@@ -42,17 +43,22 @@ export async function openHomeStudio(browser,{studioOrigin,homeOrigin,workspaceB
     const headers={'cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
     await operator.route('**/*',async route=>{
       const url=route.request().url();
-      if(url!==privateURL&&url!==privateURL+'panel.js')return route.abort();
-      const script=url.endsWith('panel.js'),file=script?'home-workbench.js':'home-workbench.html';
+      if(![privateURL,privateURL+'panel.js',privateURL+'computer.js'].includes(url))return route.abort();
+      const script=url.endsWith('.js'),file=url.endsWith('/computer.js')?'home-computer.js':script?'home-workbench.js':'home-workbench.html';
       return route.fulfill({contentType:script?'application/javascript':'text/html; charset=utf-8',headers,
         body:await readFile(new URL('../studio/agent/'+file,import.meta.url))});
     });
     async function openPanel(){
       if(!panel||panel.isClosed()){
         panel=await operator.newPage();const p=panel;
+        const mine=modalComputer&&homeStudioComputer(modalComputer.provider,{account:modalComputer.account,
+          worldId:options.worldId??'interactive-home',actorId:options.actorId??'helper'});
+        desk=mine;p.once('close',()=>{void mine?.close().catch(()=>{});});
         await p.exposeBinding('homeCommand',async({frame},action,value)=>{
           if(!main(p,frame)||frame.url()!==privateURL)throw Error('HOME_STUDIO_UNAVAILABLE');
-          try{return action==='view'?await openViewer():await home.execute(action,value);}
+          try{if(action==='computerAvailable')return !!mine;
+            if(action==='computer'){if(!mine)throw Error();return await mine.execute(value?.action,value?.input);}
+            return action==='view'?await openViewer():await home.execute(action,value);}
           catch(e){onError(typeof e?.code==='string'&&/^[A-Z_]+$/.test(e.code)?e.code:'HOME_STUDIO_UNAVAILABLE');throw Error('HOME_STUDIO_UNAVAILABLE');}
         });
         await p.goto(privateURL);
