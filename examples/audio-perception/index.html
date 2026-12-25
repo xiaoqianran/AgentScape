@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentScape 音频决策实验室</title>
+<style>
+*{box-sizing:border-box}body{background:#101925;color:#e6eef6;margin:0 auto;max-width:960px;padding:24px;font:16px/1.55 system-ui}
+h1{margin:0}p{color:#b7c6d7}button{font:inherit;padding:8px 12px;border:0;border-radius:6px;cursor:pointer}
+canvas{display:block;width:100%;height:auto;border-radius:10px;margin:20px 0}
+#result{white-space:pre-wrap;background:#182637;padding:16px;border-radius:8px;overflow:auto}
+</style>
+<h1>音频决策实验室</h1>
+<p>脚本夹具，不是 Jev 实测。两个 NPC 共用决策服务；近处角色能听到门边音箱和 TV 的场景信号，远处角色听不到。此页面不会访问麦克风、调用云端或自动执行行为。</p>
+<div id="stage"></div>
+<button id="run" disabled>集中验证五种用法</button>
+<output id="status" data-state="loading">加载场景</output>
+<pre id="result" hidden></pre>
+<script type="module" src="./main.js"></script>
+</html>
