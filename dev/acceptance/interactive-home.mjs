@@ -19,7 +19,8 @@ const gate=()=>document.querySelector('output[data-error],output[data-result],ou
 try {
   browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   for(const [layout,searched] of [['kitchen',['kitchen']],['living',['kitchen','living']],['missing',['kitchen','living']]]){
-    const page=await browser.newPage({viewport:{width:640,height:400}}),errors=[];
+    // The fixed controls must remain reachable after the log grows on a compact screen.
+    const page=await browser.newPage({viewport:layout==='living'?{width:320,height:240}:{width:640,height:400}}),errors=[];
     try {
       page.on('pageerror',e=>errors.push(e.message));
       await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/?cup='+layout);
