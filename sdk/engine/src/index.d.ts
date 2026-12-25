@@ -261,7 +261,12 @@ export interface ThermalRun { elapsedSec:number; frames:number; entities:Thermal
 
 /** Trusted host-owned codec. parse and migrations are pure and synchronous; only durable JSON leaves parse. */
 export interface SceneExtensionCodec { id:string; version:number; parse(state:unknown):unknown; migrate?:Record<number,(state:unknown)=>unknown> }
+export interface SceneDisplayHandle {
+  refresh():Promise<'published'|'no-signal'>; clear():Promise<'published'|'no-signal'>; status():'published'|'no-signal'; dispose():void;
+}
 export interface SceneHandle {
+  /** Local presentation only: authored environment display, no raw object access or MCP operation. */
+  attachDisplay(options:{id:string;width:number;height:number;capture:(signal:AbortSignal)=>Promise<Blob>}):SceneDisplayHandle;
   readonly extensionState:{get(id:string):unknown;set(id:string,state:unknown,options?:{required?:boolean;expectedRevision?:number}):Promise<void>};
   registerEntity(definition: ProjectEntityDefinition): () => void;
   registerAction(definition: ProjectActionDefinition): () => void;

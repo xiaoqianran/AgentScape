@@ -5,6 +5,7 @@ import { createScenePersistence } from './ScenePersistence.js';
 import { restoreCheckpointKey } from './ManagedCheckpoint.js';
 import { sceneError, sceneInteractionSchema, scenePerceptionSchema } from './SceneContracts.js';
 import { createSceneLifecycle } from './SceneLifecycle.js';
+import { createSceneDisplays } from './SceneDisplays.js';
 import { expectedSceneRevision, physicsInspectInput } from './SceneControlContracts.js';
 import { SCENE_LEGACY_SKILLS } from './SceneSkillNames.js';
 import * as z from 'zod/v4';
@@ -35,6 +36,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   world.styleSystem=styles;
   world.rendering?.attachStyleSystem?.(styles);
   const { assertOpen, assertIdle, exclusive, result } = lifecycle;
+  const displays=createSceneDisplays(world,assertOpen);
   const edit = createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision: lifecycle.getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables });
   const jobController = createSceneJobController(world, { tools, assertOpen, assertIdle, setBusy: lifecycle.setBusy, quarantine:lifecycle.quarantine, actors: () => facade.actors(), onProjectAction: () => { lifecycle.incrementRevision(); }, result });
   const persistence = createScenePersistence(world, { name, styles, assertIdle, exclusive, result, managed:ownsWorld });
@@ -60,6 +62,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   };
   const facade = {
     getLifecycleState: lifecycle.getState,
+    attachDisplay: options=>displays.attach(options),
     getRevision() { assertOpen(); return lifecycle.getRevision(); },
     captureProjectState(capture) { return exclusive(capture); },
     registerEntity(definition) { assertOpen(); world.assertWritable(); return world.projectCapabilities.registerEntity(definition); },
@@ -320,6 +323,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       if (!lifecycle.close()) return;
       services.delete(world);
       jobController.dispose();
+      displays.dispose();
       for (const name of facadeSkills) world.skills?.unregister?.(name);
       edit.dispose();
       styles.dispose();
