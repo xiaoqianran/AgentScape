@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Guest district</title>
+<style>
+body{font:1rem system-ui;margin:0;color:#e6e9e8;background:#142724}
+header{padding:1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+h1{font-size:1.3rem;margin:0 .5rem 0 0}
+button{font:inherit;padding:.55rem;border:0;border-radius:.3rem}
+#viewport{height:calc(100dvh - 110px);min-height:300px}
+canvas{display:block}
+output{width:100%;display:block}
+</style></head>
+<body>
+<header><h1>Guest district</h1><button data-destination="home" disabled>Walk home</button><button data-destination="cafe" disabled>Walk to café</button><button id="save" disabled>Save district</button><output role="status">Loading authored district…</output><output id="position" aria-label="Resident position"></output></header>
+<main id="viewport" aria-label="District"></main>
+<script type="module" src="./player.js"></script>
+</body></html>

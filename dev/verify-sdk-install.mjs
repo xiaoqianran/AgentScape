@@ -171,6 +171,15 @@ try {
   for (const command of ['create','reopen']) {
     execFileSync(process.execPath,['life-district.mjs',command],{cwd:consumer,stdio:'inherit'});
   }
+  // Build the custom player with the actual authored bundle, only from installed packages.
+  const lifePlayer=join(consumer,'life-player');mkdirSync(join(lifePlayer,'public'),{recursive:true});
+  for(const file of ['index.html','player.js'])
+    writeFileSync(join(lifePlayer,file),readFileSync(join(root,'examples/life-sdk',file)));
+  writeFileSync(join(lifePlayer,'public/life-district.bundle.json'),readFileSync(join(consumer,'life-district.bundle.json')));
+  execFileSync(process.execPath,[join(consumer,'node_modules/agentscape3d-engine/cli.mjs'),'assets','public'],{cwd:lifePlayer,stdio:'inherit'});
+  execFileSync(process.execPath,[join(consumer,'node_modules/vite/bin/vite.js'),'build','--base','/life-player/'],{cwd:lifePlayer,stdio:'inherit'});
+  if(!readFileSync(join(lifePlayer,'dist/life-district.bundle.json')).equals(readFileSync(join(consumer,'life-district.bundle.json'))))
+    throw new Error('Authored bundle changed in player build');
   writeFileSync(join(consumer, 'table.json'), readFileSync(join(root, 'examples/recipes/table.json')));
   writeFileSync(join(consumer, 'create.mjs'), `
 import { AgentScape } from 'agentscape3d-engine';
