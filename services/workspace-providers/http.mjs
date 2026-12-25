@@ -52,6 +52,8 @@ export function httpScreenTransport(endpoint, {token, modalProxy, timeoutMs = 10
     },
     readFrame: (key,signal) => request('GET',route(key)+'/frame',undefined,signal,LIMIT),
     click: async (key,pixel,signal) => { await request('POST',route(key)+'/click',pixel,signal,0); },
+    text: async (key,value,signal) => { await request('POST',route(key)+'/text',{value},signal,0); },
+    press: async (key,value,signal) => { await request('POST',route(key)+'/press',{value},signal,0); },
     closeScreen: async key => { await request('DELETE',route(key),undefined,undefined,0); },
   };
 }
