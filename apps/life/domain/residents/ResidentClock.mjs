@@ -32,6 +32,7 @@ export async function withResidentClock({
   return withWorldFileLock(join(directory,'life-resident-clock-'+scope+'.mutex.sqlite'),async()=>{
     const epoch=randomUUID();
     let state=await file.read();
+    const restored=state!==undefined;
     const validRecord=s=>exact(s,['schema','scope','worldId','msPerGameMinute','wallAnchorMs','gameMinute','revision','events'])&&
       s.schema===SCHEMA&&s.scope===scope&&s.worldId===worldId&&s.msPerGameMinute===msPerGameMinute&&
       uint(s.wallAnchorMs)&&uint(s.gameMinute)&&uint(s.revision)&&Array.isArray(s.events)&&
@@ -71,6 +72,7 @@ export async function withResidentClock({
     // stored event count, independent of elapsed minutes or number of physics steps.
     await advance();
     const api=Object.freeze({
+      restored,
       observe(caller){authorize(caller);return {...view(),fault};},
       tick(caller){authorize(caller);return enqueue(async()=>{await advance();return view();});},
       schedule(caller,{epoch:lease,expectedRevision,event}={}){

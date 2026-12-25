@@ -33,3 +33,23 @@ The existing schedule accepts an optional closed activity enum: shift (default, 
 Home-break history proves arrival home, not sitting, sleeping, elapsed rest or a measured biological need. The current managed district has no registered seated posture capability; the native example's separate project-level capability cannot be silently imported into this persisted scene. Meeting history proves co-presence, not friendship sentiment, conversation or autonomous reasoning. Nothing changes wages or health because a day passed offline. The same host, timer, calendar and atomic persistence remain in place.
 
 Each real navigation has a trusted host step budget (default/max 6000 per action). On exhaustion the host cancels its own job and drains up to 240 cooperative steps before teardown. The accepted intent remains unknown on reopen, without replay or publishing partial motion. The shorter host-only budget used by the regression exercises actual SceneFacade cancellation and close, not a mocked engine. A runtime that cannot settle even after cancellation fails closed; the supervisor must terminate it rather than retry in the same running world.
+
+## Connected Life pilot (M4D)
+
+The source checkout now hosts a loopback-only transport. Start the existing web development or preview server on a loopback address; set the exact web origin, a private persistent data directory, and four **different**, randomly generated 32+ character tokens (URL-safe characters only). Example PowerShell:
+
+```powershell
+$env:LIFE_HOST_DIR = 'D:\private\life-town'
+$env:LIFE_UI_ORIGIN = 'http://127.0.0.1:4173'
+$env:LIFE_OPERATOR_TOKEN = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+$env:LIFE_PLAYER_TOKEN = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+$env:LIFE_A_TOKEN = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+$env:LIFE_B_TOKEN = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+node apps/life/host.mjs
+```
+
+Open `http://127.0.0.1:4173/apps/life/?mode=host` and enter the local host address and the corresponding token from your private operator environment. Keep the token values private; don't copy them into URLs or saves. Retain the same private config across process restarts. The operator schedules one of three predefined resident obligations, the player walks to a fixed destination, each resident token observes only their own position/tasks. These are not owner MCP credentials. Player receives three public body positions and only its own movement receipts; it has no resident schedule/receipt access. A rejecting Origin, Host or token cannot reach the world operation. This source host does not expose public or cross-device hosting, TLS or account login.
+
+The ordinary default Life route remains a separate local game. Hosted mode never loads the local player scene/physics or its localStorage save and never silently falls back on loss of connection. It initially shows a read-only layout projection of the canonical district and committed actor positions, not the full standalone 3D game. Host's private single SceneFacade advances only during verified operations. Host epoch, committed sequence and player receipt version are separate from the resident calendar revision; stale epoch/version conflicts and incompatible request-ID reuse are rejected. The browser never automatically resubmits an ambiguous request. Player's movement ledger is optional on the v1 world checkpoint (older saves still read); a started operation becomes unknown after restart and its previous committed positions persist. If a previously initialized calendar exists but the checkpoint is missing, the host refuses startup rather than resetting the player or residents.
+
+M4D only supports player walking and resident shift/break/meeting via this transport. Commerce, inventory, instrument and workshop features remain local-mode only; full remote 3D object replication, public networking and automatic brain-driven behavior are separate work.

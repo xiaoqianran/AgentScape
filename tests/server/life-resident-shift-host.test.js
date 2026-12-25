@@ -126,3 +126,29 @@ it('cancels and drains a real navigation job when the trusted step budget is exh
     });
   }finally{await rm(directory,{recursive:true,force:true});}
 },30000);
+
+it('keeps player movement pending on hard budget exhaustion and refuses replay after reopen',async()=>{
+  const {withResidentShiftHost}=await import('../../apps/life/domain/residents/ShiftHost.mjs');
+  const directory=await mkdtemp(join(tmpdir(),'life-player-limit-'));
+  const principal={},playerPrincipal={},config={directory,worldId:'town',ownerId:'owner',principal,playerPrincipal,now:()=>1000,pollMs:1000000};
+  let request,positions;
+  try{
+    await withResidentShiftHost({...config,maxSteps:1},async host=>{
+      const v=host.observe(playerPrincipal);positions=v.positions;
+      request={id:randomUUID(),epoch:v.epoch,expectedVersion:0,place:'creation_studio'};
+      expect(()=>host.walk(principal,request)).toThrow('LIFE_PLAYER_FORBIDDEN');
+      await expect(host.walk(playerPrincipal,request)).rejects.toThrow('LIFE_SHIFT_STEP_LIMIT');
+      expect(host.observe(playerPrincipal).positions).toEqual(positions);
+    });
+    await withResidentShiftHost(config,async host=>{
+      const v=host.observe(playerPrincipal);
+      expect(v.positions).toEqual(positions);expect(v.playerRequests).toEqual([{id:request.id,place:request.place,status:'unknown'}]);
+      await expect(host.walk(playerPrincipal,request)).rejects.toThrow('LIFE_PLAYER_STALE_SESSION');
+      expect(await host.walk(playerPrincipal,{...request,epoch:v.epoch})).toEqual(v.playerRequests[0]);
+      expect(host.observe(playerPrincipal).positions).toEqual(positions);
+    });
+    const checkpoint=(await readdir(directory)).find(n=>/^life-resident-shifts-.*\.json$/u.test(n));
+    await rm(join(directory,checkpoint));
+    await expect(withResidentShiftHost(config,()=>{})).rejects.toThrow('LIFE_SHIFT_MISSING_CHECKPOINT');
+  }finally{await rm(directory,{recursive:true,force:true});}
+},30000);
