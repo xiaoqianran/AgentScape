@@ -29,6 +29,10 @@ const stack = await startLocalAgentStack({adapters: [observer]});
 - 注册的是可信任的 Node 代码，**不是运行不可信插件的沙箱**。不扫描目录、不从浏览器安装模块，不给模型 Shell、本地文件或凭据。工具仍遵守原有 Studio 受限 MCP、会话及项目的权限；SDK、Home 策略和原有模式未改变。第三方框架包须由开发者自行集成并验证。
 - 通用 Host 使用官方 MCP 客户端；只在选择内置 Pi 或 DSH 时加载对应后端。开发仓库安装依赖时仍可能装入内置后端的软件包。
 
+## 可选：角色音频判断
+
+可信宿主可通过 `startLocalAgentStack({audioDecisionClient})` 为已授权的角色按片段提供分类、判断和评分。同一宿主共用一个客户端，默认保持关闭；[音频权限及接口](../mcp-server/audio-decisions.md)。
+
 ## Home：让策略逐步操作已绑定的世界
 
 `HomeEpisode.js` 是可选的单任务入口，不改 Studio 的 Pi/DSH 流程。调用方先绑定**一个世界、一个角色和一个只读验收器**，不能让模型决定绑定对象。一次任务的最小接法：
