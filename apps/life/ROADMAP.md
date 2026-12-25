@@ -11,7 +11,7 @@ The game is an independent client built on the shared AgentScape world engine. S
 | M4 Persistent residents | Resident clock, schedules, needs, jobs and social relations in one authoritative persistent world. Resume due events rather than simulating frames or keeping AI/Sandboxes alive while offline. Multi-client and restart correctness. |
 | M5 Delivery | External developers create and run Life from released SDKs, residents have only authorized MCP operations, human players need neither code nor Studio. Validate separate installation before releasing; no per-object bespoke CLI. |
 
-M0 merged in PR #91 (`ac4fb3cc`). M1/M2 real player preview and targeted tests passed; PR #92 is undergoing full CI. M3 uses independent branches off that fixed slice; merge only after M1/M2 is green. M4's durable clock and M5's external package installation are partial foundations, not completed milestones.
+M0 merged in PR #91 (`ac4fb3cc`). M1/M2 merged through PR #92 (`99e48738`) after all 13 applicable CI jobs passed. M3 uses independent branches off that fixed slice; merge only after integrated verification is green. M4's durable clock and M5's external package installation are partial foundations, not completed milestones.
 
 ## M3 working agreements
 
