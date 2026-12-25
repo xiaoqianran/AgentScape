@@ -73,6 +73,11 @@ test('two independent Life residents physically hand off a sample and review a r
     const {audit}=proof;
     expect(audit.authorPickup).not.toBeNull();expect(audit.authorPickup).toBeLessThan(audit.handoff);
     expect(audit.handoff).toBeLessThan(audit.authorClear);expect(audit.authorClear).toBeLessThanOrEqual(b.cleared.tick);
+    // The stricter visible return bay must actually be physically clear on its
+    // first qualifying committed tick; never accept a timestamp tolerance.
+    const bay=proof.clearance.returnBay;
+    expect(bay).not.toBeNull();expect(bay.solver[0]).toBeLessThan(-1);expect(bay.solver[2]).toBeGreaterThan(.1);
+    expect(bay.tick).toBeGreaterThanOrEqual(audit.authorClear);expect(bay.tick).toBeLessThanOrEqual(b.cleared.tick);
     expect(b.cleared.tick).toBeLessThan(audit.reviewerPickup);expect(audit.reviewerPickup).toBeLessThan(audit.delivered);
     expect(audit.prematurePickup).toBe(false);expect(audit.decoyMoved).toBe(false);
     expect(proof.held).toEqual([null,null]);
