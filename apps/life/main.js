@@ -3,6 +3,8 @@ import {actorId,orderId,createDistrictProject,destinations,districtVersion,upgra
 import {mountLifeMusicHall} from './domain/music/LifeMusicHall.js';
 import {mountLifeWorkshopDisplay} from './domain/workshop/WorkshopDisplay.js';
 import {LocalActorBridge,isLocalLife} from './LocalActorBridge.js';
+import {studioMeeting,studioMeetingCodec} from './domain/residents/StudioMeeting.js';
+import {mountMeeting} from './domain/residents/MeetingControls.js';
 import './style.css';
 // This branch also runs before the independent economy package is merged.
 const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy.js',{eager:true}))[0];
@@ -10,6 +12,7 @@ const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy
 const $=id=>document.getElementById(id);
 const storageKey='agentscape.life.district.v1';
 let scene,busy=false,order,closed=false,economy,economyView,music,workshop;
+let stopMeeting,checkpointId=null,conflicted=false,playerHoldingLamp=false;
 let locationId='home',residentBridge=null,residentTimer=null,refreshing=false,bridgeStopping=false;
 const ready=()=>scene?.getLifecycleState()==='ready';
 const disablePlayerControls=()=>document.querySelectorAll('nav button,.actions button,#save,#music-audio,#music-samples,[data-midi]').forEach(button=>button.disabled=true);
@@ -48,6 +51,7 @@ async function refresh() {
     $('music-samples').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
     for(const button of document.querySelectorAll('[data-midi]'))button.disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
     const heldLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
+    playerHoldingLamp=Boolean(heldLamp);
     $('save').disabled=busy||order?.status==='carrying'||heldLamp;
     if(economy){
       economyView=await economy.status();
@@ -69,9 +73,22 @@ async function run(fn) {
   catch(error){status('未完成：'+(error.code||error.message)); console.warn(error);}
   finally {busy=false; await refresh();}
 }
-async function save() {
+// A stale same-origin tab may explore, but cannot replace another writer's save.
+async function exclusive(fn){
+  const guarded=async()=>{
+    const raw=localStorage.getItem(storageKey);
+    const version=raw===null?null:(JSON.parse(raw).saveId??'legacy');
+    if(version!==checkpointId){conflicted=true;throw Error('其他页面已保存，请刷新此页。');}
+    return fn();
+  };
+  return navigator.locks?navigator.locks.request(storageKey,guarded):guarded();
+}
+const save=()=>exclusive(writeSave);
+async function writeSave() {
   const bundle=(await scene.save()).value;
-  localStorage.setItem(storageKey,JSON.stringify({bundle,locationId,districtVersion}));
+  const saveId=crypto.randomUUID();
+  localStorage.setItem(storageKey,JSON.stringify({bundle,locationId,districtVersion,saveId}));
+  checkpointId=saveId;
 }
 function mountResidents(){
   if(!isLocalLife())return;
@@ -129,9 +146,10 @@ function mountResidents(){
 async function start() {
   const raw=localStorage.getItem(storageKey);
   const checkpoint=raw?JSON.parse(raw):null;
+  checkpointId=checkpoint?(checkpoint.saveId??'legacy'):null;
   if(checkpoint&&(checkpoint.districtVersion??1)>districtVersion)throw Error('存档来自较新的街区版本。');
   scene=await AgentScape.open({canvas:'#viewport',rendererMode:'webgl2',autoStart:true,
-    extensionCodecs:economyModule?[economyModule.lifeEconomyCodec]:[],
+    extensionCodecs:[studioMeetingCodec,...(economyModule?[economyModule.lifeEconomyCodec]:[])],
     ...(checkpoint?{bundle:checkpoint.bundle}:{project:createDistrictProject()})});
   if(checkpoint){
     locationId=checkpoint.locationId;
@@ -207,6 +225,10 @@ async function start() {
     locationId='home';await save();status('台灯已放在住宅桌面并保存。');
   });
   $('save').onclick=()=>run(async()=>{await save();status('已保存当前世界。');});
+  stopMeeting=mountMeeting({meeting:studioMeeting(scene),exclusive,writeSave,run,
+    available:()=>!closed&&!document.hidden&&!residentBridge&&!bridgeStopping&&!conflicted,
+    idle:()=>!busy&&!refreshing&&ready()&&!playerHoldingLamp&&order?.status!=='carrying',
+    conflicted:()=>conflicted});
   mountResidents();
   status(checkpoint?'已恢复街区存档。':'欢迎来到晨光街区，选择咖啡店开始。');
   await refresh();
@@ -217,7 +239,7 @@ addEventListener('pagehide',event=>{
   // or credentials are persisted. A frozen tab must not retain admissions.
   residentBridge=null;
   if(!event.persisted){
-    closed=true;clearInterval(residentTimer);
+    closed=true;clearInterval(residentTimer);stopMeeting?.();
     const finish=()=>{workshop?.dispose();music?.dispose();if(scene?.getLifecycleState()!=='executing')scene?.close();};
     if(bridge)void bridge.stop().catch(()=>{}).finally(finish);
     else finish();
