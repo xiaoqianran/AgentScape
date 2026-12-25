@@ -28,7 +28,10 @@ function modelContent(result) {
     if(block.type==='text')content.push({type:'text',text:block.text});
     else if(block.type==='image')content.push({type:'image',data:block.data,mimeType:block.mimeType});
     else if(block.type==='resource'&&typeof block.resource?.text==='string')content.push({type:'text',text:block.resource.text});
-    else content.push({type:'text',text:'[Unsupported Studio content omitted]'});
+    else if(block.type==='resource'&&block.resource?.mimeType?.startsWith('image/'))
+      content.push({type:'image',mimeType:block.resource.mimeType,data:block.resource.blob});
+    else if(block.type==='resource_link')content.push({type:'text',text:block.name+': '+block.uri});
+    else content.push({type:'text',text:'['+block.type+' content omitted]'});
   }
   if(!content.length&&result.structuredContent!==undefined)content.push({type:'text',text:JSON.stringify(result.structuredContent)});
   return content;

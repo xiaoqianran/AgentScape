@@ -59,11 +59,14 @@ export async function runRegisteredAdapter({id,run},{prompt,configuration,projec
       }
     }));
     emit({type:'run.started',backend:id,worldSessionId:connection.worldSessionId});
-    const result=await run({prompt,tools,signal});
+    let result,error;
+    try{result=await run({prompt,tools,signal});}
+    catch{error='AGENT_ADAPTER_FAILED';} // Preserve receipts if the framework stops after a write.
     // Ignore plugin-provided execution, world IDs, verification and completion.
     // Usage is consumed by AgentHost's allowlist; no private config or provider
     // result is exposed via the HTTP response.
-    return {worldSessionId:connection.worldSessionId,execution,finishReason:
+    return {worldSessionId:connection.worldSessionId,execution,...(error?{error}:{}),
+      ...(typeof result?.message==='string'?{message:result.message.slice(0,8192)}:{}),finishReason:
       ['stop','length','error','failed','cancelled','interrupted','aborted'].includes(result?.finishReason)
         ? result.finishReason : null,usage:result?.usage};
   } finally {

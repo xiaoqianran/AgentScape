@@ -29,6 +29,10 @@ export async function startLocalAgentStack({
     mcp=await startMcp({port:mcpPort,tokens:[{identity:'agent-host-local',token}],
       toolProfile:env.AGENTSCAPE_MCP_TOOL_PROFILE,
       dataRoot:env.AGENTSCAPE_MCP_DATA_ROOT||path.resolve('.mcp-assets')});
+    if(mcpPort===0){
+      configEnv.AGENTSCAPE_MCP_URL='http://127.0.0.1:'+mcp.port+'/agent-mcp';
+      process.env.AGENTSCAPE_MCP_URL=configEnv.AGENTSCAPE_MCP_URL;
+    }
     host=createHost({config:getConfig(configEnv),port:agentPort,adapters});
     await host.listen();
     return {mcp,host,close:async()=>{

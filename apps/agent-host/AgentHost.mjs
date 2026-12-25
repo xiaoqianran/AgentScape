@@ -196,11 +196,11 @@ export function createAgentHost({config=getConfig(process.env),host='127.0.0.1',
       // Preserve usage from every backend invocation, including visual revisions.
       let usage=null;
       const runBackend=async prompt=>{
-        const result=await adapter.run({prompt,projectScope,expectedWorldSessionId,configuration:config,signal:controller.signal,emit});
-        if(result.usage){
+        const {usage:reported,...result}=await adapter.run({prompt,projectScope,expectedWorldSessionId,configuration:config,signal:controller.signal,emit});
+        if(reported){
           usage ||= {};
           for(const key of ['modelCalls','reportedCalls','inputTokens','outputTokens','cacheReadTokens','cacheWriteTokens','totalTokens','reasoningTokens']){
-            if(Number.isSafeInteger(result.usage[key])&&result.usage[key]>=0)usage[key]=(usage[key]||0)+result.usage[key];
+            if(Number.isSafeInteger(reported[key])&&reported[key]>=0)usage[key]=(usage[key]||0)+reported[key];
           }
         }
         return result;
