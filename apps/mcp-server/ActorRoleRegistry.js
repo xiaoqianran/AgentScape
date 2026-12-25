@@ -10,8 +10,11 @@ const intent=z.discriminatedUnion('action',[
   z.object({action:z.literal('navigate'),position:sceneVector3Schema}).strict(),
   sceneActorRouteSchema.omit({actor:true}),
   z.object({action:z.literal('pickup'),target}).strict(),
+  z.object({action:z.literal('sit'),target}).strict(),
+  z.object({action:z.literal('stand'),target}).strict(),
   z.object({action:z.literal('place'),target,surfaceId:z.string().min(1).max(100)}).strict()
 ]);
+const isRoleSeatHint=h=>h.source==='project'&&h.actorAccess==='visible'&&h.name==='sit';
 const jobId=z.string().regex(/^job_[a-f0-9-]+$/);
 const MAX_GRANTS=32,MAX_ACTIONS=128,MEMORY_LIMIT=64;
 const safeReasons=new Set(['PASSAGE_OCCUPIED','PASSAGE_WAIT_POSE_REQUIRED','PASSAGE_UNCLAIMED','ROUTE_TIMEOUT','ROUTE_LEG_FAILED','ACTION_CANCELLED']);
@@ -46,7 +49,7 @@ export class ActorRoleRegistry {
     const token=randomBytes(32).toString('hex'),digest=hash(token);
     const role={identity:randomUUID(),digest,owner,actorId,worldSessionId,session,
       runtimeId:session.runtimeId,worldId:session.worldId,generation:session.generation??0,
-      expiresAt:this.now()+ttlSeconds*1000,visible:new Map(),memory:new Map(),jobs:new Set(),requests:new Map(),actionCount:0,tick:null,observedAt:0};
+      expiresAt:this.now()+ttlSeconds*1000,visible:new Map(),selfActions:[],memory:new Map(),jobs:new Set(),requests:new Map(),actionCount:0,tick:null,observedAt:0};
     this.grants.set(digest,role);
     return {grantId:role.identity,actorId,worldSessionId,token,endpoint:'/actor-mcp',expiresAt:role.expiresAt};
   }
@@ -71,14 +74,15 @@ export class ActorRoleRegistry {
     const result=await this.call(role,'perception',{actorIds:[role.actorId],view:'actor'});
     const report=result?.observations?.[0];
     if(report?.actorId!==role.actorId||report.view!=='actor'||report.status!=='observed'||!Number.isSafeInteger(report.tick)){
-      role.visible.clear();throw fail('ROLE_OBSERVATION_UNAVAILABLE');
+      role.visible.clear();role.selfActions=[];throw fail('ROLE_OBSERVATION_UNAVAILABLE');
     }
     if(role.tick!==null&&report.tick<role.tick)role.memory.clear();
     role.tick=report.tick;role.observedAt=this.now();role.visible.clear();
+    role.selfActions=(report.selfActions??[]).filter(h=>h.name==='stand'&&h.source==='project'&&target.safeParse(h.target).success).map(h=>({name:h.name,source:h.source,target:h.target}));
     if(report.heldObject)role.memory.delete(report.heldObject);
     for(const item of report.observations){
       if(item.visibility!=='visible')continue;
-      role.visible.set(item.id,{...item,actionHints:(item.actionHints??[]).filter(h=>h.source==='native-physics'&&['pickup','place'].includes(h.name))});
+      role.visible.set(item.id,{...item,actionHints:(item.actionHints??[]).filter(h=>(h.source==='native-physics'&&['pickup','place'].includes(h.name))||isRoleSeatHint(h))});
       role.memory.delete(item.id);
       if(item.id!==report.heldObject)role.memory.set(item.id,{id:item.id,label:item.label,type:item.type,
         lastSeenPosition:item.position,lastSeenTick:report.tick});
@@ -90,7 +94,7 @@ export class ActorRoleRegistry {
     return {actorId:report.actorId,view:'actor',status:report.status,tick:report.tick,origin:report.origin,eye:report.eye,
       forward:report.forward,heldObject:report.heldObject,fieldOfView:report.fieldOfView,radius:report.radius,
       ...(report.motionPhase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
-      observations:[...role.visible.values()],lastSeen,sounds:report.sounds??[]};
+      observations:[...role.visible.values()],lastSeen,sounds:report.sounds??[],...(role.selfActions.length?{selfActions:role.selfActions}:{})};
   }
   async interact(role,requestId,interaction){
     this.assert(role);
@@ -106,12 +110,12 @@ export class ActorRoleRegistry {
     let command;
     if(['navigate','navigate_route'].includes(parsed.action))command={...parsed,actor:role.actorId};
     else{
-      const hint=role.visible.get(parsed.target)?.actionHints?.find(h=>h.source==='native-physics'&&h.name===parsed.action);
+      const hint=parsed.action==='stand'?role.selfActions.find(h=>h.target===parsed.target):role.visible.get(parsed.target)?.actionHints?.find(h=>h.name===parsed.action&&(parsed.action==='sit'?isRoleSeatHint(h):h.source==='native-physics'));
       if(!hint||(parsed.action==='place'&&!hint.surfaceIds?.includes(parsed.surfaceId)))throw fail('ROLE_TARGET_UNAVAILABLE');
-      command={action:'invoke',actor:role.actorId,target:parsed.target,name:parsed.action,source:'native-physics',
+      command={action:'invoke',actor:role.actorId,target:parsed.target,name:parsed.action,source:hint.source,
         args:parsed.action==='place'?{surfaceId:parsed.surfaceId}:{}};
     }
-    role.visible.clear();role.observedAt=-Infinity;role.actionCount+=cost;
+    role.visible.clear();role.selfActions=[];role.observedAt=-Infinity;role.actionCount+=cost;
     // Internal receipt id is unrelated to any other role's or owner's supplied id.
     const promise=this.call(role,'actorRoleInteract',{interaction:command},randomUUID()).then(job=>{
       if(!jobId.safeParse(job?.id).success)throw fail('ROLE_JOB_UNAVAILABLE');
@@ -140,7 +144,7 @@ export function registerActorTools(server,registry,role){
     }
   });
   add('scene_perception','Observe only your assigned actor. Returns current visible targets, sounds and your grant-local unconfirmed memory.',z.object({}).strict(),()=>registry.observe(role));
-  add('scene_interact','Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, or place on a visible native support. Observe before each new action; poll your own job before continuing.',z.object({requestId:z.uuid(),interaction:intent}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
+  add('scene_interact','Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Observe before each new action; poll your own job before continuing.',z.object({requestId:z.uuid(),interaction:intent}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
   add('scene_job','Read your own job status and verification (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
   add('scene_cancel','Cancel your own job.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'cancel'));
 }

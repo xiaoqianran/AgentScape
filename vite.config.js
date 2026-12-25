@@ -197,6 +197,7 @@ export default defineConfig(({ mode, command }) => {
           musicEstate: fromRoot('./examples/music-estate/index.html'),
           mountainObservatory: fromRoot('./examples/mountain-observatory/index.html'),
           rehearsalLoft: fromRoot('./examples/rehearsal-loft/index.html'),
+          lifeCafeSeat: fromRoot('./examples/life-cafe-seat/index.html'),
           planetariumLounge: fromRoot('./examples/planetarium-lounge/index.html'),
           rehearsalLadder: fromRoot('./examples/rehearsal-loft/ladder.html'),
           canalStation: fromRoot('./examples/canal-station/index.html'),
