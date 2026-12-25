@@ -1,10 +1,11 @@
 // Trusted local desktop operator, one controlled browser page. No public HTTP authoring API.
 import {randomUUID} from 'node:crypto';
-import {resolve,join} from 'node:path';
+import {resolve} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {createInterface} from 'node:readline/promises';
 import {stdin,stdout} from 'node:process';
-import {createServer} from 'vite';
+import {preview} from 'vite';
+import {existsSync} from 'node:fs';
 import {chromium} from 'playwright';
 import {StudioLiveBridge} from '../apps/mcp-server/StudioLiveBridge.js';
 import {ActorRoleRegistry} from '../apps/mcp-server/ActorRoleRegistry.js';
@@ -15,8 +16,8 @@ const directory=resolve(process.argv[2]??'.tmp/life-workshop-private');
 const worldId='life-district',owner='local-life-owner';
 let browser,web,terminal,page,heartbeat,workshop,bridge,session;
 try{
-  web=await createServer({cacheDir:join(directory,'vite'),server:{host:'127.0.0.1',port:0,strictPort:false},logLevel:'error'});
-  await web.listen();
+  if(!existsSync(resolve('dist/apps/life/index.html')))throw Error('请先 npm run build 构建 Life 玩家页面。');
+  web=await preview({root:resolve('.'),configFile:false,build:{outDir:'dist'},preview:{host:'127.0.0.1',port:0},logLevel:'error'});
   const origin='http://127.0.0.1:'+web.httpServer.address().port;
   browser=await chromium.launch({channel:'chrome',headless:false});
   page=await browser.newPage();
