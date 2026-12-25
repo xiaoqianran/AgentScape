@@ -258,5 +258,242 @@
   "developerFindings": [
     "Named waypoints were advertised, but empty views had no independent look/turn-in-place or visited-location indicator. The target not being visible after visiting ten places cannot establish absence to a consumer.",
     "New users must distinguish a world action receipt from final world-state evidence, and actor principals from host/process access."
-  ]
+  ],
+  "additionalBlindD": {
+    "method": "Separate fourth 3D case after original A/B/C, independently requested. Same JSONL protocol and opaque actions. No new fixture inspection or route hints. Only proof of this specific completion, not general performance.",
+    "command": "node dev/benchmarks/home-episode.mjs blind-d",
+    "objective": "Put the blue cup down on the study desk.",
+    "decisions": [
+      {
+        "decision": 1,
+        "revision": 1,
+        "holding": false,
+        "observed": [
+          "Kitchen light switch",
+          "Cabinet"
+        ],
+        "chosen": "Navigate: Kitchen aisle",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 2,
+        "revision": 2,
+        "holding": false,
+        "observed": [
+          "Kitchen light switch",
+          "Cabinet"
+        ],
+        "chosen": "Navigate: Pantry aisle",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 3,
+        "revision": 3,
+        "holding": false,
+        "observed": [],
+        "chosen": "Navigate: Living aisle",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 4,
+        "revision": 4,
+        "holding": false,
+        "observed": [],
+        "chosen": "Navigate: Reading nook",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 5,
+        "revision": 5,
+        "holding": false,
+        "observed": [
+          "Cabinet"
+        ],
+        "chosen": "Navigate: Living doorway",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 6,
+        "revision": 6,
+        "holding": false,
+        "observed": [],
+        "chosen": "Navigate: Study aisle",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 7,
+        "revision": 7,
+        "holding": false,
+        "observed": [
+          "Study desk"
+        ],
+        "chosen": "Navigate: Window aisle",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 8,
+        "revision": 8,
+        "holding": false,
+        "observed": [],
+        "chosen": "Navigate: East hallway",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 9,
+        "revision": 9,
+        "holding": false,
+        "observed": [],
+        "chosen": "Navigate: Study doorway",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 10,
+        "revision": 10,
+        "holding": false,
+        "observed": [
+          "Kitchen light switch",
+          "Living room seat",
+          "Cabinet"
+        ],
+        "chosen": "Approach: Living room seat",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 11,
+        "revision": 11,
+        "holding": false,
+        "observed": [
+          "Living room seat",
+          "Cabinet"
+        ],
+        "chosen": "Approach: Cabinet",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 12,
+        "revision": 12,
+        "holding": false,
+        "observed": [
+          "Cabinet"
+        ],
+        "chosen": "open · Cabinet · door",
+        "readiness": "now",
+        "receipt": "applied"
+      },
+      {
+        "decision": 13,
+        "revision": 13,
+        "holding": false,
+        "observed": [
+          "Cabinet"
+        ],
+        "chosen": "Navigate: Kitchen doorway",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 14,
+        "revision": 14,
+        "holding": false,
+        "observed": [
+          "Blue cup",
+          "Living room seat"
+        ],
+        "chosen": "Approach: Blue cup",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 15,
+        "revision": 15,
+        "holding": false,
+        "observed": [
+          "Living room seat"
+        ],
+        "chosen": "Navigate: Kitchen doorway",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 16,
+        "revision": 16,
+        "holding": false,
+        "observed": [
+          "Kitchen light switch",
+          "Cabinet",
+          "Study desk"
+        ],
+        "chosen": "Approach: Cabinet",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 17,
+        "revision": 17,
+        "holding": false,
+        "observed": [
+          "Cabinet"
+        ],
+        "chosen": "Navigate: Kitchen doorway",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 18,
+        "revision": 18,
+        "holding": false,
+        "observed": [
+          "Blue cup"
+        ],
+        "chosen": "pickup · Blue cup",
+        "readiness": "after-approach",
+        "receipt": "applied"
+      },
+      {
+        "decision": 19,
+        "revision": 19,
+        "holding": true,
+        "observed": [
+          "Living room seat"
+        ],
+        "chosen": "Navigate: Study aisle",
+        "readiness": null,
+        "receipt": "applied"
+      },
+      {
+        "decision": 20,
+        "revision": 20,
+        "holding": true,
+        "observed": [
+          "Study desk"
+        ],
+        "chosen": "place · Study desk · top",
+        "readiness": "after-approach",
+        "receipt": null
+      }
+    ],
+    "terminal": {
+      "type": "result",
+      "status": "completed",
+      "code": "GOAL_VERIFIED",
+      "steps": 20,
+      "passed": true
+    },
+    "finding": "After first approaching visible cup, it left the next forward view; a fresh observation following navigation recovered the target. Selecting the current advertised pickup directly, labeled after-approach, succeeded and holding became true; carrying to visible desk and selecting advertised place verified the goal. A free look action and clearer indication that pickup/place may navigate automatically would reduce wasted steps.",
+    "independentChecks": [
+      "Separate actual world read confirms blue cup ON study desk top: relation.truth=true, verified=true, evidenceKind=solver-contact+spatial-geometry, geometry.supported=true, contact count>0, helper actor holds nothing.",
+      "Scenario author confirmed post-run that the cup was initially present in living room. Exact contact count not exposed in verdict and is not claimed."
+    ]
+  }
 }
