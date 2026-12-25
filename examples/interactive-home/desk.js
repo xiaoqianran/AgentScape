@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {attach} from 'agentscape3d';
 import {browserSource,displayPlugin,displayStateCodec,elementSource} from 'agentscape3d-extras/display';
+import {mountHomeTVs} from './televisions.js';
 import {openHome} from './home.js';
 import {runMission} from './mission.js';
 import {captureHome,publishHome,readSaved} from './checkpoint.js';
@@ -15,7 +16,8 @@ try {
   const monitor=new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.18),new THREE.MeshBasicMaterial());
   monitor.position.set(3,1.55,-2.75);monitor.lookAt(home.camera.position);home.host.add(monitor);
   core=attach(home.host);core.register(monitor,{id:'study-monitor',type:'screen'});
-  let display;core.use(displayPlugin,mount=>{display=mount(monitor);});
+  let display, mountScreen;core.use(displayPlugin,mount=>{display=mount(monitor);mountScreen=mount;});
+  const releaseTVs=typeof window.homeTVFrame==='function' ? await mountHomeTVs({home,core,mount:mountScreen,canvas,nav:document.querySelector('nav'),capture:window.homeTVFrame}):null;
   const card=document.createElement('canvas');card.width=320;card.height=180;
   const ctx=card.getContext('2d');ctx.fillStyle='#344e58';ctx.fillRect(0,0,320,180);
   ctx.fillStyle='white';ctx.font='22px system-ui';ctx.fillText('Local study monitor',50,96);
@@ -99,5 +101,5 @@ try {
     return {x:r.left+(1+p.x)*r.width/2,y:r.top+(1-p.y)*r.height/2};
   };
   note.value=saved?'Reopened room':'Room ready';refreshUI();
-  addEventListener('pagehide',e=>{if(e.persisted)return;removeEventListener('resize',resize);renderer.setAnimationLoop(null);core.dispose();home.close();renderer.dispose();});
+  addEventListener('pagehide',e=>{if(e.persisted)return;removeEventListener('resize',resize);renderer.setAnimationLoop(null);releaseTVs?.();core.dispose();home.close();renderer.dispose();});
 }catch(error){note.dataset.error=String(error);note.value=String(error);core?.dispose();home?.close();renderer.dispose();}
