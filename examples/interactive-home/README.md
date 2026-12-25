@@ -35,3 +35,26 @@ node dev/acceptance/interactive-home.mjs /absolute/path/to/installed-copy
 ```
 
 需仓库测试环境的 Playwright Chromium。验收从实际网页点击，检查两条成功路径、缺杯负例、两次新运行时恢复和页面刷新；不是 mock，也不是截图对比。
+
+## 书房工作屏（可选入口）
+
+`desk.html` 在同一住宅增加一块真正的 Three.js 屏幕。只看本地 Canvas 卡片不需要工作区服务；显示网页时，由可信宿主显式打开独立的 Chromium 会话。示例网页是固定的离线台灯开关，不访问个人浏览器、外网或付费沙盒。
+
+1. 在仓库根目录运行 `npm run libraries:build`、`node dev/build-sdk.mjs --core --engine`。分别对 `./sdk/typescript`、`./sdk/engine`、`./sdk/extras` 运行 `npm pack <包目录> --ignore-scripts`。
+2. 将本示例复制到仓库外的新目录，在副本中运行：
+   ```sh
+   npm install --no-save <Core.tgz> <Engine.tgz> <Extras.tgz>
+   npm run assets
+   npx vite build --config desk.vite.config.js
+   ```
+3. 在仓库根目录运行 `node dev/acceptance/home-workspace.mjs <副本目录> --show`。先点 **Find and place cup**，再点 **Connect new desk**，最后直接点三维桌面上的屏幕。住宅任务由确定性脚本完成，没有调用语言模型。
+
+**Save and reopen** 写入 OPFS 并重新载入整个页面。杯子、柜门、厨房灯和屏幕显隐保留；桌面网页内容、令牌及输入权限不保存。重新授权会打开一个初始状态的新网页，而不是复用旧会话。过期后首次点击回到本地卡片，不重试该次输入。演示默认用临时浏览器，关闭整个演示进程会清空其临时配置；不要将它当作跨设备云存档。
+
+自动验收（需要仓库测试环境的 Playwright Chromium）：
+```sh
+node dev/acceptance/home-workspace.mjs <副本目录> --evidence episode.json
+```
+验收分别读取固定网页的真实复选框、只读访客的独立页面及物理引擎的实时桌面支撑；房间中的监视器实际渲染、点击前后有变化。单独的只读评分器可处理输出 JSON。此例是按需 PNG，不是远程桌面、视频流或任意网址浏览器。
+
+2026-12-25 本地验收：[六个阶段的原始读数](../../docs/evidence/home-workspace-p1-2026-12-25.json) · [实际画布截图](../../docs/evidence/home-workspace-p1-2026-12-25.png)。从空目录用 npm 离线安装本地 Core 1.1.0、Engine 1.1.0、Extras 0.1.0 tarball 和缓存依赖，Three 0.187.0 / Vite 8.4.6 / Chromium 159.0.8154.6。测试中发生 3 次显式授权、4 次按需取帧、0 个页面异常。桌面支撑从 0 个接触变成 1 个接触且几何吻合，柜门角约 −1.35 rad；主人网页灯由关变开，访客页未变。不是 GPU 性能或吞吐基准。

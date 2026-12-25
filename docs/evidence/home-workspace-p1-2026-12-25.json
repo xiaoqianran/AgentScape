@@ -1,0 +1,164 @@
+{
+  "before": {
+    "world": {
+      "revision": 5,
+      "tick": 105,
+      "cupId": "blue-cup",
+      "support": {
+        "subject": "blue-cup",
+        "predicate": "ON",
+        "object": "study-desk",
+        "surfaceId": "top",
+        "verified": false,
+        "truth": "false",
+        "evidenceKind": null,
+        "contactCount": 0,
+        "geometrySupported": false
+      },
+      "cabinetAngle": 0,
+      "lightOn": true,
+      "display": {
+        "visible": true,
+        "source": "remote",
+        "reason": "connected"
+      }
+    },
+    "ownerLamp": false,
+    "guestLamp": false
+  },
+  "after": {
+    "world": {
+      "revision": 16,
+      "tick": 831,
+      "cupId": "blue-cup",
+      "support": {
+        "subject": "blue-cup",
+        "predicate": "ON",
+        "object": "study-desk",
+        "surfaceId": "top",
+        "verified": true,
+        "truth": "true",
+        "evidenceKind": "solver-contact+spatial-geometry",
+        "contactCount": 1,
+        "geometrySupported": true
+      },
+      "cabinetAngle": -1.349999838074998,
+      "lightOn": false,
+      "display": {
+        "visible": true,
+        "source": "remote",
+        "reason": "connected"
+      }
+    },
+    "ownerLamp": true,
+    "guestLamp": false
+  },
+  "reopened": {
+    "world": {
+      "revision": 4,
+      "tick": 63,
+      "cupId": "blue-cup",
+      "support": {
+        "subject": "blue-cup",
+        "predicate": "ON",
+        "object": "study-desk",
+        "surfaceId": "top",
+        "verified": true,
+        "truth": "true",
+        "evidenceKind": "solver-contact+spatial-geometry",
+        "contactCount": 1,
+        "geometrySupported": true
+      },
+      "cabinetAngle": -1.349999987062116,
+      "lightOn": false,
+      "display": {
+        "visible": false,
+        "source": "local",
+        "reason": "reconnect"
+      }
+    },
+    "ownerLamp": null,
+    "guestLamp": false
+  },
+  "expired": {
+    "world": {
+      "revision": 4,
+      "tick": 238,
+      "cupId": "blue-cup",
+      "support": {
+        "subject": "blue-cup",
+        "predicate": "ON",
+        "object": "study-desk",
+        "surfaceId": "top",
+        "verified": true,
+        "truth": "true",
+        "evidenceKind": "solver-contact+spatial-geometry",
+        "contactCount": 1,
+        "geometrySupported": true
+      },
+      "cabinetAngle": -1.349999987062116,
+      "lightOn": false,
+      "display": {
+        "visible": true,
+        "source": "local",
+        "reason": "unavailable"
+      }
+    },
+    "ownerLamp": null,
+    "guestLamp": false
+  },
+  "reauthorized": {
+    "world": {
+      "revision": 4,
+      "tick": 257,
+      "cupId": "blue-cup",
+      "support": {
+        "subject": "blue-cup",
+        "predicate": "ON",
+        "object": "study-desk",
+        "surfaceId": "top",
+        "verified": true,
+        "truth": "true",
+        "evidenceKind": "solver-contact+spatial-geometry",
+        "contactCount": 1,
+        "geometrySupported": true
+      },
+      "cabinetAngle": -1.349999987062116,
+      "lightOn": false,
+      "display": {
+        "visible": true,
+        "source": "remote",
+        "reason": "connected"
+      }
+    },
+    "ownerLamp": false,
+    "guestLamp": false
+  },
+  "missing": {
+    "world": {
+      "revision": 4,
+      "tick": 65,
+      "cupId": null,
+      "support": {
+        "subject": "blue-cup",
+        "predicate": "ON",
+        "object": "study-desk",
+        "surfaceId": "top",
+        "verified": false,
+        "truth": "unknown",
+        "evidenceKind": null,
+        "contactCount": 0,
+        "geometrySupported": false
+      },
+      "cabinetAngle": 0,
+      "lightOn": true,
+      "display": {
+        "visible": true,
+        "source": "local",
+        "reason": "local"
+      }
+    },
+    "ownerLamp": null,
+    "guestLamp": false
+  }
+}
