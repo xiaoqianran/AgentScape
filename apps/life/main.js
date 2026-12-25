@@ -14,7 +14,10 @@ const commerce=async(request)=>(await scene.commerce(request,{requestId:crypto.r
 const act=(operation,fields={})=>commerce({operation,actorId,orderId,...fields});
 async function interact(input){
   const job=await scene.waitJob(scene.interact({actor:actorId,...input}).id);
-  if(job.result?.verification?.status!=='verified')throw Error('物理交互未完成 '+(job.result?.verification?.status||job.state||''));
+  if(job.result?.verification?.status!=='verified'){
+    console.warn('Life interaction rejected',job.result||job);
+    throw Error('物理交互未完成 '+(job.result?.diagnostics?.[0]?.code||job.result?.verification?.status||job.status));
+  }
 }
 async function refresh() {
   const state=await commerce({operation:'status'});
@@ -34,13 +37,14 @@ async function refresh() {
     $('wallet').textContent=String(economyView.balance);
     $('wage').disabled=busy||order?.status!=='completed'||earned;
     $('buy').disabled=busy||order?.status==='carrying'||locationId!=='shop'||!lamp||lamp.ownerId!=null||economyView.balance<lamp.price;
-    $('place').disabled=busy||order?.status==='carrying'||lamp?.ownerId!==actorId;
+    const installed=scene.verify([{id:'installed-lamp',kind:'relation-exists',subject:'shop_lamp',predicate:'ON',object:'home_desk'}]).verification.status==='verified';
+    $('place').disabled=busy||order?.status==='carrying'||lamp?.ownerId!==actorId||installed;
   }
 }
 async function run(fn) {
   if(busy||!scene||closed)return;
-  busy=true; await refresh();
-  try { await fn(); }
+  busy=true;
+  try { await refresh(); await fn(); }
   catch(error){status('未完成：'+(error.code||error.message)); console.warn(error);}
   finally {busy=false; await refresh();}
 }
@@ -57,7 +61,7 @@ async function start() {
   if(checkpoint)locationId=checkpoint.locationId;
   else {
     await commerce({operation:'setup',inventory:[{ownerId:'cafe_station',itemId:'coffee_beans',quantity:3,capacity:3}],
-      recipes:[{productId:'coffee',stationId:'cafe_station',assetId:'cup',inputs:[{itemId:'coffee_beans',quantity:1}],durationTicks:0,outputOffset:[0,1.12,0]}]});
+      recipes:[{productId:'coffee',stationId:'cafe_station',assetId:'cup',inputs:[{itemId:'coffee_beans',quantity:1}],durationTicks:0,outputOffset:[0,1.12,.35]}]});
     await commerce({operation:'create',orderId,customerId:'cafe_guest',destinationId:'cafe_guest_table',productId:'coffee'});
   }
   if(economyModule){
@@ -97,6 +101,7 @@ async function start() {
     const lamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp');
     if(lamp?.state?.heldBy!==actorId)await interact({action:'pickup',target:'shop_lamp'});
     await interact({action:'place',target:'home_desk',surfaceId:'top'});
+    if(scene.verify([{id:'installed-lamp',kind:'relation-exists',subject:'shop_lamp',predicate:'ON',object:'home_desk'}]).verification.status!=='verified')throw Error('台灯尚未在住宅桌面落稳。');
     locationId='home';await save();status('台灯已放在住宅桌面并保存。');
   });
   $('save').onclick=()=>run(async()=>{await save();status('已保存当前世界。');});

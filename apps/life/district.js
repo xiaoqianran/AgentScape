@@ -10,9 +10,9 @@ export function createDistrictProject() {
       physical('home_chair','chair',[-5.1,0,-.2]),
       physical('cafe_station','table',[-1.6,0,-1.8]),
       physical('cafe_guest_table','table',[1.55,0,-1.8]),
-      physical('cafe_guest','agent',[1.55,0,-.4]),
+      physical('cafe_guest','agent',[2.12,0,.48]),
       physical('shop_counter','table',[7,0,-1.65]),
-      physical('shop_lamp','desk_lamp',[7,1.09,-1.65])
+      physical('shop_lamp','desk_lamp',[7,1.09,-1.3])
     ]};
 }
 export const destinations=[['home','住宅',[-7,0,.7]],['cafe','咖啡店',[0,0,.7]],['shop','商店',[7,0,.7]]];
