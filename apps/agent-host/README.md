@@ -20,6 +20,17 @@ const result = await runHomeEpisode({
 - `verify({signal})` 独立读取世界，返回 `{passed:boolean,...}`。回执成功、模型认为完成，都不是验收；验收数据不会回传给策略。同步/异步函数均可。取消与超时不会撤销已派发的写入。
 - Node 端使用模型时，可将 `decide` 设为 `createHomeModelPolicy({configuration:{baseUrl,modelId,apiKey}})`（`HomeModelPolicy.js`）。复用现有 JSON 模型客户端；只发送目标、当前可见观察以及自身动作历史。普通 SDK 不加载模型依赖或读取凭据。没有调用真实模型时，不应把结果称为模型成功率。
 
+从仓库实际试用（需要项目依赖和本地 Playwright Chromium）：
+
+```sh
+node dev/benchmarks/home-episode.mjs blind-a
+# 另外两个独立场景：blind-b / blind-c；Agent 自己的隔离电脑：desk
+```
+
+默认模式不调用模型。stdout 每步输出一条 JSON：仅含任务、当前观察和上次动作。stdin 回复 `{"actionId":"本轮可见的 id"}`；已观察文本框可额外传 `text`。回复 `{"done":true}` 可停止，但不会绕过验收。最后一行 `type:"result"` 给出是否实际达成；未达成使用非零退出码。
+
+需要模型实际决策时，**显式**设置服务端 `AGENTSCAPE_LLM_BASE_URL / AGENTSCAPE_LLM_MODEL / AGENTSCAPE_LLM_API_KEY` 后运行 `node dev/benchmarks/home-episode.mjs blind-a --model`。此模式可能产生模型调用费用；默认模式既不使用该密钥，也不会因为机器已配置密钥而切换模型。
+
 ## 安装和启动
 
 在 PC2 AgentScape 根目录：
