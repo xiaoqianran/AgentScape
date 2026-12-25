@@ -2,6 +2,10 @@ import {districtLocations} from '../../modules/world/content/lifeDistrictLayout.
 import './hosted.css';
 const residents=['life_resident_a','life_resident_b'],actors=['life_player',...residents];
 const label={life_player:'玩家',life_resident_a:'居民 A',life_resident_b:'居民 B'};
+// These are host pre-admission rejections; no intent was persisted. Other
+// errors and transport loss may happen after a durable write, so stay locked.
+const coffeeRejections=new Set(['LIFE_PLAYER_STALE_SESSION','LIFE_PLAYER_VERSION_CONFLICT','LIFE_PLAYER_CAPACITY',
+  'LIFE_CAFE_ALREADY_COMPLETED','LIFE_CAFE_REVIEW_REQUIRED']);
 const $=id=>document.getElementById(id);
 
 function endpoint(value){
@@ -65,7 +69,7 @@ export function mountHostedLife(){
     const economy=snapshot?.economy;
     const unknownCoffee=snapshot?.playerRequests?.some(r=>r.activity==='coffee'&&r.status!=='verified');
     const waitingCoffee=coffeeIntent?.url===connection?.url&&coffeeIntent?.resolved===false;
-    $('host-coffee').disabled=!enabled||snapshot?.role!=='player'||!economy||economy.orderStatus!=='pending'||unknownCoffee||waitingCoffee;
+    $('host-coffee').disabled=!enabled||snapshot?.role!=='player'||!economy||economy.orderStatus!=='pending'||unknownCoffee||waitingCoffee||snapshot.playerRequests?.length>=256;
     $('host-schedule').disabled=!enabled;
     for(const el of $('host-destinations').children)el.disabled=!enabled;
   };
@@ -109,7 +113,7 @@ export function mountHostedLife(){
       redirect:'error',headers:{Authorization:'Bearer '+c.token,...(body?{'Content-Type':'application/json'}:{})},
       body:body?JSON.stringify(body):undefined,signal:AbortSignal.any([c.controller.signal,AbortSignal.timeout(body?45000:3500)])});
     const data=await response.json();
-    if(!response.ok)throw Error(data.error||'LIFE_HTTP_FAILURE');
+    if(!response.ok)throw Object.assign(Error(data.error||'LIFE_HTTP_FAILURE'),{status:response.status,code:data.error});
     return data;
   }
   function failed(message){
@@ -157,7 +161,12 @@ export function mountHostedLife(){
       const result=await request(c,operation,body);
       if(connection===c)$('host-intent').textContent='请求 '+id+' · '+result.status;
     }catch(e){
-      if(connection===c){$('host-intent').textContent='请求 '+id+' · 未确认，请核对宿主回执，不自动重试';failed(e.message);}
+      if(connection===c){
+        if(operation==='coffee'&&e.status===400&&coffeeRejections.has(e.code)){
+          coffeeIntent=null;$('host-intent').textContent='请求 '+id+' · 宿主未接纳（'+e.code+'），刷新后可核对状态，不自动重发';
+        }else $('host-intent').textContent='请求 '+id+' · 未确认，请核对宿主回执，不自动重试';
+        failed(e.message);
+      }
     }finally{
       if(connection===c){busy=false;controls();void refresh();}
     }

@@ -102,6 +102,21 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     expect(finished.receipts[0].status).toBe('verified');
     await expect.poll(()=>pose(player,'life_resident_a')).toBe(JSON.stringify(finished.positions.life_resident_a));
     await expect(a.locator('#host-receipts')).toContainText('verified');
+    // A definitively rejected stale version admits no work. Let the host
+    // reject a real modified request, then refresh and require a new manual click.
+    let rejected;
+    const staleVersion=async route=>{
+      if(route.request().method()!=='POST'){await route.continue();return;}
+      const body=route.request().postDataJSON();rejected=body.id;
+      const response=await route.fetch({postData:JSON.stringify({...body,expectedVersion:0})});
+      await route.fulfill({response});
+    };
+    await player.route('**/life/coffee',staleVersion);
+    await player.locator('#host-coffee').click();
+    await expect(player.locator('#host-intent')).toContainText('LIFE_PLAYER_VERSION_CONFLICT');
+    await expect(player.locator('#host-coffee')).toBeEnabled();
+    expect((await(await request('state','player')).json()).playerRequests.some(r=>r.id===rejected)).toBe(false);
+    await player.unroute('**/life/coffee',staleVersion);
     // Lose the HTTP response AFTER the real server commits; the browser must
     // reconcile the exact request through GET, never issue a second POST.
     let lost,posts=0;
