@@ -21,7 +21,7 @@ it('loads the district lamp without registering unrequested assets and restores 
 
 it('keeps locked archives made before the append-only lamp asset readable',async()=>{
  const project=createDistrictProject();
- project.objects=project.objects.filter(item=>item.id!=='shop_lamp');
+ project.objects=project.objects.filter(item=>!['shop_lamp','music_hall_piano'].includes(item.id));
  const scene=await openScene({project});
  try{
    const bundle=(await scene.save()).value;

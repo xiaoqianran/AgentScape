@@ -1,12 +1,14 @@
 import {AgentScape} from '../../sdk/engine/src/index.ts';
 import {actorId,orderId,createDistrictProject,destinations,districtVersion,upgradeDistrict} from './district.js';
+import {mountLifeMusicHall} from './domain/music/LifeMusicHall.js';
+import {mountLifeWorkshopDisplay} from './domain/workshop/WorkshopDisplay.js';
 import './style.css';
 // This branch also runs before the independent economy package is merged.
 const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy.js',{eager:true}))[0];
 
 const $=id=>document.getElementById(id);
 const storageKey='agentscape.life.district.v1';
-let scene,busy=false,order,closed=false,economy,economyView;
+let scene,busy=false,order,closed=false,economy,economyView,music,workshop;
 let locationId='home';
 const status=message=>{$('status').textContent=message};
 const orderLabels={pending:'待制作',claimed:'已接受',reserved:'原料已保留',producing:'制作中',ready:'待取杯',carrying:'待送达',completed:'已送达'};
@@ -79,6 +81,27 @@ async function start() {
       stock:[{sku:'desk-lamp',entityId:'shop_lamp',price:8,shopSupportId:'shop_counter'}]});
     economy=await economyModule.createLifeEconomy(scene,{actorId});
   }
+  music=await mountLifeMusicHall(scene,{actorId});
+  if(typeof window.lifeWorkshopFrame==='function'){
+    workshop=await mountLifeWorkshopDisplay({scene,onStatus:state=>{
+      const el=$('workshop-status');el.dataset.workshopState=state;
+      el.textContent=state==='published'?'已授权展出':'暂无授权作品';
+    }});
+  }
+  $('music-audio').onclick=()=>run(async()=>{
+    const state=await music.enableAudio();status('声音已启用：'+state.audioLabel);
+  });
+  $('music-samples').onchange=event=>run(async()=>{
+    const pack=await music.loadSamplePack(event.target.files);
+    status('实录音源已加载：'+pack.label+'（'+pack.coverage+'/'+pack.total+'）');
+  });
+  for(const key of document.querySelectorAll('[data-midi]'))key.onclick=()=>run(async()=>{
+    const job=await music.pressKey(Number(key.dataset.midi),.7);
+    if(job.result?.verification?.status!=='verified')throw Error('琴键尚未验证');
+    const note=music.read().lastPress;
+    if(!note)throw Error('缺少琴键回执');
+    status('琴键已演奏：'+key.textContent+'，'+(note.timbre==='sample-pack'?'实录音色':'合成音色'));
+  });
   for(const [id,label,position] of destinations)document.querySelector('[data-place='+id+']').onclick=()=>run(async()=>{
     status('正在步行前往'+label+'…');
     await interact({action:'navigate',position});
@@ -118,5 +141,5 @@ async function start() {
   status(checkpoint?'已恢复街区存档。':'欢迎来到晨光街区，选择咖啡店开始。');
   await refresh();
 }
-addEventListener('pagehide',event=>{if(!event.persisted){closed=true; scene?.close();}},{once:true});
+addEventListener('pagehide',event=>{if(!event.persisted){closed=true; workshop?.dispose(); music?.dispose(); scene?.close();}},{once:true});
 start().catch(error=>{status('启动失败：'+error.message);console.error(error);});
