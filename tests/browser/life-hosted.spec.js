@@ -52,6 +52,10 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     await expect(player.locator('#host-player')).toBeVisible();
     await expect(player.locator('#host-operator')).toBeHidden();
     await expect(a.locator('#host-player')).toBeHidden();
+    await expect(a.locator('#host-coffee')).toBeHidden();
+    await expect(player.locator('#host-order-status')).toHaveAttribute('data-state','pending');
+    await expect(player.locator('#host-wallet')).toHaveText('0');
+    await expect(second.locator('#host-wallet')).toHaveText('0');
     await expect(a.locator('#host-operator')).toBeHidden();
     await expect(a.locator('[data-pose]')).toHaveCount(1);
     expect(await player.evaluate(()=>localStorage.getItem('agentscape.life.district.v1'))).toBe('preserve-local-checkpoint');
@@ -75,6 +79,8 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     expect((await request('schedule','player',{})).status).toBe(403);
     expect((await request('walk','a',{})).status).toBe(403);
     expect((await request('walk','operator',{})).status).toBe(403);
+    expect((await request('coffee','a',{})).status).toBe(403);
+    expect((await request('coffee','operator',{})).status).toBe(403);
     await player.locator('#host-destinations [data-place="shop"]').click();
     await expect(player.locator('#host-receipts')).toContainText('verified');
     const walked=await (await request('state','player')).json(),receipt=walked.playerRequests[0];
@@ -96,8 +102,55 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     expect(finished.receipts[0].status).toBe('verified');
     await expect.poll(()=>pose(player,'life_resident_a')).toBe(JSON.stringify(finished.positions.life_resident_a));
     await expect(a.locator('#host-receipts')).toContainText('verified');
+    // A definitively rejected stale version admits no work. Let the host
+    // reject a real modified request, then refresh and require a new manual click.
+    let rejected;
+    const staleVersion=async route=>{
+      if(route.request().method()!=='POST'){await route.continue();return;}
+      const body=route.request().postDataJSON();rejected=body.id;
+      const response=await route.fetch({postData:JSON.stringify({...body,expectedVersion:0})});
+      await route.fulfill({response});
+    };
+    await player.route('**/life/coffee',staleVersion);
+    await player.locator('#host-coffee').click();
+    await expect(player.locator('#host-intent')).toContainText('LIFE_PLAYER_VERSION_CONFLICT');
+    await expect(player.locator('#host-coffee')).toBeEnabled();
+    expect((await(await request('state','player')).json()).playerRequests.some(r=>r.id===rejected)).toBe(false);
+    await player.unroute('**/life/coffee',staleVersion);
+    // Lose the HTTP response AFTER the real server commits; the browser must
+    // reconcile the exact request through GET, never issue a second POST.
+    let lost,posts=0;
+    await player.route('**/life/coffee',async route=>{
+      if(route.request().method()!=='POST'){await route.continue();return;}
+      posts++;
+      const response=await route.fetch({timeout:60000});lost=await response.json();
+      await route.abort();
+    });
+    await player.locator('#host-coffee').click();
+    await expect.poll(()=>lost?.status,{timeout:60000}).toBe('verified');
+    await expect(player.locator('#host-order-status')).toHaveAttribute('data-state','completed');
+    await expect(player.locator('#host-wallet')).toHaveText('12');
+    await expect(player.locator('#host-intent')).toContainText(lost.id);
+    await expect(player.locator('#host-intent')).toContainText('verified');
+    await expect(second.locator('#host-order-status')).toHaveAttribute('data-state','completed');
+    await expect(second.locator('#host-wallet')).toHaveText('12');
+    await expect(second.locator('#host-coffee-proof')).toContainText('物理支撑已验证');
+    await expect(player.locator('#host-coffee')).toBeDisabled();
+    expect(posts).toBe(1);
+    const finishedCoffee=await(await request('state','player')).json();
+    expect(finishedCoffee.economy).toMatchObject({balance:12,orderStatus:'completed',stock:2,supported:true});
+    expect(finishedCoffee.economy.receipts).toEqual([lost.wage]);
+    expect(finishedCoffee.playerRequests.find(r=>r.id===lost.id)).toEqual(lost);
+    expect((await(await request('state','a')).json())).not.toHaveProperty('economy');
+    const coffeeDuplicate={id:lost.id,epoch:finishedCoffee.epoch,expectedVersion:walked.playerVersion};
+    expect(await(await request('coffee','player',coffeeDuplicate)).json()).toEqual(lost);
+    await player.locator('#host-disconnect').click();
+    await player.locator('#host-token').fill(keys.player);await player.locator('#host-connect button').click();
+    await expect(player.locator('#host-intent')).toContainText(lost.id);
+    await expect(player.locator('#host-intent')).toContainText('verified');
+    expect(posts).toBe(1);
     const before=await(await request('state','player')).json();
-    expect(before.playerRequests).toHaveLength(1);
+    expect(before.playerRequests).toHaveLength(2);expect(before.economy.balance).toBe(12);
     await player.close();await stop();
     await expect(second.locator('#host-freshness')).toContainText('状态过期');
     await expect(second.locator('#host-destinations [data-place="shop"]')).toBeDisabled();
@@ -106,11 +159,18 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     const reopened=await(await request('state','player')).json();
     expect(reopened.epoch).not.toBe(before.epoch);
     expect(reopened.positions).toEqual(before.positions);expect(reopened.playerRequests).toEqual(before.playerRequests);
+    expect(reopened.economy).toEqual(before.economy);
+    await expect(second.locator('#host-wallet')).toHaveText('12');
+    await expect(second.locator('#host-order-status')).toHaveAttribute('data-state','completed');
+    expect(await(await request('coffee','player',{...coffeeDuplicate,epoch:reopened.epoch})).json()).toEqual(lost);
+    expect((await(await request('state','player')).json()).economy.balance).toBe(12);
     expect((await request('walk','player',duplicate)).status).toBe(400);
     await expect.poll(()=>pose(second,'life_player')).toBe(JSON.stringify(reopened.positions.life_player));
     const after=await tab('player');
     await expect.poll(()=>pose(after,'life_player')).toBe(JSON.stringify(before.positions.life_player));
-    await expect(after.locator('#host-receipts li')).toHaveCount(1);
+    await expect(after.locator('#host-receipts li')).toHaveCount(2);
+    await expect(after.locator('#host-wallet')).toHaveText('12');
+    await expect(after.locator('#host-coffee')).toBeDisabled();
     await expect(after.locator('.host-render.ready canvas')).toHaveCount(1);
     await after.locator('.host-render canvas').evaluate(canvas=>canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
     await expect(after.locator('#host-view-mode')).toContainText('二维布局');

@@ -55,6 +55,9 @@ export async function startLifeHttpHost({directory,worldId='town',ownerId='owner
         if(req.method==='POST'&&req.url==='/life/walk'&&role==='player'){
           const value=await host.walk(caller,await json(req));reply(200,value);return;
         }
+        if(req.method==='POST'&&req.url==='/life/coffee'&&role==='player'){
+          const value=await host.coffee(caller,await json(req));reply(200,value);return;
+        }
         reply(403,{error:'LIFE_HTTP_FORBIDDEN'});
       }catch(e){reply(400,{error:typeof e.code==='string'?e.code:'LIFE_HTTP_REJECTED'});}
     });
