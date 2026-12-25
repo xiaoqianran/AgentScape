@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {browserSource, elementSource} from 'agentscape3d-extras/display';
 
 // Optional, trusted-display Home. Screens in the living room and bedroom are passive native meshes.
-export async function mountHomeTVs({home, core, mount, canvas, nav, capture}) {
+export function mountHomeTVs({home, core, mount, canvas, nav, capture}) {
   const screens = new Map();
   const button = document.createElement('button'), status = document.createElement('output');
   button.textContent = 'Refresh room TVs'; button.id = 'room-tvs'; status.id = 'tv-status';
@@ -20,7 +20,7 @@ export async function mountHomeTVs({home, core, mount, canvas, nav, capture}) {
     ctx.fillStyle='#ecf1db';ctx.font='36px system-ui';ctx.fillText(label,28,72);
     ctx.font='22px system-ui';ctx.fillText('No signal',28,174);
     const s={mesh, label, display:mount(mesh),card:elementSource('canvas',card),epoch:0,state:'no signal'};
-    screens.set(id,s); await fallback(s);
+    screens.set(id,s);
   }
   const refresh = async (id,s) => {
     const epoch=++s.epoch;
@@ -43,5 +43,5 @@ export async function mountHomeTVs({home, core, mount, canvas, nav, capture}) {
     return [id,{state:s.state,x:r.left+(1+p.x)*r.width/2,y:r.top+(1-p.y)*r.height/2}];
   }));
   update();
-  return ()=>{removeEventListener('home-tv-unavailable',clear);delete window.observeHomeTVs;};
+  return {ready:Promise.all([...screens.values()].map(fallback)),close(){removeEventListener('home-tv-unavailable',clear);delete window.observeHomeTVs;}};
 }

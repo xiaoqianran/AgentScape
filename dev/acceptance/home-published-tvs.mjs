@@ -1,4 +1,4 @@
-// Usage: node dev/acceptance/home-published-tvs.mjs <independently built desk consumer> [screenshot.png]
+// Usage: node dev/acceptance/home-published-tvs.mjs <independently built desk consumer> [screenshot.png | --show]
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
@@ -24,13 +24,13 @@ if(!phase) {
   try{
     const run=stage=>{
       const r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),consumer,shot||'',stage,root],
-        {encoding:'utf8',timeout:180000});
+        {encoding:'utf8',timeout:shot==='--show'?600000:180000});
       assert.equal(r.status,0,r.error?.message||r.stderr||r.stdout);
       return JSON.parse(r.stdout.trim().split('\n').at(-1));
     };
     const first=run('publish'),second=run('restore');
     assert.notEqual(first.pid,second.pid);
-    assert.equal(first.publishedPNG,second.publishedPNG);
+    assert.equal(first.version,second.version);assert.equal(first.publishedPNG,second.publishedPNG);
     assert.equal(first.tvPixels,second.tvPixels);
     console.log(JSON.stringify({first,second,identicalPNGAcrossRestart:true}));
   }finally{await rm(root,{recursive:true,force:true});}
@@ -43,7 +43,8 @@ if(!phase) {
   }
   const {preview}=await import(pathToFileURL(req.resolve('vite')).href);
   const server=await preview({root:consumer,configFile:join(consumer,'desk.vite.config.js'),preview:{host:'127.0.0.1',port:0}});
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,
+  const show=shot==='--show' && phase==='restore';
+  const browser=await chromium.launch({headless:!show,executablePath:process.env.CHROMIUM_PATH||undefined,
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const worldId='interactive-home',actorId='helper',principal={},tvA={},tvB={};
   const options={directory,worldId,actorId,principal},resident=bindHomeResident(options);
@@ -59,6 +60,7 @@ if(!phase) {
     await page.goto(origin+'/desk.html?cup=kitchen');
     await page.waitForFunction(()=>window.observeHomeDesk||document.querySelector('#note')?.dataset.error,null,{timeout:90000});
     assert.equal(await page.locator('#note').getAttribute('data-error'),null);
+    await assert.rejects(()=>page.evaluate(()=>window.homeTVFrame('not-a-screen')),/HOME_TV_UNAVAILABLE/);
     assert.equal(await page.locator('#artifact').isVisible(),false); // no private draft viewer in this Home
     const refresh=async()=>{
       await page.getByRole('button',{name:'Refresh room TVs'}).click();
@@ -94,7 +96,7 @@ if(!phase) {
       await grant();const shown=await refresh();
       const before=await pixel(shown['tv-a']);assert.equal(shown['tv-a'].state,'published');assert.notEqual(before.sha,blankA.sha);
       const next=await resident.select(principal,{adapterId:'dsh',modelId:'offline-b'});
-      assert.deepEqual(next,{...state,adapterId:'dsh',modelId:'offline-b'});
+      assert.deepEqual(next,{...state,adapterId:'dsh',modelId:'offline-b'});result.residentId=next.residentId;result.selection=next.adapterId;
       tool=runFor(next);assert.match((await tool.execute({action:'read',path:preview.path})).content,new RegExp(edition));
       await write(preview.path,'<main><h1>Private midnight revision</h1></main>');
       await write(preview.stylePath,'body {background-color:#31899c;color:white;}');
@@ -113,7 +115,7 @@ if(!phase) {
       assert.match((await tool.execute({action:'preview',...preview})).text,/Private midnight revision/);
       await pub.restore(principal);
       await assert.rejects(()=>pub.frame(tvA)); // no runtime authority survives this new process
-      await pub.resume(principal,'tv-a');
+      result.version=(await pub.resume(principal,'tv-a')).version;result.residentId=state.residentId;result.selection=state.adapterId;
     }
     await assert.rejects(()=>pub.frame(tvB));
     const shown=await refresh(),a=await pixel(shown['tv-a']),b=await pixel(shown['tv-b']);
@@ -122,7 +124,8 @@ if(!phase) {
     assert.deepEqual(b,blankB);
     result.publishedPNG=await digest(tvA); result.tvPixels=a.sha; result.rgbA=a.rgb; result.rgbB=b.rgb;
     assert.deepEqual(errors,[]);result.pageErrors=errors;
-    if(shot&&phase==='restore')await page.screenshot({path:shot});
+    if(shot && shot!=='--show' && phase==='restore')await page.screenshot({path:shot});
+    if(show)await page.waitForEvent('close',{timeout:0});
     console.log(JSON.stringify(result));
   }finally{try{await pub.close();await host.close();}finally{await browser.close();await server.close();}}
 }
