@@ -1,0 +1,111 @@
+// Trusted supervisor only. No public listener, wire-supplied principal, or background frame loop.
+import {setImmediate as yieldTurn} from 'node:timers/promises';
+import * as z from 'zod/v4';
+import {openScene} from '../../../../application/scene/SceneFacade.js';
+import {openScenePackage} from '../../../../application/scene/ScenePackage.js';
+import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
+import {createDistrictProject,residentIds} from '../../district.js';
+import {withResidentClock} from './ResidentClock.mjs';
+
+const SHIFT='Studio opening shift', positions=[[13.3,0,.7],[14.7,0,.7]];
+const vec=z.tuple([z.number(),z.number(),z.number()]);
+const base={id:z.string(),residentId:z.enum(residentIds)};
+const receipt=z.discriminatedUnion('status',[
+  z.strictObject({...base,status:z.literal('started')}),
+  z.strictObject({...base,status:z.literal('unknown')}),
+  z.strictObject({...base,status:z.literal('verified'),jobId:z.string(),position:vec,steps:z.int().positive()})
+]);
+const fileShape=z.strictObject({schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256)});
+const fail=code=>{throw Object.assign(new Error(code),{code});};
+const isShift=e=>e.kind==='physical'&&e.label===SHIFT&&residentIds.includes(e.residentId);
+
+async function arrive(scene,event){
+  const target=positions[residentIds.indexOf(event.residentId)];
+  const {id}=scene.interactActor({actor:event.residentId,action:'navigate',position:[...target]});
+  let done,steps=0;
+  scene.waitJob(id).then(job=>{done={job};},error=>{done={error};});
+  while(!done&&steps<6000){
+    scene.step();if(++steps%12===0)await yieldTurn();else await Promise.resolve();
+  }
+  if(done?.error)throw done.error;
+  if(done?.job?.result?.verification?.status!=='verified')fail('LIFE_SHIFT_UNVERIFIED');
+  const position=scene.inspectPhysics({id:event.residentId}).position;
+  if(Math.hypot(position[0]-target[0],position[2]-target[2])>.35||
+      Math.abs(position[1]-target[1])>1.25)fail('LIFE_SHIFT_NOT_AT_STUDIO');
+  return {id:event.id,residentId:event.residentId,status:'verified',jobId:id,position:[...position],steps};
+}
+
+// The clock's existing OS lock covers both calendar and world for this entire invocation.
+// Grants are authenticated, in-process, read-only object identities; never put them in a save.
+export async function withResidentShiftHost(options,serve){
+  const {principal,directory,worldId,ownerId,grants=new Map(),pollMs=60000}=options;
+  const readers=new Map(grants);
+  if([...readers].some(([key,id])=>key===principal||!key||typeof key!=='object'||!residentIds.includes(id))||
+      !Number.isSafeInteger(pollMs)||pollMs<1||pollMs>2147483647)fail('LIFE_SHIFT_CONFIG');
+  const scope=ownerScopeHash(worldId,ownerId);
+  const disk=ownerSnapshotFile(directory,{kind:'life-resident-shifts',worldId,actorId:ownerId,maxBytes:1048576});
+  return withResidentClock({...options,pollMs:0},async clock=>{
+    let record=await disk.read();
+    if(record===undefined&&clock.observe(principal).events.some(isShift))fail('LIFE_SHIFT_MISSING_CHECKPOINT');
+    if(record!==undefined){
+      const events=clock.observe(principal).events.filter(isShift);
+      if(!fileShape.safeParse(record).success||record.scope!==scope||
+          new Set(record.receipts.map(r=>r.id)).size!==record.receipts.length||
+          record.receipts.some(r=>!events.some(e=>e.id===r.id&&e.residentId===r.residentId)))
+        fail('LIFE_SHIFT_BAD_CHECKPOINT');
+    }
+    const scene=record?await openScenePackage(record.bundle):await openScene({project:createDistrictProject()});
+    let tail=Promise.resolve(),closed=false,fault=false,timer;
+    const persist=async next=>{await disk.write(next);record=next;};
+    const committedPositions=()=>Object.fromEntries(residentIds.map(id=>[id,[...scene.inspectPhysics({id}).position]]));
+    let poses;
+    try{
+      if(!record)await persist({schema:'agentscape.life-shifts.v1',scope,bundle:(await scene.save()).value,receipts:[]});
+      else if(record.receipts.some(r=>r.status==='started')){
+        await persist({...record,receipts:record.receipts.map(r=>r.status==='started'?{...r,status:'unknown'}:r)});
+      }
+      poses=committedPositions();
+      const authorize=(p,write=false)=>{
+        if(closed||p!==principal&&(write||!readers.has(p)))fail('LIFE_SHIFT_FORBIDDEN');
+      };
+      const enqueue=fn=>{
+        if(closed)fail('LIFE_SHIFT_CLOSED');
+        const work=tail.then(()=>{if(fault)fail('LIFE_SHIFT_REOPEN_REQUIRED');return fn();});
+        tail=work.catch(()=>{});return work;
+      };
+      const observe=p=>{
+        authorize(p);
+        const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
+        return structuredClone({epoch:v.epoch,gameMinute:v.gameMinute,revision:v.revision,fault:fault||v.fault,
+          events:v.events.filter(e=>isShift(e)&&allow(e.residentId)),receipts:record.receipts.filter(r=>allow(r.residentId)),
+          positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id)))});
+      };
+      async function wake(){
+        const v=await clock.tick(principal);
+        const event=v.events.find(e=>isShift(e)&&e.status==='awaiting-execution'&&!record.receipts.some(r=>r.id===e.id));
+        if(!event)return;
+        const started={id:event.id,residentId:event.residentId,status:'started'};
+        try{
+          await persist({...record,receipts:[...record.receipts,started]});
+          const result=await arrive(scene,event),nextPoses=committedPositions();
+          await persist({...record,bundle:(await scene.save()).value,receipts:[...record.receipts.slice(0,-1),result]});
+          poses=nextPoses;
+        }catch(error){fault=true;clearInterval(timer);throw error;}
+      }
+      const api=Object.freeze({observe,
+        schedule(p,{epoch,expectedRevision,id,residentId,dueMinute}={}){
+          authorize(p,true);
+          if(!residentIds.includes(residentId))fail('LIFE_SHIFT_BAD_RESIDENT');
+          return enqueue(()=>clock.schedule(principal,{epoch,expectedRevision,event:{id,residentId,dueMinute,kind:'physical',label:SHIFT}}));
+        },
+        wake(p){authorize(p,true);return enqueue(wake);}
+      });
+      // One bounded wake per interval; never replay missed frames, AI calls or world effects.
+      let pending=false;
+      timer=setInterval(()=>{if(pending||fault)return;pending=true;
+        enqueue(wake).catch(()=>{fault=true;clearInterval(timer);}).finally(()=>{pending=false;});
+      },pollMs);
+      return await serve(api);
+    }finally{closed=true;clearInterval(timer);await tail;scene.close();}
+  });
+}

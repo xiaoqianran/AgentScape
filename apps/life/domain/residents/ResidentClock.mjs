@@ -23,7 +23,7 @@ export async function withResidentClock({
 },serve){
   if(!id(worldId)||!id(ownerId)||!principal||typeof principal!=='object'||
       typeof serve!=='function'||typeof now!=='function'||!Number.isSafeInteger(msPerGameMinute)||
-      msPerGameMinute<1||!Number.isSafeInteger(pollMs)||pollMs<1||pollMs>2147483647)
+      msPerGameMinute<1||!Number.isSafeInteger(pollMs)||pollMs<0||pollMs>2147483647)
     fail('LIFE_CLOCK_CONFIG');
   const scope=ownerScopeHash(worldId,ownerId);
   const file=ownerSnapshotFile(directory,{kind:'life-resident-clock',worldId,actorId:ownerId,maxBytes:262144});
@@ -96,7 +96,7 @@ export async function withResidentClock({
     // Owner/host lifetime, not a viewer connection. No model, world step,
     // external action or payment is initiated here.
     let polling=false;
-    timer=setInterval(()=>{
+    if(pollMs>0)timer=setInterval(()=>{
       if(polling)return;
       polling=true;
       enqueue(advance).catch(()=>{fault=true;clearInterval(timer);}).finally(()=>{polling=false;});
