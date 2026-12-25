@@ -2,6 +2,8 @@
 
 Standalone player route: `/apps/life/` (root Vite development/build). One Engine SceneFacade, one continuous district environment and one render loop. Five places: home, café, shop, music hall and creation studio. Existing stable entity IDs are preserved. All five locations share one 38 x 15 m collision floor. The version-3 save upgrade only adds missing fixtures and residents, preserving previous ownership and orders.
 
+To run the packaged player from npm without a source checkout or the Studio editor, follow the [Life SDK quickstart](../../examples/life-sdk/README.md).
+
 ## Play
 
 - Walk to the café, make a coffee, pick up the actual cup and deliver it to the customer's table. The engine verifies the physical support relation before fulfilment.

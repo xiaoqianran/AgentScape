@@ -18,6 +18,8 @@
 | **agentscape3d-engine** | 旧 WorldRuntime、资源、物理、Node、显式 MCP 入口 | 否 |
 | **agentscape3d-studio** | 网站、Studio 和 Web CLI | 否 |
 
+独立运行 Life 玩家、用 Engine 创作并重开街区：见 [Life SDK 快速入门](../examples/life-sdk/README.md)。普通玩家直接打开 Life 页面，不需要 Studio 编辑器或 MCP。
+
 ## 默认 Core API
 
 ~~~js
