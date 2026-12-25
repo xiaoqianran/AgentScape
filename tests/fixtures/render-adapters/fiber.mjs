@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {agentScapeFiber} from 'agentscape3d-fiber/vite';
+import {listNativeScenes} from 'agentscape3d-fiber';
+const src=resolve('src'), file=resolve(src,'Cup.jsx');
+const plugin=agentScapeFiber({projectRoots:[src]});
+const id=plugin.resolveId('@react-three/fiber',file);
+assert.ok(id);
+assert.match(plugin.load(id),/import \{createFiberCanvas\} from "agentscape3d-fiber"/);
+assert.equal(plugin.resolveId('@react-three/fiber',file,{ssr:true}),null);
+assert.equal(plugin.resolveId('@react-three/fiber',resolve('node_modules/other.jsx')),null);
+const code='export function Cup(){return <mesh name="cup"/>}';
+assert.match((await plugin.transform(code,file)).code,/from "agentscape3d-fiber"/);
+const engine=agentScapeFiber({projectRoots:[src],discoveryModule:'agentscape3d-engine'});
+assert.match(engine.load(id),/from "agentscape3d-engine"/);
+assert.deepEqual(listNativeScenes(),[]);
+console.log('Real installed Vite hooks, JSX hints, SSR exclusion and discovery registry choice verified.');

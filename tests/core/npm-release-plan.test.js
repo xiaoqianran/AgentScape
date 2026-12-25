@@ -1,24 +1,58 @@
 import { expect, it, vi } from 'vitest';
-import { shouldPublish } from '../../dev/npm-release-plan.mjs';
+import { checkedTargets, planRelease, releaseTag, requireForwardVersion } from '../../dev/npm-release-plan.mjs';
 
-const version = '1.0.0-beta.6';
-const before = 'a'.repeat(40);
-const args = { event: 'push', ref: 'refs/heads/main', before, version };
-it('skips dependency and workflow changes without a version change', () => {
-  expect(shouldPublish({ ...args, readPrevious: () => [version, version, version] })).toBe(false);
+const packages = [
+  { name: 'agentscape3d', version: '1.1.0' },
+  { name: 'agentscape3d-engine', version: '1.1.1' },
+  { name: 'agentscape3d-studio', version: '2.0.0-rc.1' }
+];
+const before = 'a'.repeat(40), args = { packages, event: 'push', ref: 'refs/heads/main', before };
+
+it('selects only bumped packages against each package’s own history', () => {
+  const readPrevious = vi.fn((sha, p) => p === packages[1] ? '1.1.0' : p.version);
+  expect(planRelease({ ...args, readPrevious })).toEqual([packages[1]]);
+  expect(readPrevious.mock.calls.map(x => x[0])).toEqual(Array(3).fill(before));
+  expect(planRelease({ ...args, readPrevious: (_, p) => p.version })).toEqual([]);
+  expect(planRelease({ ...args, readPrevious: () => '1.0.0' })).toEqual(packages);
 });
-it('releases a coordinated version change', () => {
-  const readPrevious = vi.fn(() => Array(3).fill('1.0.0-beta.5'));
-  expect(shouldPublish({ ...args, readPrevious })).toBe(true);
-  expect(readPrevious).toHaveBeenCalledWith(before);
+it('preserves coordinated dispatch and release tag semantics, or selects an explicit single package', () => {
+  const release = { ...args, event: 'workflow_dispatch', requested: '1.1.1', readPrevious: vi.fn() };
+  expect(planRelease({ ...release, target: 'agentscape3d-engine' })).toEqual([packages[1]]);
+  for (const ref of ['refs/heads/main', 'refs/tags/npm-v1.1.1']) {
+    const event = ref.startsWith('refs/tags/') ? 'push' : 'workflow_dispatch';
+    expect(() => planRelease({ ...release, ref, event })).toThrow('every selected package');
+    const group = packages.map(p => ({ ...p, version: '1.1.1' }));
+    expect(planRelease({ ...release, ref, event, packages: group })).toEqual(group);
+  }
+  expect(release.readPrevious).not.toHaveBeenCalled();
 });
-it('allows explicit dispatch and release tags without inspecting push history', () => {
-  const readPrevious = vi.fn();
-  expect(shouldPublish({ ...args, event: 'workflow_dispatch', readPrevious })).toBe(true);
-  expect(shouldPublish({ ...args, ref: 'refs/tags/npm-v' + version, readPrevious })).toBe(true);
-  expect(readPrevious).not.toHaveBeenCalled();
+it('rejects ambiguous history, invalid explicit versions, previews and push overrides', () => {
+  for (const sha of ['', '0'.repeat(40)]) expect(() => planRelease({ ...args, before: sha })).toThrow('Cannot establish');
+  expect(() => planRelease({ ...args, readPrevious: () => undefined })).toThrow('Unsupported version');
+  for (const extra of [{ requested: '0.0.0' }, { target: 'agentscape3d' }])
+    expect(() => planRelease({ ...args, ...extra })).toThrow('override');
+  expect(() => planRelease({ ...args, event: 'workflow_dispatch' })).toThrow('explicit release version');
+  expect(() => planRelease({ ...args, target: 'agentscape3d-runtime' })).toThrow('Unknown release package');
 });
-it('fails closed for missing history or inconsistent old versions', () => {
-  expect(() => shouldPublish({ ...args, before: '' })).toThrow('Cannot establish');
-  expect(() => shouldPublish({ ...args, readPrevious: () => [version, '1.0.0-beta.5', version] })).toThrow('Previous SDK versions differ');
+it('verifies the job-bound target identities and versions against this checkout', () => {
+  const key = 'agentscape3d-engine@1.1.1';
+  expect(checkedTargets(packages, JSON.stringify([key]))).toEqual([packages[1]]);
+  for (const keys of [[], null, [key, key], [key, 'extra'], ['agentscape3d-engine@1.1.0']])
+    expect(() => checkedTargets(packages, JSON.stringify(keys))).toThrow('Invalid release targets');
+});
+it('derives the existing channel rule independently for each package', () => {
+  for (const [v, tag] of [['1.1.0','latest'], ['2.0.0-beta.1','latest'], ['2.0.0-rc.2','rc'], ['0.1.0-alpha.3','alpha']])
+    expect(releaseTag(v)).toBe(tag);
+  for (const v of ['v1', '0.0.0-development', '1.0.0-beta.01', undefined]) expect(() => releaseTag(v)).toThrow();
+});
+
+it('requires protected release refs and rejects backwards bumps including prereleases', () => {
+  for (const ref of ['refs/heads/other', 'refs/tags/unrelated']) {
+    expect(() => planRelease({ ...args, event:'workflow_dispatch', ref, requested:'1.1.1' })).toThrow('requires main');
+  }
+  expect(() => planRelease({ ...args, readPrevious:()=>'3.0.0' })).toThrow('downgrade');
+  for (const [old,next] of [['1.0.10','1.0.9'], ['1.1.0','1.1.0-rc.9'], ['2.0.0-beta.11','2.0.0-beta.2']])
+    expect(() => requireForwardVersion(old,next)).toThrow('downgrade');
+  for (const [old,next] of [['1.0.9','1.0.10'], ['1.1.0-alpha.10','1.1.0-beta.1'], ['1.2.0-rc.1','1.2.0']])
+    expect(() => requireForwardVersion(old,next)).not.toThrow();
 });

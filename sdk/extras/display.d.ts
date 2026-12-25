@@ -16,6 +16,7 @@ export function screenPoint(uv:Pixel,width:number,height:number):Pixel;
 export function elementSource(kind:'image',element:HTMLImageElement):ScreenSource;
 export function elementSource(kind:'canvas',element:HTMLCanvasElement):ScreenSource;
 export function elementSource(kind:'video',element:HTMLVideoElement):ScreenSource;
+export function textureSource(texture:Texture):ScreenSource;
 export function createDisplay(mesh:Mesh):Display;
 export function browserSource(session:WorkspaceSession):ScreenSource;
 export const displayPlugin:{

@@ -1,0 +1,35 @@
+name: Three.js consumer compatibility
+on:
+  pull_request:
+    paths:
+      - 'sdk/typescript/**'
+      - 'sdk/extras/**'
+      - 'package*.json'
+      - 'dev/build-sdk.mjs'
+      - 'dev/verify-core-plugin.mjs'
+      - 'tests/fixtures/third-party-core-plugin/**'
+      - '.github/workflows/three-compatibility.yml'
+  schedule:
+    - cron: '27 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packed-consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # Latest may be outside the supported peer range; only probe it on schedule/manual runs.
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && '["minimum","stable"]' || '["minimum","stable","latest"]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm --prefix sdk/typescript run verify:plugin -- "${{ matrix.lane }}"

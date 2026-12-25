@@ -1,0 +1,34 @@
+name: Physics dependency comparison
+on:
+  pull_request:
+    paths:
+      - 'package-lock.json'
+      - 'sdk/providers/*/package.json'
+      - '.github/workflows/physics-upgrade.yml'
+      - 'dev/check-physics-upgrade.mjs'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - id: diff
+        run: node candidate/dev/check-physics-upgrade.mjs detect base candidate
+      - if: steps.diff.outputs.changed == 'true'
+        run: |
+          npm ci --prefix base --no-audit --no-fund
+          npm ci --prefix candidate --no-audit --no-fund
+          node candidate/dev/check-physics-upgrade.mjs compare base candidate

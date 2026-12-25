@@ -1,0 +1,40 @@
+{
+  "name": "agentscape3d-asset-compiler",
+  "version": "0.0.0-local",
+  "private": true,
+  "type": "module",
+  "description": "Validate and optimize embedded GLB visual assets without a running world",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "node": "./index.js"
+    },
+    "./provider": {
+      "node": "./provider.js"
+    }
+  },
+  "files": [
+    "dist",
+    "index.d.ts",
+    "README.md",
+    "LICENSE",
+    "index.js",
+    "provider.js"
+  ],
+  "scripts": {
+    "prepack": "node ../../dev/stage-node-package.mjs asset-compiler"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "three": "0.187.0"
+  }
+}

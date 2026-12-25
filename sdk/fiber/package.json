@@ -1,0 +1,32 @@
+{
+  "name": "agentscape3d-fiber",
+  "version": "0.0.0-local",
+  "private": true,
+  "type": "module",
+  "description": "Opt-in Fiber Canvas discovery and Vite adapter without AgentScape Engine",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "vite.mjs",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./dist/discovery.js"
+    },
+    "./vite": {
+      "types": "./dist/fiber-vite.d.ts",
+      "node": "./vite.mjs"
+    }
+  },
+  "scripts": {
+    "prepack": "node stage.mjs",
+    "verify": "node ../../dev/verify-render-adapters.mjs"
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.14"
+  }
+}

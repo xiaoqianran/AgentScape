@@ -26,6 +26,14 @@
     "./jolt": {
       "types": "./dist/jolt.d.ts",
       "import": "./dist/jolt.js"
+    },
+    "./physics-host": {
+      "types": "./dist/physics-host.d.ts",
+      "import": "./dist/physics-host.js"
+    },
+    "./storage": {
+      "types": "./dist/storage.d.ts",
+      "import": "./dist/storage.js"
     }
   },
   "scripts": {
@@ -39,24 +47,23 @@
   },
   "peerDependencies": {
     "three": "^0.187.0",
-    "@dimforge/rapier3d-compat": "^0.21.0",
-    "@recast-navigation/core": "^0.44.0",
-    "@recast-navigation/generators": "^0.44.0",
-    "jolt-physics": "1.1.1"
+    "agentscape3d-physics-rapier": "0.0.0-development",
+    "agentscape3d-physics-jolt": "0.0.0-development",
+    "agentscape3d-navigation-recast": "0.0.0-development"
   },
   "peerDependenciesMeta": {
-    "@dimforge/rapier3d-compat": {
+    "agentscape3d-physics-rapier": {
       "optional": true
     },
-    "@recast-navigation/core": {
+    "agentscape3d-physics-jolt": {
       "optional": true
     },
-    "@recast-navigation/generators": {
-      "optional": true
-    },
-    "jolt-physics": {
+    "agentscape3d-navigation-recast": {
       "optional": true
     }
   },
-  "types": "./dist/index.d.ts"
+  "types": "./dist/index.d.ts",
+  "imports": {
+    "#physics-host": "./src/physics-host.js"
+  }
 }

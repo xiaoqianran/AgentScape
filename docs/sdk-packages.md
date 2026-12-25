@@ -65,18 +65,40 @@ node dev/build-sdk.mjs --studio
 node dev/build-sdk.mjs
 ~~~
 
-对应发布目录：sdk/typescript、sdk/engine、sdk/studio。三个包使用统一版本；正式发布后应分别核对官方 npm Registry 的发布标签。因默认入口发生破坏性变化，原 beta.1 用户需改为安装 agentscape3d-engine。
+对应发布目录：sdk/typescript、sdk/engine、sdk/studio。三个包可独立提升版本；正式发布后应分别核对官方 npm Registry 的发布标签。因默认入口发生破坏性变化，原 beta.1 用户需改为安装 agentscape3d-engine。
 
-**现阶段范围：** Core / Engine / Studio 已拆为物理包。MCP 仍作为 Engine 的显式子入口，日后可进一步独立发包。Pi/DSH、权限和任务验收属于可选应用层，不需要运行在 Core 中。
+**现阶段范围：** Core / Engine / Studio 是正式兼容包，完整 Engine 的原有入口保持可用。以下精简入口在单仓库内独立构建、打包、安装和验收，目前是本地预览，不是 npm Registry 已发布的产品。
+
+| 本地目录 | 职责 | 使用边界 |
+| --- | --- | --- |
+| `sdk/runtime` | 稳定世界、模拟、事务、空间与状态 | 默认 Transform，无刚体求解器；由宿主选择提供方 |
+| `sdk/providers/{rapier,jolt,recast}` | 独立物理/导航适配器 | 各自安装；真实能力差异见各包 README |
+| `sdk/connect` | 远程 MCP Client 与 CLI | 不安装服务端、Three.js、渲染或物理 |
+| `sdk/mcp-server` | 鉴权场景 MCP 服务 | 默认关闭代码执行；资产编译和图片解码需按需安装 |
+| `sdk/asset-compiler`、`sdk/code-compiler` | 独立资产与代码加工 | 编译工具不属于 Core，也不要求普通场景用户安装 |
+| `sdk/gaussian`、`sdk/fiber` | 专项渲染和宿主适配 | 原生 Three.js/React Fiber 由应用提供，不接管宿主循环 |
+| `sdk/extras`、`services/workspace-providers` | 屏幕、Workspace、内容来源 | HTTP 屏幕、浏览器进程、Modal CPU 模板独立于 Core |
+
+对应入门指令及迁移方式见每个包的 README。统一验收命令：`npm run sdk:verify:extensions -- --browser`（先 `npm ci`、安装 Playwright Chromium）。不要将预览包名当成已经发布的 `npm install` Registry 地址。Pi/DSH、模型和权限审批属于应用/接入层，不需要运行在 Core 中。
 
 ## GitHub Actions Trusted Publishing
 
 - npm 三个包分别绑定 GitHub Actions，账号 `xiaoqianran`，仓库 `AgentScape`，工作流文件名 `publish-npm.yml`，Environment 留空，授权 npm publish。
-- GitHub Actions 中选择 Publish npm packages，Run workflow，分支 main，version 输入三个 package.json 中一致的版本。也可推送 npm-v1.0.0 标签触发。三个 SDK manifest 中统一提升版本后 push main 自动触发发布；稳定版遵循 SemVer：兼容修复提升 patch，兼容功能提升 minor，破坏性变更提升 major。历史 Beta 默认发布到 latest，普通文档提交不触发发布；仅修改依赖或工作流且 SDK 版本不变时自动跳过发布。没有可信原始产物时，构建前先检查三个版本均未占用。
+- GitHub Actions 中选择 Publish npm packages，Run workflow，分支 main，选择一个 package 与其 manifest 中的精确 version；仅当三个版本完全一致时才选择 all 或使用 npm-v 标签协调发布。在 main 推送中，只选择与上一提交范围起点相比 version 已变更的包，不发布同版本的其余包；稳定版遵循 SemVer：兼容修复提升 patch，兼容功能提升 minor，破坏性变更提升 major。历史 Beta 默认发布到 latest，普通文档提交不触发发布；仅修改依赖或工作流且 SDK 版本不变时自动跳过发布。没有可信原始产物时，构建前先检查选中包的精确版本均未占用。
 - 使用 GitHub 托管 Runner、Node 24、npm 11.5.1 或更新版本；仅发布阶段有 id-token: write 权限，不需要 NPM_TOKEN。依赖安装使用 npm 官方源并替换锁文件中的腾讯镜像 URL，不更改本地镜像配置。
 - 普通 main CI 在现有 SDK 构建上执行包边界验收并保存三个 tarball。发布优先复用同一 SHA 的既有发布工作流已通过 verify 的原始产物，其次复用同一 SHA 已通过独立 npm release gate 的 main CI 产物（Runtime、全部 Core/UI/World 测试、SDK 安装与包边界、安全检查）；完整浏览器验收继续独立运行，不再阻塞 SDK 发布产物复用；找不到可信、未过期产物时自动执行完整检查与打包。依赖缓存仅缓存 npm 下载内容，不复用 node_modules。
 - OIDC 发布任务按实际 tarball 的 SHA-512 核对已存在的不可变版本，完全一致才跳过；不一致必须使用原始产物或新版本，不覆盖既有版本。
 - 预检通过后各包依次上传。遇到透明日志服务 500 等暂时性错误，按 10、20、40 秒退避并复查完整性，只有明确查不到版本时才重传，每包最多上传三次。某包失败后继续处理其余包，任一失败都会使发布任务失败。检查任务摘要后可在原运行中重跑失败任务，复用原产物补发。
 - 全部包上传成功或已核验后，由独立的只读 confirm 任务使用官方 dist-tags API 并行确认精确版本、标签和完整性，最多等待 15 分钟。公开同步未完成时，只重跑失败的 confirm 任务（Re-run failed jobs），不重传 tarball、不重复测试；标签错误不会自动改写。
 - 浏览器 CI 使用 `dev/browser-shards.mjs plan 6` 根据 `dev/browser-timings.json` 的真实历史耗时，将全部 spec 按文件分到六个独立 Runner；新 spec 自动纳入，未知耗时使用历史中位估计。每个分片保留 Playwright JSON 报告与性能测量，便于后续更新历史耗时。相同 ref 的旧 CI 会被新提交取消，避免占用 Runner。
-- 正式版需统一更新三个 package.json 的 version 和 publishConfig.tag（latest）；beta 使用 latest，alpha/rc 保留对应标签；历史 beta 标签不自动迁移（OIDC 仅授权 publish）。不要重复使用已发布版本。
+- 正式版只更新本次发布包的 version 和 publishConfig.tag（latest）；beta 使用 latest，alpha/rc 保留对应标签；历史 beta 标签不自动迁移（OIDC 仅授权 publish）。不要重复使用已发布版本。
+
+## Three.js 与依赖升级
+
+`npm --prefix sdk/typescript run verify:plugin -- minimum|stable|latest`（每次选一项）在干净目录安装压缩包与宿主 Three，实际注册宿主 Mesh、挂载和卸载独立插件、连接屏幕 Texture。minimum 来自 Core 声明的 peer 下界；stable 取根锁文件；latest 每次从官方 registry 解析到精确版本。只有 latest 超出 peer 时才忽略 peer 警告进行探索，原因记录在输出。探测成功不会扩大支持范围，也不是全场景 GPU、Engine 或 Studio 兼容认证。旧的不带参数命令继续执行离线三包验收。
+
+PR 修改相关文件时运行 minimum/stable；周任务或手动运行额外验证 latest。物理后端依赖变更还应查看刚体/导航回归和固定步开销报告，而不是只看 Three.js 版本。Dependabot 每周按上游依赖发 PR，跨目录可兼容约束一起升级；major 不与其他依赖混合，Three.js revision 单独评审。没有自动合并或自动放宽 peer；安全更新需在仓库设置中启用，安全 PR 独立优先处理。参见 [Dependabot 配置规则](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)。
+
+只允许已配置 Trusted Publishing 的 Core/Engine/Studio 发布；本地 Runtime、Connect、Provider 等预览包不会因添加目录而自动进入发布列表。它们可各自采用 SemVer。未来公开一个包时，单独验收公开 API、干净安装、可信发布绑定后，才显式增加 allowlist；不把 npm 版本当作世界格式或插件 API 版本。
+
+Rapier/Jolt 的锁文件版本或完整性改变时，Physics dependency comparison 在同一 Runner 对 base 与候选分别使用锁文件安装，交替运行五次真实 Observatory API 场景；行为失败阻断，step 中位耗时异常提示复测。它只计两步托管物理，不代表纯求解器吞吐、GPU 或渲染 FPS。

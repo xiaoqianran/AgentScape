@@ -1,4 +1,4 @@
 import { JoltPhysicsBackend } from '../../../modules/physics/JoltPhysicsBackend.js';
-import { PhysicsSystem } from '../../../modules/world/runtime/systems/PhysicsSystem.js';
+import { physicsForBackend } from '#physics-host';
 
-export const createJoltPhysics = options => new PhysicsSystem({ backend:new JoltPhysicsBackend(options) });
+export const createJoltPhysics = options => physicsForBackend(new JoltPhysicsBackend(options));

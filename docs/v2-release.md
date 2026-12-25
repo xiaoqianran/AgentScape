@@ -4,7 +4,7 @@ Version: 2.0.0-dev.1. Implementation phases are local work slices; GitHub PRs ha
 
 ## Release decision versus local engineering acceptance
 
-Beta SDKs are continuously released to npm's latest tag after successful hosted SDK verification for the exact candidate commit. Bump all three SDK manifests to the same new beta version for each substantive SDK or runtime feature or fix; push to main to trigger publication. Documentation-only changes do not require a version bump. Never reuse an immutable published version.
+Beta SDKs are continuously released to npm's latest tag after successful hosted SDK verification for the exact candidate commit. Bump only the affected public package manifests; a push to main selects exactly the changed versions. For mixed versions use a package-specific explicit dispatch to retry that package. Documentation-only changes do not require a version bump. Never reuse an immutable published version.
 
 Independent first-use and long-duration/mobile validation remain stable product acceptance requirements, not beta publication prerequisites. Never fabricate independent evidence. The hosted SDK gate covers runtime, unit/integration tests, security audit, clean SDK consumer installation and package boundaries; browser and hardware evidence must be reported separately with known limitations.
 
@@ -25,6 +25,6 @@ Real container tests require the Linux sandbox configured according to apps/mcp-
 
 ## Versioning
 
-Development builds use 2.0.0-dev.N; SDK and engine versions match. Breaking format/API changes require explicit migration/version decisions. Unsupported major schemas are rejected. Keep the original 24 MCP tools until external client migration and an announced deprecation period. Portable bundles, projects and runtime snapshots have distinct responsibilities.
+Development builds use 2.0.0-dev.N; public SDK package versions evolve independently. Breaking format/API changes require explicit migration/version decisions. Unsupported major schemas are rejected. Keep the original 24 MCP tools until external client migration and an announced deprecation period. Portable bundles, projects and runtime snapshots have distinct responsibilities.
 
 Release notes must state supported environments, capability levels, migration limits, known failures and exact validation platform. Retain browser/performance reports. Local implementation completion does not waive automated beta release gates or stable product acceptance.

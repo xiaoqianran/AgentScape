@@ -1,0 +1,32 @@
+{
+  "name": "agentscape3d-gaussian",
+  "version": "0.0.0-local",
+  "private": true,
+  "type": "module",
+  "description": "Optional AgentScape Gaussian visual loader for a host Three.js scene",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prepack": "node build.mjs",
+    "verify": "node ../../dev/verify-render-adapters.mjs"
+  },
+  "dependencies": {
+    "@sparkjsdev/spark": "~2.1.0",
+    "three-gsmesh": "^0.0.3",
+    "three-mesh-bvh": "^0.9.18"
+  },
+  "peerDependencies": {
+    "three": "^0.187.0"
+  }
+}

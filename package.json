@@ -71,7 +71,8 @@
     "bench:npc-render": "node dev/benchmarks/npc-render.mjs",
     "bench:crowd-routes": "node dev/benchmarks/crowd-routes.mjs",
     "bench:replay": "node dev/benchmarks/replay-check.mjs",
-    "test:dev-startup": "node dev/benchmarks/dev-home-startup.mjs"
+    "test:dev-startup": "node dev/benchmarks/dev-home-startup.mjs",
+    "sdk:verify:extensions": "node dev/verify-extension-packages.mjs"
   },
   "dependencies": {
     "@babel/parser": "7.29.14",

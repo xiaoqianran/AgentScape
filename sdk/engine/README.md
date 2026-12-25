@@ -432,3 +432,45 @@ For an authorized headless world, edit 2–16 distinct managed object poses in o
 Use the actual revision (do not assume 4). This transaction rejects scale, asset changes, native objects and live physics actions; old `scene.batch` remains partial. Supply `--request-id` for exact replay. An ambiguous transport failure requires a state read, not automatic retry.
 
 For headless worlds, `client.prepareUpdate` now emits `object.patchTransform` with only explicitly changed fields. The server preserves the current solver pose for all unspecified fields. Persist the returned envelope and submit it unchanged for exact retry. For Studio or older servers, `allowLegacyFullTransform:true` (CLI `--legacy-full-transform`) explicitly opts back into the earlier full pose overwrite; it does not guard against physics ticks.
+
+### Reproducible world delivery (`agentscape.lock`)
+
+Storage is injected, not global. Use the same `WorldStorage` over
+`WorldDiskStorage` (Node), `WorldDirectory` (OPFS/File System Access), or
+`MemoryWorldBlocks` (volatile, 64 MiB unique payload default). Custom durable
+stores implement the existing `WorldBlockBackend.read/write` contract.
+
+For a pinned delivery, keep the **actual** npm v2/v3 `package-lock.json`, archive,
+and sidecar together. Publish the sidecar after the archive writer closes:
+
+```js
+import { WorldStorage, WorldDiskStorage, createWorldLock } from 'agentscape3d-engine/node';
+import { open, readFile, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+
+const storage = new WorldStorage(await new WorldDiskStorage('./blocks').initialize());
+const packageLock = await readFile('package-lock.json');
+const file = await open('world.asworld', 'wx');
+let root;
+try {
+  root = (await scene.exportWorld(storage, { write: bytes => file.writeFile(bytes) })).value;
+} finally { await file.close(); }
+await writeFile('agentscape.lock', JSON.stringify(createWorldLock(root, packageLock), null, 2), { flag: 'wx' });
+
+// In the receiving project, after npm ci:
+const delivery = { lock: JSON.parse(await readFile('agentscape.lock', 'utf8')),
+  packageLock: await readFile('package-lock.json') };
+await destination.importWorld(storage, createReadStream('world.asworld'), { delivery });
+```
+
+The sidecar binds the existing world root (including asset block references)
+and the **exact bytes** of npm's lock; it does not copy registry URLs, choose
+versions, download assets, verify signatures, or reinstall dependencies.
+The direct package list is a readable summary; the digest covers transitives
+too. Track workspace/file-linked source separately: npm's lock cannot pin
+a mutable local directory. Different whitespace changes the digest. Keep a
+trusted copy of the sidecar: a matching hash is not publisher authentication.
+Legacy archives still open without `delivery`. For a deliberate upgrade,
+retain the old delivery, open a separate copy with trusted updated codecs,
+validate the world, then save a new archive and lock. Verification does
+not weaken the normal resource checks or codec migration rules.

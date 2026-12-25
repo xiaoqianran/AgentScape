@@ -107,10 +107,24 @@ jobs:
           path: test-results/*.xml
           retention-days: 14
 
+  extensions:
+    name: Optional SDK package acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run sdk:verify:extensions -- --browser
+
   release-gate:
     name: npm release gate
     if: github.repository == 'xiaoqianran/AgentScape' && github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [runtime, tests]
+    needs: [runtime, tests, extensions]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

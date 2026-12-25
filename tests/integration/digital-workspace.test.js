@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {Mesh,PlaneGeometry,MeshBasicMaterial,Texture,Scene} from 'three';
 import {attach} from '../../sdk/typescript/src/core.js';
-import {createDisplay,displayPlugin,displayStateCodec,screenPoint,elementSource} from '../../sdk/extras/display.js';
+import {createDisplay,displayPlugin,displayStateCodec,screenPoint,elementSource,textureSource} from '../../sdk/extras/display.js';
 import {openWorkspace} from '../../sdk/extras/workspace.js';
 import {modalWorkspaceProvider} from '../../services/workspace-providers/modal.mjs';
 
@@ -50,6 +50,12 @@ describe('optional display',()=>{
     await d.connect(elementSource('canvas',canvas));await d.refresh();
     expect(video.cancelVideoFrameCallback).toHaveBeenCalledWith(7);expect(video.pause).not.toHaveBeenCalled();
     expect(await d.click({x:0,y:0})).toBe(false);d.dispose();
+  });
+  it('borrows render-target textures without taking ownership or changing sampler settings',async()=>{
+    const mesh=make(), display=createDisplay(mesh), cameraFrame=new Texture();
+    const dispose=vi.spyOn(cameraFrame,'dispose'), version=cameraFrame.version;
+    await display.connect(textureSource(cameraFrame)); expect(mesh.material.map).toBe(cameraFrame);
+    await display.refresh();expect(cameraFrame.version).toBe(version);display.dispose();expect(dispose).not.toHaveBeenCalled();
   });
   it('persists an allowlisted v1 preference only',()=>{
     expect(displayStateCodec.parse({visible:false})).toEqual({visible:false});

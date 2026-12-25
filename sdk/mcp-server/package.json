@@ -1,0 +1,67 @@
+{
+  "name": "agentscape3d-mcp-server",
+  "version": "0.0.0-local",
+  "private": true,
+  "type": "module",
+  "description": "Authenticated local Node MCP scene server, without the complete Engine or authoring executor",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "node": "./index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "index.d.ts",
+    "README.md",
+    "LICENSE",
+    "index.js",
+    "cli.mjs"
+  ],
+  "scripts": {
+    "prepack": "node ../../dev/stage-node-package.mjs mcp-server",
+    "verify": "node ../../dev/verify-node-products.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@recast-navigation/core": "^0.44.0",
+    "@recast-navigation/generators": "^0.44.0",
+    "ajv": "8.20.0",
+    "three-mesh-bvh": "^0.9.18",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "@sparkjsdev/spark": "~2.1.0",
+    "rolldown": "1.3.2",
+    "sharp": "0.35.5",
+    "three": "0.187.0",
+    "three-gsmesh": "^0.0.3",
+    "agentscape3d-asset-compiler": "0.0.0-local"
+  },
+  "peerDependenciesMeta": {
+    "@sparkjsdev/spark": {
+      "optional": true
+    },
+    "rolldown": {
+      "optional": true
+    },
+    "sharp": {
+      "optional": true
+    },
+    "three-gsmesh": {
+      "optional": true
+    },
+    "agentscape3d-asset-compiler": {
+      "optional": true
+    }
+  },
+  "bin": {
+    "agentscape-scene-server": "cli.mjs"
+  }
+}

@@ -1,4 +1,4 @@
 import { RapierPhysicsBackend } from '../../../modules/physics/RapierPhysicsBackend.js';
-import { PhysicsSystem } from '../../../modules/world/runtime/systems/PhysicsSystem.js';
+import { physicsForBackend } from '#physics-host';
 
-export const createRapierPhysics = options => new PhysicsSystem({ backend:new RapierPhysicsBackend(options) });
+export const createRapierPhysics = options => physicsForBackend(new RapierPhysicsBackend(options));

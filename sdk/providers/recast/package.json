@@ -1,0 +1,30 @@
+{
+  "name": "agentscape3d-navigation-recast",
+  "version": "0.0.0-development",
+  "private": true,
+  "type": "module",
+  "description": "Optional recast provider for AgentScape Runtime",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "prepack": "node ../../runtime/build.mjs recast"
+  },
+  "dependencies": {
+    "@recast-navigation/core": "^0.44.0",
+    "@recast-navigation/generators": "^0.44.0"
+  },
+  "peerDependencies": {
+    "agentscape3d-runtime": "0.0.0-development"
+  }
+}

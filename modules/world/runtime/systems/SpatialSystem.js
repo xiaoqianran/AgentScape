@@ -12,7 +12,8 @@ import {
 const roundVec = (vector) => vector.toArray().map((value) => Number(value.toFixed(3)));
 
 export class SpatialSystem {
-  constructor({ store, entities=null, physics=null }) {
+  constructor({ store, entities=null, physics=null, centerIndexFactory=null }) {
+    this.centerIndexFactory=centerIndexFactory;
     this.store = store;
     this.entities=entities;this.physics=physics;
     this.raycaster = new THREE.Raycaster();
@@ -72,7 +73,7 @@ export class SpatialSystem {
   }
 
   captureCenterQuery({snapshot=this.snapshot(),indexed=true}={}){
-    return new SpatialCenterQuery(snapshot,{indexed});
+    return new SpatialCenterQuery(snapshot,{indexed,centerIndexFactory:this.centerIndexFactory});
   }
 
   findNearby(id, radius = 2, snapshot = null) {

@@ -50,3 +50,8 @@ export function nativeScenePlugin({ projectRoots = [], fiber = false, discoveryM
     },
   };
 }
+
+// The compatibility Engine and the standalone adapter choose their own default discovery registry.
+export function fiberVitePlugin(defaultModule, {projectRoots=['src'], sourceHints=true, discoveryModule=defaultModule}={}) {
+  return nativeScenePlugin({fiber:true, sourceHints, discoveryModule, projectRoots:projectRoots.map(root=>path.resolve(root))});
+}

@@ -21,6 +21,13 @@ export function elementSource(kind, element) {
   } };
 }
 
+// Camera/render-target or host-managed stream texture: the renderer, update loop and
+// texture always belong to the host. This lease never clones, mutates or disposes them.
+export function textureSource(texture) {
+  if (!texture?.isTexture) throw new TypeError('Expected Three.js texture');
+  return { open() { return {texture, dispose() {}}; } };
+}
+
 // One display per mesh. A fresh source lease for each connect owns its texture.
 // Asynchronous open/refresh implementations must honor signal after awaits.
 const leased = new WeakSet();
