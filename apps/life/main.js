@@ -33,6 +33,14 @@ async function refresh() {
   $('make').disabled=busy||locationId!=='cafe'||!['pending','claimed','reserved','producing'].includes(order?.status);
   $('carry').disabled=busy||locationId!=='cafe'||order?.status!=='ready';
   $('deliver').disabled=busy||order?.status!=='carrying';
+  const inMusic=locationId==='music_hall';
+  $('music-tools').hidden=!inMusic;
+  $('workshop-tools').hidden=locationId!=='creation_studio';
+  const musicState=music?.read();
+  $('music-source').textContent=musicState?.audioLabel||'未启用';
+  $('music-audio').disabled=busy||!inMusic||!music||musicState.audioMode!=='unavailable';
+  $('music-samples').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
+  for(const button of document.querySelectorAll('[data-midi]'))button.disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
   const heldLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
   $('save').disabled=busy||order?.status==='carrying'||heldLamp;
   if(economy){
