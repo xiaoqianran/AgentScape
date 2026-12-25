@@ -16,6 +16,7 @@ export function createSession(container, {
   generation: generationOptions = {},
   rendererFactory = null,
   rendererMode = 'auto',
+  rendererReversedDepth = false,
   rendererTiming = false,
   deferRenderer = false,
   rendererPixelRatioScale = 1,
@@ -33,6 +34,7 @@ export function createSession(container, {
       scene:world.scene,
       events:world.events,
       rendererMode,
+      rendererReversedDepth,
       rendererTiming,
       deferRenderer,
       pixelRatioScale:rendererPixelRatioScale
