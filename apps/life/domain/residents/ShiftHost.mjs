@@ -7,21 +7,26 @@ import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapsho
 import {createDistrictProject,residentIds} from '../../district.js';
 import {withResidentClock} from './ResidentClock.mjs';
 
-const SHIFT='Studio opening shift', positions=[[13.3,0,.7],[14.7,0,.7]];
+const SHIFT='Studio opening shift', BREAK='Home break arrival', MEETING='Studio rendezvous';
+const labels=Object.freeze({shift:SHIFT,break:BREAK,meeting:MEETING});
+const positions=[[13.3,0,.7],[14.7,0,.7]], home=[[-7.6,0,.7],[-6.4,0,.7]];
 const vec=z.tuple([z.number(),z.number(),z.number()]);
 const base={id:z.string(),residentId:z.enum(residentIds)};
 const receipt=z.discriminatedUnion('status',[
   z.strictObject({...base,status:z.literal('started')}),
   z.strictObject({...base,status:z.literal('unknown')}),
-  z.strictObject({...base,status:z.literal('verified'),jobId:z.string(),position:vec,steps:z.int().positive()})
+  z.strictObject({...base,status:z.literal('verified'),jobId:z.string(),position:vec,steps:z.int().positive(),peer:z.strictObject({residentId:z.enum(residentIds),position:vec,jobId:z.string()}).optional()})
 ]);
 const fileShape=z.strictObject({schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256)});
 const fail=code=>{throw Object.assign(new Error(code),{code});};
-const isShift=e=>e.kind==='physical'&&e.label===SHIFT&&residentIds.includes(e.residentId);
+const isShift=e=>e.kind==='physical'&&Object.values(labels).includes(e.label)&&residentIds.includes(e.residentId);
 
-async function arrive(scene,event){
-  const target=positions[residentIds.indexOf(event.residentId)];
-  const {id}=scene.interactActor({actor:event.residentId,action:'navigate',position:[...target]});
+const near=(position,target)=>Math.hypot(position[0]-target[0],position[2]-target[2])<=.35&&
+  Math.abs(position[1]-target[1])<=1.25;
+const spot=(id,label)=>(label===BREAK?home:positions)[residentIds.indexOf(id)];
+
+async function navigate(scene,residentId,target){
+  const {id}=scene.interactActor({actor:residentId,action:'navigate',position:[...target]});
   let done,steps=0;
   scene.waitJob(id).then(job=>{done={job};},error=>{done={error};});
   while(!done&&steps<6000){
@@ -29,10 +34,23 @@ async function arrive(scene,event){
   }
   if(done?.error)throw done.error;
   if(done?.job?.result?.verification?.status!=='verified')fail('LIFE_SHIFT_UNVERIFIED');
-  const position=scene.inspectPhysics({id:event.residentId}).position;
-  if(Math.hypot(position[0]-target[0],position[2]-target[2])>.35||
-      Math.abs(position[1]-target[1])>1.25)fail('LIFE_SHIFT_NOT_AT_STUDIO');
-  return {id:event.id,residentId:event.residentId,status:'verified',jobId:id,position:[...position],steps};
+  const position=scene.inspectPhysics({id:residentId}).position;
+  if(!near(position,target))fail('LIFE_SHIFT_NOT_ARRIVED');
+  return {residentId,jobId:id,position:[...position],steps};
+}
+
+async function arrive(scene,event){
+  const a=await navigate(scene,event.residentId,spot(event.residentId,event.label));
+  let peer,steps=a.steps,position=a.position;
+  if(event.label===MEETING){
+    const other=residentIds.find(id=>id!==event.residentId);
+    const b=await navigate(scene,other,spot(other,event.label));
+    position=[...scene.inspectPhysics({id:event.residentId}).position];
+    if(!near(position,spot(event.residentId,event.label))||
+        !near(b.position,spot(other,event.label)))fail('LIFE_SHIFT_NOT_TOGETHER');
+    peer={residentId:other,position:b.position,jobId:b.jobId};steps+=b.steps;
+  }
+  return {id:event.id,residentId:event.residentId,status:'verified',jobId:a.jobId,position,steps,...(peer?{peer}:{})};
 }
 
 // The clock's existing OS lock covers both calendar and world for this entire invocation.
@@ -51,7 +69,9 @@ export async function withResidentShiftHost(options,serve){
       const events=clock.observe(principal).events.filter(isShift);
       if(!fileShape.safeParse(record).success||record.scope!==scope||
           new Set(record.receipts.map(r=>r.id)).size!==record.receipts.length||
-          record.receipts.some(r=>!events.some(e=>e.id===r.id&&e.residentId===r.residentId)))
+          record.receipts.some(r=>!events.some(e=>e.id===r.id&&e.residentId===r.residentId&&
+            (r.status!=='verified'||near(r.position,spot(r.residentId,e.label))&&Boolean(r.peer)===(e.label===MEETING)&&
+              (!r.peer||r.peer.residentId!==r.residentId&&near(r.peer.position,spot(r.peer.residentId,e.label)))))))
         fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
     const scene=record?await openScenePackage(record.bundle):await openScene({project:createDistrictProject()});
@@ -76,9 +96,22 @@ export async function withResidentShiftHost(options,serve){
       const observe=p=>{
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
+        const events=v.events.filter(isShift);
+        const complete=record.receipts.filter(r=>r.status==='verified');
+        const label=r=>events.find(e=>e.id===r.id).label;
+        const activity=Object.fromEntries(residentIds.filter(allow).map(id=>[id,{
+          homeBreaks:complete.filter(r=>r.residentId===id&&label(r)===BREAK).map(r=>r.id),
+          studioShifts:complete.filter(r=>r.residentId===id&&label(r)===SHIFT).map(r=>r.id),
+          meetings:complete.filter(r=>label(r)===MEETING&&(r.residentId===id||r.peer.residentId===id))
+            .map(r=>({id:r.id,peer:r.residentId===id?r.peer.residentId:r.residentId}))
+        }]));
         return structuredClone({epoch:v.epoch,gameMinute:v.gameMinute,revision:v.revision,fault:fault||v.fault,
-          events:v.events.filter(e=>isShift(e)&&allow(e.residentId)),receipts:record.receipts.filter(r=>allow(r.residentId)),
-          positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id)))});
+          events:events.filter(e=>allow(e.residentId)),
+          receipts:record.receipts.filter(r=>allow(r.residentId)).map(r=>{
+            if(p===principal)return r;
+            const {peer,...own}=r;return own;
+          }),
+          activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id)))});
       };
       async function wake(){
         const v=await clock.tick(principal);
@@ -93,10 +126,11 @@ export async function withResidentShiftHost(options,serve){
         }catch(error){fault=true;clearInterval(timer);throw error;}
       }
       const api=Object.freeze({observe,
-        schedule(p,{epoch,expectedRevision,id,residentId,dueMinute}={}){
+        schedule(p,{epoch,expectedRevision,id,residentId,dueMinute,activity='shift'}={}){
           authorize(p,true);
           if(!residentIds.includes(residentId))fail('LIFE_SHIFT_BAD_RESIDENT');
-          return enqueue(()=>clock.schedule(principal,{epoch,expectedRevision,event:{id,residentId,dueMinute,kind:'physical',label:SHIFT}}));
+          if(typeof activity!=='string'||!Object.hasOwn(labels,activity))fail('LIFE_SHIFT_BAD_ACTIVITY');
+          return enqueue(()=>clock.schedule(principal,{epoch,expectedRevision,event:{id,residentId,dueMinute,kind:'physical',label:labels[activity]}}));
         },
         wake(p){authorize(p,true);return enqueue(wake);}
       });
