@@ -171,7 +171,7 @@ jobs:
         if: steps.scope.outputs.mode != 'reports'
       - name: Cache pinned Playwright browser binaries
         if: steps.scope.outputs.mode != 'reports'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/playwright-core/browsers.json') }}
