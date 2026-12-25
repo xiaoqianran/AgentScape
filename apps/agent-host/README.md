@@ -3,6 +3,34 @@
 Studio 的 **WorldRuntime 始终在浏览器中**。这个 Node Agent Host 只负责模型 Agent 的运行；
 Pi / DSH 通过同一个 **受限的 AgentScape MCP** 接口操作当前 Studio 世界。
 
+## Home：让策略逐步操作已绑定的世界
+
+`HomeEpisode.js` 是可选的单任务入口，不改 Studio 的 Pi/DSH 流程。调用方先绑定**一个世界、一个角色和一个只读验收器**，不能让模型决定绑定对象。一次任务的最小接法：
+
+```js
+const result = await runHomeEpisode({
+  objective, observe: perception.observe, act: perception.act,
+  decide: policy, verify: readGoalFromWorld, maxSteps: 24, timeoutMs: 60000, signal
+});
+```
+
+- `observe({signal})` 返回当前角色可见的普通 JSON 数据，包括 `revision` 和 `actions: [{id,label,...}]`。不要放全图、内部实现、隐藏目标、凭据或答案。这里的 revision 由所用适配器定义，不等同于全世界的原子事务。
+- `decide({objective,observation,history,previous,step,signal})` 只能返回本次看到的 `{actionId}` 或 `{done:true}`。仅标为 `input:'text'` 的动作接受 `{actionId,text}`，最多 256 个 UTF-16 单元，控件声明更小上限时从严，不允许自行指定 URL、选择器或其他参数。Host 取出原始动作再调用适配器，策略不能改动作参数；策略可用函数、外部交互客户端或模型，不内置找杯子的路线。
+- `act({action,expectedRevision,signal})` 必须重新核对权限、视图和动作，并返回 `applied/stale/rejected/unknown`。只有**确认没写入**时才能返回 stale 或 rejected。失联、取消中途的写入或未知回执立即停止，不自动重试。
+- `verify({signal})` 独立读取世界，返回 `{passed:boolean,...}`。回执成功、模型认为完成，都不是验收；验收数据不会回传给策略。同步/异步函数均可。取消与超时不会撤销已派发的写入。
+- Node 端使用模型时，可将 `decide` 设为 `createHomeModelPolicy({configuration:{baseUrl,modelId,apiKey}})`（`HomeModelPolicy.js`）。复用现有 JSON 模型客户端；只发送目标、当前可见观察以及自身动作历史。普通 SDK 不加载模型依赖或读取凭据。没有调用真实模型时，不应把结果称为模型成功率。
+
+从仓库实际试用（需要项目依赖和本地 Playwright Chromium）：
+
+```sh
+node dev/benchmarks/home-episode.mjs blind-a
+# 另外三个独立场景：blind-b / blind-c / blind-d；Agent 自己的隔离电脑：desk
+```
+
+默认模式不调用模型。stdout 每步输出一条 JSON：仅含任务、当前观察和上次动作。stdin 回复 `{"actionId":"本轮可见的 id"}`；已观察文本框可额外传 `text`。回复 `{"done":true}` 可停止，但不会绕过验收。最后一行 `type:"result"` 给出是否实际达成；未达成使用非零退出码。
+
+需要模型实际决策时，**显式**设置服务端 `AGENTSCAPE_LLM_BASE_URL / AGENTSCAPE_LLM_MODEL / AGENTSCAPE_LLM_API_KEY` 后运行 `node dev/benchmarks/home-episode.mjs blind-a --model`。此模式可能产生模型调用费用；默认模式既不使用该密钥，也不会因为机器已配置密钥而切换模型。
+
 ## 安装和启动
 
 在 PC2 AgentScape 根目录：
