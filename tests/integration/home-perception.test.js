@@ -25,11 +25,13 @@ async function room(layout){
   }
   const host=await attachNativeScene({scene,camera,assetModule,renderer:{render(){},extensions:{has:()=>false}},
     autoStart:false,staticMeshes:[floor],environmentId:'perception-fixture'});
-  const api=host.scene,actor='private-actor',id=crypto.randomUUID(),wallId=crypto.randomUUID();
+  const api=host.scene,actor='private-actor',id='p-'+crypto.randomUUID(),wallId=crypto.randomUUID();
   const wall=['blocked','behind-divider'].includes(layout) && api.native.bindComponent({id:wallId,object:box([3,3,.25],[0,1.5,layout==='behind-divider'?3.9:2.1]),
     semantic:{label:'Divider'},physics:{body:'fixed',colliders:'mesh-bounds'}});
   let on=true,fixture;
-  if(!['missing','cabinet'].includes(layout)) fixture=api.native.bindComponent({id,object:layout==='low'?box([.95,.29,.3],[0,.145,0]):box([.4,1.6,.4],[layout==='right'?1.2:0,.8,layout==='distant'?-.3:layout.startsWith('behind')?4.5:1.5]),
+  if(layout==='parcel') fixture=api.native.bindComponent({id,object:box([.24,.24,.24],[0,.12,0]),
+    physics:{body:'dynamic',mass:.3,carryable:true,colliders:'mesh-bounds'},semantic:{label:'Floor parcel'}});
+  else if(!['missing','cabinet'].includes(layout)) fixture=api.native.bindComponent({id,object:layout==='low'?box([.95,.29,.3],[0,.145,0]):box([.4,1.6,.4],[layout==='right'?1.2:0,.8,layout==='distant'?-.3:layout.startsWith('behind')?4.5:1.5]),
     physics:{body:'fixed',colliders:'mesh-bounds'},semantic:{label:'Desk lamp',read:()=>({on,secret:'private-reader-data'})},
     actions:[{name:'turnOff',available:ctx=>ctx.actor===actor&&on,
       execute:()=>{on=false;return {done:true};},verify:()=>({verified:!on})}]});
@@ -180,3 +182,20 @@ test('look preserves other movement leases and rejects replay after same-revisio
     expect(home.observe().exploration.heading).toBe('S');
   }finally{f.close();}
 });
+test('approaching a low native carryable target preserves visibility and solver pickup',async()=>{
+  const f=await room('parcel');
+  try{
+    const home=createHomePerception(f);
+    const act=async(verb)=>{
+      const view=home.observe(),action=view.actions.find(a=>a.verb===verb&&a.targetLabel==='Floor parcel');
+      expect(action).toBeDefined();
+      let result;const p=home.act({action,expectedRevision:view.revision}).then(r=>{result=r;});
+      for(let i=0;i<1000&&!result;i++){f.api.step();if(i%12===0)await setImmediate();else await Promise.resolve();}
+      await p;expect(result).toEqual({status:'applied'});
+    };
+    await act('approach');
+    expect(home.observe().objects).toContainEqual(expect.objectContaining({label:'Floor parcel'}));
+    await act('pickup');
+    expect(f.world.interactions.heldByAgent(f.actor)).toBe(f.id);
+  }finally{f.close();}
+},30000);

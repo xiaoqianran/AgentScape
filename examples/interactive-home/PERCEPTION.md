@@ -29,10 +29,11 @@ The host must advance the scene clock (normal rendering or headless stepping).
   unsupported argument-taking commands are omitted. `ready:after-approach` is a
   route candidate, not proof of reach. Project callbacks additionally require the observed
   target to be within 2.1 m horizontally and 1.9 m vertically of the actor's eye.
-  This conservative limit is not a hand-contact test. For project-action targets the
-  approach stand-off also accounts for the observed vertical FOV; navigation, moving
-  occluders and changing elevation can still invalidate the next view. `approach` aims for a stand-off on the
-  observed side, not an omniscient path to a hidden object.
+  This conservative limit is not a hand-contact test. For all visible targets, the
+  approach stand-off accounts for the observed vertical FOV; execution still uses
+  its own reach/solver checks. Navigation, moving occluders and changing elevation
+  can invalidate the next view. `approach` aims for a stand-off on the observed
+  side, not an omniscient path to a hidden object.
 - Every observation replaces the opaque one-use action menu. Dispatch checks
   the underlying scene revision, observes visibility again, and checks the selected
   provider/part/surface with the actor before writing. Unknown/cancelled outcomes
