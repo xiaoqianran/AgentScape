@@ -13,6 +13,7 @@ import { handleTransferHttp } from './TransferHttp.js';
 import { handleRevisionStream } from './RevisionStreamHttp.js';
 import { MCP_MESSAGE_BYTES } from './TransferLimits.js';
 import { createSecurity } from './security.js';
+import { actorExtensionBindings } from './ActorExtensionBindings.js';
 import { ActorRoleRegistry,registerActorTools } from './ActorRoleRegistry.js';
 import { FileAssetRepository } from './FileAssetRepository.js';
 import { createCodeExecutor } from './CodeExecutor.js';
@@ -20,7 +21,7 @@ import { ProgrammaticAssets } from './ProgrammaticAssets.js';
 import { ProgrammaticAssetBuilder } from '../../application/programmatic-assets/ProgrammaticAssetBuilder.js';
 import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { installHeadlessAssetIO } from './HeadlessAssetIO.js';
-export async function startServer({tokens,port=39015,root=path.resolve('.mcp-sessions'),dataRoot=path.resolve('.mcp-assets'),security={},transferOptions={},managerOptions={},studioBridgeOptions={},buildRunner=null,studioOrigins,toolProfile='full',codeExecution={mode:'worker-wasm'}}={}) {
+export async function startServer({tokens,port=39015,root=path.resolve('.mcp-sessions'),dataRoot=path.resolve('.mcp-assets'),security={},transferOptions={},managerOptions={},studioBridgeOptions={},buildRunner=null,studioOrigins,registerActorExtensions,toolProfile='full',codeExecution={mode:'worker-wasm'}}={}) {
  if(!['full','scene'].includes(toolProfile))throw new Error('INVALID_MCP_TOOL_PROFILE');
  const configuredTtl = process.env.AGENTSCAPE_MCP_IDLE_TTL_MS;
  if(configuredTtl!==undefined && (!/^\d+$/.test(configuredTtl) || Number(configuredTtl)<1000 || Number(configuredTtl)>86400000))throw new Error('INVALID_IDLE_TTL');
@@ -45,6 +46,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
  manager.transfers=transfers;
  const studioBridge=new StudioLiveBridge(studioBridgeOptions);
  const actorRoles=new ActorRoleRegistry(studioBridge);
+ const extension=registerActorExtensions?actorExtensionBindings(actorRoles):null;
  const authorizeActor=createSecurity([],{...security,rate:120,resolvePrincipal:token=>actorRoles.authenticate(token)});
  const responseLimit=security.maxBody ?? MCP_MESSAGE_BYTES;
  const connections=new Set();let closing=false;
@@ -71,7 +73,11 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
    // The unified SDK handler supports modern per-request envelopes and legacy initialization.
    const handler=createMcpHandler(()=>{
     server=new McpServer({name:'AgentScape Remote MCP',version:'0.3.0'});
-    if(actorRoute)registerActorTools(server,actorRoles,principal);
+    if(actorRoute){
+      registerActorTools(server,actorRoles,principal);
+      // Only a trusted startServer caller can install per-grant tools; no wire config.
+      if(extension)registerActorExtensions(server,extension.handle(principal));
+    }
     else registerTools(server,manager,owner,assets,studioBridge,{toolProfile,actorRoles});
     connections.add(server);
     return server;
@@ -92,7 +98,7 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
  http.requestTimeout=120000; http.headersTimeout=10000;
  try {await new Promise((resolve,reject)=>{http.once('error',reject);http.listen(port,'127.0.0.1',resolve);});}
  catch(e){await manager.dispose();await transfers.close();throw e;}
- return {http,manager,assets,studioBridge,transfers,port:http.address().port,async close(){closing=true;studioBridge.dispose();await assets.close();await manager.dispose();await Promise.all([...connections].map(s=>s.close()));await new Promise(r=>http.close(r));await transfers.close();}};
+ return {http,manager,assets,studioBridge,...(extension?{actorBindings:extension.bindings}:{}),transfers,port:http.address().port,async close(){closing=true;studioBridge.dispose();await assets.close();await manager.dispose();await Promise.all([...connections].map(s=>s.close()));await new Promise(r=>http.close(r));await transfers.close();}};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) {
  // Deliberately do not load dotenv or the Studio configuration.

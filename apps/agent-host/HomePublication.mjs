@@ -103,8 +103,13 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
       for(const [k,g] of ps)if(g.version===version){ps.delete(k);live.delete(k);}
       await save(next,ps);records=next;placements=ps;await sweep(records);return {status:'withdrawn'};
     }),
-    async frame(displayPrincipal) {
+    describe:(p,version)=>operation(p,()=>{
+      const record=records.get(version);if(!record)fail('PUBLICATION_NOT_FOUND');
+      return {worldId,actorId,version,frameHash:record.frame.hash};
+    }),
+    async frame(displayPrincipal,expectedVersion) {
       const g=active(displayPrincipal);
+      if(expectedVersion!==undefined && expectedVersion!==g.version)fail('PUBLICATION_FORBIDDEN');
       const bytes=await blocks.read(records.get(g.version).frame);
       if(active(displayPrincipal)!==g || !png(bytes))fail('PUBLICATION_FORBIDDEN');
       return new Blob([bytes],{type:'image/png'});
