@@ -15,6 +15,11 @@ export interface PhysicsProvider {
   profile():ProviderProfile & { solverEnabled:boolean };
 }
 export interface NavigationProvider { profile():ProviderProfile }
+// An inspection view is not an installable adapter. Its private implementation
+// owns the kernel lifecycle; the Runtime root does not expose solver/vendor ABIs.
+declare const installedAdapter:unique symbol;
+export interface RuntimePhysicsAdapter extends PhysicsProvider { readonly [installedAdapter]:'physics' }
+export interface RuntimeNavigationAdapter extends NavigationProvider { readonly [installedAdapter]:'navigation' }
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:string]:JsonValue };
 export interface SceneExtensionCodec {
   id:string;
@@ -57,8 +62,16 @@ export interface HeadlessWorld {
 export declare function createHeadlessWorld(options?:{
   extensionCodecs?:SceneExtensionCodec[];
   centerIndexFactory?: CenterIndexFactory;
-  physicsFactory?:()=>PhysicsProvider;
-  navigationBackendFactory?:()=>NavigationProvider;
+  physicsFactory?:()=>RuntimePhysicsAdapter;
+  navigationBackendFactory?:()=>RuntimeNavigationAdapter;
   assetModule?:{ registry:object; loader:object; catalog:object; compiledStore:object; getManifest:Function; hasAsset:Function; assertCompatibleManifest:Function; instantiate:Function };
   environmentFactory?:(host:{scene:object; renderer:object|null})=>{root:object; colliders:unknown[]; dispose?():void} | Promise<{root:object; colliders:unknown[]; dispose?():void}>;
 }):HeadlessWorld;
+
+/** Cooperating users share the turn order of this world, not a global simulation transaction. */
+export interface WorldScheduler {
+  observe(options?:{signal?:AbortSignal}):Promise<{revision:number; tick:number; snapshot:WorldSnapshot}>;
+  step(options?:{signal?:AbortSignal}):Promise<ReturnType<HeadlessWorld['simulation']['step']>>;
+  mutate<T>(label:string, change:()=>T|Promise<T>, options:{expectedRevision:number; signal?:AbortSignal}):Promise<T>;
+}
+export declare function getWorldScheduler(world:HeadlessWorld):WorldScheduler;

@@ -81,6 +81,15 @@ node dev/build-sdk.mjs
 
 对应入门指令及迁移方式见每个包的 README。统一验收命令：`npm run sdk:verify:extensions -- --browser`（先 `npm ci`、安装 Playwright Chromium）。不要将预览包名当成已经发布的 `npm install` Registry 地址。Pi/DSH、模型和权限审批属于应用/接入层，不需要运行在 Core 中。
 
+### 预览包转正门槛（不会自动发布）
+
+1. **Connect 优先候选。** 在仓库执行 `npm --prefix sdk/connect run verify`：新建外部项目，只安装 Connect tarball，按严格 TypeScript 检查声明，再通过真实 v1 MCP 服务创建世界、修改对象、精确重放同一请求，并用 CLI 检查所有者隔离与修订号保护。客户端不能借用服务端或仓库依赖。
+2. **准备转正时**再运行 `npm --prefix sdk/connect run verify -- --released-server`。它从 npm 安装固定参考版本 Engine 1.1.0 到独立的服务端目录，执行相同验收。一个服务端版本上的结果，不等于任意旧版本或所有 v1 操作都兼容。失败应记录限制或修正兼容性，不能跳过。
+3. **Runtime 与 Provider 下一批评估。** 空白项目中只装 Runtime，不安装求解器也能严格编译、创建和步进世界；单独安装各 Provider，验证真实求解/寻路、缺少依赖的明确提示及精确版本组合。不要仅凭仓库内可运行就转正。
+4. **Display 保持可选。** `npm --prefix sdk/typescript run verify:plugin -- stable --browser` 将打包的 Core、Display 和同一份 Three.js 装进独立项目。真实浏览器把本地画布渲染为可读像素并恢复宿主材质，过程中不应启动工作区、后台 Worker 或发起网络请求。三个 Three.js 兼容档位沿用现有门禁，不扩大 peer 范围。
+
+门槛通过仅代表有资格审阅。发布仍须明确选定版本、兼容范围、维护者和 Trusted Publishing；不修改原有 Engine 的 CLI、子入口或三个正式包的发布白名单。
+
 ## GitHub Actions Trusted Publishing
 
 - npm 三个包分别绑定 GitHub Actions，账号 `xiaoqianran`，仓库 `AgentScape`，工作流文件名 `publish-npm.yml`，Environment 留空，授权 npm publish。

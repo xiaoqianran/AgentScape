@@ -57,6 +57,12 @@ assert.equal(w.simulation.step().skipped, true);
 assert.equal(w.store.list().length, 0);
 
 if (profile === 'transform') {
+  const { physicsForBackend }=await import('agentscape3d-runtime/physics-host');
+  assert.throws(()=>physicsForBackend({identity:'invalid'}),{code:'RUNTIME_PROVIDER_INVALID'});
+  assert.throws(()=>createHeadlessWorld({physicsFactory:()=>({profile(){}})}),{code:'RUNTIME_PROVIDER_INVALID'});
+  const invalid=createHeadlessWorld({navigationBackendFactory:()=>({profile(){}})});
+  try { await assert.rejects(invalid.init(),{code:'RUNTIME_PROVIDER_INVALID'}); }
+  finally { invalid.dispose(); }
   const { exerciseExtensionSnapshots } = await import('./extension-roundtrip.mjs');
   await exerciseExtensionSnapshots(createHeadlessWorld);
   console.log('Installed extension snapshot roundtrip passed');

@@ -51,7 +51,7 @@ try {
     const cwd=join(root,ids.join('-')||'default'); mkdirSync(cwd);
     const overrides = Object.assign({},...ids.map(id=>solverVersions.get(id)));
     writeFileSync(join(cwd,'package.json'),JSON.stringify({name:'clean-headless-consumer',private:true,type:'module',overrides}));
-    for (const file of ['installed.mjs','extension-roundtrip.mjs','consumer-types.mts','storage-roundtrip.mjs'])
+    for (const file of ['installed.mjs','extension-roundtrip.mjs','consumer-types.mts','storage-roundtrip.mjs','scheduler.mjs'])
       copyFileSync(join(sdk,'test',file),join(cwd,file));
     npm(['install','--ignore-scripts','--no-audit','--no-fund',info.get('runtime').tar,...ids.map(id=>info.get(id).tar)],cwd);
     const installed=json(join(cwd,'package-lock.json')).packages;
@@ -67,8 +67,8 @@ try {
       for (const pkg of [p.name,...Object.keys(p.dependencies)]) assert.equal(names.includes(pkg),ids.includes(id),pkg);
     }
     const run=(...args)=>execFileSync(process.execPath,args,{cwd,stdio:'inherit'});
-    const typecheck = file => run(resolve(sdk,'../../node_modules/typescript/bin/tsc'),'--strict','--noEmit','--module','NodeNext','--target','ES2022',file);
-    if (!ids.length) {typecheck('consumer-types.mts');run('storage-roundtrip.mjs');} // old optional import type signatures still resolve
+    const typecheck = file => run(resolve(sdk,'../../node_modules/typescript/bin/tsc'),'--strict','--noEmit','--skipLibCheck','false','--module','NodeNext','--target','ES2022',file);
+    if (!ids.length) {typecheck('consumer-types.mts');run('storage-roundtrip.mjs');run('scheduler.mjs');} // old optional import type signatures still resolve
     if (ids.length===3) {
       const source=readFileSync(join(cwd,'consumer-types.mts'),'utf8').replace(/agentscape3d-runtime\/(rapier|jolt|recast)/g,(_,id)=>info.get(id).name);
       writeFileSync(join(cwd,'provider-types.mts'),source); typecheck('provider-types.mts');

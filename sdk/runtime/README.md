@@ -51,6 +51,14 @@ The Recast package owns its tile worker; the default Runtime neither installs
 nor starts it. Use `world.navigation.findPath()` to obtain an actual reachability
 result. A declared navigation capability is not proof that a path exists.
 
+The objects exposed by `world.physics.profile()` and `world.navigation.profile()` are
+diagnostics, not installable providers. Pass a factory returning a fresh Runtime
+adapter, not a profile-only mock. JavaScript callers receive
+`RUNTIME_PROVIDER_INVALID` with missing method names when a factory returns an
+incomplete adapter: at world creation for physics, at environment setup for
+navigation. A callable `dispose()` on a rejected adapter is invoked once. This
+checks the required entry points, not the behavior of advertised capabilities.
+
 Import only the adapters you install. Physics backends are alternatives, not additive.
 A successful world mutation is not evidence of physical contact or task completion.
 
@@ -59,7 +67,24 @@ world state or advancing the simulation from the host. A rejected mutation can
 restore its scene without rolling back simulation ticks already advanced during
 the callback. Concurrent mutations are rejected; reads during an awaited
 callback can observe its uncommitted pose. Queue mutations, observations and
-clock steps in one host scheduler if they must observe only committed state.
+clock steps with `getWorldScheduler(world)` if all participants need committed observations:
+
+```js
+import { getWorldScheduler } from 'agentscape3d-runtime';
+const lane = getWorldScheduler(world); // one lane per initialized world
+const { revision } = await lane.observe();
+await lane.mutate('place cup', () => world.commands.spawn('cup', {id:'cup'}),
+  {expectedRevision:revision});
+await lane.step();
+const current = await lane.observe(); // { revision, tick, snapshot }
+```
+
+Only callers using the same lane share its ordering. The host must control
+the clock; raw native changes and external effects are outside the guarantee.
+Never await another turn on this lane inside a callback. An optional `signal`
+cancels waiting turns immediately; running edits cooperate and settle before
+the next turn. Network loss is not proof of rollback. See the
+[owner scheduling contract](https://github.com/xiaoqianran/AgentScape/blob/main/docs/architecture/headless-owner-scheduling.md).
 
 
 **Ownership.** Each world owns spawned instances, its environment and provider instances.
