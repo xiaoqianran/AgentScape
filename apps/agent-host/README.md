@@ -15,7 +15,7 @@ const result = await runHomeEpisode({
 ```
 
 - `observe({signal})` 返回当前角色可见的普通 JSON 数据，包括 `revision` 和 `actions: [{id,label,...}]`。不要放全图、内部实现、隐藏目标、凭据或答案。这里的 revision 由所用适配器定义，不等同于全世界的原子事务。
-- `decide({objective,observation,history,previous,step,signal})` 只能返回本次看到的 `{actionId}` 或 `{done:true}`。仅标为 `input:'text'` 的动作接受 `{actionId,text}`，限 256 个 UTF-16 单元，不允许自行指定 URL、选择器或其他参数。Host 取出原始动作再调用适配器，策略不能改动作参数；策略可用函数、外部交互客户端或模型，不内置找杯子的路线。
+- `decide({objective,observation,history,previous,step,signal})` 只能返回本次看到的 `{actionId}` 或 `{done:true}`。仅标为 `input:'text'` 的动作接受 `{actionId,text}`，最多 256 个 UTF-16 单元，控件声明更小上限时从严，不允许自行指定 URL、选择器或其他参数。Host 取出原始动作再调用适配器，策略不能改动作参数；策略可用函数、外部交互客户端或模型，不内置找杯子的路线。
 - `act({action,expectedRevision,signal})` 必须重新核对权限、视图和动作，并返回 `applied/stale/rejected/unknown`。只有**确认没写入**时才能返回 stale 或 rejected。失联、取消中途的写入或未知回执立即停止，不自动重试。
 - `verify({signal})` 独立读取世界，返回 `{passed:boolean,...}`。回执成功、模型认为完成，都不是验收；验收数据不会回传给策略。同步/异步函数均可。取消与超时不会撤销已派发的写入。
 - Node 端使用模型时，可将 `decide` 设为 `createHomeModelPolicy({configuration:{baseUrl,modelId,apiKey}})`（`HomeModelPolicy.js`）。复用现有 JSON 模型客户端；只发送目标、当前可见观察以及自身动作历史。普通 SDK 不加载模型依赖或读取凭据。没有调用真实模型时，不应把结果称为模型成功率。

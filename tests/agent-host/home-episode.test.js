@@ -91,6 +91,13 @@ describe('bounded Home AgentHost episode', () => {
     expect(env.act.mock.calls[0][0].text).toBe('an ordinary note');
     expect(JSON.stringify(result.trace)).not.toContain('an ordinary note');
   });
+  it('honors smaller limits declared by a specific textbox', async () => {
+    const env = light();
+    const result = await runHomeEpisode({...env,observe:() => ({revision:0,actions:[{id:'a',label:'Note',input:'text',maxLength:2}]}),
+      decide:() => ({actionId:'a',text:'abc'})});
+    expect(result.code).toBe('INVALID_DECISION');
+    expect(env.act).not.toHaveBeenCalled();
+  });
   it('does not deliver typed input to a now-stale control', async () => {
     const env = light();
     env.observe.mockImplementationOnce(() => ({revision:1,actions:[{id:'old',label:'Text',input:'text'}]}));

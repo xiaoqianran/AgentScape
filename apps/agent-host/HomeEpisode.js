@@ -19,6 +19,7 @@ function choices(view) {
   const index = new Map();
   for (const a of view.actions) {
     if (!a || typeof a.id !== 'string' || !a.id || typeof a.label !== 'string' || index.has(a.id)) return;
+    if (a.input === 'text' && a.maxLength !== undefined && (!Number.isSafeInteger(a.maxLength) || a.maxLength < 1)) return;
     index.set(a.id, a);
   }
   return index;
@@ -66,7 +67,7 @@ export async function runHomeEpisode({ objective, observe, decide, act, verify, 
       const needsText = action?.input === 'text';
       const text = decision?.text;
       if (!action || !keys.includes('actionId') || keys.length !== (needsText ? 2 : 1) ||
-          (needsText && (!keys.includes('text') || typeof text !== 'string' || text.length > 256))) return end('INVALID_DECISION');
+          (needsText && (!keys.includes('text') || typeof text !== 'string' || text.length > Math.min(action.maxLength ?? 256,256)))) return end('INVALID_DECISION');
       signal.throwIfAborted();
       const event = {step, revision: observation.revision, actionId: action.id, label: action.label, status: 'unknown'};
       trace.push(event);
