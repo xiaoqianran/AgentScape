@@ -12,7 +12,12 @@ function publicInvocations(api,actor,item) {
   for(const c of capabilities) {
     if(!['interaction','project-action','world-action'].includes(c.executor)) continue;
     // Native and asset commands check reach in the solver. A project callback may not.
-    if(c.executor==='project-action' && !(item.distance<=2.25)) continue;
+    if(c.executor==='project-action') {
+      const elevation=item.elevationDegrees*Math.PI/180;
+      // Horizontal reach is independent of how low the target is. A separate
+      // vertical bound avoids offering actions on fixtures far above/below us.
+      if(!(item.distance*Math.cos(elevation)<=2.1 && Math.abs(item.distance*Math.sin(elevation))<=1.9)) continue;
+    }
     if(c.available!==true && !(c.canApproach && c.executor!=='project-action')) continue;
     const hint=item.actionHints.find(h=>h.name===c.name && h.source===c.source);
     if(!hint) continue;
@@ -82,8 +87,14 @@ export function createHomePerception({api,actor,places=[]}) {
         if(grant.approach) {
           const [x,,z]=item.position,dx=view.origin[0]-x,dz=view.origin[2]-z,r=Math.hypot(dx,dz);
           if(r<.05) return {status:'rejected',code:'HOME_NO_APPROACH_BEARING'};
-          // A provisional stand-off on the observed side; solver still checks the real route.
-          const d=Math.min(r,1.15)/r;
+          // Project callbacks may not have a solver approach, so keep their
+          // low/high observed target inside the actor's vertical FOV instead
+          // of navigating to a fixed stand-off that hides the target.
+          const project=item.actionHints?.some(h=>h.source==='project');
+          const halfFov=(view.fieldOfView.verticalDegrees/2)*Math.PI/180;
+          const vertical=Math.abs(view.eye[1]-item.position[1]);
+          const visibleStandOff=project ? vertical/Math.tan(halfFov)+.28 : 1.15;
+          const d=Math.min(r,Math.max(1.15,visibleStandOff))/r;
           command={action:'navigate',position:[x+dx*d,view.origin[1],z+dz*d]};
         } else {
           const cap=grant.cap;

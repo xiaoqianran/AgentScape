@@ -29,7 +29,7 @@ async function room(layout){
   const wall=layout==='blocked' && api.native.bindComponent({id:wallId,object:box([3,3,.25],[0,1.5,2.1]),
     semantic:{label:'Divider'},physics:{body:'fixed',colliders:'mesh-bounds'}});
   let on=true,fixture;
-  if(!['missing','cabinet'].includes(layout)) fixture=api.native.bindComponent({id,object:box([.4,1.6,.4],[layout==='right'?1.2:0,.8,layout==='distant'?-.3:1.5]),
+  if(!['missing','cabinet'].includes(layout)) fixture=api.native.bindComponent({id,object:layout==='low'?box([.95,.29,.3],[0,.145,0]):box([.4,1.6,.4],[layout==='right'?1.2:0,.8,layout==='distant'?-.3:1.5]),
     physics:{body:'fixed',colliders:'mesh-bounds'},semantic:{label:'Desk lamp',read:()=>({on,secret:'private-reader-data'})},
     actions:[{name:'turnOff',available:ctx=>ctx.actor===actor&&on,
       execute:()=>{on=false;return {done:true};},verify:()=>({verified:!on})}]});
@@ -80,6 +80,25 @@ test('a visible project switch beyond local reach offers approach, not remote ac
     expect(view.actions.map(a=>a.verb)).not.toContain('turnOff');
   }finally{f.close();}
 });
+
+test('approaching a low project-action target retains the actual actor view',async()=>{
+  const f=await room('low');
+  try{
+    const home=createHomePerception({api:f.api,actor:f.actor});
+    let view=home.observe();
+    const selected=view.actions.find(a=>a.verb==='approach');
+    expect(selected).toBeDefined();
+    expect(view.actions.map(a=>a.verb)).not.toContain('turnOff');
+    let result;const p=home.act({expectedRevision:view.revision,action:selected}).then(r=>{result=r;});
+    for(let i=0;i<1000&&!result;i++){f.api.step();if(i%12===0)await setImmediate();else await Promise.resolve();}
+    await p;expect(result).toEqual({status:'applied'});
+    view=home.observe();
+    const selectedNext=view.actions.find(a=>a.verb==='turnOff');
+    expect(selectedNext).toBeDefined();
+    expect(await home.act({expectedRevision:view.revision,action:selectedNext})).toEqual({status:'applied'});
+    expect(f.on()).toBe(false);
+  }finally{f.close();}
+},30000);
 
 test('changed capability guard invalidates the grant even when the scene revision does not change', async()=>{
   const f=await room('center');
