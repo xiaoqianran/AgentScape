@@ -14,9 +14,26 @@ for (const physicsFactory of [undefined,createRapierPhysics,createJoltPhysics]) 
 }
 
 const captionCodec:SceneExtensionCodec={id:'example.caption',version:1,parse(value){return value;}};
-const preview=createHeadlessWorld({extensionCodecs:[captionCodec]});
+const preview=createHeadlessWorld({extensionCodecs:[captionCodec],
+  centerIndexFactory:centers=>(origin,radius)=>centers.flatMap(([x],i)=>Math.abs(x-origin[0])<=radius?[i]:[])
+});
 await preview.init();
+const capture=preview.spatial?.captureCenterQuery();
+const capturedBounds=capture?.getBounds('cup');
+if(capturedBounds) {
+  capture?.within(capturedBounds.center,1);
+  // @ts-expect-error Captured bounds are a read-only value contract.
+  capturedBounds.center[0]=42;
+}
+
 const snapshot=preview.snapshot();
 snapshot.extensions={'example.caption':{version:1,required:false,state:{text:'North'}}};
 await preview.restore(snapshot);
 preview.dispose();
+import { WorldStorage, MemoryWorldBlocks, createWorldLock, importWorld } from 'agentscape3d-runtime/storage';
+const injectedStorage = new WorldStorage(new MemoryWorldBlocks({maxBytes:4096}));
+declare const worldRoot: {hash:string;bytes:number;kind:'world'};
+declare const packageLock: Uint8Array;
+const delivery = { lock:createWorldLock(worldRoot,packageLock),packageLock };
+declare const stream:AsyncIterable<Uint8Array>;
+void importWorld(createHeadlessWorld(),injectedStorage,stream,{delivery});

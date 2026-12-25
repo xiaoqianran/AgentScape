@@ -21,6 +21,23 @@ export function elementSource(kind, element) {
   } };
 }
 
+// Camera/render-target or host-managed stream texture: the renderer, update loop and
+// texture always belong to the host. This lease never clones, mutates or disposes them.
+export function textureSource(texture) {
+  if (!texture?.isTexture) throw new TypeError('Expected Three.js texture');
+  return { open() { return {texture, dispose() {}}; } };
+}
+
+// An installed source is still active when disposing the *previous* lease fails.
+export class DisplayCleanupError extends Error {
+  constructor(cause) {
+    super('Display source switched, but previous source cleanup failed', {cause});
+    this.name = 'DisplayCleanupError';
+    this.code = 'DISPLAY_PREVIOUS_SOURCE_CLEANUP_FAILED';
+    this.committed = true;
+  }
+}
+
 // One display per mesh. A fresh source lease for each connect owns its texture.
 // Asynchronous open/refresh implementations must honor signal after awaits.
 const leased = new WeakSet();
@@ -51,12 +68,14 @@ export function createDisplay(mesh) {
       const previous = active;
       active = { controller, lease };
       material.map = lease.texture; material.needsUpdate = true;
-      release(previous);
+      try { release(previous); } catch (error) { throw new DisplayCleanupError(error); }
     },
     async refresh() { check(); await active?.lease.refresh?.(active.controller.signal); },
     async click(uv) {
       check(); const entry = active;
-      if (!entry?.lease.click || mesh.material !== material || !material.visible || !mesh.visible) return false;
+      if (!entry?.lease.click || mesh.material !== material || !material.visible) return false;
+      // Match Three's visibility through the parent chain, not only the surface.
+      for (let object = mesh; object; object = object.parent) if (!object.visible) return false;
       const { width, height } = entry.lease;
       await entry.lease.click(screenPoint(uv, width, height), entry.controller.signal);
       entry.controller.signal.throwIfAborted();
@@ -123,6 +142,8 @@ export function browserSource(session) {
     function refresh() { return pending ??= draw().finally(() => { pending = null; }); }
     try { await refresh(); }
     catch (error) { texture.dispose(); throw error; }
-    return { texture, width, height, refresh, click: session.click, dispose() { texture.dispose(); } };
+    return { texture, width, height, refresh,
+      click: typeof session.click === 'function' ? (point, inputSignal) => session.click(point, inputSignal) : undefined,
+      dispose() { texture.dispose(); } };
   } };
 }

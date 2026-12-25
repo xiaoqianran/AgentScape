@@ -46,7 +46,10 @@ describe('AuthoringWorldController', () => {
 
     expect(controller.isDirty()).toBe(true);
 
+    const observed = [];
+    controller.onStatusChange(() => observed.push(controller.status()));
     const first = await controller.save({ name:'Garden' });
+    expect(observed.at(-1)).toMatchObject({id:'world_a',dirty:false});
     expect(first.id).toBe('world_a');
     expect(controller.status()).toMatchObject({
       id:'world_a',
@@ -64,6 +67,7 @@ describe('AuthoringWorldController', () => {
     expect(controller.isDirty()).toBe(true);
 
     const second = await controller.saveAs({ name:'Garden Copy' });
+    expect(observed.at(-1)).toMatchObject({id:'world_b',dirty:false});
     expect(second.id).toBe('world_b');
     expect(controller.isDirty()).toBe(false);
     expect((await controller.list()).map(item => item.id).sort()).toEqual(['world_a','world_b']);

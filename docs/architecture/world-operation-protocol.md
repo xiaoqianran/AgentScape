@@ -18,7 +18,7 @@
 | scene.transformTransaction | scene_transform_transaction | 2–16 个不重复的托管对象，只改位置、可选旋转。仅私有离线世界；会话、requestId 和 expectedRevision 必填。一次提交或整组回滚。|
 | history.status / undo / redo | scene_history | status 只读；undo/redo 需 requestId，支持 expectedRevision；成功返回 value.applied 与新 revision，未发生撤销不等于已修改。|
 | object.inspect / query.objects | scene_observe | 单目标或分页。分页默认 50 个，查询总版本与该页数据来自同一次读取。不要把跨页读当快照。|
-| world.list / status / create / close | session_status / create / close | 管理自己的离线世界。list/create 不带会话 ID，status/close 要求显式 ID；create 没有重放保护，断线后不能盲重试。|
+| world.list / status / create / close | session_status / create / close | 管理自己的离线世界。list/create 不带会话 ID，status/close 要求显式 ID；create 在服务端声明可选 requestId 且使用固定 UUID 时支持有界重放（见下文），断线后不能盲重试。|
 | world.revisions | scene_revision_read | 只读、显式 headless 会话；按游标分页返回被记录的管理修订失效通知，窗口或身份不符则要求重读快照；不是对象差量、物理帧或任务事件。|
 | physics.inspect | scene_physics_inspect | 显式世界；只读实际刚体根姿态及求解器运动，纯视觉模型只提供 transform-state（不是物理验证）。|
 | navigation.preview / diagnose | scene_navigation_preview / scene_navigation | 显式世界；查询真实导航，不移动、不预留路线；推荐动作仍需验证。|

@@ -79,10 +79,22 @@ test('authoring draft can save, reload and reopen from the user file menu', asyn
   await openFiles(page);
   await page.locator('#authoring-new').click();
   await expect(page.locator('#authoring-save-status')).toContainText('尚未保存');
+  // Observe every committed DOM state, rather than relying on Playwright polling
+  // to notice a potentially brief saved label with no selected persisted draft.
+  await page.evaluate(() => {
+    const status = document.querySelector('#authoring-save-status');
+    const select = document.querySelector('#authoring-world-select');
+    window.__draftSaveStates = [];
+    const observer = new MutationObserver(() => {
+      if (status.textContent.includes('已保存')) window.__draftSaveStates.push(select.value);
+    });
+    observer.observe(status.parentElement, {subtree:true, childList:true, characterData:true, attributes:true});
+  });
   await page.locator('#authoring-save').click();
   await expect(page.locator('#authoring-save-status')).toContainText('已保存');
   const id = await page.locator('#authoring-world-select').inputValue();
   expect(id).toBeTruthy();
+  expect(await page.evaluate(() => window.__draftSaveStates)).not.toContain('');
   await page.reload();
   await waitForRuntimeReady(page);
   await openFiles(page);

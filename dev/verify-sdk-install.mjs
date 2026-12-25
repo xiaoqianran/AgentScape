@@ -25,6 +25,8 @@ try {
   };
   const packed = packOne('sdk/typescript', 'agentscape3d');
   const enginePacked = packOne('sdk/engine', 'agentscape3d-engine');
+  execFileSync(process.execPath, ['sdk/runtime/build.mjs'], { cwd: root, stdio: 'inherit' });
+  const runtimePacked = packOne('sdk/runtime', 'agentscape3d-runtime');
   const extrasPacked = packOne('sdk/extras', 'agentscape3d-extras');
   const studioPacked = packOne('sdk/studio', 'agentscape3d-studio');
   const sdkManifest = JSON.parse(readFileSync(join(root, 'sdk/typescript/package.json'), 'utf8'));
@@ -32,7 +34,18 @@ try {
   const consumer = join(temporary, 'consumer'); mkdirSync(consumer);
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name: 'agentscape-clean-consumer', private: true, type: 'module' }));
   const installation = npm(['install', '--ignore-scripts', '--no-audit', '--no-fund',
-    'vite@' + JSON.parse(readFileSync(join(root, 'node_modules/vite/package.json'))).version, 'meshline@3.3.1', ...[packed,enginePacked,studioPacked,extrasPacked].map(item => join(temporary,item.filename))], consumer);
+    'vite@' + JSON.parse(readFileSync(join(root, 'node_modules/vite/package.json'))).version, 'meshline@3.3.1', ...[packed,enginePacked,studioPacked,extrasPacked,runtimePacked].map(item => join(temporary,item.filename))], consumer);
+  // Archives use the same block store across both installed packages, including in strict TS.
+  writeFileSync(join(consumer, 'storage-types.mts'), `
+import type { SceneHandle, WorldStorage as EngineStorage } from 'agentscape3d-engine';
+import { createHeadlessWorld } from 'agentscape3d-runtime';
+import { WorldStorage, MemoryWorldBlocks, exportWorld } from 'agentscape3d-runtime/storage';
+declare const scene: SceneHandle, engineStorage: EngineStorage, archive: AsyncIterable<Uint8Array>;
+void scene.importWorld(new WorldStorage(new MemoryWorldBlocks()), archive);
+void exportWorld(createHeadlessWorld(), engineStorage);
+`);
+  execFileSync(process.execPath, [join(root,'node_modules/typescript/bin/tsc'), '--strict', '--skipLibCheck',
+    '--noEmit', '--target', 'ES2022', '--module', 'NodeNext', 'storage-types.mts'], {cwd:consumer,stdio:'inherit'});
   // Build the real emitted starter as a third-party Vite app (no repository module resolution).
   const starter = join(consumer, 'first-world');
   execFileSync(process.execPath, [join(consumer,'node_modules/agentscape3d-engine/cli.mjs'),'starter',starter]);

@@ -46,3 +46,27 @@ it('does not invoke stale reader or availability handlers removed by an earlier 
  w.register(second,{id:'second',read});
  expect(w.list()).toEqual([]);expect(read).not.toHaveBeenCalled();expect(available).not.toHaveBeenCalled();w.dispose();
 });
+
+it('omits a described action removed by a later availability callback without rerunning callbacks',()=>{
+ const w=attach(new Scene());w.register(new Group(),{id:'door'});
+ const first=vi.fn(()=>true);
+ const remove=w.registerAction('door','obsolete',{available:first,execute:()=>{}});
+ const second=vi.fn(()=>{remove();return true;});
+ w.registerAction('door','current',{available:second,execute:()=>{}});
+ expect(w.inspect('door').actions).toEqual([{name:'current',description:'',available:true}]);
+ expect(first).toHaveBeenCalledOnce();expect(second).toHaveBeenCalledOnce();w.dispose();
+});
+
+it('does not list an action replaced under the same name by a later entity reader',()=>{
+ const w=attach(new Scene());w.register(new Group(),{id:'door'});
+ const original=vi.fn(()=>true),replacement=vi.fn(()=>false);
+ const remove=w.registerAction('door','open',{available:original,execute:()=>{}});
+ w.register(new Group(),{id:'controller',read:()=>{
+  remove();w.registerAction('door','open',{available:replacement,execute:()=>{}});return {};
+ }});
+ const rows=w.list();expect(rows.map(row=>row.id)).toEqual(['door','controller']);
+ expect(rows[0].actions).toEqual([]);
+ expect(original).toHaveBeenCalledOnce();expect(replacement).not.toHaveBeenCalled();
+ expect(w.inspect('door').actions).toEqual([{name:'open',description:'',available:false}]);
+ expect(replacement).toHaveBeenCalledOnce();w.dispose();
+});

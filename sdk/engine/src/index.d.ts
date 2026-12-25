@@ -267,8 +267,8 @@ export interface SceneHandle {
   save(): Promise<SceneResult<SceneProjectBundle>>;
   importProject(input:SceneProjectBundle|string):Promise<SceneResult>;
   exportWorld(storage:WorldStorage,writer?:{write(data:Uint8Array):Promise<unknown>},options?:{name?:string;linked?:boolean;signal?:AbortSignal}):Promise<SceneResult<WorldBlockRef>>;
-  prepareWorld(storage:WorldStorage,root:WorldBlockRef,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal}):Promise<PreparedWorld>;
-  importWorld(storage:WorldStorage,source:AsyncIterable<Uint8Array>,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal}):Promise<SceneResult>;
+  prepareWorld(storage:WorldStorage,root:WorldBlockRef,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal;delivery?:WorldDelivery}):Promise<PreparedWorld>;
+  importWorld(storage:WorldStorage,source:AsyncIterable<Uint8Array>,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal;delivery?:WorldDelivery}):Promise<SceneResult>;
   setStyle(style: string | SceneStylePack | Record<string, unknown>, options?: { fallback?: 'reject' | 'declared' }): Promise<SceneResult>;
   frame(timestamp: number): void; step(): unknown; close(): void;
 }
@@ -522,6 +522,19 @@ export declare const stylePackSchema: { parse(input: unknown): unknown };
 export declare const officialStylePacks: Readonly<Record<'realistic' | 'toon' | 'low-poly', Record<string, unknown>>>;
 
 export interface WorldBlockRef { hash:string;bytes:number;kind?:string }
+export interface WorldLock {
+  schema:'agentscape.world-lock'; version:1;
+  root:WorldBlockRef & {kind:'world'};
+  npm:{lockfileVersion:2|3;sha256:string;direct:Array<{name:string;version:string}>};
+}
+export interface WorldDelivery { lock:unknown; packageLock:Uint8Array }
+export declare function createWorldLock(root:WorldBlockRef,packageLock:Uint8Array):WorldLock;
+export declare function verifyWorldLock(lock:unknown,root:WorldBlockRef,packageLock:Uint8Array):void;
+export declare class MemoryWorldBlocks implements WorldBlockBackend {
+  constructor(options?:{maxBytes?:number});
+  read(hash:string,expectedBytes:number):Promise<Uint8Array>;
+  write(hash:string,bytes:Uint8Array):Promise<void>;
+}
 export interface WorldBlockBackend {
   read(hash:string,expectedBytes:number):Promise<Uint8Array>;
   write(hash:string,bytes:Uint8Array):Promise<void>;

@@ -1,0 +1,32 @@
+{
+  "name": "agentscape3d-physics-jolt",
+  "version": "0.0.0-development",
+  "private": true,
+  "type": "module",
+  "description": "Optional jolt provider for AgentScape Runtime",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "prepack": "node ../../runtime/build.mjs jolt"
+  },
+  "dependencies": {
+    "jolt-physics": "1.1.1"
+  },
+  "peerDependencies": {
+    "agentscape3d-runtime": "0.0.0-development"
+  },
+  "imports": {
+    "#physics-host": "agentscape3d-runtime/physics-host"
+  }
+}

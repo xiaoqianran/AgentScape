@@ -5,9 +5,12 @@ export const WORLD_SCHEMA = 'agentscape.world';
 export const WORLD_VERSION = 1;
 
 /** Only small metadata is in the root. Entity and asset pages are content-addressed chains. */
-export async function writeWorldDocument(runtime, storage, { name = 'Untitled World', cellSize = runtime.partition?.cellSize, signal, includeCamera = true, includeStyle = true, includeEnvironmentState = true } = {}) {
+export async function writeWorldDocument(runtime, storage, { name = 'Untitled World', cellSize = runtime.partition?.cellSize, signal, includeCamera = true, includeStyle = true, includeEnvironmentState = true, assertSupported } = {}) {
   if (runtime.mutationOwner) throw worldStorageError('WORLD_BUSY');
-  return runtime.exclusiveMutation('world:save', () => writeLocked(runtime, storage, { name, cellSize, signal, includeCamera, includeStyle, includeEnvironmentState }));
+  return runtime.exclusiveMutation('world:save', () => {
+    assertSupported?.(runtime);
+    return writeLocked(runtime, storage, { name, cellSize, signal, includeCamera, includeStyle, includeEnvironmentState });
+  });
 }
 
 async function writeLocked(runtime, storage, { name, cellSize, signal, includeCamera, includeStyle, includeEnvironmentState }) {

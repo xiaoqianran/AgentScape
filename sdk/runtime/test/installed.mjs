@@ -7,7 +7,12 @@ const navigation = process.argv.includes('--recast');
 const physicsFactory = profile === 'rapier' ? (await import('agentscape3d-runtime/rapier')).createRapierPhysics
   : profile === 'jolt' ? (await import('agentscape3d-runtime/jolt')).createJoltPhysics : undefined;
 const navigationBackendFactory = navigation ? (await import('agentscape3d-runtime/recast')).createRecastNavigation : undefined;
-const w = createHeadlessWorld({ physicsFactory, navigationBackendFactory });
+let captures=0;
+const centerIndexFactory = centers => {
+  captures++;
+  return (origin,radius) => centers.flatMap(([x],i)=>Math.abs(x-origin[0])<=radius ? [i]:[]);
+};
+const w = createHeadlessWorld({ physicsFactory, navigationBackendFactory, centerIndexFactory });
 try {
   await w.init();
   assert.equal(w.rendering, null);
@@ -20,6 +25,14 @@ try {
   assert.deepEqual(w.snapshot().objects, []);
   await w.history.redo();
   assert.equal(w.snapshot().objects[0].id, 'cup-1');
+  const atSpawn=w.spatial.captureCenterQuery();
+  assert.ok(captures>0);
+  const origin=atSpawn.getBounds('cup-1').center;
+  assert.deepEqual(atSpawn.within(origin,0,{rounded:true}).map(x=>x.id),['cup-1']);
+  atSpawn.getBounds('cup-1').center[0]+=100;
+  atSpawn.within(origin,0,{rounded:true})[0].bounds.center[2]+=100;
+  assert.deepEqual(atSpawn.within(origin,0,{rounded:true}).map(x=>x.id),['cup-1']);
+  assert.deepEqual(atSpawn.within(origin,1,{excludeId:'cup-1'}),[]);
   const pos = () => w.snapshot().objects[0].transform.position;
   for (let i=0; i<120; i++) assert.equal(w.simulation.step().tick, i+1);
   const y = pos()[1];
@@ -28,6 +41,15 @@ try {
   const route = await w.navigation.findPath([-2,0,0],[2,0,0]);
   assert.equal(route.reachable, navigation);
   if (!navigation) assert.equal(route.reason,'NAVIGATION_PROVIDER_REQUIRED');
+  if (profile !== 'transform') {
+    const {backend,world}=w.physics, body=backend.createBody(world,{type:'fixed'});
+    const triangle={shape:'trimesh',vertices:[0,0,0,1,0,0,0,0,1],indices:[0,1,2]};
+    try {
+      const add=()=>backend.createColliders(world,body,[triangle]);
+      if (profile==='rapier') assert.equal(add().length,1);
+      else { assert.throws(add,/unsupported collider shape: trimesh/i); assert.equal(backend.colliders(body).length,0); }
+    } finally { backend.removeBody(world,body); }
+  }
   assert.equal(w.assetModule.hasAsset('cabinet'), false, 'no unbundled GLB catalog entries');
   console.log(JSON.stringify({ profile, solver:w.physics.profile().solverEnabled, ticks:w.simulation.tick, cupY:y, route:route.reachable || route.reason }));
 } finally { w.dispose(); w.dispose(); }

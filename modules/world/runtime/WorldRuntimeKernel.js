@@ -116,7 +116,7 @@ async function rollbackMutation(runtime, before, authority, physics) {
 }
 
 export class WorldRuntimeKernel {
-  constructor({ environmentFactory, assetModule, extensionCodecs = [], audioListener = null, audioThree = THREE, physicsFactory, navigationBackendFactory, replay = null, partition = null } = {}) {
+  constructor({ environmentFactory, assetModule, extensionCodecs = [], audioListener = null, audioThree = THREE, physicsFactory, navigationBackendFactory, centerIndexFactory = null, replay = null, partition = null } = {}) {
     const assetMethods=['getManifest','hasAsset','assertCompatibleManifest','instantiate'];
     if (
       !assetModule?.registry || !assetModule?.loader || !assetModule?.catalog || !assetModule?.compiledStore ||
@@ -126,6 +126,8 @@ export class WorldRuntimeKernel {
     }
     if (typeof physicsFactory !== 'function') throw new TypeError('WorldRuntime physicsFactory must be a function');
     if (typeof navigationBackendFactory !== 'function') throw new TypeError('WorldRuntime navigationBackendFactory must be a function');
+    if (centerIndexFactory != null && typeof centerIndexFactory !== 'function') throw new TypeError('centerIndexFactory must be a function');
+    this.centerIndexFactory = centerIndexFactory;
     this.extensionCodecs = createExtensionCodecs(extensionCodecs);
     this.version = RUNTIME_VERSION;
     this.revision = 0;
@@ -246,7 +248,7 @@ export class WorldRuntimeKernel {
     if (failure) throw failure.reason;
     this.assertInitializing();
     if (this.rendering?.renderer) this.assetModule.configureRenderer?.(this.rendering.renderer);
-    this.spatial = new SpatialSystem({ store:this.store,entities:this.entities,physics:this.physics });
+    this.spatial = new SpatialSystem({ store:this.store,entities:this.entities,physics:this.physics,centerIndexFactory:this.centerIndexFactory });
     this.sceneGraph = new SceneGraph({ store: this.store, spatial: this.spatial, events: this.events });
     this.history = new CommandHistory({
       onCommit: () => { advanceWorldRevision(this); },

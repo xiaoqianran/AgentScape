@@ -1,7 +1,6 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { DataTexture, RepeatWrapping, ClampToEdgeWrapping, MirroredRepeatWrapping, NearestFilter, LinearFilter, NearestMipmapNearestFilter, LinearMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter } from 'three';
-import sharp from 'sharp';
 import {readFile} from 'node:fs/promises';
 
 // Only known bundled resources may cross the local-file boundary. Never resolve a caller supplied path.
@@ -23,6 +22,12 @@ export function createHeadlessGLTFLoader() {
    const source=parser.json.images?.[definition.source];
    if (!Number.isInteger(source?.bufferView) || source.uri) throw new Error('AUTHORING_EXTERNAL_TEXTURE_UNSUPPORTED');
    const bytes=await parser.getDependency('bufferView',source.bufferView);
+   // Plain GLBs (including the built-in cabinet) need no native image codec.
+   const {default:sharp}=await import('sharp').catch(error=>{
+    if(error.code==='ERR_MODULE_NOT_FOUND' && error.message.includes("package 'sharp'"))
+     throw Object.assign(new Error('HEADLESS_TEXTURE_DECODER_REQUIRED: install sharp'),{code:'HEADLESS_TEXTURE_DECODER_REQUIRED',cause:error});
+    throw error;
+   });
    const {data,info}=await sharp(Buffer.from(bytes),{limitInputPixels:65536}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
    const texture=new DataTexture(new Uint8Array(data),info.width,info.height);
    const sampler=parser.json.samplers?.[definition.sampler] || {};

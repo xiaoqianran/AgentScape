@@ -4,7 +4,7 @@ export const WORLD_BLOCK_BYTES = 1024 * 1024;
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
 export const worldStorageError = code => Object.assign(new Error(code), { code });
 export function checkHash(hash) {
-  if (!/^[a-f0-9]{64}$/.test(hash)) throw worldStorageError('WORLD_HASH_INVALID');
+  if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) throw worldStorageError('WORLD_HASH_INVALID');
   return hash;
 }
 export function hashBytes(bytes, createDigest = () => new IncrementalSha256()) {

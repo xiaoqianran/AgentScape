@@ -27,20 +27,24 @@ const CodeWorldVisualEditor=lazy(()=>import('./CodeWorldVisualEditor').then(modu
 
 function AuthoringMenu({ controller }: { controller:any }) {
   const state:any = useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot);
-  const [selected,setSelected] = useState('');
   const authoringActive = state.status?.active === true;
-  useEffect(()=>{
-    setSelected(authoringActive && state.status?.id ? state.status.id : '');
-  },[authoringActive,state.status?.id]);
+  const activeId = authoringActive ? state.status?.id || '' : '';
+  const [selection,setSelection] = useState({activeId,id:activeId});
+  // Reset the manual pick in the same render as an active draft change.
+  if (selection.activeId!==activeId) setSelection({activeId,id:activeId});
+  const selected = selection.activeId===activeId ? selection.id : activeId;
+  // The committed record can be visible before the asynchronous index refresh.
+  const worlds = activeId && !state.worlds.some((item:any)=>item.id===activeId)
+    ? [{id:activeId,name:state.status.name},...state.worlds] : state.worlds;
   const statusLabel = authoringActive
     ? `${state.status?.name==='Untitled World'?'未命名草稿':state.status?.name || '未命名草稿'}${!state.status?.id ? ' · 尚未保存' : state.status?.dirty ? ' · 有未保存更改' : ' · 已保存'}`
     : '当前世界 · 未启用创作草稿';
   return (
     <>
       <div className="toolbar-menu-label">创作世界</div>
-      <select id="authoring-world-select" className="world-select" aria-label="创作世界存档" value={selected} onChange={(event)=>setSelected(event.target.value)}>
+      <select id="authoring-world-select" className="world-select" aria-label="创作世界存档" value={selected} onChange={(event)=>setSelection({activeId,id:event.target.value})}>
         <option value="">选择创作世界…</option>
-        {state.worlds.map((item:any)=><option key={item.id} value={item.id}>{item.name || item.id}</option>)}
+        {worlds.map((item:any)=><option key={item.id} value={item.id}>{item.name || item.id}</option>)}
       </select>
       <button id="authoring-new" type="button" onClick={()=>guardAsync('新建草稿', () => controller.createNew())}>新建草稿</button>
       <button id="authoring-open" disabled={!selected} type="button" onClick={()=>guardAsync('打开草稿', () => controller.open(selected))}>打开草稿</button>

@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Exact version in all three SDK package.json files (e.g. 1.0.0-beta.3)'
+        description: 'Exact manifest version of the selected package(s)'
         required: true
         type: string
+      package:
+        description: 'Use all only for a coordinated release at one version'
+        type: choice
+        default: all
+        options: [all, agentscape3d, agentscape3d-engine, agentscape3d-studio]
   push:
     branches: [main]
     paths:
@@ -34,8 +39,7 @@ jobs:
       actions: read
     outputs:
       should_publish: ${{ steps.release.outputs.should_publish }}
-      version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag }}
+      targets: ${{ steps.release.outputs.targets }}
       artifact_id: ${{ steps.reuse.outputs.artifact_id || steps.upload.outputs.artifact-id }}
       artifact_run_id: ${{ steps.reuse.outputs.run_id || github.run_id }}
     steps:
@@ -52,6 +56,7 @@ jobs:
         id: release
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
+          REQUESTED_PACKAGE: ${{ inputs.package }}
           PREVIOUS_SHA: ${{ github.event.before }}
         run: node dev/publish-npm.mjs plan
       - name: Find same-commit verified release artifact
@@ -62,6 +67,8 @@ jobs:
         run: node dev/find-npm-release-artifact.mjs
       - name: Reject occupied versions without original artifacts
         if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
+        env:
+          RELEASE_TARGETS: ${{ steps.release.outputs.targets }}
         run: node dev/publish-npm.mjs preflight
       - uses: actions/setup-node@v6
         if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
@@ -130,8 +137,7 @@ jobs:
       - name: Publish verified tarballs using OIDC
         id: publish
         env:
-          REQUESTED_VERSION: ${{ needs.verify.outputs.version }}
-          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_TARGETS: ${{ needs.verify.outputs.targets }}
         run: node dev/publish-npm.mjs publish
 
   confirm:
@@ -149,7 +155,6 @@ jobs:
           package-manager-cache: false
       - name: Confirm exact versions, tags and integrity
         env:
-          REQUESTED_VERSION: ${{ needs.verify.outputs.version }}
-          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_TARGETS: ${{ needs.verify.outputs.targets }}
           RELEASE_INTEGRITIES: ${{ needs.publish.outputs.integrities }}
         run: node dev/publish-npm.mjs confirm

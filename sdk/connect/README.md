@@ -24,4 +24,11 @@ try { console.log(await client.execute('world.list')); }
 finally { await client.close(); }
 ```
 
+For values starting with a minus sign, use the equals form (for example, `object move cup_01 --to=-2,1,3`).
+The move/update shortcuts first read the current revision; re-running a shortcut is **not** an exact retry.
+For reliable replay, persist the SDK `prepareUpdate` envelope and submit it via `execute`,
+or provide the exact JSON parameters, request ID, and original expected revision to
+`agentscape-connect op object.patchTransform --stdin --world <uuid> --request-id <uuid> --expected-revision <n>`.
+Do not recompute the envelope after an ambiguous failure.
+
 For local `mcp`, `starter`, asset compilation, simulation hosting or Studio, keep the existing engine install. This package is Node-only and deliberately private; no public package or change to the existing engine's install is implied.

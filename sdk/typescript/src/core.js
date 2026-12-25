@@ -22,10 +22,10 @@ function availableNow(action, context) {
 const synchronous = value => requireSync(value, 'Plugin install and cleanup must be synchronous');
 
 function actionOf(value) {
-  if (typeof value === 'function') return { execute: value, description: '', available: null };
+  if (typeof value === 'function') return { execute: value, description: '', available: null, revision: 0 };
   if (!value || typeof value.execute !== 'function') fail('Action requires a function or { execute }');
   if (value.available != null && typeof value.available !== 'function') fail('Action available must be a function');
-  return { execute: value.execute, description: value.description || '', available: value.available || null };
+  return { execute: value.execute, description: value.description || '', available: value.available || null, revision: 0 };
 }
 
 function parseActions(actions) {
@@ -66,7 +66,7 @@ export function attach(scene) {
   const listeners = new Map();
   const plugins = [];
   const contracts = createPluginContracts();
-  let disposed = false, disposing = false;
+  let disposed = false, disposing = false, revision = 0;
   const ensureOpen = () => { if (disposed) throw new Error('SEMANTIC_WORLD_DISPOSED'); };
   const ensureWritable = () => {
     ensureOpen();
@@ -75,6 +75,7 @@ export function attach(scene) {
   let world;
 
   const find = value => typeof value === 'string' ? entries.get(value) : objects.get(value);
+  const live = entry => entries.get(entry.id) === entry;
   const emit = (type, id, errors, current = () => true) => {
     for (const [listener, lease] of [...listeners]) {
       if (!current()) break;
@@ -91,27 +92,34 @@ export function attach(scene) {
       state = null;
       diagnostics.push({ code: 'SEMANTIC_READ_FAILED', message: messageOf(error) });
     }
-    if (entries.get(entry.id) !== entry) return null;
-    const actions = [...entry.actions].flatMap(([name, action]) => {
-      if (entries.get(entry.id) !== entry || entry.actions.get(name) !== action) return [];
+    if (!live(entry)) return null;
+    const actions = [], rev = revision;
+    for (const [name, action] of [...entry.actions]) {
+      if (!live(entry) || entry.actions.get(name) !== action) continue;
       let available = false;
       try { available = availableNow(action, { object: entry.object, world }); }
       catch (error) {
         diagnostics.push({ code: 'SEMANTIC_AVAILABILITY_FAILED', action: name, message: messageOf(error) });
       }
-      return entry.actions.get(name) === action ? [{ name, description: action.description, available }] : [];
-    });
-    return {
+      actions.push({ name, description: action.description, available });
+    }
+    return [{
       id: entry.id, name: entry.object.name || '', type: entry.type, label: entry.label,
       description: entry.description, properties: entry.properties,
       state, actions, ...(diagnostics.length ? { diagnostics } : {})
-    };
+    }, rev];
   };
 
-  // A host callback can reparent even an object described earlier in list().
-  // Sample membership after callbacks without running any of them twice.
-  function finish(entry, value) {
-    if (!value || entries.get(entry.id) !== entry) return null;
+  // Validate after callbacks, without rerunning them.
+  function finish(entry, sample) {
+    if (!sample || !live(entry)) return null;
+    const [value, rev] = sample;
+    if (rev !== revision) {
+      value.actions = value.actions.filter(({name}) => {
+        const action = entry.actions.get(name);
+        return action && action.revision <= rev;
+      });
+    }
     const attached = inside(scene, entry.object);
     value.attached = attached === true;
     if (attached === null) (value.diagnostics ??= []).push({ code: 'SEMANTIC_PARENT_CYCLE', message: 'Object parent chain contains a cycle' });
@@ -160,12 +168,13 @@ export function attach(scene) {
     if (typeof name !== 'string' || !name.trim()) fail('Action name must be non-empty');
     if (entry.actions.has(name)) fail('SEMANTIC_ACTION_CONFLICT');
     const action = actionOf(value);
+    action.revision = ++revision;
     entry.actions.set(name, action);
-    emit('action.registered', entry.id, undefined, () => entries.get(entry.id) === entry && entry.actions.get(name) === action);
+    emit('action.registered', entry.id, undefined, () => live(entry) && entry.actions.get(name) === action);
     return () => {
-      if (entries.get(entry.id) !== entry || entry.actions.get(name) !== action) return false;
-      entry.actions.delete(name);
-      emit('action.unregistered', entry.id, undefined, () => entries.get(entry.id) === entry && !entry.actions.has(name));
+      if (!live(entry) || entry.actions.get(name) !== action) return false;
+      entry.actions.delete(name); revision++;
+      emit('action.unregistered', entry.id, undefined, () => live(entry) && !entry.actions.has(name));
       invalidate(action);
       return true;
     };
@@ -186,7 +195,7 @@ export function attach(scene) {
     const signal = options.signal
       ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
     const context = { object: entry.object, world, signal };
-    const current = () => !disposed && !disposing && entries.get(entry.id) === entry && entry.actions.get(name) === action;
+    const current = () => !disposed && !disposing && live(entry) && entry.actions.get(name) === action;
     const ensureCurrent = () => {
       if (!current()) throw staleAction();
       signal.throwIfAborted();
@@ -232,7 +241,7 @@ export function attach(scene) {
       ensureOpen();
       const result = [];
       for (const entry of [...entries.values()]) {
-        if (entries.get(entry.id) !== entry || (attachedOnly && !inside(scene, entry.object))) continue;
+        if (!live(entry) || (attachedOnly && !inside(scene, entry.object))) continue;
         result.push({ entry, value: describe(entry) });
       }
       return result.map(({entry, value}) => finish(entry, value)).filter(value => value && (!attachedOnly || value.attached));

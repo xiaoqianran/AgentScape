@@ -1,0 +1,36 @@
+{
+  "name": "agentscape3d-code-compiler",
+  "version": "0.0.0-local",
+  "private": true,
+  "type": "module",
+  "description": "Build a portable AgentScape Code Project without the runtime or Studio",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "node": "./dist/apps/shared/node/WorldCompiler.js"
+    }
+  },
+  "files": [
+    "dist",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "prepack": "node ../../dev/stage-node-package.mjs code-compiler"
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.14",
+    "es-module-lexer": "^2.3.2",
+    "rolldown": "1.3.2",
+    "semver": "7.8.6",
+    "sucrase": "^3.35.1"
+  },
+  "peerDependencies": {
+    "three": "0.187.0"
+  }
+}

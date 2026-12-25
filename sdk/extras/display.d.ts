@@ -8,6 +8,12 @@ export interface ScreenLease {
   dispose():void;
 }
 export interface ScreenSource { open(signal:AbortSignal):ScreenLease|Promise<ScreenLease>; }
+/** The new source is already active; the previous lease threw during disposal. */
+export class DisplayCleanupError extends Error {
+  readonly code:'DISPLAY_PREVIOUS_SOURCE_CLEANUP_FAILED';
+  readonly committed:true;
+  constructor(cause:unknown);
+}
 export interface Display {
   connect(source:ScreenSource):Promise<void>; refresh():Promise<void>;
   click(uv:Pixel):Promise<boolean>; setVisible(visible:boolean):void; dispose():void;
@@ -16,6 +22,7 @@ export function screenPoint(uv:Pixel,width:number,height:number):Pixel;
 export function elementSource(kind:'image',element:HTMLImageElement):ScreenSource;
 export function elementSource(kind:'canvas',element:HTMLCanvasElement):ScreenSource;
 export function elementSource(kind:'video',element:HTMLVideoElement):ScreenSource;
+export function textureSource(texture:Texture):ScreenSource;
 export function createDisplay(mesh:Mesh):Display;
 export function browserSource(session:WorkspaceSession):ScreenSource;
 export const displayPlugin:{

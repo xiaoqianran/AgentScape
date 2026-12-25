@@ -7,7 +7,9 @@ width:100vw;height:100vh;background:#314463;cursor:pointer}input{position:absolu
 input:checked+label{background:#187956}label::after{content:'Desk lamp: off'}input:checked+label::after{content:'Desk lamp: on'}</style>
 <input id="lamp" type="checkbox"><label for="lamp"></label>`;
 
-export function localBrowserProvider(browser) {
+export function localBrowserProvider(browser, {pageHTML: trustedHTML = pageHTML} = {}) {
+  // Host-selected passive document only. Never serve arbitrary user HTML from a network request.
+  if (typeof trustedHTML !== 'string' || trustedHTML.length > 262144) throw new TypeError('Invalid workspace document');
   return { async open({ width, height, input, signal }) {
     signal?.throwIfAborted();
     const context = await browser.newContext({ viewport:{width,height}, deviceScaleFactor:1,
@@ -15,7 +17,7 @@ export function localBrowserProvider(browser) {
     try {
       await context.route('**/*', route => route.abort());
       const page = await context.newPage();
-      await page.setContent(pageHTML);
+      await page.setContent(trustedHTML);
       signal?.throwIfAborted();
       return { async capture(signal) {
         signal?.throwIfAborted();

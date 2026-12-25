@@ -4,12 +4,12 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { confirmPublished, lookupRegistry } from './npm-release-confirmation.mjs';
 import { publishPackages } from './npm-release-upload.mjs';
-import { shouldPublish } from './npm-release-plan.mjs';
+import { checkedTargets, planRelease, releaseTag, requireForwardVersion } from './npm-release-plan.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const registry = 'https://registry.npmjs.org/';
 const destination = resolve(root, '.tmp-npm-release');
-const packages = [
+const eligible = [
   ['sdk/typescript', 'agentscape3d'],
   ['sdk/engine', 'agentscape3d-engine'],
   ['sdk/studio', 'agentscape3d-studio']
@@ -18,23 +18,28 @@ const packages = [
   const manifest = JSON.parse(readFileSync(resolve(directory, 'package.json'), 'utf8'));
   if (manifest.name !== name || manifest.private || manifest.publishConfig?.registry !== registry ||
       manifest.publishConfig?.access !== 'public') throw new Error('Invalid release manifest: ' + name);
-  return { directory, name, version: manifest.version, tag: manifest.publishConfig.tag };
+  const tag = releaseTag(manifest.version);
+  if (manifest.publishConfig.tag !== tag) throw new Error('Invalid release tag for ' + name);
+  return { directory, name, version: manifest.version, tag };
 });
 
-const version = packages[0].version;
-if (!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(version)) throw new Error('Unsupported version: ' + version);
-const channel = version.includes('-') ? version.split('-')[1].split('.')[0] : 'latest';
-// Public beta is the default install channel; alpha and rc stay opt-in.
-const tag = channel === 'beta' ? 'latest' : channel;
-if (packages.some(p => p.version !== version || p.tag !== tag)) throw new Error('SDK versions or tags differ');
-const requested = process.env.REQUESTED_VERSION || (process.env.GITHUB_REF?.startsWith('refs/tags/npm-v') ?
-  process.env.GITHUB_REF.slice('refs/tags/npm-v'.length) : '');
-if (requested && requested !== version) throw new Error('Requested version does not match manifests');
-if (process.env.RELEASE_TAG && process.env.RELEASE_TAG !== tag) throw new Error('Release tag does not match manifests');
+const mode = process.argv[2];
+// Both verify and main CI always pack the complete allowlist, so same-commit
+// artifact recovery is independent of the subset selected for this release.
+const packages = ['preflight', 'verify-artifacts', 'publish', 'confirm'].includes(mode)
+  ? checkedTargets(eligible, process.env.RELEASE_TARGETS) : eligible;
 const npm = (args, cwd = root) => execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args,
   { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
-const tarball = p => resolve(destination, p.name + '-' + version + '.tgz');
+const tarball = p => resolve(destination, p.name + '-' + p.version + '.tgz');
 
+function verifyArchive(pkg) {
+  const path = tarball(pkg);
+  if (!existsSync(path)) throw new Error('Missing tarball: ' + pkg.name);
+  const manifest = JSON.parse(execFileSync('tar', ['-xOf', path, 'package/package.json'], { encoding:'utf8', maxBuffer:1_000_000 }));
+  if (manifest.name !== pkg.name || manifest.version !== pkg.version || manifest.private ||
+      manifest.publishConfig?.registry !== registry || manifest.publishConfig?.access !== 'public' ||
+      manifest.publishConfig?.tag !== pkg.tag) throw new Error('Archive manifest mismatch: ' + pkg.name);
+}
 const summary = text => {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
 };
@@ -50,25 +55,24 @@ function requireIntegrities(input) {
   return input;
 }
 
-const mode = process.argv[2];
 if (mode === 'plan') {
-  if (process.env.GITHUB_ACTIONS === 'true') {
-    if (!requested && process.env.GITHUB_REF !== 'refs/heads/main') throw new Error('An explicit release version is required');
-    // A tag may only publish a commit reachable from the protected release branch.
-    if (process.env.GITHUB_REF?.startsWith('refs/tags/')) {
-      execFileSync('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], { cwd: root, stdio: 'inherit' });
-    }
+  const ref = process.env.GITHUB_REF;
+  const tagVersion = ref?.startsWith('refs/tags/npm-v') ? ref.slice('refs/tags/npm-v'.length) : undefined;
+  if (tagVersion && process.env.GITHUB_ACTIONS === 'true') {
+    execFileSync('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], { cwd: root, stdio: 'inherit' });
   }
-  const publish = shouldPublish({
-    event: process.env.GITHUB_EVENT_NAME, ref: process.env.GITHUB_REF, before: process.env.PREVIOUS_SHA,
-    version, readPrevious: sha => packages.map(p => JSON.parse(execFileSync('git',
+  const selected = planRelease({
+    packages: eligible, event: process.env.GITHUB_EVENT_NAME, ref, before: process.env.PREVIOUS_SHA,
+    requested: tagVersion ?? process.env.REQUESTED_VERSION,
+    target: tagVersion ? 'all' : process.env.REQUESTED_PACKAGE || 'all',
+    readPrevious: (sha, p) => JSON.parse(execFileSync('git',
       ['show', sha + ':' + p.directory.slice(root.length + 1).replaceAll('\\', '/') + '/package.json'],
-      { cwd: root, encoding: 'utf8' })).version)
+      { cwd: root, encoding: 'utf8' })).version
   });
+  const keys = selected.map(p => p.name + '@' + p.version);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
-    'version=' + version + '\ntag=' + tag + '\nshould_publish=' + publish + '\n');
-  if (!publish) console.log('SDK version unchanged; skipping npm release.');
-  console.log('Release plan:', version, tag, packages.map(p => p.name).join(', '));
+    'targets=' + JSON.stringify(keys) + '\nshould_publish=' + (keys.length !== 0) + '\n');
+  console.log('Release plan:', keys.length ? keys.join(', ') : 'unchanged; no upload');
 } else if (mode === 'preflight') {
   const records = await Promise.all(packages.map(p => lookupRegistry(p.name, p.version)));
   const occupied = packages.filter((p, i) => records[i] !== null);
@@ -80,23 +84,29 @@ if (mode === 'plan') {
   for (const p of packages) {
     const result = JSON.parse(npm(['pack', '--ignore-scripts', '--json', '--pack-destination', destination], p.directory));
     const packed = Array.isArray(result) ? result[0] : result[p.name];
-    if (!packed || packed.name !== p.name || packed.version !== version || !existsSync(tarball(p))) throw new Error('Unexpected tarball: ' + p.name);
+    if (!packed || packed.name !== p.name || packed.version !== p.version || !existsSync(tarball(p))) throw new Error('Unexpected tarball: ' + p.name);
     console.log('Packed:', packed.filename, packed.integrity);
   }
+} else if (mode === 'verify-artifacts') {
+  for (const p of packages) verifyArchive(p);
 } else if (mode === 'publish') {
   if (process.env.GITHUB_ACTIONS !== 'true' || !process.env.ACTIONS_ID_TOKEN_REQUEST_URL || !process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
     throw new Error('Publishing requires GitHub Actions OIDC');
   }
-  if (!requested) throw new Error('An explicit release version is required');
   // Check every artifact before making any irreversible registry changes.
-  for (const p of packages) if (!existsSync(tarball(p))) throw new Error('Missing tarball: ' + p.name);
+  for (const p of packages) verifyArchive(p);
+  // Also guard explicit dispatch/tag retries against moving an existing dist-tag backward.
+  await Promise.all(packages.map(async p => {
+    const existingTag = await lookupRegistry(p.name, p.tag);
+    if (existingTag?.version != null) requireForwardVersion(existingTag.version, p.version);
+  }));
   const integrities = requireIntegrities(Object.fromEntries(await Promise.all(packages.map(async p =>
     [p.name, await integrityOf(tarball(p))]))));
   await publishPackages({
     packages, integrities,
-    upload: p => console.log(npm(['publish', tarball(p), '--registry=' + registry, '--access=public', '--tag=' + tag, '--ignore-scripts'])),
+    upload: p => console.log(npm(['publish', tarball(p), '--registry=' + registry, '--access=public', '--tag=' + p.tag, '--ignore-scripts'])),
     report(p, status) {
-      const line = '- ' + p.name + '@' + version + ': ' + status;
+      const line = '- ' + p.name + '@' + p.version + ': ' + status;
       console.log(line);
       summary(line);
     }
@@ -105,15 +115,14 @@ if (mode === 'plan') {
     'integrities=' + JSON.stringify(integrities) + '\n');
   summary('Publication acknowledged; public visibility is checked by the separate confirm job.');
 } else if (mode === 'confirm') {
-  if (!requested) throw new Error('An explicit release version is required');
   const integrities = requireIntegrities(JSON.parse(process.env.RELEASE_INTEGRITIES || 'null'));
   const results = await Promise.allSettled(packages.map(async p => {
-    await confirmPublished({ name: p.name, version, tag, integrity: integrities[p.name] });
-    console.log('Verified:', p.name + '@' + tag, version);
-    summary('- ' + p.name + '@' + version + ' (' + tag + '): publicly visible and integrity verified');
+    await confirmPublished({ name: p.name, version: p.version, tag: p.tag, integrity: integrities[p.name] });
+    console.log('Verified:', p.name + '@' + p.tag, p.version);
+    summary('- ' + p.name + '@' + p.version + ' (' + p.tag + '): publicly visible and integrity verified');
   }));
   const failures = results.filter(item => item.status === 'rejected');
   for (const item of failures) summary('- Confirmation incomplete: ' + item.reason.message);
   if (failures.length) throw new AggregateError(failures.map(item => item.reason),
     'Public registry confirmation incomplete; rerun the failed confirm job only, without uploading again');
-} else throw new Error('Usage: node dev/publish-npm.mjs plan|preflight|pack|publish|confirm');
+} else throw new Error('Usage: node dev/publish-npm.mjs plan|preflight|pack|verify-artifacts|publish|confirm');

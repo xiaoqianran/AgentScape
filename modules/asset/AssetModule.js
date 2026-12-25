@@ -1,6 +1,6 @@
 import { createRuntimeAssets } from './RuntimeAssets.js';
 import { optionalStorage } from '../../foundation/browserStorage.js';
-import { compileRecipeGeometry } from './production/AssetRecipe.js';
+import { loadAssetCompiler, loadRecipeCompiler } from './production/CompilerModules.js';
 import { GltfAssetLoader } from './loading/GltfAssetLoader.js';
 import { assetManifests } from './registry/manifests/index.js';
 import { AssetProductionError, createAssetProducer } from './production/AssetProductionPipeline.js';
@@ -37,6 +37,7 @@ export async function loadEmbeddedGltfScene(bytes,renderer){
 
 /** Detached visual sample, owned and disposed by the caller. No registry or world writes. */
 export async function createRecipeMaterialSample(material){
+  const {compileRecipeGeometry}=await loadRecipeCompiler();
   const {bytes}=await compileRecipeGeometry({
     schema:'agentscape.asset-recipe',schemaVersion:1,id:'preview/material',
     parts:[{id:'sample',geometry:{type:'sphere',radius:1},material}]
@@ -104,7 +105,7 @@ export function createAssetModule({
     configuredCompiler = null;
     configuredCompilerGetter = async () => {
       if (!configuredCompiler) {
-        const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
+        const { AssetCompiler } = await loadAssetCompiler();
         configuredCompiler = new AssetCompiler({ store, provider:configuredCompilerProvider, events, version });
       }
       return configuredCompiler;
@@ -118,7 +119,7 @@ export function createAssetModule({
     const url = bundled && loader.assetBaseUrl ? new URL(source.url.slice(1),loader.assetBaseUrl).href : source.url;
     const trusted = await loader.gltfLoader.readTrustedBytes?.(url);
     if(trusted) return trusted;
-    const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
+    const { AssetCompiler } = await loadAssetCompiler();
     return new AssetCompiler({ store }).fetchBytes(url,signal);
   };
   const module = {
@@ -180,14 +181,14 @@ export function createAssetModule({
         const manifest=registry.getManifest(id);
         return {manifest,admission:assetAdmission(manifest)};
       }
-      const { compileRecipeGeometry } = await import('./production/AssetRecipe.js');
+      const { compileRecipeGeometry } = await loadRecipeCompiler();
       const {bytes}=await compileRecipeGeometry(mechanicalDraftToAssetRecipe(draft));
       return module.importPackageAsset({id,bytes,definition:mechanicalDraftToManifest(draft)});
     },
     async importPackageAsset({ id, bytes, definition }) {
       assertEmbeddedGLB(bytes);
       if (registry.has(id)) throw Object.assign(new Error('Asset id already exists'), {code:'ASSET_ID_CONFLICT'});
-      const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
+      const { AssetCompiler } = await loadAssetCompiler();
       const compiler = new AssetCompiler({ store, version: 'v2-input-1' });
       // Prepare bytes without publishing them. Failed physical checks must leave no binary.
       const output = definition.capabilityLevel === 'visual'
@@ -236,7 +237,7 @@ export function createAssetModule({
         partProposal=response.partProposal;
         if(partProposal?.version!==1 || !Array.isArray(partProposal.parts) || partProposal.parts.length>32) throw Object.assign(new Error('Invalid URDF proposal'),{code:'CAPABILITY_PROPOSAL_INVALID'});
       }
-      const {AssetCompiler}=await import('./production/compiler/AssetCompiler.js');
+      const {AssetCompiler}=await loadAssetCompiler();
       return new AssetCompiler({store,version:'interaction-v1'}).proposeInteraction({bytes,sourceName:name,partProposal,urdfHash});
     },
     async screenInteraction({bytes,urdfBytes,name='import.glb',proposalId,hypothesisIds}={}) {
@@ -269,7 +270,7 @@ export function createAssetModule({
       const hash=await assetDigest(new TextEncoder().encode(canonicalAssetJson({source:proposal.sourceHash,review,compiler:'interaction-v1'}))),assetId=`asset_${hash}`;
       if(registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
       if(!articulationVerifier) throw Object.assign(new Error('Runtime verification unavailable'),{code:'RUNTIME_VERIFICATION_UNAVAILABLE'});
-      const {AssetCompiler}=await import('./production/compiler/AssetCompiler.js');
+      const {AssetCompiler}=await loadAssetCompiler();
       const output=await new AssetCompiler({store,version:'interaction-v1'}).compile({bytes,assetId,sourceName:name,
         authoringIntent:{usage:'interactive'},interactionReview:review,
         partProposal:review.parts.length ? {version:1,source:'reviewed-capability-proposal',parts:review.parts.map(part=>({...part,actions:[],targets:{}}))} : null});
@@ -296,7 +297,7 @@ export function createAssetModule({
       assertEmbeddedGLB(bytes);
       const hash = await assetDigest(bytes), assetId = `asset_${hash}`;
       if (registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
-      const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
+      const { AssetCompiler } = await loadAssetCompiler();
       const output = await new AssetCompiler({ store, version: 'v2-input-1' }).compileVisual({ bytes, assetId, label });
       output.manifest.contentHash = hash;
       await module.registerManifest(output.manifest);
@@ -306,8 +307,8 @@ export function createAssetModule({
       const recipe = recipeSchema.parse(input);
       const hash = await assetDigest(new TextEncoder().encode(canonicalAssetJson({ recipe, compiler: 'v2-input-1' }))), assetId = `asset_${hash}`;
       if (registry.has(assetId)) return assetReceipt(registry.getManifest(assetId),hash);
-      const { compileRecipeGeometry } = await import('./production/AssetRecipe.js');
-      const { AssetCompiler } = await import('./production/compiler/AssetCompiler.js');
+      const { compileRecipeGeometry } = await loadRecipeCompiler();
+      const { AssetCompiler } = await loadAssetCompiler();
       const { bytes } = await compileRecipeGeometry(recipe);
       const compiler = new AssetCompiler({ store, version: 'v2-input-1' });
       const output = recipe.capabilities.level === 'visual' ? await compiler.compileVisual({ bytes, assetId, label: recipe.id })

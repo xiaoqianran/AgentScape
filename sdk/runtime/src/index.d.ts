@@ -1,4 +1,14 @@
 export type Vec3 = [number, number, number];
+// Per captured snapshot, write-free, synchronous, conservatively returns point indices.
+export type CenterIndexFactory = (centers:ReadonlyArray<Readonly<Vec3>>)=>null | ((
+  origin:Readonly<Vec3>, paddedRadius:number
+)=>readonly number[] | null);
+// Detached data; editing a returned record in JavaScript never changes a capture.
+export interface BoundsRecord { readonly id:string; readonly min:Readonly<Vec3>; readonly max:Readonly<Vec3>; readonly center:Readonly<Vec3>; readonly size:Readonly<Vec3> }
+export interface CenterQuery {
+  getBounds(id:string):BoundsRecord|null;
+  within(origin:Readonly<Vec3>,radius:number,options?:{ excludeId?:string; rounded?:boolean }):Array<{id:string;bounds:BoundsRecord;distance:number}>;
+}
 export type Quat = [number, number, number, number];
 export interface ProviderProfile { identity:string; capabilities:string[] }
 export interface PhysicsProvider {
@@ -27,6 +37,7 @@ export interface HeadlessWorld {
   readonly ready:boolean;
   readonly revision:number;
   readonly physics:PhysicsProvider;
+  readonly spatial?:{ captureCenterQuery(options?:{indexed?:boolean}):CenterQuery };
   readonly navigation:null | NavigationProvider & {
     findPath(start:Vec3, end:Vec3):Promise<{ reachable:boolean; path:Vec3[]; reason?:string }>;
   };
@@ -45,6 +56,7 @@ export interface HeadlessWorld {
 /** The stable preview surface. Custom factories must return full WorldRuntime-compatible providers. */
 export declare function createHeadlessWorld(options?:{
   extensionCodecs?:SceneExtensionCodec[];
+  centerIndexFactory?: CenterIndexFactory;
   physicsFactory?:()=>PhysicsProvider;
   navigationBackendFactory?:()=>NavigationProvider;
   assetModule?:{ registry:object; loader:object; catalog:object; compiledStore:object; getManifest:Function; hasAsset:Function; assertCompatibleManifest:Function; instantiate:Function };

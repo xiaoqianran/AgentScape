@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/", "/sdk/*", "/sdk/providers/*"]
+    exclude-paths:
+      - "**/dist/**"
+      - "**/site/**"
+      - "**/node_modules/**"
+      - "**/.tmp*/**"
+      - "**/test/**"
+    # These are unpublished sibling tarballs, not registry-owned dependencies.
+    ignore:
+      - dependency-name: agentscape3d-runtime
+      - dependency-name: "agentscape3d-physics-*"
+      - dependency-name: "agentscape3d-navigation-*"
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    # One upstream per PR across manifests. Keep Three revisions, physics engines,
+    # majors and unrelated application/scene changes independently reviewable.
+    groups:
+      by-upstream:
+        patterns: ["*"]
+        group-by: dependency-name
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
