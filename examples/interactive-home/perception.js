@@ -98,12 +98,14 @@ export function createHomePerception({api,actor,places=[],world=null}) {
         if(grant.approach) {
           const [x,,z]=item.position,dx=view.origin[0]-x,dz=view.origin[2]-z,r=Math.hypot(dx,dz);
           if(r<.05) return {status:'rejected',code:'HOME_NO_APPROACH_BEARING'};
-          // Keep low/high observed targets inside the actor's vertical FOV,
-          // regardless of their executor. This is a viewing stand-off, not
-          // an interaction reach guarantee; the selected action still uses its solver.
+          // Keep callback and carryable targets in the actor's vertical FOV.
+          // Other objects (e.g. desks) retain their near-object approach distance;
+          // selecting an interaction still runs its own reach/solver checks.
+          const preserveView=item.actionHints?.some(h=>h.source==='project'||
+            h.source==='native-physics'&&h.name==='pickup');
           const halfFov=(view.fieldOfView.verticalDegrees/2)*Math.PI/180;
           const vertical=Math.abs(view.eye[1]-item.position[1]);
-          const visibleStandOff=vertical/Math.tan(halfFov)+.28;
+          const visibleStandOff=preserveView?vertical/Math.tan(halfFov)+.28:1.15;
           const d=Math.min(r,Math.max(1.15,visibleStandOff))/r;
           command={action:'navigate',position:[x+dx*d,view.origin[1],z+dz*d]};
         } else {
