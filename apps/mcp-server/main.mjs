@@ -21,8 +21,13 @@ import { ProgrammaticAssets } from './ProgrammaticAssets.js';
 import { ProgrammaticAssetBuilder } from '../../application/programmatic-assets/ProgrammaticAssetBuilder.js';
 import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { installHeadlessAssetIO } from './HeadlessAssetIO.js';
-export async function startServer({tokens,port=39015,root=path.resolve('.mcp-sessions'),dataRoot=path.resolve('.mcp-assets'),security={},transferOptions={},managerOptions={},studioBridgeOptions={},buildRunner=null,studioOrigins,registerActorExtensions,toolProfile='full',codeExecution={mode:'worker-wasm'}}={}) {
+export async function startServer({tokens,port=39015,root=path.resolve('.mcp-sessions'),dataRoot=path.resolve('.mcp-assets'),security={},transferOptions={},managerOptions={},studioBridgeOptions={},buildRunner=null,studioOrigins,registerActorExtensions,audioDecisionClient,toolProfile='full',codeExecution={mode:'worker-wasm'}}={}) {
  if(!['full','scene'].includes(toolProfile))throw new Error('INVALID_MCP_TOOL_PROFILE');
+ const createAudioTools=audioDecisionClient===undefined?null:(await import('./ActorAudioTools.js')).createActorAudioTools;
+ const studioBridge=new StudioLiveBridge(studioBridgeOptions);
+ const actorRoles=new ActorRoleRegistry(studioBridge);
+ const extension=(registerActorExtensions||createAudioTools)?actorExtensionBindings(actorRoles):null;
+ const actorAudio=createAudioTools?.({roles:extension.bindings,client:audioDecisionClient,now:studioBridge.now});
  const configuredTtl = process.env.AGENTSCAPE_MCP_IDLE_TTL_MS;
  if(configuredTtl!==undefined && (!/^\d+$/.test(configuredTtl) || Number(configuredTtl)<1000 || Number(configuredTtl)>86400000))throw new Error('INVALID_IDLE_TTL');
  installHeadlessAssetIO();
@@ -44,9 +49,6 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
    hostOptions:{codeExecution,sandboxConfig:path.join(dataRoot,'sandbox.json'),...hostOptions,
      renewableActions:renewable,unlimitedActions:!fixed&&!renewable}});
  manager.transfers=transfers;
- const studioBridge=new StudioLiveBridge(studioBridgeOptions);
- const actorRoles=new ActorRoleRegistry(studioBridge);
- const extension=registerActorExtensions?actorExtensionBindings(actorRoles):null;
  const authorizeActor=createSecurity([],{...security,rate:120,resolvePrincipal:token=>actorRoles.authenticate(token)});
  const responseLimit=security.maxBody ?? MCP_MESSAGE_BYTES;
  const connections=new Set();let closing=false;
@@ -76,7 +78,18 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
     if(actorRoute){
       registerActorTools(server,actorRoles,principal);
       // Only a trusted startServer caller can install per-grant tools; no wire config.
-      if(extension&&!principal.navigationOnly)registerActorExtensions(server,extension.handle(principal));
+      if(extension&&!principal.navigationOnly){
+       const binding=extension.handle(principal);
+       registerActorExtensions?.(server,binding);
+       if(actorAudio){
+         // Per-request MCP HTTP handlers do not propagate a dropped socket
+         // into the tool context; wire the transport lifetime in explicitly.
+         const disconnected=new AbortController();
+         if(res.destroyed)disconnected.abort();
+         else res.once('close',()=>disconnected.abort());
+         actorAudio.register(server,binding,disconnected.signal);
+       }
+      }
     }
     else registerTools(server,manager,owner,assets,studioBridge,{toolProfile,actorRoles});
     connections.add(server);
@@ -97,8 +110,8 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
  });
  http.requestTimeout=120000; http.headersTimeout=10000;
  try {await new Promise((resolve,reject)=>{http.once('error',reject);http.listen(port,'127.0.0.1',resolve);});}
- catch(e){await manager.dispose();await transfers.close();throw e;}
- return {http,manager,assets,studioBridge,...(extension?{actorBindings:extension.bindings}:{}),transfers,port:http.address().port,async close(){closing=true;studioBridge.dispose();await assets.close();await manager.dispose();await Promise.all([...connections].map(s=>s.close()));await new Promise(r=>http.close(r));await transfers.close();}};
+ catch(e){actorAudio?.close();await manager.dispose();await transfers.close();throw e;}
+ return {http,manager,assets,studioBridge,...(extension?{actorBindings:extension.bindings}:{}),...(actorAudio?{actorAudio:Object.freeze({provide:actorAudio.provide,revoke:actorAudio.revoke})}:{}),transfers,port:http.address().port,async close(){closing=true;actorAudio?.close();studioBridge.dispose();await assets.close();await manager.dispose();await Promise.all([...connections].map(s=>s.close()));await new Promise(r=>http.close(r));await transfers.close();}};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) {
  // Deliberately do not load dotenv or the Studio configuration.

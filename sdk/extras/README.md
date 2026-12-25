@@ -53,3 +53,24 @@ query.dispose()
 ## 数字屏幕与工作台（可选）
 
 `agentscape3d-extras/display` 提供宿主 mesh 的可卸载显示器、图片/canvas/video/浏览器帧源。`agentscape3d-extras/workspace` 是与具体服务无关的单会话接口，默认只读。显示器仅在自身材质、网格及祖先均可见时转发点击；宿主仍负责光线拾取和遮挡判断。参见 [数字工作台](../../examples/digital-workspace/README.md) 的离线 Chromium 验收、运行命令和支持边界。
+
+## Audio decisions (optional, no capture)
+
+Import `createAudioDecisionClient` from `agentscape3d-extras/audio-decision`. Construct **one client in the host**, then pass it to NPCs or media consumers. It makes no network connection or microphone request by itself. Do not embed cloud credentials in a browser.
+
+```js
+const audio = createAudioDecisionClient({provider})
+const [turn, source] = await Promise.all([
+  audio.verify({question: 'Has this speaker finished their turn?', audio: [speechWav]}),
+  audio.classify({question: 'Which sound dominates?', criteria: ['speech', 'rain', 'other'], audio: [sceneWav]}),
+])
+// turn.answers.q1.noul is a probability, not a command to interrupt.
+// source.answers.q1.choice is a label, not a sound position.
+audio.close()
+```
+
+Every call accepts 1–2 mono 16 kHz PCM16 WAV byte arrays (60 seconds total); no paths, URLs or streaming. `score` takes ordered level names and optionally a strictly increasing `scoreValues` scale. Its raw score is the expected zero-based level index; use `mapped_score` only if an explicit scale was supplied.
+
+Implement `provider.decide(items, {signal})` to return `{results: [{model, answers}, ...]}` in submission order. Each item has `request` (task, question_id, question and optional criteria/audio_roles/score_values) and `audio` (base64 WAV strings). The host is responsible for choosing the provider, obtaining consent for the specific audio, and releasing its transport. Queued clips are held in memory, not logged or saved by this client.
+
+Defaults: 16 total queued/in-flight requests, 8 ms batch window, 30 s per caller including queue time. Batches contain 1–2 requests; only one batch runs at a time. A full queue fails immediately (`AUDIO_QUEUE_FULL`). Cancelling one caller does not cancel another. Once dispatched, cancellation and timeout detach callers; the client drains that provider call before sending another batch, even if all its callers left. A hung call therefore blocks further dispatch. Only permanently closing this client aborts its transport. Nothing is retried. Client reuse permits warm service reuse but does not reserve a GPU or prove inference latency.
