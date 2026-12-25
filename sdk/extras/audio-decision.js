@@ -138,7 +138,7 @@ export function createAudioDecisionClient({provider, maxPending = 16, batchWindo
   }
   function cancel(entry, code) {
     finish(entry, failure(code))
-    if (active && active.entries.every(e => e.done)) active.controller.abort()
+    // A cloud job can outlive its aborted transport. Drain it before sending the next batch.
   }
   async function flush() {
     timer = undefined
