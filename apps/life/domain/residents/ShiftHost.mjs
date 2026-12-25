@@ -25,12 +25,25 @@ const near=(position,target)=>Math.hypot(position[0]-target[0],position[2]-targe
   Math.abs(position[1]-target[1])<=1.25;
 const spot=(id,label)=>(label===BREAK?home:positions)[residentIds.indexOf(id)];
 
-async function navigate(scene,residentId,target){
+async function navigate(scene,residentId,target,maxSteps){
   const {id}=scene.interactActor({actor:residentId,action:'navigate',position:[...target]});
   let done,steps=0;
   scene.waitJob(id).then(job=>{done={job};},error=>{done={error};});
-  while(!done&&steps<6000){
-    scene.step();if(++steps%12===0)await yieldTurn();else await Promise.resolve();
+  try{
+    while(!done&&steps<maxSteps){
+      scene.step();if(++steps%12===0)await yieldTurn();else await Promise.resolve();
+    }
+    if(!done)fail('LIFE_SHIFT_STEP_LIMIT');
+  }finally{
+    if(!done&&scene.getLifecycleState()==='executing'){
+      scene.cancelJob(id);
+      // Only this host's job exists. Drain cooperative cancellation so close
+      // does not race the actor cohort's rollback/release of its mutation lane.
+      for(let i=0;!done&&scene.getLifecycleState()==='executing'&&i<240;i++){
+        scene.step();await yieldTurn();
+      }
+      if(scene.getLifecycleState()==='executing')fail('LIFE_SHIFT_CANCEL_UNSETTLED');
+    }
   }
   if(done?.error)throw done.error;
   if(done?.job?.result?.verification?.status!=='verified')fail('LIFE_SHIFT_UNVERIFIED');
@@ -39,12 +52,12 @@ async function navigate(scene,residentId,target){
   return {residentId,jobId:id,position:[...position],steps};
 }
 
-async function arrive(scene,event){
-  const a=await navigate(scene,event.residentId,spot(event.residentId,event.label));
+async function arrive(scene,event,maxSteps){
+  const a=await navigate(scene,event.residentId,spot(event.residentId,event.label),maxSteps);
   let peer,steps=a.steps,position=a.position;
   if(event.label===MEETING){
     const other=residentIds.find(id=>id!==event.residentId);
-    const b=await navigate(scene,other,spot(other,event.label));
+    const b=await navigate(scene,other,spot(other,event.label),maxSteps);
     position=[...scene.inspectPhysics({id:event.residentId}).position];
     if(!near(position,spot(event.residentId,event.label))||
         !near(b.position,spot(other,event.label)))fail('LIFE_SHIFT_NOT_TOGETHER');
@@ -56,10 +69,11 @@ async function arrive(scene,event){
 // The clock's existing OS lock covers both calendar and world for this entire invocation.
 // Grants are authenticated, in-process, read-only object identities; never put them in a save.
 export async function withResidentShiftHost(options,serve){
-  const {principal,directory,worldId,ownerId,grants=new Map(),pollMs=60000}=options;
+  const {principal,directory,worldId,ownerId,grants=new Map(),pollMs=60000,maxSteps=6000}=options;
   const readers=new Map(grants);
   if([...readers].some(([key,id])=>key===principal||!key||typeof key!=='object'||!residentIds.includes(id))||
-      !Number.isSafeInteger(pollMs)||pollMs<1||pollMs>2147483647)fail('LIFE_SHIFT_CONFIG');
+      !Number.isSafeInteger(pollMs)||pollMs<1||pollMs>2147483647||
+      !Number.isSafeInteger(maxSteps)||maxSteps<1||maxSteps>6000)fail('LIFE_SHIFT_CONFIG');
   const scope=ownerScopeHash(worldId,ownerId);
   const disk=ownerSnapshotFile(directory,{kind:'life-resident-shifts',worldId,actorId:ownerId,maxBytes:1048576});
   return withResidentClock({...options,pollMs:0},async clock=>{
@@ -120,7 +134,7 @@ export async function withResidentShiftHost(options,serve){
         const started={id:event.id,residentId:event.residentId,status:'started'};
         try{
           await persist({...record,receipts:[...record.receipts,started]});
-          const result=await arrive(scene,event),nextPoses=committedPositions();
+          const result=await arrive(scene,event,maxSteps),nextPoses=committedPositions();
           await persist({...record,bundle:(await scene.save()).value,receipts:[...record.receipts.slice(0,-1),result]});
           poses=nextPoses;
         }catch(error){fault=true;clearInterval(timer);throw error;}

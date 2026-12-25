@@ -105,3 +105,24 @@ it('runs a real scheduled studio shift only in a live authoritative district and
     await rm(directory,{recursive:true,force:true});
   }
 },180000);
+
+it('cancels and drains a real navigation job when the trusted step budget is exhausted',async()=>{
+  const directory=await mkdtemp(join(tmpdir(),'life-shift-limit-'));
+  const {withResidentShiftHost}=await import('../../apps/life/domain/residents/ShiftHost.mjs');
+  const principal={},config={directory,worldId:'town',ownerId:'owner',principal,now:()=>1000,pollMs:1000000};
+  let positions;
+  try{
+    await withResidentShiftHost({...config,maxSteps:1},async host=>{
+      const v=host.observe(principal);positions=v.positions;
+      await host.schedule(principal,{epoch:v.epoch,expectedRevision:v.revision,id:'bounded-shift',residentId:'life_resident_a',dueMinute:0});
+      await expect(host.wake(principal)).rejects.toThrow('LIFE_SHIFT_STEP_LIMIT');
+      expect(host.observe(principal).fault).toBe(true);
+      expect(host.observe(principal).positions).toEqual(positions);
+      await expect(host.wake(principal)).rejects.toThrow('LIFE_SHIFT_REOPEN_REQUIRED');
+    }); // actual SceneFacade.close must succeed; SCENE_BUSY would fail this assertion
+    await withResidentShiftHost(config,async host=>{
+      await host.wake(principal);
+      expect(host.observe(principal)).toMatchObject({positions,receipts:[{id:'bounded-shift',residentId:'life_resident_a',status:'unknown'}]});
+    });
+  }finally{await rm(directory,{recursive:true,force:true});}
+},30000);
