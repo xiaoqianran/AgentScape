@@ -283,7 +283,8 @@ export class StudioLiveBridgeClient {
         // emitting a hearing observation or returning hidden-world diagnostics.
         if(this.codeProjects?.session?.playback?.status().paused)throw failure('PROJECT_PLAYBACK_PAUSED');
         const command=args.interaction;
-        if(command.target&&!this.world.agents?.canSee(command.actor,command.target,{view:'actor'})?.visible)
+        const ownStand=command.action==='invoke'&&command.source==='project'&&command.name==='stand'&&this.world.projectCapabilities?.allowsActorAction(command.target,'stand',command.actor);
+        if(command.target&&!ownStand&&!this.world.agents?.canSee(command.actor,command.target,{view:'actor'})?.visible)
           throw failure('ROLE_TARGET_UNAVAILABLE');
         return this.scene.interactActor(command);
       }

@@ -5,6 +5,12 @@ import { createFixedStepAction } from '../behavior/FixedStepAction.js';
 // stance; the independently queried skeletal probes cover the seated pose.
 // One reservation per physical seat (no multi-occupant bench slots yet).
 const reservations = new WeakMap();
+
+// A former grant or an arbitrary project callback cannot advertise another actor's seat.
+export function actorOwnsSeat(world, seatId, actorId) {
+  const seat=world.physics?.entries?.get(seatId),claim=seat&&reservations.get(world)?.get(seat);
+  return Boolean(claim&&claim.actorId===actorId&&claim.lease.isCurrent?.()&&claim.seated());
+}
 const fail = (code, details) => Object.assign(new Error(code), { code, details });
 const nameKey = name => name.toLowerCase().replace(/[^a-z]/g, '');
 const ROUND = x => Math.round(x * 1000) / 1000;
@@ -30,7 +36,7 @@ export function createPosture({ THREE, world, actorId, benchId, seat, signal: li
   const actorCurrent=()=>world.store.has(actorId)&&world.store.get(actorId)===actorRecord;
   const currentLease=()=>actorCurrent()&&lease?.isCurrent?.()===true;
   function releaseReservation() {
-    if (seatIdentity&&seats.get(seatIdentity)===lease) seats.delete(seatIdentity);
+    if (seatIdentity&&seats.get(seatIdentity)?.lease===lease) seats.delete(seatIdentity);
     if (state==='approaching'&&currentLease()) world.locomotion.cancel(actorId,'SEAT_APPROACH_CANCELLED');
     lease?.(); lease=null; movementOwner=null;seatIdentity=null; initialSeat=null;
   }
@@ -38,11 +44,11 @@ export function createPosture({ THREE, world, actorId, benchId, seat, signal: li
     seatIdentity=identity();
     if (!seatIdentity) throw fail('LOFT_SEAT_SUPPORT_MISSING');
     const occupied=seats.get(seatIdentity);
-    if (occupied?.isCurrent?.()) throw fail('LOFT_SEAT_OCCUPIED');
+    if (occupied?.lease.isCurrent?.()) throw fail('LOFT_SEAT_OCCUPIED');
     movementOwner=Symbol('seat-posture');
     lease=world.locomotion.reserveMovement(actorId,movementOwner);
     if (!lease) throw fail('LOFT_POSTURE_BUSY');
-    seats.set(seatIdentity,lease);
+    seats.set(seatIdentity,{actorId,lease,seated:()=>state==='seated'});
     initialSeat={point:seatPoint(),rotation:quaternion()};
   }
   function physicalSlot() {
@@ -230,12 +236,14 @@ export function createPosture({ THREE, world, actorId, benchId, seat, signal: li
     return runner.begin(actorId,{kind},{signal});
   }
 
-  async function sit({signal}={}) {
+  async function sit({signal,approach=false}={}) {
     if (disposed || lifetime?.aborted || signal?.aborted) throw fail('LOFT_POSTURE_CANCELLED');
     if (state!=='standing') throw fail('LOFT_POSTURE_BUSY');
     if (!actorCurrent()) throw fail('LOFT_POSTURE_CANCELLED');
-    if (seats.get(identity())?.isCurrent?.()) throw fail('LOFT_SEAT_OCCUPIED');
-    let position=expectStance();
+    if (seats.get(identity())?.lease.isCurrent?.()) throw fail('LOFT_SEAT_OCCUPIED');
+    // An explicitly requested approach uses the same reservation through walking and sitting.
+    let position=approach&&!anchor?actorPosition():expectStance();
+    if(!position||approach&&Math.hypot(...position.map((v,i)=>v-approachPosition()[i]))>8)throw fail('LOFT_SEAT_REQUIRES_PHYSICAL_APPROACH');
     checkSeat();
     try {
       claim();

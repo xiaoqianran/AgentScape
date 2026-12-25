@@ -26,6 +26,7 @@
 | world.save / restore | world_save / world_restore | 存档 ID 受所有者隔离。恢复要新 requestId，不带旧会话 ID；恢复为新世界，不搬运历史动作证明。|
 | scene.verify | scene_verify | 读回真实验收 criteria 结果；ok 表示成功完成查询，verification.status 才区分通过/未通过，未通过不是传输错误。|
 | simulation.step | scene_npc（step） | 显式世界会话，1–600 固定时步，需 requestId，可校验 expectedRevision。读取 data.value.advanced；可能推进 NPC 与环境等共享模拟，不是物理验收，不控制 Studio 播放。|
+| commerce.status / mutate | scene_commerce | 显式世界。status 无 requestId；mutate 按原始命令 schema 区分写入，需 UUID requestId，可校验 expectedRevision。库存/订单收据不等于真实取放验证。仅 owner catalog，角色端点不可调用。|
 | asset.list / inspect | asset_list / asset_inspect | owner-scoped 元数据分页和查看，不接收 includeSource，不扩大读取源码的权限。|
 | scene.save | scene_save | inline 返回小型包；world-file 返回受权限保护的文件引用，仅显式离线会话可用。两者都不是 world.save 的存档 ID。|
 | scene.interact / task.status / task.cancel | scene_interact / scene_job / scene_cancel | 动作用原有交互 schema 和 requestId；按 jobId 查终态。task.status 可成功读到 failed/cancelled/quarantined，顶层 ok 表示查询成功，实际任务结果以 data.status 和 verification 为准。task.cancel 返回 cancellationRequested 和当前状态，已终态请求不再次执行，不表示任务已经停止。不存在的 job 或无权访问仍为错误。|

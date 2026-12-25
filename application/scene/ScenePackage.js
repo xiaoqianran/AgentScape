@@ -42,7 +42,16 @@ const schema = z.object({ schema: z.literal('agentscape.project-bundle'), schema
   editable: z.array(z.object({id:z.string(),assetId:z.string(),revision:z.number().int(),definition:z.unknown(),originAssetId:z.string().optional()}).strict()).max(64).optional(),
   style: stylePackSchema.optional()
 }).strict();
-const builtinHash = () => assetDigest(new TextEncoder().encode(canonicalAssetJson(assetManifests)));
+const hashBuiltins = manifests => assetDigest(new TextEncoder().encode(canonicalAssetJson(manifests)));
+const builtinHash = () => hashBuiltins(assetManifests);
+// desk_lamp is append-only. Preserve existing locked archives without allowing
+// the prior manifest digest to authenticate a new lamp reference.
+async function matchesBuiltinLock(bundle,project) {
+  if(bundle.lock.builtins===await builtinHash())return true;
+  if(project.objects.some(item=>item.asset==='builtin://desk_lamp') || (Array.isArray(bundle.snapshot?.objects) && bundle.snapshot.objects.some(item=>item?.assetId==='desk_lamp')))return false;
+  const {desk_lamp:_added,...previous}=assetManifests;
+  return bundle.lock.builtins===await hashBuiltins(previous);
+}
 const encode = bytes => { let text = ''; for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(text); };
 const decode = text => {
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text)) throw new Error('INVALID_RESOURCE_ENCODING');
@@ -174,7 +183,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
     input = JSON.parse(input);
   }
   const bundle = schema.parse(structuredClone(input)), project = parseSceneProject(bundle.project);
-  if (bundle.lock.builtins !== await builtinHash() || bundle.lock.content !== await digestContent({ project: bundle.project, snapshot: bundle.snapshot, assets: bundle.assets, ...(bundle.style ? { style: bundle.style } : {}),...(bundle.editable !== undefined ? {editable:bundle.editable}: {}) })) throw new Error('PROJECT_INTEGRITY_MISMATCH');
+  if (!await matchesBuiltinLock(bundle,project) || bundle.lock.content !== await digestContent({ project: bundle.project, snapshot: bundle.snapshot, assets: bundle.assets, ...(bundle.style ? { style: bundle.style } : {}),...(bundle.editable !== undefined ? {editable:bundle.editable}: {}) })) throw new Error('PROJECT_INTEGRITY_MISMATCH');
   if (Boolean(project.style) !== Boolean(bundle.style)) throw new Error('STYLE_DEPENDENCY_MISSING');
   if (bundle.snapshot?.metadata?.stylePack && canonicalAssetJson(bundle.snapshot.metadata.stylePack) !== canonicalAssetJson(bundle.style)) throw new Error('STYLE_DEPENDENCY_MISMATCH');
   if (!Array.isArray(bundle.snapshot?.objects) || bundle.snapshot.objects.length !== project.objects.length) throw new Error('PROJECT_SNAPSHOT_MISMATCH');

@@ -1,10 +1,13 @@
 import * as z from 'zod/v4';
 import { modelSchema, operations, applySchema, sceneInteractionSchema, sceneAcceptanceCheckSchema, transformTransactionParams } from './SceneContracts.js';
 
+import { commerceCommandSchema } from '../../modules/commerce/CommerceSystem.js';
 import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
 import { sceneRevisionInputSchema } from './SceneRevisionContract.js';
 import { navigationInput, physicsInspectInput } from './SceneControlContracts.js';
 
+const commerceStatusInput = commerceCommandSchema.options.find(schema => schema.shape.operation.value === 'status').omit({operation:true});
+const commerceWriteInput = z.discriminatedUnion('operation',commerceCommandSchema.options.filter(schema => schema.shape.operation.value !== 'status'));
 const npcStepInput = npcCommandSchema.options.find(schema => schema.shape.operation.value === 'step').omit({ operation: true });
 const empty = z.strictObject({});
 const uuid = z.uuid();
@@ -83,6 +86,10 @@ const catalog = new Map(Object.entries({
     ...read(npcStepInput, 'scene_npc', params => ({ request: { operation: 'step', ...params } })),
     mode: 'simulation', session: 'required', requestId: true, revision: true
   },
+  'commerce.status': { ...read(commerceStatusInput,'scene_commerce',params=>({request:{operation:'status',...params}})),
+    session:'required' },
+  'commerce.mutate': { ...read(commerceWriteInput,'scene_commerce',request=>({request})),
+    mode:'commerce',session:'required',requestId:true,revision:true },
   'task.status': read(worldOperationInputs.job, 'scene_job'),
   'task.cancel': { ...read(worldOperationInputs.job, 'scene_cancel'), mode: 'action' },
   'asset.list': { ...read(worldOperationInputs.assetList, 'asset_list'), session: 'none' },
@@ -175,6 +182,9 @@ export async function dispatchWorldOperation(raw, invoke) {
       data.operation !== 'npc.step' || data.status !== 'succeeded' ||
       !Number.isSafeInteger(data.value?.advanced) || data.value.advanced < 0 ||
       data.value.advanced > input.data.steps)) return fail('INVALID_OPERATION_RESULT');
+    if (entry.tool === 'scene_commerce' && !failed && (data.schema !== 'agentscape.scene-result' ||
+      data.operation !== 'commerce.'+args.request.operation || data.status !== 'succeeded' || !data.value || typeof data.value !== 'object'))
+      return fail('INVALID_OPERATION_RESULT');
     return {
       ...base, ok: !failed, data, ...(failed && { error: { code } }),
       ...(Number.isSafeInteger(evidence.revision) && evidence.revision >= 0 && { revision: evidence.revision }),

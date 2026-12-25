@@ -4,18 +4,18 @@ import {StudioLiveBridge} from '../../apps/mcp-server/StudioLiveBridge.js';
 import {ActorRoleRegistry,registerActorTools} from '../../apps/mcp-server/ActorRoleRegistry.js';
 const object={id:'known',label:'Known',type:'native-component',position:[1,0,1],visibility:'visible',actionHints:[{name:'pickup',source:'native-physics'}]};
 function fixture(){
-  let now=0,tick=1,obs=[object],heldObject=null;
+  let now=0,tick=1,obs=[object],heldObject=null,selfActions=[];
   const bridge=new StudioLiveBridge({now:()=>now});
   const studio=bridge.registerAuto(randomUUID(),'world','runtime');
   const worldSessionId=studio.worldSessionId;
   const roles=new ActorRoleRegistry(bridge,{now:()=>now});
   const grant=(actorId='a')=>roles.grant('owner',{worldSessionId,actorId,ttlSeconds:60});
   bridge.call=vi.fn(async(_owner,_world,method,args)=>{
-    if(method==='perception')return {observations:[{actorId:args.actorIds[0],view:'actor',status:'observed',tick,observations:obs,heldObject,lastSeen:[{id:'owner-secret'}]}]};
+    if(method==='perception')return {observations:[{actorId:args.actorIds[0],view:'actor',status:'observed',tick,observations:obs,heldObject,selfActions,lastSeen:[{id:'owner-secret'}]}]};
     if(method==='actorRoleInteract')return {id:'job_'+randomUUID(),status:'running'};
     return {id:args.jobId,status:'succeeded',result:{verification:{status:'verified',evidence:{hidden:'secret'}}}};
   });
-  return {bridge,studio,roles,grant,worldSessionId,time:v=>now=v,report:(o,t,h=null)=>{obs=o;tick=t;heldObject=h;}};
+  return {bridge,studio,roles,grant,worldSessionId,time:v=>now=v,report:(o,t,h=null,s=[])=>{obs=o;tick=t;heldObject=h;selfActions=s;}};
 }
 describe('server-issued actor roles',()=>{
   it('binds immutable actor/runtime ownership, rejects duplicate role, expires and revokes without touching other roles',()=>{
@@ -84,6 +84,20 @@ describe('server-issued actor roles',()=>{
     expect(f.bridge.call.mock.calls.filter(c=>c[2]==='actorRoleInteract').map(c=>c[3].interaction)).toEqual([{...intent,actor:'a'}]);
   });
 
+  it('allows only explicit visible seat actions and own stand, not arbitrary project calls',async()=>{
+    const f=fixture(),role=f.roles.authenticate(f.grant().token);
+    f.report([{...object,actionHints:[{source:'project',name:'sit',actorAccess:'visible'},{source:'project',name:'stand'},{source:'project',name:'reset'}]}],2);
+    expect((await f.roles.observe(role)).observations[0].actionHints).toEqual([{source:'project',name:'sit',actorAccess:'visible'}]);
+    await expect(f.roles.interact(role,randomUUID(),{action:'stand',target:'known'})).rejects.toThrow('ROLE_TARGET_UNAVAILABLE');
+    await expect(f.roles.interact(role,randomUUID(),{action:'sit',target:'unknown'})).rejects.toThrow('ROLE_TARGET_UNAVAILABLE');
+    const id=randomUUID(),body={action:'sit',target:'known'};
+    const sit=await f.roles.interact(role,id,body);expect(await f.roles.interact(role,id,body)).toEqual(sit);
+    f.report([],3,null,[{target:'known',source:'project',name:'stand',private:'secret'}]);
+    expect((await f.roles.observe(role)).selfActions).toEqual([{target:'known',source:'project',name:'stand'}]);
+    await f.roles.interact(role,randomUUID(),{action:'stand',target:'known'});
+    const commands=f.bridge.call.mock.calls.filter(c=>c[2]==='actorRoleInteract').map(c=>c[3].interaction);
+    expect(commands).toEqual(['sit','stand'].map(name=>({action:'invoke',actor:'a',target:'known',name,source:'project',args:{}})));
+  });
   it('returns only role-local safe route counts and failure codes',async()=>{
     const f=fixture(),role=f.roles.authenticate(f.grant().token);
     await f.roles.observe(role);

@@ -228,3 +228,26 @@ it('reuses owner-scoped headless execution, real scene revision, bounded replay,
     await rm(root, { recursive: true, force: true });
   }
 }, 60000);
+
+it('projects commerce reads and writes from the same owner command schema', async () => {
+  const specs=listWorldOperations(tool=>tool==='scene_commerce');
+  expect(specs.map(s=>s.name)).toEqual(['commerce.status','commerce.mutate']);
+  expect(specs[0]).toMatchObject({mode:'read',requestId:'unsupported',worldSessionId:'required'});
+  expect(specs[1]).toMatchObject({mode:'commerce',requestId:'required',worldSessionId:'required',supportsExpectedRevision:true});
+  const worldSessionId=randomUUID(),requestId=randomUUID(),context={worldSessionId,requestId,expectedRevision:2};
+  const payload={operation:'create',orderId:'order',customerId:'guest',destinationId:'table',productId:'tea'};
+  const result={schema:'agentscape.scene-result',operation:'commerce.create',status:'succeeded',value:{status:'pending'}};
+  const invoke=vi.fn(()=>result);
+  expect(await dispatchWorldOperation(request('commerce.mutate',payload,context),invoke)).toMatchObject({ok:true,data:result});
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('scene_commerce',{request:payload,...context});
+  for(const [input,code] of [
+    [request('commerce.status',{operation:'setup'},{worldSessionId}),'INVALID_ARGUMENTS'],
+    [request('commerce.status',{},context),'REQUEST_ID_UNSUPPORTED'],
+    [request('commerce.mutate',{operation:'status'},context),'INVALID_ARGUMENTS'],
+    [request('commerce.mutate',payload,{worldSessionId}),'REQUEST_ID_REQUIRED'],
+    [request('commerce.mutate',payload,{requestId}),'WORLD_SESSION_REQUIRED']
+  ]) expect(await dispatchWorldOperation(input,invoke)).toMatchObject({ok:false,error:{code}});
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(await dispatchWorldOperation(request('commerce.mutate',payload,context),()=>({...result,operation:'commerce.status'})))
+    .toMatchObject({ok:false,error:{code:'INVALID_OPERATION_RESULT'}});
+});

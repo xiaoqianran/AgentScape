@@ -58,6 +58,7 @@ export const ENVIRONMENTS = Object.freeze([
 const byId=new Map(ENVIRONMENTS.map((value)=>[value.id,value]));
 // Saved v1 projects address their original environment even after it leaves the Studio catalog.
 const legacyProjectEnvironments = /** @type {const} */ ([
+  { id:'life-district', load:()=>import('./lifeDistrict.js').then(m=>m.createLifeDistrict) },
   { id:'monument-hall', load:()=>import('./monumentHall.js').then(m=>m.createMonumentHall) },
   { id:'ruined-courtyard', load:()=>import('./ruinedCourtyard.js').then(m=>m.createRuinedCourtyard) },
   { id:'mistwood-sanctuary', load:()=>import('./mistwoodSanctuary.js').then(m=>m.createMistwoodSanctuary) },

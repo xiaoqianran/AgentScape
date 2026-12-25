@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import { actorOwnsSeat } from './animation/SeatPosture.js';
 import { ProjectStateMachine } from './behavior/ProjectStateMachine.js';
 
 const fail = code => Object.assign(new Error(code), { code });
@@ -72,7 +73,7 @@ export class ProjectCapabilities {
       this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-unregistered'});
     };
   }
-  registerAction({ target, name, description = '', parameters = { type: 'object', properties: {}, additionalProperties: false }, execute, verify, available, route, timeoutMs = 60_000 }) {
+  registerAction({ target, name, description = '', parameters = { type: 'object', properties: {}, additionalProperties: false }, execute, verify, available, route, actorAccess, timeoutMs = 60_000 }) {
     this.assertOpen(); identifier.parse(name);
     const entry = this.entities.get(target);
     if (!entry) throw fail('PROJECT_ENTITY_NOT_FOUND');
@@ -80,9 +81,11 @@ export class ProjectCapabilities {
     if (typeof execute !== 'function' || (verify != null && typeof verify !== 'function') || (available != null && typeof available !== 'function')) throw fail('PROJECT_ACTION_INVALID');
     if (route != null && (typeof route !== 'function' || typeof verify !== 'function')) throw fail('PROJECT_ACTION_ROUTE_INVALID');
     if (timeoutMs !== null && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) throw fail('PROJECT_ACTION_TIMEOUT_INVALID');
+    if (actorAccess !== undefined && (!((actorAccess === 'visible' && name === 'sit') || (actorAccess === 'self' && name === 'stand')) || typeof verify !== 'function' || typeof available !== 'function')) throw fail('PROJECT_ACTOR_ACCESS_INVALID');
     const schema = projectJson(parameters);
     if (schema.type !== 'object') throw fail('PROJECT_ACTION_SCHEMA_INVALID');
-    const action = { name, description: z.string().parse(description), parameters: schema,
+    if (actorAccess && (Object.keys(schema.properties || {}).length || schema.additionalProperties !== false || !z.fromJSONSchema(schema).safeParse({}).success)) throw fail('PROJECT_ACTOR_ACCESS_INVALID');
+    const action = { actorAccess, name, description: z.string().parse(description), parameters: schema,
       validate: z.fromJSONSchema(schema), execute, verify, available, route, timeoutMs };
     entry.actions.set(name, action);
     this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-registered'});
@@ -173,6 +176,17 @@ export class ProjectCapabilities {
     return state;
   }
   readState(id) { const entry = this.entities.get(id); return entry && (!entry.attachedTo || this.attachmentRecord(entry)) ? this.read(entry) : null; }
+  /** Structural role projection; no project callback or private state is read. */
+  allowsActorAction(target, name, actor) {
+    const entry = this.entities.get(target), action = entry?.actions.get(name);
+    if (!entry || !action || (entry.attachedTo && !this.attachmentRecord(entry))) return false;
+    if (action.actorAccess === 'visible') return true;
+    return Boolean(action.actorAccess === 'self' && actor && actorOwnsSeat(this.runtime,target,actor) && action.available({actor,target,object:this.actionObject(entry)}) === true);
+  }
+  actorSelfActions(actor) {
+    return [...this.entities.keys()].filter(target=>this.entities.get(target).actions.get('stand')?.actorAccess==='self'&&this.allowsActorAction(target,'stand',actor))
+      .map(target=>({target,name:'stand',source:'project'}));
+  }
   timeoutFor(target, name) { return this.entities.get(target)?.actions.get(name)?.timeoutMs; }
   inspect(id, { actor } = {}) {
     this.assertOpen(); const entry = this.entities.get(id);

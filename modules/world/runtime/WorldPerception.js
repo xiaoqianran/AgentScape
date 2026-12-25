@@ -80,7 +80,7 @@ export class WorldPerception {
     }
     const entry=this.runtime.projectCapabilities?.entities?.get(id);
     if(entry&&(!entry.attachedTo||this.runtime.projectCapabilities.attachmentRecord(entry)))
-      for(const name of entry.actions.keys())hints.push({name,source:'project'});
+      for(const name of entry.actions.keys())hints.push({name,source:'project',...(this.runtime.projectCapabilities.allowsActorAction(id,name)?{actorAccess:'visible'}:{})});
     return {id,label,type,position,distance,bearingDegrees,elevationDegrees,visibility,actionHints:hints};
   }
 
@@ -106,10 +106,11 @@ export class WorldPerception {
     }));
     const sounds=this.runtime.timeline?.observeActorSounds?.(base.actorId,pose)||[];
     if(sounds.length)this.runtime.events?.emit?.('perception.sound',{actorId:base.actorId,tick,sounds:structuredClone(sounds)},{isolateListeners:true});
+    const selfActions=this.runtime.projectCapabilities?.actorSelfActions?.(base.actorId)||[];
     return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec(pose.forward.toArray()),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
       heldObject,...(this.runtime.locomotion?.status?.(base.actorId)?.phase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
-      observations,lastSeen,sounds};
+      observations,lastSeen,sounds,...(selfActions.length?{selfActions}:{})};
   }
 
   actorPose(actorId,options,query=null){

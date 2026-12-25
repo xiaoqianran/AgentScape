@@ -111,3 +111,19 @@ PR 修改相关文件时运行 minimum/stable；周任务或手动运行额外�
 只允许已配置 Trusted Publishing 的 Core/Engine/Studio 发布；本地 Runtime、Connect、Provider 等预览包不会因添加目录而自动进入发布列表。它们可各自采用 SemVer。未来公开一个包时，单独验收公开 API、干净安装、可信发布绑定后，才显式增加 allowlist；不把 npm 版本当作世界格式或插件 API 版本。
 
 Rapier/Jolt 的锁文件版本或完整性改变时，Physics dependency comparison 在同一 Runner 对 base 与候选分别使用锁文件安装，交替运行五次真实 Observatory API 场景；行为失败阻断，step 中位耗时异常提示复测。它只计两步托管物理，不代表纯求解器吞吐、GPU 或渲染 FPS。
+
+
+## Life 项目与 SDK（开发分支）
+
+游戏内容不是新引擎。借鉴场景/资源组合及独立插件包的组织方式：将 Life 场景、资源、规则和模板保留为普通项目，宿主安装所需版本的 SDK。只有桌面屏幕等功能按需安装 Extras；不因游戏示例扩张 Core 或增加 Studio 运行依赖。
+
+开发验收复用 `npm run sdk:verify`，在仓库之外的新临时目录实际安装构建 tarball，而非源码路径或 Vite alias。该门槛覆盖公共类型、场景存档/重载、HTTP MCP 和可选 Extras 屏幕接入/恢复原材质；它不代表 Registry 已经发布该版本，也不代表完整 Life 游戏通过。Extras 仍为本地预览；正式三包的发布范围不变。
+
+库存与订单的 owner API 可通过已有入口调用，同一命令 schema 生成实时 catalog 及参考文档，不需要每个物体增加 CLI 命令：
+
+- SDK：`scene.commerce({operation:'status'})`，写入使用 `scene.commerce(command, {requestId, expectedRevision})`。
+- Node：`client.execute('commerce.status', {}, {world})` / `client.execute('commerce.mutate', command, {world, requestId, expectedRevision})`。
+- Python：`client.execute("commerce.mutate", command, world=world, request_id=request_id)`。
+- CLI：`agentscape op commerce.status --world <UUID>` / `agentscape op commerce.mutate --world <UUID> --request-id <UUID> --stdin`（stdin 为命令 JSON）。
+
+角色 bearer 不能使用这些 owner 操作；玩家和居民的动作仍通过各自受控接口。读库存不产生写入，写入成功也不表示取放物理任务已经完成。业务订单状态、物理结果和验证证据应分别检查。

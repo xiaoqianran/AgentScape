@@ -43,6 +43,16 @@ import { WorldStorage, MemoryWorldBlocks, exportWorld } from 'agentscape3d-runti
 declare const scene: SceneHandle, engineStorage: EngineStorage, archive: AsyncIterable<Uint8Array>;
 void scene.importWorld(new WorldStorage(new MemoryWorldBlocks()), archive);
 void exportWorld(createHeadlessWorld(), engineStorage);
+async function checkPublicCapabilities(scene: SceneHandle) {
+  const status=(await scene.commerce({operation:'status'})).value;
+  if(status.configured) { const quantity:number=status.inventory[0].available; void quantity; }
+  await scene.commerce({operation:'claim',orderId:'order',actorId:'resident'},{requestId:'test'});
+  // @ts-expect-error writes require replay identity
+  await scene.commerce({operation:'claim',orderId:'order',actorId:'resident'});
+  const thermal=(await scene.thermalExperiment({operation:'list'})).value;
+  const temp:number=thermal[0].temperatureK;void temp;
+}
+void checkPublicCapabilities;
 `);
   execFileSync(process.execPath, [join(root,'node_modules/typescript/bin/tsc'), '--strict', '--skipLibCheck',
     '--noEmit', '--target', 'ES2022', '--module', 'NodeNext', 'storage-types.mts'], {cwd:consumer,stdio:'inherit'});
@@ -58,6 +68,15 @@ import { createTrail } from 'agentscape3d-extras/trail';
 import { createParticleLayer } from 'agentscape3d-extras/particles';
 import { createSpatialIndex } from 'agentscape3d-extras/spatial';
 import { createScope } from 'agentscape3d-extras/scope';
+import { createDisplay, textureSource, screenPoint } from 'agentscape3d-extras/display';
+const mesh=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial()),original=mesh.material;
+const texture=new T.Texture(),display=createDisplay(mesh);
+await display.connect(textureSource(texture));
+assert.equal(mesh.material.map,texture);
+assert.deepEqual(screenPoint({x:.5,y:.5},640,480),{x:320,y:240});
+display.dispose();
+assert.equal(mesh.material,original);
+texture.dispose(); mesh.geometry.dispose(); original.dispose();
 const scope=createScope(),target=new T.Mesh(new T.BoxGeometry());
 const trail=scope.own(createTrail({target}));
 assert.ok(trail.object.geometry instanceof T.BufferGeometry);
@@ -138,6 +157,7 @@ try {
   writeFileSync(join(consumer, 'code.mjs'), `
 import { AgentScape } from 'agentscape3d-engine';
 import { startServer } from 'agentscape3d-engine/mcp';
+import { connect } from 'agentscape3d-engine/client';
 import assert from 'node:assert/strict';
 const world=await AgentScape.open({codeExecution:{mode:'worker-wasm'}});
 let restored;
@@ -148,7 +168,13 @@ try {
  restored=await AgentScape.open({bundle});
  assert.equal(restored.observe().objects[0].id,'code_cube');
  const server=await startServer({tokens:[{identity:'test',token:'standalone-sdk-test-token-32-characters'}],port:0,root:'.sessions',dataRoot:'.assets'});
- await server.close();
+ const owner=await connect({url:'http://127.0.0.1:'+server.port+'/mcp',token:'standalone-sdk-test-token-32-characters'});
+ try {
+   const world=(await owner.execute('world.create')).data.worldSessionId;
+   assert.deepEqual((await owner.execute('commerce.status',{}, {world})).data.value,{configured:false});
+   assert.equal((await owner.operations()).find(spec=>spec.name==='commerce.mutate').requestId,'required');
+   await owner.execute('world.close',{}, {world});
+ } finally { await owner.close(); await server.close(); }
  console.log('Installed SDK code Worker, save/restore and MCP entry passed');
 } finally {restored?.close();world.close();}
 `);

@@ -34,6 +34,14 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     },
     interactActor(input) {
       const request=input?.action==='navigate_route'?sceneActorRouteSchema.parse(input):sceneInteractionSchema.parse(input);
+      if(request.action==='invoke'&&request.source==='project'&&['sit','stand'].includes(request.name)){
+        if(!request.actor||request.partName||Object.keys(request.args).length||!world.projectCapabilities.allowsActorAction(request.target,request.name,request.actor))throw sceneError('ACTION_UNSUPPORTED');
+        if(request.name==='sit'&&!world.agents?.canSee(request.actor,request.target,{view:'actor'})?.visible)throw sceneError('ROLE_TARGET_UNAVAILABLE');
+        assertIdle();
+        const {capability}=resolveCapability(world,request);
+        if(capability.executor!=='project-action')throw sceneError('ACTION_UNSUPPORTED');
+        return startProjectAction(request,{requireVerification:true});
+      }
       let args=request;
       if(request.action==='invoke'&&request.source==='native-physics'&&['pickup','place'].includes(request.name)){
         const {capability}=resolveCapability(world,request);
@@ -361,7 +369,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     });
   }
 
-  function startProjectAction(args) {
+  function startProjectAction(args,{requireVerification=false}={}) {
     return startJob({
       abortable:true,
       timeoutMs:world.projectCapabilities.timeoutFor(args.target, args.name),
@@ -374,7 +382,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
         });
         onProjectAction();
         return {
-          status:'succeeded',
+          status:requireVerification&&!verified?'failed':'succeeded',
           verification:{ status:verified ? 'verified' : 'unverified', evidence:value.evidence },
           outcome:{ state:job.cancelled ? 'unverified' : verified ? 'verified' : value.verificationRequested ? 'unverified' : 'accepted',
             verified, physicsVerified:false }
