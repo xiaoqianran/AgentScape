@@ -1,5 +1,5 @@
 import { mkdir, lstat, readdir, open, rename, unlink, link } from 'node:fs/promises';
-import { DatabaseSync } from 'node:sqlite';
+import { withWorldFileLock } from '../shared/node/WorldFileLock.js';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -168,16 +168,7 @@ export class WorldRepository {
   }
   async withWorldLock(id,callback) {
     await this.initialize();
-    // SQLite holds an OS-backed file lock until this connection closes or its process exits.
-    const lock=new DatabaseSync(path.join(this.recordsDirectory,this.validateId(id)+'.mutex.sqlite'));
-    try {
-      try { lock.exec('BEGIN IMMEDIATE'); }
-      catch(error) { if(error.errcode===5)throw fail('WORLD_REPOSITORY_BUSY',409); throw error; }
-      return await callback();
-    } finally {
-      try { lock.close(); }
-      catch(error) { console.warn('World repository lock cleanup failed',error); }
-    }
+    return withWorldFileLock(path.join(this.recordsDirectory,this.validateId(id)+'.mutex.sqlite'),callback);
   }
   async listVersions(id,{offset=0,limit=20}={}) {
     const head=await this.getPointer(this.validateId(id));
