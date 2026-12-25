@@ -13,6 +13,13 @@ for (const physicsFactory of [undefined,createRapierPhysics,createJoltPhysics]) 
   world.dispose();
 }
 
+// A diagnostic view cannot be installed as a world-owned provider.
+declare const observations:Pick<HeadlessWorld,'physics'|'navigation'>;
+// @ts-expect-error A profile-only object cannot run a simulation.
+createHeadlessWorld({physicsFactory:() => ({profile:() => observations.physics.profile()})});
+// @ts-expect-error A profile-only object cannot build or query routes.
+createHeadlessWorld({navigationBackendFactory:() => ({profile:() => observations.navigation!.profile()})});
+
 const captionCodec:SceneExtensionCodec={id:'example.caption',version:1,parse(value){return value;}};
 const preview=createHeadlessWorld({extensionCodecs:[captionCodec],
   centerIndexFactory:centers=>(origin,radius)=>centers.flatMap(([x],i)=>Math.abs(x-origin[0])<=radius?[i]:[])

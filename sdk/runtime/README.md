@@ -51,6 +51,14 @@ The Recast package owns its tile worker; the default Runtime neither installs
 nor starts it. Use `world.navigation.findPath()` to obtain an actual reachability
 result. A declared navigation capability is not proof that a path exists.
 
+The objects exposed by `world.physics.profile()` and `world.navigation.profile()` are
+diagnostics, not installable providers. Pass a factory returning a fresh Runtime
+adapter, not a profile-only mock. JavaScript callers receive
+`RUNTIME_PROVIDER_INVALID` with missing method names when a factory returns an
+incomplete adapter: at world creation for physics, at environment setup for
+navigation. A callable `dispose()` on a rejected adapter is invoked once. This
+checks the required entry points, not the behavior of advertised capabilities.
+
 Import only the adapters you install. Physics backends are alternatives, not additive.
 A successful world mutation is not evidence of physical contact or task completion.
 

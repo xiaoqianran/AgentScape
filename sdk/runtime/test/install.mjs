@@ -67,7 +67,7 @@ try {
       for (const pkg of [p.name,...Object.keys(p.dependencies)]) assert.equal(names.includes(pkg),ids.includes(id),pkg);
     }
     const run=(...args)=>execFileSync(process.execPath,args,{cwd,stdio:'inherit'});
-    const typecheck = file => run(resolve(sdk,'../../node_modules/typescript/bin/tsc'),'--strict','--noEmit','--module','NodeNext','--target','ES2022',file);
+    const typecheck = file => run(resolve(sdk,'../../node_modules/typescript/bin/tsc'),'--strict','--noEmit','--skipLibCheck','false','--module','NodeNext','--target','ES2022',file);
     if (!ids.length) {typecheck('consumer-types.mts');run('storage-roundtrip.mjs');run('scheduler.mjs');} // old optional import type signatures still resolve
     if (ids.length===3) {
       const source=readFileSync(join(cwd,'consumer-types.mts'),'utf8').replace(/agentscape3d-runtime\/(rapier|jolt|recast)/g,(_,id)=>info.get(id).name);
