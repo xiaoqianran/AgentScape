@@ -84,9 +84,9 @@ export class AuthoringWorldController {
       this.storageVersion = 0;
       this.currentName = String(name || 'Untitled World');
       this.authoringActive = true;
-      this.notifyStatusChange();
       this.savedDocument = clone(document);
       this.savedPromotions = clone(this.promotion?.exportState() || null);
+      this.notifyStatusChange();
       return this.status();
     } finally {
       this.fileBusy = false;
@@ -114,9 +114,9 @@ export class AuthoringWorldController {
       this.storageVersion = record.version ?? 1;
       this.currentName = record.name || record.id;
       this.authoringActive = true;
-      this.notifyStatusChange();
       this.savedDocument = clone(record.document);
       this.savedPromotions = clone(this.promotion?.exportState() || null);
+      this.notifyStatusChange();
       return this.status();
     } finally {
       this.fileBusy = false;
@@ -172,9 +172,9 @@ export class AuthoringWorldController {
       this.storageVersion = record.version ?? 1;
       this.currentName = record.name;
       this.authoringActive = true;
-      this.notifyStatusChange();
       this.savedDocument = clone(document);
       this.savedPromotions = clone(promotions);
+      this.notifyStatusChange();
       return clone(record);
     } finally {
       this.fileBusy = false;
@@ -201,9 +201,9 @@ export class AuthoringWorldController {
       this.storageVersion = record.version ?? 1;
       this.currentName = record.name;
       this.authoringActive = true;
-      this.notifyStatusChange();
       this.savedDocument = clone(document);
       this.savedPromotions = clone(promotions);
+      this.notifyStatusChange();
       return clone(record);
     } finally {
       this.fileBusy = false;
