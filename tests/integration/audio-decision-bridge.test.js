@@ -45,3 +45,63 @@ describe.skipIf(!python)('shared queue + actual Python bridge (offline SDK fixtu
   },15000);
 });
 
+import {randomBytes,randomUUID} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
+import {startServer} from '../../apps/mcp-server/main.mjs';
+
+describe.skipIf(!python)('two real actor MCP clients share one private bridge',()=>{
+  it('uses the warmed fixture handle and batches independent authorized actors, never cross-reads clips',async()=>{
+    const root=await mkdtemp(join(tmpdir(),'agentscape-jev-joint-'));
+    const token=randomBytes(32).toString('hex'),clients=[],receipts=[];
+    let app;
+    const bridge=createModalJevProvider({python},(exe,args,options)=>spawn(exe,[...args.slice(0,3),fixture,...args.slice(3)],options));
+    const shared=createAudioDecisionClient({batchWindowMs:100,timeoutMs:10000,provider:{async decide(items,options){
+      const reply=await bridge.decide(items,options);
+      receipts.push({size:items.length,pid:reply.pid,lookups:reply.lookups});
+      return reply;
+    }}});
+    const read=result=>JSON.parse(result.content[0].text);
+    try{
+      await shared.verify(request('warm'));
+      app=await startServer({tokens:[{identity:'owner',token}],port:0,root,dataRoot:join(root,'assets'),
+        security:{rate:Infinity},audioDecisionClient:shared});
+      const connect=async(bearer,endpoint)=>{
+        const c=new Client({name:'audio-joint',version:'1.0.0'});clients.push(c);
+        await c.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+app.port+endpoint),
+          {requestInit:{headers:{Authorization:'Bearer '+bearer}}}));
+        return c;
+      };
+      const owner=await connect(token,'/mcp');
+      const {worldSessionId}=app.studioBridge.registerAuto(randomUUID(),'audio-joint','fixture-runtime');
+      await owner.callTool({name:'studio_session_status',arguments:{worldSessionId}});
+      const actor=async actorId=>{
+        const grant=read(await owner.callTool({name:'studio_actor_grant',arguments:{worldSessionId,actorId,ttlSeconds:60}}));
+        const binding=app.actorBindings.authenticate(grant.token);
+        const receipt=app.actorAudio.provide(binding,{wav,source:'environment'});
+        return {clipId:receipt.clipId,client:await connect(grant.token,grant.endpoint)};
+      };
+      const [one,two]=await Promise.all([actor('alice'),actor('bob')]);
+      const verify=(actor,clipId,questionId)=>actor.client.callTool({name:'audio_verify',
+        arguments:{clipIds:[clipId],questionId,question:'Is this silence?'}});
+      const denied=await verify(one,two.clipId,'cross');
+      expect(denied.isError).toBe(true);
+      expect(read(denied)).toEqual({code:'AUDIO_CLIP_UNAVAILABLE'});
+      const [a,b]=await Promise.all([verify(one,one.clipId,'alice'),verify(two,two.clipId,'bob')]);
+      expect(read(a).answers.alice.noul).toBe(.8);
+      expect(read(b).answers.bob.noul).toBe(.8);
+      expect(read(a).evidence[0].clipId).toBe(one.clipId);
+      expect(read(b).evidence[0].clipId).toBe(two.clipId);
+      expect(receipts.map(x=>x.size)).toEqual([1,2]);
+      expect(new Set(receipts.map(x=>x.pid)).size).toBe(1);
+      expect(receipts.every(x=>x.lookups===1)).toBe(true);
+    }finally{
+      for(const c of clients.reverse())await c.close();
+      await app?.close();shared.close();bridge.close();
+      await rm(root,{recursive:true,force:true});
+    }
+  },20000);
+});
+
