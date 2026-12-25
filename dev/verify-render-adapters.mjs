@@ -6,7 +6,11 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const root=resolve(import.meta.dirname,'..'), temp=mkdtempSync(join(tmpdir(),'agentscape-render-'));
+const root=resolve(import.meta.dirname,'..');
+const worker=process.argv[2]==='--verify-in-temp';
+// The child loads native Vite/Rolldown bindings. On Windows those files stay
+// locked even after server.close(), until the process exits.
+const temp=worker?process.argv[3]:mkdtempSync(join(tmpdir(),'agentscape-render-'));
 const npm=(cwd,...args)=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,encoding:'utf8'});
 function bytes(dir) {
   return readdirSync(dir,{withFileTypes:true}).reduce((sum,file)=>{
@@ -41,7 +45,7 @@ async function verifyWebGpu(dir) {
     assert.equal(values.after,0);assert.equal(values.sameHost,true);
     assert.deepEqual([...values.errors,...errors],[]);
     console.log('Real WebGPU and installed Core: '+JSON.stringify(values));
-  } finally {await browser?.close();await server.close();}
+  } finally {try {await browser?.close();} finally {await server.close();}}
 }
 
 async function verifyBrowser(dir) {
@@ -74,12 +78,17 @@ async function verifyBrowser(dir) {
     assert.deepEqual(errors,[]);
     console.log('Real R3F Canvas discovered, mesh annotated, React unmount cleared registry; no page errors.');
   } finally {
-    await browser?.close();
-    await server.close();
+    try {await browser?.close();} finally {await server.close();}
   }
 }
 
-try {
+if (!worker) {
+  try {
+    // Keep cleanup in the process that never imports the installed bindings;
+    // execFileSync propagates failures and waits for the verifying process to exit.
+    execFileSync(process.execPath,[import.meta.filename,'--verify-in-temp',temp,...process.argv.slice(2)],{stdio:'inherit'});
+  } finally {rmSync(temp,{recursive:true,force:true,maxRetries:3});}
+} else {
   for(const folder of ['gaussian','fiber']){
     const name='agentscape3d-'+folder, cwd=join(temp,folder);
     mkdirSync(cwd);
@@ -101,4 +110,4 @@ try {
     if(folder==='gaussian' && process.argv.includes('--webgpu'))await verifyWebGpu(cwd);
     if(folder==='fiber' && process.argv.includes('--browser'))await verifyBrowser(cwd);
   }
-} finally {rmSync(temp,{recursive:true,force:true,maxRetries:3});}
+}
