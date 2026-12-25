@@ -2,13 +2,30 @@ const HOST_URL='http://127.0.0.1:8789';
 const isLocal=()=>['localhost','127.0.0.1'].includes(globalThis.location?.hostname);
 const fail=code=>Object.assign(new Error(code),{code});
 
+// An explicit adapter catalog, including an empty one, is authoritative.
+export function readAgentAdapters(health={}) {
+  if (!Object.hasOwn(health,'adapters')) return [['pi','Pi'],['dsh','DSH']].map(([id,label])=>({
+    id,label,available:health.backends?.[id]===true
+  }));
+  const adapters=new Map();
+  for(const item of Array.isArray(health.adapters)?health.adapters:[]) {
+    const {id,label,available}=item || {};
+    if(typeof id!=='string' || id.length>64 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id) ||
+      ['legacy','constructor','prototype'].includes(id) || typeof label!=='string' || !label.trim() ||
+      label.length>80 || /[\x00-\x1f\x7f]/.test(label) || typeof available!=='boolean' || adapters.has(id))continue;
+    adapters.set(id,{id,label:label.trim(),available});
+  }
+  return [...adapters.values()];
+}
+
 export class RemoteAgentClient {
   constructor({fetchImpl=globalThis.fetch,onEvent=()=>{}}={}) {
     this.fetch=fetchImpl.bind(globalThis);
     this.onEvent=onEvent;
+    this.adapters=readAgentAdapters();
   }
   availability() {
-    if(!isLocal())return Promise.resolve({pi:false,dsh:false});
+    if(!isLocal())return Promise.resolve(this.adapters=readAgentAdapters());
     if(this.availabilityRequest)return this.availabilityRequest;
     const controller=new AbortController();
     this.availabilityController=controller;
@@ -16,10 +33,8 @@ export class RemoteAgentClient {
     const pending=(async()=>{
       try {
         const response=await this.fetch(HOST_URL+'/health',{cache:'no-store',signal:controller.signal});
-        if(!response.ok)return {pi:false,dsh:false};
-        const data=await response.json();
-        return {pi:Boolean(data.backends?.pi),dsh:Boolean(data.backends?.dsh)};
-      }catch{return {pi:false,dsh:false};}
+        return this.adapters=readAgentAdapters(response.ok?await response.json():{});
+      }catch{return this.adapters=readAgentAdapters();}
       finally{clearTimeout(timeout);}
     })();
     this.availabilityRequest=pending;
@@ -46,7 +61,7 @@ export class RemoteAgentClient {
   }
   async run(prompt,{backend='pi',signal}={}) {
     if(!isLocal())throw fail('AGENT_HOST_LOCAL_ONLY');
-    if(!['pi','dsh'].includes(backend))throw fail('AGENT_BACKEND_UNKNOWN');
+    if(!this.adapters.some(a=>a.id===backend && a.available))throw fail('AGENT_BACKEND_UNAVAILABLE');
     const runId=globalThis.crypto.randomUUID().replaceAll('-','');
     const cancel=()=>{void this.fetch(HOST_URL+'/cancel',{
       method:'POST',headers:{'content-type':'application/json'},

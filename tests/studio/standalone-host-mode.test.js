@@ -44,6 +44,6 @@ describe('standalone host defaults',()=>{
     const client=new RemoteAgentClient({fetchImpl:fetch});
     const a=client.availability(),b=client.availability();
     expect(a).toBe(b);expect(fetch).toHaveBeenCalledTimes(1);
-    client.dispose();expect(await a).toEqual({pi:false,dsh:false});
+    client.dispose();expect(await a).toEqual([{id:'pi',label:'Pi',available:false},{id:'dsh',label:'DSH',available:false}]);
   });
 });
