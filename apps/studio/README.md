@@ -169,3 +169,18 @@ PNG 1920/3840 为独立 WebGL 光栅静帧的长边分辨率，按已保存相�
 世界编辑工具栏的「画质」允许实时选择 50%–200% 的视口像素倍率（默认原生 100%）。它不更改世界、物理、相机宽高比或静帧导出分辨率，也不自动降低画质；实际像素比仍受 GPU 附件尺寸限制。
 
 检查器的「世界工具 → NPC 自主行为」可配置观察、跟随、巡逻、感知视角、距离、有限记忆及速度；可载入现有策略、刷新状态、移除策略。写入走 Scene 的修订号和事务队列，可随场景存档恢复。旧策略不指定视角时保持原来的 360°/180° 行为，新面板默认 120°/90°。NPC 只依据真实感知更新记忆，手动动作优先。
+
+## 本地居民工作台（可选）
+
+用 [Interactive Home 的 desk 构建步骤](../../examples/interactive-home/README.md) 准备两台房间电视。如果 Studio 已运行过本版生产构建（`npm run build`），一条命令即可打开：`node apps/agent-host/home-studio.mjs --built <已构建的桌面示例目录> helper`。它临时启动两个本地预览，退出时一起关闭。也可以复用正在开发的服务：
+
+1. 仓库根目录：`npm run libraries:build`，然后 `npm run dev -- --host 127.0.0.1 --port 5173`。
+2. 在 desk 构建副本目录运行 `npx vite preview --host 127.0.0.1 --port 4173`。
+3. 仓库根目录：`node apps/agent-host/home-studio.mjs http://127.0.0.1:5173 http://127.0.0.1:4173 helper`。需要 Playwright Chromium，或用 `CHROMIUM_PATH` 指向本机 Chrome。两个地址必须是可信的本地服务。末尾为居民 ID；首次创建，同一 ID 重启后继续使用。
+4. 在新开的专用 Studio 窗口，选「Agent → 打开居民工作台」。写静态 HTML，保存 → 预览 → 选电视 → 发布。打开「查看访客画面」可在真实房间看到结果。保存新的私稿不会改电视；撤销或默认一小时到期后电视自动回到无信号。关闭 Studio 窗口结束本次本地会话。
+
+**权限和存档。** 此入口管理的是所选居民的 Interactive Home，不会控制 Studio 中任意项目。Studio 页面可打开工作台，但拿不到草稿或授权。真正的编辑器在独立浏览器上下文里；HTML 由既有被动预览器渲染，不在编辑器中直接执行。客厅/卧室只接收授权版本的 PNG；不能读源码、改草稿或控制电脑。撤销可禁止后续读取并清除受控画面，不能收回别人已保存的截图。主机本地的 `~/.agentscape/private-homes` 保存草稿与版本；已关闭/过期的授权不恢复，同一居民同一目录一次只开一个写入进程。进程意外退出留下 .lock 时，先确认旧进程已停止，再删除对应锁文件。
+
+**接入自己的 Agent。** CLI 默认纯手动，不调用模型。宿主可用 `openHomeStudio(browser,{studioOrigin,homeOrigin,directory,actorId,adapter,modelId})` 传入可信 Studio 框架插件相同的描述符（`id`、`run({prompt,tools,signal})`）。只有主人在工作台点「交给居民 Agent」才启动该次任务；插件经官方 MCP 内存通道仅看见 `private_workspace`，不能发布、授权或选择另一个居民。它不继承 Studio 世界写入工具，也不安装远程插件。只使用有权向其提供该居民草稿的模型服务。无需 Modal 或云沙盒。
+
+离线端到端验收：`node dev/acceptance/home-studio.mjs <已构建的 desk 副本>`；用真实 Studio、Chromium 和本地确定性插件，不需要 LLM 或 GPU 账户。

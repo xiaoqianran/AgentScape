@@ -107,6 +107,7 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
       const record=records.get(version);if(!record)fail('PUBLICATION_NOT_FOUND');
       return {worldId,actorId,version,frameHash:record.frame.hash};
     }),
+    activeUntil:displayPrincipal=>active(displayPrincipal).expiresAt,
     async frame(displayPrincipal,expectedVersion) {
       const g=active(displayPrincipal);
       if(expectedVersion!==undefined && expectedVersion!==g.version)fail('PUBLICATION_FORBIDDEN');
