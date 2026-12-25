@@ -68,9 +68,10 @@ def test_world_operations_reconnect_snapshot_revision_and_transaction(live_mcp, 
     profile = request.node.callspec.params["live_mcp"]
     with WorldClient(url=url, token=token) as client:
         names = {op.name for op in client.operations()}
-        assert len(names) == (30 if profile == "full" else 26)
+        assert len(names) == (32 if profile == "full" else 28)
         assert {"world.create", "world.close", "world.revisions", "query.objects",
-                "scene.transformTransaction", "object.patchTransform", "simulation.step"} <= names
+                "scene.transformTransaction", "object.patchTransform", "simulation.step",
+                "commerce.status", "commerce.mutate"} <= names
         assert ({"world.save", "world.restore", "asset.inspect", "asset.list"} <= names) == (profile == "full")
         world = client.execute("world.create").data["worldSessionId"]
         initial = client.revisions(world).data
