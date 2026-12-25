@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><title>WebGLBackend reversed depth acceptance</title><style>body{margin:0}#viewport{width:320px;height:240px}</style></head><body><div id="viewport"></div>
+<script type="module">
+import * as THREE from 'three';
+import {RenderingSystem} from '/modules/world/runtime/systems/RenderingSystem.js';
+const params=new URLSearchParams(location.search);
+const requested=params.get('reverse')==='1', mask=params.get('maskClip')==='1';
+// Force real backend fallback without altering renderer code or fabricating capabilities.
+if(mask){
+ const proto=WebGL2RenderingContext.prototype;
+ const get=proto.getExtension,list=proto.getSupportedExtensions;
+ proto.getExtension=function(name){return name==='EXT_clip_control'?null:get.call(this,name);};
+ proto.getSupportedExtensions=function(){return list.call(this)?.filter(name=>name!=='EXT_clip_control');};
+}
+window.accept=async()=>{
+ const scene=new THREE.Scene();scene.background=new THREE.Color(0x98b8cf);
+ const plane=new THREE.Mesh(new THREE.PlaneGeometry(10,10),new THREE.MeshStandardMaterial({color:0xbcbcbc}));
+ plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;scene.add(plane);
+ const box=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xd24f30}));
+ box.position.y=.5;box.name='pick-box';box.castShadow=true;box.receiveShadow=true;scene.add(box);
+ const sun=new THREE.DirectionalLight(0xffffff,3);sun.position.set(-2,6,2);sun.castShadow=true;
+ sun.shadow.camera.left=-4;sun.shadow.camera.right=4;sun.shadow.camera.top=4;sun.shadow.camera.bottom=-4;
+ sun.shadow.mapSize.set(256,256);sun.shadow.bias=-.0001;scene.add(sun,new THREE.AmbientLight(0xffffff,.5));
+ const runtime=new RenderingSystem({container:document.querySelector('#viewport'),scene,rendererMode:'webgl2',rendererReversedDepth:requested});
+ const image=()=>runtime.renderer.domElement.toDataURL('image/png');
+ try{
+  await runtime.init();
+  const camera=runtime.camera;camera.position.set(3,2.7,4.5);runtime.controls.target.set(0,.5,0);runtime.controls.update();
+  camera.updateMatrixWorld(true);scene.updateMatrixWorld(true);
+  const hit=()=>{const caster=new THREE.Raycaster();caster.setFromCamera(new THREE.Vector2(0,0),camera);
+    const x=caster.intersectObjects(scene.children,true)[0];return {name:x?.object.name,distance:x?.distance};};
+  const before=hit();
+  runtime.render();
+  const shadowOn=image(),after=hit(),reverseCamera=camera.reversedDepth;
+  const state=runtime.diagnostics(),renderer=runtime.renderer,gl=renderer.backend.gl;
+  const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+  sun.castShadow=false;runtime.render();const shadowOff=image();sun.castShadow=true;
+  // Existing isolated still uses its own camera and cloned light shadow; must not mutate live shadow or projection.
+  const oldShadow=sun.shadow,projection=camera.projectionMatrix.toArray();
+  const still=await runtime.captureStill();
+  const bytes=new Uint8Array(await still.blob.arrayBuffer());let binary='';
+  // A bounded still image (PNG) is returned for real visual verification.
+  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  runtime.render();const preserved=oldShadow===sun.shadow&&projection.every((x,i)=>x===camera.projectionMatrix.elements[i]);
+  return {backend:state.backend,renderer:state.renderer,depth:state.depthBuffer??null,actual:renderer.reversedDepthBuffer,extension:!!gl.getExtension('EXT_clip_control'),
+    gpu,reverseCamera,before,after,preserved,postFxEnabled:runtime.postFx.enabled,path:runtime.lastRenderPath,shadowOn,shadowOff,still:'data:image/png;base64,'+btoa(binary)};
+ }finally{runtime.dispose();await runtime.disposal;for(const m of [plane,box]){m.geometry.dispose();m.material.dispose();}sun.shadow.dispose();}
+};
+</script></body></html>

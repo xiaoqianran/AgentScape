@@ -48,13 +48,14 @@ function deviceDiagnostics(renderer) {
 export class RendererProbe {
   constructor(renderer, {
     requestedMode = 'auto',
+    reversedDepthBuffer = false,
     timingIntervalMs = 1000,
     onDeviceLost = null,
     onError = null
   } = {}) {
     if (!renderer) throw new TypeError('RendererProbe requires a renderer');
     this.renderer = renderer;
-    this.info = rendererDiagnostics(renderer, requestedMode);
+    this.info = rendererDiagnostics(renderer, requestedMode, reversedDepthBuffer);
     this.device = deviceDiagnostics(renderer);
     this.health = 'ready';
     this.lastError = null;

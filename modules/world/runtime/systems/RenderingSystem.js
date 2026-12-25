@@ -29,6 +29,7 @@ export class RenderingSystem {
     events = null,
     rendererFactory = createRenderer,
     rendererMode = 'auto',
+    rendererReversedDepth = false,
     rendererTiming = false,
     pixelRatioScale = 1,
     ResizeObserverClass = globalThis.ResizeObserver,
@@ -58,6 +59,7 @@ export class RenderingSystem {
     this.events = events;
     this.rendererFactory = rendererFactory;
     this.rendererMode = rendererMode;
+    this.rendererReversedDepth = rendererReversedDepth;
     this.rendererTiming = Boolean(rendererTiming);
     this.pixelRatioScale = pixelRatioScale;
     this.ResizeObserverClass = ResizeObserverClass;
@@ -242,6 +244,7 @@ export class RenderingSystem {
   async initializeRenderer() {
     const result = await this.rendererFactory({
       mode: this.rendererMode,
+      ...(this.rendererReversedDepth !== false ? {reversedDepthBuffer:this.rendererReversedDepth} : {}),
       antialias: true,
       alpha: false,
       trackTimestamp: this.rendererTiming,
@@ -264,6 +267,7 @@ export class RenderingSystem {
     this.info = result.info;
     this.probe = new RendererProbe(this.renderer, {
       requestedMode: this.rendererMode,
+      reversedDepthBuffer: this.rendererReversedDepth,
       onDeviceLost: (detail) => {
         this.onDeviceLost?.(detail);
         this.events?.emit?.('renderer.device-lost', detail);
@@ -495,7 +499,8 @@ export class RenderingSystem {
       const options={scene:this.scene,camera,decoration:this.decorationRoot,excludedRoot,longEdge};
       if(renderer.backend?.isWebGPUBackend===true)
         return await captureWebGpuStill({...options,renderer,postFx:this.postFx,validate});
-      return await captureStill({...options,exposure:renderer.toneMappingExposure});
+      return await captureStill({...options,exposure:renderer.toneMappingExposure,
+        reversedDepthBuffer:renderer.backend?.isWebGLBackend===true && renderer.reversedDepthBuffer===true});
     }finally{this.stillCapturePending=false;}
   }
 

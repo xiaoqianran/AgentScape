@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}#viewport{width:1280px;height:720px}</style></head><body><div id="viewport"></div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RenderingSystem} from '/modules/world/runtime/systems/RenderingSystem.js';
+const query=new URLSearchParams(location.search),mode=query.get('batch'),depth=query.get('depth');
+if(!['individual','global','tiled'].includes(mode)||!['default','reverse','fallback'].includes(depth))throw Error('Invalid survey mode');
+if(depth==='fallback'){
+ const p=WebGL2RenderingContext.prototype,get=p.getExtension,list=p.getSupportedExtensions;
+ p.getExtension=function(n){return n==='EXT_clip_control'?null:get.call(this,n);};
+ p.getSupportedExtensions=function(){return list.call(this)?.filter(n=>n!=='EXT_clip_control');};
+}
+const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+const manifestBytes=await (await fetch('/.tmp/life-render-stress/scene.json')).arrayBuffer(),m=JSON.parse(new TextDecoder().decode(manifestBytes));
+const manifestHash=await sha(manifestBytes),bytes=await (await fetch('/.tmp/life-render-stress/'+m.scene.glb)).arrayBuffer(),assetHash=await sha(bytes);
+if(manifestHash!=='7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818'||assetHash!==m.scene.sha256||assetHash!=='4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534')throw Error('Frozen fixture mismatch');
+const root=(await new GLTFLoader().parseAsync(bytes,'')).scene,scene=new THREE.Scene();
+scene.background=new THREE.Color(m.render.clearColor);
+let meshes=0,triangles=0;const mats=new Map(),groups=new Map(),v=new THREE.Vector3();
+root.updateMatrixWorld(true);
+root.traverse(o=>{
+ if(!o.isMesh)return;
+ meshes++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
+ const src=o.material;
+ if(Array.isArray(src)||src.transparent)throw Error('Unexpected material');
+ if(!mats.has(src))mats.set(src,new THREE.MeshBasicMaterial({color:src.color,map:src.map,side:src.side,alphaTest:src.alphaTest}));
+ o.material=mats.get(src);
+ if(mode==='individual')return;
+ o.getWorldPosition(v);
+ const cell=mode==='tiled'?Math.floor((v.x+130)/52)+':'+Math.floor((v.z+85)/34):'all';
+ const key=o.geometry.uuid+':'+o.material.uuid+':'+cell;
+ if(!groups.has(key))groups.set(key,{geometry:o.geometry,material:o.material,matrices:[]});
+ groups.get(key).matrices.push(o.matrixWorld.clone());
+});
+if(meshes!==4900||triangles!==72000)throw Error('Geometry mismatch');
+if(mode==='individual')scene.add(root);
+else{
+ let total=0;
+ for(const {geometry,material,matrices} of groups.values()){
+  const batch=new THREE.InstancedMesh(geometry,material,matrices.length);
+  matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
+  batch.computeBoundingBox();batch.computeBoundingSphere();batch.instanceMatrix.needsUpdate=true;
+  scene.add(batch);total+=matrices.length;
+ }
+ if(total!==meshes)throw Error('Instance count mismatch');
+}
+window.accept=async()=>{
+ const host=new RenderingSystem({container:document.querySelector('#viewport'),scene,rendererMode:'webgl2',rendererReversedDepth:depth!=='default',pixelRatioScale:1});
+ try{
+  await host.init();
+  const renderer=host.renderer,camera=host.camera,gl=renderer.backend.gl,dbg=gl.getExtension('WEBGL_debug_renderer_info');
+  renderer.toneMapping=THREE.NoToneMapping;renderer.toneMappingExposure=1;
+  // Keep production antialias defaults; record context attributes in the receipt.
+  camera.fov=m.camera.fovY;camera.near=m.camera.near;camera.far=m.camera.far;camera.updateProjectionMatrix();
+  const frames={};
+  for(const {t,position,target} of m.camera.keyframes){
+   camera.position.fromArray(position);host.controls.target.fromArray(target);host.controls.update();camera.updateMatrixWorld(true);
+   host.render();frames[t]=renderer.domElement.toDataURL('image/png');
+  }
+  const info=host.diagnostics();
+  return {mode,depth,manifestHash,assetHash,meshes,triangles,backend:info.backend,renderer:info.renderer,depthBuffer:info.depthBuffer??null,
+    actual:renderer.reversedDepthBuffer,cameraReversed:camera.reversedDepth,extension:!!gl.getExtension('EXT_clip_control'),depthBits:gl.getParameter(gl.DEPTH_BITS),
+    attrs:gl.getContextAttributes(),resolution:[renderer.domElement.width,renderer.domElement.height],postFx:host.postFx.enabled,
+    gpu:dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),frames};
+ }finally{host.dispose();await host.disposal;}
+};
+</script></body></html>
