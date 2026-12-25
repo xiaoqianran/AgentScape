@@ -59,7 +59,24 @@ world state or advancing the simulation from the host. A rejected mutation can
 restore its scene without rolling back simulation ticks already advanced during
 the callback. Concurrent mutations are rejected; reads during an awaited
 callback can observe its uncommitted pose. Queue mutations, observations and
-clock steps with `getWorldScheduler(world)` if all participants need committed observations (see the [owner scheduling contract](../../docs/architecture/headless-owner-scheduling.md)).
+clock steps with `getWorldScheduler(world)` if all participants need committed observations:
+
+```js
+import { getWorldScheduler } from 'agentscape3d-runtime';
+const lane = getWorldScheduler(world); // one lane per initialized world
+const { revision } = await lane.observe();
+await lane.mutate('place cup', () => world.commands.spawn('cup', {id:'cup'}),
+  {expectedRevision:revision});
+await lane.step();
+const current = await lane.observe(); // { revision, tick, snapshot }
+```
+
+Only callers using the same lane share its ordering. The host must control
+the clock; raw native changes and external effects are outside the guarantee.
+Never await another turn on this lane inside a callback. An optional `signal`
+cancels waiting turns immediately; running edits cooperate and settle before
+the next turn. Network loss is not proof of rollback. See the
+[owner scheduling contract](https://github.com/xiaoqianran/AgentScape/blob/main/docs/architecture/headless-owner-scheduling.md).
 
 
 **Ownership.** Each world owns spawned instances, its environment and provider instances.
