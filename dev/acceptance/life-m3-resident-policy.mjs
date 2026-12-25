@@ -7,6 +7,7 @@ import sharp from 'sharp';
 
 process.once('message',async({url,token,policy,job,goal,color})=>{
   const client=new Client({name:policy,version:'1'}),actions=[];
+  const returnBay=[-1.6,0,.55];
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(url),{requestInit:{headers:{Authorization:'Bearer '+token}}}));
     const names=(await client.listTools()).tools.map(t=>t.name);
@@ -47,7 +48,7 @@ process.once('message',async({url,token,policy,job,goal,color})=>{
       const report=await sense(),handoff=seen(report,'cafe_guest_table','place');
       assert.ok(handoff,JSON.stringify(report));
       await act({action:'place',target:handoff.id,surfaceId:'top'});
-      await navigate([-1.6,0,.55]);
+      await navigate(returnBay);
       await wait(async()=>(await call('home_review_history')).find(r=>r.id===job.id&&r.status==='replied'),160);
       const evidence=await call('home_review_verify',{id:job.id});
       assert.ok(evidence.verified);
@@ -71,7 +72,11 @@ process.once('message',async({url,token,policy,job,goal,color})=>{
         const r=await sense(),item=seen(r,'青色咖啡样品','pickup');
         const author=r.observations.find(o=>o.id==='life_m3_author'&&o.visibility==='visible');
         const onHandoff=item&&item.position[0]>.7&&item.position[0]<2.3&&item.position[2]<-1.32&&item.position[1]>1.17;
-        return onHandoff&&author&&author.position[0]<-1&&author.position[2]>.1?{tick:r.tick,authorPosition:author.position}:null;
+        // Actor perception reports an animated bounds center, not a body origin.
+        // Wait for the visible author to approach the authored return mark,
+        // well past the approach boundary; the trusted audit checks solver clearance.
+        const inReturnBay=author&&Math.hypot(author.position[0]-returnBay[0],author.position[2]-returnBay[2])<.3;
+        return onHandoff&&inReturnBay?{tick:r.tick,authorPosition:author.position}:null;
       },100);
       await navigate([1.55,0,-.42]);
       const handoff=await sense(),item=seen(handoff,'青色咖啡样品','pickup');
