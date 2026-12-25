@@ -59,7 +59,7 @@ world state or advancing the simulation from the host. A rejected mutation can
 restore its scene without rolling back simulation ticks already advanced during
 the callback. Concurrent mutations are rejected; reads during an awaited
 callback can observe its uncommitted pose. Queue mutations, observations and
-clock steps in one host scheduler if they must observe only committed state.
+clock steps with `getWorldScheduler(world)` if all participants need committed observations (see the [owner scheduling contract](../../docs/architecture/headless-owner-scheduling.md)).
 
 
 **Ownership.** Each world owns spawned instances, its environment and provider instances.

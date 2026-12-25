@@ -62,3 +62,11 @@ export declare function createHeadlessWorld(options?:{
   assetModule?:{ registry:object; loader:object; catalog:object; compiledStore:object; getManifest:Function; hasAsset:Function; assertCompatibleManifest:Function; instantiate:Function };
   environmentFactory?:(host:{scene:object; renderer:object|null})=>{root:object; colliders:unknown[]; dispose?():void} | Promise<{root:object; colliders:unknown[]; dispose?():void}>;
 }):HeadlessWorld;
+
+/** Cooperating users share the turn order of this world, not a global simulation transaction. */
+export interface WorldScheduler {
+  observe(options?:{signal?:AbortSignal}):Promise<{revision:number; tick:number; snapshot:WorldSnapshot}>;
+  step(options?:{signal?:AbortSignal}):Promise<ReturnType<HeadlessWorld['simulation']['step']>>;
+  mutate<T>(label:string, change:()=>T|Promise<T>, options:{expectedRevision:number; signal?:AbortSignal}):Promise<T>;
+}
+export declare function getWorldScheduler(world:HeadlessWorld):WorldScheduler;

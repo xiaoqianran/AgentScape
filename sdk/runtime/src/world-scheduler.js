@@ -1,0 +1,66 @@
+// Local, opt-in ownership of the turn order; the runtime still owns all world state.
+const lanes = new WeakMap();
+const failure = (code, details) => Object.assign(new Error(code), {code}, details);
+
+function assertAvailable(world) {
+  if (world.disposed) throw failure('WORLD_RUNTIME_DISPOSED');
+  if (world.faultCode) throw failure('PROJECT_RUNTIME_QUARANTINED', {cause:world.faultCode});
+  if (!world.ready) throw failure('WORLD_RUNTIME_NOT_READY');
+  if (world.writesFrozen || world.mutationOwner || world.history?.suspended || world.history?.pending)
+    throw failure('WORLD_MUTATION_BUSY');
+}
+
+export function getWorldScheduler(world) {
+  if (lanes.has(world)) return lanes.get(world);
+
+  const waiting = new Set();
+  let running = false;
+  async function drain() {
+    if (running) return;
+    running = true;
+    try {
+      for (const job of waiting) {
+        waiting.delete(job);
+        await job();
+      }
+    } finally { running = false; }
+  }
+  function schedule(operation, signal) {
+    return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      const abort = () => { waiting.delete(job); reject(signal.reason); };
+      const job = async () => {
+        signal?.removeEventListener('abort', abort);
+        try { assertAvailable(world); resolve(await operation()); }
+        catch (error) { reject(error); }
+      };
+      waiting.add(job);
+      signal?.addEventListener('abort', abort, {once:true});
+      void drain();
+    });
+  }
+
+  const lane = Object.freeze({
+    observe({signal} = {}) {
+      return schedule(() => ({revision:world.revision, tick:world.simulation.tick, snapshot:world.snapshot()}), signal);
+    },
+    step({signal} = {}) {
+      return schedule(() => world.simulation.step(), signal);
+    },
+    mutate(label, change, {expectedRevision, signal} = {}) {
+      return schedule(() => {
+        if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
+          throw failure('REVISION_REQUIRED');
+        if (expectedRevision !== world.revision)
+          throw failure('REVISION_CONFLICT', {expectedRevision, actualRevision:world.revision});
+        return world.mutate(label, async () => {
+          const result = await change();
+          signal?.throwIfAborted(); // The existing mutation, not the queue, controls rollback.
+          return result;
+        });
+      }, signal);
+    },
+  });
+  lanes.set(world, lane);
+  return lane;
+}

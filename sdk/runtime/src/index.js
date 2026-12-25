@@ -30,3 +30,5 @@ export function createHeadlessWorld({
     throw error;
   }
 }
+
+export { getWorldScheduler } from './world-scheduler.js';

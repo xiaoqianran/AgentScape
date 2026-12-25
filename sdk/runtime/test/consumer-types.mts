@@ -37,3 +37,11 @@ declare const packageLock: Uint8Array;
 const delivery = { lock:createWorldLock(worldRoot,packageLock),packageLock };
 declare const stream:AsyncIterable<Uint8Array>;
 void importWorld(createHeadlessWorld(),injectedStorage,stream,{delivery});
+
+import {getWorldScheduler} from 'agentscape3d-runtime';
+const lane = getWorldScheduler(preview);
+const current = await lane.observe();
+const scheduledValue:string = await lane.mutate('edit',()=>'value',{expectedRevision:current.revision});
+const tick:number = (await lane.step({signal:new AbortController().signal})).tick;
+// @ts-expect-error Multi-agent edits require an explicitly observed revision.
+void lane.mutate('unguarded',()=>{});
