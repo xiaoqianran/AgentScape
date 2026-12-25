@@ -83,7 +83,7 @@
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@earendil-works/pi-agent-core": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",
-    "@earendil-works/pi-mcp": "1.5.2",
+    "@earendil-works/pi-mcp": "1.11.0",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
