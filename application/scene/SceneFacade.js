@@ -381,7 +381,10 @@ export async function openScene({ project, extensionCodecs = [], partition = nul
       import('../../modules/asset/AssetModule.js'),
       import('../../modules/asset/registry/manifests/index.js')
     ]);
-    assets=createAssetModule({assetBaseUrl,volatile:true,manifests:Object.fromEntries(['agent','cup','table','chair'].map(key=>[key,structuredClone(assetManifests[key])])),manifestStore:null,libraryStore:null});
+    // Keep the four lightweight defaults; admit only registered builtin assets explicitly named by the project.
+    const requested=definition.objects.map(item=>item.asset).filter(asset=>asset.startsWith('builtin://')).map(asset=>asset.slice(10)).filter(key=>Object.hasOwn(assetManifests,key)&&assetManifests[key].source.kind==='builtin');
+    const selected=[...new Set(['agent','cup','table','chair',...requested])];
+    assets=createAssetModule({assetBaseUrl,volatile:true,manifests:Object.fromEntries(selected.map(key=>[key,structuredClone(assetManifests[key])])),manifestStore:null,libraryStore:null});
   }
   if (typeof factory !== 'function') throw sceneError('ENVIRONMENT_FACTORY_INVALID');
   const environmentFactory = (options) => factory({ loadAssets: false, ...options });

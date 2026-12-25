@@ -211,6 +211,7 @@ export default defineConfig(({ mode, command }) => {
           nativeScene: fromRoot('./examples/native-scene/index.html'),
           codeExample: fromRoot('./examples/three-code/index.html'),
           starter: fromRoot('./apps/starter/index.html'),
+          life: fromRoot('./apps/life/index.html'),
           studio: fromRoot('./index.html'),
           observatory: fromRoot('./apps/observatory/index.html'),
           home: fromRoot('./apps/spline-home/index.html')

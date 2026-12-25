@@ -1,0 +1,35 @@
+import {test,expect} from '@playwright/test';
+
+test('Life opens one district and fulfils a cafe order through real physics',async({page})=>{
+  test.slow();
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/apps/life/');
+  const status=page.getByRole('status');
+  await expect(status).toContainText('欢迎来到晨光街区',{timeout:90000});
+  await expect(page.locator('#viewport canvas')).toHaveCount(1);
+  await expect(page.locator('#make')).toBeDisabled();
+  await page.getByRole('button',{name:'咖啡店',exact:true}).click();
+  await expect(status).toContainText('已到达咖啡店',{timeout:60000});
+  await page.getByRole('button',{name:'制饮'}).click();
+  await expect(status).toContainText('咖啡已制作',{timeout:60000});
+  await expect(page.locator('#stock')).toHaveText('2');
+  await page.getByRole('button',{name:'取杯'}).click();
+  await expect(status).toContainText('已拿起',{timeout:60000});
+  await page.getByRole('button',{name:'送到客桌'}).click();
+  await expect(status).toContainText('订单履约完成',{timeout:60000});
+  await expect(page.locator('#order')).toHaveText('已送达');
+  await expect(page.getByRole('button',{name:'送到客桌'})).toBeDisabled();
+  await page.getByRole('button',{name:'保存并下次继续'}).click();
+  await expect(status).toContainText('已保存');
+  await page.reload();
+  await expect(status).toContainText('已恢复街区存档',{timeout:90000});
+  await expect(page.locator('#stock')).toHaveText('2');
+  await expect(page.locator('#order')).toHaveText('已送达');
+  await page.getByRole('button',{name:'商店',exact:true}).click();
+  await expect(status).toContainText('已到达商店',{timeout:60000});
+  await page.getByRole('button',{name:'住宅',exact:true}).click();
+  await expect(status).toContainText('已到达住宅',{timeout:60000});
+  await expect(page.locator('#viewport canvas')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

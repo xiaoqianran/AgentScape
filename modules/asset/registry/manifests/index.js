@@ -32,6 +32,11 @@ export const assetManifests = {
       colliders: [{ shape: 'cylinder', halfHeight: 0.16, radius: 0.15, translation: [0, 0.16, 0] }]
     }
   },
+  desk_lamp: {
+    id:'desk_lamp',type:'prop',label:'Desk lamp',tags:['lamp','furniture','台灯'],source:{kind:'builtin'},
+    actions:['pickup','drop','place','move'],
+    physics:{body:'dynamic',mass:0.7,colliders:[{shape:'box',halfExtents:[.19,.29,.17],translation:[0,.29,0]}]}
+  },
   table: {
     id: 'table', type: 'table', label: 'Table', tags: ['table', 'furniture', 'surface', '桌子'], aliases: ['desk'], source: { kind: 'builtin' }, actions: ['move'],
     physics: {
