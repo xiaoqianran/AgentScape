@@ -52,6 +52,12 @@ try{
       if(depth!=='default')comparisons.push({depth,mode:'individual-vs-default',t:Number(t),...comp(reference.get('default'+t),image)});
      }else comparisons.push({depth,mode,t:Number(t),...comp(reference.get(depth+t),image)});
     }
+    if(depth==='fallback'){
+      const standard=results.find(run=>run.depth==='default'&&run.mode===mode);
+      for(const [name,hash] of Object.entries(r.captures)){
+       assert.equal(hash,standard.captures[name.replace('fallback-','default-')],'Fallback changed standard image');
+      }
+    }
     console.log(JSON.stringify(r));results.push(r);
    }finally{await page.close();}
   }

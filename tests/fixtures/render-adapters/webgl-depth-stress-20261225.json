@@ -1,0 +1,763 @@
+{
+  "results": [
+    {
+      "mode": "individual",
+      "depth": "default",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": null,
+      "actual": false,
+      "cameraReversed": false,
+      "extension": true,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "default-individual-t00000.png": "ecc28da18ed8af3c876338012841d72b560fac78478db70cd4ede3782a416911",
+        "default-individual-t05000.png": "d67cbb66aa8b01d26f5aa4fc736b6908cd7711670f561054ed237adccc2997a1",
+        "default-individual-t10000.png": "ecc28da18ed8af3c876338012841d72b560fac78478db70cd4ede3782a416911",
+        "default-individual-t02500.png": "6d5d7956e7d58361b7d3e5f9d3e878b78678bf14cb5c623be8b00ccf1c1e23d0",
+        "default-individual-t07500.png": "11d73bf187b4275a87ad6e5bff1387087e266ec01286d51047384ed7696fa8b6"
+      }
+    },
+    {
+      "mode": "global",
+      "depth": "default",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": null,
+      "actual": false,
+      "cameraReversed": false,
+      "extension": true,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "default-global-t00000.png": "83cbeb1f47d680d96b6b8528139e7ecccd29f00f96b19b78624cafe74809d88e",
+        "default-global-t05000.png": "a46850a80754c282fea78bd56baf0244aa243872b6cb0d522d050285ac93b0b3",
+        "default-global-t10000.png": "83cbeb1f47d680d96b6b8528139e7ecccd29f00f96b19b78624cafe74809d88e",
+        "default-global-t02500.png": "22ed828b571863761c0b414140cdc95fb42c7359e8bf380548211db61b70eeb4",
+        "default-global-t07500.png": "16c22f5c67699553c1203f73d85c5d8e1adf09d725b1cf858fc7aaba7364c3a0"
+      }
+    },
+    {
+      "mode": "tiled",
+      "depth": "default",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": null,
+      "actual": false,
+      "cameraReversed": false,
+      "extension": true,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "default-tiled-t00000.png": "83cbeb1f47d680d96b6b8528139e7ecccd29f00f96b19b78624cafe74809d88e",
+        "default-tiled-t05000.png": "a46850a80754c282fea78bd56baf0244aa243872b6cb0d522d050285ac93b0b3",
+        "default-tiled-t10000.png": "83cbeb1f47d680d96b6b8528139e7ecccd29f00f96b19b78624cafe74809d88e",
+        "default-tiled-t02500.png": "22ed828b571863761c0b414140cdc95fb42c7359e8bf380548211db61b70eeb4",
+        "default-tiled-t07500.png": "16c22f5c67699553c1203f73d85c5d8e1adf09d725b1cf858fc7aaba7364c3a0"
+      }
+    },
+    {
+      "mode": "individual",
+      "depth": "reverse",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": {
+        "requested": "reversed",
+        "active": "reversed",
+        "fallback": false
+      },
+      "actual": true,
+      "cameraReversed": true,
+      "extension": true,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "reverse-individual-t00000.png": "10589777aa1424329901f5e90cf25fdc6799f1bf1c58c6102bd73ccb21e9aa75",
+        "reverse-individual-t05000.png": "ca07c60f4be3525ce633b144b01ebc704e9477e6a407151c0ffd1b2666dc6623",
+        "reverse-individual-t10000.png": "10589777aa1424329901f5e90cf25fdc6799f1bf1c58c6102bd73ccb21e9aa75",
+        "reverse-individual-t02500.png": "e0020f8f0e8f9cc3cb3939e99b1aa8533ba32392502fb5acaa5b9916cc4ba22c",
+        "reverse-individual-t07500.png": "7b060f98ea70025607d0e0469e869e5ec890962484c8408d66b2c3ab07f7fd01"
+      }
+    },
+    {
+      "mode": "global",
+      "depth": "reverse",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": {
+        "requested": "reversed",
+        "active": "reversed",
+        "fallback": false
+      },
+      "actual": true,
+      "cameraReversed": true,
+      "extension": true,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "reverse-global-t00000.png": "00cd2bfb006dd5c4ca24e66cdd37d20f4d14f338a4a1855e80f17c3dce12a5ab",
+        "reverse-global-t05000.png": "b0f5cbf66bab1122ea183588c6580002bf1ccf11a516fd6634f0a1884bdf7176",
+        "reverse-global-t10000.png": "00cd2bfb006dd5c4ca24e66cdd37d20f4d14f338a4a1855e80f17c3dce12a5ab",
+        "reverse-global-t02500.png": "e637eee05cc10d918191cda1a09373c182d9565d29209764ffe1ccb6f075f7d9",
+        "reverse-global-t07500.png": "76a86896782b194930bb1040f9279e480dc46909642a64d1b5a5113a00f10bbf"
+      }
+    },
+    {
+      "mode": "tiled",
+      "depth": "reverse",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": {
+        "requested": "reversed",
+        "active": "reversed",
+        "fallback": false
+      },
+      "actual": true,
+      "cameraReversed": true,
+      "extension": true,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "reverse-tiled-t00000.png": "00cd2bfb006dd5c4ca24e66cdd37d20f4d14f338a4a1855e80f17c3dce12a5ab",
+        "reverse-tiled-t05000.png": "b0f5cbf66bab1122ea183588c6580002bf1ccf11a516fd6634f0a1884bdf7176",
+        "reverse-tiled-t10000.png": "00cd2bfb006dd5c4ca24e66cdd37d20f4d14f338a4a1855e80f17c3dce12a5ab",
+        "reverse-tiled-t02500.png": "e637eee05cc10d918191cda1a09373c182d9565d29209764ffe1ccb6f075f7d9",
+        "reverse-tiled-t07500.png": "76a86896782b194930bb1040f9279e480dc46909642a64d1b5a5113a00f10bbf"
+      }
+    },
+    {
+      "mode": "individual",
+      "depth": "fallback",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": {
+        "requested": "reversed",
+        "active": "standard",
+        "fallback": true
+      },
+      "actual": false,
+      "cameraReversed": false,
+      "extension": false,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "fallback-individual-t00000.png": "ecc28da18ed8af3c876338012841d72b560fac78478db70cd4ede3782a416911",
+        "fallback-individual-t05000.png": "d67cbb66aa8b01d26f5aa4fc736b6908cd7711670f561054ed237adccc2997a1",
+        "fallback-individual-t10000.png": "ecc28da18ed8af3c876338012841d72b560fac78478db70cd4ede3782a416911",
+        "fallback-individual-t02500.png": "6d5d7956e7d58361b7d3e5f9d3e878b78678bf14cb5c623be8b00ccf1c1e23d0",
+        "fallback-individual-t07500.png": "11d73bf187b4275a87ad6e5bff1387087e266ec01286d51047384ed7696fa8b6"
+      }
+    },
+    {
+      "mode": "global",
+      "depth": "fallback",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": {
+        "requested": "reversed",
+        "active": "standard",
+        "fallback": true
+      },
+      "actual": false,
+      "cameraReversed": false,
+      "extension": false,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "fallback-global-t00000.png": "83cbeb1f47d680d96b6b8528139e7ecccd29f00f96b19b78624cafe74809d88e",
+        "fallback-global-t05000.png": "a46850a80754c282fea78bd56baf0244aa243872b6cb0d522d050285ac93b0b3",
+        "fallback-global-t10000.png": "83cbeb1f47d680d96b6b8528139e7ecccd29f00f96b19b78624cafe74809d88e",
+        "fallback-global-t02500.png": "22ed828b571863761c0b414140cdc95fb42c7359e8bf380548211db61b70eeb4",
+        "fallback-global-t07500.png": "16c22f5c67699553c1203f73d85c5d8e1adf09d725b1cf858fc7aaba7364c3a0"
+      }
+    },
+    {
+      "mode": "tiled",
+      "depth": "fallback",
+      "manifestHash": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "assetHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "backend": "webgl2",
+      "renderer": "WebGPURenderer",
+      "depthBuffer": {
+        "requested": "reversed",
+        "active": "standard",
+        "fallback": true
+      },
+      "actual": false,
+      "cameraReversed": false,
+      "extension": false,
+      "depthBits": 24,
+      "attrs": {
+        "alpha": true,
+        "antialias": false,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "postFx": false,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "captures": {
+        "fallback-tiled-t00000.png": "83cbeb1f47d680d96b6b8528139e7ecccd29f00f96b19b78624cafe74809d88e",
+        "fallback-tiled-t05000.png": "a46850a80754c282fea78bd56baf0244aa243872b6cb0d522d050285ac93b0b3",
+        "fallback-tiled-t10000.png": "83cbeb1f47d680d96b6b8528139e7ecccd29f00f96b19b78624cafe74809d88e",
+        "fallback-tiled-t02500.png": "22ed828b571863761c0b414140cdc95fb42c7359e8bf380548211db61b70eeb4",
+        "fallback-tiled-t07500.png": "16c22f5c67699553c1203f73d85c5d8e1adf09d725b1cf858fc7aaba7364c3a0"
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "depth": "default",
+      "mode": "global",
+      "t": 0,
+      "iou": 0.9999904685199041,
+      "colorFraction": 0.16140131820369727,
+      "mae": 0.8335366030092592,
+      "pass": false
+    },
+    {
+      "depth": "default",
+      "mode": "global",
+      "t": 5,
+      "iou": 1,
+      "colorFraction": 0.0023833691585064885,
+      "mae": 0.01629738136574074,
+      "pass": true
+    },
+    {
+      "depth": "default",
+      "mode": "global",
+      "t": 10,
+      "iou": 0.9999904685199041,
+      "colorFraction": 0.16140131820369727,
+      "mae": 0.8335366030092592,
+      "pass": false
+    },
+    {
+      "depth": "default",
+      "mode": "global",
+      "t": 2.5,
+      "iou": 1,
+      "colorFraction": 0.0007757817067197548,
+      "mae": 0.005554470486111111,
+      "pass": true
+    },
+    {
+      "depth": "default",
+      "mode": "global",
+      "t": 7.5,
+      "iou": 1,
+      "colorFraction": 0.00011601432776947953,
+      "mae": 0.0009186921296296297,
+      "pass": true
+    },
+    {
+      "depth": "default",
+      "mode": "tiled",
+      "t": 0,
+      "iou": 0.9999904685199041,
+      "colorFraction": 0.16140131820369727,
+      "mae": 0.8335366030092592,
+      "pass": false
+    },
+    {
+      "depth": "default",
+      "mode": "tiled",
+      "t": 5,
+      "iou": 1,
+      "colorFraction": 0.0023833691585064885,
+      "mae": 0.01629738136574074,
+      "pass": true
+    },
+    {
+      "depth": "default",
+      "mode": "tiled",
+      "t": 10,
+      "iou": 0.9999904685199041,
+      "colorFraction": 0.16140131820369727,
+      "mae": 0.8335366030092592,
+      "pass": false
+    },
+    {
+      "depth": "default",
+      "mode": "tiled",
+      "t": 2.5,
+      "iou": 1,
+      "colorFraction": 0.0007757817067197548,
+      "mae": 0.005554470486111111,
+      "pass": true
+    },
+    {
+      "depth": "default",
+      "mode": "tiled",
+      "t": 7.5,
+      "iou": 1,
+      "colorFraction": 0.00011601432776947953,
+      "mae": 0.0009186921296296297,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "individual-vs-default",
+      "t": 0,
+      "iou": 1,
+      "colorFraction": 0.1888615123599468,
+      "mae": 1.1045326967592592,
+      "pass": false
+    },
+    {
+      "depth": "reverse",
+      "mode": "individual-vs-default",
+      "t": 5,
+      "iou": 1,
+      "colorFraction": 0.002378393440012738,
+      "mae": 0.01658203125,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "individual-vs-default",
+      "t": 10,
+      "iou": 1,
+      "colorFraction": 0.1888615123599468,
+      "mae": 1.1045326967592592,
+      "pass": false
+    },
+    {
+      "depth": "reverse",
+      "mode": "individual-vs-default",
+      "t": 2.5,
+      "iou": 1,
+      "colorFraction": 0.0007236415920115024,
+      "mae": 0.005183738425925926,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "individual-vs-default",
+      "t": 7.5,
+      "iou": 1,
+      "colorFraction": 8.411038763287267e-05,
+      "mae": 0.0006441695601851852,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "global",
+      "t": 0,
+      "iou": 0.9999904685199041,
+      "colorFraction": 1.906296019177338e-05,
+      "mae": 5.714699074074074e-05,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "global",
+      "t": 5,
+      "iou": 1,
+      "colorFraction": 3.3171456625003316e-06,
+      "mae": 3.2913773148148146e-05,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "global",
+      "t": 10,
+      "iou": 0.9999904685199041,
+      "colorFraction": 1.906296019177338e-05,
+      "mae": 5.714699074074074e-05,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "global",
+      "t": 2.5,
+      "iou": 1,
+      "colorFraction": 1.580003476007647e-05,
+      "mae": 0.0001273148148148148,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "global",
+      "t": 7.5,
+      "iou": 1,
+      "colorFraction": 1.4501790971184941e-05,
+      "mae": 0.00013310185185185186,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "tiled",
+      "t": 0,
+      "iou": 0.9999904685199041,
+      "colorFraction": 1.906296019177338e-05,
+      "mae": 5.714699074074074e-05,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "tiled",
+      "t": 5,
+      "iou": 1,
+      "colorFraction": 3.3171456625003316e-06,
+      "mae": 3.2913773148148146e-05,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "tiled",
+      "t": 10,
+      "iou": 0.9999904685199041,
+      "colorFraction": 1.906296019177338e-05,
+      "mae": 5.714699074074074e-05,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "tiled",
+      "t": 2.5,
+      "iou": 1,
+      "colorFraction": 1.580003476007647e-05,
+      "mae": 0.0001273148148148148,
+      "pass": true
+    },
+    {
+      "depth": "reverse",
+      "mode": "tiled",
+      "t": 7.5,
+      "iou": 1,
+      "colorFraction": 1.4501790971184941e-05,
+      "mae": 0.00013310185185185186,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "individual-vs-default",
+      "t": 0,
+      "iou": 1,
+      "colorFraction": 0,
+      "mae": 0,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "individual-vs-default",
+      "t": 5,
+      "iou": 1,
+      "colorFraction": 0,
+      "mae": 0,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "individual-vs-default",
+      "t": 10,
+      "iou": 1,
+      "colorFraction": 0,
+      "mae": 0,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "individual-vs-default",
+      "t": 2.5,
+      "iou": 1,
+      "colorFraction": 0,
+      "mae": 0,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "individual-vs-default",
+      "t": 7.5,
+      "iou": 1,
+      "colorFraction": 0,
+      "mae": 0,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "global",
+      "t": 0,
+      "iou": 0.9999904685199041,
+      "colorFraction": 0.16140131820369727,
+      "mae": 0.8335366030092592,
+      "pass": false
+    },
+    {
+      "depth": "fallback",
+      "mode": "global",
+      "t": 5,
+      "iou": 1,
+      "colorFraction": 0.0023833691585064885,
+      "mae": 0.01629738136574074,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "global",
+      "t": 10,
+      "iou": 0.9999904685199041,
+      "colorFraction": 0.16140131820369727,
+      "mae": 0.8335366030092592,
+      "pass": false
+    },
+    {
+      "depth": "fallback",
+      "mode": "global",
+      "t": 2.5,
+      "iou": 1,
+      "colorFraction": 0.0007757817067197548,
+      "mae": 0.005554470486111111,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "global",
+      "t": 7.5,
+      "iou": 1,
+      "colorFraction": 0.00011601432776947953,
+      "mae": 0.0009186921296296297,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "tiled",
+      "t": 0,
+      "iou": 0.9999904685199041,
+      "colorFraction": 0.16140131820369727,
+      "mae": 0.8335366030092592,
+      "pass": false
+    },
+    {
+      "depth": "fallback",
+      "mode": "tiled",
+      "t": 5,
+      "iou": 1,
+      "colorFraction": 0.0023833691585064885,
+      "mae": 0.01629738136574074,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "tiled",
+      "t": 10,
+      "iou": 0.9999904685199041,
+      "colorFraction": 0.16140131820369727,
+      "mae": 0.8335366030092592,
+      "pass": false
+    },
+    {
+      "depth": "fallback",
+      "mode": "tiled",
+      "t": 2.5,
+      "iou": 1,
+      "colorFraction": 0.0007757817067197548,
+      "mae": 0.005554470486111111,
+      "pass": true
+    },
+    {
+      "depth": "fallback",
+      "mode": "tiled",
+      "t": 7.5,
+      "iou": 1,
+      "colorFraction": 0.00011601432776947953,
+      "mae": 0.0009186921296296297,
+      "pass": true
+    }
+  ],
+  "hardware": {
+    "renderer": "RTX4060 ANGLE Direct3D11",
+    "gpuUtilBeforePercent": 5,
+    "gpuUtilAfterPercent": 4,
+    "usedMiB": 1047
+  },
+  "release": {
+    "browserClosed": true,
+    "viteClosed": true,
+    "exitCode": 0
+  },
+  "fallbackMatchesDefaultCaptureHashes": true,
+  "scope": "45 screenshot production RenderingSystem/WebGLBackend test, static frozen fixture only; no frame benchmark"
+}
