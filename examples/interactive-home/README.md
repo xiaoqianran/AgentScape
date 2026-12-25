@@ -58,3 +58,23 @@ node dev/acceptance/home-workspace.mjs <副本目录> --evidence episode.json
 验收分别读取固定网页的真实复选框、只读访客的独立页面及物理引擎的实时桌面支撑；房间中的监视器实际渲染、点击前后有变化。单独的只读评分器可处理输出 JSON。此例是按需 PNG，不是远程桌面、视频流或任意网址浏览器。
 
 2026-12-25 本地验收：[六个阶段的原始读数](../../docs/evidence/home-workspace-p1-2026-12-25.json) · [实际画布截图](../../docs/evidence/home-workspace-p1-2026-12-25.png)。从空目录用 npm 离线安装本地 Core 1.1.0、Engine 1.1.0、Extras 0.1.0 tarball 和缓存依赖，Three 0.187.0 / Vite 8.4.6 / Chromium 159.0.8154.6。测试中发生 3 次显式授权、4 次按需取帧、0 个页面异常。桌面支撑从 0 个接触变成 1 个接触且几何吻合，柜门角约 −1.35 rad；主人网页灯由关变开，访客页未变。不是 GPU 性能或吞吐基准。
+
+
+### Agent 私有创作页面
+
+可选宿主把同一主人私有创作空间的 PNG 传给书房屏幕，用户可以点 **Show private page / Refresh private page** 查看。只有宿主明确绑定的页面才有这个入口，访客没有；这一屏只读，不能代理点击、文件写入或登录。Agent 的创作工具与普通屏幕开关仍是独立授权路径。支持离线静态 HTML/CSS 片段，不是通用浏览器或运动视频。保存房间时不把创作文件及浏览器权限混进世界快照。
+
+```js
+// Node 宿主（不是浏览器代码），principal 是可信身份，受限工具已创建/预览作品。
+import {bindHomeArtifactViewer} from './artifact-viewer.mjs';
+await bindHomeArtifactViewer(page,{origin:localHomeOrigin,
+  capture:()=>host.dispatch(principal,{actorId:'resident',action:'artifact.frame'})});
+```
+
+同样按上述流程构建 desk.html，再运行：
+
+```sh
+node dev/acceptance/home-artifact-screen.mjs <副本目录> [截图路径]
+```
+
+2026-12-25 Chromium 159.0.8154.6 实测：[实际房间屏幕截图](../../docs/evidence/home3-creative-room-2026-12-25.png)。Agent 工具先写入 “First draft”，再修改为 “Revised notebook”，验证真实离线浏览器文字及书房 monitor 的 10×10 屏幕区域平均 RGB 从 [209,37,36] 变为 [36,124,67]（分别对应创作 CSS 红色与绿色），截图 SHA256 分别为 `6eb8a772b33a69c467300ded8cde9620222e51fbcd21c23518005d3d56da4987` 和 `c85ad862b4cd82311123b323a4076968f815f69eb2bf2b01d22bff15302169d7`。访客无桥接、点击只读屏幕不会发输入、关闭主人租约后回退本地卡片，页面异常 0。使用前次独立 npm 消费环境（只读复用依赖）重新构建生产页面，并将旧六段 Home 工作屏验收全部重跑通过（3 次授权、4 帧、0 页面异常，仍真实验证杯子接触、台灯和恢复）。
