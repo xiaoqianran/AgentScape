@@ -1,0 +1,54 @@
+# Optional computer: Modal Sandbox
+
+**Only for running an agent's own Node/Python programs.** Opening a room, displaying known HTML and clicking or typing into the existing desk do not provision a computer. Keep using the [screen provider](../modal.mjs) for those operations. Do not run guest code in the [trusted browser Function](../modal_app.py).
+
+## Host API
+
+No package changes to Core, Engine, Studio or the browser. In a **trusted Node server**, construct one provider, using an absolute path to a dedicated Python with `modal==1.7.1` and an existing operator-owned Modal App. Credentials stay with that Python host. No App/Volume/Secret is created by name. A valid call to `runProject` **allocates a paid CPU Sandbox**; merely importing or constructing the provider does not.
+
+```js
+import {modalComputerProvider} from './services/workspace-providers/modal-sandbox/index.mjs';
+const computer = modalComputerProvider({python: configuredPython, app: configuredModalApp});
+
+// Verify world membership and computer permission server-side. Do not copy owner
+// from the agent's JSON. Do not register this entrypoint as an open web endpoint.
+const owner = {world: session.worldId, actor: session.actorId, session: session.id};
+const result = await computer.runProject(owner, {
+  project: {version: 1, files: {'main.mjs':
+    "import {writeFileSync} from 'node:fs'; writeFileSync('answer.txt','42');"}},
+  run: ['main.mjs'],
+  export: ['answer.txt']
+});
+// {exitCodes:[0], project:{version:1,files:{'answer.txt':'42'}}}
+```
+
+Each call starts fresh and terminates before returning. Entry points execute in sequence **inside the same private guest**; stop on first nonzero exit, return its code and `project:null`. Stdout/stderr are discarded; write results or diagnostics to named text files. For interactive trusted Python hosts, `with SandboxProvider.modal(existing_app).open(Principal(world,actor,session)) as w:` offers `write_text`, `read_text`, `run`, `checkpoint`, and `restore` on one live guest. Never hand this object to an untrusted plugin or accept the cloud ID as authority.
+
+## What persists?
+
+Only the **explicitly exported UTF-8 files**. Save `result.project` to your existing authenticated world/actor project store, then supply it on another authorized call. Export source files as well if you want to rerun the entrypoint. This provider neither uploads the project nor changes public/private visibility. Project JSON contains no provider session IDs, machine handles, tokens or browser state. File contents remain untrusted: never auto-publish them, inject their HTML in the host origin, or treat their text as host instructions. The runtime can produce files, but frameworks, installed packages and background processes are not persisted. This is not an atomic filesystem or RAM/desktop snapshot. There is no interactive HTTP tunnel, video or browser access to the guest.
+
+## Limits and trust boundary
+
+- Fresh Linux guest, 1 CPU hard limit, 512 MiB hard limit, 120 s lifetime, 45 s idle, no GPU, ports, host mounts, explicit secrets or OIDC token. Do not substitute the screen Function image.
+- Node entrypoint always blocks network. Python host may explicitly configure up to eight exact TLS domains via `SandboxProvider.modal(app, domains=("docs.example.org",))`; no wildcard or model-selected routes. Giving a domain network access enables data transfer to that domain.
+- Up to 8 runs at 10 s each, 32 operations per Python workspace, 8 imported/exported flat filenames, 64 KiB per UTF-8 file, 4 MiB JSON message cap. This is not a disk quota for files created inside the guest. A background process may change files between exports.
+- Two live requests per **singleton provider process**, at most one per world/actor/session. Not an account-wide rate limit: authenticate before admission and apply per-user spend/rate limits at a shared gateway before enabling multiple replicas.
+- No automatic retries. Unknown creation/termination keeps the local slot unavailable. Check the Modal dashboard and terminate only the affected Sandbox, then reinitialize the provider. Store authorized project artifacts outside the guest, never a raw Sandbox ID in the client. A hard TTL limits an orphan but is not proof of deletion.
+
+## Why not just Modal Functions?
+
+Use a normal Function for your **trusted fixed service**. For **one stateless untrusted computation**, [Restricted Functions](https://modal.com/docs/guide/restricted-access) may be simpler: restrict Modal control-plane access, disable pickle, use single-use containers, block egress and cap runtime. For multiple commands sharing files/processes over a session, use [Sandbox lifecycle](https://modal.com/docs/guide/sandbox-lifecycle) and [filesystem](https://modal.com/docs/guide/sandbox-files). Modal offers [native snapshots](https://modal.com/docs/guide/sandbox-snapshots), [network/tunnels](https://modal.com/docs/guide/sandbox-networking) and [host reconnect via from_id](https://modal.com/docs/sdk/py/latest/Sandbox); these are **not** exposed here.
+
+## Verification
+
+Offline (run in this directory):
+
+```sh
+uv run --offline --no-project --with modal==1.7.1 python -B -m unittest -v
+TEST_PYTHON="$(uv python find)" node --test index.test.mjs
+```
+
+Offline checks include an injected fake cloud, the real Python SDK configuration/signatures, actual local fixed CPU fixtures, and a real Node→Python bridge rejection before Modal import. They do **not** demonstrate live Modal isolation, cloud filesystem latency or billing.
+
+**Only after separate cloud approval:** set `MODAL_HOST_PYTHON` and `AGENTSCAPE_MODAL_APP` for an existing dedicated App; independently note its baseline active sandboxes. Run `node smoke-live.mjs --live`. This creates **two sequential CPU-only Sandboxes**, checks Node→Python→file export and restoration into a fresh guest, waits for both terminations, and never deploys the App. Runtime ceiling: 240 CPU-seconds and 120 GiB-seconds of sandbox memory plus any first image build/control-plane overhead (not a dollar quote). Confirm both resources ended independently in Modal, not just that the client exited.
