@@ -71,6 +71,41 @@ describe('renderer factory', () => {
   });
 
 
+  it('requires explicit WebGLBackend opt-in and preserves the normal mode', async () => {
+    for(const mode of ['auto','webgpu','webgl-legacy']){
+      await expect(createRenderer({mode,reversedDepthBuffer:true,RendererClass:FakeRenderer}))
+        .rejects.toMatchObject({code:'RENDERER_REVERSED_DEPTH_MODE_INVALID'});
+    }
+    await expect(createRenderer({mode:'webgl2',reversedDepthBuffer:'true',RendererClass:FakeRenderer}))
+      .rejects.toMatchObject({code:'RENDERER_REVERSED_DEPTH_MODE_INVALID'});
+    const dispose=vi.fn();
+    class Unexpected extends FakeRenderer {
+      constructor(p){super(p);this.backend={isWebGPUBackend:true};this.dispose=dispose;}
+    }
+    await expect(createRenderer({mode:'webgl2',reversedDepthBuffer:true,RendererClass:Unexpected}))
+      .rejects.toMatchObject({code:'RENDERER_REVERSED_DEPTH_BACKEND_INVALID'});
+    expect(dispose).toHaveBeenCalledOnce();
+    const normal=await createRenderer({mode:'webgl2',RendererClass:FakeRenderer});
+    expect(normal.renderer.parameters).not.toHaveProperty('reversedDepthBuffer');
+    expect(normal.info).not.toHaveProperty('depthBuffer');
+  });
+
+  it.each([true,false])('reports backend actual reverse %s, not merely the request',async actual=>{
+    class Initialized extends FakeRenderer {
+      constructor(parameters){
+        super(parameters);
+        this.init=vi.fn(async()=>{ this.reversedDepthBuffer=actual; return this; });
+      }
+    }
+    const {renderer,info}=await createRenderer({mode:'webgl2',reversedDepthBuffer:true,RendererClass:Initialized});
+    expect(renderer.parameters).toMatchObject({forceWebGL:true,reversedDepthBuffer:true});
+    const depthBuffer={requested:'reversed',active:actual?'reversed':'standard',fallback:!actual};
+    expect(info.depthBuffer).toEqual(depthBuffer);
+    const probe=new RendererProbe(renderer,{requestedMode:'webgl2',reversedDepthBuffer:true});
+    expect(probe.snapshot().depthBuffer).toEqual(depthBuffer);
+    probe.dispose();
+  });
+
   it('passes timestamp tracking through without changing the renderer backend contract', async () => {
     const result = await createRenderer({ trackTimestamp: true, RendererClass: FakeRenderer });
     expect(result.renderer.parameters.trackTimestamp).toBe(true);

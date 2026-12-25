@@ -60,6 +60,17 @@ describe('RenderingSystem', () => {
     expect(h.renderer.dispose).toHaveBeenCalledOnce();
   });
 
+  it('passes explicit reverse to the existing WebGL renderer only and exposes fallback in the probe',async()=>{
+    const h=createHarness(),scene=new THREE.Scene();
+    const rendering=new RenderingSystem({container:h.container,scene,rendererMode:'webgl2',rendererReversedDepth:true,
+      rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});
+    await rendering.init();
+    expect(h.rendererFactory.mock.calls[0][0]).toMatchObject({mode:'webgl2',reversedDepthBuffer:true});
+    expect(rendering.diagnostics().depthBuffer).toEqual({requested:'reversed',active:'standard',fallback:true});
+    rendering.dispose();
+    await rendering.disposal;
+  });
+
   it('releases a late GPU allocation when the headless viewport is disposed',async()=>{
     const h=createHarness();let resolve;
     h.rendererFactory.mockImplementationOnce(()=>new Promise(ok=>{resolve=ok;}));

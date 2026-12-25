@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join, dirname, basename } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -29,12 +29,41 @@ try {
   const runtimePacked = packOne('sdk/runtime', 'agentscape3d-runtime');
   const extrasPacked = packOne('sdk/extras', 'agentscape3d-extras');
   const studioPacked = packOne('sdk/studio', 'agentscape3d-studio');
+  const runtimeLeaves=enginePacked.files.map(file=>file.path).filter(path=>path.startsWith('dist/runtime/sdk/extras/')).sort();
+  const expectedLeaves=['display.js','lifecycle.js','scope.js'].map(file=>'dist/runtime/sdk/extras/'+file);
+  if(JSON.stringify(runtimeLeaves)!==JSON.stringify(expectedLeaves))throw new Error('Engine raw runtime Extras leaf closure mismatch');
+  if(!extrasPacked.files.some(file=>file.path==='display.js'))throw new Error('Extras public display entry missing');
   const sdkManifest = JSON.parse(readFileSync(join(root, 'sdk/typescript/package.json'), 'utf8'));
   if (!sdkManifest.peerDependencies?.three || sdkManifest.dependencies?.three) throw new Error('Three.js must be a host-provided SDK peer dependency');
   const consumer = join(temporary, 'consumer'); mkdirSync(consumer);
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name: 'agentscape-clean-consumer', private: true, type: 'module' }));
   const installation = npm(['install', '--ignore-scripts', '--no-audit', '--no-fund',
     'vite@' + JSON.parse(readFileSync(join(root, 'node_modules/vite/package.json'))).version, 'meshline@3.3.1', ...[packed,enginePacked,studioPacked,extrasPacked,runtimePacked].map(item => join(temporary,item.filename))], consumer);
+  // Test the shipped raw Node graph without the separately installed Extras npm package.
+  // Relocate only our temporary consumer's Extras directory and always put it back.
+  const engineRoot=join(consumer,'node_modules/agentscape3d-engine');
+  const extrasRoot=join(consumer,'node_modules/agentscape3d-extras');
+  const parkedExtras=join(temporary,'parked-extras');
+  const leaf=join(engineRoot,'dist/runtime/sdk/extras/display.js');
+  if(!readFileSync(leaf).equals(readFileSync(join(root,'sdk/extras/display.js'))))
+    throw new Error('Engine display source differs from canonical Extras display');
+  const engineManifest=JSON.parse(readFileSync(join(engineRoot,'package.json'),'utf8'));
+  for(const key of ['dependencies','peerDependencies','optionalDependencies'])
+    if(Object.hasOwn(engineManifest[key]??{},'agentscape3d-extras'))throw new Error('Engine must not depend on Extras npm');
+  writeFileSync(join(consumer,'engine-display-leaf.mjs'),`
+import assert from 'node:assert/strict';
+import { startServer } from 'agentscape3d-engine/mcp';
+import { createSceneDisplays } from './node_modules/agentscape3d-engine/dist/runtime/application/scene/SceneDisplays.js';
+import { createDisplay } from './node_modules/agentscape3d-engine/dist/runtime/sdk/extras/display.js';
+assert.equal(typeof startServer,'function');
+assert.equal(typeof createSceneDisplays,'function');
+assert.equal(typeof createDisplay,'function');
+assert.throws(()=>import.meta.resolve('agentscape3d-extras/display'),error=>error.code==='ERR_MODULE_NOT_FOUND');
+console.log('Installed Engine raw MCP/display graph works without Extras npm');
+`);
+  renameSync(extrasRoot,parkedExtras);
+  try { execFileSync(process.execPath,['engine-display-leaf.mjs'],{cwd:consumer,stdio:'inherit'}); }
+  finally { renameSync(parkedExtras,extrasRoot); }
   // Archives use the same block store across both installed packages, including in strict TS.
   writeFileSync(join(consumer, 'storage-types.mts'), `
 import type { SceneHandle, WorldStorage as EngineStorage } from 'agentscape3d-engine';

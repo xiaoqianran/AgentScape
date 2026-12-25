@@ -94,7 +94,7 @@ export async function captureWebGpuStill({renderer,postFx,scene,camera,decoratio
 
 /** A bounded raster still rendered in an isolated WebGL context for legacy
  * backends. This is not a path tracer. */
-export async function captureStill({scene,camera,decoration,excludedRoot,exposure=1,longEdge=1920}){
+export async function captureStill({scene,camera,decoration,excludedRoot,exposure=1,longEdge=1920,reversedDepthBuffer=false}){
   const {width,height}=stillDimensions(camera,longEdge);
   const shadows=[];
   scene.traverse(node=>{
@@ -104,7 +104,7 @@ export async function captureStill({scene,camera,decoration,excludedRoot,exposur
   // Limit shadow atlas allocations, particularly point lights with six faces.
   const shadowWeight=shadows.reduce((sum,[light])=>sum+(light.castShadow?(light.isPointLight?8:1):0),0);
   const shadowSize=shadowWeight>8?512:shadowWeight>2?1024:2048;
-  const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+  const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,...(reversedDepthBuffer?{reversedDepthBuffer:true}:{})});
   const shot=stillCamera(camera,width,height);
   const visible=decoration?.visible;
   const excludedVisible=excludedRoot?.visible;
@@ -117,6 +117,7 @@ export async function captureStill({scene,camera,decoration,excludedRoot,exposur
     for(const [light,shadow] of shadows){if(light.shadow!==shadow)light.shadow.dispose();light.shadow=shadow;}
   };
   try{
+    if(reversedDepthBuffer && renderer.capabilities.reversedDepthBuffer!==true)throw new Error('STILL_REVERSED_DEPTH_UNAVAILABLE');
     renderer.setPixelRatio(1);renderer.setSize(width,height,false);
     renderer.outputColorSpace=THREE.SRGBColorSpace;
     renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=exposure;

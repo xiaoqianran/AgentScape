@@ -27,10 +27,14 @@ export function rendererBackend(renderer) {
   return 'unknown';
 }
 
-export function rendererDiagnostics(renderer, requestedMode = RENDERER_MODE.AUTO) {
+export function rendererDiagnostics(renderer, requestedMode = RENDERER_MODE.AUTO, reversedDepthBuffer = false) {
   const mode = normalizeRendererMode(requestedMode);
   const backend = rendererBackend(renderer);
+  // The initialized WebGLBackend clears this public flag when EXT_clip_control is absent.
+  // Do not infer active reversed depth from the constructor request or backend name.
+  const reversed = mode === RENDERER_MODE.WEBGL2 && renderer?.backend?.isWebGLBackend === true && renderer.reversedDepthBuffer === true;
   return Object.freeze({
+    ...(reversedDepthBuffer === true ? {depthBuffer:Object.freeze({requested:'reversed',active:reversed?'reversed':'standard',fallback:!reversed})} : {}),
     renderer: renderer?.isWebGPURenderer === true ? 'WebGPURenderer' : renderer?.constructor?.name || 'unknown',
     requestedMode: mode,
     backend,
@@ -50,27 +54,39 @@ export async function createRenderer({
   antialias = true,
   alpha = false,
   trackTimestamp = false,
+  reversedDepthBuffer = false,
   powerPreference = 'high-performance',
   RendererClass = WebGPURenderer,
   canvas = undefined
 } = {}) {
   const requestedMode = normalizeRendererMode(mode);
+  if (typeof reversedDepthBuffer !== 'boolean' || (reversedDepthBuffer && requestedMode !== RENDERER_MODE.WEBGL2)) {
+    const error = new RangeError('Reversed depth requires explicit webgl2 (WebGPURenderer WebGLBackend) mode');
+    error.code = 'RENDERER_REVERSED_DEPTH_MODE_INVALID';
+    throw error;
+  }
   const Renderer = requestedMode === RENDERER_MODE.WEBGL_LEGACY ? WebGLRenderer : RendererClass;
   const renderer = new Renderer({
     ...(canvas ? {canvas} : {}),
     antialias: Boolean(antialias),
     alpha: Boolean(alpha),
     trackTimestamp: Boolean(trackTimestamp),
+    ...(reversedDepthBuffer ? {reversedDepthBuffer:true} : {}),
     powerPreference,
     forceWebGL: requestedMode === RENDERER_MODE.WEBGL2
   });
 
   try {
     await renderer.init?.();
-    const info = rendererDiagnostics(renderer, requestedMode);
+    const info = rendererDiagnostics(renderer, requestedMode, reversedDepthBuffer);
     if (info.backend === 'unknown') {
       const error = new Error('Renderer initialized without a recognized WebGPU/WebGL2 backend');
       error.code = 'RENDERER_BACKEND_UNKNOWN';
+      throw error;
+    }
+    if (reversedDepthBuffer && (info.backend !== RENDERER_MODE.WEBGL2 || renderer.backend?.isWebGLBackend !== true)) {
+      const error = new Error('Reversed depth requires the initialized WebGPURenderer WebGLBackend');
+      error.code = 'RENDERER_REVERSED_DEPTH_BACKEND_INVALID';
       throw error;
     }
     if (requestedMode === RENDERER_MODE.WEBGPU && info.backend !== RENDERER_MODE.WEBGPU) {
