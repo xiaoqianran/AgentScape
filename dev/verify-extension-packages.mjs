@@ -7,7 +7,7 @@ if (!npm) throw new Error('Run npm run sdk:verify:extensions');
 const root = resolve(import.meta.dirname, '..');
 const browser = process.argv.includes('--browser');
 const checks = [
-  ['sdk/typescript', 'verify:plugin'],
+  ['sdk/typescript', 'verify:plugin', ...(browser ? ['--', 'stable', '--browser'] : [])],
   ['sdk/connect', 'verify'],
   ['sdk/runtime', 'verify'],
   ['sdk/mcp-server', 'verify'],

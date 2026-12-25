@@ -53,6 +53,27 @@ try {
     cpSync(join(fixture, script), join(consumer, script));
     execFileSync(process.execPath, [script], { cwd: consumer, stdio: 'inherit' });
   }
+  if (process.argv.includes('--browser')) {
+    assert(matrix, 'The packed browser check needs the Extras tarball');
+    const {build} = await import('vite'), {chromium} = await import('@playwright/test');
+    const entry = join(consumer, 'canvas-browser.js');
+    cpSync(join(fixture, 'canvas-browser.js'), entry);
+    const built = await build({root:consumer,configFile:false,logLevel:'error',build:{write:false,
+      lib:{entry,formats:['iife'],name:'displayAcceptance'}}});
+    const chunks = [built].flat().flatMap(o => o.output).filter(o => o.type === 'chunk');
+    assert.equal(chunks.length, 1);
+    const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined,args:['--enable-unsafe-swiftshader']});
+    try {
+      const page = await browser.newPage(), unexpected = [];
+      for (const event of ['request', 'worker', 'websocket', 'pageerror']) page.on(event, () => unexpected.push(event));
+      await page.route('**/*', route => route.abort());
+      await page.addScriptTag({content:chunks[0].code});
+      const actual = await page.evaluate(() => window.displayAcceptance.exercise());
+      assert.deepEqual(actual, {borrowed:true,pixel:[0,255,0,255],restored:true});
+      assert.deepEqual(unexpected, []);
+      console.log('Packed local canvas -> WebGL green pixel; host restored; zero requests, workers or sockets during exercise.');
+    } finally { await browser.close(); }
+  }
   console.log(JSON.stringify({ lane, three:version, declaredPeer:supported, coreCompressedBytes:packed.size,
     packages:files.length, ...(matrix && {singleHostInstance:true}) }));
 } finally {
