@@ -24,7 +24,7 @@ const result = await runHomeEpisode({
 
 ```sh
 node dev/benchmarks/home-episode.mjs blind-a
-# 另外两个独立场景：blind-b / blind-c；Agent 自己的隔离电脑：desk
+# 另外三个独立场景：blind-b / blind-c / blind-d；Agent 自己的隔离电脑：desk
 ```
 
 默认模式不调用模型。stdout 每步输出一条 JSON：仅含任务、当前观察和上次动作。stdin 回复 `{"actionId":"本轮可见的 id"}`；已观察文本框可额外传 `text`。回复 `{"done":true}` 可停止，但不会绕过验收。最后一行 `type:"result"` 给出是否实际达成；未达成使用非零退出码。
