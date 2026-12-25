@@ -69,10 +69,10 @@ export class StudioLiveBridgeClient {
     this.current=Object.freeze({...this.current,...update});
     this.subscriptions.emit();
   }
-  async post(path,body,signal){
+  async post(path,body,signal,{keepalive=false}={}){
     const result=await this.fetch(this.base+'/studio-bridge/'+path,{
       method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),
-      signal,cache:'no-store'
+      signal,cache:'no-store',keepalive
     });
     const payload=await result.json();
     if(!result.ok)throw failure(payload.code||'BRIDGE_REQUEST_FAILED');
@@ -166,13 +166,19 @@ export class StudioLiveBridgeClient {
     void this.run(this.session,this.abort.signal,response.heartbeatMs);
     return this.snapshot();
   }
-  async connect(pairCode) {
+  async connect(pairCode,{navigationActors}={}) {
+    if(this.disposed)throw failure('STUDIO_DISPOSED');
     if(this.autoEnabled)throw failure('STUDIO_AUTO_ACTIVE');
     if(this.session||this.current.status==='connecting')throw failure('STUDIO_ALREADY_CONNECTED');
     if(typeof pairCode!=='string'||pairCode.length<32)throw failure('PAIR_CODE_INVALID');
     this.emit({status:'connecting',error:null});
     try{
-      const result=await this.post('connect',{pairCode:pairCode.trim(),runtimeId:runtimeIdentity(this.world)});
+      const result=await this.post('connect',{pairCode:pairCode.trim(),runtimeId:runtimeIdentity(this.world),
+        ...(navigationActors?{navigationActors,worldId:String(this.world.environment?.id||'studio-world')}:{})});
+      if(this.disposed||this.current.status!=='connecting'){
+        void this.post('disconnect',result,undefined,{keepalive:true}).catch(()=>{});
+        throw failure('STUDIO_DISPOSED');
+      }
       return this.activate(result,'paired');
     }catch(error){
       this.emit({status:'disconnected',worldSessionId:null,error:error.code||'BRIDGE_CONNECTION_FAILED'});
@@ -416,8 +422,9 @@ export class StudioLiveBridgeClient {
     this.abort?.abort();
     this.abort=null;
     this.emit({status:'disconnected',worldSessionId:null,error:reason,mode:this.autoEnabled?'automatic':null});
-    if(session)void this.post('disconnect',session).catch(()=>{});
+    const disconnected=session?this.post('disconnect',session,undefined,{keepalive:true}).catch(()=>{}):Promise.resolve();
     if(retry&&this.autoEnabled)this.scheduleAuto();
+    return disconnected;
   }
   dispose(){
     if(this.disposed)return;

@@ -29,6 +29,29 @@ describe('server-issued actor roles',()=>{
     expect(f.roles.authenticate(b.token).actorId).toBe('b');
     f.time(60001);expect(f.roles.authenticate(b.token)).toBeNull();
   });
+
+  it('keeps human-paired navigation scopes restricted to declared actors and one runtime',async()=>{
+    const bridge=new StudioLiveBridge();
+    const pair=bridge.pair('owner');
+    expect(()=>bridge.connect(pair.pairCode,'life-runtime',{worldId:'life-district',navigationActors:['a','a']})).toThrow('STUDIO_ROLE_SCOPE_INVALID');
+    const session=bridge.connect(pair.pairCode,'life-runtime',{worldId:'life-district',navigationActors:['a','b']});
+    const registry=new ActorRoleRegistry(bridge),grant=id=>registry.grant('owner',{worldSessionId:pair.worldSessionId,actorId:id,ttlSeconds:60});
+    expect(()=>grant('player')).toThrow('ROLE_ACTOR_UNAVAILABLE');
+    const a=registry.authenticate(grant('a').token);
+    bridge.call=vi.fn(async(_owner,_world,method,args)=>{
+      if(method==='actorRolePerception')return {observations:[{actorId:args.actorIds[0],view:'actor',status:'observed',tick:1,observations:[object],selfActions:[{source:'project',name:'stand',target:'known'}]}]};
+      return {id:'job_'+randomUUID(),status:'running'};
+    });
+    expect((await registry.observe(a)).observations[0].actionHints).toEqual([]);
+    await expect(registry.interact(a,randomUUID(),{action:'pickup',target:'known'})).rejects.toThrow('ROLE_ACTION_FORBIDDEN');
+    await expect(registry.interact(a,randomUUID(),{action:'stand',target:'known'})).rejects.toThrow('ROLE_ACTION_FORBIDDEN');
+    await registry.interact(a,randomUUID(),{action:'navigate',position:[1,0,1]});
+    expect(bridge.call.mock.calls.map(c=>c[2])).toEqual(['actorRolePerception','actorRoleInteract']);
+    expect(()=>bridge.updateWorld(pair.worldSessionId,session.studioToken,'other','new-runtime')).toThrow('WORLD_RUNTIME_CHANGED');
+    expect(registry.active(a)).toBe(false);
+    bridge.dispose();
+  });
+
   it('invalidates grants on runtime switch even when the same runtime ID comes back',()=>{
     const f=fixture(),a=f.grant();
     f.bridge.updateWorld(f.worldSessionId,f.studio.studioToken,'other','runtime2');

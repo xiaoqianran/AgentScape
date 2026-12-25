@@ -1,3 +1,4 @@
+import { aliasManagedHost } from '../../../application/scene/ManagedHostBindings.js';
 import { openScene } from '../../../application/scene/SceneFacade.js';
 import { attach as extendSemanticScene } from '../../typescript/src/core.js';
 import { openScenePackage } from '../../../application/scene/ScenePackage.js';
@@ -52,6 +53,8 @@ export const AgentScape = {
     }
     const close = scene.close.bind(scene);
     const { [restoreCheckpointKey]: _restoreCheckpoint, ...publicScene } = scene;
-    return { ...publicScene, close() { close(); if (frameId != null) cancelAnimationFrame(frameId); } };
+    const opened={ ...publicScene, close() { close(); if (frameId != null) cancelAnimationFrame(frameId); } };
+    aliasManagedHost(scene,opened);
+    return opened;
   }
 };
