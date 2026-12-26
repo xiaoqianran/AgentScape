@@ -32,6 +32,7 @@ export async function spawnSceneModel(world, model) {
   const key = resolveSceneAsset(world, model.asset, model.level);
   const transform = model.transform || sceneTransformSchema.parse({ position: model.position });
   const spawned = await world.commands.spawn(key, { id: model.id, ...transform });
+  if(model.purposes)world.store.get(model.id).purposes=structuredClone(model.purposes);
   return { id: model.id, spawned, admission: assetAdmission(world.assetModule.getManifest(key)) };
 }
 

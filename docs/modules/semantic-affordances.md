@@ -4,6 +4,38 @@
 
 已有 Three.js Mesh 的扫描、修正与动态刚体绑定见[原生工程导入与物品语义](native-semantics.md)。
 
+## Life 居民如何发现物体的用途
+
+可交互，不等于居民有理由、也有权限使用。世界物体可以在 `SceneProject.objects[]` 或 `scene.addModel` 的模型输入上增加可选的纯数据声明，例如：
+
+```js
+{ id: 'optical_bench', asset: myMechanicalDraft, position: [-12.05, 0, 2.4],
+  purposes: [{ need: 'curiosity', recipe: 'raise_sight', version: '1.0.0' }] }
+```
+
+用途不含命令、actor、效果回执或 JS。Life **可信宿主**在启动选项中单独配置：
+
+```js
+autonomy: {
+  policy: 'goap', profile: { curiosity: 100 },
+  affordances: {
+    objects: [/* 带 purposes 的模型；只在新世界第一次启动时放置 */],
+    recipes: [{ recipe: raiseSightRecipe, criteria: trustedCriteria }],
+    authorize: ({ actor, target, request }) =>
+      actor === 'life_resident_a' && target === 'optical_bench' &&
+      (!request || (request.source === 'asset' && request.name === 'open' && request.partName === 'guide'))
+  }
+}
+```
+
+- `recipes` 是宿主审核过的既有 **SkillRecipe** 与独立验收条件；这里只接受一个目标槽，并要求 `interaction-verified` 验收。物体与配方按完整 ID + 版本匹配。上例授权只是演示；真正项目可委托原有用户/居民的对象级授权，不用在决策核心枚举物体。
+- 居民先用自身视野发现可见目标。对有权限的物体，将用途与实时 `scene.inspect(target,{actor})` 的能力交叉检查，区分现在可用、可走近后尝试、当前不可用。宿主按需求强度和距离排序；疲劳恢复优先。有需要可在可信配置中提供 `needLevel(state, need)` 返回 0–100，未知需求默认不参与。策略只选已给出的动作 ID，不能选择其他居民或指定任意目标。
+- 在同一权威世界的写队列中，重新发现、授权、执行、核验；多人使用沿用现有资源仲裁。步步核对真实 Job，最终回执必须包含本次提交的物理证据。失败回滚本次操作，成功才记录 Job。用途声称“满足好奇心”是**选择理由**，不会自动增加享受、库存、技能或金额。旧世界不需要迁移；没有配置配方就不会启动额外扫描。
+- 声明随实例、快照、导入一起保存；权限函数和已批准配方**不**从存档加载。无权限的策略不接收用途，公开玩家历史只展示“使用了物体”，不泄露私有物体 ID 或 Job。每个记忆统计桶最多保留 64 个动态用途键，旧固定活动照旧。
+- 当前范围是有既有**资产/原生物理能力**和可信验收的真实交互。给另一台同能力设备换模型、实例 ID、需求或配方，无须改居民规划器。电视播放、运行程序、食物扣库存等全新设备能力需要对应领域先有可信执行器、授权和验收，声明本身不会让它们凭空出现。
+
+独立复验：`npx vitest run tests/server/life-object-purposes.test.js`。用新建机械滑台、更换实例名、实体限位挡块及另一居民的旋转滤镜两步配方，验证通过/阻塞、双人模式和存档重开；无需 GPU、LLM 或桌面。
+
 ## 可拿取性：物理条件而非类别白名单
 
 - `modules/world/runtime/interaction/CarryCapability.js` 中的 `inferCarryCapability(manifest,{scale})` 不修改物体。它读取真实的 Physics Manifest，并报告 `eligible`、`reason`、`source`、`mode`。

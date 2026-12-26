@@ -97,7 +97,8 @@ export interface CapabilityProposal { schema:'agentscape.capability-proposal';sc
   physics:{body:null;mass:null;friction:null;colliders:unknown[]};kinematics:KinematicEvidence;
   parts:Array<{id:string;node:string;parent?:string;joint:Record<string,unknown>;physics?:Record<string,unknown>;confidence?:number;executable:false;physicsVerified:false;missing:string[]}>;
   operations:Array<{action:string;part?:string;executable:false;physicsVerified:false;requires:string}>;missing:string[];evidence:Record<string,unknown> }
-export interface ModelInput { id: string; asset: string | AssetRecipe | MechanicalDraft | GLBInput | ThreeCodeInput; level?: CapabilityLevel; transform?: Transform; position?: Vec3 }
+export interface ObjectPurpose { need:string; recipe:string; version:string }
+export interface ModelInput { id: string; purposes?:ObjectPurpose[]; asset: string | AssetRecipe | MechanicalDraft | GLBInput | ThreeCodeInput; level?: CapabilityLevel; transform?: Transform; position?: Vec3 }
 export interface Diagnostic { code: string; message: string; stage: string; retryable: boolean }
 export type AdmissionStatus = 'ready' | 'provisional' | 'rejected';
 export interface AdmissionLayer { status: AdmissionStatus; reasons: string[]; required: boolean }
@@ -114,6 +115,7 @@ export interface AffordanceAction {
   contract?: { id: string; capability: string; action: string; target: { entityId: string; partName: string }; preconditions: unknown[]; effects: unknown[]; stateTransition: Record<string, unknown>; verifierTarget: Record<string, unknown> };
 }
 export interface ObjectAffordances {
+  purposes?:ObjectPurpose[];
   schema: 'agentscape.object-affordances'; schemaVersion: 1; id: string; source: 'asset' | 'environment' | 'composite';
   label: string; kind: string; position: Vec3; state: Record<string, unknown>;
   physics?: AffordancePhysics;
@@ -183,7 +185,7 @@ export interface ManagedSceneProject {
   name:string;
   environment:{type:'builtin';id:BuiltinProjectEnvironmentId};
   style?:string;
-  objects:Array<{id:string;asset:string;level:'visual'|'physical'|'interactive';transform:{position:Vec3;quaternion:[number,number,number,number];scale:number}}>;
+  objects:Array<{id:string;asset:string;purposes?:ObjectPurpose[];level:'visual'|'physical'|'interactive';transform:{position:Vec3;quaternion:[number,number,number,number];scale:number}}>;
 }
 export interface RuntimeSceneSnapshot {
   [field:string]:unknown;

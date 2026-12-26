@@ -1,4 +1,5 @@
 import {behavior,profileSchema,bondSchema} from './ResidentPlanner.mjs';
+import {useKey,useEvidence,isUse} from './ResidentAffordances.mjs';
 import {rankActions} from './ResidentUtility.mjs';
 import {skillSchema,lesson} from '../music/Practice.mjs';
 import {dailyPlan,memorySchema,stageMemory} from './ResidentMemory.mjs';
@@ -8,7 +9,7 @@ import {destinations} from '../../district.js';
 const count=z.int().nonnegative();
 const places=destinations.map(([id])=>id);
 export const trades=['work_cafe','buy_lamp','place_lamp'];
-const action=z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest']);
+const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest']),useKey]);
 export const residentState=z.strictObject({
   goal:z.strictObject({action:z.enum(['practice_piano','meet_peer']),days:count.max(3),target:z.literal(3),lastDay:count.optional()}).optional(),
   profile:profileSchema.optional(),bond:bondSchema.optional(),
@@ -16,8 +17,8 @@ export const residentState=z.strictObject({
   memory:memorySchema(action).optional(),
   paused:z.boolean(),energy:count.max(100),enjoyment:count.max(100),next:count,
   calls:count,day:count,history:z.array(z.strictObject({
-    minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked'])
-  })).max(8)
+    minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),use:useEvidence.optional()
+  }).refine(e=>isUse(e.action)?!!e.use&&e.use.verified===(e.status==='verified'):e.use===undefined)).max(8)
 });
 export const initial=()=>({paused:false,energy:85,enjoyment:45,next:0,calls:0,day:0,history:[]});
 export function opportunities(state,minute,location,finance,profile){
@@ -84,9 +85,9 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0){
   const goal=state.goal;
   if(ok&&goal?.action===action&&goal.days<goal.target&&goal.lastDay!==day)
     state={...state,goal:{...goal,days:goal.days+1,lastDay:day}};
-  const event={minute,action,source,status:ok?'verified':'blocked'};
+  const event={minute,action,source,status:ok?'verified':'blocked',...(decision.use?{use:decision.use}:{})};
   return residentState.parse({...state,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta),next:minute+(ok?60:10),
     energy:clamp(state.energy-(ok&&!['wait','rest'].includes(action)?(action==='work_cafe'?24:12):0)),
-    enjoyment:clamp(state.enjoyment+(ok&&['music_hall','practice_piano','meet_peer','stroll'].includes(action)?15:-3)),
+    enjoyment:isUse(action)?state.enjoyment:clamp(state.enjoyment+(ok&&['music_hall','practice_piano','meet_peer','stroll'].includes(action)?15:-3)),
     history:[...state.history.slice(-7),event]});
 }

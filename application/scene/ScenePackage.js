@@ -166,7 +166,7 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
     objects: snapshot.objects.map(object => {
       const resource=resources.get(object.assetId);
       const definition=resource?.asset.definition ?? world.assetModule.getManifest(object.assetId);
-      return { id:object.id,
+      return { id:object.id, ...(object.purposes?{purposes:object.purposes}:{}),
         asset:resource ? `./assets/${resource.index}/model.glb` : `builtin://${object.assetId}`,
         level:definition.capabilityLevel || 'physical',
         transform:{...object.transform,scale:object.transform.scale[0]} };
@@ -200,7 +200,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
     const object = project.objects[index], saved = bundle.snapshot.objects[index];
     const assetIndex = bundle.assets.findIndex(asset => asset.id === saved.assetId);
     const reference = assetIndex < 0 ? `builtin://${saved.assetId}` : `./assets/${assetIndex}/model.glb`;
-    if (object.id !== saved.id || object.asset !== reference || canonicalAssetJson(object.transform) !== canonicalAssetJson({ ...saved.transform, scale: saved.transform?.scale?.[0] })) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
+    if (object.id !== saved.id || object.asset !== reference || canonicalAssetJson(object.purposes??null)!==canonicalAssetJson(saved.purposes??null) || canonicalAssetJson(object.transform) !== canonicalAssetJson({ ...saved.transform, scale: saved.transform?.scale?.[0] })) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   }
   SceneObjectForge.validateTransfer(bundle.snapshot,bundle.editable || []);
   const {ids,prepared} = await preparePortableAssets(bundle.assets);

@@ -1,3 +1,4 @@
+import {objectPurposes} from '../spec/ObjectPurposes.js';
 import {commerceSnapshot,restoreCommerce,validateCommerce} from '../../commerce/CommerceSystem.js';
 import { prepareSceneExtensions, captureSceneExtensions, applySceneExtensions } from './SceneExtensions.js';
 import { npcStateSchema } from './WorldNpcSystem.js';
@@ -23,7 +24,7 @@ export class SceneSerializer {
     for (const [id, record] of runtime.store.entries()) {
       const object = record.object;
       const articulation = runtime.physics?.captureArticulationPose?.(id) || [];
-      yield { id, assetId: record.assetId,
+      yield { id, assetId: record.assetId, ...(record.purposes?{purposes:clone(record.purposes)}:{}),
         transform: { position: object.position.toArray(), quaternion: object.quaternion.toArray(), scale: object.scale.toArray() },
         state: clone(record.state || {}), ...(record.npc?{npc:clone(record.npc)}:{}), ...(runtime.thermal?.capture?.(id) ? { simulation:runtime.thermal.capture(id) } : {}),
         ...(record.active === false ? { active: false } : {}),
@@ -120,6 +121,7 @@ export class SceneSerializer {
     for (const object of scene.objects) {
       if (!object.id || !object.assetId) throw new Error('Scene object requires id and assetId');
       if (object.active != null && typeof object.active !== 'boolean') throw new Error('Invalid entity activation');
+      if(object.purposes!==undefined)objectPurposes.parse(object.purposes);
       if(object.npc!=null)npcStateSchema.parse(object.npc);
       if (object.simulation != null) {
         if(!thermalStateSchema.safeParse(object.simulation).success)
@@ -285,6 +287,7 @@ export class SceneSerializer {
         });
         check();
         const record = runtime.store.get(item.id);
+        if(item.purposes)record.purposes=clone(item.purposes);
         if(item.simulation)runtime.thermal.restore(item.id,item.simulation);
         runtime.restoreObjectState(item.id, clone(item.state || {}));
         if(item.npc!=null)runtime.npcs.restore(item.id,item.npc);
