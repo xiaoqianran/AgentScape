@@ -12,7 +12,7 @@ import {join} from 'node:path';
 test('ordinary Life hosted mode shares one durable player and resident world across browser clients and restart',async({browser,baseURL},testInfo)=>{
   const directory=await mkdtemp(join(tmpdir(),'life-hosted-'));
   const keys=Object.fromEntries(['operator','player','a','b'].map(k=>[k,randomBytes(32).toString('hex')]));
-  const origin=new URL(baseURL).origin,contexts=[];let child,exit,port,afterBrowser;
+  const origin=new URL(baseURL).origin,contexts=[],assetDownloads=[];let child,exit,port,afterBrowser;
   async function start(p=0){
     child=spawn(process.execPath,['apps/life/host.mjs'],{env:{...process.env,LIFE_HOST_DIR:directory,LIFE_UI_ORIGIN:origin,LIFE_HOST_PORT:String(p),
       LIFE_OPERATOR_TOKEN:keys.operator,LIFE_PLAYER_TOKEN:keys.player,LIFE_A_TOKEN:keys.a,LIFE_B_TOKEN:keys.b},stdio:['ignore','pipe','inherit']});
@@ -26,6 +26,7 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
   async function tab(role,seed=false,client=browser){
     const context=await client.newContext({baseURL});contexts.push(context);
     const page=await context.newPage();
+    page.on('request',r=>{if(/\.(?:glb|gltf|ktx2)(?:\?|$)/i.test(r.url()))assetDownloads.push(r.url());});
     if(seed)await page.addInitScript(()=>localStorage.setItem('agentscape.life.district.v1','preserve-local-checkpoint'));
     await page.goto('/apps/life/?mode=host');
     await page.locator('#host-url').fill('http://127.0.0.1:'+port);
@@ -261,5 +262,6 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     await expect.poll(()=>pose(after,'life_player')).toBe(JSON.stringify(before.positions.life_player));
     await after.locator('#host-disconnect').click();
     await expect(after.locator('canvas')).toHaveCount(0);
+    expect(assetDownloads).toEqual([]);
   }finally{for(const c of contexts)await c.close();await afterBrowser?.close();await stop();await rm(directory,{recursive:true,force:true});}
 });

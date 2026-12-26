@@ -5,7 +5,8 @@ import {createLifeDistrict} from '../../../../modules/world/content/lifeDistrict
 import {RenderingSystem} from '../../../../modules/world/runtime/systems/RenderingSystem.js';
 import {disposeObject3D} from '../../../../modules/rendering/disposeObject3D.js';
 import {actorId,residentIds} from '../../district.js';
-import {builtinAssetFactories} from '../../../../modules/asset/loading/builtins/BuiltinAssets.js';
+import {createRuntimeAssets} from '../../../../modules/asset/RuntimeAssets.js';
+import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
 const props=Object.freeze({home_desk:'table',shop_counter:'table',shop_lamp:'desk_lamp'});
 
 const ids=[actorId,...residentIds];
@@ -40,9 +41,13 @@ export async function mountHostedDistrictView(container){
   const objects=new Map();
   // Fixed, trusted builtins only. One mesh tree per object ID, including a
   // single lamp; no world registration, collision shapes or arbitrary assets.
-  for(const [id,asset] of Object.entries(props)){
-    const object=await builtinAssetFactories[asset]();object.name=id;object.visible=false;scene.add(object);objects.set(id,object);
-  }
+  const assets=createRuntimeAssets({manifests:{table:assetManifests.table,desk_lamp:assetManifests.desk_lamp}});
+  try{
+    for(const [id,asset] of Object.entries(props)){
+      const {object}=await assets.instantiate(asset);object.name=id;object.visible=false;scene.add(object);objects.set(id,object);
+    }
+  }catch(error){disposeObject3D(scene);district.dispose();throw error;}
+  finally{assets.loader.gltfLoader.dispose?.();}
   let disposed=false,frame=null;
   const invalidate=()=>{
     if(disposed||frame!==null)return;
