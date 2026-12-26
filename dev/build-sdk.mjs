@@ -60,7 +60,7 @@ async function cleanDirectory(directory, parent) {
 async function bundleFile(input, output, options = {}, outputOptions = {}) {
   const build = await rolldown({ input: fileURLToPath(input), ...options });
   try {
-    await build.write({ file: fileURLToPath(output), format: 'es', sourcemap: true, ...outputOptions });
+    await build.write({ file: fileURLToPath(output), format: 'es', sourcemap: 'hidden', ...outputOptions });
   } finally {
     await build.close();
   }
@@ -119,7 +119,7 @@ async function buildEngine() {
   });
   try {
     await engineBuild.write({
-      dir: fileURLToPath(dist), format: 'es', entryFileNames: 'index.js', sourcemap: true
+      dir: fileURLToPath(dist), format: 'es', entryFileNames: 'index.js', sourcemap: 'hidden'
     });
   } finally {
     await engineBuild.close();

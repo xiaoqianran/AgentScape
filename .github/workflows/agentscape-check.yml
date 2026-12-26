@@ -72,6 +72,17 @@ jobs:
         run: |
           npm run sdk:verify:boundaries
           node dev/publish-npm.mjs pack
+      - name: Preserve separate diagnostic SDK source maps by commit
+        if: github.repository == 'xiaoqianran/AgentScape' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-source-maps-${{ github.sha }}
+          path: |
+            sdk/typescript/dist/**/*.map
+            sdk/engine/dist/**/*.map
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
       - name: Preserve verified release artifact
         id: release_artifact
         if: github.repository == 'xiaoqianran/AgentScape' && github.ref == 'refs/heads/main' && github.event_name == 'push'

@@ -476,3 +476,7 @@ Legacy archives still open without `delivery`. For a deliberate upgrade,
 retain the old delivery, open a separate copy with trusted updated codecs,
 validate the world, then save a new archive and lock. Verification does
 not weaken the normal resource checks or codec migration rules.
+
+## Diagnostic source maps
+
+The local SDK build writes hidden source maps beside the bundles. Published npm tarballs omit the maps; the release CI stores them separately in the same-commit `npm-source-maps-<SHA>` Actions artifact (retained under the workflow policy). Build locally to debug any older revision. No runtime module or public export is removed.

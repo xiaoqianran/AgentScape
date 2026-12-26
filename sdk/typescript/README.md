@@ -108,3 +108,5 @@ Optional npm packages:
 See the [installation guide](https://github.com/xiaoqianran/AgentScape/blob/main/docs/sdk-packages.md) and [Core guide](https://github.com/xiaoqianran/AgentScape/blob/main/docs/semantic-core.md).
 
 Beta 2 changes the default package entry: the former all-in-one runtime moves to agentscape3d-engine. Install with npm install agentscape3d three. Code executes with the permissions of the host JavaScript environment; Core does not impose or claim a security boundary.
+
+Local SDK builds retain hidden source maps. The npm archive excludes them; main/release CI keeps a separate `npm-source-maps-<SHA>` diagnostic artifact.
