@@ -1,10 +1,13 @@
 // A presentation-only projection of committed server poses. No Runtime, solver,
 // navigation, job admission, generated assets or local world save.
+import * as THREE from 'three';
+import {createGrandPianoGeometry} from '../../../../modules/rendering/geometry/GrandPiano.js';
+import {keyAngle} from '../../../../modules/world/content/PianoInstrument.js';
 import {Scene,Mesh,CapsuleGeometry,MeshBasicMaterial} from 'three';
 import {createLifeDistrict} from '../../../../modules/world/content/lifeDistrict.js';
 import {RenderingSystem} from '../../../../modules/world/runtime/systems/RenderingSystem.js';
 import {disposeObject3D} from '../../../../modules/rendering/disposeObject3D.js';
-import {actorId,residentIds} from '../../district.js';
+import {actorId,residentIds,newFixtures} from '../../district.js';
 import {createRuntimeAssets} from '../../../../modules/asset/RuntimeAssets.js';
 import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
 const props=Object.freeze({cafe_table_a:'table',cafe_table_b:'table',home_desk:'table',shop_counter:'table',shop_lamp:'desk_lamp'});
@@ -33,6 +36,9 @@ function checkedObjects(objects){
 export async function mountHostedDistrictView(container){
   const scene=new Scene(),district=createLifeDistrict();
   scene.add(district.root);
+  const fixture=newFixtures().find(o=>o.id==='music_hall_piano');
+  const piano=createGrandPianoGeometry(THREE,{id:fixture.id,position:fixture.transform.position});
+  scene.add(piano.object);
   const geometry=new CapsuleGeometry(.38,.94,4,12);
   const markers=new Map(ids.map((id,i)=>{
     const marker=new Mesh(geometry,new MeshBasicMaterial({color:colors[i],toneMapped:false,fog:false}));
@@ -75,6 +81,15 @@ export async function mountHostedDistrictView(container){
     invalidate();
   }catch(error){await dispose();throw error;}
   return Object.freeze({
+    playKeys(notes,time){
+      if(disposed)return;
+      for(const key of piano.keys.values())key.pivot.rotation.x=0;
+      for(const n of notes){
+        const key=piano.keys.get(n.midi),t=time-n.atMs/1000+.05;
+        if(key&&t>=0&&t<.26)key.pivot.rotation.x=keyAngle(key.black,n.velocity,t);
+      }
+      invalidate();
+    },
     update(positions,transforms={}){
       if(disposed)return;
       const next=checked(positions),nextObjects=checkedObjects(transforms);

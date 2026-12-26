@@ -12,7 +12,7 @@ const validVelocity=velocity=>Number.isFinite(velocity)&&velocity>=0&&velocity<=
  * action is owner/local, evaluated against the actual actor solver pose. The
  * note controller advances on the same simulation clock as locomotion.
  */
-export function mountLifeMusicHall(scene,{actorId,id=pianoId}={}) {
+export function mountLifeMusicHall(scene,{actorId,id=pianoId,motionOnly=false}={}) {
   if(typeof actorId!=='string'||!actorId)throw fail('MUSIC_ACTOR_REQUIRED');
   const physical=scene.inspectPhysics({id});
   if(physical.source!=='solver'||physical.bodyType!=='fixed'||physical.colliderCount<1)throw fail('MUSIC_PIANO_PHYSICS_REQUIRED');
@@ -31,7 +31,13 @@ export function mountLifeMusicHall(scene,{actorId,id=pianoId}={}) {
     removeAction=scene.registerAction({
       target:id,name:'press_key',description:'站在琴键前，按 MIDI 59–67 的一枚实体琴键；音频启用后真实键程触发音源。',
       parameters:{type:'object',properties:{midi:{type:'integer',minimum:59,maximum:67},velocity:{type:'number',minimum:0,maximum:1}},required:['midi','velocity'],additionalProperties:false},
-      available:({actor,object})=>Boolean(piano&&object===piano.object&&near(actor)&&read().audioMode!=='unavailable'),
+      available:({actor,object})=>{
+        if(motionOnly&&!piano&&actor===actorId&&object){
+          piano=createRehearsalPiano(THREE,{id,object,motionOnly:true});
+          removeStep=scene.subscribeSimulationStep(dt=>piano.update(dt));
+        }
+        return Boolean(piano&&object===piano.object&&near(actor)&&(motionOnly||read().audioMode!=='unavailable'));
+      },
       execute:({midi,velocity},{signal})=>piano.pressKey(midi,velocity,{signal}),
       verify:({args,before,after,value})=>{
         const proof=after.lastPress;
@@ -40,12 +46,14 @@ export function mountLifeMusicHall(scene,{actorId,id=pianoId}={}) {
           proof.revision===value.revision&&value.source===id&&proof.source===id&&
           value.keyId===id+':key:'+args.midi&&value.midi===args.midi&&value.velocity===args.velocity&&
           value.travel>=.006&&value.released===true&&proof.released===true&&key.travel<1e-6&&
-          typeof value.startedAt==='number'&&['sample-pack','synthetic'].includes(value.timbre));
-        return {verified:ok,kind:'entity-key-travel-and-spatial-audio',note:value,physicsVerified:false};
+          (motionOnly?value.timbre==='silent'&&value.peak>=value.travel:
+            typeof value.startedAt==='number'&&['sample-pack','synthetic'].includes(value.timbre)));
+        return {verified:ok,kind:motionOnly?'entity-key-travel':'entity-key-travel-and-spatial-audio',note:value,physicsVerified:false};
       }
     });
   }catch(error){removeEntity();throw error;}
   async function enableAudio(){
+    if(motionOnly)throw fail('PIANO_AUDIO_REQUIRED');
     if(closed)throw fail('MUSIC_CLOSED');
     if(piano){await audioLease.listener.context.resume();return read();}
     if(enabling)return enabling;

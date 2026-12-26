@@ -49,7 +49,10 @@ export function dailyPlan(state,minute,finance,actions){
     goals.push('work_cafe');
     if(finance.lampAvailable)goals.push('buy_lamp','place_lamp');
   }
-  if(!today?.done.music_hall)goals.push('music_hall');
+  if(state.piano?.history.at(-1)?.day!==day){
+    if(!actions.includes('practice_piano')&&!today?.done.music_hall)goals.push('music_hall');
+    goals.push('practice_piano');
+  }
   const carried=memory.pending.filter(a=>goals.includes(a));
   const agenda=[...new Set(goals)];
   const recentBlocks=new Set(state.history.filter(e=>e.status==='blocked'&&minute-e.minute<60).map(e=>e.action));
@@ -60,7 +63,7 @@ export function dailyPlan(state,minute,finance,actions){
   const allowed=remaining.length?remaining:actions;
   const priorities=agenda.filter(a=>allowed.includes(a));
   const missedMusic=yesterday?.unfinished.includes('music_hall')&&priorities.includes('music_hall');
-  const preferred=missedMusic&&priorities[0]==='work_cafe'&&finance.balance>=finance.price
+  const preferred=priorities.includes('practice_piano')?'practice_piano':missedMusic&&priorities[0]==='work_cafe'&&finance.balance>=finance.price
     ?'music_hall':priorities[0];
   const relevant=memory.days.filter(r=>agenda.some(a=>r.blocked[a]||r.done[a])).slice(-2);
   return {agenda,carried,preferred,allowed,avoid,

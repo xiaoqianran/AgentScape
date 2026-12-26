@@ -64,3 +64,11 @@ The model selects only offered activity IDs. The host supplies actor, order, pro
 In hosted mode, connect as operator or A and expand the resident journal. The player and B do not receive A's journal or agenda. The host keeps eight recent events, summaries of up to 30 active simulation days, pending activities and the last successful day per activity. Legacy event fragments are marked partial. Skipped days create no synthetic work or income.
 
 Each decision checks current cash, availability, ownership, fatigue and location. Yesterday's missed visit can take priority over optional work. Failed choices are deferred when alternatives exist. The model sees recent and relevant summaries, a preferred activity and only currently eligible actions. It can defer the preference. All summaries derive from committed host outcomes. Earnings and expenses use the actual ledger delta. The journal shares the world checkpoint and does not require a second store or an additional model request.
+
+### Resident A piano practice (R5)
+
+Hosted Life offers one verified drill per simulation day. A visit alone gives no credit. The host approaches the fixed grand piano, invokes each supported key on the installed geometry and checks travel and release. It records observed onsets, velocities and peak depths. No audio device is required on the host.
+
+The controller learns four velocity settings for soft/accented white/black keys. A hit is within 0.15 mm of its target. A missed key prompts a slower repeat with extra focus on the largest error. Full accuracy advances the next exercise up to level 3. The metric is simulated key-depth control, not human hand contact, memorization or general musicianship. The latest performance and up to 30 summaries share the world checkpoint.
+
+In the hosted piano panel enable 听后续练习 to hear newly committed practice or press 回放最近练习. The browser uses synthesized Web Audio and the stored timing. Replay grants no credit. Reconnecting does not replay old notes.

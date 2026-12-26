@@ -27,6 +27,12 @@ it('projects only committed markers and coalesces redraw, resize and disposal wi
   try{
     view=await mountHostedDistrictView({});
     const host=instances.at(-1),marker=id=>host.scene.getObjectByName(id);
+    const key=marker('music_hall_piano:key:60');
+    expect(key.rotation.x).toBe(0);
+    view.playKeys([{midi:60,velocity:.7,atMs:50}],.1);
+    expect(key.rotation.x).toBeGreaterThan(.06);
+    view.playKeys([],0);
+    expect(key.rotation.x).toBe(0);
     expect(host.environment.id).toBe('life-district');
     expect(host.options.authoringStage).toBe(false);
     expect(marker('life_player').visible).toBe(false);

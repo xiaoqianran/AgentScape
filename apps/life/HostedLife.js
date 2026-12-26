@@ -1,3 +1,4 @@
+import {practicePlayer} from './domain/music/PracticePlayer.js';
 import {districtLocations} from '../../modules/world/content/lifeDistrictLayout.js';
 import './hosted.css';
 const residents=['life_resident_a','life_resident_b'],actors=['life_player',...residents];
@@ -26,6 +27,8 @@ export function mountHostedLife(){
   <label>专用令牌<input id="host-token" type="password" required autocomplete="off"></label><button>连接</button></form>
   <button id="host-disconnect" disabled>断开</button><p id="host-status" role="status">未连接</p>
   <div id="host-role"></div><div id="host-luna"></div><details id="host-journal" hidden><summary>居民 A · 生活日记与计划</summary><div id="host-days"></div></details><div id="host-poses"></div>
+  <section id="host-practice" hidden><h2>居民 A · 钢琴练习</h2><p></p><small></small>
+  <label><input type="checkbox">听后续练习</label><button disabled>回放最近练习</button><output></output><details hidden><summary>近 30 次练习 · 误差 ≤ 0.15 mm 达标</summary><ol></ol></details></section>
   <section id="host-player" hidden><h2>咖啡订单</h2>
   <div class="summary"><span>订单</span><strong id="host-order-status">—</strong></div>
   <div class="summary"><span>咖啡豆</span><strong id="host-stock">—</strong></div>
@@ -39,6 +42,7 @@ export function mountHostedLife(){
   <label>活动<select id="host-activity"><option value="shift">工作室值班</option><option value="break">回住宅休息地点</option><option value="meeting">共同会面</option></select></label>
   <button id="host-pause" hidden></button><button id="host-schedule">安排当前到期任务</button></section>
   <p id="host-intent"></p><h2>我的任务回执</h2><ul id="host-receipts"></ul><h2>日程</h2><ul id="host-events"></ul></aside>`;
+  const practice=practicePlayer($('host-practice'),(notes,t)=>projection?.view?.playKeys(notes,t));
   const map=$('host-map');
   for(const room of districtLocations){
     const el=document.createElement('div');el.className='host-room';el.style.left=((room.x+19)/38*100)+'%';el.style.background='#'+room.tint.toString(16);el.textContent=room.label;map.append(el);
@@ -90,7 +94,8 @@ export function mountHostedLife(){
     const changed=snapshot&&snapshot.epoch!==v.epoch;
     snapshot=v;stale=false;
     const a=v.autonomy,last=a?.history.at(-1);
-    const names={work_cafe:'咖啡配送',buy_lamp:'购买台灯',place_lamp:'放置台灯',home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
+    practice.update(a,v.epoch);
+    const names={practice_piano:'练习钢琴',work_cafe:'咖啡配送',buy_lamp:'购买台灯',place_lamp:'放置台灯',home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
     const source={model:'模型',rule:'规则',fallback:'降级'};
     $('host-journal').hidden=!a?.agenda;
     const describe=counts=>Object.entries(counts).map(([key,n])=>names[key]+' ×'+n).join('、');
@@ -170,6 +175,7 @@ export function mountHostedLife(){
     finally{reading=false;}
   }
   function disconnect(){
+    practice.close();
     connection?.controller.abort();disposeProjection();connection=null;snapshot=null;stale=true;busy=false;
     $('badge').textContent='宿主模式 · 未连接';$('host-status').textContent='已断开，本地模式未启动';
     $('host-freshness').textContent='尚无已验证位置';

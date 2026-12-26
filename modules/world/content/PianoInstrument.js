@@ -8,8 +8,13 @@ const silent = '无可用空间音频';
 const synthetic = '合成后备音色（非施坦威实录）';
 const err = (code, message) => Object.assign(new Error(message), { code });
 
+export function keyAngle(black,velocity,t){
+  const level=t<.07?Math.max(0,t/.07):t<.14?1:Math.max(0,1-(t-.14)/.12);
+  return level*((black?.105:.067)+velocity*.02);
+}
+
 /** Instrument motion is project-defined, not finger contact or a Rapier force assertion. */
-export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,object:hostObject=null}={}) {
+export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,object:hostObject=null,motionOnly=false}={}) {
   const geometry=hostObject?getGrandPianoGeometry(hostObject):createGrandPianoGeometry(THREE,{id,position,yaw});
   if(!geometry)throw err('PIANO_GEOMETRY_REQUIRED','钢琴实体缺少真实琴键');
   const {object,keys,benchTop,seatAnchor,disposeGeometry}=geometry;
@@ -79,7 +84,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     if (typeof velocity!=='number' || !Number.isFinite(velocity) || velocity<0 || velocity>1)
       throw err('PIANO_VELOCITY_INVALID','按键力度必须在 0 到 1 之间');
     if (signal?.aborted) throw err('PIANO_KEY_CANCELLED','演奏动作已取消');
-    if (!audible()) throw err('PIANO_AUDIO_REQUIRED','请先启用场景声音');
+    if (!motionOnly&&!audible()) throw err('PIANO_AUDIO_REQUIRED','请先启用场景声音');
     if (pulses.has(midi)) throw err('PIANO_KEY_BUSY','该琴键还未回弹');
     return new Promise((resolve,reject)=>{
       const pulse={key,velocity,elapsed:0,previous:travel(key),signal,resolve,reject};
@@ -94,10 +99,18 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     for (const [voice,end] of voices) if (end<=context.currentTime) voices.delete(voice);
     for (const [midi,pulse] of pulses) {
       pulse.elapsed+=Math.min(dt,.05);
-      const t=pulse.elapsed, level=t<.07?t/.07:t<.14?1:Math.max(0,1-(t-.14)/.12);
-      pulse.key.pivot.rotation.x=level*((pulse.key.black?.105:.067)+pulse.velocity*.02);
+      const t=pulse.elapsed;
+      pulse.key.pivot.rotation.x=keyAngle(pulse.key.black,pulse.velocity,t);
       const measured=travel(pulse.key);
-      if (!pulse.receipt && pulse.previous<TRIGGER_TRAVEL && measured>=TRIGGER_TRAVEL) {
+      if(motionOnly){
+        pulse.peak=Math.max(pulse.peak??0,measured);
+        if(!pulse.receipt&&measured>=TRIGGER_TRAVEL){
+          lastPress=pulse.receipt={revision:++revision,keyId:keyId(midi),midi,velocity:pulse.velocity,
+            travel:measured,source:id,timbre:'silent',onset:t,released:false,physicsVerified:false};
+        }
+        if(pulse.receipt)pulse.receipt.peak=pulse.peak;
+      }
+      if (!motionOnly && !pulse.receipt && pulse.previous<TRIGGER_TRAVEL && measured>=TRIGGER_TRAVEL) {
         if (!audible()) {release(midi,pulse,err('PIANO_AUDIO_REQUIRED','按键时音频上下文不可用')); continue;}
         const recorded=covered.has((midi-FIRST)*128+Math.round(pulse.velocity*127));
         const instrument=recorded?bank:fallback;

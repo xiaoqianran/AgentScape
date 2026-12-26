@@ -5,6 +5,7 @@ import {openScene} from '../../../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../../../application/scene/ScenePackage.js';
 import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
 import {actorId,orderId,createDistrictProject,residentIds,destinations} from '../../district.js';
+import {lesson,rehearse} from '../music/Practice.mjs';
 import {trades,residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
 import {enrollLifeAccount,lifeEconomyCodec,createLifeEconomy} from '../economy/LifeEconomy.js';
@@ -183,7 +184,7 @@ export async function withResidentShiftHost(options,serve){
         const at=state.paused?(state.history.at(-1)?.minute??0):minute;
         const finance=finances(Math.floor(at/1440));
         const {agenda}=plan(state,at,'street',finance);
-        return {autonomy:{...visible,...(privateView?{memory,agenda}:{}),balance:wallet.balance,
+        return {autonomy:{...visible,lesson:lesson(state.piano),...(privateView?{memory,agenda}:{}),balance:wallet.balance,
           ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
       };
       const observe=p=>{
@@ -249,7 +250,15 @@ export async function withResidentShiftHost(options,serve){
           const a=decision.action;
           const target=a==='stroll'?[poses[resident][0]<0?3:-3,0,2.8]:stops[a];
           let ok=true;
-          if(trades.includes(a)){
+          let piano=state.piano;
+          if(a==='practice_piano'){
+            try{
+              const pos=scene.inspectPhysics({id:'music_hall_piano'}).position;
+              await navigate(scene,resident,[pos[0],pos[1],pos[2]+1.7],maxSteps);
+              piano=await rehearse(scene,resident,piano,intent.day,
+                input=>runJob(scene,scene.interact(input).id,maxSteps));
+            }catch(error){ok=false;console.warn('Practice blocked',error.code??error.message);}
+          }else if(trades.includes(a)){
             const account=residentWallet();
             const physical=input=>runJob(scene,scene.interact({actor:resident,...input}).id,maxSteps);
             try{
@@ -272,7 +281,7 @@ export async function withResidentShiftHost(options,serve){
             }
           }
           const updatedWallet=residentWallet().status();
-          const next=advance({...state,day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance);
+          const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance);
           const updated=committedPositions();
           const cafe=await readLifeCafe(scene,economy),items=committedLifeObjects(scene);
           await persist({...record,autonomy:next,bundle:(await scene.save()).value});
