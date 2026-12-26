@@ -5,10 +5,10 @@ import {openScene} from '../../../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../../../application/scene/ScenePackage.js';
 import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
 import {actorId,orderId,createDistrictProject,residentIds,destinations} from '../../district.js';
-import {residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
+import {trades,residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
-import {lifeEconomyCodec,createLifeEconomy} from '../economy/LifeEconomy.js';
-import {initializeLifeCafe,readLifeCafe,fulfillLifeCoffee} from '../economy/LifeCafe.js';
+import {enrollLifeAccount,lifeEconomyCodec,createLifeEconomy} from '../economy/LifeEconomy.js';
+import {coffeeWage,verifyResidentPay,ensureDeliveryTables,initializeLifeCafe,readLifeCafe,fulfillLifeCoffee} from '../economy/LifeCafe.js';
 import {buyLifeLamp,placeLifeLamp,committedLifeObjects,lampId,desk} from '../economy/LifeShop.js';
 
 const SHIFT='Studio opening shift', BREAK='Home break arrival', MEETING='Studio rendezvous';
@@ -119,7 +119,7 @@ export async function withResidentShiftHost(options,serve){
       const actions=record.playerRequests??[];
       if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!r.activity&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
-    const scene=record?await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]}):await openScene({project:createDistrictProject(),extensionCodecs:[lifeEconomyCodec]});
+    let scene=record?await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]}):await openScene({project:createDistrictProject(),extensionCodecs:[lifeEconomyCodec]});
     const enabled=options.autonomy, resident=residentIds[0];
     const stops={...destination,home:home[0]};
     let controller;
@@ -131,22 +131,42 @@ export async function withResidentShiftHost(options,serve){
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
       if(migrated&&record?.playerRequests?.some(r=>r.activity))fail('LIFE_CAFE_BAD_CHECKPOINT');
       if(migrated)await initializeLifeCafe(scene);
-      const economy=createLifeEconomy(scene,{actorId});
+      const accounts=scene.extensionState.get(lifeEconomyCodec.id).definition.accounts??[];
+      if(accounts.some(id=>id!==resident))fail('LIFE_CAFE_BAD_CHECKPOINT');
+      const enrolling=enabled&&!accounts.includes(resident);
+      if(enrolling){
+        await enrollLifeAccount(scene,resident);
+        await ensureDeliveryTables(scene);
+      }
+      let economy=createLifeEconomy(scene,{actorId});
+      const residentWallet=()=>createLifeEconomy(scene,{actorId:resident});
+      let wallet=enabled?residentWallet().status():null;
+      if(accounts.includes(resident))await verifyResidentPay(scene,residentWallet().status());
+      const jobId=day=>'cafe_'+resident+'_'+day;
+      function finances(day){
+        const lamp=economyView.lamp;
+        const uncertain=record.playerRequests?.some(r=>r.activity&&r.status==='unknown');
+        return {balance:wallet.balance,price:lamp.price,wage:coffeeWage,
+          canWork:!uncertain&&economyView.stock>(economyView.orderStatus==='pending'?1:0)&&
+            !wallet.receipts.some(r=>r.orderId===jobId(day)),
+          canBuy:!uncertain&&!lamp.ownerId&&lamp.onCounter&&wallet.balance>=lamp.price,
+          canPlace:!uncertain&&lamp.ownerId===resident&&lamp.onCounter&&!lamp.installed};
+      }
       economyView=await readLifeCafe(scene,economy);
       if(!record)await persist({schema:'agentscape.life-shifts.v1',scope,bundle:(await scene.save()).value,receipts:[]});
       else if(record.receipts.some(r=>r.status==='started')||record.playerRequests?.some(r=>r.status==='started')){
         const recover=rows=>rows.map(r=>r.status==='started'?{...r,status:'unknown'}:r);
         await persist({...record,receipts:recover(record.receipts),...(record.playerRequests?{playerRequests:recover(record.playerRequests)}:{})});
       }
-      if(migrated&&existing)await persist({...record,bundle:(await scene.save()).value});
       const fulfilled=(record.playerRequests??[]).filter(r=>r.activity==='coffee'&&r.status==='verified');
       if(fulfilled.length>1||fulfilled.some(r=>r.objectId!==economyView.objectId||
         economyView.orderStatus!=='completed'||!economyView.supported||!economyView.receipts.some(w=>Object.keys(r.wage).every(key=>w[key]===r.wage[key]))))fail('LIFE_CAFE_BAD_CHECKPOINT');
       const bought=(record.playerRequests??[]).filter(r=>r.activity==='buy-lamp'&&r.status==='verified');
       const placed=(record.playerRequests??[]).filter(r=>r.activity==='place-lamp'&&r.status==='verified');
-      if(bought.length>1||placed.length>1||Boolean(bought.length)!==Boolean(economyView.lamp.ownerId)||
-          Boolean(placed.length)!==economyView.lamp.installed||bought.some(r=>r.purchase.requestId!==r.id||
+      if(bought.length>1||placed.length>1||Boolean(bought.length)!==(economyView.lamp.ownerId===actorId)||
+          Boolean(placed.length)!==(economyView.lamp.installed&&economyView.lamp.ownerId===actorId)||bought.some(r=>r.purchase.requestId!==r.id||
           !economyView.receipts.some(w=>Object.keys(r.purchase).every(key=>w[key]===r.purchase[key]))))fail('LIFE_SHOP_BAD_CHECKPOINT');
+      if((migrated||enrolling)&&existing)await persist({...record,bundle:(await scene.save()).value});
       poses=committedPositions();objects=committedLifeObjects(scene);
       const authorize=(p,write=false)=>{
         if(closed||p!==principal&&(write||!readers.has(p)&&!(playerPrincipal&&p===playerPrincipal)))fail('LIFE_SHIFT_FORBIDDEN');
@@ -156,7 +176,8 @@ export async function withResidentShiftHost(options,serve){
         const work=tail.then(()=>{if(fault)fail('LIFE_SHIFT_REOPEN_REQUIRED');return fn();});
         tail=work.catch(()=>{});return work;
       };
-      const autonomy=()=>enabled?{autonomy:record.autonomy??initial()}:{};
+      const autonomy=()=>enabled?{autonomy:{...(record.autonomy??initial()),balance:wallet.balance,
+        ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}}:{};
       const observe=p=>{
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
@@ -203,7 +224,7 @@ export async function withResidentShiftHost(options,serve){
           const last=state.history.at(-1);
           if(last?.action==='rest'&&last.status==='verified'&&location==='home')
             state={...state,energy:Math.min(100,state.energy+40)};
-          const intent=plan(state,minute,location);
+          const intent=plan(state,minute,location,finances(Math.floor(minute/1440)));
           // Reserve before sending so stale, cancelled and interrupted requests count too.
           if(enabled.policy&&intent.view.actions.length>1&&intent.calls<24){
             await persist({...record,autonomy:{...(record.autonomy??initial()),day:intent.day,calls:intent.calls+1}});
@@ -220,7 +241,22 @@ export async function withResidentShiftHost(options,serve){
           const a=decision.action;
           const target=a==='stroll'?[poses[resident][0]<0?3:-3,0,2.8]:stops[a];
           let ok=true;
-          if(target){
+          if(trades.includes(a)){
+            const account=residentWallet();
+            const physical=input=>runJob(scene,scene.interact({actor:resident,...input}).id,maxSteps);
+            try{
+              if(a==='work_cafe')await fulfillLifeCoffee(scene,account,physical,jobId(intent.day));
+              else if(a==='buy_lamp')await buyLifeLamp(scene,account,physical,crypto.randomUUID());
+              else await placeLifeLamp(scene,account,physical);
+            }catch(error){
+              // No external effects. Discard partial reservations, carries and payments together.
+              scene.close();
+              scene=await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]});
+              economy=createLifeEconomy(scene,{actorId});
+              ok=false;
+              console.warn('Resident trade blocked',a,error.code??'LIFE_TRADE_FAILED');
+            }
+          }else if(target){
             try{await navigate(scene,resident,target,maxSteps);}
             catch(error){
               if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED'].includes(error.code))throw error;
@@ -228,9 +264,10 @@ export async function withResidentShiftHost(options,serve){
             }
           }
           const next=advance({...state,day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok);
-          const updated=committedPositions();
+          const updated=committedPositions(),updatedWallet=residentWallet().status();
+          const cafe=await readLifeCafe(scene,economy),items=committedLifeObjects(scene);
           await persist({...record,autonomy:next,bundle:(await scene.save()).value});
-          poses=updated;
+          poses=updated;wallet=updatedWallet;economyView=cafe;objects=items;
         });
       }
       function shopAction(p,input,activity){
@@ -248,7 +285,7 @@ export async function withResidentShiftHost(options,serve){
             if(economyView.balance<lamp.price)fail('LIFE_ECONOMY_INSUFFICIENT_BALANCE');
             if(!lamp.onCounter)fail('LIFE_SHOP_LAMP_NOT_ON_COUNTER');
           }else{
-            if(!lamp.ownerId)fail('LIFE_SHOP_NOT_OWNED');
+            if(lamp.ownerId!==actorId)fail('LIFE_SHOP_NOT_OWNED');
             if(lamp.installed)fail('LIFE_SHOP_ALREADY_INSTALLED');
             if(!lamp.onCounter)fail('LIFE_SHOP_PLACE_UNAVAILABLE');
           }

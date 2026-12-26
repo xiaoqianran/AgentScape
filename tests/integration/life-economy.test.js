@@ -10,7 +10,7 @@ import {createAssetModule} from '../../modules/asset/AssetModule.js';
 import {createHeadlessGLTFLoader} from '../../apps/mcp-server/HeadlessGLTFLoader.js';
 import {installHeadlessAssetIO} from '../../apps/mcp-server/HeadlessAssetIO.js';
 import {pumpScene} from '../helpers/pumpScene.js';
-import {lifeEconomyCodec,initializeLifeEconomy,createLifeEconomy} from '../../apps/life/domain/economy/LifeEconomy.js';
+import {enrollLifeAccount,lifeEconomyCodec,initializeLifeEconomy,createLifeEconomy} from '../../apps/life/domain/economy/LifeEconomy.js';
 
 const actorId='life_player',orderId='coffee_today';
 const codecs=[lifeEconomyCodec],room='monument-hall';
@@ -110,6 +110,11 @@ it('pays only a verified coffee delivery, sells a particular real lamp once, and
     expect(await economy(scene).buy({sku:'desk-lamp',requestId:'purchase1'})).toEqual(purchase);
     await expect(economy(scene).buy({sku:'spare-lamp',requestId:'purchase1'})).rejects.toThrow('LIFE_ECONOMY_REQUEST_CONFLICT');
     await expect(economy(scene).buy({sku:'desk-lamp',requestId:'purchase2'})).rejects.toThrow('LIFE_ECONOMY_SOLD_OUT');
+    await enrollLifeAccount(scene,'other_actor');
+    const other=createLifeEconomy(scene,{actorId:'other_actor'});
+    await expect(other.claimWage({orderId})).rejects.toThrow('LIFE_ECONOMY_ORDER_UNVERIFIED');
+    await expect(other.buy({sku:'desk-lamp',requestId:'purchase1'})).rejects.toThrow('LIFE_ECONOMY_REQUEST_CONFLICT');
+    expect(other.status()).toMatchObject({balance:0,receipts:[]});
     await physical(scene,'pickup','shop_lamp');
     await physical(scene,'place','home_table',{surfaceId:'top'});
     expect(hasRelation(scene,'shop_lamp','home_table')).toBe(true);

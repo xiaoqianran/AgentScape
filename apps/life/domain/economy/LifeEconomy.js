@@ -6,7 +6,7 @@ const price=credits.min(1);
 const wage=z.strictObject({productId:id,amount:price});
 const item=z.strictObject({sku:id,entityId:id,price,shopSupportId:id.optional()});
 const definition=z.strictObject({
-  actorId:id,openingBalance:credits.default(0),
+  actorId:id,accounts:z.array(id).max(64).optional(),openingBalance:credits.default(0),
   wages:z.array(wage).max(128),stock:z.array(item).max(512)
 });
 const money=z.strictObject({id:z.string().max(256),actorId:id,amount:price});
@@ -36,9 +36,14 @@ function parseWallet(input) {
   const wages=new Map(d.wages.map(w=>[w.productId,w.amount]));
   const stock=new Map(d.stock.map(i=>[i.sku,i]));
   const ids=new Set(),owned=new Set();
-  let balance=d.openingBalance;
+  const balances=new Map([[d.actorId,d.openingBalance]]);
+  for(const actor of d.accounts??[]){
+    check(!balances.has(actor),'LIFE_ECONOMY_INVALID_DEFINITION');
+    balances.set(actor,0);
+  }
   for(const r of s.receipts){
-    check(r.actorId===d.actorId&&!ids.has(r.id),'LIFE_ECONOMY_INVALID_RECEIPT');
+    let balance=balances.get(r.actorId);
+    check(balance!==undefined&&!ids.has(r.id),'LIFE_ECONOMY_INVALID_RECEIPT');
     ids.add(r.id);
     if(r.kind==='wage'){
       check(r.id===receiptId(r.kind,r.orderId)&&wages.get(r.productId)===r.amount,
@@ -51,9 +56,10 @@ function parseWallet(input) {
       owned.add(i.sku);
       balance-=r.amount;
     }
+    balances.set(r.actorId,balance);
     check(balance>=0&&balance<=1_000_000_000,'LIFE_ECONOMY_INVALID_BALANCE');
   }
-  check(s.balance===balance,'LIFE_ECONOMY_INVALID_BALANCE');
+  check(s.balance===balances.get(d.actorId),'LIFE_ECONOMY_INVALID_BALANCE');
   return value;
 }
 
@@ -73,11 +79,25 @@ function stockEntity(scene,item){
     'LIFE_ECONOMY_STOCK_UNAVAILABLE');
 }
 
-function view(value){
+// Extra accounts start at zero. Derive their balances from the same immutable
+// ledger as stock ownership, retaining the v1 primary balance for old saves.
+function balanceOf({definition,state},actor){
+  if(actor===definition.actorId)return state.balance;
+  return state.receipts.reduce((sum,r)=>r.actorId!==actor?sum:sum+(r.kind==='wage'?r.amount:-r.amount),0);
+}
+export async function enrollLifeAccount(scene,actor){
+  const expectedRevision=scene.getRevision(),value=scene.extensionState.get(extensionId);
+  assertActor(scene,actor);
+  if(value.definition.actorId===actor||value.definition.accounts?.includes(actor))return;
+  (value.definition.accounts??=[]).push(actor);
+  await scene.extensionState.set(extensionId,value,{required:true,expectedRevision});
+}
+
+function view(value,actor=value.definition.actorId){
   const {definition:d,state:s}=value;
   const owners=new Map(s.receipts.filter(r=>r.kind==='purchase').map(r=>[r.sku,r.actorId]));
-  return {actorId:d.actorId,balance:s.balance,stock:d.stock.map(i=>({...i,ownerId:owners.get(i.sku)??null})),
-    receipts:structuredClone(s.receipts)};
+  return {actorId:actor,balance:balanceOf(value,actor),stock:d.stock.map(i=>({...i,ownerId:owners.get(i.sku)??null})),
+    receipts:structuredClone(s.receipts.filter(r=>r.actorId===actor))};
 }
 
 // Trusted game bootstrap only. Never expose this operation or the raw Scene
@@ -101,13 +121,13 @@ export function createLifeEconomy(scene,{actorId}){
   const read=()=>{
     const revision=scene.getRevision(),value=scene.extensionState.get(extensionId);
     check(value,'LIFE_ECONOMY_NOT_INITIALIZED');
-    check(actorId===value.definition.actorId,'LIFE_ECONOMY_ACTOR_FORBIDDEN');
+    check(actorId===value.definition.actorId||value.definition.accounts?.includes(actorId),'LIFE_ECONOMY_ACTOR_FORBIDDEN');
     assertActor(scene,actorId);
     return {revision,value};
   };
   async function post(value,revision,receipt,delta){
     check(value.state.receipts.length<10_000,'LIFE_ECONOMY_RECEIPT_LIMIT');
-    value.state.balance+=delta;
+    if(actorId===value.definition.actorId)value.state.balance+=delta;
     value.state.receipts.push(receipt);
     // One Scene Runtime mutation captures balance/receipt/stock ownership in the
     // same world snapshot. CAS refuses a trade whose observed version changed.
@@ -115,18 +135,21 @@ export function createLifeEconomy(scene,{actorId}){
     return structuredClone(receipt);
   }
   return Object.freeze({
-    status(){return view(read().value);},
+    status(){return view(read().value,actorId);},
     async claimWage(input){
       const {orderId}=wageRequest.parse(input),{revision,value}=read();
       const key=receiptId('wage',orderId);
       const existing=value.state.receipts.find(r=>r.id===key);
-      if(existing)return structuredClone(existing);
+      if(existing){
+        check(existing.actorId===actorId,'LIFE_ECONOMY_ORDER_UNVERIFIED');
+        return structuredClone(existing);
+      }
       const {value:commerce}=await scene.commerce({operation:'status',orderId});
       const order=commerce.orders?.find(o=>o.orderId===orderId);
       check(order&&order.status==='completed'&&order.actorId===actorId,'LIFE_ECONOMY_ORDER_UNVERIFIED');
       const policy=value.definition.wages.find(w=>w.productId===order.productId);
       check(policy,'LIFE_ECONOMY_WAGE_UNCONFIGURED');
-      check(value.state.balance+policy.amount<=1_000_000_000,'LIFE_ECONOMY_BALANCE_LIMIT');
+      check(balanceOf(value,actorId)+policy.amount<=1_000_000_000,'LIFE_ECONOMY_BALANCE_LIMIT');
       return post(value,revision,{id:key,kind:'wage',actorId,orderId,productId:order.productId,amount:policy.amount},policy.amount);
     },
     async buy(input){
@@ -134,13 +157,13 @@ export function createLifeEconomy(scene,{actorId}){
       const key=receiptId('purchase',requestId);
       const existing=value.state.receipts.find(r=>r.id===key);
       if(existing){
-        check(existing.sku===sku,'LIFE_ECONOMY_REQUEST_CONFLICT');
+        check(existing.actorId===actorId&&existing.sku===sku,'LIFE_ECONOMY_REQUEST_CONFLICT');
         return structuredClone(existing);
       }
       const product=value.definition.stock.find(i=>i.sku===sku);
       check(product,'LIFE_ECONOMY_UNKNOWN_SKU');
       check(!value.state.receipts.some(r=>r.kind==='purchase'&&r.sku===sku),'LIFE_ECONOMY_SOLD_OUT');
-      check(value.state.balance>=product.price,'LIFE_ECONOMY_INSUFFICIENT_BALANCE');
+      check(balanceOf(value,actorId)>=product.price,'LIFE_ECONOMY_INSUFFICIENT_BALANCE');
       stockEntity(scene,product);
       return post(value,revision,{id:key,kind:'purchase',actorId,requestId,sku,entityId:product.entityId,amount:product.price},-product.price);
     }

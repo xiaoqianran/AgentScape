@@ -90,10 +90,12 @@ export function mountHostedLife(){
     const changed=snapshot&&snapshot.epoch!==v.epoch;
     snapshot=v;stale=false;
     const a=v.autonomy,last=a?.history.at(-1);
-    const names={home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
+    const names={work_cafe:'咖啡配送',buy_lamp:'购买台灯',place_lamp:'放置台灯',home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
     const source={model:'模型',rule:'规则',fallback:'降级'};
     $('host-luna').textContent=a?['居民 A · '+(a.paused?'已暂停':'自主运行'),'精力 '+a.energy,'愉悦度 '+a.enjoyment,
       last?names[last.action]+' · '+source[last.source]+(last.status==='blocked'?' · 受阻':''):'等待首次决策',
+      '余额 '+a.balance,'已领薪 '+a.ledger.filter(r=>r.kind==='wage').length+' 次',
+      a.lampInstalled?'台灯已放在家中':a.lampOwned?'台灯待取':'尚未购买台灯',
       '模型请求 '+a.calls+'/24'].join(' ｜ '):'';
     $('badge').textContent='宿主模式 · 已连接';
     $('host-freshness').textContent='已提交快照 · 游戏分钟 '+v.gameMinute+' · 状态序号 '+v.sequence;
@@ -120,9 +122,9 @@ export function mountHostedLife(){
     $('host-order-status').textContent=e?.orderStatus==='completed'?'已送达':e?.orderStatus==='pending'?'待制作':e?.orderStatus??'—';
     $('host-stock').textContent=e?.stock??'—';$('host-wallet').textContent=e?.balance??'—';
     $('host-coffee-proof').textContent=e?.supported?'已提交实体咖啡杯，客桌物理支撑已验证。':e?'尚无已验证送达回执。':'';
-    const lamp=e?.lamp,lampState=lamp?.installed?'installed':lamp?.ownerId==='life_player'?'owned':lamp?.onCounter?'for-sale':'';
+    const lamp=e?.lamp,lampState=lamp?.installed?'installed':lamp?.ownerId==='life_player'?'owned':lamp?.ownerId?'sold':lamp?.onCounter?'for-sale':'';
     $('host-lamp-status').dataset.state=lampState;
-    $('host-lamp-status').textContent=lampState==='installed'?'已放在住宅':lampState==='owned'?'已购买':lampState==='for-sale'?'待购买':'—';
+    $('host-lamp-status').textContent=lamp?.ownerId==='life_resident_a'?(lamp.installed?'居民 A 已放在住宅':'已售给居民 A'):lampState==='installed'?'已放在住宅':lampState==='owned'?'已购买':lampState==='for-sale'?'待购买':'—';
     $('host-lamp-proof').textContent=lamp?.installed?'住宅桌面物理支撑已验证。':lamp?.onCounter?'店内柜台物理支撑已验证。':'';
     $('host-buy-lamp').textContent=lamp?'购买台灯（'+lamp.price+'）':'购买台灯';
     if(v.role==='player'&&actionIntent?.url===connection?.url){

@@ -3,7 +3,8 @@ import {destinations} from '../../district.js';
 
 const count=z.int().nonnegative();
 const places=destinations.map(([id])=>id);
-const action=z.enum([...places,'stroll','wait','rest']);
+export const trades=['work_cafe','buy_lamp','place_lamp'];
+const action=z.enum([...places,...trades,'stroll','wait','rest']);
 export const residentState=z.strictObject({
   paused:z.boolean(),energy:count.max(100),enjoyment:count.max(100),next:count,
   calls:count,day:count,history:z.array(z.strictObject({
@@ -11,14 +12,19 @@ export const residentState=z.strictObject({
   })).max(8)
 });
 export const initial=()=>({paused:false,energy:85,enjoyment:45,next:0,calls:0,day:0,history:[]});
-export function plan(state,minute,location){
+export function plan(state,minute,location,finance){
   const day=Math.floor(minute/1440),calls=day===state.day?state.calls:0;
   const tired=state.energy<=25;
   const actions=tired?[location==='home'?'rest':'home']:
     [...places.filter(p=>p!==location),'stroll','wait',...(location==='home'&&state.energy<90?['rest']:[])];
+  if(!tired&&finance){
+    if(finance.canWork)actions.unshift('work_cafe');
+    if(finance.canBuy)actions.unshift('buy_lamp');
+    if(finance.canPlace)actions.unshift('place_lamp');
+  }
   const recent=state.history.slice(-3).map(h=>h.action);
   const choice=actions.find(a=>!recent.includes(a))??actions[0];
-  return {day,calls,choice,view:{minute,location,energy:state.energy,enjoyment:state.enjoyment,history:state.history,actions}};
+  return {day,calls,choice,view:{minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,history:state.history,actions}};
 }
 export async function choose(plan,policy,signal){
   const {choice,view,calls}=plan;
@@ -35,7 +41,7 @@ export function advance(state,minute,decision,ok){
   const clamp=n=>Math.max(0,Math.min(100,n));
   const event={minute,action,source,status:ok?'verified':'blocked'};
   return residentState.parse({...state,next:minute+(ok?60:10),
-    energy:clamp(state.energy-(ok&&!['wait','rest'].includes(action)?12:0)),
+    energy:clamp(state.energy-(ok&&!['wait','rest'].includes(action)?(action==='work_cafe'?24:12):0)),
     enjoyment:clamp(state.enjoyment+(ok&&['music_hall','stroll'].includes(action)?15:-3)),
     history:[...state.history.slice(-7),event]});
 }

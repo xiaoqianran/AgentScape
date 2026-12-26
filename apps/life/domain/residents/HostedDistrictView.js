@@ -7,7 +7,7 @@ import {disposeObject3D} from '../../../../modules/rendering/disposeObject3D.js'
 import {actorId,residentIds} from '../../district.js';
 import {createRuntimeAssets} from '../../../../modules/asset/RuntimeAssets.js';
 import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
-const props=Object.freeze({home_desk:'table',shop_counter:'table',shop_lamp:'desk_lamp'});
+const props=Object.freeze({cafe_table_a:'table',cafe_table_b:'table',home_desk:'table',shop_counter:'table',shop_lamp:'desk_lamp'});
 
 const ids=[actorId,...residentIds];
 const colors=[0x274fff,0xa52eb5,0xdf6a25];
@@ -22,7 +22,7 @@ function checked(positions){
 function checkedObjects(objects){
   if(!objects||typeof objects!=='object'||Array.isArray(objects))throw Error('HOSTED_DISTRICT_BAD_OBJECTS');
   const entries=Object.entries(objects),vec=(v,n)=>Array.isArray(v)&&v.length===n&&[...v].every(x=>Number.isFinite(x)&&Math.abs(x)<=100);
-  if(entries.length>3||entries.some(([id,p])=>!Object.hasOwn(props,id)||!p||!vec(p.position,3)||!vec(p.quaternion,4)||
+  if(entries.length>Object.keys(props).length||entries.some(([id,p])=>!Object.hasOwn(props,id)||!p||!vec(p.position,3)||!vec(p.quaternion,4)||
     Math.abs(Math.hypot(...p.quaternion)-1)>.001))throw Error('HOSTED_DISTRICT_BAD_OBJECTS');
   return new Map(entries);
 }

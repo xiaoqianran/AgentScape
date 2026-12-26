@@ -52,3 +52,9 @@ Keep the existing private LIFE_HOST_DIR, origin and four role tokens described i
 Hybrid reads AGENTSCAPE_TEST_LLM_BASE_URL, AGENTSCAPE_TEST_LLM_API_KEY and AGENTSCAPE_TEST_LLM_MODEL from the host environment. Only A's simulation minute, location, energy, enjoyment, last eight activity results and candidate actions go to the configured provider. Token totals are logged when returned. Use rule for offline decisions or off (default) to disable. No model runs in the browser.
 
 Open /apps/life/?mode=host and connect as operator to pause or resume autonomous choices. Manual appointments remain independent. Existing local Life stays unchanged. The first decision is due at the next host poll. Activities normally take 60 game minutes, blocked attempts retry after 10. Rest recovers energy at the next due decision at home. No offline action replay. Limit 24 model requests per simulated day, including reserved requests discarded after concurrent changes. Timeout or invalid output uses a marked fallback. Visits only verify arrival, without purchases, wages or playing the piano.
+
+### Resident A economy (R3)
+
+With autonomy enabled, the host enrolls A once with zero credits. Each simulated day can offer one coffee shift while supplies last. Of three portions, one stays reserved for the original player order until fulfilled. The two resident orders use separate physical guest tables. This district has no automatic restock. A verified delivery earns 12 credits. The shared shop has one desk lamp for 8. Either the player or A may buy it first. Only its owner can take it home. Disabling autonomy keeps purchases and wages intact.
+
+The model selects only offered activity IDs. The host supplies actor, order, product and price. A trade commits with its physical scene and history, or the previous saved scene is reopened. Uncertain player trades block autonomous transactions until resolved. Operator and player panels show A's balance, wage count and lamp status.

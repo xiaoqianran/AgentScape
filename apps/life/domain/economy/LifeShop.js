@@ -1,4 +1,3 @@
-import {actorId} from '../../district.js';
 const fail=code=>{throw Object.assign(Error(code),{code});};
 export const lampId='shop_lamp',sku='desk-lamp',counter='shop_counter',desk='home_desk';
 const supported=(scene,target)=>scene.verify([{id:'life-lamp-support',kind:'relation-exists',subject:lampId,predicate:'ON',object:target}]).verification.status==='verified';
@@ -6,12 +5,13 @@ export function readLifeLamp(scene,wallet){
   const item=wallet.stock.find(i=>i.sku===sku&&i.entityId===lampId&&i.shopSupportId===counter);
   if(!item)fail('LIFE_SHOP_LAMP_MISSING');
   const installed=supported(scene,desk),onCounter=supported(scene,counter);
-  if(item.ownerId!==null&&item.ownerId!==actorId||installed&&!item.ownerId||
-      item.ownerId===actorId&&!(installed||onCounter))fail('LIFE_SHOP_SUPPORT_UNVERIFIED');
+  if(installed&&!item.ownerId||
+      item.ownerId!==null&&!(installed||onCounter))fail('LIFE_SHOP_SUPPORT_UNVERIFIED');
   return {ownerId:item.ownerId,price:item.price,installed,onCounter};
 }
 export function committedLifeObjects(scene){
-  return Object.fromEntries([lampId,desk,counter].map(id=>{
+  const tables=scene.snapshot().objects.filter(o=>o.id==='cafe_table_a'||o.id==='cafe_table_b').map(o=>o.id);
+  return Object.fromEntries([lampId,desk,counter,...tables].map(id=>{
     const {position,quaternion}=scene.inspectPhysics({id});
     return [id,{position:[...position],quaternion:[...quaternion]}];
   }));
@@ -22,8 +22,8 @@ export async function buyLifeLamp(scene,economy,physical,requestId){
   return {objectId:lampId,purchase:await economy.buy({sku,requestId})};
 }
 export async function placeLifeLamp(scene,economy,physical){
-  const lamp=readLifeLamp(scene,economy.status());
-  if(lamp.ownerId!==actorId||!lamp.onCounter||lamp.installed)fail('LIFE_SHOP_PLACE_UNAVAILABLE');
+  const wallet=economy.status(),lamp=readLifeLamp(scene,wallet);
+  if(lamp.ownerId!==wallet.actorId||!lamp.onCounter||lamp.installed)fail('LIFE_SHOP_PLACE_UNAVAILABLE');
   await physical({action:'pickup',target:lampId});
   await physical({action:'place',target:desk,surfaceId:'top'});
   if(!supported(scene,desk))fail('LIFE_SHOP_SUPPORT_UNVERIFIED');
