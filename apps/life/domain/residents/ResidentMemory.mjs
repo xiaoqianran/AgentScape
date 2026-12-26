@@ -53,29 +53,51 @@ export function dailyPlan(state,minute,finance,actions){
     if(!actions.includes('practice_piano')&&!today?.done.music_hall)goals.push('music_hall');
     goals.push('practice_piano');
   }
-  const carried=memory.pending.filter(a=>goals.includes(a));
   const agenda=[...new Set(goals)];
-  const recentBlocks=new Set(state.history.filter(e=>e.status==='blocked'&&minute-e.minute<60).map(e=>e.action));
-  const avoid=actions.filter(a=>a!=='rest'&&(
-    recentBlocks.has(a)||
-    (!today&&yesterday?.blocked[a]&&!yesterday.done[a])));
-  const remaining=actions.filter(a=>!avoid.includes(a));
+  const carried=memory.pending.filter(a=>agenda.includes(a));
+  const recentBlocks=new Set();
+  for(const event of state.history){
+    if(event.status==='blocked'&&minute-event.minute<60)recentBlocks.add(event.action);
+  }
+  const avoid=[],remaining=[];
+  for(const action of actions){
+    const blocked=action!=='rest'&&(recentBlocks.has(action)||
+      (!today&&yesterday?.blocked[action]&&!yesterday.done[action]));
+    (blocked?avoid:remaining).push(action);
+  }
   const allowed=remaining.length?remaining:actions;
   const priorities=agenda.filter(a=>allowed.includes(a));
   const missedMusic=yesterday?.unfinished.includes('music_hall')&&priorities.includes('music_hall');
   const preferred=priorities.includes('practice_piano')?'practice_piano':missedMusic&&priorities[0]==='work_cafe'&&finance.balance>=finance.price
     ?'music_hall':priorities[0];
-  const relevant=memory.days.filter(r=>agenda.some(a=>r.blocked[a]||r.done[a])).slice(-2);
+  const relevant=[];
+  for(let i=memory.days.length-1;i>=0&&relevant.length<2;i--){
+    const row=memory.days[i];
+    if(agenda.some(a=>row.blocked[a]||row.done[a]))relevant.unshift(row);
+  }
   return {agenda,carried,preferred,allowed,avoid,
     memory:{today,yesterday,relevant,lastSuccess:memory.milestones}};
 }
 
-export function remember(state,event,agenda,delta){
-  const memory=structuredClone(recall(state));
+function recordOutcome(memory,event,agenda,delta){
   const row=append(memory,event,delta,false);
   const pending=agenda.filter(a=>event.status!=='verified'||a!==event.action);
   if(event.status==='blocked')pending.unshift(event.action);
   memory.pending=[...new Set(pending)].slice(0,5);
   row.unfinished=[...memory.pending];
   return memory;
+}
+
+export function remember(state,event,agenda,delta){
+  return recordOutcome(structuredClone(recall(state)),event,agenda,delta);
+}
+
+// Internal to ResidentRuntime: the subsequent schema parse validates and detaches
+// this snapshot. Copy only fields recordOutcome can write before that parse.
+export function stageMemory(state,event,agenda,delta){
+  const previous=recall(state),days=previous.days.slice(),last=days.at(-1);
+  if(last?.day===dayOf(event.minute)){
+    days[days.length-1]={...last,done:{...last.done},blocked:{...last.blocked}};
+  }
+  return recordOutcome({...previous,days,milestones:{...previous.milestones}},event,agenda,delta);
 }

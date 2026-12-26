@@ -73,3 +73,52 @@ The distinct placement operation is only for the owned lamp. It actually picks u
 The committed state includes economy.lamp (ownerId, price, onCounter, installed) for the player and an allowlisted objects map of solver positions/quaternions for shop_lamp, home_desk and shop_counter for player/operator. No private/raw world, arbitrary asset URL or physics control is exposed. Readers of resident scope cannot access the player economy or these object poses. Positions restore exactly in the validated scenario; quaternion comparison uses a physically meaningful 1e-6 tolerance for solver renormalization.
 
 The real process regressions lose the purchase reply after successful commit, then recover the same receipt and balance 4. They kill the placement process either after fsync of a candidate containing actual ON(shop_lamp, home_desk) but immediately before atomic rename, or after commit before the HTTP reply. The former restores the prior counter pose, balance 4, and an unknown placement which cannot be blindly retried; the latter restores the same verified home support and same purchase ledger. Neither path charges twice or reexecutes an ambiguous placement.
+
+## Resident memory boundary and storage direction
+
+Keep the existing typed ResidentMemory summary and the committed world snapshot as
+the behavior contract. Memory is not a second authority for economy, location,
+skills or permissions. A failed or pending action remains distinct from a verified
+outcome; a remembered wallet value never grants a purchase. HomeMemory is an
+opt-in episode adapter with its own documented v1 format, not a replacement for
+Life resident summaries.
+
+For durable long histories, prefer one optional host-owned SQLite projection of
+committed events, using trusted account/world/branch/resident scope, gameMinute,
+a stable event ID and a separate commit sequence. The host must gate reads before
+retrieval and revalidate evidence IDs before use. Forks need ancestry and commit
+watermarks; recovery must not revive erased text, derived summaries or vector
+records. An outbox or unified atomic event commit must make the projection
+rebuildable without inventing events. Browser/local saves continue to work
+without the Node SQLite provider. Keep FTS5, vectors, and advanced memory
+providers optional; retain full-history reads when a recent-window query misses.
+A transient computer is not a memory authority: persist verified experience and
+explicitly saved works independently of the compute session.
+
+The Dec 27 CPU experiment used synthetic 10,000 residents with 24 events each:
+scoped recent-128 SQLite measured 34.81 MiB, P95 0.425 ms; optimized FTS5 measured
+133.78 MiB, P95 5.442 ms. On a single resident with 10,000 events, a recent-window
+search missed the only old evidence, so it is not a substitute for history.
+These are prototype measurements, not production Life capacity or proof of
+provider integration. Do not add a new mandatory runtime or change persisted
+schema until independently tested against restore, fork, deletion, identity and
+verified outcome contracts.
+
+This refactor retains the existing serialization and validation boundaries.
+Windows PC2 / Node 24.24.0 targeted measurements (microbenchmarks, not end-to-end
+world speed): 576 successful snapshot writes no longer run the post-rename
+temporary-file deletion; median batch-average write latency 3.447 → 3.078 ms
+with overlapping run ranges. At 256 synthetic calendar events and receipts,
+the actual restored-host operator observation median was 1.017 → 0.893 ms,
+with owner/player/A/B detached observations matching except ephemeral epochs.
+Home v1 restore of 64 valid records, two paired runs of 8 × 20,000 operations,
+showed 9.4–14.6% lower median restore time after hoisting record schemas;
+the callback snapshot isolation was kept unchanged.
+
+For Life plan and advance, 4,800 generated valid state sequences matched baseline
+outputs exactly. Nine interleaved A/B batches per path (30,000 plan / 6,000 short
+advance / 2,500 30-day+practice advance operations per batch) gave median
+4.228 → 1.348 µs, 45.034 → 19.982 µs, and 157.423 → 85.206 µs respectively.
+The public remember helper still deep-clones; only the internal staged update
+skips a redundant deep copy before the existing strict schema parse. Shared
+machine loads vary; these figures do not extrapolate to complete simulation.

@@ -2,7 +2,11 @@ import {runHomeEpisode} from './HomeEpisode.js';
 
 // Historical hints only. A host-owned vocabulary makes the projection closed: arbitrary
 // browser text, action handles, credentials, coordinates and model prose cannot be saved.
-const limits = {seen:32, visited:16, completed:16};
+const recordTypes = {
+  seen:{max:32, fields:['label','episode','revision','landmark']},
+  visited:{max:16, fields:['label','episode','revision']},
+  completed:{max:16, fields:['goal','episode','steps']},
+};
 const instances = new WeakMap();
 const uint = n => Number.isSafeInteger(n) && n >= 0;
 const invalid = () => { throw new TypeError('HOME_MEMORY_INVALID'); };
@@ -11,7 +15,7 @@ const keys = (o, ks) => o && typeof o === 'object' && !Array.isArray(o) &&
 const scopeId = s => typeof s === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(s);
 function vocabulary(values = []) {
   if (!Array.isArray(values) || values.length > 256 || values.some(s =>
-    typeof s !== 'string' || !s.trim() || s !== s.trim() || s.length > 80 || /[\u0000-\u001f\u007f]/u.test(s))) invalid();
+    typeof s !== 'string' || !s || s !== s.trim() || s.length > 80 || /[\u0000-\u001f\u007f]/u.test(s))) invalid();
   return new Set(values);
 }
 
@@ -29,11 +33,10 @@ export function createHomeMemory({worldId,actorId,labels,landmarks,goals}, snaps
     if (!keys(snapshot,Object.keys(data)) || snapshot.version !== 1 || snapshot.worldId !== worldId ||
         snapshot.actorId !== actorId || !uint(snapshot.episode)) invalid();
     data.episode = snapshot.episode;
-    for (const [kind,max] of Object.entries(limits)) {
+    for (const [kind,{max,fields}] of Object.entries(recordTypes)) {
       const list = snapshot[kind], seen = new Set(), goal = kind === 'completed';
       if (!Array.isArray(list) || list.length > max) invalid();
       for (const r of list) {
-        const fields = goal ? ['goal','episode','steps'] : ['label','episode','revision',...(kind === 'seen' ? ['landmark'] : [])];
         if (!keys(r,fields) || !uint(r.episode) || r.episode < 1 || r.episode > data.episode ||
             (goal ? !uint(r.steps) || r.steps > 128 : !uint(r.revision)) ||
             (kind === 'seen' && r.landmark !== null && !allow.visited.has(r.landmark))) invalid();
@@ -56,7 +59,7 @@ function record(state, kind, name, stamp) {
   const i = records.findIndex(r => r[key] === name);
   if (i !== -1) records.splice(i,1);
   records.push({[key]:name,episode:state.data.episode,...stamp});
-  if (records.length > limits[kind]) records.shift();
+  if (records.length > recordTypes[kind].max) records.shift();
 }
 
 /** Opt-in wrapper, bound by the trusted host to one actor, world and independent judge.

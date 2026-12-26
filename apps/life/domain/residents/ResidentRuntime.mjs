@@ -1,5 +1,5 @@
 import {skillSchema,lesson} from '../music/Practice.mjs';
-import {dailyPlan,memorySchema,remember} from './ResidentMemory.mjs';
+import {dailyPlan,memorySchema,stageMemory} from './ResidentMemory.mjs';
 import * as z from 'zod/v4';
 import {destinations} from '../../district.js';
 
@@ -32,11 +32,14 @@ export function plan(state,minute,location,finance){
   const recent=state.history.slice(-3).map(h=>h.action);
   const {allowed,preferred,agenda,carried,avoid,memory}=dailyPlan(state,minute,finance,actions);
   // Free time: prefer neglected destinations over cycling through the first few IDs.
-  const free=allowed.filter(a=>!recent.includes(a)&&a!=='wait'&&a!=='rest');
-  const visits=a=>memory.today?.done[a]??0;
-  const last=a=>memory.lastSuccess[a]??-1;
-  free.sort((a,b)=>visits(a)-visits(b)||last(a)-last(b));
-  const choice=preferred??free[0]??allowed.find(a=>!recent.includes(a))??allowed[0];
+  let choice=preferred;
+  if(choice===undefined){
+    const free=allowed.filter(a=>!recent.includes(a)&&a!=='wait'&&a!=='rest');
+    const visits=a=>memory.today?.done[a]??0;
+    const last=a=>memory.lastSuccess[a]??-1;
+    free.sort((a,b)=>visits(a)-visits(b)||last(a)-last(b));
+    choice=free[0]??allowed.find(a=>!recent.includes(a))??allowed[0];
+  }
   return {day,calls,choice,agenda,view:{day,piano:lesson(state.piano),agenda,preferred,carried,avoid,memory,minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,history:state.history,actions:allowed}};
 }
 export async function choose(plan,policy,signal){
@@ -53,7 +56,7 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0){
   const {action,source}=decision;
   const clamp=n=>Math.max(0,Math.min(100,n));
   const event={minute,action,source,status:ok?'verified':'blocked'};
-  return residentState.parse({...state,memory:remember(state,event,agenda,delta),next:minute+(ok?60:10),
+  return residentState.parse({...state,memory:stageMemory(state,event,agenda,delta),next:minute+(ok?60:10),
     energy:clamp(state.energy-(ok&&!['wait','rest'].includes(action)?(action==='work_cafe'?24:12):0)),
     enjoyment:clamp(state.enjoyment+(ok&&['music_hall','practice_piano','stroll'].includes(action)?15:-3)),
     history:[...state.history.slice(-7),event]});
