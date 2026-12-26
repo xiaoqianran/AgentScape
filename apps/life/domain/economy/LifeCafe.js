@@ -1,5 +1,6 @@
 import {actorId,orderId} from '../../district.js';
 import {initializeLifeEconomy} from './LifeEconomy.js';
+import {readLifeLamp} from './LifeShop.js';
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const commerce=async(scene,request)=>(await scene.commerce(request,{requestId:crypto.randomUUID()})).value;
 export async function initializeLifeCafe(scene){
@@ -19,7 +20,7 @@ export async function readLifeCafe(scene,economy){
   if(!Number.isSafeInteger(stock))fail('LIFE_CAFE_STOCK_MISSING');
   const supported=support(scene,order.objectId);
   if(order.status==='completed'&&!supported)fail('LIFE_CAFE_DELIVERY_UNVERIFIED');
-  return {balance:wallet.balance,orderStatus:order.status,orderId,objectId:order.objectId??null,stock,receipts:wallet.receipts,supported};
+  return {balance:wallet.balance,orderStatus:order.status,orderId,objectId:order.objectId??null,stock,receipts:wallet.receipts,supported,lamp:readLifeLamp(scene,wallet)};
 }
 export async function fulfillLifeCoffee(scene,economy,physical){
   const initial=await readLifeCafe(scene,economy);

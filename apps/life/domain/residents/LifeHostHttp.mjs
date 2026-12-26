@@ -58,6 +58,9 @@ export async function startLifeHttpHost({directory,worldId='town',ownerId='owner
         if(req.method==='POST'&&req.url==='/life/coffee'&&role==='player'){
           const value=await host.coffee(caller,await json(req));reply(200,value);return;
         }
+        if(req.method==='POST'&&role==='player'&&(req.url==='/life/buy-lamp'||req.url==='/life/place-lamp')){
+          const value=await (req.url==='/life/buy-lamp'?host.buyLamp:host.placeLamp)(caller,await json(req));reply(200,value);return;
+        }
         reply(403,{error:'LIFE_HTTP_FORBIDDEN'});
       }catch(e){reply(400,{error:typeof e.code==='string'?e.code:'LIFE_HTTP_REJECTED'});}
     });
