@@ -7,6 +7,7 @@ import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapsho
 import {actorId,orderId,createDistrictProject,residentIds,destinations} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
 import {trades,residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
+import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
@@ -53,7 +54,7 @@ const near=(position,target)=>Math.hypot(position[0]-target[0],position[2]-targe
   Math.abs(position[1]-target[1])<=1.25;
 const spot=(id,label)=>(label===BREAK?home:positions)[residentIds.indexOf(id)];
 
-async function runJob(scene,id,maxSteps){
+async function runJob(scene,id,maxSteps,{allowUnverified=false}={}){
   let done,steps=0;
   scene.waitJob(id).then(job=>{done={job};},error=>{done={error};});
   try{
@@ -73,7 +74,7 @@ async function runJob(scene,id,maxSteps){
     }
   }
   if(done?.error)throw done.error;
-  if(done?.job?.result?.verification?.status!=='verified')fail('LIFE_SHIFT_UNVERIFIED');
+  if(!allowUnverified&&done?.job?.result?.verification?.status!=='verified')fail('LIFE_SHIFT_UNVERIFIED');
   return {jobId:id,steps};
 }
 async function navigate(scene,residentId,target,maxSteps){
@@ -124,6 +125,8 @@ export async function withResidentShiftHost(options,serve){
     }
     let scene=record?await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]}):await openScene({project:createDistrictProject(),extensionCodecs:[lifeEconomyCodec]});
     const enabled=options.autonomy, resident=residentIds[0];
+    const usage=enabled?.affordances?residentAffordances(enabled.affordances):null;
+    const addOffers=(intent,actor,state,minute)=>usage?withResidentOffers(intent,usage.rank(scene,actor,state,minute)):intent;
     const duo=enabled?.policy==='duo';
     const localPlan=duo||enabled?.policy==='goap';
     const policy=localPlan?undefined:enabled?.policy;
@@ -143,6 +146,11 @@ export async function withResidentShiftHost(options,serve){
     try{
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
       if(migrated&&record?.playerRequests?.some(r=>r.activity))fail('LIFE_CAFE_BAD_CHECKPOINT');
+      // Trusted scene-authoring input only, never re-seed a restored world.
+      if(!existing&&usage)for(const object of enabled.affordances.objects??[]){
+        const added=await scene.addModel(object);
+        if(added.status!=='succeeded')fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
+      }
       if(migrated)await initializeLifeCafe(scene);
       const accounts=scene.extensionState.get(lifeEconomyCodec.id).definition.accounts??[];
       if(accounts.some(id=>id!==resident))fail('LIFE_CAFE_BAD_CHECKPOINT');
@@ -194,6 +202,7 @@ export async function withResidentShiftHost(options,serve){
         if(!enabled)return {};
         const state=record.autonomy??initial();
         const {memory,profile,bond,goal,...visible}=state;
+        if(!privateView&&visible.history.some(e=>isUse(e.action)))visible.history=visible.history.map(e=>isUse(e.action)?{minute:e.minute,source:e.source,status:e.status,action:'object-use'}:e);
         let details={};
         if(privateView){
           const at=state.paused?(state.history.at(-1)?.minute??0):minute;
@@ -251,6 +260,7 @@ export async function withResidentShiftHost(options,serve){
             prepare(record.autonomy,enabled.profile,minute,locationOf(),finances(Math.floor(minute/1440))),
             prepare(record.peerState,enabled.peerProfile,minute,locationOf(residentIds[1]))
           ];
+          if(usage)for(const [i,entry] of pair.entries())if(entry.ready)entry.intent=addOffers(entry.intent,residentIds[i],entry.state,minute);
           const choices=coordinate(pair,minute);
           for(const i of [0,1]){
             const action=choices[i];
@@ -272,7 +282,7 @@ export async function withResidentShiftHost(options,serve){
           const last=state.history.at(-1);
           if(last?.action==='rest'&&last.status==='verified'&&location==='home')
             state={...state,energy:Math.min(100,state.energy+40)};
-          const intent=plan(state,minute,location,finances(Math.floor(minute/1440)),profileFor(state));
+          const intent=addOffers(plan(state,minute,location,finances(Math.floor(minute/1440)),profileFor(state)),resident,state,minute);
           // Reserve before sending so stale, cancelled and interrupted requests count too.
           if(typeof policy==='function'&&intent.view.actions.length>1&&intent.calls<24){
             await persist({...record,autonomy:{...(record.autonomy??initial()),day:intent.day,calls:intent.calls+1}});
@@ -302,7 +312,16 @@ export async function withResidentShiftHost(options,serve){
           if(side[a]&&occupied(target,resident)&&!occupied(side[a],resident))target=side[a];
           let ok=true;
           let piano=state.piano;
-          if(a==='meet_peer'){
+          if(isUse(a)){
+            const use=await usage.execute(scene,resident,a,({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true}));
+            decision={...decision,use};ok=use.verified;
+            if(!ok){
+              // No external side effects: abandon any partial physical sequence together.
+              scene.close();
+              scene=await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]});
+              economy=createLifeEconomy(scene,{actorId});
+            }
+          }else if(a==='meet_peer'){
             try{
               await arrive(scene,{id:crypto.randomUUID(),residentId:resident,label:MEETING},maxSteps);
             }catch(error){

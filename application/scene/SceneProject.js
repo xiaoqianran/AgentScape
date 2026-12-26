@@ -1,5 +1,6 @@
 // @ts-check
 import * as z from 'zod/v4';
+import {objectPurposes} from '../../modules/world/spec/ObjectPurposes.js';
 import { BUILTIN_ENVIRONMENT_IDS } from '../../modules/world/content/environments.js';
 
 export const sceneObjectIdSchema = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/);
@@ -28,6 +29,7 @@ export const sceneAssetRefSchema = z.union([builtinAssetSchema, z.string().regex
 const sceneObjectSchema = z.object({
   id: sceneObjectIdSchema,
   asset: sceneAssetRefSchema,
+  purposes: objectPurposes.optional(),
   level: z.enum(['visual', 'physical', 'interactive']),
   transform: sceneTransformSchema.default(() => ({ position: origin(), quaternion: identityQuaternion(), scale: 1 }))
 }).strict();

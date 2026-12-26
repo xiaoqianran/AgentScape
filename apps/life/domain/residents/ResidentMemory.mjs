@@ -1,13 +1,27 @@
 import * as z from 'zod/v4';
 
 const count=z.int().nonnegative();
-const dayOf=minute=>Math.floor(minute/1440);
+const dayOf=minute=>Math.floor(minute/1440),maxUses=64;
+const dynamic=key=>key.startsWith('use:');
+const bounded=values=>{const keys=Object.keys(values);return keys.length<=maxUses||keys.filter(dynamic).length<=maxUses;};
+// Fixed actions retain their original lifetime semantics. Only the newest 64
+// distinct dynamic keys per bucket are retained, regardless of world size.
+function write(bucket,key,value){
+  if(dynamic(key)){
+    delete bucket[key];
+    if(Object.keys(bucket).length>=maxUses){
+      const uses=Object.keys(bucket).filter(dynamic);
+      if(uses.length>=maxUses)delete bucket[uses[0]];
+    }
+  }
+  bucket[key]=value;
+}
 export function memorySchema(action){
-  const counts=z.partialRecord(action,count);
+  const counts=z.partialRecord(action,count).refine(bounded);
   const daily=z.strictObject({day:count,done:counts,blocked:counts,partial:z.boolean(),
     earned:count,spent:count,unfinished:z.array(action).max(5)});
   return z.strictObject({days:z.array(daily).max(30),pending:z.array(action).max(5),
-    milestones:z.partialRecord(action,count)});
+    milestones:counts});
 }
 
 // Only committed, typed outcomes enter memory. Legacy saves have at most eight
@@ -21,9 +35,9 @@ function append(memory,event,delta,partial){
     if(memory.days.length>30)memory.days.shift();
   }
   const ok=event.status==='verified',bucket=ok?row.done:row.blocked;
-  bucket[event.action]=(bucket[event.action]??0)+1;
+  write(bucket,event.action,(bucket[event.action]??0)+1);
   if(ok){
-    memory.milestones[event.action]=day;
+    write(memory.milestones,event.action,day);
     row.earned+=Math.max(0,delta);
     row.spent+=Math.max(0,-delta);
   }
