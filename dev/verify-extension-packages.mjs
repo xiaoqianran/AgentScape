@@ -20,6 +20,9 @@ for (const [folder, task, ...args] of checks) {
   });
 }
 
+console.log('\n=== Optional capability consumer profiles ===');
+execFileSync(process.execPath, [npm, 'run', 'sdk:verify:capabilities', '--', '--combined'], {cwd:root,stdio:'inherit'});
+
 if (browser) {
   console.log('\n=== Independent workspace screen HTTP acceptance ===');
   execFileSync(process.execPath, ['examples/digital-workspace/demo.mjs'], {cwd:root,stdio:'inherit'});

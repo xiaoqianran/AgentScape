@@ -72,6 +72,8 @@
     "bench:crowd-routes": "node dev/benchmarks/crowd-routes.mjs",
     "bench:replay": "node dev/benchmarks/replay-check.mjs",
     "test:dev-startup": "node dev/benchmarks/dev-home-startup.mjs",
+    "sdk:pack:capabilities": "node dev/pack-capabilities.mjs",
+    "sdk:verify:capabilities": "node dev/verify-capability-profiles.mjs",
     "sdk:verify:extensions": "node dev/verify-extension-packages.mjs",
     "agent:install:pi": "npm ci --prefix apps/agent-host/backends/pi",
     "agent:install:dsh": "npm ci --prefix apps/agent-host/backends/dsh",
