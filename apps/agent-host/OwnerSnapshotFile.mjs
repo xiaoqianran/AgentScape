@@ -39,12 +39,11 @@ export function ownerSnapshotFile(directory,{kind,worldId,actorId,maxBytes}) {
       if(typeof body!=='string'||Buffer.byteLength(body)>maxBytes)fail('OWNER_SNAPSHOT_TOO_LARGE');
       await mkdir(directory,{recursive:true,mode:0o700});
       const temp=target+'.'+randomUUID()+'.tmp';
-      let owned=false;
+      const file=await open(temp,'wx',0o600);
       try{
-        const file=await open(temp,'wx',0o600);owned=true;
         try{await file.writeFile(body);await file.sync();}finally{await file.close();}
         await rename(temp,target);
-      }finally{if(owned)await rm(temp,{force:true});}
+      }catch(err){await rm(temp,{force:true});throw err;}
     },
   };
 }

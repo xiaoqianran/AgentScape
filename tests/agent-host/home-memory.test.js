@@ -97,6 +97,9 @@ describe('portable actor memory (history, never current world authority)', () =>
       {...s,episode:0},{...s,seen:[{...s.seen[0],handle:'no'}]}, {...s,seen:[{...s.seen[0],label:'not public'}]},
       {...s,seen:[{...s.seen[0],landmark:'unknown'}]}, {...s,seen:[...s.seen,...s.seen]}, {...s,visited:Array(17).fill(s.visited[0])},
       {...s,completed:[{...s.completed[0],steps:-1}]}]) expect(() => createHomeMemory(cfg,bad)).toThrow('HOME_MEMORY_INVALID');
+    for (const label of ['', ' ', ' Cup', 'Cup ', 'Cu\np', 'x'.repeat(81)]) {
+      expect(() => createHomeMemory({...cfg,labels:[label]})).toThrow('HOME_MEMORY_INVALID');
+    }
     expect(createHomeMemory(cfg,s).snapshot()).toEqual(s);
     expect(() => createHomeMemory({...cfg,actorId:'../other'})).toThrow();
     // A corrupt snapshot must not silently be replaced by an empty, writable actor.

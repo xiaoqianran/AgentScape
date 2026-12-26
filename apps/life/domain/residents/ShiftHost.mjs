@@ -194,7 +194,8 @@ export async function withResidentShiftHost(options,serve){
           fault:fault||v.fault,positions:poses,...autonomy(v.gameMinute,false),playerVersion:(record.playerRequests??[]).length,playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
         const complete=record.receipts.filter(r=>r.status==='verified');
-        const label=r=>events.find(e=>e.id===r.id).label;
+        const byId=new Map(events.map(e=>[e.id,e]));
+        const label=r=>byId.get(r.id).label;
         const activity=Object.fromEntries(residentIds.filter(allow).map(id=>[id,{
           homeBreaks:complete.filter(r=>r.residentId===id&&label(r)===BREAK).map(r=>r.id),
           studioShifts:complete.filter(r=>r.residentId===id&&label(r)===SHIFT).map(r=>r.id),
