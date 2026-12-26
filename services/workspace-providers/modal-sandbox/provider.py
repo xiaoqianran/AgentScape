@@ -102,7 +102,7 @@ class SandboxProvider:
         domains = tuple(domains)
         if len(domains) > 8 or any(not isinstance(d, str) or len(d) > 253 or not _DOMAIN.fullmatch(d) for d in domains):
             raise ValueError("Expected up to eight exact TLS domains")
-        network = ({"outbound_policy": modal.OutboundPolicy(routes=[modal.OutboundRoute.tls(domains=domains)])}
+        network = ({"outbound_policy": modal.OutboundPolicy(routes=[modal.OutboundRoute.tls(domains=domains), modal.OutboundRoute.any().block()])}
                    if domains else {"block_network": True})
         image = modal.Image.from_registry("node:24-bookworm-slim", add_python="3.12").workdir(ROOT)
         # Host closes idle sessions; cloud timers bound cost even if the host crashes.

@@ -157,6 +157,7 @@ async function start() {
   scene=await AgentScape.open({canvas:'#viewport',rendererMode:'webgl2',autoStart:true,
     extensionCodecs:[studioMeetingCodec,...(economyModule?[economyModule.lifeEconomyCodec]:[])],
     ...(checkpoint?{bundle:checkpoint.bundle}:{project:createDistrictProject()})});
+  if(globalThis.lifeCloudShift===true)(await import('./domain/residents/CloudSeat.js')).installCloudSeat(scene,residentIds[0],status);
   if(checkpoint){
     locationId=checkpoint.locationId;
     if((checkpoint.districtVersion??1)<districtVersion){
