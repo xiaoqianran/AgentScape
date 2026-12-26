@@ -24,7 +24,7 @@
     "prepack": "node ../../dev/stage-node-package.mjs code-compiler"
   },
   "dependencies": {
-    "@babel/parser": "7.29.14",
+    "@babel/parser": "7.29.21",
     "es-module-lexer": "^2.3.2",
     "rolldown": "1.3.2",
     "semver": "7.8.6",

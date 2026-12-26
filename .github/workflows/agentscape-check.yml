@@ -36,7 +36,7 @@ jobs:
         run: |
           git diff --check
           test -z "$(git status --porcelain)"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -115,7 +115,7 @@ jobs:
         group: [core, ui, world]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -158,7 +158,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -207,7 +207,7 @@ jobs:
             echo "mode=full" >> "$GITHUB_OUTPUT"
             echo "Trusted classifier unavailable; full browser acceptance required."
           fi
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         if: steps.scope.outputs.mode != 'reports'
         with:
           node-version: 22
@@ -216,7 +216,7 @@ jobs:
         if: steps.scope.outputs.mode != 'reports'
       - name: Cache pinned Playwright browser binaries
         if: steps.scope.outputs.mode != 'reports'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/playwright-core/browsers.json') }}

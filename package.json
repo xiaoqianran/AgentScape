@@ -82,14 +82,14 @@
     "test:agent-backend:dsh": "node dev/test-group.mjs dsh"
   },
   "dependencies": {
-    "@babel/parser": "7.29.14",
+    "@babel/parser": "7.29.21",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
-    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/node": "2.1.2",
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@pixiv/three-vrm": "3.6.1",
     "@pixiv/three-vrm-animation": "3.6.1",
     "@recast-navigation/core": "^0.44.0",
@@ -135,7 +135,7 @@
     "glob": "14.0.6",
     "minimatch": "11.0.10",
     "undici": "8.13.0",
-    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "fflate": "0.8.3",
     "cross-spawn": "7.1.1"
   }

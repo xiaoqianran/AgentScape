@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directories: ["/", "/sdk/*", "/sdk/providers/*"]
+    directories: ["/", "/sdk/*", "/sdk/providers/*", "/apps/agent-host/backends/*"]
     exclude-paths:
       - "**/dist/**"
       - "**/site/**"
@@ -10,6 +10,9 @@ updates:
       - "**/test/**"
     # These are unpublished sibling tarballs, not registry-owned dependencies.
     ignore:
+      # Babel 8 requires Node >=22.18/24.11; retain the declared SDK Node 22.12 floor.
+      - dependency-name: "@babel/parser"
+        update-types: ["version-update:semver-major"]
       - dependency-name: agentscape3d-runtime
       - dependency-name: "agentscape3d-physics-*"
       - dependency-name: "agentscape3d-navigation-*"
@@ -18,6 +21,9 @@ updates:
     # One upstream per PR across manifests. Keep Three revisions, physics engines,
     # majors and unrelated application/scene changes independently reviewable.
     groups:
+      # Pi packages share an exact upstream version.
+      pi-sdk:
+        patterns: ["@earendil-works/pi-*"]
       by-upstream:
         patterns: ["*"]
         group-by: dependency-name
