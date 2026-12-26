@@ -50,7 +50,7 @@ export async function requestJsonProposal(input,{configuration,signal,request=fe
     const response=await request(url.toString(),{
       method:'POST',signal:controller.signal,
       headers:{authorization:'Bearer '+configuration.apiKey,'content-type':'application/json'},
-      body:JSON.stringify({model,max_tokens:maxTokens,...(direct?{chat_template_kwargs:{enable_thinking:false}}:{}),
+      body:JSON.stringify({model,max_tokens:maxTokens,...(configuration.jsonOutput?{response_format:{type:"json_object"}}:{}),...(direct?{chat_template_kwargs:{enable_thinking:false}}:{}),
         messages:[{role:'system',content:systemPrompt},{role:'user',content:JSON.stringify(input)}]})
     });
     if(!response.ok)throw new Error('TASK_COMPILER_UPSTREAM_FAILED');

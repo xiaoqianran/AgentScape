@@ -1,0 +1,23 @@
+import {it,expect} from 'vitest';
+import {initial,plan,choose,advance} from '../../apps/life/domain/residents/ResidentRuntime.mjs';
+import {rankActions} from '../../apps/life/domain/residents/ResidentUtility.mjs';
+
+it('uses only eligible actions and keeps mandatory recovery ahead of other needs',async()=>{
+  const tired={...initial(),energy:10,enjoyment:0};
+  for(const [place,action] of [['street','home'],['home','rest']]){
+    const intent=plan(tired,0,place,{canWork:true});
+    expect(await choose(intent,'utility')).toEqual({action,source:'rule'});
+  }
+  const blocked=advance(initial(),0,{action:'creation_studio',source:'rule'},false);
+  expect(rankActions(plan(blocked,10,'street').view).map(r=>r.action)).not.toContain('creation_studio');
+});
+
+it('explains stable scores and promotes leisure when enjoyment drops',()=>{
+  const view=plan(initial(),0,'street').view;
+  const rows=rankActions(view);
+  expect(rankActions(view)).toEqual(rows);
+  expect(rows.map(r=>r.action).sort()).toEqual([...view.actions].sort());
+  for(const r of rows)expect(r.score).toBe(Object.values(r.reasons).reduce((x,y)=>x+y,0));
+  const leisure=n=>rankActions({...view,enjoyment:n}).find(r=>r.action==='stroll').score;
+  expect(leisure(0)).toBeGreaterThan(leisure(100));
+});
