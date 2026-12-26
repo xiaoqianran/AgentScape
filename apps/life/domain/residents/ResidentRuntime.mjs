@@ -1,0 +1,41 @@
+import * as z from 'zod/v4';
+import {destinations} from '../../district.js';
+
+const count=z.int().nonnegative();
+const places=destinations.map(([id])=>id);
+const action=z.enum([...places,'stroll','wait','rest']);
+export const residentState=z.strictObject({
+  paused:z.boolean(),energy:count.max(100),enjoyment:count.max(100),next:count,
+  calls:count,day:count,history:z.array(z.strictObject({
+    minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked'])
+  })).max(8)
+});
+export const initial=()=>({paused:false,energy:85,enjoyment:45,next:0,calls:0,day:0,history:[]});
+export function plan(state,minute,location){
+  const day=Math.floor(minute/1440),calls=day===state.day?state.calls:0;
+  const tired=state.energy<=25;
+  const actions=tired?[location==='home'?'rest':'home']:
+    [...places.filter(p=>p!==location),'stroll','wait',...(location==='home'&&state.energy<90?['rest']:[])];
+  const recent=state.history.slice(-3).map(h=>h.action);
+  const choice=actions.find(a=>!recent.includes(a))??actions[0];
+  return {day,calls,choice,view:{minute,location,energy:state.energy,enjoyment:state.enjoyment,history:state.history,actions}};
+}
+export async function choose(plan,policy,signal){
+  const {choice,view,calls}=plan;
+  if(!policy||view.actions.length===1||calls>=24)return {action:choice,source:'rule'};
+  try{
+    const value=await policy(view,signal);
+    if(value&&Object.keys(value).length===1&&view.actions.includes(value.actionId))
+      return {action:value.actionId,source:'model'};
+  }catch{/* Transport failure never grants a new action. */}
+  return {action:choice,source:'fallback'};
+}
+export function advance(state,minute,decision,ok){
+  const {action,source}=decision;
+  const clamp=n=>Math.max(0,Math.min(100,n));
+  const event={minute,action,source,status:ok?'verified':'blocked'};
+  return residentState.parse({...state,next:minute+(ok?60:10),
+    energy:clamp(state.energy-(ok&&!['wait','rest'].includes(action)?12:0)),
+    enjoyment:clamp(state.enjoyment+(ok&&['music_hall','stroll'].includes(action)?15:-3)),
+    history:[...state.history.slice(-7),event]});
+}

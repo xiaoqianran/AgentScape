@@ -25,7 +25,7 @@ export function mountHostedLife(){
   <form id="host-connect"><label>本机地址<input id="host-url" value="http://127.0.0.1:39016" required></label>
   <label>专用令牌<input id="host-token" type="password" required autocomplete="off"></label><button>连接</button></form>
   <button id="host-disconnect" disabled>断开</button><p id="host-status" role="status">未连接</p>
-  <div id="host-role"></div><div id="host-poses"></div>
+  <div id="host-role"></div><div id="host-luna"></div><div id="host-poses"></div>
   <section id="host-player" hidden><h2>咖啡订单</h2>
   <div class="summary"><span>订单</span><strong id="host-order-status">—</strong></div>
   <div class="summary"><span>咖啡豆</span><strong id="host-stock">—</strong></div>
@@ -37,7 +37,7 @@ export function mountHostedLife(){
   <h2>玩家步行</h2><div id="host-destinations"></div></section>
   <section id="host-operator" hidden><h2>居民日程管理员</h2><label>居民<select id="host-resident"><option value="life_resident_a">居民 A</option><option value="life_resident_b">居民 B</option></select></label>
   <label>活动<select id="host-activity"><option value="shift">工作室值班</option><option value="break">回住宅休息地点</option><option value="meeting">共同会面</option></select></label>
-  <button id="host-schedule">安排当前到期任务</button></section>
+  <button id="host-pause" hidden></button><button id="host-schedule">安排当前到期任务</button></section>
   <p id="host-intent"></p><h2>我的任务回执</h2><ul id="host-receipts"></ul><h2>日程</h2><ul id="host-events"></ul></aside>`;
   const map=$('host-map');
   for(const room of districtLocations){
@@ -81,11 +81,20 @@ export function mountHostedLife(){
     $('host-buy-lamp').disabled=!canAct||!lamp||lamp.ownerId!==null||!lamp.onCounter||economy.balance<lamp.price;
     $('host-place-lamp').disabled=!canAct||!lamp||lamp.ownerId!=='life_player'||lamp.installed||!lamp.onCounter;
     $('host-schedule').disabled=!enabled;
+    $('host-pause').hidden=!snapshot?.autonomy||snapshot.role!=='operator';
+    $('host-pause').disabled=!enabled;
+    $('host-pause').textContent=snapshot?.autonomy?.paused?'恢复居民 A':'暂停居民 A';
     for(const el of $('host-destinations').children)el.disabled=!enabled;
   };
   function show(v){
     const changed=snapshot&&snapshot.epoch!==v.epoch;
     snapshot=v;stale=false;
+    const a=v.autonomy,last=a?.history.at(-1);
+    const names={home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
+    const source={model:'模型',rule:'规则',fallback:'降级'};
+    $('host-luna').textContent=a?['居民 A · '+(a.paused?'已暂停':'自主运行'),'精力 '+a.energy,'愉悦度 '+a.enjoyment,
+      last?names[last.action]+' · '+source[last.source]+(last.status==='blocked'?' · 受阻':''):'等待首次决策',
+      '模型请求 '+a.calls+'/24'].join(' ｜ '):'';
     $('badge').textContent='宿主模式 · 已连接';
     $('host-freshness').textContent='已提交快照 · 游戏分钟 '+v.gameMinute+' · 状态序号 '+v.sequence;
     $('host-role').textContent='身份：'+(v.role==='player'?'玩家':v.role==='operator'?'居民日程管理员':label[v.role]+'（只读）');
@@ -154,7 +163,7 @@ export function mountHostedLife(){
     $('badge').textContent='宿主模式 · 未连接';$('host-status').textContent='已断开，本地模式未启动';
     $('host-freshness').textContent='尚无已验证位置';
     for(const m of map.querySelectorAll('[data-actor]'))m.hidden=true;
-    for(const id of ['host-poses','host-events','host-receipts','host-role','host-intent'])$(id).replaceChildren();
+    for(const id of ['host-luna','host-poses','host-events','host-receipts','host-role','host-intent'])$(id).replaceChildren();
     $('host-order-status').dataset.state='';
     for(const id of ['host-order-status','host-stock','host-wallet'])$(id).textContent='—';
     $('host-coffee-proof').textContent='';lampMarker.hidden=true;
@@ -194,6 +203,14 @@ export function mountHostedLife(){
   $('host-coffee').onclick=()=>void write('coffee');
   $('host-buy-lamp').onclick=()=>void write('buy-lamp');
   $('host-place-lamp').onclick=()=>void write('place-lamp');
+  $('host-pause').onclick=async()=>{
+    const c=connection,v=snapshot;
+    if(!c||busy||stale||!v?.autonomy||v.role!=='operator')return;
+    busy=true;controls();
+    try{await request(c,'pause',{epoch:v.epoch,paused:!v.autonomy.paused});}
+    catch{if(connection===c)$('host-intent').textContent='切换失败，请核对居民状态';}
+    finally{if(connection===c){busy=false;controls();void refresh();}}
+  };
   $('host-schedule').onclick=()=>void write('schedule');
   timer=setInterval(()=>void refresh(),1000);controls();
   addEventListener('pagehide',()=>{clearInterval(timer);timer=null;disconnect();});

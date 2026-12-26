@@ -34,7 +34,7 @@ function parseModelText(text) {
 export function requestTaskProposal(prompt,options){
   return requestJsonProposal({request:prompt},{...options,systemPrompt:PROMPT});
 }
-export async function requestJsonProposal(input,{configuration,signal,request=fetch,timeoutMs,systemPrompt,maxTokens=2048}) {
+export async function requestJsonProposal(input,{configuration,signal,request=fetch,timeoutMs,systemPrompt,maxTokens=2048,onUsage}) {
   const controller=new AbortController();
   const abort=()=>controller.abort();
   const deadline=Math.min(60000,Math.max(1000,Number(timeoutMs)||15000));
@@ -56,7 +56,10 @@ export async function requestJsonProposal(input,{configuration,signal,request=fe
     if(!response.ok)throw new Error('TASK_COMPILER_UPSTREAM_FAILED');
     const raw=await response.text();
     if(raw.length>65536)throw new Error('TASK_COMPILER_RESPONSE_TOO_LARGE');
-    const completion=JSON.parse(raw)?.choices?.[0];
+    const payload=JSON.parse(raw);
+    const total=payload?.usage?.total_tokens;
+    if(Number.isSafeInteger(total)&&total>=0)onUsage?.(total);
+    const completion=payload?.choices?.[0];
     if(completion?.finish_reason==='length')throw new Error('TASK_COMPILER_OUTPUT_TRUNCATED');
     if(completion?.message?.tool_calls?.length||completion?.finish_reason==='tool_calls')throw new Error('TASK_COMPILER_UNEXPECTED_TOOL_CALL');
     const content=completion?.message?.content;

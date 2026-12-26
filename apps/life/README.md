@@ -42,3 +42,13 @@ To run the packaged player from npm without a source checkout or the Studio edit
 A separate production Chromium acceptance confirmed player and both independent Node residents occupy one managed world, with exact positions after save/reopen, rejection of old credentials, and cancellation of owned movement on disconnect. Greybox development, not a released game. No paid GPU/LLM/Sandbox is required for the local player slice.
 
 The explicit hosted mode at /apps/life/?mode=host is a separate local-loopback client of a single persistent Node host, not another simulated browser world. See [connected host setup](domain/residents/shift-host.md#connected-life-pilot-m4d). It projects the actual canonical district geometry and committed player/resident poses as read-only 3D markers (2D layout fallback if WebGL is unavailable). The player may walk to five places, complete the single café order and receive the verified wage once, buy the original desk lamp for 8 credits, and physically place it on the home desk; the operator may schedule fixed resident obligations. The host exposes only the allowlisted lamp and its two named supports in addition to committed actor positions. Complete remote object replication, general shopping, instrument and workshop actions are not included. The local game remains the default.
+## Autonomous resident A (host mode, opt-in)
+
+Keep the existing private LIFE_HOST_DIR, origin and four role tokens described in domain/residents/shift-host.md. Use a separate save directory for experiments. In PowerShell, from the repository root:
+
+    $env:LIFE_AUTONOMY = 'hybrid'
+    node --env-file=.env.local apps/life/host.mjs
+
+Hybrid reads AGENTSCAPE_TEST_LLM_BASE_URL, AGENTSCAPE_TEST_LLM_API_KEY and AGENTSCAPE_TEST_LLM_MODEL from the host environment. Only A's simulation minute, location, energy, enjoyment, last eight activity results and candidate actions go to the configured provider. Token totals are logged when returned. Use rule for offline decisions or off (default) to disable. No model runs in the browser.
+
+Open /apps/life/?mode=host and connect as operator to pause or resume autonomous choices. Manual appointments remain independent. Existing local Life stays unchanged. The first decision is due at the next host poll. Activities normally take 60 game minutes, blocked attempts retry after 10. Rest recovers energy at the next due decision at home. No offline action replay. Limit 24 model requests per simulated day, including reserved requests discarded after concurrent changes. Timeout or invalid output uses a marked fallback. Visits only verify arrival, without purchases, wages or playing the piano.

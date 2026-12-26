@@ -22,7 +22,7 @@ async function json(req){
   try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw error('LIFE_HTTP_JSON');}
 }
 
-export async function startLifeHttpHost({directory,worldId='town',ownerId='owner',origin,port=39016,tokens,pollMs=1000}){
+export async function startLifeHttpHost({directory,worldId='town',ownerId='owner',origin,port=39016,tokens,autonomy,pollMs=1000}){
   origin=loopbackOrigin(origin);
   const roles=['operator','player',...residentIds];
   if(!Number.isInteger(port)||port<0||port>65535||!tokens||roles.some(role=>typeof tokens[role]!=='string'||!/^[-_A-Za-z0-9]{32,128}$/u.test(tokens[role]))||
@@ -33,7 +33,7 @@ export async function startLifeHttpHost({directory,worldId='town',ownerId='owner
   let resolveReady,rejectReady,stop;
   const ready=new Promise((r,j)=>{resolveReady=r;rejectReady=j;});
   const stopped=new Promise(r=>{stop=r;});
-  const running=withResidentShiftHost({directory,worldId,ownerId,principal,playerPrincipal,grants,pollMs},async host=>{
+  const running=withResidentShiftHost({directory,worldId,ownerId,principal,playerPrincipal,grants,pollMs,autonomy},async host=>{
     const server=createServer(async(req,res)=>{
       res.setHeader('Cache-Control','no-store');
       res.setHeader('X-Content-Type-Options','nosniff');
@@ -49,6 +49,9 @@ export async function startLifeHttpHost({directory,worldId='town',ownerId='owner
       const caller=bindings.get(role);
       try{
         if(req.method==='GET'&&req.url==='/life/state'){reply(200,{role,...host.observe(caller)});return;}
+        if(req.method==='POST'&&req.url==='/life/pause'&&role==='operator'){
+          reply(200,await host.pause(caller,z.strictObject({epoch:z.uuid(),paused:z.boolean()}).parse(await json(req))));return;
+        }
         if(req.method==='POST'&&req.url==='/life/schedule'&&role==='operator'){
           const value=await host.schedule(caller,scheduleShape.parse(await json(req)));reply(200,value);return;
         }

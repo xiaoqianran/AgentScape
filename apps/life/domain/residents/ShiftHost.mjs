@@ -5,6 +5,7 @@ import {openScene} from '../../../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../../../application/scene/ScenePackage.js';
 import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
 import {actorId,orderId,createDistrictProject,residentIds,destinations} from '../../district.js';
+import {residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
 import {lifeEconomyCodec,createLifeEconomy} from '../economy/LifeEconomy.js';
 import {initializeLifeCafe,readLifeCafe,fulfillLifeCoffee} from '../economy/LifeCafe.js';
@@ -41,7 +42,7 @@ const shopReceipt=z.union(['buy-lamp','place-lamp'].flatMap(activity=>[
     ...(activity==='buy-lamp'?{purchase:purchaseReceipt}:{supportId:z.literal(desk)})})
 ]));
 const playerRequest=z.union([walkReceipt,coffeeReceipt,shopReceipt]);
-const fileShape=z.strictObject({schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(256).optional()});
+const fileShape=z.strictObject({autonomy:residentState.optional(),schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(256).optional()});
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const isShift=e=>e.kind==='physical'&&Object.values(labels).includes(e.label)&&residentIds.includes(e.residentId);
 
@@ -119,6 +120,9 @@ export async function withResidentShiftHost(options,serve){
       if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!r.activity&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
     const scene=record?await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]}):await openScene({project:createDistrictProject(),extensionCodecs:[lifeEconomyCodec]});
+    const enabled=options.autonomy, resident=residentIds[0];
+    const stops={...destination,home:home[0]};
+    let controller;
     let tail=Promise.resolve(),closed=false,fault=false,timer,sequence=0;
     const persist=async next=>{await disk.write(next);record=next;sequence++;};
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
@@ -152,11 +156,12 @@ export async function withResidentShiftHost(options,serve){
         const work=tail.then(()=>{if(fault)fail('LIFE_SHIFT_REOPEN_REQUIRED');return fn();});
         tail=work.catch(()=>{});return work;
       };
+      const autonomy=()=>enabled?{autonomy:record.autonomy??initial()}:{};
       const observe=p=>{
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({epoch:v.epoch,sequence,gameMinute:v.gameMinute,
-          fault:fault||v.fault,positions:poses,playerVersion:(record.playerRequests??[]).length,playerRequests:record.playerRequests??[],economy:economyView,objects});
+          fault:fault||v.fault,positions:poses,...autonomy(),playerVersion:(record.playerRequests??[]).length,playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
         const complete=record.receipts.filter(r=>r.status==='verified');
         const label=r=>events.find(e=>e.id===r.id).label;
@@ -172,7 +177,7 @@ export async function withResidentShiftHost(options,serve){
             if(p===principal)return r;
             const {peer,...own}=r;return own;
           }),
-          activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
+          ...(allow(resident)?autonomy():{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
       };
       async function wake(){
         const v=await clock.tick(principal);
@@ -185,6 +190,48 @@ export async function withResidentShiftHost(options,serve){
           await persist({...record,bundle:(await scene.save()).value,receipts:[...record.receipts.slice(0,-1),result]});
           poses=nextPoses;economyView=nextEconomy;objects=nextObjects;
         }catch(error){fault=true;clearInterval(timer);throw error;}
+      }
+      // Only the host can issue a move. Never await model I/O in the world queue.
+      async function cycle(){
+        const snapshot=await enqueue(async()=>{
+          await wake();
+          if(!enabled||closed)return;
+          let state=record.autonomy??initial();
+          const {gameMinute:minute,revision}=clock.observe(principal);
+          if(state.paused||minute<state.next)return;
+          const location=Object.keys(stops).find(id=>near(poses[resident],stops[id]))??'street';
+          const last=state.history.at(-1);
+          if(last?.action==='rest'&&last.status==='verified'&&location==='home')
+            state={...state,energy:Math.min(100,state.energy+40)};
+          const intent=plan(state,minute,location);
+          // Reserve before sending so stale, cancelled and interrupted requests count too.
+          if(enabled.policy&&intent.view.actions.length>1&&intent.calls<24){
+            await persist({...record,autonomy:{...(record.autonomy??initial()),day:intent.day,calls:intent.calls+1}});
+          }
+          controller=new AbortController();
+          return {state,intent,sequence,revision,minute,signal:controller.signal};
+        });
+        if(!snapshot||closed||snapshot.signal.aborted)return;
+        const {signal,intent,state,minute}=snapshot;
+        const decision=await choose(intent,enabled.policy,signal);
+        if(closed||signal.aborted)return;
+        await enqueue(async()=>{
+          if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
+          const a=decision.action;
+          const target=a==='stroll'?[poses[resident][0]<0?3:-3,0,2.8]:stops[a];
+          let ok=true;
+          if(target){
+            try{await navigate(scene,resident,target,maxSteps);}
+            catch(error){
+              if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED'].includes(error.code))throw error;
+              ok=false;
+            }
+          }
+          const next=advance({...state,day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok);
+          const updated=committedPositions();
+          await persist({...record,autonomy:next,bundle:(await scene.save()).value});
+          poses=updated;
+        });
       }
       function shopAction(p,input,activity){
         if(!playerPrincipal||p!==playerPrincipal||closed)fail('LIFE_PLAYER_FORBIDDEN');
@@ -268,14 +315,27 @@ export async function withResidentShiftHost(options,serve){
           if(typeof activity!=='string'||!Object.hasOwn(labels,activity))fail('LIFE_SHIFT_BAD_ACTIVITY');
           return enqueue(()=>clock.schedule(principal,{epoch,expectedRevision,event:{id,residentId,dueMinute,kind:'physical',label:labels[activity]}}));
         },
-        wake(p){authorize(p,true);return enqueue(wake);}
+        pause(p,{epoch,paused}){
+          authorize(p,true);
+          if(!enabled||typeof paused!=='boolean'||epoch!==clock.observe(principal).epoch)fail('LIFE_AUTONOMY_INVALID');
+          controller?.abort();
+          return enqueue(async()=>{
+            await persist({...record,autonomy:{...(record.autonomy??initial()),paused}});
+            return {paused};
+          });
+        },
+        wake(p){authorize(p,true);return tick();}
       });
       // One bounded wake per interval; never replay missed frames, AI calls or world effects.
-      let pending=false;
+      let pending=false,running;
+      function tick(){
+        if(!running)running=cycle().catch(error=>{fault=true;clearInterval(timer);throw error;}).finally(()=>{running=null;});
+        return running;
+      }
       timer=setInterval(()=>{if(pending||fault)return;pending=true;
-        enqueue(wake).catch(()=>{fault=true;clearInterval(timer);}).finally(()=>{pending=false;});
+        tick().catch(()=>{fault=true;clearInterval(timer);}).finally(()=>{pending=false;});
       },pollMs);
       return await serve(api);
-    }finally{closed=true;clearInterval(timer);await tail;scene.close();}
+    }finally{closed=true;controller?.abort();clearInterval(timer);await tail;scene.close();}
   });
 }
