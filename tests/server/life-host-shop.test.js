@@ -38,6 +38,7 @@ it.each(['precommit','after'])('host lamp keeps one purchase and restores actual
     expect((await first.call('place-lamp',r)).error).toBe('LIFE_SHOP_NOT_OWNED');
     expect((await first.call('buy-lamp',r,a)).error).toBe('LIFE_PLAYER_FORBIDDEN');
     expect((await first.call('place-lamp',r,owner)).error).toBe('LIFE_PLAYER_FORBIDDEN');
+    expect(await first.call('observe')).toMatchObject({fault:false,playerVersion:0,playerRequests:[],economy:initial.economy});
     const earned=await first.call('coffee',r);expect(earned.status).toBe('verified');
     const cafe=await first.call('observe'),buy=req(cafe);
     expect((await first.call('buy-lamp',{...buy,id:r.id})).error).toBe('LIFE_PLAYER_REQUEST_CONFLICT');
@@ -47,7 +48,7 @@ it.each(['precommit','after'])('host lamp keeps one purchase and restores actual
     expect(await first.died).toBe(92);expect(await lost).toBe(true);
     const next=await launch(),bought=await next.call('observe');
     expect(bought.economy).toMatchObject({balance:4,stock:2,supported:true,lamp:{ownerId:'life_player',onCounter:true,installed:false}});
-    expect(bought.positions.life_player[0]).toBeCloseTo(7,0);
+    expect(Math.hypot(bought.positions.life_player[0]-7,bought.positions.life_player[2]+.45)).toBeLessThan(.35);
     expect(bought.objects.shop_lamp.position[0]).toBeCloseTo(7,0);
     const verified=bought.playerRequests.at(-1);
     expect(verified).toMatchObject({id:buy.id,activity:'buy-lamp',status:'verified',purchase:{requestId:buy.id,amount:8,entityId:'shop_lamp'}});
@@ -74,7 +75,13 @@ it.each(['precommit','after'])('host lamp keeps one purchase and restores actual
     expect((await fresh.call('walk',{...req(state),id:buy.id,place:'home'})).error).toBe('LIFE_PLAYER_REQUEST_CONFLICT');
     expect((await fresh.call('coffee',{...req(state),id:place.id})).error).toBe('LIFE_PLAYER_REQUEST_CONFLICT');
     expect((await fresh.call('observe')).playerRequests).toEqual(state.playerRequests);
-    await fresh.stop();
+    if(when==='after'){
+      const moved=await fresh.call('walk',{...req(state),place:'shop'});expect(moved.status).toBe('verified');
+      const final=await fresh.call('observe');expect(final.economy).toEqual(state.economy);
+      expect(final.objects.shop_lamp.position[0]).toBeCloseTo(-7,0);
+      await fresh.stop();const last=await launch(),again=await last.call('observe');
+      expect(again.economy).toEqual(final.economy);sameObjects(again.objects,final.objects);await last.stop();
+    }else await fresh.stop();
   }finally{
     await Promise.all([...workers].map(async worker=>{const done=once(worker,'exit');worker.kill();await done;}));
     await rm(directory,{recursive:true,force:true});
