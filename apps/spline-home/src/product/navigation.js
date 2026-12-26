@@ -2,7 +2,7 @@ export const VIEWS=Object.freeze(['home','worlds','imagination','files','academy
 export const LINKS=Object.freeze({
   studio:'/studio/',create:'/studio/?authoring=new&page=world',generate:'/studio/?page=build',
   assets:'/studio/?page=assets',agent:'/studio/?page=agent',shared:'/studio/?page=worlds&collection=shared',
-  starter:'/starter/',examples:'/examples/',observatory:'/observatory/'
+  musicHall:'/apps/life/#music-hall',starter:'/starter/',examples:'/examples/',observatory:'/observatory/'
 });
 const aliases={templates:'worlds',community:'worlds',design:'imagination',arena:'academy',scene:'worlds',generate:'home'};
 export function readProductRoute(location){
