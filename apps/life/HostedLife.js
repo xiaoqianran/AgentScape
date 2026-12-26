@@ -87,7 +87,7 @@ export function mountHostedLife(){
     $('host-schedule').disabled=!enabled;
     $('host-pause').hidden=!snapshot?.autonomy||snapshot.role!=='operator';
     $('host-pause').disabled=!enabled;
-    $('host-pause').textContent=snapshot?.autonomy?.paused?'恢复居民 A':'暂停居民 A';
+    $('host-pause').textContent=(snapshot?.autonomy?.paused?'恢复':'暂停')+(snapshot?.peerState?'两位居民':'居民 A');
     for(const el of $('host-destinations').children)el.disabled=!enabled;
   };
   function show(v){
@@ -95,12 +95,14 @@ export function mountHostedLife(){
     snapshot=v;stale=false;
     const a=v.autonomy,last=a?.history.at(-1);
     practice.update(a,v.epoch);
-    const names={practice_piano:'练习钢琴',work_cafe:'咖啡配送',buy_lamp:'购买台灯',place_lamp:'放置台灯',home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
+    const names={meet_peer:'与居民 B 会面',practice_piano:'练习钢琴',work_cafe:'咖啡配送',buy_lamp:'购买台灯',place_lamp:'放置台灯',home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
     const source={model:'模型',rule:'规则',fallback:'降级'};
     $('host-journal').hidden=!a?.agenda;
     const describe=counts=>Object.entries(counts).map(([key,n])=>names[key]+' ×'+n).join('、');
     const agenda=keys=>keys.map(key=>names[key]).join(' → ')||'自由活动';
     const lines=a?.agenda?['第 '+(Math.floor(v.gameMinute/1440)+1)+' 天 · 计划 '+agenda(a.agenda)]:[];
+    if(a?.profile)lines.push('音乐兴趣 '+a.profile.music+' · 社交倾向 '+a.profile.sociability+' · 好奇心 '+a.profile.curiosity);
+    if(a?.bond)lines.push('与居民 B 会面 '+a.bond.meetings+' 次 · 好感 '+a.bond.affinity);
     for(const row of [...(a?.memory?.days??[])].reverse()){
       lines.push(['第 '+(row.day+1)+' 天',describe(row.done),row.partial?'旧存档片段':'收入 '+row.earned+' / 支出 '+row.spent,
         Object.keys(row.blocked).length?'受阻 '+describe(row.blocked):'',row.unfinished.length?'待办 '+agenda(row.unfinished):''].filter(Boolean).join(' · '));
@@ -111,6 +113,16 @@ export function mountHostedLife(){
       '余额 '+a.balance,'已领薪 '+a.ledger.filter(r=>r.kind==='wage').length+' 次',
       a.lampInstalled?'台灯已放在家中':a.lampOwned?'台灯待取':'尚未购买台灯',
       '模型请求 '+a.calls+'/24'].join(' ｜ '):'';
+    const goalText=g=>g?'目标 '+(g.action==='meet_peer'?'会面':'练琴')+' '+g.days+'/'+g.target+' 天':'';
+    if(a?.goal)$('host-luna').textContent+=' ｜ '+goalText(a.goal);
+    if(v.peerState){
+      const b=v.peerState,event=b.history.at(-1);
+      const action=event?.action==='meet_peer'?'与居民 A 会面':names[event?.action];
+      const status=['居民 B',b.paused?'暂停':action??'等待决策','精力 '+b.energy,goalText(b.goal),'对 A 好感 '+(b.bond?.affinity??0)];
+      const row=document.createElement('div');
+      row.textContent=status.filter(Boolean).join(' ｜ ');
+      $('host-luna').append(row);
+    }
     $('badge').textContent='宿主模式 · 已连接';
     $('host-freshness').textContent='已提交快照 · 游戏分钟 '+v.gameMinute+' · 状态序号 '+v.sequence;
     $('host-role').textContent='身份：'+(v.role==='player'?'玩家':v.role==='operator'?'居民日程管理员':label[v.role]+'（只读）');

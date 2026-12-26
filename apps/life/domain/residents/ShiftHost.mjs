@@ -7,6 +7,8 @@ import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapsho
 import {actorId,orderId,createDistrictProject,residentIds,destinations} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
 import {trades,residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
+import {prepare,coordinate} from './ResidentPair.mjs';
+import {profileSchema} from './ResidentPlanner.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
 import {enrollLifeAccount,lifeEconomyCodec,createLifeEconomy} from '../economy/LifeEconomy.js';
 import {coffeeWage,verifyResidentPay,ensureDeliveryTables,initializeLifeCafe,readLifeCafe,fulfillLifeCoffee} from '../economy/LifeCafe.js';
@@ -43,7 +45,7 @@ const shopReceipt=z.union(['buy-lamp','place-lamp'].flatMap(activity=>[
     ...(activity==='buy-lamp'?{purchase:purchaseReceipt}:{supportId:z.literal(desk)})})
 ]));
 const playerRequest=z.union([walkReceipt,coffeeReceipt,shopReceipt]);
-const fileShape=z.strictObject({autonomy:residentState.optional(),schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(256).optional()});
+const fileShape=z.strictObject({peerState:residentState.optional(),autonomy:residentState.optional(),schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(256).optional()});
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const isShift=e=>e.kind==='physical'&&Object.values(labels).includes(e.label)&&residentIds.includes(e.residentId);
 
@@ -122,7 +124,17 @@ export async function withResidentShiftHost(options,serve){
     }
     let scene=record?await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]}):await openScene({project:createDistrictProject(),extensionCodecs:[lifeEconomyCodec]});
     const enabled=options.autonomy, resident=residentIds[0];
-    const stops={...destination,home:home[0]};
+    const duo=enabled?.policy==='duo';
+    const localPlan=duo||enabled?.policy==='goap';
+    const policy=localPlan?undefined:enabled?.policy;
+    const profileFor=state=>localPlan?(state.profile??profileSchema.parse(enabled.profile??{})):undefined;
+    // Leave clearance for the player at x=-7 and the navigation arrival tolerance.
+    const stops={...destination,home:[-8.45,0,.7]};
+    // Do not send A into an occupied arrival marker. Keep the same room
+    // identity when another actor moves away during a decision.
+    const side=Object.fromEntries(Object.entries(stops).map(([id,[x,y,z]])=>[id,[x-1.45,y,z]]));
+    const peerHome=[-5.55,0,.7];
+    const occupied=(point,actor)=>Object.entries(poses).some(([id,p])=>id!==actor&&Math.hypot(p[0]-point[0],p[2]-point[2])<1.05);
     let controller;
     let tail=Promise.resolve(),closed=false,fault=false,timer,sequence=0;
     const persist=async next=>{await disk.write(next);record=next;sequence++;};
@@ -177,14 +189,20 @@ export async function withResidentShiftHost(options,serve){
         const work=tail.then(()=>{if(fault)fail('LIFE_SHIFT_REOPEN_REQUIRED');return fn();});
         tail=work.catch(()=>{});return work;
       };
+      const locationOf=(who=resident)=>Object.keys(stops).find(id=>near(poses[who],stops[id])||near(poses[who],side[id])||(duo&&id==='home'&&near(poses[who],peerHome)))??'street';
       const autonomy=(minute,privateView)=>{
         if(!enabled)return {};
         const state=record.autonomy??initial();
-        const {memory,...visible}=state;
-        const at=state.paused?(state.history.at(-1)?.minute??0):minute;
-        const finance=finances(Math.floor(at/1440));
-        const {agenda}=plan(state,at,'street',finance);
-        return {autonomy:{...visible,lesson:lesson(state.piano),...(privateView?{memory,agenda}:{}),balance:wallet.balance,
+        const {memory,profile,bond,goal,...visible}=state;
+        let details={};
+        if(privateView){
+          const at=state.paused?(state.history.at(-1)?.minute??0):minute;
+          const finance=finances(Math.floor(at/1440));
+          const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance).intent
+            :plan(state,at,locationOf(),finance,profileFor(state));
+          details={memory,agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
+        }
+        return {autonomy:{...visible,lesson:lesson(state.piano),...details,balance:wallet.balance,
           ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
       };
       const observe=p=>{
@@ -208,7 +226,8 @@ export async function withResidentShiftHost(options,serve){
             if(p===principal)return r;
             const {peer,...own}=r;return own;
           }),
-          ...(allow(resident)?autonomy(v.gameMinute,true):{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
+          ...(allow(resident)?autonomy(v.gameMinute,true):{}),
+          ...(duo&&allow(residentIds[1])?{peerState:{...(record.peerState??initial()),paused:record.autonomy?.paused??false}}:{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
       };
       async function wake(){
         const v=await clock.tick(principal);
@@ -224,19 +243,38 @@ export async function withResidentShiftHost(options,serve){
       }
       // Only the host can issue a move. Never await model I/O in the world queue.
       async function cycle(){
+        if(duo)return enqueue(async()=>{
+          await wake();
+          if(closed||record.autonomy?.paused)return;
+          const minute=clock.observe(principal).gameMinute;
+          const pair=[
+            prepare(record.autonomy,enabled.profile,minute,locationOf(),finances(Math.floor(minute/1440))),
+            prepare(record.peerState,enabled.peerProfile,minute,locationOf(residentIds[1]))
+          ];
+          const choices=coordinate(pair,minute);
+          for(const i of [0,1]){
+            const action=choices[i];
+            if(!action)continue;
+            const {state,intent}=pair[i];
+            await perform(residentIds[i],state,{...intent,agenda:[action]},minute,{action,source:'rule'},
+              action==='meet_peer'?pair[1]:null);
+            if(action==='meet_peer')break;
+          }
+        });
         const snapshot=await enqueue(async()=>{
           await wake();
           if(!enabled||closed)return;
           let state=record.autonomy??initial();
           const {gameMinute:minute,revision}=clock.observe(principal);
           if(state.paused||minute<state.next)return;
-          const location=Object.keys(stops).find(id=>near(poses[resident],stops[id]))??'street';
+          const location=locationOf();
+          if(localPlan)state={...state,profile:profileFor(state)};
           const last=state.history.at(-1);
           if(last?.action==='rest'&&last.status==='verified'&&location==='home')
             state={...state,energy:Math.min(100,state.energy+40)};
-          const intent=plan(state,minute,location,finances(Math.floor(minute/1440)));
+          const intent=plan(state,minute,location,finances(Math.floor(minute/1440)),profileFor(state));
           // Reserve before sending so stale, cancelled and interrupted requests count too.
-          if(enabled.policy&&intent.view.actions.length>1&&intent.calls<24){
+          if(typeof policy==='function'&&intent.view.actions.length>1&&intent.calls<24){
             await persist({...record,autonomy:{...(record.autonomy??initial()),day:intent.day,calls:intent.calls+1}});
           }
           controller=new AbortController();
@@ -244,15 +282,38 @@ export async function withResidentShiftHost(options,serve){
         });
         if(!snapshot||closed||snapshot.signal.aborted)return;
         const {signal,intent,state,minute}=snapshot;
-        const decision=await choose(intent,enabled.policy,signal);
+        const decision=await choose(intent,policy,signal);
         if(closed||signal.aborted)return;
         await enqueue(async()=>{
           if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
+          await perform(resident,state,intent,minute,decision);
+        });
+      }
+
+      async function perform(resident,state,intent,minute,decision,partner=null){
           const a=decision.action;
-          const target=a==='stroll'?[poses[resident][0]<0?3:-3,0,2.8]:stops[a];
+          let target=a==='stroll'?[poses[resident][0]<0?3:-3,0,2.8]:stops[a];
+          if(duo&&a==='home'){
+            const preferRight=resident===residentIds[1];
+            const retry=state.history.at(-1)?.status==='blocked';
+            target=preferRight!==retry?peerHome:stops.home;
+            if(occupied(target,resident))target=target===peerHome?stops.home:peerHome;
+          }
+          if(side[a]&&occupied(target,resident)&&!occupied(side[a],resident))target=side[a];
           let ok=true;
           let piano=state.piano;
-          if(a==='practice_piano'){
+          if(a==='meet_peer'){
+            try{
+              await arrive(scene,{id:crypto.randomUUID(),residentId:resident,label:MEETING},maxSteps);
+            }catch(error){
+              if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED','LIFE_SHIFT_NOT_TOGETHER','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
+              // Neither participant keeps a partial move from a failed rendezvous.
+              scene.close();
+              scene=await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]});
+              economy=createLifeEconomy(scene,{actorId});
+              ok=false;
+            }
+          }else if(a==='practice_piano'){
             try{
               const pos=scene.inspectPhysics({id:'music_hall_piano'}).position;
               await navigate(scene,resident,[pos[0],pos[1],pos[2]+1.7],maxSteps);
@@ -260,10 +321,15 @@ export async function withResidentShiftHost(options,serve){
                 input=>runJob(scene,scene.interact(input).id,maxSteps));
             }catch(error){ok=false;console.warn('Practice blocked',error.code??error.message);}
           }else if(trades.includes(a)){
+            if(resident!==residentIds[0])fail('LIFE_SHIFT_FORBIDDEN');
             const account=residentWallet();
             const physical=input=>runJob(scene,scene.interact({actor:resident,...input}).id,maxSteps);
             try{
-              if(a==='work_cafe')await fulfillLifeCoffee(scene,account,physical,jobId(intent.day));
+              if(a==='work_cafe'){
+                await fulfillLifeCoffee(scene,account,physical,jobId(intent.day));
+                // Clear the delivery aisle before the next player order, even if paused.
+                if(localPlan)await navigate(scene,resident,[-3.4,0,3.3],maxSteps);
+              }
               else if(a==='buy_lamp')await buyLifeLamp(scene,account,physical,crypto.randomUUID());
               else await placeLifeLamp(scene,account,physical);
             }catch(error){
@@ -283,11 +349,17 @@ export async function withResidentShiftHost(options,serve){
           }
           const updatedWallet=residentWallet().status();
           const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance);
+          // Align the next successful decision with the shared hour after short retries.
+          if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
+            next.next=minute+60-minute%60;
           const updated=committedPositions();
           const cafe=await readLifeCafe(scene,economy),items=committedLifeObjects(scene);
-          await persist({...record,autonomy:next,bundle:(await scene.save()).value});
+          const changes=resident===residentIds[0]?{autonomy:next}:{peerState:next};
+          if(partner){
+            changes.peerState=advance({...partner.state,day:intent.day,calls:0},minute,decision,ok,partner.intent.agenda);
+          }
+          await persist({...record,...changes,bundle:(await scene.save()).value});
           poses=updated;wallet=updatedWallet;economyView=cafe;objects=items;
-        });
       }
       function shopAction(p,input,activity){
         if(!playerPrincipal||p!==playerPrincipal||closed)fail('LIFE_PLAYER_FORBIDDEN');
@@ -320,7 +392,18 @@ export async function withResidentShiftHost(options,serve){
           }catch(error){fault=true;clearInterval(timer);throw error;}
         });
       }
+      let claimedStudioMinute;
       const api=Object.freeze({observe,
+        claimStudioVisit(p){
+          if(closed||p!==principal)fail('LIFE_STUDIO_FORBIDDEN');
+          const {autonomy:state,fault,gameMinute}=observe(p);
+          const visit=state?.history.at(-1);
+          if(fault||state?.paused||visit?.action!=='creation_studio'||
+             visit.status!=='verified'||gameMinute>=state.next)fail('LIFE_STUDIO_VISIT_REQUIRED');
+          if(claimedStudioMinute===visit.minute)fail('LIFE_STUDIO_VISIT_USED');
+          claimedStudioMinute=visit.minute;
+          return claimedStudioMinute;
+        },
         buyLamp:(p,input)=>shopAction(p,input,'buy-lamp'),
         placeLamp:(p,input)=>shopAction(p,input,'place-lamp'),
         walk(p,input){
@@ -358,7 +441,13 @@ export async function withResidentShiftHost(options,serve){
             try{
               await persist({...record,playerRequests:[...rows,started]});
               const result={...started,status:'verified',...await fulfillLifeCoffee(scene,economy,async input=>{
-                await runJob(scene,scene.interact({actor:actorId,...input}).id,maxSteps);
+                const execute=()=>runJob(scene,scene.interact({actor:actorId,...input}).id,maxSteps);
+                try{await execute();}
+                catch(error){
+                  // Replan from the settled position after a blocked approach. Never retry a trade.
+                  if(input.action!=='navigate'||error.code!=='LIFE_SHIFT_UNVERIFIED')throw error;
+                  await execute();
+                }
               })},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy),nextObjects=committedLifeObjects(scene);
               await persist({...record,bundle:(await scene.save()).value,playerRequests:[...rows,result]});
               poses=nextPoses;economyView=nextEconomy;objects=nextObjects;return structuredClone(result);

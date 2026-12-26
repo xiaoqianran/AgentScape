@@ -72,3 +72,43 @@ Hosted Life offers one verified drill per simulation day. A visit alone gives no
 The controller learns four velocity settings for soft/accented white/black keys. A hit is within 0.15 mm of its target. A missed key prompts a slower repeat with extra focus on the largest error. Full accuracy advances the next exercise up to level 3. The metric is simulated key-depth control, not human hand contact, memorization or general musicianship. The latest performance and up to 30 summaries share the world checkpoint.
 
 In the hosted piano panel enable 听后续练习 to hear newly committed practice or press 回放最近练习. The browser uses synthesized Web Audio and the stored timing. Replay grants no credit. Reconnecting does not replay old notes.
+
+### Seven-day live acceptance (R6)
+
+From the repository root, set R6_LIVE=1 and run node --env-file=.env.local dev/acceptance/life-r6.mjs. This uses billable model calls. The first line prints the isolated run directory. Set R6_NEWAPI=1 only for a compatible New API gateway to capture shared token quota counters. Set R6_INPUT_PER_MILLION and R6_OUTPUT_PER_MILLION to verified USD rates for estimates. LIFE_JSON_MODE=off disables the JSON response format for incompatible providers.
+
+Each day uses a new host process and the same save. The player fulfils a separate order on day 2, pauses and moves on day 3, and the harness injects one transport failure on day 4. A blocked action stays in the live report and fails the strict all-verified check. Run node dev/acceptance/life-r6-summary.mjs RUN_DIRECTORY to recalculate, or node dev/acceptance/life-r6-replay.mjs RUN_DIRECTORY for a separate no-model regression. Replay skips early retries when the original blocked action succeeds. Keep raw logs private. See docs/evidence/life-r6-2026-12-26.json for the measured baseline.
+
+### Studio proposals (Life + Evolution)
+
+In a trusted Node host, call createLifeStudioCreator(options, {allowedEnvironments, capabilities, criteria, cases}) from apps/agent-host/LifeStudioCreator.js. Invoke the returned function with {host, principal, id, summary, signal} for an explicit user brief after a verified creation_studio action and before the next decision is due.
+
+Only the host principal can claim the visit. Starting a proposal consumes that visit even if the provider fails. Deduplication lasts for this host session. The caller owns durable budgets and retry handling across restarts. Trials use isolated worlds. A passing report still needs separate approval and never installs anything in Life. See tests/agent-host/evolution-life.test.js for an offline example.
+
+### Optional local utility policy
+
+Pass autonomy: {policy:'utility'} to withResidentShiftHost for deterministic scoring with zero model calls. An empty autonomy object retains the existing rule selector. A policy function retains the model path. ResidentUtility.mjs ranks planner-approved actions using agenda, carryover, energy, enjoyment, novelty, visits, repetition and idle costs. Inspect rankActions(intent.view) for the breakdown. Weights are hand tuned.
+
+Run node dev/acceptance/life-utility.mjs for a seven-day comparison in separate temporary saves. The planAndChooseUs field measures mean planning and selection time in microseconds for 10,000 iterations after 1,000 warmups on the same initial state. It excludes I/O and physical simulation. This scenario has no player intervention.
+
+### Offline resident planning (R7)
+
+Set LIFE_AUTONOMY=goap in the existing host launch environment. The embedded equivalent is autonomy: {policy:'goap',profile:{music:55,sociability:45,curiosity:50}}. Each interest is an integer from 0 to 100. The first committed decision saves the profile. Existing saves without a profile adopt the configured defaults. LIFE_AUTONOMY=utility selects scoring alone.
+
+The reactive selector prioritizes recovery, then feasible goals, then leisure. A breadth-first search finds a shortest sequence of unit-cost actions for each goal in priority order. Only one action runs per wake. Pausing takes effect between committed actions. Restarting reconstructs the remaining plan from saved facts, so a player purchase invalidates an outstanding buy. Predicted rewards never enter the ledger.
+
+Music and enjoyment affect practice priority. Curiosity adjusts studio visits. Sociability zero disables autonomous meetings. Otherwise A can meet B once per simulation day. Both must reach distinct studio markers. A verified meeting adds ten affinity points up to 100. A blocked meeting rolls back both positions. The bond is A's view of B, independent of calendar receipts. B has no independent planner. The private journal shows the plan, interests and bond.
+
+Run node node_modules/vitest/vitest.mjs run tests/server/life-goap.test.js for the pause, restart, purchase, access and rollback scenarios. No provider or training data is required.
+
+### Two offline residents (opt-in)
+
+Set LIFE_AUTONOMY=duo or use autonomy: {policy:'duo',profile:{music:55},peerProfile:{music:40,sociability:85,curiosity:70}}. A and B share one authoritative scene. The operator can pause both at action boundaries. A retains the existing wallet. B has no shopping or payment authority. B's state is visible to the operator and B. Player snapshots omit both private goals.
+
+The host plans from the same snapshot and commits independent actions serially. Both residents must independently rank a meeting first. If either is unavailable or prefers another action, each takes its highest-ranked feasible solo option. A verified meeting commits both histories and bonds together. A verified meeting adds ten affinity points per participant once per day. New residents receive no assigned activity or deadline. Existing saved goals are honored. Both use the same default traits unless configured. Their opportunities, mood, recent experiences and resources can differ.
+
+ResidentRuntime lists available actions. ResidentChoices ranks them from current needs, interests, novelty, recent outcomes and repeated visits. ResidentPair resolves mutual choice and shared resources. ShiftHost alone executes actions and validates the world. Scores are hand tuned and deterministic. Selection does not generate new skills or call a model.
+
+When both request the piano in one tick, A has priority on even simulation days (starting at zero) and B on odd days. The other resident chooses another action. Only physical practice earns credit. A blocked action can retry after ten simulated minutes. A successful retry rejoins the shared hourly schedule. Navigation failures remain visible in the history.
+
+Run node dev/acceptance/life-utility.mjs --duo for the seven-day simulation. Add --independent to repeat with B declining meetings, or --trace for early blocked positions. Run node node_modules/vitest/vitest.mjs run tests/server/life-duo.test.js for role isolation, restarts and resource scheduling.

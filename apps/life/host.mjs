@@ -4,8 +4,8 @@ const {LIFE_HOST_DIR:directory,LIFE_UI_ORIGIN:origin,LIFE_HOST_PORT:port='39016'
 if(!directory)throw Error('Set LIFE_HOST_DIR to a private host directory');
 import {lifeModelPolicy} from '../agent-host/LifeModelPolicy.js';
 const mode=process.env.LIFE_AUTONOMY;
-if(mode&&!['off','rule','hybrid'].includes(mode))throw Error('Invalid LIFE_AUTONOMY');
-const autonomy=mode==='hybrid'?{policy:lifeModelPolicy(process.env,total=>console.info('Life A · model tokens:',total))}:mode==='rule'?{}:null;
+if(mode&&!['off','rule','hybrid','utility','goap','duo'].includes(mode))throw Error('Invalid LIFE_AUTONOMY');
+const autonomy=mode==='hybrid'?{policy:lifeModelPolicy(process.env,total=>console.info('Life A · model tokens:',total))}:mode==='rule'?{}:['goap','utility','duo'].includes(mode)?{policy:mode}:null;
 const server=await startLifeHttpHost({directory,origin,autonomy,port:Number(port),tokens:{operator,player,life_resident_a,life_resident_b}});
 console.log('Life host listening on http://127.0.0.1:'+server.port);
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,async()=>{await server.close();});

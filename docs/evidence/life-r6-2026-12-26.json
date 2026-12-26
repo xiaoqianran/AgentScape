@@ -1,0 +1,356 @@
+{
+  "model": "qwen/qwen4-35b-a3b",
+  "checks": {
+    "verified": false,
+    "budget": true,
+    "noDuplicateWages": true,
+    "sevenDays": true,
+    "continuity": true,
+    "restart": true,
+    "modelDaily": true,
+    "memory": true,
+    "trade": true,
+    "empty": true,
+    "practice": true,
+    "intervention": true,
+    "recovery": true
+  },
+  "servedModels": {
+    "qwen/qwen4-35b-a3b": 129
+  },
+  "usage": {
+    "attempts": 136,
+    "sent": 135,
+    "metered": 129,
+    "input": 84193,
+    "output": 1040,
+    "total": 85233,
+    "estimatedUSD": 6.392475,
+    "unmetered": 6
+  },
+  "errors": {
+    "UND_ERR_CONNECT_TIMEOUT": 1,
+    "timeout": 5,
+    "transport": 1,
+    "invalid-action": 3
+  },
+  "sources": {
+    "fallback": 10,
+    "model": 126,
+    "rule": 35
+  },
+  "results": {
+    "verified": 168,
+    "blocked": 3
+  },
+  "actions": {
+    "work_cafe": 2,
+    "buy_lamp": 1,
+    "place_lamp": 1,
+    "music_hall": 32,
+    "home": 26,
+    "rest": 39,
+    "practice_piano": 7,
+    "stroll": 40,
+    "cafe": 13,
+    "shop": 5,
+    "creation_studio": 5
+  },
+  "daily": [
+    {
+      "day": 1,
+      "attempts": 20,
+      "sent": 20,
+      "metered": 18,
+      "input": 10256,
+      "output": 142,
+      "total": 10398,
+      "sources": {
+        "fallback": 2,
+        "model": 18,
+        "rule": 4
+      },
+      "blocked": 0,
+      "stock": 2,
+      "player": 0,
+      "balance": 4,
+      "piano": {
+        "day": 0,
+        "level": 1,
+        "bpm": 80,
+        "errorMm": 0.75,
+        "hits": 0,
+        "count": 4
+      },
+      "days": 1,
+      "estimatedUSD": 0.77985,
+      "unmetered": 2
+    },
+    {
+      "day": 2,
+      "attempts": 21,
+      "sent": 21,
+      "metered": 21,
+      "input": 14011,
+      "output": 168,
+      "total": 14179,
+      "sources": {
+        "model": 21,
+        "rule": 3
+      },
+      "blocked": 0,
+      "stock": 0,
+      "player": 12,
+      "balance": 16,
+      "piano": {
+        "day": 1,
+        "level": 1,
+        "bpm": 70,
+        "errorMm": 0.155,
+        "hits": 2,
+        "count": 5
+      },
+      "days": 2,
+      "estimatedUSD": 1.063425,
+      "unmetered": 0
+    },
+    {
+      "day": 3,
+      "attempts": 23,
+      "sent": 23,
+      "metered": 23,
+      "input": 15099,
+      "output": 183,
+      "total": 15282,
+      "sources": {
+        "model": 23,
+        "rule": 1
+      },
+      "blocked": 0,
+      "stock": 0,
+      "player": 12,
+      "balance": 16,
+      "piano": {
+        "day": 2,
+        "level": 1,
+        "bpm": 70,
+        "errorMm": 0.03,
+        "hits": 5,
+        "count": 5
+      },
+      "days": 3,
+      "estimatedUSD": 1.14615,
+      "unmetered": 0
+    },
+    {
+      "day": 4,
+      "attempts": 18,
+      "sent": 17,
+      "metered": 17,
+      "input": 11031,
+      "output": 135,
+      "total": 11166,
+      "sources": {
+        "fallback": 1,
+        "model": 17,
+        "rule": 6
+      },
+      "blocked": 0,
+      "stock": 0,
+      "player": 12,
+      "balance": 16,
+      "piano": {
+        "day": 3,
+        "level": 2,
+        "bpm": 100,
+        "errorMm": 0.187,
+        "hits": 4,
+        "count": 6
+      },
+      "days": 4,
+      "estimatedUSD": 0.83745,
+      "unmetered": 0
+    },
+    {
+      "day": 5,
+      "attempts": 19,
+      "sent": 19,
+      "metered": 17,
+      "input": 11453,
+      "output": 142,
+      "total": 11595,
+      "sources": {
+        "rule": 8,
+        "model": 15,
+        "fallback": 4
+      },
+      "blocked": 3,
+      "stock": 0,
+      "player": 12,
+      "balance": 16,
+      "piano": {
+        "day": 4,
+        "level": 2,
+        "bpm": 90,
+        "errorMm": 0.049,
+        "hits": 7,
+        "count": 7
+      },
+      "days": 5,
+      "estimatedUSD": 0.869625,
+      "unmetered": 2
+    },
+    {
+      "day": 6,
+      "attempts": 17,
+      "sent": 17,
+      "metered": 16,
+      "input": 10720,
+      "output": 131,
+      "total": 10851,
+      "sources": {
+        "model": 15,
+        "fallback": 2,
+        "rule": 7
+      },
+      "blocked": 0,
+      "stock": 0,
+      "player": 12,
+      "balance": 16,
+      "piano": {
+        "day": 5,
+        "level": 3,
+        "bpm": 120,
+        "errorMm": 0.008,
+        "hits": 9,
+        "count": 9
+      },
+      "days": 6,
+      "estimatedUSD": 0.813825,
+      "unmetered": 1
+    },
+    {
+      "day": 7,
+      "attempts": 18,
+      "sent": 18,
+      "metered": 17,
+      "input": 11623,
+      "output": 139,
+      "total": 11762,
+      "sources": {
+        "rule": 6,
+        "model": 17,
+        "fallback": 1
+      },
+      "blocked": 0,
+      "stock": 0,
+      "player": 12,
+      "balance": 16,
+      "piano": {
+        "day": 6,
+        "level": 3,
+        "bpm": 120,
+        "errorMm": 0.002,
+        "hits": 9,
+        "count": 9
+      },
+      "days": 7,
+      "estimatedUSD": 0.88215,
+      "unmetered": 1
+    }
+  ],
+  "fallbacks": [
+    {
+      "minute": 0,
+      "action": "work_cafe",
+      "reason": "UND_ERR_CONNECT_TIMEOUT",
+      "recoveredAt": 120
+    },
+    {
+      "minute": 60,
+      "action": "buy_lamp",
+      "reason": "timeout",
+      "recoveredAt": 120
+    },
+    {
+      "minute": 4320,
+      "action": "practice_piano",
+      "reason": "injected-disconnect",
+      "recoveredAt": 4380
+    },
+    {
+      "minute": 6300,
+      "action": "creation_studio",
+      "reason": "invalid-action",
+      "recoveredAt": 6310
+    },
+    {
+      "minute": 6730,
+      "action": "creation_studio",
+      "reason": "timeout",
+      "recoveredAt": 6800
+    },
+    {
+      "minute": 6740,
+      "action": "cafe",
+      "reason": "timeout",
+      "recoveredAt": 6800
+    },
+    {
+      "minute": 7160,
+      "action": "creation_studio",
+      "reason": "invalid-action",
+      "recoveredAt": 7170
+    },
+    {
+      "minute": 7290,
+      "action": "practice_piano",
+      "reason": "timeout",
+      "recoveredAt": 7470
+    },
+    {
+      "minute": 8310,
+      "action": "creation_studio",
+      "reason": "invalid-action",
+      "recoveredAt": 8370
+    },
+    {
+      "minute": 9030,
+      "action": "cafe",
+      "reason": "timeout",
+      "recoveredAt": 9090
+    }
+  ],
+  "latencyMs": {
+    "median": 1038,
+    "p95": 11197
+  },
+  "processStarts": 7,
+  "pianoKeys": 45,
+  "ratesUSDPerMillion": {
+    "input": 75,
+    "output": 75
+  },
+  "keyQuotaDelta": null,
+  "execution": {
+    "date": "2026-12-26",
+    "base": "5bd3b6f5",
+    "mode": "live hybrid, accelerated clock, fresh Node host each day",
+    "liveFix": "Free arrival point deployed from day 6. Days 1–5 retain earlier outcomes. Three rejected studio arrivals on day 5.",
+    "replay": "Same requested activities in an isolated world, skipping premature retries. 168 verified steps, 7 sessions, 16 credits. No new model calls.",
+    "regression": {
+      "files": 14,
+      "passed": 62
+    }
+  },
+  "billing": {
+    "basis": "Gateway display USD. 500000 quota units per USD, model ratio 37.5, output and group multipliers 1. Estimate excludes unreported usage.",
+    "pilot": {
+      "calls": 19,
+      "tokens": 10581,
+      "estimatedUSD": 0.793575
+    },
+    "keyWindowUSD": 7.97116,
+    "note": "Shared-key usage from before pilot through end of live run. No separate authenticated charge total for this run."
+  }
+}

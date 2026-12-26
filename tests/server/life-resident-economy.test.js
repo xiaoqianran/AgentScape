@@ -85,3 +85,32 @@ it('carries a verified three-day plan across host restarts without sharing the d
   expect(inputs[2].carried).toContain('place_lamp');
   expect(inputs[2].actions).not.toContain('buy_lamp');
 }),30000);
+
+it('handles player coffee after a shared home stop and a host restart',()=>fixture(async({open,player,request,tick})=>{
+  // Replay the observed day-one route. The new idle guard may replace repeated strolls.
+  const route='work_cafe buy_lamp place_lamp music_hall home rest practice_piano stroll stroll home rest rest stroll stroll stroll stroll home rest rest music_hall stroll stroll home rest'.split(' ');
+  await open({autonomy:{policy:async view=>({actionId:route[Math.floor(view.minute/60)]})}},async h=>{
+    for(let i=0;i<24;i++)await tick(h);
+  });
+  await open({},async h=>{
+    const input=request(h);
+    const result=await h.coffee(player,input);
+    expect(result.status).toBe('verified');
+    expect(await h.coffee(player,input)).toEqual(result);
+    expect(h.observe(player).economy.balance).toBe(12);
+    expect(h.observe(player).autonomy.balance).toBe(4);
+  });
+}),30000);
+
+
+it('routes A to a free arrival point when the player stays in the studio',()=>fixture(async({open,player,tick,request,principal})=>{
+  await open({autonomy:{policy:async()=>({actionId:'creation_studio'})}},async h=>{
+    await h.walk(player,{...request(h),place:'creation_studio'});
+    const before=h.observe(player).positions.life_player;
+    const a=await tick(h);
+    expect(a.history.at(-1)).toMatchObject({action:'creation_studio',status:'verified'});
+    const positions=h.observe(principal).positions;
+    expect(h.observe(player).positions.life_player).toEqual(before);
+    expect(Math.abs(positions.life_resident_a[0]-before[0])).toBeGreaterThan(.8);
+  });
+}),20000);
