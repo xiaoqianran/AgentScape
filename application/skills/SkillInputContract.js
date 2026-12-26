@@ -1,4 +1,4 @@
-import Ajv2020 from 'ajv/dist/2020.js';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 
 // Public skills use JSON Schema 2020-12. Format annotations are complemented by
 // domain validators; never coerce, supply defaults, or remove unknown input.
