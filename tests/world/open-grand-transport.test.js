@@ -36,3 +36,9 @@ it('exports a standards-compliant piano-only MIDI preserving onset, key releases
  expect(reread.notes.map(n=>[n.midi,n.time,n.duration,n.velocity])).toEqual(fixture.notes.map(n=>[n.midi,n.time,n.duration,n.velocity]));
  expect(new Set(reread.continuousPedals.map(p=>p.cc??64))).toEqual(new Set([64,66,67]));
 });
+
+it('lifts only unclosed pedals at score end, without cutting natural PCM tails',()=>{
+ const s={...score,pedals:[{cc:64,time:0,down:.8},{cc:66,time:.5,down:1},{cc:67,time:1,down:.3}]};
+ expect(scoreEvents(s).slice(-3)).toEqual([[3,3,64,0],[3,3,66,0],[3,3,67,0]]);
+ expect(scheduleFrom(scoreEvents(s),3.01,1).filter(e=>e[1]===1)).toEqual([]);
+});

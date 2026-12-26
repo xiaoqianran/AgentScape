@@ -40,6 +40,11 @@ export function scoreEvents(score){
   }
   // A repeated attack at the end of a previous note must survive its release.
   e.sort((a,b)=>a[0]-b[0]||((a[1]===1)-(b[1]===1)));
+  // Some sequencers omit the final pedal-up. Preserve natural string decay;
+  // lift only pedals still depressed, never reset or mute the render bus here.
+  const lastPedals=new Map();
+  for(const [,type,key,value] of e)if(type===3)lastPedals.set(key,value);
+  for(const [cc,value] of lastPedals)if(value>0)e.push([Math.max(score.duration,e.at(-1)[0]),3,cc,0]);
   const counts=new Uint32Array(128);
   return e.filter(([,type,k])=>{
     if(type===1){counts[k]++;return true;}

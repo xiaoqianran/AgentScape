@@ -42,5 +42,11 @@ test('Life imports a local score and starts one verified automatic performance t
   await page.locator('#music-file').setInputFiles({name:'broken.mid',mimeType:'audio/midi',buffer:Buffer.from([1,2,3])});
   await expect(page.locator('#music-file-state')).toContainText('未导入');
   await expect(page.locator('#music-score svg').first()).toBeVisible();
+  const xml='<score-partwise version="3.1"><part-list><score-part id="P"><part-name>Piano</part-name></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note><backup><duration>1</duration></backup><note><pitch><step>D</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff></note></measure></part></score-partwise>';
+  await page.locator('#music-file').setInputFiles({name:'diagnostic.musicxml',mimeType:'application/xml',buffer:Buffer.from(xml)});
+  await expect(page.locator('#music-file-state')).toContainText('2 个音符');
+  await expect(page.locator('#music-score svg').first()).toBeVisible();
+  const downloaded=page.waitForEvent('download');
+  await page.locator('#music-export').click();expect((await downloaded).suggestedFilename()).toBe('agentscape-piano.mid');
   expect(errors).toEqual([]);
 });
