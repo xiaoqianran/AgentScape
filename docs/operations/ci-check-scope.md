@@ -4,7 +4,7 @@ All existing check names, six browser contexts, timeouts, one Playwright worker,
 
 | Event | AgentScape Check |
 |---|---|
-| Feature-branch push | No full workflow. Open a PR or use manual dispatch when standalone verification is needed. The independent mirror workflow still runs. |
+| Feature-branch push | No full workflow or mirror. Open a PR or use manual dispatch when standalone verification is needed. CNB1/CNB2/GitCode mirror the merged main and pushed tags only; deleted refs and manually selected feature branches are not mirrored. |
 | Pull request | Full by default. Only regular non-executable additions/edits of report Markdown under docs/archive/history, docs/archive/research, docs/evidence or dev/benchmarks; JSON under docs/evidence; and named *-samples.csv under dev/benchmarks can skip browser execution. Runtime, packaging, audit, three test groups, Python SDK and asset compiler still run. Six browser checks log the reason and complete without installing/running Chromium. |
 | Main push, tag push, manual dispatch | Full on every change, including documentation. The existing SDK release gate/artifact remain main-push-only. |
 | Reverse sync actually advanced GitHub main | A distinct repository event requests full checks for the expected tip. See [CNB synchronization](cnb-github-sync.md). |

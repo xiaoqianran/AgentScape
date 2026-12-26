@@ -3,7 +3,7 @@ name: Mirror Repository
 on:
   push:
     branches:
-      - "**"
+      - main
     tags:
       - "**"
   workflow_dispatch:
@@ -18,6 +18,8 @@ concurrency:
 jobs:
   mirror:
     name: GitHub -> CNB1 / CNB2 / GitCode
+    # Mirror only durable main/release refs; a deletion must never recreate a branch.
+    if: github.event.deleted != true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
 
     steps:
