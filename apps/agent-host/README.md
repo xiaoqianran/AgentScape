@@ -186,3 +186,21 @@ node_modules/.bin/dsh.cmd --profile sdk-minimal --patch apps/agent-host/dsh-rest
 测试启动一次性本地 MCP 世界，由 runPiAgent 选择观察、交互、查询任务和验收操作。提示明确要求使用自动接近动作并禁止额外导航。工具调用最多 18 次，模型运行超时 180 秒。检查开柜、取杯和放杯的任务验证结果、模型发起的场景验收和独立读回的杯桌关系。日志中的 ok 只表示工具调用返回，需查看任务 status、verified 和最后的 delivered。结束后移除临时世界。
 
 该探针直接复用 Pi 后端及工具绑定，使用独立的场景工具子集，未经过 Studio 浏览器配对、Host HTTP 路由或最终验收器。它不测试整套咖啡店经营流程。远程模型输出有随机性，常规回归使用本地测试。
+
+
+
+## 按需世界创造 Agent（Evolution Creator）
+
+`createEvolutionCreator`（`apps/agent-host/EvolutionCreator.js`）是现有 Node Agent Host 的可选可信入口。它复用 TaskModelClient 和能力候选的隔离验收，不增加 Agent 框架、常驻进程或运行依赖。
+
+本地示例（默认明确使用离线 synthetic provider，不调用模型/付费 API）：
+
+```sh
+node examples/evolution/create-observatory.mjs
+```
+
+显式配置 `AGENTSCAPE_EVOLUTION_BASE_URL`、`AGENTSCAPE_EVOLUTION_API_KEY`、`AGENTSCAPE_EVOLUTION_MODEL` 后，`node examples/evolution/create-observatory.mjs --llm` 才通过现有模型客户端发送最多两次请求。真实上游调用可能收费；示例不自动配置模型，也不从日常对话或居民运行中启动。宿主可将 `maxAttempts` 设为 1–3；每次传给上游的 `max_tokens` 是请求的生成 token 上限，不是保证的总账单上限。仅在上游报告 usage 时记录实测 token，不假报未计量部分。
+
+触发可以是可信宿主接收的用户任务，也可以是现有 SceneFacade 中真实终态失败 Job（按 jobId 只读查证）。候选未通关时有限次反馈失败原因代码；独立判卷条件、持出布局以及正在运行的 Scene 不发送给模型。通过也只返回 awaiting-approval，必须另由有权主体在同一进程使用真实报告身份/摘要批准；CLI 输出 JSON 是审计证据、不能重启后直接充当批准。正式世界不会自动载入试验实体、代码、技能或数据。
+
+这是可信宿主调用入口，未来可由既有 Agent Host adapter、授权任务或事件触发器使用；尚未将普通 Life 居民调度更改为自动执行所有新技能，也没有自动定时与跨任务预算。下一阶段应在现有宿主统一调度中接入，不能把 CLI 的 fixture、模拟 HTTP transport 或真实物理实验冒称为真实 LLM 已经自主发明。
