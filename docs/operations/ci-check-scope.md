@@ -38,3 +38,46 @@ node dev/ci-browser-scope.mjs --replay "$(git rev-parse 39b0a46f)"
 At main `39b0a46f`, a first-parent replay of 26 historical GitHub PR merges (#70–#102, non-contiguous) proposed **23 full and 3 narrower** (#89, #100, #101). Against the *current* 13-worker PR layout this is 332 vs 338 worker selections: those three omit only the standalone Python SDK and Python asset-service workers. All 26 retain six browser shards. This is a planning comparison, **not measured time saved**, proof of zero missed failures, or a claim that historical workflow layouts were identical.
 
 **Promotion gate:** retain full CI while comparing candidate skips to actual failures (including previously red PR heads, not only merged green commits). Audit downstream consumers before widening a rule. Enable only validated leaf rules using a base-trusted immutable plan, an always-running aggregate gate that fails on a missing/failed/cancelled **selected** worker, and full main/release coverage. Add periodic full verification before widening enforcement if main stops running in full. Rollback means ignoring the plan; this phase already does.
+
+### Replay of failing PR heads
+
+At main `47529558`, the latest six failed AgentScape Check PR runs since December 23, 2026 were sampled. For each, read the exact checked-out merge SHA and both parents from its Runtime job log, fetch that object into an isolated Git repository, and run `ci-browser-scope.mjs --replay` (not the current PR head or a newly constructed merge).
+
+| Failed run | Tested merge (SHA prefix) | Candidate workers | Actual failed worker retained |
+|---|---|---:|---|
+| [51927846496](https://github.com/xiaoqianran/AgentScape/actions/runs/51927846496) | `25e6b064` | 13/13 | Tests / world |
+| [51823056470](https://github.com/xiaoqianran/AgentScape/actions/runs/51823056470) | `3768ae58` | 11/13 | browser/5 |
+| [51706826463](https://github.com/xiaoqianran/AgentScape/actions/runs/51706826463) | `31d38b69` | 13/13 | Tests / world |
+| [51702421857](https://github.com/xiaoqianran/AgentScape/actions/runs/51702421857) | `db3c38b4` | 13/13 | browser/4 |
+| [51566352235](https://github.com/xiaoqianran/AgentScape/actions/runs/51566352235) | `a9b79d9f` | 13/13 | browser/4 |
+| [51259277640](https://github.com/xiaoqianran/AgentScape/actions/runs/51259277640) | `33213f62` | 13/13 | browser/5 |
+
+All six known failing workers remained selected. The one narrowed plan omitted only the standalone Python SDK and asset-compiler service workers. These observations supplement the 26 merged-PR replays; they are not sufficient evidence to activate every candidate rule, particularly browser selection.
+
+## Reduce test work before removing checks
+
+The [#104 PR run](https://github.com/xiaoqianran/AgentScape/actions/runs/51929463764) had six software-rendered Chromium shards with about 52.1 cumulative runner-minutes. Its 189 successful test durations from job logs sum to about 47.4 minutes (91%; log durations are rounded). Build reuse is secondary until archive creation, transfer and restore cost is measured. [n8n's CI](https://github.com/n8n-io/n8n/blob/master/.github/workflows/ci-pull-requests.yml) demonstrates dynamic matrix selection and build-artifact reuse; [Three.js's deterministic screenshot tests](https://github.com/mrdoob/three.js/blob/dev/test/e2e/README.md) demonstrate reducing rendering noise. Do not freeze global clocks or animation frames in AgentScape's interactive, lease or physics tests.
+
+For the observatory **delayed GLB / collision** test only, compare the same 1440×1000 CSS viewport with raster DPR 1 versus 0.5, using real software-rendered WebGL and the same route, 900 ms minimum delay plus observed physical entry, and fixed-step physics. The normal full-resolution round-trip test is unchanged.
+
+| Setting | Test-body time, ABBA order (s) | Mean |
+|---|---:|---:|
+| DPR 1 | 47.169, 45.685 | 46.427 |
+| DPR 0.5 | 22.028, 19.284 | 20.656 |
+
+Four paired cloud runs passed; 25.771 s (55.5%) mean reduction for this test, not for the entire workflow. Canvas backing storage decreased from 1394×783 to 697×391 without changing the CSS dimensions. The actual delayed asset was pending at entry, verified movement ended at the same position and returned joint travel of about 0.075 m, 64 forest cells remained covered, and resources were fully released. Physics receipt ticks can differ with wall-clock scheduling. This is not pixel equivalence. The cloud experiment used official Chrome for Testing 159.0.8154.6 (same version as the pinned Playwright browser) with system FFmpeg 7.1.6 because the Playwright CDN was unavailable, not a hosted GitHub timing result. The exact final fixture override is checked again by the production CI suite.
+
+Use the same narrow raster optimization for the companion **blocked ladder / retreat** acceptance, leaving the successful full-resolution climb unchanged. ABBA test-body times were DPR 1: 27.971, 26.253 s and DPR 0.5: 20.393, 20.220 s (27.112 → 20.307 s mean, 25.1% less). All four runs passed. Actual WebGL backing canvas 1100×1000 → 550×500, CSS unchanged; blocked docking did not lock, blocked climbing did not issue a verified receipt, all seven rung IDs and the 126-step retreat trajectory were equal, and the recovered actor was grounded and no longer occupied the ladder. Preserve the negative path, page-error checks and true WebGL evidence rather than reducing simulation steps. The two selected test bodies saved about 32.6 s combined on this cloud experiment; do not add that directly to the hosted shard replay estimate.
+
+The integrated candidate's two exact changed Playwright cases then passed without skips, retries or page errors (20.077 s and 20.085 s; runner duration 53.690 s including setup). Evidence recorded both backing buffers, actual WebGL, observatory entry X=12.222 with 932 ms asset delay and verified receipt, blocked ladder unverified and recovery verified. The unchanged successful full-resolution sibling cases remain in the full CI suite.
+
+**Refresh shard weights from real reports.** Parsed 18 official Playwright JSON artifacts from three completed runs. The 101 tracked spec files and 192 tests (189 pass, 3 existing skips) match each run's six assignments exactly. The new weights use the per-spec median of [#103 main](https://github.com/xiaoqianran/AgentScape/actions/runs/51929228804) and [#104 PR](https://github.com/xiaoqianran/AgentScape/actions/runs/51929463764). Keep [#104 main](https://github.com/xiaoqianran/AgentScape/actions/runs/51930654315) as independent holdout, not a training input. Replay the old and new schedules using its actual per-spec durations:
+
+| Partition | Holdout per-shard test-body sum (s) | Maximum |
+|---|---|---:|
+| Old | 637.604, 582.513, 745.672, 613.382, 590.375, 425.528 | 745.672 |
+| Updated | 656.725, 625.792, 596.286, 567.199, 521.569, 627.503 | 656.725 |
+
+No files are omitted or duplicated; estimated longest test-body load improves 88.947 s (11.93%). Total test-body work is identical. This is a counterfactual held-out replay, not a promised hosted wall-clock reduction; actual timing includes scheduling, runner differences and asset preparation.
+
+**Do not globally increase workers yet.** Four fixed existing Chromium specs (real MCP/physics, outliner, history, shared repository) passed 4/4 at both 1 and 2 workers, using the same software-rendered cloud browser and four-CPU affinity. One paired end-to-end run was 132.889 → 110.404 s (16.9% less wall time), but sampled peak descendant-tree RSS rose from about 2399 to 3398 MiB (shared pages may be double counted), and two overlapping rendering tests slowed by about 51% and 55%. The small sample does not establish full-suite isolation or hosted-CI benefit. Keep the one-worker default; the existing Playwright CLI `--workers=2` permits a controlled follow-up without adding configuration.

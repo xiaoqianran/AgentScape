@@ -80,14 +80,22 @@ test('observatory crosses three regions, verifies station interaction, then reti
   },null,2)});
 });
 
-test('delayed east GLB never changes bridge collision or verified station outcome',async({page},testInfo)=>{
+// Only this streaming/collision test reduces raster work. The round trip above
+// keeps the normal resolution; both use the same desktop layout and fixed steps.
+const streamingTest=test.extend({deviceScaleFactor:0.5});
+streamingTest('delayed east GLB never changes bridge collision or verified station outcome',async({page},testInfo)=>{
   test.setTimeout(100000);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto('/examples/mountain-observatory/?backend='+ (process.env.OBSERVATORY_TEST_BACKEND||'webgl2'));
+  const backend=process.env.OBSERVATORY_TEST_BACKEND||'webgl2';
+  await page.goto('/examples/mountain-observatory/?backend='+backend);
   const status=page.getByRole('status'),read=()=>page.evaluate(()=>window.mountainObservatory.read());
   await expect(status).toHaveAttribute('data-state','ready',{timeout:30000});
   await page.locator('#speed').selectOption('8');
+  const raster=await page.locator('#stage canvas').evaluate(c=>({dpr:devicePixelRatio,pixels:[c.width,c.height],css:[c.clientWidth,c.clientHeight],viewport:[innerWidth,innerHeight]}));
+  const opened=(await read()).live;
+  expect(opened.backend).toBe(backend);
+  expect(opened.render.triangles).toBeGreaterThan(0);
   let delayed=0,observedDelayMs=0;
   await page.route('**/assets/agent-robot.glb',async route=>{
     delayed++;
@@ -105,6 +113,7 @@ test('delayed east GLB never changes bridge collision or verified station outcom
   expect(await status.getAttribute('data-state'),JSON.stringify({error:s.lastError,result:s.result?.error})).toBe('done');
   expect(delayed).toBeGreaterThan(0);
   const entry=s.result.snapshots.find(x=>x.label==='enter-east');
+  expect(entry.position[0]).toBeGreaterThan(12);
   expect(entry.visual.regions.pending).toBeGreaterThan(0);
   expect(entry.visual.forest.covered).toBe(64);
   expect(entry.actorStable&&entry.physical.bridgeSupported).toBe(true);
@@ -117,6 +126,6 @@ test('delayed east GLB never changes bridge collision or verified station outcom
   expect(lastClosed.visual.regions.asset).toMatchObject({resources:0,references:0,estimatedResidentBytes:0});
   expect(errors).toEqual([]);
   await testInfo.attach('observatory-delay-evidence.json',{contentType:'application/json',body:JSON.stringify({
-    delayed,minimumDelayMs:900,observedDelayMs,entry,final:s.result.final,receipt:s.result.receipt,lastClosed,errors
+    delayed,raster,backend:opened.backend,adapter:opened.adapter,openRender:opened.render,minimumDelayMs:900,observedDelayMs,entry,final:s.result.final,receipt:s.result.receipt,lastClosed,errors
   },null,2)});
 });
