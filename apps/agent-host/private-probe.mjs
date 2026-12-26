@@ -2,7 +2,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {randomBytes} from 'node:crypto';
-import {McpClient,StreamableHttpTransport} from '@earendil-works/pi-mcp';
+import {McpClient,StreamableHttpTransport} from './backends/pi/sdk.mjs';
 import {startServer} from '../mcp-server/main.mjs';
 import {runPiAgent} from './PiAgentBackend.js';
 import {getConfig,loadPrivateEnv} from './AgentHost.mjs';

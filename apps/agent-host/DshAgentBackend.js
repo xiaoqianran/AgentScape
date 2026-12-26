@@ -1,4 +1,4 @@
-import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client';
+import { DeepSeekHarness } from './backends/dsh/sdk.mjs';
 import { normalizeExecution } from './AgentExecution.js';
 
 // The DSH SDK spawns a separate process. Require an explicit reviewed profile

@@ -60,13 +60,15 @@ Only submit content you have permission to distribute. Provide the source, licen
 
 # Test groups
 
-`npm test` retains the full provider-free suite. CI runs disjoint groups:
+`npm test` retains the full provider-free suite. The three SDK-specific files run through explicit backend commands after installing each profile, not on default installs. CI runs the backend suites once in the core job, with local mock model endpoints.
 
 | Command | Directories | Workers |
 | --- | --- | --- |
 | `npm run test:core` | agent, artifact, asset, contracts, generation, mcp | 4 |
 | `npm run test:ui` | studio, observatory, rendering | 4 |
 | `npm run test:simulation` | world, integration, e2e | 1 |
+| `npm run test:agent-backend:pi` | Pi SDK tests (first `npm run agent:install:pi`) | 4 |
+| `npm run test:agent-backend:dsh` | DSH SDK tests (first `npm run agent:install:dsh`; `AGENTSCAPE_DSH_INTEGRATION=1` for the actual local mock subprocess) | 4 |
 
 The Modal-backed generated-cup test remains opt-in via `npm run test:modal-e2e`.
 Browser acceptance remains `npm run test:browser`; Python SDK and asset compiler

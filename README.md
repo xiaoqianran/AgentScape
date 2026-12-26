@@ -35,6 +35,8 @@ npm ci
 npm run dev
 ```
 
+默认安装不包含可选 Pi/DSH Agent SDK；如需内置模型 Agent，按需执行 `npm run agent:install:pi` 或 `npm run agent:install:dsh`，详见 [Agent Host 指南](apps/agent-host/README.md)。
+
 Vite 会打开根路径 `/` 的 AgentScape 首页；从首页侧栏可进入 `/studio/` 完整世界工作台。Starter 教学页面仍可通过 `npm run starter` 在 `/starter/` 打开。
 
 ### 本地启动排查
