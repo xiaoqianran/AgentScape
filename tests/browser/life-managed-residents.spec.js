@@ -69,9 +69,25 @@ test('ordinary Life pairs two independent resident policies with the sole player
     await denied(ca,'scene_interact',{requestId:randomUUID(),interaction:{action:'pickup',target:'shop_lamp'}});
     expect((await fetch(url+'/mcp',{method:'POST',headers:{Authorization:'Bearer '+ga.token,'Content-Type':'application/json'},body:'{}'})).status).toBe(401);
     const original=[await pose(P),await pose(A),await pose(B)];
+    // A successful navigation and its displayed position must be published together.
+    // Independent polling may still hold the previous in-flight position.
+    await page.evaluate(()=>{
+      const status=document.querySelector('#status'),player=document.querySelector('#pose-life_player');
+      const observer=new MutationObserver(records=>{
+        if(!status.textContent.includes('已到达咖啡店'))return;
+        observer.disconnect();
+        window.lifeArrivalPoseEvidence={position:JSON.parse(player.dataset.position),
+          published:records.some(r=>r.target===player&&r.attributeName==='data-position')};
+      });
+      observer.observe(status,{childList:true,subtree:true,characterData:true});
+      observer.observe(player,{attributes:true,attributeFilter:['data-position']});
+    });
     await page.getByRole('button',{name:'咖啡店',exact:true}).click();
     await expect(ready).toContainText('已到达咖啡店',{timeout:90000});
-    const player=await pose(P);expect(dist(player,[0,0,.7])).toBeLessThan(.3);
+    const arrival=await page.evaluate(()=>window.lifeArrivalPoseEvidence);
+    console.log('LIFE_M3_ARRIVAL_POSITION',JSON.stringify(arrival));
+    expect(arrival?.published).toBe(true);
+    const player=arrival.position;expect(dist(player,[0,0,.7])).toBeLessThan(.3);
     const run=(grant,position)=>new Promise((resolve,reject)=>{
       const child=fork(new URL('../../dev/acceptance/life-managed-resident-policy.mjs',import.meta.url),[],{stdio:['ignore','ignore','inherit','ipc']});
       children.add(child);let output;
