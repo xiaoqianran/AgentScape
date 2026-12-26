@@ -166,7 +166,7 @@ export async function runSkillRecipe(scene, compiled, {
     steps.push({ jobId:job.id, target, source:s.source, name:s.name,
       ...(s.partName ? {partName:s.partName} : {}), status:job.status,
       verification:job.result?.verification?.status ?? 'unverified', outcome:job.result?.outcome ?? null,
-      evidence:job.result?.verification?.evidence ?? null });
+      evidence:job.result?.verification?.evidence ?? null, diagnostics:job.result?.diagnostics ?? [] });
     if (signal?.aborted || job.status==='cancelled') return report('cancelled','SKILL_RECIPE_CANCELLED');
     if (!verifiedJob(job,requirePhysics)) return report('failed','SKILL_RECIPE_STEP_UNVERIFIED');
   }

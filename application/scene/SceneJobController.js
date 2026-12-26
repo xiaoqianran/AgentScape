@@ -357,6 +357,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
         if (verified) recordInteractionEvidence(world, {
           targetId:target, capability:name.toUpperCase(), verified:true,
           source: source === 'asset' ? 'physical-articulation' : 'environment',
+          partName:source === 'asset' ? value.partName : null,
           commandId:job.id, result:value
         });
         return {
