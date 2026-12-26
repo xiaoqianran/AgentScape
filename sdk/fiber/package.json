@@ -27,6 +27,6 @@
     "verify": "node ../../dev/verify-render-adapters.mjs"
   },
   "dependencies": {
-    "@babel/parser": "7.29.14"
+    "@babel/parser": "8.1.9"
   }
 }

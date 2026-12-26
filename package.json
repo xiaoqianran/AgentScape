@@ -80,7 +80,7 @@
     "test:agent-backend:dsh": "node dev/test-group.mjs dsh"
   },
   "dependencies": {
-    "@babel/parser": "7.29.14",
+    "@babel/parser": "8.1.9",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",

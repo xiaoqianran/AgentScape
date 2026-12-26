@@ -65,7 +65,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@babel/parser": "7.29.14",
+    "@babel/parser": "8.1.9",
     "@modelcontextprotocol/client": "2.4.0",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@gltf-transform/core": "^4.5.1",
