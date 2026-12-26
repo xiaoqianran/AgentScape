@@ -37,10 +37,16 @@ test('Life fulfils a real cafe order, pays once and buys a lamp that survives re
   const distance=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
   await page.locator('#resident-tools summary').click();
   await expect.poll(async()=>distance(await position(),[-7,0,-1.6])).toBeLessThan(2);
-  const actorBeforeSave=await position();
   await expect(page.locator('#place')).toBeDisabled();
   await page.getByRole('button',{name:'保存并下次继续'}).click();
   await expect(status).toContainText('已保存');
+  // Compare the live pose and the restored UI against the actual committed
+  // bundle, not a potentially stale pre-save position-panel sample.
+  const savedPosition=await page.evaluate(()=>JSON.parse(localStorage.getItem('agentscape.life.district.v1'))
+    .bundle.snapshot.objects.find(item=>item.id==='life_player').transform.position);
+  expect(savedPosition).toHaveLength(3);
+  expect(savedPosition.every(Number.isFinite)).toBe(true);
+  await expect.poll(async()=>distance(await position(),savedPosition)).toBeLessThan(.3);
   await page.reload();
   await expect(status).toContainText('已恢复街区存档',{timeout:90000});
   await expect(page.locator('#stock')).toHaveText('2');
@@ -54,7 +60,7 @@ test('Life fulfils a real cafe order, pays once and buys a lamp that survives re
   // Retain real navigation, restored position, and the venue-specific browser controls.
   await expect(page.getByRole('button',{name:'住宅',exact:true})).toHaveAttribute('aria-current','location');
   await expect(page.locator('#place')).toBeDisabled();
-  await expect.poll(async()=>distance(await position(),actorBeforeSave)).toBeLessThan(.3);
+  await expect.poll(async()=>distance(await position(),savedPosition)).toBeLessThan(.3);
   const arrive=async(label,target)=>{
     const button=page.getByRole('button',{name:label,exact:true});
     await button.click();
