@@ -92,6 +92,11 @@ function bindCriteria(criteria, bindings) {
     return value;
   });
 }
+/** Read-only, trusted trial baseline using the exact same criteria binding. */
+export function inspectSkillRecipeCriteria(scene,compiled,input) {
+  assertCompiled(compiled);
+  return scene.verify(bindCriteria(compiled.criteria,bind(compiled,input)));
+}
 const terminal = job => job.status !== 'running';
 const verifiedJob = (job, requirePhysics) => job.status === 'succeeded' &&
   job.result?.verification?.status === 'verified' &&
@@ -142,6 +147,10 @@ export async function runSkillRecipe(scene, compiled, {
       const capabilities = scene.inspect(target,{actor}).capabilities.filter(c =>
         c.source===s.source && c.name===s.name && (s.partName===undefined || c.partName===s.partName));
       if (capabilities.length !== 1) return report('failed','SKILL_RECIPE_CAPABILITY_UNAVAILABLE');
+      if (capabilities[0].partName && !request.partName) {
+        request.partName = capabilities[0].partName;
+        if (!permitted(target,request)) return report('failed','SKILL_RECIPE_FORBIDDEN');
+      }
       attempted = true;
       job = scene.interact(request);
     } catch (error) {
@@ -151,8 +160,13 @@ export async function runSkillRecipe(scene, compiled, {
     try {
       signal?.addEventListener('abort',abort,{once:true});
       if (signal?.aborted) abort();
-      if (waitJob) await waitJob({scene,job,signal});
-      else await scene.waitJob(job.id);
+      if (waitJob) {
+        await waitJob({scene,job,signal});
+        if (!terminal(scene.getJob(job.id))) { abort(); return report('failed','SKILL_RECIPE_JOB_UNCERTAIN'); }
+      }
+      // Terminal status is visible just before the job's busy-lock finalizer.
+      // Join the actual job promise even after a headless pump sees terminal.
+      await scene.waitJob(job.id);
     } catch {
       abort();
       // Do not issue another action or a success receipt after uncertain work.
@@ -164,7 +178,7 @@ export async function runSkillRecipe(scene, compiled, {
     catch { return report('failed','SKILL_RECIPE_JOB_UNCERTAIN'); }
     if (!terminal(job)) { abort(); return report('failed','SKILL_RECIPE_JOB_UNCERTAIN'); }
     steps.push({ jobId:job.id, target, source:s.source, name:s.name,
-      ...(s.partName ? {partName:s.partName} : {}), status:job.status,
+      ...(request.partName ? {partName:request.partName} : {}), status:job.status,
       verification:job.result?.verification?.status ?? 'unverified', outcome:job.result?.outcome ?? null,
       evidence:job.result?.verification?.evidence ?? null, diagnostics:job.result?.diagnostics ?? [] });
     if (signal?.aborted || job.status==='cancelled') return report('cancelled','SKILL_RECIPE_CANCELLED');
@@ -179,6 +193,12 @@ export async function runSkillRecipe(scene, compiled, {
     checks = result.value?.checks ?? [];
     if (result.verification?.status !== 'verified' || checks.length!==criteria.length || checks.some(c=>c.verified!==true))
       return report('failed','SKILL_RECIPE_ACCEPTANCE_FAILED');
+    // Interaction acceptance is historical by design in the Scene API. A skill
+    // execution can only claim a receipt produced by one of its own fresh jobs.
+    if (checks.some(check=>check.kind==='interaction-verified' && !steps.some(s=>
+      s.jobId===check.evidence?.commandId && s.target===check.targetId &&
+      s.name.toUpperCase()===check.expected && (!check.partName || s.partName===check.partName))))
+      return report('failed','SKILL_RECIPE_STALE_EVIDENCE');
     return report('succeeded');
   } catch (error) {
     return report('failed',error.code || 'SKILL_RECIPE_ACCEPTANCE_FAILED');
