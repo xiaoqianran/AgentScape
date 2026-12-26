@@ -13,7 +13,7 @@ const check=(snapshot,selection)=>{
   expect(snapshot.visual.forest.near+snapshot.visual.forest.far).toBe(64);
 };
 
-test('observatory crosses three regions, verifies station interaction, then retires only visual resources',async({page},testInfo)=>{
+test('observatory crosses three regions despite delayed GLB, verifies station interaction, then retires only visual resources',async({page},testInfo)=>{
   test.setTimeout(150000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const backend=process.env.OBSERVATORY_TEST_BACKEND||'webgl2';
@@ -23,6 +23,8 @@ test('observatory crosses three regions, verifies station interaction, then reti
   await page.locator('#speed').selectOption('8');
   const open=(await read()).live;
   expect(open.backend).toBe(backend);
+  expect(open.render.triangles).toBeGreaterThan(0);
+  const raster=await page.locator('#stage canvas').evaluate(c=>({dpr:devicePixelRatio,pixels:[c.width,c.height],css:[c.clientWidth,c.clientHeight],viewport:[innerWidth,innerHeight]}));
   check(open,['west']);
   const west=source(open,'visual.west.cabinet');
   const crate=source(open,'visual.west.crate');
@@ -35,7 +37,29 @@ test('observatory crosses three regions, verifies station interaction, then reti
     expect(await status.getAttribute('data-state'),JSON.stringify({error:state.lastError,result:state.result?.error})).toBe('done');
     return state;
   }
+  // One real outgoing trip exercises both streaming and all round-trip visuals.
+  // Remove the route before returning/reopening: a fresh actor also loads a robot.
+  let delayed=0,observedDelayMs=0;
+  const delayEastRobot=async route=>{
+    delayed++;
+    // Hold for at least 900 ms and until physical entry is observed.
+    // A slow software-rendered CI runner cannot finish the asset too early.
+    const started=Date.now();
+    await new Promise(resolve=>setTimeout(resolve,900));
+    await page.waitForFunction(()=>window.mountainObservatory.read().live?.position?.[0]>12,{},{timeout:30000});
+    observedDelayMs=Date.now()-started;
+    await route.continue();
+  };
+  await page.route('**/assets/agent-robot.glb',delayEastRobot);
   const east=await run('前往观测站');
+  await page.unroute('**/assets/agent-robot.glb',delayEastRobot);
+  expect(delayed).toBeGreaterThan(0);
+  expect(observedDelayMs).toBeGreaterThanOrEqual(900);
+  const entry=east.result.snapshots.find(x=>x.label==='enter-east');
+  expect(entry.position[0]).toBeGreaterThan(12);
+  expect(entry.visual.regions.pending).toBeGreaterThan(0);
+  expect(entry.visual.forest.covered).toBe(64);
+  expect(entry.actorStable&&entry.physical.bridgeSupported).toBe(true);
   expect(east.result.accepted).toBe(true);
   expect(east.result.visited).toEqual(['west','bridge','east']);
   const atBridge=east.result.snapshots.find(s=>s.label==='bridge');
@@ -53,6 +77,9 @@ test('observatory crosses three regions, verifies station interaction, then reti
   expect(back.result.accepted).toBe(true);
   expect(back.result.visited).toEqual(['east','bridge','west']);
   check(back.result.final,['west']);
+  expect(back.result.final.visual.regions.residentSources).toEqual({cabinet:1,cheese:1});
+  expect(back.result.final.visual.regions.asset.references).toBe(2);
+  expect(source(back.result.final,'visual.east.robot')).toBeUndefined();
   sameGeometry(west,source(back.result.final,'visual.west.cabinet'));
   expect(source(back.result.final,'visual.west.crate').geometryIds).not.toEqual(crate.geometryIds);
   await page.getByLabel('封闭栈桥').check();
@@ -76,56 +103,6 @@ test('observatory crosses three regions, verifies station interaction, then reti
   expect(reopened.generation).toBe(2);
   expect(errors).toEqual([]);
   await testInfo.attach('observatory-evidence.json',{contentType:'application/json',body:JSON.stringify({
-    backend,adapter:open.adapter,open,east:east.result,back:back.result,blocked:blocked.result,lastClosed,reopened:reopened.live,errors
-  },null,2)});
-});
-
-// Only this streaming/collision test reduces raster work. The round trip above
-// keeps the normal resolution; both use the same desktop layout and fixed steps.
-const streamingTest=test.extend({deviceScaleFactor:0.5});
-streamingTest('delayed east GLB never changes bridge collision or verified station outcome',async({page},testInfo)=>{
-  test.setTimeout(100000);
-  const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
-  const backend=process.env.OBSERVATORY_TEST_BACKEND||'webgl2';
-  await page.goto('/examples/mountain-observatory/?backend='+backend);
-  const status=page.getByRole('status'),read=()=>page.evaluate(()=>window.mountainObservatory.read());
-  await expect(status).toHaveAttribute('data-state','ready',{timeout:30000});
-  await page.locator('#speed').selectOption('8');
-  const raster=await page.locator('#stage canvas').evaluate(c=>({dpr:devicePixelRatio,pixels:[c.width,c.height],css:[c.clientWidth,c.clientHeight],viewport:[innerWidth,innerHeight]}));
-  const opened=(await read()).live;
-  expect(opened.backend).toBe(backend);
-  expect(opened.render.triangles).toBeGreaterThan(0);
-  let delayed=0,observedDelayMs=0;
-  await page.route('**/assets/agent-robot.glb',async route=>{
-    delayed++;
-    // Hold for at least 900 ms and until physical entry is observed.
-    // A slow software-rendered CI runner cannot finish the asset too early.
-    const started=Date.now();
-    await new Promise(resolve=>setTimeout(resolve,900));
-    await page.waitForFunction(()=>window.mountainObservatory.read().live?.position?.[0]>12,{},{timeout:30000});
-    observedDelayMs=Date.now()-started;
-    await route.continue();
-  });
-  await page.getByRole('button',{name:'前往观测站',exact:true}).click();
-  await expect(status).toHaveAttribute('data-state',/^(done|error)$/,{timeout:85000});
-  const s=await read();
-  expect(await status.getAttribute('data-state'),JSON.stringify({error:s.lastError,result:s.result?.error})).toBe('done');
-  expect(delayed).toBeGreaterThan(0);
-  const entry=s.result.snapshots.find(x=>x.label==='enter-east');
-  expect(entry.position[0]).toBeGreaterThan(12);
-  expect(entry.visual.regions.pending).toBeGreaterThan(0);
-  expect(entry.visual.forest.covered).toBe(64);
-  expect(entry.actorStable&&entry.physical.bridgeSupported).toBe(true);
-  check(s.result.final,['east']);
-  expect(s.result.receipt.result.verification.status).toBe('verified');
-  expect(s.result.final.physical.record.travel).toBeGreaterThan(.06);
-  await page.getByRole('button',{name:'关闭世界',exact:true}).click();
-  await expect(status).toHaveAttribute('data-state','done',{timeout:15000});
-  const {lastClosed}=await read();
-  expect(lastClosed.visual.regions.asset).toMatchObject({resources:0,references:0,estimatedResidentBytes:0});
-  expect(errors).toEqual([]);
-  await testInfo.attach('observatory-delay-evidence.json',{contentType:'application/json',body:JSON.stringify({
-    delayed,raster,backend:opened.backend,adapter:opened.adapter,openRender:opened.render,minimumDelayMs:900,observedDelayMs,entry,final:s.result.final,receipt:s.result.receipt,lastClosed,errors
+    backend,adapter:open.adapter,raster,minimumDelayMs:900,observedDelayMs,delayed,entry,open,east:east.result,back:back.result,blocked:blocked.result,lastClosed,reopened:reopened.live,errors
   },null,2)});
 });

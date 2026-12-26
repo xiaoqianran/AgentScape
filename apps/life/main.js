@@ -91,6 +91,16 @@ async function writeSave() {
   localStorage.setItem(storageKey,JSON.stringify({bundle,locationId,districtVersion,saveId}));
   checkpointId=saveId;
 }
+// The position panel normally polls, but a verified arrival must publish
+// its physical readback before announcing success to the user.
+function renderResidentPoses(){
+  if($('resident-tools').hidden||['closed','quarantined'].includes(scene.getLifecycleState()))return;
+  for(const a of scene.actors().agents.filter(a=>[actorId,...residentIds].includes(a.id))){
+    const el=$('pose-'+a.id);
+    el.dataset.position=JSON.stringify(a.position);
+    el.textContent=a.position?.map(n=>n.toFixed(2)).join(', ')||'未注册';
+  }
+}
 function mountResidents(){
   if(!isLocalLife())return;
   $('resident-tools').hidden=false;
@@ -100,12 +110,7 @@ function mountResidents(){
     $('resident-state').textContent=connected?'已连接（仅观察与步行）':residentBridge?.snapshot().status==='connecting'?'正在配对…':'未连接';
     $('resident-connect').disabled=Boolean(residentBridge);
     $('resident-disconnect').disabled=!residentBridge||bridgeStopping;
-    if(['closed','quarantined'].includes(scene.getLifecycleState()))return;
-    for(const a of scene.actors().agents.filter(a=>[actorId,...residentIds].includes(a.id))){
-      const el=$('pose-'+a.id);
-      el.dataset.position=JSON.stringify(a.position);
-      el.textContent=a.position?.map(n=>n.toFixed(2)).join(', ')||'未注册';
-    }
+    renderResidentPoses();
   };
   let wasReady=ready();
   residentTimer=setInterval(()=>{
@@ -187,7 +192,7 @@ async function start() {
   for(const [id,label,position] of destinations)document.querySelector('[data-place='+id+']').onclick=()=>run(async()=>{
     status('正在步行前往'+label+'…');
     await interact({action:'navigate',position});
-    locationId=id;status('已到达'+label);
+    locationId=id;renderResidentPoses();status('已到达'+label);
   });
   $('make').onclick=()=>run(async()=>{
     await interact({action:'navigate',position:[-1.6,0,-.65]});

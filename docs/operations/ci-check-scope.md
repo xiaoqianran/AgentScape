@@ -81,3 +81,69 @@ The integrated candidate's two exact changed Playwright cases then passed withou
 No files are omitted or duplicated; estimated longest test-body load improves 88.947 s (11.93%). Total test-body work is identical. This is a counterfactual held-out replay, not a promised hosted wall-clock reduction; actual timing includes scheduling, runner differences and asset preparation.
 
 **Do not globally increase workers yet.** Four fixed existing Chromium specs (real MCP/physics, outliner, history, shared repository) passed 4/4 at both 1 and 2 workers, using the same software-rendered cloud browser and four-CPU affinity. One paired end-to-end run was 132.889 → 110.404 s (16.9% less wall time), but sampled peak descendant-tree RSS rose from about 2399 to 3398 MiB (shared pages may be double counted), and two overlapping rendering tests slowed by about 51% and 55%. The small sample does not establish full-suite isolation or hosted-CI benefit. Keep the one-worker default; the existing Playwright CLI `--workers=2` permits a controlled follow-up without adding configuration.
+
+## Behavior first, rendering when evidence requires it
+
+The default for new **behavior** regressions is a real Node-hosted scene with
+`autoStart:false` and bounded fixed-step execution (`scene.step()`, or the
+existing `tests/helpers/pumpScene.js` for asynchronous jobs). Assert the
+actual solver state, collision/route, job terminal status, verification
+receipt, ownership and recovery; never replace these with mocked success.
+Do not change the production clock or bypass physics to speed up CI.
+
+Keep the other two evidence layers:
+
+- Render-dependent state: use the real asset/material/scene lifecycle and
+  inspect resources or a real frame at the necessary checkpoint. A data
+  check is not a pixel or GPU check.
+- Browser integration: keep actual UI input, bridge/network and persistence
+  integration, complete representative end-to-end actions, animation and
+  image evidence when they are the acceptance contract. Do not globally
+  disable rendering, reduce resolution or skip a browser shard.
+
+### First two migrations (base f1237cbc)
+
+The mountain observatory now exercises the outgoing trip just once in the
+full-resolution browser, combining the actual delayed GLB request (minimum
+900 ms and physical entry beyond x=12) with the original visual region
+identity checks, round trip, blocked bridge, close and reopen. The Node
+physical test now follows both directions through the actual waypoints,
+checks the same actor and physical bridge support, verifies the station
+interaction, and rejects the blocked repeat without altering its receipt.
+It explicitly counts zero render calls. The browser checks that the east
+robot is no longer resident after returning west and that close releases
+everything; the direct east-resident close is covered by the production
+asset/region module using actual Three geometry/texture disposal events
+with a deterministic loader. That latter check is not a second GPU close.
+
+The ladder example extracts the existing native job registration into
+`ladder-actions.js`, used unchanged by both the live example and the Node
+integration. The latter invokes real native dock, climb and recovery jobs:
+a blocked dock can't lock, a blocked exit rejects arrival even after seven
+rungs and retains the claim, and an independently verified retreat releases
+it. The full-resolution successful browser climb, pose alignment, and
+real blocked-docking UI plus corrected docking remain. The blocked-exit and
+recovery button sequence is now exercised at the native job boundary,
+rather than repeating the entire negative climb in the browser; no claim
+is made that every browser control permutation is retained.
+
+| Scenario (single paired cloud measurement) | Previous test body | Candidate test body |
+|---|---:|---:|
+| Observatory, browser + physical suite | 115.961 + 1.042 s | 88.869 + 1.577 s |
+| Ladder negative, browser + new native job regression | 19.5 s | 11.4 + 0.836 s |
+
+These are actual targeted measurements using pinned Chromium
+159.0.8154.6 with software WebGL, not a statistically stable estimate or
+whole-CI wall time. Observatory final positions and 0.074999971 m
+station travel matched; the added asset lifecycle assertions retain actual
+disposal verification. Ladder full positive browser remained unchanged,
+including seven rungs and pose evidence. No global worker or clock change,
+new dependency, added skip or test-only production switch.
+
+Next candidates must be assessed assertion by assertion. Life economy and
+native navigation/carry/articulation already have real headless engine
+tests; retain real browser UI, snapshot-frame/receipt pairing, reload,
+MCP bridge and permission integration. PBR's actual canvas screenshot
+comparison is visual evidence; profile its preparation/apply steps rather
+than trying to remove rendering. Keep cross-tab, input, GPU context-loss
+and real storage/asset lifetime checks in their appropriate environment.
