@@ -38,3 +38,31 @@ node dev/ci-browser-scope.mjs --replay "$(git rev-parse 39b0a46f)"
 At main `39b0a46f`, a first-parent replay of 26 historical GitHub PR merges (#70–#102, non-contiguous) proposed **23 full and 3 narrower** (#89, #100, #101). Against the *current* 13-worker PR layout this is 332 vs 338 worker selections: those three omit only the standalone Python SDK and Python asset-service workers. All 26 retain six browser shards. This is a planning comparison, **not measured time saved**, proof of zero missed failures, or a claim that historical workflow layouts were identical.
 
 **Promotion gate:** retain full CI while comparing candidate skips to actual failures (including previously red PR heads, not only merged green commits). Audit downstream consumers before widening a rule. Enable only validated leaf rules using a base-trusted immutable plan, an always-running aggregate gate that fails on a missing/failed/cancelled **selected** worker, and full main/release coverage. Add periodic full verification before widening enforcement if main stops running in full. Rollback means ignoring the plan; this phase already does.
+
+### Replay of failing PR heads
+
+At main `47529558`, the latest six failed AgentScape Check PR runs since December 23, 2026 were sampled. For each, read the exact checked-out merge SHA and both parents from its Runtime job log, fetch that object into an isolated Git repository, and run `ci-browser-scope.mjs --replay` (not the current PR head or a newly constructed merge).
+
+| Failed run | Tested merge (SHA prefix) | Candidate workers | Actual failed worker retained |
+|---|---|---:|---|
+| [51927846496](https://github.com/xiaoqianran/AgentScape/actions/runs/51927846496) | `25e6b064` | 13/13 | Tests / world |
+| [51823056470](https://github.com/xiaoqianran/AgentScape/actions/runs/51823056470) | `3768ae58` | 11/13 | browser/5 |
+| [51706826463](https://github.com/xiaoqianran/AgentScape/actions/runs/51706826463) | `31d38b69` | 13/13 | Tests / world |
+| [51702421857](https://github.com/xiaoqianran/AgentScape/actions/runs/51702421857) | `db3c38b4` | 13/13 | browser/4 |
+| [51566352235](https://github.com/xiaoqianran/AgentScape/actions/runs/51566352235) | `a9b79d9f` | 13/13 | browser/4 |
+| [51259277640](https://github.com/xiaoqianran/AgentScape/actions/runs/51259277640) | `33213f62` | 13/13 | browser/5 |
+
+All six known failing workers remained selected. The one narrowed plan omitted only the standalone Python SDK and asset-compiler service workers. These observations supplement the 26 merged-PR replays; they are not sufficient evidence to activate every candidate rule, particularly browser selection.
+
+## Reduce test work before removing checks
+
+The [#104 PR run](https://github.com/xiaoqianran/AgentScape/actions/runs/51929463764) had six software-rendered Chromium shards with about 52.1 cumulative runner-minutes. Its 189 successful test durations from job logs sum to about 47.4 minutes (91%; log durations are rounded). Build reuse is secondary until archive creation, transfer and restore cost is measured. [n8n's CI](https://github.com/n8n-io/n8n/blob/master/.github/workflows/ci-pull-requests.yml) demonstrates dynamic matrix selection and build-artifact reuse; [Three.js's deterministic screenshot tests](https://github.com/mrdoob/three.js/blob/dev/test/e2e/README.md) demonstrate reducing rendering noise. Do not freeze global clocks or animation frames in AgentScape's interactive, lease or physics tests.
+
+For the observatory **delayed GLB / collision** test only, compare the same 1440×1000 CSS viewport with raster DPR 1 versus 0.5, using real software-rendered WebGL and the same route, 900 ms minimum delay plus observed physical entry, and fixed-step physics. The normal full-resolution round-trip test is unchanged.
+
+| Setting | Test-body time, ABBA order (s) | Mean |
+|---|---:|---:|
+| DPR 1 | 47.169, 45.685 | 46.427 |
+| DPR 0.5 | 22.028, 19.284 | 20.656 |
+
+Four paired cloud runs passed; 25.771 s (55.5%) mean reduction for this test, not for the entire workflow. Canvas backing storage decreased from 1394×783 to 697×391 without changing the CSS dimensions. The actual delayed asset was pending at entry, verified movement ended at the same position and returned joint travel of about 0.075 m, 64 forest cells remained covered, and resources were fully released. Physics receipt ticks can differ with wall-clock scheduling. This is not pixel equivalence. The cloud experiment used official Chrome for Testing 159.0.8154.6 (same version as the pinned Playwright browser) with system FFmpeg 7.1.6 because the Playwright CDN was unavailable, not a hosted GitHub timing result. The exact final fixture override is checked again by the production CI suite.
