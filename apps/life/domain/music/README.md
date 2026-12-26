@@ -1,11 +1,8 @@
-# Life 音乐厅 · 首个真实乐器
+# Life 音乐厅 · Open Grand 自动演奏
+普通浏览器打开 `/apps/life/`，步行到音乐厅，启用声音后选择自己的 MIDI 或未压缩 MusicXML（包括 DAW / AI 作曲软件导出的 MIDI）。点击播放：居民走近钢琴，仅提交一次 `play_score`，不需要逐键执行。五线谱、88 个独立琴键、实例化琴锤和三个踏板与音频时钟同步。Worklet 干声进入原有世界空间混音。不加载原站、预置曲库或模型服务。乐谱留在当前页面，不写进存档也不向其他客户端广播。
 
-同一个受控 Life managed scene 中放置 `music_hall_piano`（`builtin://grand_piano`，固定刚体代理）。既有排练阁楼钢琴和音乐厅共用几何、键盘控制及采样清单解析器；不另外构造世界、渲染器或音频引擎。
+**其他世界复用。** 项目内可使用 `modules/world/content/PianoInstrument.js` 的 `createRehearsalPiano(THREE,{id,object})` 绑定已有三角钢琴，`await piano.bindAudio(audio,listener)` 后用 `piano.scorePlayer().load(score)`、`.play()`。宿主负责把 `piano.update(dt)` 接入场景循环，销毁时调用 `piano.dispose()`。普通 Life 提供完整导入界面；不是已发布的 npm 插件或 Studio 一键安装项。
 
-- `mountLifeMusicHall(scene,{actorId})` 注册实际钢琴的本地可信 project action `press_key`。它只能供指定玩家/所有者本地操作；并未扩张 actor bearer 的动作授权。
-- 用户点击后调用 `enableAudio()`，显式创建同一 Runtime 的空间音源。调用 `pressKey(midi,velocity)` 前先使用原本的导航任务到琴键前。真实琴键行程≥6mm 触发 Web Audio 音源，回弹后再验证 Job。
-- 视觉为88枚琴键，当前可按 MIDI 59–67（9枚）。默认三角波合成后备音色，不能称为真实施坦威。选择已获授权的本地仪器采样目录 `loadSamplePack(files)` 后，沿用采样区的音高/力度匹配；返回覆盖数，未匹配音键/力度自动使用合成音色。此模块不分发采样包。
-- 钢琴固定碰撞代理和角色导航是物理求解；键程是项目定义的实测几何行程，不声称手指接触、承重、力反馈或真人盲听。音频/采样选择是短期播放状态，不保存播放动作或在恢复档案时重放。
-- `dispose()` 停止声音、解除订阅和动作、释放该乐器的空间 emitter；同一场景关闭时释放 listener。
+MIDI 阅读谱采用 4/4、十六分音符网格量化；演奏保留实际时间与力度。MusicXML 使用原谱刻印。跳转后重建按键及踏板状态，重新起振，非逐采样复原。离线居民训练保留旧存档格式及中央键实际行程验证，不能把自动播放回执当作居民练琴成功。Hosted 练习回放也按需使用同一个 Lune 后端。琴锤/琴键是动画，不宣称真实手指接触力。排练阁楼仍允许使用授权的本地采样包；通用多轨和其他乐器不变。
 
-验收：`node dev/acceptance/life-music.mjs`。可通过环境变量 `AGENTSCAPE_MUSIC_PACK` 指定之前授权的本地孤立音符采样包。这一步验证实际 Chromium 音源启动与输出波形，不评估音乐作品质量。
+上游固定版本及署名见 [完整许可](../../../../public/licenses/open-grand.txt)。不包含官方曲库、压缩网页、实录或原生插件。资源和代码均同源按需加载；需要支持 Web AudioWorklet、WebAssembly SIMD 的现代浏览器及 HTTPS 或 localhost。

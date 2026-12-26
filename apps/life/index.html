@@ -7,11 +7,22 @@
 </section>
 <p role="status" id="status">正在载入街区…</p>
 <section id="music-tools" class="place-tools" hidden>
-  <h2>音乐厅</h2><p class="subtle">钢琴的实际键程与音源；点击启用声音。</p>
-  <div class="summary"><span>音色</span><strong id="music-source">未启用</strong></div>
+  <h2>自动演奏钢琴</h2><p class="subtle">导入自己的 MIDI 或 MusicXML，琴键、踏板和五线谱会随音乐同步。</p>
+  <div class="summary"><span>音源</span><strong id="music-source">未启用</strong></div>
   <button id="music-audio" disabled>启用声音</button>
-  <div class="music-keys" aria-label="钢琴独立琴键"><button data-midi="60" disabled>C4</button><button data-midi="62" disabled>D4</button><button data-midi="64" disabled>E4</button><button data-midi="67" disabled>G4</button></div>
-  <label class="subtle">可选本地实录音源包 <input id="music-samples" type="file" webkitdirectory multiple disabled></label>
+  <label>选择乐谱 <input id="music-file" type="file" accept=".mid,.midi,.xml,.musicxml" disabled></label>
+  <span id="music-file-state" aria-live="polite">尚未选择乐谱</span>
+  <div id="music-score" aria-label="五线谱"></div>
+  <div class="music-transport">
+    <button id="music-export" disabled>导出 MIDI</button>
+    <button id="music-play" disabled>播放</button><button id="music-pause" disabled>暂停</button>
+    <label>位置 <input type="range" id="music-seek" min="0" max="0" value="0" step=".01" disabled></label>
+    <span id="music-time">0:00 / 0:00</span>
+    <label>速度 <select id="music-speed" disabled><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+    <label>音量 <input type="range" id="music-volume" min="0" max="1" step=".01" value=".72" disabled></label>
+  </div>
+  <a href="/licenses/open-grand.txt" target="_blank" rel="noopener">Open Grand 音源与乐谱软件许可</a>
+  <details><summary>单键试听</summary><div class="music-keys"><button data-midi="60" disabled>C4</button><button data-midi="62" disabled>D4</button><button data-midi="64" disabled>E4</button><button data-midi="67" disabled>G4</button></div></details>
 </section>
 <section id="workshop-tools" class="place-tools" hidden>
   <h2>创作工作室</h2><div class="summary"><span>展出</span><strong id="workshop-status" data-workshop-state="unavailable">未连接受控工作室</strong></div>

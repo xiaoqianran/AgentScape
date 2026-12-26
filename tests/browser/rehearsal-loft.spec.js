@@ -1,11 +1,17 @@
 import { expect, test } from '@playwright/test';
 
-const modes=[{label:'synthetic fallback',pack:null},
+const modes=[{label:'Open Grand model',pack:null},
   ...(process.env.AGENTSCAPE_MUSIC_PACK?[{label:'recorded sample pack',pack:process.env.AGENTSCAPE_MUSIC_PACK}]:[])];
 for (const {label,pack} of modes) test('the loft goes upstairs, sits and plays a black key · '+label,async({page})=>{
   const errors=[];
   await page.addInitScript(()=>{
-    const counts=window.loftAudioProbe={panners:0,buffers:[],oscillators:0};
+    const counts=window.loftAudioProbe={panners:0,buffers:[],oscillators:0,physicalPeak:0};
+    const Worklet=window.AudioWorkletNode;
+    window.AudioWorkletNode=class extends Worklet{
+      constructor(ctx,name,...rest){super(ctx,name,...rest);
+        if(name==='agentscape-lune-physical')this.port.addEventListener('message',e=>{if(e.data?.kind==='signal')counts.physicalPeak=e.data.peak;});
+      }
+    };
     const createPanner=AudioContext.prototype.createPanner;
     AudioContext.prototype.createPanner=function(...args){counts.panners++;return createPanner.apply(this,args);};
     const bufferStart=AudioBufferSourceNode.prototype.start;
@@ -25,7 +31,7 @@ for (const {label,pack} of modes) test('the loft goes upstairs, sits and plays a
   await page.getByRole('button',{name:'坐琴凳'}).click();
   await expect(status).toContainText('请先真实走上二楼');
   await page.getByRole('button',{name:'启用声音'}).click();
-  await expect(page.locator('#sound')).toContainText('内置合成试听');
+  await expect(page.locator('#sound')).toContainText('Open Grand');
   if (pack) {
     await page.locator('#pack').setInputFiles(pack);
     await expect(page.locator('#sound')).toContainText('已加载本地音色包');
@@ -53,11 +59,11 @@ for (const {label,pack} of modes) test('the loft goes upstairs, sits and plays a
   expect(done.piano.lastPress.travel).toBeGreaterThanOrEqual(.006);
   expect(Number.isFinite(done.piano.lastPress.startedAt)).toBe(true);
   if (pack) expect(done.piano.lastPress.timbre).toBe('sample-pack');
-  else expect(done.piano.lastPress.timbre).toBe('synthetic');
+  else expect(done.piano.lastPress.timbre).toBe('open-grand');
   const audio=await page.evaluate(()=>window.loftAudioProbe);
   expect(audio.panners).toBeGreaterThan(0);
   if (pack) expect(audio.buffers.some(frames=>frames>1000)).toBe(true);
-  else expect(audio.oscillators).toBeGreaterThan(0);
+  else {expect(audio.oscillators).toBe(0);expect(audio.physicalPeak).toBeGreaterThan(0);}
   await page.getByRole('button',{name:'起身'}).click();
   await expect(status).toContainText('已起身');
   expect((await state()).standVerified).toBe(true);

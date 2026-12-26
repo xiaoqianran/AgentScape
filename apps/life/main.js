@@ -16,7 +16,7 @@ let scene,busy=false,order,closed=false,economy,music,workshop;
 let stopMeeting,checkpointId=null,conflicted=false,playerHoldingLamp=false,suspended=false;
 let locationId='home',residentBridge=null,residentTimer=null,refreshing=false,bridgeStopping=false;
 const ready=()=>scene?.getLifecycleState()==='ready';
-const disablePlayerControls=()=>document.querySelectorAll('nav button,.actions button,#save,#music-audio,#music-samples,[data-midi]').forEach(button=>button.disabled=true);
+const disablePlayerControls=()=>document.querySelectorAll('nav button,.actions button,#save,#music-audio,[id^="music-"]:is(input,button,select),[data-midi]').forEach(button=>button.disabled=true);
 const status=message=>{$('status').textContent=message};
 const orderLabels={pending:'待制作',claimed:'已接受',reserved:'原料已保留',producing:'制作中',ready:'待取杯',carrying:'待送达',completed:'已送达'};
 const placeNames=Object.fromEntries(destinations.map(([id,label])=>[id,label]));
@@ -89,7 +89,10 @@ async function refresh() {
     const musicState=music?.read();
     $('music-source').textContent=musicState?.audioLabel||'未启用';
     $('music-audio').disabled=busy||!inMusic||!music||musicState.audioMode!=='unavailable';
-    $('music-samples').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
+    $('music-file').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
+    const perf=musicState?.performance;
+    for(const id of ['music-play','music-pause','music-speed','music-seek','music-volume','music-export'])
+      $(id).disabled=busy||!inMusic||!musicState?.scoreRevision||(id==='music-play'&&perf?.playing)||(id==='music-pause'&&!perf?.playing);
     for(const button of document.querySelectorAll('[data-midi]'))button.disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
     playerHoldingLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
     const economyView=economy?.status();
@@ -214,16 +217,59 @@ async function start() {
   $('music-audio').onclick=()=>run(async()=>{
     const state=await music.enableAudio();status('声音已启用：'+state.audioLabel);
   });
-  $('music-samples').onchange=event=>run(async()=>{
-    const pack=await music.loadSamplePack(event.target.files);
-    status('实录音源已加载：'+pack.label+'（'+pack.coverage+'/'+pack.total+'）');
+  let notation,loadedScore,showRevision=0;
+  const stamp=v=>Math.floor(v/60)+':'+String(Math.floor(v)%60).padStart(2,'0');
+  const display=s=>{
+    notation?.update(s.time);
+    if(!busy&&!closed&&locationId==='music_hall'){
+      $('music-play').disabled=s.playing;$('music-pause').disabled=!s.playing;
+    }
+    if(document.activeElement!==$('music-seek'))$('music-seek').value=String(s.time);
+    $('music-time').textContent=stamp(s.time)+' / '+stamp(s.duration);
+    $('music-time').dataset.playing=String(s.playing);
+    $('music-time').dataset.signal=s.peak>0?'detected':'pending';
+  };
+  $('music-file').onchange=event=>run(async()=>{
+    const file=event.target.files[0];if(!file)return;
+    try{
+      const {loadPianoScore}=await import('./domain/music/ScoreImport.js');
+      const {mountPianoScore}=await import('./domain/music/ScoreView.js');
+      const score=await loadPianoScore(file);
+      const next=document.createElement('div');next.className='score-page';
+      $('music-score').append(next);
+      let view;
+      try {view=await mountPianoScore(next,score,t=>display(music.control('seek',t)));music.loadScore(score,display);}
+      catch(e){view?.dispose();next.remove();throw e;}
+      notation?.dispose();$('music-score').replaceChildren(next);notation=view;loadedScore=score;
+      showRevision++;$('music-score').dataset.revision=String(showRevision);
+      $('music-seek').max=String(score.duration);
+      display(music.read().performance);
+      $('music-file-state').textContent=(score.title||file.name)+' · '+score.notes.length+' 个音符';
+      status('乐谱已就绪；播放时自动走近钢琴。');
+    }catch(error){$('music-file-state').textContent='未导入：'+error.message;throw error;}
+    finally{event.target.value='';}
+  });
+  $('music-export').onclick=()=>run(async()=>{
+    if(!loadedScore)return;
+    const {exportPianoMidi}=await import('./domain/music/ScoreExport.js');
+    const url=URL.createObjectURL(new Blob([exportPianoMidi(loadedScore)],{type:'audio/midi'}));
+    const anchor=document.createElement('a');anchor.href=url;anchor.download='agentscape-piano.mid';
+    anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  $('music-play').onclick=()=>run(async()=>{await music.playScore();status('自动演奏已开始');});
+  $('music-pause').onclick=()=>run(()=>display(music.control('pause')));
+  for(const [id,op] of [['music-seek','seek'],['music-speed','rate'],['music-volume','volume']])
+    $(id).onchange=()=>run(()=>display(music.control(op,Number($(id).value))));
+  window.addEventListener('pagehide',event=>{
+    if(!event.persisted)notation?.dispose();
+    else if(music?.read().performance?.playing)music.control('pause');
   });
   for(const key of document.querySelectorAll('[data-midi]'))key.onclick=()=>run(async()=>{
     const job=await music.pressKey(Number(key.dataset.midi),.7);
     if(job.result?.verification?.status!=='verified')throw Error('琴键尚未验证');
     const note=music.read().lastPress;
     if(!note)throw Error('缺少琴键回执');
-    status('琴键已演奏：'+key.textContent+'，'+(note.timbre==='sample-pack'?'实录音色':'合成音色'));
+    status('琴键已演奏：'+key.textContent+'，'+(note.timbre==='sample-pack'?'实录音色':'Open Grand'));
   });
   for(const [id,label,position] of destinations)document.querySelector('[data-place='+id+']').onclick=()=>run(async()=>{
     status('正在步行前往'+label+'…');

@@ -43,3 +43,7 @@ AgentScape 自身代码独立实现，并使用 `package.json` 和服务端 `req
 - Poly Haven `Mossy Cobblestone` / `Mossy Sandstone` / `Courtyard` HDRI — CC0；用于 Ruined Courtyard，来源见 `docs/asset-sourcing.md`
 
 - Poly Haven `Clean Asphalt` / `Concrete Pavement` / `Urban Street 01` HDRI — CC0；用于 Grand Urban Block，来源见 `docs/asset-sourcing.md`
+
+## Open Grand optional piano
+Selected browser code and Lune Physical solver: [o-zhu/open_grand](https://github.com/o-zhu/open_grand/tree/8f903739cf8bd0d9ed19c35a2953fc8e74f1d0dd) (MIT); fitted parameters: CC BY 4.0. The optional score viewer uses OpenSheetMusicDisplay.
+[Shipped attributions and licenses](public/licenses/open-grand.txt). No upstream repertoire or recordings are bundled.

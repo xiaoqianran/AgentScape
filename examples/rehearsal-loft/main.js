@@ -118,7 +118,7 @@ async function enableAudio() {
     await piano.bindAudio(host.scene.native.audio, listener);
     audioReady=true;
     el('audio').disabled=true; el('pack').disabled=false;
-    el('sound').textContent='内置合成试听。可加载本地实录音色包。';
+    el('sound').textContent='Open Grand 物理建模音源；也可加载本地实录音色包。';
   }
 }
 async function playBlackKey() {

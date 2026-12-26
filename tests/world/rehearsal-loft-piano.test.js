@@ -14,9 +14,12 @@ function audioFixture() {
       return voice;
     })
   });
-  const synthetic=instrument('synthetic'), sampleBank=instrument('sample-pack');
-  return {voices, context, synthetic, sampleBank,
-    audio:{createInstrument:vi.fn(()=>synthetic),createSampleBankInstrument:vi.fn(()=>sampleBank)}};
+  const sampleBank=instrument('sample-pack');
+  const makeTransport=async()=>({update(){},dispose(){},pause(){},strike(midi,velocity,startAt,duration){
+    const voice={entityId:'piano',stop:vi.fn()};voices.push({voice,options:{midi,velocity,startAt,duration},kind:'open-grand'});return voice.stop;
+  }});
+  return {voices, context, makeTransport, sampleBank,
+    audio:{attachInstrumentOutput:vi.fn((id,release)=>({input:{},release})),createSampleBankInstrument:vi.fn(()=>sampleBank)}};
 }
 
 function sampleFile(folder, name, data) {
@@ -44,15 +47,15 @@ const run = piano => { for (let i=0;i<25;i++) piano.update(1/60); };
 describe('rehearsal loft keyboard',()=>{
   it('moves the selected key before speaking, then releases it on a pitched independent sound',async()=>{
     const piano=createRehearsalPiano(THREE,{position:[3,1.92,-2],yaw:.68});
-    const {audio,context,voices}=audioFixture();
+    const {audio,context,voices,makeTransport}=audioFixture();
     const playables=piano.read().keys;
-    expect(playables.map(x=>x.midi)).toEqual([59,60,61,62,63,64,65,66,67]);
-    expect(playables.filter(x=>x.black).map(x=>x.midi)).toEqual([61,63,66]);
+    expect(playables.map(x=>x.midi)).toEqual(Array.from({length:88},(_,i)=>i+21));
+    expect(playables.filter(x=>x.black)).toHaveLength(36);
     expect(piano.seatAnchor.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(2.21);
     const releasedPoint=piano.keyPoint(63);
-    expect(piano.keyPoint(70)).toBeNull();
+    expect(piano.keyPoint(109)).toBeNull();
     expect(piano.keyPoint(63)).not.toBe(releasedPoint);
-    piano.bindAudio(audio,{context});
+    await piano.bindAudio(audio,{context},makeTransport);
     const press=piano.pressKey(63,.8);
     expect(voices).toHaveLength(0);
     piano.update(1/60);
@@ -65,9 +68,9 @@ describe('rehearsal loft keyboard',()=>{
     expect(pressing.keys.find(x=>x.midi===64).travel).toBeCloseTo(0);
     expect(piano.keyPoint(63).y).toBeLessThan(releasedPoint.y-.006);
     expect(pressing.lastPress).toMatchObject({midi:63,source:'piano',released:false,physicsVerified:false});
-    expect(voices[0].options).toMatchObject({midi:63,velocity:.8});
+    expect(voices[0].options).toMatchObject({midi:63,velocity:102});
     run(piano);
-    expect(await press).toMatchObject({midi:63,keyId:'piano:key:63',timbre:'synthetic',released:true});
+    expect(await press).toMatchObject({midi:63,keyId:'piano:key:63',timbre:'open-grand',released:true});
     expect(piano.read().keys.every(x=>x.travel<1e-10)).toBe(true);
     piano.dispose();
     expect(voices[0].voice.stop).toHaveBeenCalledOnce();
@@ -75,10 +78,10 @@ describe('rehearsal loft keyboard',()=>{
 
   it('does not play on missing audio, invalid MIDI, a blocked visual key, or cancellation',async()=>{
     const piano=createRehearsalPiano(THREE);
-    const {audio,context,voices}=audioFixture();
+    const {audio,context,voices,makeTransport}=audioFixture();
     await expect(piano.pressKey(60)).rejects.toHaveProperty('code','PIANO_AUDIO_REQUIRED');
-    piano.bindAudio(audio,{context});
-    await expect(piano.pressKey(70)).rejects.toHaveProperty('code','PIANO_NOTE_UNAVAILABLE');
+    await piano.bindAudio(audio,{context},makeTransport);
+    await expect(piano.pressKey(109)).rejects.toHaveProperty('code','PIANO_NOTE_UNAVAILABLE');
     const controller=new AbortController();
     const press=piano.pressKey(60,.4,{signal:controller.signal});
     const rejected=expect(press).rejects.toHaveProperty('code','PIANO_KEY_CANCELLED');
@@ -100,17 +103,17 @@ describe('rehearsal loft keyboard',()=>{
 
   it('uses the existing pack validator/decoder and labels each press by its actual route',async()=>{
     const piano=createRehearsalPiano(THREE);
-    const {audio,context,voices}=audioFixture();
-    piano.bindAudio(audio,{context});
+    const {audio,context,voices,makeTransport}=audioFixture();
+    await piano.bindAudio(audio,{context},makeTransport);
     const loaded=await piano.loadSamplePack(samplePack());
-    expect(loaded).toMatchObject({coverage:384,total:1152});
+    expect(loaded).toMatchObject({coverage:384,total:11264});
     expect(context.decodeAudioData).toHaveBeenCalledOnce();
     const matched=piano.pressKey(60,.4);
     const fallback=piano.pressKey(66,.7);
     run(piano);
     expect(await matched).toMatchObject({midi:60,timbre:'sample-pack'});
-    expect(await fallback).toMatchObject({midi:66,timbre:'synthetic'});
-    expect(voices.map(x=>[x.options.midi,x.kind])).toEqual([[60,'sample-pack'],[66,'synthetic']]);
+    expect(await fallback).toMatchObject({midi:66,timbre:'open-grand'});
+    expect(voices.map(x=>[x.options.midi,x.kind])).toEqual([[60,'sample-pack'],[66,'open-grand']]);
     piano.stop();
     for (const {voice} of voices) expect(voice.stop).toHaveBeenCalledOnce();
     piano.dispose();

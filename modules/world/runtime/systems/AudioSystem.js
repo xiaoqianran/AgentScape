@@ -88,6 +88,17 @@ export class AudioSystem {
     return sound;
   }
 
+  /** A plugin's sound goes through the entity panner/bus and dies with its owner. */
+  attachInstrumentOutput(id,onClose) {
+    this.assertAvailable();
+    if(typeof onClose!=='function')throw new TypeError('Instrument output requires a cleanup callback');
+    const emitter=this.emitters.get(id);
+    if(!emitter)throw fail('AUDIO_EMITTER_NOT_FOUND','Instrument requires an active emitter');
+    const binding={entityId:id,dispose:()=>{if(this.instruments.delete(binding))onClose();}};
+    this.instruments.add(binding);
+    return {input:emitter.input,release:binding.dispose};
+  }
+
   unregisterEmitter(id) {
     const emitter = this.emitters.get(id);
     if (!emitter) return false;

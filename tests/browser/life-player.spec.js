@@ -87,6 +87,7 @@ test('Life fulfils a real cafe order, pays once and buys a lamp that survives re
   };
   await arrive('音乐厅',[-14,0,.7]);
   await expect(page.locator('#music-tools')).toBeVisible();
+  await page.getByText('单键试听',{exact:true}).click();
   await expect(page.locator('[data-midi="60"]')).toBeDisabled();
   await page.locator('#music-audio').click();
   await expect(status).toContainText('声音已启用',{timeout:30000});

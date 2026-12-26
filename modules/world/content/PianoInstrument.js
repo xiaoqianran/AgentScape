@@ -1,11 +1,11 @@
 import { openInstrumentPack } from './InstrumentPack.js';
 import {createGrandPianoGeometry,getGrandPianoGeometry} from '../../rendering/geometry/GrandPiano.js';
 
-const FIRST = 59, LAST = 67;
+const FIRST = 21, LAST = 108;
 const TRIGGER_TRAVEL = .006;
 const NOTE_SECONDS = .55;
 const silent = '无可用空间音频';
-const synthetic = '合成后备音色（非施坦威实录）';
+const modeled = 'Open Grand · Lune Physical 物理建模钢琴';
 const err = (code, message) => Object.assign(new Error(message), { code });
 
 export function keyAngle(black,velocity,t){
@@ -24,21 +24,38 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
   const scratch=new THREE.Vector3();
   const pulses=new Map(), voices=new Map();
   const keyIds=Object.freeze(Object.fromEntries([...keys].map(([midi])=>[midi,keyId(midi)])));
-  let audio, context, fallback, bank, pack, covered=new Set(), preparing=0;
+  let audio, context, transport, output, bank, pack, covered=new Set(), preparing=0;
   let revision=0, lastPress=null, disposed=false;
-  const audible=()=>Boolean(fallback && context?.state==='running' && !disposed);
+  const audible=()=>Boolean(transport && context?.state==='running' && !disposed);
   const travel=key=>Math.max(0,key.rest-object.worldToLocal(key.tip.getWorldPosition(scratch)).y);
 
-  function bindAudio(nativeAudio,listener) {
-    if (disposed) throw err('PIANO_DISPOSED','钢琴已关闭');
-    if (audio) return;
-    if (!listener?.context) throw err('PIANO_AUDIO_REQUIRED','缺少场景 AudioListener');
-    const instrument=nativeAudio.createInstrument(id,{waveform:'triangle'});
-    audio=nativeAudio;
-    context=listener.context;
-    fallback=instrument;
+  let lastKeys=new Set(),lastPedals=new Set(),onFrame=()=>{};
+  function animate(keysDown,pedalsDown,state) {
+    for(const midi of new Set([...lastKeys,...keysDown.keys()])){
+      if(pulses.has(midi))continue;
+      const key=keys.get(midi),velocity=(keysDown.get(midi)??0)/127;
+      key.pivot.rotation.x=velocity?keyAngle(key.black,velocity,.1):0;
+      geometry.setHammer(midi,key.pivot.position.x,velocity);
+    }
+    for(const cc of new Set([...lastPedals,...pedalsDown.keys()]))geometry.pedals.get(cc).rotation.x=(pedalsDown.get(cc)??0)*.18;
+    lastKeys=new Set(keysDown.keys());lastPedals=new Set(pedalsDown.keys());onFrame(state);
   }
 
+  async function bindAudio(nativeAudio,listener,makeTransport) {
+    if(disposed)throw err('PIANO_DISPOSED','钢琴已关闭');
+    if(transport)return;
+    if(!listener?.context)throw err('PIANO_AUDIO_REQUIRED','缺少场景 AudioListener');
+    const create=makeTransport??(await import('./open-grand/GrandTransport.js')).createGrandTransport;
+    let next,ended=false;
+    const lease=nativeAudio.attachInstrumentOutput(id,()=>{ended=true;next?.dispose();if(transport===next)transport=null;});
+    try{
+      next=await create(listener.context,lease.input,animate);
+      if(disposed||ended){next.dispose();throw err('PIANO_DISPOSED','钢琴已关闭');}
+      audio=nativeAudio;context=listener.context;transport=next;output=lease;
+    }catch(error){lease.release();throw error;}
+  }
+
+  function scorePlayer(){if(!transport)throw err('PIANO_AUDIO_REQUIRED','请先启用声音');return transport;}
   async function loadSamplePack(fileList) {
     if (!audio || disposed) throw err('PIANO_AUDIO_REQUIRED','请先启用钢琴的空间音频');
     const requested=++preparing;
@@ -80,7 +97,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
   async function pressKey(midi,velocity=.7,{signal}={}) {
     if (disposed) throw err('PIANO_DISPOSED','钢琴已关闭');
     const key=keys.get(midi);
-    if (!key) throw err('PIANO_NOTE_UNAVAILABLE','本场景可按键号为 MIDI 59–67');
+    if (!key) throw err('PIANO_NOTE_UNAVAILABLE','可演奏范围为 MIDI 21–108');
     if (typeof velocity!=='number' || !Number.isFinite(velocity) || velocity<0 || velocity>1)
       throw err('PIANO_VELOCITY_INVALID','按键力度必须在 0 到 1 之间');
     if (signal?.aborted) throw err('PIANO_KEY_CANCELLED','演奏动作已取消');
@@ -96,6 +113,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
 
   function update(dt) {
     if (disposed || !Number.isFinite(dt) || dt<=0) return;
+    transport?.update();
     for (const [voice,end] of voices) if (end<=context.currentTime) voices.delete(voice);
     for (const [midi,pulse] of pulses) {
       pulse.elapsed+=Math.min(dt,.05);
@@ -113,11 +131,11 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
       if (!motionOnly && !pulse.receipt && pulse.previous<TRIGGER_TRAVEL && measured>=TRIGGER_TRAVEL) {
         if (!audible()) {release(midi,pulse,err('PIANO_AUDIO_REQUIRED','按键时音频上下文不可用')); continue;}
         const recorded=covered.has((midi-FIRST)*128+Math.round(pulse.velocity*127));
-        const instrument=recorded?bank:fallback;
+
         const startedAt=context.currentTime+.005;
         try {
-          const voice=instrument.play({midi, velocity:pulse.velocity, startAt:startedAt,
-            duration:NOTE_SECONDS, gain:.08+.14*pulse.velocity});
+          const voice=recorded?bank.play({midi,velocity:pulse.velocity,startAt:startedAt,duration:NOTE_SECONDS,gain:.08+.14*pulse.velocity}):
+            {entityId:id,stop:transport.strike(midi,Math.max(1,Math.round(pulse.velocity*127)),startedAt,NOTE_SECONDS)};
           if (voice?.entityId!==id || typeof voice.stop!=='function') {
             voice?.stop?.();
             throw err('PIANO_AUDIO_UNVERIFIED','空间音源回执无效');
@@ -126,7 +144,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
           voices.set(voice,startedAt+NOTE_SECONDS);
           lastPress=pulse.receipt={revision:++revision, keyId:keyId(midi), midi,
             velocity:pulse.velocity, travel:measured, source:id,
-            timbre:recorded?'sample-pack':'synthetic', startedAt, released:false,
+            timbre:recorded?'sample-pack':'open-grand', startedAt, released:false,
             physicsVerified:false};
         } catch (error) {release(midi,pulse,error); continue;}
       }
@@ -139,8 +157,8 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
 
   function read() {
     return {
-      revision, audioMode:!audible()?'unavailable':bank?'sample-pack':'synthetic',
-      audioLabel:!audible()?silent:pack?.label??synthetic,
+      revision, audioMode:!audible()?'unavailable':bank?'sample-pack':'open-grand',
+      audioLabel:!audible()?silent:pack?.label??modeled,
       pack:pack?{...pack,coverage:covered.size,total:(LAST-FIRST+1)*128}:null,
       lastPress:lastPress?{...lastPress}:null,
       keys:[...keys].map(([midi,key])=>({id:keyId(midi),midi,black:key.black,travel:travel(key)}))
@@ -148,6 +166,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
   }
 
   function stop() {
+    transport?.pause();
     const error=err('PIANO_KEY_CANCELLED','演奏动作已取消');
     for (const [midi,pulse] of pulses) release(midi,pulse,error);
     for (const voice of voices.keys()) voice.stop();
@@ -159,7 +178,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     disposed=true;
     preparing++;
     stop();
-    fallback?.dispose();
+    output?.release();
     bank?.dispose();
     if(!hostObject)disposeGeometry();
   }
@@ -169,5 +188,5 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     if (!key) return null;
     return key.pivot.localToWorld(new THREE.Vector3(0,key.black ? .0125 : .0075,key.tip.position.z));
   }
-  return {object,benchTop,seatAnchor,keyIds,keyPoint,bindAudio,loadSamplePack,pressKey,update,read,stop,dispose};
+  return {object,benchTop,seatAnchor,keyIds,keyPoint,bindAudio,scorePlayer,onFrame(fn){onFrame=fn;},loadSamplePack,pressKey,update,read,stop,dispose};
 }

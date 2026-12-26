@@ -1,4 +1,3 @@
-const FIRST = 59, LAST = 67;
 const WHITE_WIDTH=.024;
 const BLACK=new Set([1,3,6,8,10]);
 const instances=new WeakMap();
@@ -52,7 +51,21 @@ function decorate(THREE, object, id) {
     mesh(new THREE.CylinderGeometry(.052,.034,.61,12),lacquer,x,.36,z);
     mesh(new THREE.CylinderGeometry(.045,.045,.04,12),brass,x,.04,z);
   }
-  for (const x of [-.095,0,.095]) box(.037,.028,.125,brass,x,.071,.36);
+  const pedals=new Map([[67,-.095],[66,0],[64,.095]].map(([cc,x])=>{
+    const pedal=box(.037,.028,.125,brass,x,.071,.36);
+    pedal.name=id+':pedal:'+cc;
+    return [cc,pedal];
+  }));
+  // Instance the 88 hammer heads: one draw call, no separate physics bodies.
+  const headShape=new THREE.BoxGeometry(.009,.016,.043);
+  geometries.push(headShape);
+  const hammers=new THREE.InstancedMesh(headShape,fabric,88),pose=new THREE.Object3D();
+  hammers.name=id+':hammers';object.add(hammers);
+  const setHammer=(midi,x,depth)=>{
+    pose.position.set(x,.812+depth*.019,.212);
+    pose.rotation.x=-depth*.27;pose.updateMatrix();hammers.setMatrixAt(midi-21,pose.matrix);
+    hammers.instanceMatrix.needsUpdate=true;
+  };
   const benchTop=box(.68,.07,.30,fabric,0,.255,.91);
   benchTop.name='piano_bench_top';
   for (const x of [-.29,.29]) for (const z of [.793,1.027]) box(.045,.22,.045,wood,x,.11,z);
@@ -76,14 +89,15 @@ function decorate(THREE, object, id) {
     object.add(pivot);
     const length=black?.112:.178;
     mesh(black?blackKey:whiteKey,black?ebony:ivory,0,0,length/2,pivot,false);
-    if (midi<FIRST || midi>LAST) continue;
+    setHammer(midi,x,0);
     const tip=new THREE.Object3D();
     tip.position.set(0,0,length*.94);
     pivot.add(tip);
     keys.set(midi,{id:pivot.name,pivot,tip,black,rest:pivot.position.y});
   }
   object.updateMatrixWorld(true);
-  return {keys,benchTop,seatAnchor,disposeGeometry() {
+  return {keys,benchTop,seatAnchor,pedals,setHammer,disposeGeometry() {
+    hammers.dispose();
     for (const geometry of geometries) geometry.dispose();
     for (const finish of materials) finish.dispose();
   }};

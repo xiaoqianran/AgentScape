@@ -3,48 +3,35 @@
 export function practicePlayer(root,draw){
   const button=root.querySelector('button'),listen=root.querySelector('input');
   const status=root.querySelector('output');
-  let frame;
-  let context,current,session,voices=[];
+  let frame,context,player,initializing,current,session,serial=0;
   function stop(){
-    cancelAnimationFrame(frame);draw([],0);
-    for(const osc of voices)osc.stop();
-    voices=[];
-    status.textContent='';
+    cancelAnimationFrame(frame);player?.pause();draw([],0);status.textContent='';
   }
   async function enable(){
-    context??=new AudioContext();
-    await context.resume();
+    context??=new AudioContext();const local=context;
+    await local.resume();
+    if(player)return;
+    initializing??=import('../../../../modules/world/content/open-grand/GrandTransport.js')
+      .then(m=>m.createGrandTransport(local,local.destination))
+      .then(p=>{if(context!==local){p.dispose();throw Error('练习回放已关闭');}player=p;})
+      .finally(()=>{if(context===local)initializing=null;});
+    await initializing;
   }
   function play(){
-    if(!current||context?.state!=='running')return;
-    const valid=current.notes?.length>0&&current.notes.length<=12&&current.notes.every(n=>
+    if(!current||!player||context?.state!=='running')return;
+    const notes=current.notes;
+    const valid=notes?.length>0&&notes.length<=12&&notes.every(n=>
       Number.isInteger(n.midi)&&n.midi>=59&&n.midi<=67&&Number.isFinite(n.velocity)&&n.velocity>=0&&n.velocity<=1&&
       Number.isInteger(n.atMs)&&n.atMs>=0&&n.atMs<=15000);
     if(!valid){status.textContent='练习记录无效';return;}
     stop();
-    const start=context.currentTime+.05;
-    const notes=current.notes;
-    function animate(){
-      const time=context.currentTime-start;
-      draw(notes,time);
-      if(time<notes.at(-1).atMs/1000+.3)frame=requestAnimationFrame(animate);
-    }
+    const timeline=notes.map(n=>({time:n.atMs/1000,midi:n.midi,velocity:Math.max(1,Math.round(127*n.velocity)),duration:.25}));
+    player.load({notes:timeline,pedals:[],duration:Math.max(...timeline.map(n=>n.time+n.duration))});
+    player.play();status.textContent='播放中 · Open Grand';
+    const epoch=++serial;
+    function animate(){if(epoch!==serial||!player)return;player.update();const s=player.read();draw(notes,s.time);
+      if(s.playing)frame=requestAnimationFrame(animate);else{draw([],0);status.textContent='播放结束';}}
     animate();
-    for(const note of notes){
-      const t=start+note.atMs/1000;
-      const osc=context.createOscillator(),gain=context.createGain();
-      osc.type='triangle';
-      osc.frequency.value=440*2**((note.midi-69)/12);
-      gain.gain.setValueAtTime(0,t);
-      gain.gain.linearRampToValueAtTime(.16*note.velocity,t+.009);
-      gain.gain.exponentialRampToValueAtTime(.0001,t+.52);
-      osc.connect(gain).connect(context.destination);
-      osc.start(t);osc.stop(t+.55);voices.push(osc);
-    }
-    status.textContent='播放中 · 合成音色';
-    voices.at(-1).onended=e=>{
-      if(voices.at(-1)===e.target){voices=[];status.textContent='播放结束';}
-    };
   }
   const failed=()=>{listen.checked=false;status.textContent='声音未启用，请重试';};
   listen.onchange=()=>listen.checked?enable().catch(failed):stop();
@@ -71,6 +58,7 @@ export function practicePlayer(root,draw){
     },
     close(){
       stop();listen.checked=false;session=current=null;root.hidden=true;
+      serial++;player?.dispose();player=null;initializing=null;
       if(context)void context.close();
       context=null;
     }
