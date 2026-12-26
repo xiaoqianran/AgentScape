@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
-    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/node": "2.1.3",
     "@modelcontextprotocol/server": "2.6.0",
     "@recast-navigation/core": "^0.44.0",
     "@recast-navigation/generators": "^0.44.0",
