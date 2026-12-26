@@ -314,6 +314,9 @@ async function start() {
   mountResidents();
   status(checkpoint?'已恢复街区存档。':'欢迎来到晨光街区，选择咖啡店开始。');
   await refresh();
+  if(window.location.hash==='#music-hall' && locationId!=='music_hall'){
+    document.querySelector('[data-place="music_hall"]').click();
+  }
 }
 addEventListener('pageshow',()=>{suspended=false;});
 addEventListener('pagehide',event=>{

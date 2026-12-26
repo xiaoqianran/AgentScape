@@ -100,7 +100,7 @@ AgentScape 创建并拥有的对象可以启用对象级优化。当前 BVH 实�
 
 ## 世界能力建设与交付顺序
 
-首条可运行路径是音乐厅的鼓声。听众与鼓使用原生实体身份。敲鼓把声音排到下一个模拟 tick。该步成功推进后，宿主播放采样，听众按自身世界位置和朝向读取同一个声音事件。相同的时间轴与听觉计算可在没有 AudioContext 的进程运行。入口为 `native.timeline`，浏览器验收在 `tests/browser/music-hall.spec.js`，无设备验收在 `tests/world/world-timeline.test.js`。
+早期音乐厅曾用鼓声验证时间轴。听众与鼓使用原生实体身份。敲鼓把声音排到下一个模拟 tick。该步成功推进后，宿主播放采样，听众按自身世界位置和朝向读取同一个声音事件。相同的时间轴与听觉计算可在没有 AudioContext 的进程运行。入口为 `native.timeline`，无设备验收在 `tests/world/world-timeline.test.js`。当前音乐厅使用 Open Grand，浏览器演奏验收在 `tests/browser/open-grand-player.spec.js`。
 
 | 工作流 | 状态及依赖 | 接入点与所有权 | 交付验收 |
 | --- | --- | --- | --- |
