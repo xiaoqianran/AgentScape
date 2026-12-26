@@ -48,5 +48,12 @@ test('Life imports a local score and starts one verified automatic performance t
   await expect(page.locator('#music-score svg').first()).toBeVisible();
   const downloaded=page.waitForEvent('download');
   await page.locator('#music-export').click();expect((await downloaded).suggestedFilename()).toBe('agentscape-piano.mid');
+  await page.route('**/ace-piano/latest.json',route=>route.fulfill({
+    json:{title:'ACE diagnostic',midi:diagnostic.toString('base64')}
+  }));
+  await page.locator('#music-ace').click();
+  await expect(page.locator('#music-file-state')).toContainText('ACE diagnostic');
+  await expect(page.locator('#music-file-state')).toContainText('3 个音符');
+  await expect(page.locator('#music-score svg').first()).toBeVisible();
   expect(errors).toEqual([]);
 });

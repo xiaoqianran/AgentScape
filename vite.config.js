@@ -157,7 +157,7 @@ export default defineConfig(({ mode, command }) => {
       noDiscovery: true,
       include: [
         "react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime",
-        "zustand", "sucrase", "semver/functions/satisfies.js", "es-module-lexer", "@babel/parser",
+        "midi-file", "zustand", "sucrase", "semver/functions/satisfies.js", "es-module-lexer", "@babel/parser",
         "@gltf-transform/core", "@gltf-transform/extensions", "@gltf-transform/functions",
         "three", "three/webgpu", "three/tsl", "zod", "zod/v4", "ajv", "ajv/dist/2020.js"
       ]

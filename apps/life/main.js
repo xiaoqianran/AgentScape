@@ -89,7 +89,7 @@ async function refresh() {
     const musicState=music?.read();
     $('music-source').textContent=musicState?.audioLabel||'未启用';
     $('music-audio').disabled=busy||!inMusic||!music||musicState.audioMode!=='unavailable';
-    $('music-file').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
+    $('music-ace').disabled=$('music-file').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
     const perf=musicState?.performance;
     for(const id of ['music-play','music-pause','music-speed','music-seek','music-volume','music-export'])
       $(id).disabled=busy||!inMusic||!musicState?.scoreRevision||(id==='music-play'&&perf?.playing)||(id==='music-pause'&&!perf?.playing);
@@ -229,8 +229,7 @@ async function start() {
     $('music-time').dataset.playing=String(s.playing);
     $('music-time').dataset.signal=s.peak>0?'detected':'pending';
   };
-  $('music-file').onchange=event=>run(async()=>{
-    const file=event.target.files[0];if(!file)return;
+  const importPianoFile=async file=>{
     try{
       const {loadPianoScore}=await import('./domain/music/ScoreImport.js');
       const {mountPianoScore}=await import('./domain/music/ScoreView.js');
@@ -247,7 +246,20 @@ async function start() {
       $('music-file-state').textContent=(score.title||file.name)+' · '+score.notes.length+' 个音符';
       status('乐谱已就绪；播放时自动走近钢琴。');
     }catch(error){$('music-file-state').textContent='未导入：'+error.message;throw error;}
+  };
+  $('music-file').onchange=event=>run(async()=>{
+    const file=event.target.files[0];
+    try{if(file)await importPianoFile(file);}
     finally{event.target.value='';}
+  });
+  $('music-ace').onclick=()=>run(async()=>{
+    const response=await fetch('/ace-piano/latest.json',{cache:'no-store'});
+    if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))
+      throw new Error('尚无 009 作品，请先导出至本机音乐厅');
+    const {title,midi}=await response.json();
+    if(typeof midi!=='string'||midi.length>2800000)throw new Error('009 乐谱数据无效');
+    const bytes=Uint8Array.from(atob(midi),c=>c.charCodeAt(0));
+    await importPianoFile(new File([bytes],title+'.mid',{type:'audio/midi'}));
   });
   $('music-export').onclick=()=>run(async()=>{
     if(!loadedScore)return;

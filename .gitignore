@@ -42,3 +42,4 @@ agentscape_cnb_key.pub
 artifacts/open-world/
 /application/native-scene/library-cache/
 /sdk/extras/quarks.js
+/public/ace-piano/
