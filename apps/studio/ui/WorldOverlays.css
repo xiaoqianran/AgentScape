@@ -166,6 +166,11 @@
 }
 
 .asset-placement-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 24px);
   position: absolute;
   z-index: 11;
   bottom: 150px;
@@ -179,6 +184,20 @@
   color: var(--ds-text);
   font-size: 13px;
   box-shadow: 0 5px 25px #1112;
+}
+
+.asset-placement-hint:is([data-placement-state="blocked"],[data-placement-state="no-surface"]) {
+  border-color: var(--studio-danger);
+}
+.asset-placement-hint button {
+  flex: none;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
 .asset-placement-armed {

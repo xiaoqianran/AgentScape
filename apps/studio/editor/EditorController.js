@@ -58,6 +58,10 @@ export class EditorController {
     runtime.rendering.addDecoration(this.transformHelper);
 
     this.onPointerDown = (event) => {
+      if (event.button===0 && this.element.classList?.contains('asset-placement-armed')) {
+        this.clickStart = null;
+        return;
+      }
       const context=event.button===2 && this.interactionMode==='edit' && !this.runtime.rendering.creativeView;
       this.clickStart = context || (event.button===0 && !this.transform.axis)
         ? { x:event.clientX, y:event.clientY, id:event.pointerId, context } : null;

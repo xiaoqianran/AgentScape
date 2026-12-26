@@ -37,7 +37,9 @@ export async function createStudioWorkspace({
   // Closing a code project resumes the base scene before the destination is ready.
   // Keep its canvas out of view across that handoff, including history navigation.
   let switching=0;
+  let content;
   const transition=(open)=>async (...args)=>{
+    content?.cancelPlacement();
     const viewport=ui.viewport;
     if(!viewport || !ui.isWorldVisible?.())return open(...args);
     switching++;
@@ -106,7 +108,7 @@ export async function createStudioWorkspace({
     return null;
   }));
 
-  const content = createStudioContent({
+  content = createStudioContent({
     ui,
     environmentDefinition,
     environments,

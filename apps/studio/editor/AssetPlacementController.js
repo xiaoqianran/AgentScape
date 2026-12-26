@@ -96,15 +96,21 @@ function createAnchorMarker() {
   return { group, material, geometries: [box.geometry, ring.geometry] };
 }
 
-function createHint(mode) {
+function createHint(title, cancel) {
   if (!globalThis.document) return null;
-  const hint = document.createElement('p');
-  hint.className = 'asset-placement-hint';
-  hint.setAttribute('role', 'status');
-  hint.textContent = mode === 'anchor'
-    ? '点击地面固定生成落点 · Esc 取消'
-    : '点击地面放置生成物 · Esc 取消';
-  return hint;
+  const element = document.createElement('div');
+  element.className = 'asset-placement-hint';
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  status.textContent = title;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.title = 'Esc';
+  button.setAttribute('aria-keyshortcuts', 'Escape');
+  button.textContent = '取消放置';
+  button.addEventListener('click', cancel);
+  element.append(status, button);
+  return { element, status };
 }
 
 export class AssetPlacementController {
@@ -143,6 +149,8 @@ export class AssetPlacementController {
     };
     this.onDrop = (event) => this.handleDrop(event);
     this.onArmMove = (event) => {
+      const start = this.armStart;
+      if (start && start.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 6) this.armStart = null;
       if (this.armMode === 'asset') this.updateCandidate(event.clientX, event.clientY);
       else this.updateAnchorCandidate(event.clientX, event.clientY);
     };
@@ -161,10 +169,16 @@ export class AssetPlacementController {
       }
       this.pinAnchor(event.clientX, event.clientY);
     };
-    this.onArmKeyDown = (event) => {
-      if (event.key !== 'Escape' || !this.armMode) return;
+    this.onArmCancel = () => { this.armStart = null; };
+    this.cancelArmedPlacement = () => {
       this.cancelDrag();
       this.log('已取消放置', 'tool');
+    };
+    this.onArmKeyDown = (event) => {
+      if (event.key !== 'Escape' || !this.armMode) return;
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      this.cancelArmedPlacement();
     };
     this.element.addEventListener('dragenter', this.onDragEnter);
     this.element.addEventListener('dragover', this.onDragOver);
@@ -187,29 +201,34 @@ export class AssetPlacementController {
   }
 
   // Ground placement: the ghost follows the real cursor and only a real surface can commit.
-  armGroundPlacement(assetId) {
+  armGroundPlacement(assetId, { label, worldName } = {}) {
     if (!this.beginDrag(assetId)) return false;
-    this.enterArmMode('asset');
+    const name = label || this.manifest.label || this.activeAssetId;
+    const title = worldName ? `在「${worldName}」放置${name}` : `放置${name}`;
+    this.enterArmMode('asset', title);
     return true;
   }
 
   // Generation anchor: the user picks the landing point before the asset exists.
   armGenerationAnchor() {
     this.cancelDrag();
-    this.enterArmMode('anchor');
+    this.enterArmMode('anchor', '点击场景表面固定生成落点');
     return true;
   }
 
-  enterArmMode(mode) {
+  enterArmMode(mode, title) {
     this.exitArmMode();
     this.armMode = mode;
-    this.hint = createHint(mode);
-    if (this.hint) this.element.parentElement?.append?.(this.hint);
+    this.hintTitle = title;
+    this.hint = createHint(title, this.cancelArmedPlacement);
+    if (this.hint) this.element.parentElement?.append?.(this.hint.element);
+    if (mode === 'asset') this.updatePlacementHint('pending');
     this.element.classList.add('asset-placement-armed');
     this.element.addEventListener('pointermove', this.onArmMove);
     this.element.addEventListener('pointerdown', this.onArmDown);
     this.element.addEventListener('pointerup', this.onArmUp);
-    globalThis.window?.addEventListener?.('keydown', this.onArmKeyDown);
+    this.element.addEventListener('pointercancel', this.onArmCancel);
+    globalThis.window?.addEventListener?.('keydown', this.onArmKeyDown, true);
     this.world.events.emit('editor.asset-placement-armed', { mode, assetId:this.activeAssetId });
     return true;
   }
@@ -222,10 +241,24 @@ export class AssetPlacementController {
     this.element.removeEventListener('pointermove', this.onArmMove);
     this.element.removeEventListener('pointerdown', this.onArmDown);
     this.element.removeEventListener('pointerup', this.onArmUp);
-    globalThis.window?.removeEventListener?.('keydown', this.onArmKeyDown);
-    this.hint?.remove?.();
+    this.element.removeEventListener('pointercancel', this.onArmCancel);
+    globalThis.window?.removeEventListener?.('keydown', this.onArmKeyDown, true);
+    this.hint?.element.remove();
     this.hint = null;
+    this.hintTitle = null;
     return true;
+  }
+
+  updatePlacementHint(state) {
+    if (this.armMode !== 'asset' || !this.hint || this.hint.element.dataset.placementState === state) return;
+    const instruction = {
+      pending: '点击场景表面选择落点',
+      ready: '点击放置',
+      blocked: '落点有障碍，换个位置',
+      'no-surface': '没有可放置的表面，换个位置'
+    }[state];
+    this.hint.element.dataset.placementState = state;
+    this.hint.status.textContent = `${this.hintTitle} · ${instruction}`;
   }
 
   updateAnchorCandidate(clientX, clientY) {
@@ -324,6 +357,8 @@ export class AssetPlacementController {
       this.preview.group.visible = false;
       this.position = null;
       this.pose = null;
+      this.surface = null;
+      this.updatePlacementHint('no-surface');
       return null;
     }
     const rootPosition = surface.point.clone().addScaledVector(surface.normal, CLEARANCE);
@@ -337,6 +372,7 @@ export class AssetPlacementController {
     this.position = position;
     this.pose = { ...pose, valid };
     this.surface = surface;
+    this.updatePlacementHint(valid ? 'ready' : 'blocked');
     this.world.events.emit('editor.asset-placement-preview', { assetId:this.activeAssetId, position:[...position], valid, checked:Boolean(pose.checked), blockedBy:[...(pose.blockedBy || [])] });
     return { position, pose:this.pose, surface };
   }
@@ -359,6 +395,10 @@ export class AssetPlacementController {
     const position = this.position ? [...this.position] : null;
     const pose = this.pose ? { ...this.pose, blockedBy:[...(this.pose.blockedBy || [])] } : null;
     if (!assetId || !position) {
+      if (assetId && this.armMode === 'asset') {
+        this.updatePlacementHint('no-surface');
+        return { status:'placement-blocked', assetId, reason:'NO_SURFACE' };
+      }
       this.cancelDrag();
       return { status:'placement-cancelled', reason:'NO_SURFACE' };
     }
@@ -409,6 +449,10 @@ export class AssetPlacementController {
   }
 
   cancelDrag() {
+    if (this.armMode === 'anchor') {
+      this.anchorMarker.group.visible = Boolean(this.anchor);
+      if (this.anchor) this.anchorMarker.group.position.fromArray(this.anchor.position);
+    }
     this.exitArmMode();
     if (this.activeAssetId) this.world.events.emit('editor.asset-placement-cancelled', { assetId:this.activeAssetId });
     this.clearPreview();

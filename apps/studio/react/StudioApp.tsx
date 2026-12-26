@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { DeveloperSettingsView } from './developer/DeveloperSettingsView';
 import { WorldEditorWorkspace } from './world/WorldEditorWorkspace';
 import { ProductHeader } from './shell/ProductHeader';
+import { worldPresentation } from './worlds/WorldPresentation';
 import { ProductPages } from './shell/ProductPages';
 import { useStudioProductRouter } from './routing/useStudioProductRouter';
 import { useStudioShellModel } from './shell/useStudioShellModel';
@@ -99,6 +100,7 @@ export function StudioApp({
         agentView={agentView}
         openAgentView={chooseAgentView}
         commandInputRef={commandInputRef}
+        placementWorldName={projectState.active ? null : (draft.status?.active && draft.status.name) || worldPresentation({ id:worldId, title:presentation.title }).title}
       />
 
       <PersistentGenerationHost

@@ -1,4 +1,5 @@
 import { StudioIcon } from '../shared/StudioIcon';
+import { PlaceAssetButton, type AssetPlacementTarget } from '../shared/PlaceAssetButton';
 import { useEffect, useMemo, useState } from 'react';
 import { BUILD_MODE_META, BUILD_MODES } from '../../build/BuildSession.js';
 import { useStudioStore, type BuildOutputRef } from '../state/studioStore';
@@ -89,7 +90,6 @@ type BuildControllerLike = {
     provider?: string | null;
     imageResult?: ImageBuildResult | null;
   }) => Promise<BuildResult>;
-  placeAsset: (assetId: string) => Promise<unknown>;
   openWorld: (manifestArtifactId: string) => Promise<unknown>;
 };
 
@@ -110,6 +110,7 @@ type BuildWorkbenchProps = {
   session: BuildSessionLike;
   controller: BuildControllerLike;
   environmentDefinition?: EnvironmentDefinition | null;
+  placementTarget?: AssetPlacementTarget;
   log?: (text: string, kind?: string) => void;
 };
 
@@ -251,45 +252,27 @@ function ImageResultView({
 
 function AssetResultView({
   resources,
-  controller,
   result,
-  log
+  placementTarget
 }: {
   resources: StudioResourcesLike;
-  controller: BuildControllerLike;
   result: AssetBuildResult;
-  log: (text: string, kind?: string) => void;
+  placementTarget?: AssetPlacementTarget;
 }) {
-  const [placing, setPlacing] = useState(false);
-  const [placed, setPlaced] = useState(false);
-
-  const place = async () => {
-    setPlacing(true);
-    try {
-      await controller.placeAsset(result.assetId);
-      log(`Build Asset 已加入当前世界：${result.assetId}`, 'result');
-      setPlaced(true);
-    } catch (error) {
-      log(`Build Asset 放置失败：${resultErrorMessage(error)}`, 'error');
-    } finally {
-      setPlacing(false);
-    }
-  };
+  const label = result.asset?.label || result.prompt || result.assetId;
 
   return (
     <>
       <div className="build-result-body">
         <ModelArtifactPreview resources={resources} artifactId={result.asset?.artifactId || result.asset?.generation?.artifactId} label={result.prompt || result.assetId} />
         <div className="build-result-copy">
-          <strong>{result.asset?.label || result.prompt || result.assetId}</strong>
+          <strong>{label}</strong>
           <code>{result.assetId}</code>
           <small>{[result.provider, result.status === 'asset-provisional' ? 'Asset provisional · 可进入当前工作区验证' : 'Asset ready · 已编译并注册'].filter(Boolean).join(' · ')}</small>
         </div>
       </div>
       <div className="build-result-actions">
-        <button type="button" className="build-result-primary" disabled={placing} onClick={() => void place()}>
-          {placed ? '已加入世界' : placing ? '加入中…' : '加入当前世界'}
-        </button>
+        <PlaceAssetButton className="build-result-primary" target={placementTarget} assetId={result.assetId} label={label} />
       </div>
     </>
   );
@@ -347,6 +330,7 @@ export function BuildWorkbenchView({
   session,
   controller,
   environmentDefinition = null,
+  placementTarget,
   log = () => {}
 }: BuildWorkbenchProps) {
   const recordBuildOutput = useStudioStore((store) => store.recordBuildOutput);
@@ -607,7 +591,7 @@ export function BuildWorkbenchView({
             <strong id="build-mode-title">{modeLabel(state.mode)}</strong>
             <span id="build-mode-description">{modeDescription(state.mode)}</span>
           </div>
-          <ImageObjectWorkbench controller={controller} paired={caps.paired} disabled={state.status==='running'} visible={state.mode==='image'} onConnect={() => void connect()} onOutput={(result) => recordBuildOutput(buildOutputRef(result))} onBusy={setImageQueueBusy} />
+          <ImageObjectWorkbench controller={controller} placementTarget={placementTarget} paired={caps.paired} disabled={state.status==='running'} visible={state.mode==='image'} onConnect={() => void connect()} onOutput={(result) => recordBuildOutput(buildOutputRef(result))} onBusy={setImageQueueBusy} />
           {state.mode === 'image' ? (
             <>
               <details className="build-cloud-image-options">
@@ -643,7 +627,7 @@ export function BuildWorkbenchView({
             {state.result.kind === 'image' ? (
               <ImageResultView resources={resources} result={state.result} onGenerate3D={prepare3DFromImage} />
             ) : state.result.kind === 'asset' ? (
-              <AssetResultView resources={resources} controller={controller} result={state.result} log={log} />
+              <AssetResultView resources={resources} result={state.result} placementTarget={placementTarget} />
             ) : (
               <WorldResultView resources={resources} controller={controller} result={state.result} log={log} />
             )}

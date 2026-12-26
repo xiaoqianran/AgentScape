@@ -94,7 +94,17 @@ export function createStudioContent({
     }
   });
 
-  const stopActionReset=['environment.replaced','scene.restored','scene.cleared'].map(event=>world.events.on(event,()=>editorCommands.actions.reset()));
+  const cancelPlacement = () => {
+    placement.cancelDrag();
+    placement.clearAnchor();
+  };
+  const stopWorldReset=['environment.replaced','scene.restored','scene.cleared'].map(event=>world.events.on(event,()=>{
+    editorCommands.actions.reset();
+    cancelPlacement();
+  }));
+  const stopPageChange=ui.subscribeProductPage?.(page=>{
+    if (page !== 'world') placement.cancelDrag();
+  });
 
   ui.selectRuntimeObject?.(editor.selectedId ?? null);
 
@@ -154,8 +164,10 @@ export function createStudioContent({
 
   return {
     inspector,
+    cancelPlacement,
     dispose() {
-      stopActionReset.forEach(stop=>stop?.());
+      stopWorldReset.forEach(stop=>stop?.());
+      stopPageChange?.();
       editorCommands.actions.reset();
       ui.attachContent?.(null);
       placement.dispose();

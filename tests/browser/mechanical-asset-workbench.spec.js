@@ -32,7 +32,7 @@ test('mechanical workbench edits a multi-joint cabinet, compiles and publishes i
   await page.locator('[data-product-nav="assets"]').click();
   const card=page.locator(`[data-asset-id="${assetId}"]`);
   await expect(card).toBeVisible();
-  await card.getByRole('button',{name:/添加到当前世界/}).click();
+  await card.getByRole('button',{name:'放到视口中心'}).click();
   await expect(page.locator('.world-editor-workspace')).toHaveAttribute('aria-hidden','false');
   await expect(page.locator('#scene-object-list [data-object-id]')).toHaveCount(5);
 });

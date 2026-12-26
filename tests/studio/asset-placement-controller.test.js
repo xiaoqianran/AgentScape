@@ -140,6 +140,29 @@ describe('AssetPlacementController',()=>{
     controller.dispose();
   });
 
+  it('leaves an armed preview available after clicking without a support surface',async()=>{
+    const {controller,tools}=harness();
+    controller.surfacePoint=()=>null;
+    controller.armGroundPlacement('chair');
+    controller.updateCandidate(10,20);
+    expect(await controller.commit()).toMatchObject({status:'placement-blocked',reason:'NO_SURFACE'});
+    expect(controller.armMode).toBe('asset');
+    expect(tools.call).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('does not place an asset at the end of a camera drag that returns to its start',()=>{
+    const {controller,tools}=harness();
+    controller.surfacePoint=groundSurface;
+    controller.armGroundPlacement('chair');
+    controller.onArmDown({button:0,clientX:10,clientY:20,pointerId:1});
+    controller.onArmMove({clientX:20,clientY:20,pointerId:1});
+    controller.onArmUp({clientX:10,clientY:20,pointerId:1});
+    expect(controller.armMode).toBe('asset');
+    expect(tools.call).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
   it('cancels an armed placement with Escape and clears the ghost resources',()=>{
     const {controller,element}=harness();
     controller.surfacePoint=groundSurface;

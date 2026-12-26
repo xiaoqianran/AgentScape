@@ -86,14 +86,6 @@
   border-color: var(--studio-border-strong);
 }
 
-.resource-asset-card {
-  cursor: grab;
-}
-
-.resource-asset-card:active {
-  cursor: grabbing;
-}
-
 .resource-asset-preview {
   flex: 0 0 auto;
   position: relative;
@@ -187,9 +179,11 @@
   border-color: rgba(var(--ds-accent-rgb),.45);
 }
 
-.resource-drag-hint {
+.resource-card-actions .resource-action--secondary {
+  min-height: 30px;
   color: var(--studio-text-3);
-  font-size: 10px;
+  background: transparent;
+  border-color: var(--studio-border);
 }
 
 .resource-empty {
@@ -322,9 +316,6 @@
     padding: 0 6px;
   }
 
-  .resource-drag-hint {
-    display: none;
-  }
 }
 
 @media (max-width:380px) {

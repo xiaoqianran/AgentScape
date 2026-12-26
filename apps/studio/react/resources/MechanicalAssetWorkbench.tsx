@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { industrialCabinetDraft, mechanicalDraftSchema } from '../../../../modules/asset/model/MechanicalAssetDraft.js';
 import { MechanicalPreview } from './MechanicalPreview';
+import { PlaceAssetButton, type AssetPlacementTarget } from '../shared/PlaceAssetButton';
 import { ThermalMaterialEditor } from './ThermalMaterialEditor';
 import { simulationProfileSchema } from '../../../../foundation/simulation/SimulationProfile.js';
 import type { z } from 'zod/v4';
@@ -45,6 +46,7 @@ type Props={
     place:(assetId:string)=>Promise<{status:string;id?:string|null;reason?:string}>;
   };
   navigate?:(page:'world'|'build')=>void;
+  placementTarget?:AssetPlacementTarget;
 };
 export type MechanicalCreator = Props['creator'];
 const STORAGE='agentscape.mechanical-workbench-draft.v1';
@@ -95,7 +97,7 @@ function syncThermalNodes(draft:Draft) {
     profile.links.push({from:'root',to:motion.id,conductanceWPerK:5});
 }
 
-export function MechanicalAssetWorkbench({creator,navigate}:Props) {
+export function MechanicalAssetWorkbench({creator,navigate,placementTarget}:Props) {
   const [draft,setDraft]=useState<Draft>(load);
   const [selected,setSelected]=useState<string|null>(draft.components[0]?.id || null);
   const [busy,setBusy]=useState(false);
@@ -218,7 +220,7 @@ export function MechanicalAssetWorkbench({creator,navigate}:Props) {
     setBusy(true);setNotice(null);
     try{
       const placed=await creator.place(result.assetId);
-      if(placed.status!=='placement-committed'||!placed.id)throw new Error('未能放置：'+(placed.reason||placed.status)+'；可以在资源库拖拽资产寻找其他位置。');
+      if(placed.status!=='placement-committed'||!placed.id)throw new Error('未能放置：'+(placed.reason||placed.status)+'；请使用放置预览选择其他落点。');
       setNotice({error:false,text:'已加入世界：'+placed.id});
       navigate?.('world');
     }catch(error){setNotice({error:true,text:'放置失败：'+(error instanceof Error?error.message:String(error))});}
@@ -407,7 +409,8 @@ export function MechanicalAssetWorkbench({creator,navigate}:Props) {
       <label className="mechanical-confirm"><input type="checkbox" disabled={busy||!validation.success} checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>我已检查碰撞代理、运动范围与质量参数，允许进行物理验证和注册。</label>
       <div className="mechanical-publish-actions">
         <button id="mechanical-build" type="button" disabled={busy||!validation.success||!confirmed} onClick={()=>void build()}>{busy?'正在处理…':'编译、验证并入库'}</button>
-        {result?<button type="button" disabled={busy} onClick={()=>void place()}>放入当前世界</button>:null}
+        {result?<><PlaceAssetButton target={placementTarget} assetId={result.assetId} label={draft.name} disabled={busy} />
+          <button type="button" disabled={busy || !placementTarget} onClick={()=>void place()}>放到视口中心</button></>:null}
       </div>
       {result?<p className="mechanical-result-id"><strong>资产已注册</strong> <code>{result.assetId}</code></p>:null}
       {notice?<p role={notice.error?'alert':'status'} className={notice.error?'mechanical-notice-error':'mechanical-notice-ok'}>{notice.text}</p>:null}
