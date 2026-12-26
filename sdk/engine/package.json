@@ -76,7 +76,7 @@
     "@modelcontextprotocol/server": "2.6.0",
     "@recast-navigation/core": "^0.44.0",
     "@recast-navigation/generators": "^0.44.0",
-    "@sparkjsdev/spark": "~2.1.0",
+    "@sparkjsdev/spark": "~2.4.0",
     "ajv": "8.20.0",
     "es-module-lexer": "^2.3.2",
     "jolt-physics": "1.1.1",
