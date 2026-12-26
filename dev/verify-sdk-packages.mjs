@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join, resolve, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isBuiltin } from 'node:module';
@@ -29,6 +29,17 @@ for (const item of packages) {
   const paths = new Set(pack.files.map(file => file.path));
   const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
   const includes = (file) => paths.has(file);
+  if(item.name!=='agentscape3d-studio'){
+    if([...paths].some(file=>file.endsWith('.map')))throw new Error(item.name+' ships diagnostic source maps');
+    const requiredMaps=item.name==='agentscape3d-engine'
+      ? ['core.js.map','BrowserCodeWorker.js.map','StaticTileWorker.js.map','VisualDecodeWorker.js.map'] : ['index.js.map','core.js.map'];
+    for(const file of requiredMaps)if(!existsSync(join(directory,'dist',file)))
+      throw new Error(item.name+' missing local diagnostic map '+file);
+    for(const file of [...paths].filter(path=>/^dist\/[^/]+\.js$/.test(path))){
+      if(/^\/\/# sourceMappingURL=.*\.map\s*$/m.test(readFileSync(join(directory,file),'utf8')))
+        throw new Error(item.name+' contains an external map URL: '+file);
+    }
+  }
   const graph = inspectArchive(directory,paths,manifest);
   const failures = boundaryFailures(manifest,graph,entryBaseline[item.name]);
   if (failures.length) throw new Error(item.name+': '+failures.join('; '));

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {execFile,spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,mkdir,readFile,readdir,rm,stat,writeFile} from 'node:fs/promises';
+import {copyFile,mkdtemp,mkdir,readFile,readdir,rm,stat,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {promisify} from 'node:util';
@@ -24,7 +24,8 @@ async function size(path){
 }
 async function install(folder,extra=[],target=folder){
  const cwd=join(tmp,target);await mkdir(cwd,{recursive:true});
- await writeFile(join(cwd,'package.json'),JSON.stringify({private:true,type:'module'}));
+ const sharp=JSON.parse(await readFile(join(root,'package-lock.json'),'utf8')).packages['node_modules/sharp'].version;
+ await writeFile(join(cwd,'package.json'),JSON.stringify({private:true,type:'module',overrides:folder==='asset-compiler'||extra.length?{sharp}:{}}));
  await callNpm(['install','--no-audit','--no-fund','--ignore-scripts',tars[folder],...extra],cwd);
  const modules=join(cwd,'node_modules'),lock=JSON.parse(await readFile(join(modules,'.package-lock.json'),'utf8'));
  const paths=Object.keys(lock.packages);
@@ -110,15 +111,8 @@ try{
 
  const assets=await install('asset-compiler');
  const fixture=join(root,'public/assets/cabinet.glb');
- await program(assets,`
-   import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
-   import {compileVisualAsset} from 'agentscape3d-asset-compiler';
-   const data=new Uint8Array(await readFile(process.argv[1]));
-   const result=await compileVisualAsset({bytes:data,assetId:'cabinet_visual'});
-   assert.equal(result.manifest.id,'cabinet_visual');assert.equal(result.manifest.capabilityLevel,'visual');
-   assert.equal(Buffer.from(result.optimizedBytes.subarray(0,4)).toString(),'glTF');
-   await assert.rejects(compileVisualAsset({bytes:data.slice(0,7),assetId:'bad'}));
- `,fixture);
+ await copyFile(join(root,'tests/fixtures/asset-compiler-accept.mjs'),join(assets,'asset-compiler-accept.mjs'));
+ await run(process.execPath,['asset-compiler-accept.mjs',fixture],{cwd:assets,env,timeout:60000});
  const compiled=await exerciseServer(await install('mcp-server',[tars['asset-compiler']],'mcp-with-compiler'),true);
  await exerciseServer(await install('mcp-server'),false,compiled);
  const code=await install('code-compiler');

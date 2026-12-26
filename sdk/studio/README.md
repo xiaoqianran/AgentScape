@@ -10,6 +10,8 @@ npx agentscape3d-studio web --port 4173
 
 It binds to 127.0.0.1 by default. Use --host 0.0.0.0 only if sharing with other devices is intended. The package also exposes startStudio({ host, port }) from agentscape3d-studio/cli.
 
+The npm site uses the CLI (or `startStudio`) to serve legacy asset URLs from the same fingerprinted files. For generic static hosting (GitHub Pages, Vercel or another file server without these aliases), build the repository with `npm run build` and deploy `dist/`; it intentionally retains all compatibility files.
+
 The static site can use a separately configured MCP backend; its presence does not grant an AI agent permissions. Studio execution and approval policies remain application concerns. See docs/sdk-packages.md.
 
 ## Single-host world runtime

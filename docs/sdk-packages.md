@@ -83,6 +83,28 @@ node dev/build-sdk.mjs
 
 对应入门指令及迁移方式见每个包的 README。统一验收命令：`npm run sdk:verify:extensions -- --browser`（先 `npm ci`、安装 Playwright Chromium）。不要将预览包名当成已经发布的 `npm install` Registry 地址。Pi/DSH、模型和权限审批属于应用/接入层，不需要运行在 Core 中。
 
+### 按能力交付（本地预览）
+
+完整 Engine / Studio 保持原生默认行为和兼容入口。开发仓库仍安装全部功能依赖，用于 Studio 与各引擎实验；不要为了缩小开发目录而移除它们。只需某种能力的新应用可从同一源码版本打包以下预览包，无须安装完整 Engine、Studio 或开发工具链。
+
+先在源码仓库运行 `npm ci`，再选择需要的包：
+
+```sh
+# 默认仅 Runtime（无刚体求解、无导航、无编译器）
+npm run sdk:pack:capabilities -- --out ./capability-tars
+
+# 仅 Jolt 求解器（自动包含其匹配 Runtime），另选 Gaussian 与资产编译
+npm run sdk:pack:capabilities -- --out ./capability-tars jolt gaussian asset-compiler
+
+# 仅 Gaussian 或仅资产编译：不隐式加入 Runtime
+npm run sdk:pack:capabilities -- --out ./gaussian-tars gaussian
+npm run sdk:pack:capabilities -- --out ./compiler-tars asset-compiler
+```
+
+命令返回实际归档路径、版本和压缩大小。将需要的 tarball 复制到消费者项目，并在同一次 `npm install` 中传入所有选中的 tarball（如 Runtime 和 Jolt）；不要安装输出目录中上次遗留的未选文件。在同一个外部项目中可组合三者，Three.js 由应用统一提供。Jolt 需显式选择其工厂；Gaussian 独立加载器用于应用已有的 Three.js 场景；资产编译独立调用 `compileVisualAsset`，或与单独的 MCP Server 一起安装以开启资产功能。三者不会自动注入完整 Engine 的默认运行模式。
+
+这些包尚未发布，不能把名字当作 Registry 已发布包。完整 Engine 的 GLB/recipe 和历史入口继续工作；本地预览包不是完整 Engine 的隐形替换。缺失求解器不伪造碰撞或路径，缺失 MCP 资产编译器时返回 `ASSET_COMPILER_REQUIRED`，不会修改世界。运行 `npm run sdk:verify:capabilities` 将实际打包并安装五个外部消费者（Runtime、Jolt、Gaussian、资产编译、全选），核对依赖闭包与单一 Three.js，验证真实求解、SPZ 解码和 GLB 编译，打印安装常规文件字节数（不含 npm 缓存，非 GPU 性能测试）。
+
 ### 预览包转正门槛（不会自动发布）
 
 1. **Connect 优先候选。** 在仓库执行 `npm --prefix sdk/connect run verify`：新建外部项目，只安装 Connect tarball，按严格 TypeScript 检查声明，再通过真实 v1 MCP 服务创建世界、修改对象、精确重放同一请求，并用 CLI 检查所有者隔离与修订号保护。客户端不能借用服务端或仓库依赖。
