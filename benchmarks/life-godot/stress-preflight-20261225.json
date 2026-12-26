@@ -1,0 +1,740 @@
+{
+  "scope": "single preliminary same-static-scene run; CPU background varies; timings are not stable comparative estimates",
+  "hardware": {
+    "adapter": "RTX 4060",
+    "driver": "621.24",
+    "cpu": "i5-12400F"
+  },
+  "runs": {
+    "individual": {
+      "adapter": "NVIDIA GeForce RTX 4060",
+      "asset_sha256": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "batch_mode": "individual",
+      "batch_ms": 3.306,
+      "batch_stats": {
+        "groups": 4900,
+        "represented_instances": 4900,
+        "source_bounds": [
+          -129.0,
+          -0.239999994635582,
+          -84.0,
+          129.0,
+          1.70000004768372,
+          84.0
+        ]
+      },
+      "captures": {
+        "t0000.png": 0,
+        "t10000.png": 0,
+        "t2500.png": 0,
+        "t5000.png": 0,
+        "t7500.png": 0
+      },
+      "cell_size": 48.0,
+      "engine": "godot",
+      "import_ms": 1578.641,
+      "manifest_sha256": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "measure_sec": 10.0,
+      "mesh_nodes": 4900,
+      "metrics": {
+        "draw_calls": {
+          "p50": 196.0,
+          "p95": 294.0
+        },
+        "frame_ms": {
+          "p50": 0.872,
+          "p95": 1.54
+        },
+        "primitives": {
+          "p50": 32448.0,
+          "p95": 72000.0
+        },
+        "process_ms": {
+          "p50": 1.715,
+          "p95": 3.472
+        },
+        "render_cpu_ms": {
+          "p50": 0.439000010490417,
+          "p95": 0.880999982357025
+        },
+        "render_gpu_ms": {
+          "p50": 0.145999997854233,
+          "p95": 0.174999997019768
+        },
+        "render_objects": {
+          "p50": 2221.0,
+          "p95": 4900.0
+        },
+        "static_mem_bytes": {
+          "p50": 109428970.0,
+          "p95": 114630190.0
+        },
+        "video_mem_bytes": {
+          "p50": 41531824.0,
+          "p95": 41531824.0
+        }
+      },
+      "renderer": "forward_plus",
+      "sample_frames": 10726,
+      "scene_triangles": 72000,
+      "version": "4.8-stable (official)",
+      "viewport": [
+        1280.0,
+        720.0
+      ],
+      "warmup_frames": 5703,
+      "warmup_sec": 5.0,
+      "sample_duration_sec": 10.000731,
+      "captures_sha256": {
+        "t0000.png": "504c9a16924454d47ebe35fa75a0836ab30df56ebf8dd6832045c6ba0d2fbc25",
+        "t10000.png": "504c9a16924454d47ebe35fa75a0836ab30df56ebf8dd6832045c6ba0d2fbc25",
+        "t2500.png": "1e4df7ef2ba7cc4fd863ff4f0f2a33ece917b5eeb8763cbafcc0646a7ccb7d7a",
+        "t5000.png": "703a2bed54259f648efe82a550b0f8f151fa1222746fe95768dab3698c5daa28",
+        "t7500.png": "69d93e2964c3e00cfd80ef57a4c067859bc50bb8863d0d2ad02f4e587b6607d6"
+      },
+      "raw_result_sha256": "36908649677c3b5dd6d52c1472ae49667e20f07d43f3643168fd61de5e769184",
+      "background_cpu_before_percent": 48,
+      "background_cpu_after_percent": 63,
+      "gpu_before": "NVIDIA GeForce RTX 4060, 621.24, 2 %, 1081 MiB, 8188 MiB",
+      "gpu_after": "NVIDIA GeForce RTX 4060, 1 %, 1254 MiB, 8188 MiB",
+      "phases": {
+        "overview": {
+          "frames": 790,
+          "windows_sec": [
+            [
+              0,
+              0.5
+            ],
+            [
+              9.5,
+              10.1
+            ]
+          ],
+          "frame_ms": {
+            "p50": 1.182,
+            "p95": 1.782
+          },
+          "render_cpu_ms": {
+            "p50": 0.721000015735626,
+            "p95": 1.067999958992
+          },
+          "render_gpu_ms": {
+            "p50": 0.100000001490116,
+            "p95": 0.153999999165535
+          },
+          "draw_calls": {
+            "p50": 196.0,
+            "p95": 236.0
+          },
+          "primitives": {
+            "p50": 72000.0,
+            "p95": 72000.0
+          },
+          "render_objects": {
+            "p50": 4900.0,
+            "p95": 4900.0
+          }
+        },
+        "close": {
+          "frames": 2888,
+          "windows_sec": [
+            [
+              2,
+              3
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "frame_ms": {
+            "p50": 0.655,
+            "p95": 1.017
+          },
+          "render_cpu_ms": {
+            "p50": 0.238000005483627,
+            "p95": 0.507000029087067
+          },
+          "render_gpu_ms": {
+            "p50": 0.122000001370907,
+            "p95": 0.168999999761581
+          },
+          "draw_calls": {
+            "p50": 107.0,
+            "p95": 246.0
+          },
+          "primitives": {
+            "p50": 9036.0,
+            "p95": 38052.0
+          },
+          "render_objects": {
+            "p50": 603.0,
+            "p95": 2644.0
+          }
+        },
+        "middle": {
+          "frames": 1049,
+          "windows_sec": [
+            [
+              4.5,
+              5.5
+            ]
+          ],
+          "frame_ms": {
+            "p50": 0.904,
+            "p95": 1.375
+          },
+          "render_cpu_ms": {
+            "p50": 0.472000002861023,
+            "p95": 0.699000000953674
+          },
+          "render_gpu_ms": {
+            "p50": 0.168999999761581,
+            "p95": 0.177000001072884
+          },
+          "draw_calls": {
+            "p50": 196.0,
+            "p95": 201.0
+          },
+          "primitives": {
+            "p50": 40128.0,
+            "p95": 41544.0
+          },
+          "render_objects": {
+            "p50": 2728.0,
+            "p95": 2835.0
+          }
+        }
+      }
+    },
+    "global": {
+      "adapter": "NVIDIA GeForce RTX 4060",
+      "asset_sha256": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "batch_mode": "global",
+      "batch_ms": 64.181,
+      "batch_stats": {
+        "groups": 49,
+        "material_mesh_variants": 49,
+        "represented_instances": 4900,
+        "source_bounds": [
+          -129.0,
+          -0.239999994635582,
+          -84.0,
+          129.0,
+          1.70000004768372,
+          84.0
+        ]
+      },
+      "captures": {
+        "t0000.png": 0,
+        "t10000.png": 0,
+        "t2500.png": 0,
+        "t5000.png": 0,
+        "t7500.png": 0
+      },
+      "cell_size": 48.0,
+      "engine": "godot",
+      "import_ms": 3260.243,
+      "manifest_sha256": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "measure_sec": 10.0,
+      "mesh_nodes": 4900,
+      "metrics": {
+        "draw_calls": {
+          "p50": 49.0,
+          "p95": 49.0
+        },
+        "frame_ms": {
+          "p50": 0.44,
+          "p95": 0.766
+        },
+        "primitives": {
+          "p50": 72000.0,
+          "p95": 72000.0
+        },
+        "process_ms": {
+          "p50": 1.071,
+          "p95": 3.68
+        },
+        "render_cpu_ms": {
+          "p50": 0.108999997377396,
+          "p95": 0.158999994397163
+        },
+        "render_gpu_ms": {
+          "p50": 0.109999999403954,
+          "p95": 0.151999995112419
+        },
+        "render_objects": {
+          "p50": 49.0,
+          "p95": 49.0
+        },
+        "static_mem_bytes": {
+          "p50": 94230316.0,
+          "p95": 104560468.0
+        },
+        "video_mem_bytes": {
+          "p50": 40321776.0,
+          "p95": 40321776.0
+        }
+      },
+      "renderer": "forward_plus",
+      "sample_frames": 21213,
+      "scene_triangles": 72000,
+      "version": "4.8-stable (official)",
+      "viewport": [
+        1280.0,
+        720.0
+      ],
+      "warmup_frames": 8041,
+      "warmup_sec": 5.0,
+      "sample_duration_sec": 10.000079,
+      "captures_sha256": {
+        "t0000.png": "504c9a16924454d47ebe35fa75a0836ab30df56ebf8dd6832045c6ba0d2fbc25",
+        "t10000.png": "504c9a16924454d47ebe35fa75a0836ab30df56ebf8dd6832045c6ba0d2fbc25",
+        "t2500.png": "1e4df7ef2ba7cc4fd863ff4f0f2a33ece917b5eeb8763cbafcc0646a7ccb7d7a",
+        "t5000.png": "703a2bed54259f648efe82a550b0f8f151fa1222746fe95768dab3698c5daa28",
+        "t7500.png": "69d93e2964c3e00cfd80ef57a4c067859bc50bb8863d0d2ad02f4e587b6607d6"
+      },
+      "raw_result_sha256": "43a83c3ec7a96732c0a29284b62de59114f431fe267aad996531d9d4ddf7ec17",
+      "background_cpu_before_percent": 48,
+      "background_cpu_after_percent": 100,
+      "gpu_before": "NVIDIA GeForce RTX 4060, 621.24, 1 %, 1130 MiB, 8188 MiB",
+      "gpu_after": "NVIDIA GeForce RTX 4060, 1 %, 1149 MiB, 8188 MiB",
+      "phases": {
+        "overview": {
+          "frames": 1702,
+          "windows_sec": [
+            [
+              0,
+              0.5
+            ],
+            [
+              9.5,
+              10.1
+            ]
+          ],
+          "frame_ms": {
+            "p50": 0.524,
+            "p95": 0.96
+          },
+          "render_cpu_ms": {
+            "p50": 0.123999997973442,
+            "p95": 0.20100000500679
+          },
+          "render_gpu_ms": {
+            "p50": 0.123999997973442,
+            "p95": 0.137999996542931
+          },
+          "draw_calls": {
+            "p50": 49.0,
+            "p95": 49.0
+          },
+          "primitives": {
+            "p50": 72000.0,
+            "p95": 72000.0
+          },
+          "render_objects": {
+            "p50": 49.0,
+            "p95": 49.0
+          }
+        },
+        "close": {
+          "frames": 4430,
+          "windows_sec": [
+            [
+              2,
+              3
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "frame_ms": {
+            "p50": 0.416,
+            "p95": 0.722
+          },
+          "render_cpu_ms": {
+            "p50": 0.104000002145767,
+            "p95": 0.149000003933907
+          },
+          "render_gpu_ms": {
+            "p50": 0.111000001430511,
+            "p95": 0.128000006079674
+          },
+          "draw_calls": {
+            "p50": 49.0,
+            "p95": 49.0
+          },
+          "primitives": {
+            "p50": 72000.0,
+            "p95": 72000.0
+          },
+          "render_objects": {
+            "p50": 49.0,
+            "p95": 49.0
+          }
+        },
+        "middle": {
+          "frames": 2362,
+          "windows_sec": [
+            [
+              4.5,
+              5.5
+            ]
+          ],
+          "frame_ms": {
+            "p50": 0.393,
+            "p95": 0.623
+          },
+          "render_cpu_ms": {
+            "p50": 0.0879999995231628,
+            "p95": 0.136000007390976
+          },
+          "render_gpu_ms": {
+            "p50": 0.100000001490116,
+            "p95": 0.103000000119209
+          },
+          "draw_calls": {
+            "p50": 49.0,
+            "p95": 49.0
+          },
+          "primitives": {
+            "p50": 72000.0,
+            "p95": 72000.0
+          },
+          "render_objects": {
+            "p50": 49.0,
+            "p95": 49.0
+          }
+        }
+      }
+    },
+    "cells": {
+      "adapter": "NVIDIA GeForce RTX 4060",
+      "asset_sha256": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "batch_mode": "cells",
+      "batch_ms": 112.5,
+      "batch_stats": {
+        "groups": 1176,
+        "material_mesh_variants": 49,
+        "represented_instances": 4900,
+        "source_bounds": [
+          -129.0,
+          -0.239999994635582,
+          -84.0,
+          129.0,
+          1.70000004768372,
+          84.0
+        ]
+      },
+      "captures": {
+        "t0000.png": 0,
+        "t10000.png": 0,
+        "t2500.png": 0,
+        "t5000.png": 0,
+        "t7500.png": 0
+      },
+      "cell_size": 48.0,
+      "engine": "godot",
+      "import_ms": 2686.229,
+      "manifest_sha256": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+      "measure_sec": 10.0,
+      "mesh_nodes": 4900,
+      "metrics": {
+        "draw_calls": {
+          "p50": 559.0,
+          "p95": 1176.0
+        },
+        "frame_ms": {
+          "p50": 1.68,
+          "p95": 3.935
+        },
+        "primitives": {
+          "p50": 38412.0,
+          "p95": 72000.0
+        },
+        "process_ms": {
+          "p50": 6.498,
+          "p95": 8.779
+        },
+        "render_cpu_ms": {
+          "p50": 0.818000018596649,
+          "p95": 2.08999991416931
+        },
+        "render_gpu_ms": {
+          "p50": 0.335999995470047,
+          "p95": 0.523000001907349
+        },
+        "render_objects": {
+          "p50": 559.0,
+          "p95": 1176.0
+        },
+        "static_mem_bytes": {
+          "p50": 95212008.0,
+          "p95": 97763892.0
+        },
+        "video_mem_bytes": {
+          "p50": 40321776.0,
+          "p95": 40321776.0
+        }
+      },
+      "renderer": "forward_plus",
+      "sample_frames": 5338,
+      "scene_triangles": 72000,
+      "version": "4.8-stable (official)",
+      "viewport": [
+        1280.0,
+        720.0
+      ],
+      "warmup_frames": 2577,
+      "warmup_sec": 5.0,
+      "sample_duration_sec": 10.001847,
+      "captures_sha256": {
+        "t0000.png": "504c9a16924454d47ebe35fa75a0836ab30df56ebf8dd6832045c6ba0d2fbc25",
+        "t10000.png": "504c9a16924454d47ebe35fa75a0836ab30df56ebf8dd6832045c6ba0d2fbc25",
+        "t2500.png": "1e4df7ef2ba7cc4fd863ff4f0f2a33ece917b5eeb8763cbafcc0646a7ccb7d7a",
+        "t5000.png": "703a2bed54259f648efe82a550b0f8f151fa1222746fe95768dab3698c5daa28",
+        "t7500.png": "69d93e2964c3e00cfd80ef57a4c067859bc50bb8863d0d2ad02f4e587b6607d6"
+      },
+      "raw_result_sha256": "cf53cb25282ead52e23285ccd35b84fca4968b2d34e8eabeb86603f7d26109e9",
+      "background_cpu_before_percent": 100,
+      "background_cpu_after_percent": 99,
+      "gpu_before": "NVIDIA GeForce RTX 4060, 621.24, 1 %, 1140 MiB, 8188 MiB",
+      "gpu_after": "NVIDIA GeForce RTX 4060, 1 %, 1102 MiB, 8188 MiB",
+      "phases": {
+        "overview": {
+          "frames": 316,
+          "windows_sec": [
+            [
+              0,
+              0.5
+            ],
+            [
+              9.5,
+              10.1
+            ]
+          ],
+          "frame_ms": {
+            "p50": 2.663,
+            "p95": 5.718
+          },
+          "render_cpu_ms": {
+            "p50": 1.53400003910065,
+            "p95": 3.41000008583069
+          },
+          "render_gpu_ms": {
+            "p50": 0.449999988079071,
+            "p95": 0.519999980926514
+          },
+          "draw_calls": {
+            "p50": 1176.0,
+            "p95": 1176.0
+          },
+          "primitives": {
+            "p50": 72000.0,
+            "p95": 72000.0
+          },
+          "render_objects": {
+            "p50": 1176.0,
+            "p95": 1176.0
+          }
+        },
+        "close": {
+          "frames": 1528,
+          "windows_sec": [
+            [
+              2,
+              3
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "frame_ms": {
+            "p50": 1.104,
+            "p95": 2.645
+          },
+          "render_cpu_ms": {
+            "p50": 0.433999985456467,
+            "p95": 1.20299994945526
+          },
+          "render_gpu_ms": {
+            "p50": 0.287000000476837,
+            "p95": 0.509999990463257
+          },
+          "draw_calls": {
+            "p50": 217.0,
+            "p95": 752.0
+          },
+          "primitives": {
+            "p50": 12756.0,
+            "p95": 48072.0
+          },
+          "render_objects": {
+            "p50": 217.0,
+            "p95": 752.0
+          }
+        },
+        "middle": {
+          "frames": 486,
+          "windows_sec": [
+            [
+              4.5,
+              5.5
+            ]
+          ],
+          "frame_ms": {
+            "p50": 1.784,
+            "p95": 3.657
+          },
+          "render_cpu_ms": {
+            "p50": 0.880999982357025,
+            "p95": 1.88699996471405
+          },
+          "render_gpu_ms": {
+            "p50": 0.25900000333786,
+            "p95": 0.39300000667572
+          },
+          "draw_calls": {
+            "p50": 714.0,
+            "p95": 759.0
+          },
+          "primitives": {
+            "p50": 48096.0,
+            "p95": 50688.0
+          },
+          "render_objects": {
+            "p50": 714.0,
+            "p95": 759.0
+          }
+        }
+      }
+    }
+  },
+  "parity": {
+    "passed": true,
+    "comparisons": {
+      "global": {
+        "t0000.png": {
+          "pixels": 921600,
+          "foreground_reference": 202728,
+          "foreground_candidate": 202728,
+          "foreground_union": 202728,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        },
+        "t10000.png": {
+          "pixels": 921600,
+          "foreground_reference": 202728,
+          "foreground_candidate": 202728,
+          "foreground_union": 202728,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        },
+        "t2500.png": {
+          "pixels": 921600,
+          "foreground_reference": 628954,
+          "foreground_candidate": 628954,
+          "foreground_union": 628954,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        },
+        "t5000.png": {
+          "pixels": 921600,
+          "foreground_reference": 594285,
+          "foreground_candidate": 594285,
+          "foreground_union": 594285,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        },
+        "t7500.png": {
+          "pixels": 921600,
+          "foreground_reference": 687894,
+          "foreground_candidate": 687894,
+          "foreground_union": 687894,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        }
+      },
+      "cells": {
+        "t0000.png": {
+          "pixels": 921600,
+          "foreground_reference": 202728,
+          "foreground_candidate": 202728,
+          "foreground_union": 202728,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        },
+        "t10000.png": {
+          "pixels": 921600,
+          "foreground_reference": 202728,
+          "foreground_candidate": 202728,
+          "foreground_union": 202728,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        },
+        "t2500.png": {
+          "pixels": 921600,
+          "foreground_reference": 628954,
+          "foreground_candidate": 628954,
+          "foreground_union": 628954,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        },
+        "t5000.png": {
+          "pixels": 921600,
+          "foreground_reference": 594285,
+          "foreground_candidate": 594285,
+          "foreground_union": 594285,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        },
+        "t7500.png": {
+          "pixels": 921600,
+          "foreground_reference": 687894,
+          "foreground_candidate": 687894,
+          "foreground_union": 687894,
+          "coverage_iou": 1.0,
+          "foreground_mismatch_ratio": 0.0,
+          "exact_pixel_fraction": 1.0,
+          "mae_rgb": 0.0,
+          "passed": true
+        }
+      }
+    }
+  },
+  "released": {
+    "all_runs_exit_zero": true,
+    "godot_processes_absent": true,
+    "final_gpu_percent": 1,
+    "final_gpu_used_mib": 1102
+  }
+}

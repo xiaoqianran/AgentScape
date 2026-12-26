@@ -1,0 +1,92 @@
+{
+  "scope": "static shared Life geometry only; standalone UnrealEditor Development -game",
+  "sourceCommit": "d8db0931678e7fb66b16f8dff92363c38eff8037",
+  "engine": "5.9.0-61469031+++UE5+Release-5.9",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 4060",
+    "driver": "621.24",
+    "cpu": "Intel Core i5-12400F",
+    "logicalProcessors": 12
+  },
+  "import": {
+    "sourceSha256": "9961e0bcda13efc66bc897a324087f3088a2ad869f00fce4f19a5725bf952065",
+    "derivedSha256": "8017069f733fb77aa4ee7a57fbfbca70428a756c4b0205706365f342e81f3d64",
+    "binaryChunkSha256": "1af2dfd9e3b6d05304f52473d1a384de5fb45761f5d021ff4538ed5dbf84bb7a",
+    "components": 49,
+    "triangles": 720,
+    "maxWorldPositionErrorCm": 5.687116766346677e-14,
+    "unlitMaterialAssetReferences": 27
+  },
+  "build": {
+    "firstWallSec": 182.85,
+    "firstExecutorSec": 57.79,
+    "rebuildWallSec": 64.725,
+    "rebuildExecutorSec": 5.35
+  },
+  "benchmark": {
+    "sourceSha256": "9961e0bcda13efc66bc897a324087f3088a2ad869f00fce4f19a5725bf952065",
+    "resolution": [
+      1280,
+      720
+    ],
+    "expectedResolution": [
+      1280,
+      720
+    ],
+    "rhi": "D3D12",
+    "frameCount": 5320,
+    "warmupSec": 5,
+    "measureSec": 10,
+    "wallTimeMs": 9999.207,
+    "fps": 532.042,
+    "p50Ms": 1.818,
+    "p95Ms": 2.531,
+    "p99Ms": 3.075,
+    "timing": "game_tick_wall_interval_not_GPU_timestamp",
+    "vsync": 0,
+    "maxFps": 0,
+    "wholeRunWallSec": 107.748,
+    "wholeCardVramBeforeMiB": 1058,
+    "wholeCardVramAfterMiB": 1057
+  },
+  "measurement": {
+    "measurementUtcStart": "2026-12-25T11:55:04.3817930Z",
+    "measurementUtcEnd": "2026-12-25T11:55:14.3810000Z",
+    "gpuSamples": 38,
+    "gpuUtilAveragePct": 43.921052631578945,
+    "gpuUtilPeakPct": 47,
+    "gpuWholeCardVramPeakMiB": 1444,
+    "cpuSamples": 19,
+    "processCpuEffectiveCores": 5.363173782200928,
+    "processCpuPctOfLogicalProcessors": 44.693114851674395,
+    "processWorkingSetPeakMiB": 2405.40625,
+    "resolution": [
+      1280,
+      720
+    ],
+    "backgroundRgb": [
+      231,
+      238,
+      229
+    ],
+    "pixelSamples": 57600,
+    "foregroundSamples": 6906,
+    "sampledColors": 10,
+    "referenceForegroundSamples": 6906,
+    "foregroundIoU": 1,
+    "overlapMeanAbsoluteRgbError": 1.1780577275798823
+  },
+  "evidence": {
+    "screenshotSha256": "cba109f5db76adc79d4ff2966d51f39b8bdb0b3e8837fc0afa0f57bd5cfba368",
+    "threeReferenceSha256": "f06e34dd65fbb03a0dba0fe04e6eb9846215bee9bd391729437f393973cf72e4",
+    "framesSha256": "2d82c2a09b62870469e74b90ee5bd6842fcceec75fa5d8bef192b2c16cedd7db",
+    "logSha256": "c6ad9f6ebda6477bece2ab9b3407ae7e0bd979541a1a4035949f4264962924b1"
+  },
+  "limitations": [
+    "No GPU timestamp measurements",
+    "No actor, physics, gameplay or animation",
+    "One run; not a statistical cross-engine ranking",
+    "No Shipping build; engine default plugins active",
+    "GPU utilization and VRAM measured at whole-card level"
+  ]
+}

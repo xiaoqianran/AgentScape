@@ -1,0 +1,976 @@
+{
+  "manifestSha256": "7962f60b18103d76f82602619ab1ce93ce6e1319e5271ad3c007ab12c230b818",
+  "assetSha256": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+  "results": [
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "baseline",
+      "batching": "individual",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "baseline-individual-t00000.png": "a581676e2730cb7af0d1baa5ee314f9b8af539f27849527a26818cd58b996a61",
+        "baseline-individual-t05000.png": "69e9bc14dd94acd3170f6e9385b27e291dc8c697b3a29c4ebf20385bbec127a2",
+        "baseline-individual-t10000.png": "a581676e2730cb7af0d1baa5ee314f9b8af539f27849527a26818cd58b996a61",
+        "baseline-individual-t02500.png": "4e0518a284fcbbfa1303ccce9cd43f4c7b05be303ec74dddbf4af763c603fb51",
+        "baseline-individual-t07500.png": "0a23e7ac03f7ea7204fbbd9c8536b3a23304ccae08872f61827f51b8508debe1"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "baseline",
+      "batching": "global",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "baseline-global-t00000.png": "dc5f85286e3ab44a3f62153221faf6bc73161b030ca41259cdc02ba09657dd25",
+        "baseline-global-t05000.png": "57dcbe4644ee72aed2582922b0482e4326b5926a14a0343710d7ffe1eb58b6e0",
+        "baseline-global-t10000.png": "dc5f85286e3ab44a3f62153221faf6bc73161b030ca41259cdc02ba09657dd25",
+        "baseline-global-t02500.png": "c2e43e9c249b2ba160ce367517e8eb21f445679014903314cae690b4f4ab97d6",
+        "baseline-global-t07500.png": "0612a0a084b6a9ee31e63930ea27468a7ac8349ff7421ff70a37ce25371200d8"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "baseline",
+      "batching": "tiled",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "baseline-tiled-t00000.png": "dc5f85286e3ab44a3f62153221faf6bc73161b030ca41259cdc02ba09657dd25",
+        "baseline-tiled-t05000.png": "57dcbe4644ee72aed2582922b0482e4326b5926a14a0343710d7ffe1eb58b6e0",
+        "baseline-tiled-t10000.png": "dc5f85286e3ab44a3f62153221faf6bc73161b030ca41259cdc02ba09657dd25",
+        "baseline-tiled-t02500.png": "c2e43e9c249b2ba160ce367517e8eb21f445679014903314cae690b4f4ab97d6",
+        "baseline-tiled-t07500.png": "0612a0a084b6a9ee31e63930ea27468a7ac8349ff7421ff70a37ce25371200d8"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "near1",
+      "batching": "individual",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 1,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "near1-individual-t00000.png": "58f1fcb965998c78b7ca03d22b464f0c9089cf52ff65be2ebabe5668a10d92c1",
+        "near1-individual-t05000.png": "3b69b0f14c07b5352be5ebf71d9b6d202c575f886e24af76e421cde28cb2bcf0",
+        "near1-individual-t10000.png": "58f1fcb965998c78b7ca03d22b464f0c9089cf52ff65be2ebabe5668a10d92c1",
+        "near1-individual-t02500.png": "1676f8b7a5c724162bca1c7b12d5ff4081e93a6ae1c1b683f6eb9447f1c7f004",
+        "near1-individual-t07500.png": "c4a2480d2e0f3e3023334291c23676b34e13d5793efc4ee313dd329acd3a5f2d"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "near1",
+      "batching": "global",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 1,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "near1-global-t00000.png": "c7871e238ef4137cc0c6fdb4e22094d5cf5e1b83d2afa9b98b3fc3ea0fbd1256",
+        "near1-global-t05000.png": "c67c9db89dc56cb4d6468830856b882a4664a5dc1d87eec698680df436055b08",
+        "near1-global-t10000.png": "c7871e238ef4137cc0c6fdb4e22094d5cf5e1b83d2afa9b98b3fc3ea0fbd1256",
+        "near1-global-t02500.png": "11c7b7ef9c0b58463221f07f7f5c4eb28ead630be626ab1d169ef7393c9b56f4",
+        "near1-global-t07500.png": "9dede68d4af57aece9a8bd76fa8f236f1dbeb4bfbe15a1f85f8de143f73fca46"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "near1",
+      "batching": "tiled",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 1,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "near1-tiled-t00000.png": "c7871e238ef4137cc0c6fdb4e22094d5cf5e1b83d2afa9b98b3fc3ea0fbd1256",
+        "near1-tiled-t05000.png": "c67c9db89dc56cb4d6468830856b882a4664a5dc1d87eec698680df436055b08",
+        "near1-tiled-t10000.png": "c7871e238ef4137cc0c6fdb4e22094d5cf5e1b83d2afa9b98b3fc3ea0fbd1256",
+        "near1-tiled-t02500.png": "11c7b7ef9c0b58463221f07f7f5c4eb28ead630be626ab1d169ef7393c9b56f4",
+        "near1-tiled-t07500.png": "9dede68d4af57aece9a8bd76fa8f236f1dbeb4bfbe15a1f85f8de143f73fca46"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "reverse",
+      "batching": "individual",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": true,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "reverse-individual-t00000.png": "7dea659c2dc443128f81d6f6282e4531cbf82d8e979092718abbb6ea6aa60c1c",
+        "reverse-individual-t05000.png": "d46835a7c142beba6524648dee78daefc0b7ee70544a7b6a247a44c717c2c4e9",
+        "reverse-individual-t10000.png": "7dea659c2dc443128f81d6f6282e4531cbf82d8e979092718abbb6ea6aa60c1c",
+        "reverse-individual-t02500.png": "6ac6f539baeaebf8abf8735b83bf69f15c9de4e7f0a2ef9df1a71966a3ace46c",
+        "reverse-individual-t07500.png": "205dd5fb4953b108b1a18eec341511065d7732a94c5ec86fb53c715ac00c0f56"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "reverse",
+      "batching": "global",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": true,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "reverse-global-t00000.png": "7dea659c2dc443128f81d6f6282e4531cbf82d8e979092718abbb6ea6aa60c1c",
+        "reverse-global-t05000.png": "7ac20d8139612dfa7866cba9c0f2049ea5f8b3718111e6a4f1a6972c22470b8a",
+        "reverse-global-t10000.png": "7dea659c2dc443128f81d6f6282e4531cbf82d8e979092718abbb6ea6aa60c1c",
+        "reverse-global-t02500.png": "504d2cf60d65b8318270abe2b6d7fcc19feabdbb51182d71851952ac2f1e6f29",
+        "reverse-global-t07500.png": "fdda91cff8198f67e980ae607dce8b08acc3f1b7738c711f875d9d4e689ba3ae"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "reverse",
+      "batching": "tiled",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": true,
+      "logarithmic": false,
+      "depthBits": 24,
+      "captures": {
+        "reverse-tiled-t00000.png": "7dea659c2dc443128f81d6f6282e4531cbf82d8e979092718abbb6ea6aa60c1c",
+        "reverse-tiled-t05000.png": "7ac20d8139612dfa7866cba9c0f2049ea5f8b3718111e6a4f1a6972c22470b8a",
+        "reverse-tiled-t10000.png": "7dea659c2dc443128f81d6f6282e4531cbf82d8e979092718abbb6ea6aa60c1c",
+        "reverse-tiled-t02500.png": "504d2cf60d65b8318270abe2b6d7fcc19feabdbb51182d71851952ac2f1e6f29",
+        "reverse-tiled-t07500.png": "fdda91cff8198f67e980ae607dce8b08acc3f1b7738c711f875d9d4e689ba3ae"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "log",
+      "batching": "individual",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": true,
+      "depthBits": 24,
+      "captures": {
+        "log-individual-t00000.png": "7de7c68b11d997c341fcb6c16ea1b90cf26c04cf0c041021cbf08dfa41c7455f",
+        "log-individual-t05000.png": "378f787c80a2b46fba5f92c428792ae924225897c8fbb8fdb3ec3f38c73f2fc8",
+        "log-individual-t10000.png": "7de7c68b11d997c341fcb6c16ea1b90cf26c04cf0c041021cbf08dfa41c7455f",
+        "log-individual-t02500.png": "f830355765c439383706adaebc8a4470acb2f8b5f194297722669527f62bbab5",
+        "log-individual-t07500.png": "ec2b99cedd09ee1a59605cdd35068761ea0aede2ea7ff47782bc3d56885646c4"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "log",
+      "batching": "global",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": true,
+      "depthBits": 24,
+      "captures": {
+        "log-global-t00000.png": "7de7c68b11d997c341fcb6c16ea1b90cf26c04cf0c041021cbf08dfa41c7455f",
+        "log-global-t05000.png": "be4b03def8ea74beddc652f80215f5ed362c866e9f3e3433e0e3ef19fdbd17b8",
+        "log-global-t10000.png": "7de7c68b11d997c341fcb6c16ea1b90cf26c04cf0c041021cbf08dfa41c7455f",
+        "log-global-t02500.png": "1de77f2a65fec0e1501e722070670943c834263560c315daefb168fb778cb40a",
+        "log-global-t07500.png": "655cf226b15711fa143811169202e57861bf7b23d8e3dd6e114cd57017b2df20"
+      }
+    },
+    {
+      "sceneHash": "4786fb752d44e4c0cdf6dbb6f70e4cac4851a42718c450af590695b3b13f7534",
+      "meshes": 4900,
+      "triangles": 72000,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "threeRevision": "187",
+      "depthStrategy": "log",
+      "batching": "tiled",
+      "resolution": [
+        1280,
+        720
+      ],
+      "near": 0.05,
+      "far": 700,
+      "clipControl": true,
+      "reversed": false,
+      "logarithmic": true,
+      "depthBits": 24,
+      "captures": {
+        "log-tiled-t00000.png": "7de7c68b11d997c341fcb6c16ea1b90cf26c04cf0c041021cbf08dfa41c7455f",
+        "log-tiled-t05000.png": "be4b03def8ea74beddc652f80215f5ed362c866e9f3e3433e0e3ef19fdbd17b8",
+        "log-tiled-t10000.png": "7de7c68b11d997c341fcb6c16ea1b90cf26c04cf0c041021cbf08dfa41c7455f",
+        "log-tiled-t02500.png": "1de77f2a65fec0e1501e722070670943c834263560c315daefb168fb778cb40a",
+        "log-tiled-t07500.png": "655cf226b15711fa143811169202e57861bf7b23d8e3dd6e114cd57017b2df20"
+      }
+    }
+  ],
+  "parity": {
+    "baseline": {
+      "comparisons": [
+        {
+          "t": 0,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.05033295516203818,
+          "meanAbsoluteRGB": 0.44027633101851854,
+          "passed": false
+        },
+        {
+          "t": 0,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.05033295516203818,
+          "meanAbsoluteRGB": 0.44027633101851854,
+          "passed": false
+        },
+        {
+          "t": 2500,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0001033461906594123,
+          "meanAbsoluteRGB": 0.00298828125,
+          "passed": true
+        },
+        {
+          "t": 2500,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0001033461906594123,
+          "meanAbsoluteRGB": 0.00298828125,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "batch": "global",
+          "foregroundIoU": 0.9999983173056698,
+          "changedColorFraction": 0.00025745223251470256,
+          "meanAbsoluteRGB": 0.006947337962962963,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "batch": "tiled",
+          "foregroundIoU": 0.9999983173056698,
+          "changedColorFraction": 0.00025745223251470256,
+          "meanAbsoluteRGB": 0.006947337962962963,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 2.471303801737472e-05,
+          "meanAbsoluteRGB": 0.0009009693287037037,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 2.471303801737472e-05,
+          "meanAbsoluteRGB": 0.0009009693287037037,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.05033295516203818,
+          "meanAbsoluteRGB": 0.44027633101851854,
+          "passed": false
+        },
+        {
+          "t": 10000,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.05033295516203818,
+          "meanAbsoluteRGB": 0.44027633101851854,
+          "passed": false
+        }
+      ],
+      "baselineIndividualVsCandidateIndividual": [
+        {
+          "t": 0,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 2500,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        }
+      ],
+      "passed": false,
+      "maxColorFraction": 0.05033295516203818,
+      "minCoverageIoU": 0.9999983173056698,
+      "minCoverageVsBaseline": 1.0
+    },
+    "near1": {
+      "comparisons": [
+        {
+          "t": 0,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 7.892270507571647e-05,
+          "meanAbsoluteRGB": 0.0007769097222222222,
+          "passed": true
+        },
+        {
+          "t": 0,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 7.892270507571647e-05,
+          "meanAbsoluteRGB": 0.0007769097222222222,
+          "passed": true
+        },
+        {
+          "t": 2500,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 9.539648368561134e-06,
+          "meanAbsoluteRGB": 0.00029622395833333334,
+          "passed": true
+        },
+        {
+          "t": 2500,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 9.539648368561134e-06,
+          "meanAbsoluteRGB": 0.00029622395833333334,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "batch": "global",
+          "foregroundIoU": 0.9999983173056698,
+          "changedColorFraction": 2.5240414952421818e-05,
+          "meanAbsoluteRGB": 0.0007342303240740741,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "batch": "tiled",
+          "foregroundIoU": 0.9999983173056698,
+          "changedColorFraction": 2.5240414952421818e-05,
+          "meanAbsoluteRGB": 0.0007342303240740741,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 4.3611243560073034e-06,
+          "meanAbsoluteRGB": 0.00022967303240740741,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 4.3611243560073034e-06,
+          "meanAbsoluteRGB": 0.00022967303240740741,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 7.892270507571647e-05,
+          "meanAbsoluteRGB": 0.0007769097222222222,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 7.892270507571647e-05,
+          "meanAbsoluteRGB": 0.0007769097222222222,
+          "passed": true
+        }
+      ],
+      "baselineIndividualVsCandidateIndividual": [
+        {
+          "t": 0,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.05362304542988211,
+          "meanAbsoluteRGB": 0.4651197193287037,
+          "passed": false
+        },
+        {
+          "t": 2500,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.00012878525297557532,
+          "meanAbsoluteRGB": 0.003708767361111111,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.00041899088821020216,
+          "meanAbsoluteRGB": 0.011511501736111112,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 2.325932989870562e-05,
+          "meanAbsoluteRGB": 0.0008116319444444445,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.05362304542988211,
+          "meanAbsoluteRGB": 0.4651197193287037,
+          "passed": false
+        }
+      ],
+      "passed": true,
+      "maxColorFraction": 7.892270507571647e-05,
+      "minCoverageIoU": 0.9999983173056698,
+      "minCoverageVsBaseline": 1.0
+    },
+    "reverse": {
+      "comparisons": [
+        {
+          "t": 0,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 0,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 2500,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 3.1798827895203785e-06,
+          "meanAbsoluteRGB": 0.00012550636574074075,
+          "passed": true
+        },
+        {
+          "t": 2500,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 3.1798827895203785e-06,
+          "meanAbsoluteRGB": 0.00012550636574074075,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "batch": "global",
+          "foregroundIoU": 0.9999983173056698,
+          "changedColorFraction": 3.3653886603229092e-06,
+          "meanAbsoluteRGB": 0.0001689091435185185,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "batch": "tiled",
+          "foregroundIoU": 0.9999983173056698,
+          "changedColorFraction": 3.3653886603229092e-06,
+          "meanAbsoluteRGB": 0.0001689091435185185,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 5.814832474676405e-06,
+          "meanAbsoluteRGB": 0.0002723524305555556,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 5.814832474676405e-06,
+          "meanAbsoluteRGB": 0.0002723524305555556,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        }
+      ],
+      "baselineIndividualVsCandidateIndividual": [
+        {
+          "t": 0,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.053642776106151036,
+          "meanAbsoluteRGB": 0.46541015625,
+          "passed": false
+        },
+        {
+          "t": 2500,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.00010016630786989191,
+          "meanAbsoluteRGB": 0.0028757957175925926,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.00034663503201325964,
+          "meanAbsoluteRGB": 0.009378616898148149,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 2.1805621780036518e-05,
+          "meanAbsoluteRGB": 0.0007139756944444445,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.053642776106151036,
+          "meanAbsoluteRGB": 0.46541015625,
+          "passed": false
+        }
+      ],
+      "passed": true,
+      "maxColorFraction": 5.814832474676405e-06,
+      "minCoverageIoU": 0.9999983173056698,
+      "minCoverageVsBaseline": 1.0
+    },
+    "log": {
+      "comparisons": [
+        {
+          "t": 0,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 0,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 2500,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 4.769824184280567e-06,
+          "meanAbsoluteRGB": 0.0001681857638888889,
+          "passed": true
+        },
+        {
+          "t": 2500,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 4.769824184280567e-06,
+          "meanAbsoluteRGB": 0.0001681857638888889,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "batch": "global",
+          "foregroundIoU": 0.9999983173056698,
+          "changedColorFraction": 6.7307773206458185e-06,
+          "meanAbsoluteRGB": 0.0002542679398148148,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "batch": "tiled",
+          "foregroundIoU": 0.9999983173056698,
+          "changedColorFraction": 6.7307773206458185e-06,
+          "meanAbsoluteRGB": 0.0002542679398148148,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 4.3611243560073034e-06,
+          "meanAbsoluteRGB": 0.00022967303240740741,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 4.3611243560073034e-06,
+          "meanAbsoluteRGB": 0.00022967303240740741,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "batch": "global",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "batch": "tiled",
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.0,
+          "meanAbsoluteRGB": 0.0,
+          "passed": true
+        }
+      ],
+      "baselineIndividualVsCandidateIndividual": [
+        {
+          "t": 0,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.053701968134957825,
+          "meanAbsoluteRGB": 0.46594654224537035,
+          "passed": false
+        },
+        {
+          "t": 2500,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.00013514501855461608,
+          "meanAbsoluteRGB": 0.0038794849537037036,
+          "passed": true
+        },
+        {
+          "t": 5000,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.00044086591450230106,
+          "meanAbsoluteRGB": 0.012042824074074074,
+          "passed": true
+        },
+        {
+          "t": 7500,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 2.471303801737472e-05,
+          "meanAbsoluteRGB": 0.0008543113425925926,
+          "passed": true
+        },
+        {
+          "t": 10000,
+          "foregroundIoU": 1.0,
+          "changedColorFraction": 0.053701968134957825,
+          "meanAbsoluteRGB": 0.46594654224537035,
+          "passed": false
+        }
+      ],
+      "passed": true,
+      "maxColorFraction": 6.7307773206458185e-06,
+      "minCoverageIoU": 0.9999983173056698,
+      "minCoverageVsBaseline": 1.0
+    }
+  },
+  "godotDiagnostic": {
+    "baseline": [
+      {
+        "t": 0,
+        "foregroundIoU": 0.9999901346618655,
+        "changedColorFraction": 0.05372169881122676,
+        "meanAbsoluteRGB": 0.46619538483796297,
+        "passed": false
+      },
+      {
+        "t": 2500,
+        "foregroundIoU": 1.0,
+        "changedColorFraction": 0.00013514501855461608,
+        "meanAbsoluteRGB": 0.003930844907407407,
+        "passed": true
+      },
+      {
+        "t": 5000,
+        "foregroundIoU": 1.0,
+        "changedColorFraction": 0.00044254860883246255,
+        "meanAbsoluteRGB": 0.012085503472222222,
+        "passed": true
+      },
+      {
+        "t": 7500,
+        "foregroundIoU": 0.9999970925837627,
+        "changedColorFraction": 2.9074162373382023e-05,
+        "meanAbsoluteRGB": 0.0010716869212962963,
+        "passed": true
+      },
+      {
+        "t": 10000,
+        "foregroundIoU": 0.9999901346618655,
+        "changedColorFraction": 0.05372169881122676,
+        "meanAbsoluteRGB": 0.46619538483796297,
+        "passed": false
+      }
+    ],
+    "near1": [
+      {
+        "t": 0,
+        "foregroundIoU": 0.9999901346618655,
+        "changedColorFraction": 0.00015784541015143294,
+        "meanAbsoluteRGB": 0.0016608796296296296,
+        "passed": true
+      },
+      {
+        "t": 2500,
+        "foregroundIoU": 1.0,
+        "changedColorFraction": 1.2719531158081514e-05,
+        "meanAbsoluteRGB": 0.00039279513888888887,
+        "passed": true
+      },
+      {
+        "t": 5000,
+        "foregroundIoU": 1.0,
+        "changedColorFraction": 4.038466392387491e-05,
+        "meanAbsoluteRGB": 0.0010810908564814815,
+        "passed": true
+      },
+      {
+        "t": 7500,
+        "foregroundIoU": 0.9999970925837627,
+        "changedColorFraction": 5.814832474676405e-06,
+        "meanAbsoluteRGB": 0.00026005497685185186,
+        "passed": true
+      },
+      {
+        "t": 10000,
+        "foregroundIoU": 0.9999901346618655,
+        "changedColorFraction": 0.00015784541015143294,
+        "meanAbsoluteRGB": 0.0016608796296296296,
+        "passed": true
+      }
+    ],
+    "reverse": [
+      {
+        "t": 0,
+        "foregroundIoU": 0.9999901346618655,
+        "changedColorFraction": 0.0004538055541853697,
+        "meanAbsoluteRGB": 0.004685691550925926,
+        "passed": true
+      },
+      {
+        "t": 2500,
+        "foregroundIoU": 1.0,
+        "changedColorFraction": 7.949706973800946e-05,
+        "meanAbsoluteRGB": 0.002318070023148148,
+        "passed": true
+      },
+      {
+        "t": 5000,
+        "foregroundIoU": 1.0,
+        "changedColorFraction": 0.00029783689643857745,
+        "meanAbsoluteRGB": 0.00822265625,
+        "passed": true
+      },
+      {
+        "t": 7500,
+        "foregroundIoU": 0.9999970925837627,
+        "changedColorFraction": 2.1805621780036518e-05,
+        "meanAbsoluteRGB": 0.0007845052083333333,
+        "passed": true
+      },
+      {
+        "t": 10000,
+        "foregroundIoU": 0.9999901346618655,
+        "changedColorFraction": 0.0004538055541853697,
+        "meanAbsoluteRGB": 0.004685691550925926,
+        "passed": true
+      }
+    ],
+    "log": [
+      {
+        "t": 0,
+        "foregroundIoU": 0.9999901346618655,
+        "changedColorFraction": 1.9730676268929117e-05,
+        "meanAbsoluteRGB": 0.0002488425925925926,
+        "passed": true
+      },
+      {
+        "t": 2500,
+        "foregroundIoU": 1.0,
+        "changedColorFraction": 3.1798827895203785e-06,
+        "meanAbsoluteRGB": 0.00013671875,
+        "passed": true
+      },
+      {
+        "t": 5000,
+        "foregroundIoU": 1.0,
+        "changedColorFraction": 1.6826943301614546e-06,
+        "meanAbsoluteRGB": 4.267939814814815e-05,
+        "passed": true
+      },
+      {
+        "t": 7500,
+        "foregroundIoU": 0.9999970925837627,
+        "changedColorFraction": 4.3611243560073034e-06,
+        "meanAbsoluteRGB": 0.0002173755787037037,
+        "passed": true
+      },
+      {
+        "t": 10000,
+        "foregroundIoU": 0.9999901346618655,
+        "changedColorFraction": 1.9730676268929117e-05,
+        "meanAbsoluteRGB": 0.0002488425925925926,
+        "passed": true
+      }
+    ]
+  },
+  "released": {
+    "exit_code": 0,
+    "gpu_after_pct": 5,
+    "gpu_used_mib": 1110,
+    "browser_and_server_closed": true
+  }
+}
