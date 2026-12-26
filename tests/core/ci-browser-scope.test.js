@@ -1,10 +1,11 @@
 import {describe,it,expect} from 'vitest';
 import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {verifyMain,sendCheck} from '../../dev/request-reconciled-ci.mjs';
-import {browserScope,reportOnly} from '../../dev/ci-browser-scope.mjs';
+import {affectedCI,browserScope,classifyChanges,reportOnly} from '../../dev/ci-browser-scope.mjs';
 
 const sha='a'.repeat(40),head='b'.repeat(40);
 const entry=(path,status='M',from='100644',to='100644')=>':'+from+' '+to+' '+sha+' '+head+' '+status+'\0'+path+'\0';
@@ -37,9 +38,56 @@ describe('CI browser reporting-only allowlist',()=>{
         commit();const h=git(['rev-parse','HEAD']).trim();git(['checkout','main']);const b=git(['rev-parse','HEAD']).trim();
         git(['-c','user.name=test','-c','user.email=test@example.invalid','merge','--no-ff',branch,'-m','test merge']);
         expect(browserScope({event:'pull_request',base:b,head:h,git})).toBe(want);
+        const script=fileURLToPath(new URL('../../dev/ci-browser-scope.mjs',import.meta.url));
+        const env={...process.env,GITHUB_EVENT_NAME:'pull_request',BASE_SHA:b,HEAD_SHA:h,GITHUB_OUTPUT:join(dir,'.out')};
+        delete env.GITHUB_STEP_SUMMARY;
+        writeFileSync(env.GITHUB_OUTPUT,'');
+        const cli=(...args)=>execFileSync(process.execPath,[script,...args],{cwd:dir,env,encoding:'utf8'});
+        const replay=JSON.parse(cli('--replay',git(['rev-parse','HEAD']).trim()));
+        expect(replay.scope).toBe(want);expect(cli('--shadow')).toContain(JSON.stringify(replay));
+        expect(readFileSync(env.GITHUB_OUTPUT,'utf8')).toBe('');
+        cli();expect(readFileSync(env.GITHUB_OUTPUT,'utf8')).toBe('mode='+want+'\n');
+        rmSync(env.GITHUB_OUTPUT);
         git(['checkout','-B','main',b]);
       }
     }finally{rmSync(dir,{force:true,recursive:true});}
+  });
+});
+
+describe('affected CI advisory plan',()=>{
+  const py='sdk/python/agentscape/world.py',fixture='tests/fixtures/life-resident-shift-host.mjs';
+  const gitFor=raw=>args=>args[0]==='show'?sha+' '+head:raw;
+  it('unions known downstream workers deterministically without granting a production skip',()=>{
+    expect(classifyChanges(entry(py)).workers).toEqual(['runtime','python-sdk']); // runtime owns the live MCP contract
+    const a=entry(py)+entry('apps/studio/ui/Toolbar.js'),b=entry('apps/studio/ui/Toolbar.js')+entry(py);
+    expect(classifyChanges(a)).toEqual(classifyChanges(b));
+    expect(classifyChanges(a).workers).toContain('browser/6');
+    expect(classifyChanges(a).workers).not.toContain('asset-compiler');
+    expect(browserScope({event:'pull_request',base:sha,head,git:gitFor(a)})).toBe('full');
+    expect(classifyChanges(entry('apps/agent-host/backends/pi/sdk.mjs')).workers).toContain('tests/core');
+    expect(classifyChanges(entry('services/asset-compiler/part_geometry.py')).workers).toContain('extensions');
+    expect(classifyChanges(entry(fixture)).workers).toHaveLength(11);
+    expect(classifyChanges(entry('tests/browser/new.spec.js')).workers).toHaveLength(7);
+    expect(classifyChanges(entry('tests/world/repro.test.js')).workers).toEqual(['runtime','tests/core','tests/ui','tests/world']);
+    expect(classifyChanges(entry(doc)).workers).toEqual(['runtime']);
+    expect(reportOnly(entry('dev/benchmarks/ci-config.md'))).toBe(true);
+  });
+  it('keeps unknown, ambiguous, shared, release, workflow and dependency changes full',()=>{
+    const cases=['modules/physics/world.js','sdk/typescript/index.ts','apps/studio/vite.config.js',
+      'apps/agent-host/backends/pi/package-lock.json','sdk/python/uv.lock','tests/fixtures/world.json',
+      'apps/studio/../python/foo.py','.github/workflows/agentscape-check.yml','apps/life/foo.js\n'];
+    for(const file of cases){
+      const p=classifyChanges(entry(py)+entry(file));expect(p.scope,file).toBe('full');expect(p.workers).toHaveLength(13);
+    }
+    for(const event of ['push','schedule','workflow_dispatch','repository_dispatch'])
+      expect(affectedCI({event,base:sha,head,git:gitFor(entry(py))}).scope).toBe('full');
+    expect(affectedCI({event:'pull_request',base:sha,head,git:()=>{throw Error('missing')}}).scope).toBe('full');
+  });
+  it('does not connect the candidate preview to any selection or release gate',()=>{
+    const workflow=readFileSync(new URL('../../.github/workflows/agentscape-check.yml',import.meta.url),'utf8');
+    expect(workflow.match(/run: node dev\/ci-browser-scope\.mjs --shadow/g)).toHaveLength(1);
+    expect(workflow).not.toMatch(/if:.*(?:shadow|affected)|needs:.*(?:shadow|affected)/);
+    expect(workflow).toContain('git show "$BASE_SHA:dev/ci-browser-scope.mjs"');
   });
 });
 
@@ -70,7 +118,7 @@ it('wires distinct reconcile and check events, a push-only release gate, and fai
   expect(check).toContain('cancel-in-progress: true');
   expect(check.match(/release-gate:[\s\S]*?needs:/)[0]).toContain("github.event_name == 'push'");
   expect(check).toContain('node dev/request-reconciled-ci.mjs verify');expect(sync).toContain('node dev/request-reconciled-ci.mjs send');
-  expect(check).toContain('git show "$BASE_SHA:dev/ci-browser-scope.mjs"');expect(check).not.toContain('run: node dev/ci-browser-scope.mjs');
+  expect(check).toContain('git show "$BASE_SHA:dev/ci-browser-scope.mjs"');expect(check).not.toMatch(/run: node dev\/ci-browser-scope\.mjs\s*$/m);
   verifyMain(sha,sha,'refs/heads/main');
   for(const [ref,expected] of [['refs/heads/main',head],['refs/heads/other',sha],['refs/heads/main','invalid']])
     expect(()=>verifyMain(expected,sha,ref)).toThrow('Reconciled SHA mismatch');

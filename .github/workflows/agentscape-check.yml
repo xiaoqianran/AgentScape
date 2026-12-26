@@ -25,6 +25,8 @@ jobs:
       release_artifact_id: ${{ steps.release_artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - name: Verify reconciled main identity
         if: github.event_name == 'repository_dispatch'
         env:
@@ -38,6 +40,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Advisory for this tested merge, including first introduction; no GITHUB_OUTPUT or dependent jobs.
+      - name: Preview affected CI plan (shadow only)
+        continue-on-error: true # Diagnostics must not become a new merge requirement.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node dev/ci-browser-scope.mjs --shadow
       - run: npm ci
       - run: npm run architecture:validate
       - run: npm run assets:validate
