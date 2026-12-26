@@ -22,7 +22,7 @@
     "verify": "node ../../dev/verify-render-adapters.mjs"
   },
   "dependencies": {
-    "@sparkjsdev/spark": "~2.1.0",
+    "@sparkjsdev/spark": "~2.4.0",
     "three-gsmesh": "^0.0.3",
     "three-mesh-bvh": "^0.9.18"
   },
