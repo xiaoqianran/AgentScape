@@ -10,7 +10,7 @@ export type InspectorRelation = {
 
 export type InspectorAffordanceAction = {
   action:string;
-  execution:'query'|'editor'|'interaction'|'world-action';
+  execution:'query'|'editor'|'interaction'|'world-action'|'project-action';
   available:boolean|null;
   canApproach?:boolean;
   reason?:string|null;
@@ -26,6 +26,7 @@ export type InspectorAffordances = {
   evidenceKind:string;
   physicsVerified:boolean;
   actions:InspectorAffordanceAction[];
+  capabilities?:Array<Omit<InspectorAffordanceAction,'action'|'execution'> & {name:string;executor:InspectorAffordanceAction['execution']}>;
 };
 
 export type RuntimeInspectorModel = {

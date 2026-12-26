@@ -79,7 +79,11 @@ export type StudioBuildState = {
   workflowSequence: number;
 };
 
+type ActionFocus = {target:string; actor:string|null; key:string};
+
 type StudioState = {
+  actionFocus:ActionFocus|null;
+  setActionFocus:(focus:ActionFocus|null)=>void;
   product: StudioProductState;
   layout: StudioLayoutState;
   editor: StudioEditorState;
@@ -114,6 +118,8 @@ export const studioSelectionKey = (selection: StudioSelection) => (
 );
 
 export const useStudioStore = create<StudioState>((set) => ({
+  actionFocus:null,
+  setActionFocus:actionFocus=>set({actionFocus}),
   product: {
     activePage:'worlds',
     agentView:'tasks'

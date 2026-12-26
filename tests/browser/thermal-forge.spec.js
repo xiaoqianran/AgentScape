@@ -23,8 +23,17 @@ test('Asset Forge P1 imports multi-material hinges and plots real runtime temper
   await page.locator('#mechanical-build').click();
   await expect(page.locator('.mechanical-result-id')).toBeVisible({timeout:120000});
 
-  await page.getByRole('button',{name:'放入当前世界'}).click();
+  await page.getByRole('button',{name:/^放置到「.+」$/}).click();
   await expect(page.locator('.world-editor-workspace')).toHaveAttribute('aria-hidden','false',{timeout:30000});
+  const hint=page.locator('.asset-placement-hint');
+  await expect(hint).toBeVisible();
+  await expect(page.locator('#scene-object-list [data-object-id]')).toHaveCount(4);
+  const viewport=page.locator('#viewport canvas');
+  await viewport.hover();
+  await expect(hint).toHaveAttribute('data-placement-state','ready');
+  await viewport.click();
+  await expect(hint).toHaveCount(0);
+  await expect(page.locator('#scene-object-list [data-object-id]')).toHaveCount(5);
   await page.locator('[data-product-nav="assets"]').click();
   await page.locator('[data-resource-kind="lab"]').click();
   const lab=page.getByRole('region',{name:'Asset Forge 热学实验台'});

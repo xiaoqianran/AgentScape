@@ -12,8 +12,9 @@ const economyRejections=new Set(['LIFE_PLAYER_STALE_SESSION','LIFE_PLAYER_VERSIO
 const $=id=>document.getElementById(id);
 
 function endpoint(value){
-  const u=new URL(value);
-  if(u.origin!==value||u.protocol!=='http:'||u.hostname!=='127.0.0.1'||!u.port||u.username||u.password)throw Error('仅接受 127.0.0.1 的 HTTP 宿主地址');
+  let u;
+  try{u=new URL(value);}catch{}
+  if(!u||u.origin!==value||u.protocol!=='http:'||u.hostname!=='127.0.0.1'||!u.port||u.username||u.password)throw Error('仅接受 127.0.0.1 的 HTTP 宿主地址');
   return u.origin;
 }
 export function mountHostedLife(){
@@ -21,23 +22,31 @@ export function mountHostedLife(){
   document.querySelector('main').innerHTML=`<section class="world hosted-world" aria-label="宿主街区位置">
   <div id="host-visual"><div id="host-map" aria-label="街区布局"></div></div>
   <p id="host-freshness" role="status">尚无已验证位置</p><span id="host-view-mode" class="subtle">二维布局</span><p class="subtle host-legend">蓝：玩家 · 紫：居民A · 橙：居民B（标记为已提交位置，不是实时动画）</p></section>
-  <aside><a href="./">返回本地独立街区</a><h2>连接持久宿主</h2>
-  <p class="subtle">此模式只读取服务端已提交的街区状态。所有步行均由宿主执行，不启动本地物理，不读取本地存档。</p>
-  <form id="host-connect"><label>本机地址<input id="host-url" value="http://127.0.0.1:39016" required></label>
+  <aside><a href="./">返回本地独立街区</a>
+  <form id="host-connect"><h2>连接持久宿主</h2>
+  <p class="subtle">所有步行均由宿主执行，不启动本地物理，不读取本地存档。</p>
+  <label>本机地址<input id="host-url" value="http://127.0.0.1:39016" required></label>
   <label>专用令牌<input id="host-token" type="password" required autocomplete="off"></label><button>连接</button></form>
-  <button id="host-disconnect" disabled>断开</button><p id="host-status" role="status">未连接</p>
-  <div id="host-role"></div><div id="host-luna"></div><details id="host-journal" hidden><summary>居民 A · 生活日记与计划</summary><div id="host-days"></div></details><div id="host-poses"></div>
-  <section id="host-practice" hidden><h2>居民 A · 钢琴练习</h2><p></p><small></small>
-  <label><input type="checkbox">听后续练习</label><button disabled>回放最近练习</button><output></output><details hidden><summary>近 30 次练习 · 误差 ≤ 0.15 mm 达标</summary><ol></ol></details></section>
-  <section id="host-player" hidden><h2>咖啡订单</h2>
+  <button id="host-disconnect" disabled hidden>断开</button><p id="host-status" role="status">未连接</p>
+  <div id="host-role"></div>
+  <section id="host-player" hidden>
+  <section class="next-step" aria-labelledby="host-next-title">
+    <small id="host-current-location">当前位置 · 待读取</small><h2 id="host-next-title">今日下一步</h2><p id="host-next-hint" class="next-hint"></p>
+    <div class="actions"><button id="host-coffee" disabled hidden>制作、送达并领取工资</button>
+    <button id="host-buy-lamp" disabled hidden>购买台灯</button>
+    <button id="host-place-lamp" disabled hidden>将台灯放到住宅桌面</button></div>
+  </section>
+  <h2>街区状态</h2>
   <div class="summary"><span>订单</span><strong id="host-order-status">—</strong></div>
   <div class="summary"><span>咖啡豆</span><strong id="host-stock">—</strong></div>
   <div class="summary"><span>钱包</span><strong id="host-wallet">—</strong></div>
-  <p id="host-coffee-proof" class="subtle"></p><button id="host-coffee" disabled>制作、送达并领取工资</button>
-  <h2>商店台灯</h2><div class="summary"><span>台灯</span><strong id="host-lamp-status">—</strong></div>
-  <p id="host-lamp-proof" class="subtle"></p><button id="host-buy-lamp" disabled>购买台灯</button>
-  <button id="host-place-lamp" disabled>将台灯放到住宅桌面</button>
+  <p id="host-coffee-proof" class="subtle"></p>
+  <div class="summary"><span>商店台灯</span><strong id="host-lamp-status">—</strong></div>
+  <p id="host-lamp-proof" class="subtle"></p>
   <h2>玩家步行</h2><div id="host-destinations"></div></section>
+  <div id="host-luna"></div><details id="host-journal" hidden><summary>居民 A · 生活日记与计划</summary><div id="host-days"></div></details><div id="host-poses"></div>
+  <section id="host-practice" hidden><h2>居民 A · 钢琴练习</h2><p></p><small></small>
+  <label><input type="checkbox">听后续练习</label><button disabled>回放最近练习</button><output></output><details hidden><summary>近 30 次练习 · 误差 ≤ 0.15 mm 达标</summary><ol></ol></details></section>
   <section id="host-operator" hidden><h2>居民日程管理员</h2><label>居民<select id="host-resident"><option value="life_resident_a">居民 A</option><option value="life_resident_b">居民 B</option></select></label>
   <label>活动<select id="host-activity"><option value="shift">工作室值班</option><option value="break">回住宅休息地点</option><option value="meeting">共同会面</option></select></label>
   <button id="host-pause" hidden></button><button id="host-schedule">安排当前到期任务</button></section>
@@ -53,7 +62,7 @@ export function mountHostedLife(){
     const marker=document.createElement('div');marker.className='host-marker';marker.dataset.actor=id;marker.textContent=label[id];marker.hidden=true;map.append(marker);
   }
   const lampMarker=document.createElement('div');lampMarker.className='host-marker host-lamp';lampMarker.textContent='台灯';lampMarker.hidden=true;map.append(lampMarker);
-  let connection=null,snapshot=null,stale=true,busy=false,reading=false,timer,projection=null,actionIntent=null;
+  let connection=null,snapshot=null,stale=true,busy=false,timer,projection=null,actionIntent=null;
   function disposeProjection(){
     const old=projection;projection=null;map.hidden=false;$('host-view-mode').textContent='二维布局（无本地物理）';
     if(old){old.container.remove();if(old.view)void old.view.dispose()?.catch(()=>{});}
@@ -72,8 +81,8 @@ export function mountHostedLife(){
   }
   const controls=()=>{
     const enabled=Boolean(connection&&snapshot&&!stale&&!busy&&!snapshot.fault);
-    $('host-disconnect').disabled=!connection;
-    $('host-connect').querySelector('button').disabled=Boolean(connection);
+    $('host-disconnect').disabled=$('host-disconnect').hidden=!connection;
+    $('host-connect').hidden=Boolean(connection);
     $('host-player').hidden=snapshot?.role!=='player';
     $('host-operator').hidden=snapshot?.role!=='operator';
     const economy=snapshot?.economy;
@@ -81,9 +90,32 @@ export function mountHostedLife(){
     const waiting=actionIntent?.url===connection?.url&&actionIntent?.resolved===false;
     const canAct=enabled&&snapshot?.role==='player'&&economy&&!unknown&&!waiting&&snapshot.playerRequests?.length<256;
     const lamp=economy?.lamp;
-    $('host-coffee').disabled=!canAct||economy.orderStatus!=='pending';
-    $('host-buy-lamp').disabled=!canAct||!lamp||lamp.ownerId!==null||!lamp.onCounter||economy.balance<lamp.price;
-    $('host-place-lamp').disabled=!canAct||!lamp||lamp.ownerId!=='life_player'||lamp.installed||!lamp.onCounter;
+    const available={
+      'host-coffee':economy?.orderStatus==='pending',
+      'host-buy-lamp':Boolean(lamp&&lamp.ownerId===null&&lamp.onCounter&&economy.balance>=lamp.price),
+      'host-place-lamp':Boolean(lamp?.ownerId==='life_player'&&!lamp.installed&&lamp.onCounter)
+    };
+    // The position label describes the committed player's room, never a write gate.
+    const [x,,z]=snapshot?.positions.life_player??[];
+    const room=districtLocations.find(room=>Math.abs(x-room.x)<3&&z>=-3.1&&z<=1.9);
+    $('host-current-location').textContent='当前位置 · '+(room?.label??(x==null?'待读取':'街区'));
+    const primary=Object.keys(available).find(id=>available[id]);
+    for(const [id,visible] of Object.entries(available)){
+      const button=$(id);button.hidden=!visible;button.disabled=!canAct||!visible;
+      button.classList.toggle('primary',primary===id);
+    }
+    $('host-next-hint').textContent=stale?'等待宿主恢复连接后才能继续。'
+      :snapshot?.fault?'重启宿主后才能继续。'
+      :busy?'宿主正在处理，等待已提交状态。'
+      :waiting||unknown?'有请求尚未确认，请核对下方回执；不会自动重发。'
+      :snapshot?.playerRequests?.length>=256?'宿主的请求记录已达上限，无法发起新交易。'
+      :({
+        'host-coffee':room?.id==='cafe'?'在咖啡店完成制饮、送达和领薪。':'宿主会步行前往咖啡店并完成订单。',
+        'host-buy-lamp':room?.id==='shop'?'余额足够，可以购买柜台上的台灯。':'宿主会前往商店购买台灯。',
+        'host-place-lamp':'宿主会从商店取灯并放到住宅桌面。'
+      })[primary]??(lamp?.installed?'台灯已经放在住宅桌面，可以自由探索。'
+        :lamp?.ownerId&&lamp.ownerId!=='life_player'?'台灯已售出，可以自由探索。'
+        :lamp&&economy.balance<lamp.price?'余额不足，暂不能购买台灯。':'当前没有可执行交易，可选择地点步行。');
     $('host-schedule').disabled=!enabled;
     $('host-pause').hidden=!snapshot?.autonomy||snapshot.role!=='operator';
     $('host-pause').disabled=!enabled;
@@ -92,7 +124,6 @@ export function mountHostedLife(){
   };
   function show(v){
     const changed=snapshot&&snapshot.epoch!==v.epoch;
-    snapshot=v;stale=false;
     const a=v.autonomy,last=a?.history.at(-1);
     practice.update(a,v.epoch);
     const names={meet_peer:'与居民 B 会面',practice_piano:'练习钢琴',work_cafe:'咖啡配送',buy_lamp:'购买台灯',place_lamp:'放置台灯',home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
@@ -162,6 +193,9 @@ export function mountHostedLife(){
     if(projection?.view){
       try{projection.view.update(v.positions,v.objects??{});}catch{disposeProjection();}
     }
+    const first=!snapshot;
+    snapshot=v;stale=false;
+    if(first)mountProjection(connection);
     controls();
   }
   async function request(c,path,body){
@@ -172,19 +206,35 @@ export function mountHostedLife(){
     if(!response.ok)throw Object.assign(Error(data.error||'LIFE_HTTP_FAILURE'),{status:response.status,code:data.error});
     return data;
   }
-  function failed(message){
-    stale=true;$('badge').textContent='宿主模式 · 状态过期';$('host-freshness').textContent='状态过期；显示最后一次提交，不是实时位置';
-    $('host-status').textContent=message;controls();
+  function failed(error){
+    stale=true;
+    if(snapshot){
+      $('badge').textContent='宿主模式 · 状态过期';
+      $('host-freshness').textContent='状态过期；显示最后一次提交，不是实时位置';
+      $('host-status').textContent=error.status===401?'宿主令牌已失效，请断开后使用新令牌连接。'
+        :'暂时无法读取宿主，恢复后会自动刷新；不会重发操作。';
+    }else{
+      connection?.controller.abort();connection=null;
+      $('badge').textContent='宿主模式 · 未连接';
+      $('host-freshness').textContent='尚无已验证位置';
+      $('host-status').textContent=error.status===401?'连接失败：令牌无效，请确认使用对应的宿主角色令牌后重试。'
+        :error.message.startsWith('仅接受')?'连接失败：'+error.message+'，例如 http://127.0.0.1:39016。'
+        :'连接失败：请确认宿主已启动、地址端口和页面源配置正确，再输入令牌重试。';
+    }
+    controls();
   }
   async function refresh(){
-    const c=connection;if(!c||reading||busy)return;reading=true;
+    const c=connection;if(!c||c.reading||busy)return;c.reading=true;
     try{
       const v=await request(c,'state');
       if(connection!==c)return;
+      if(!v||!['player','operator',...residents].includes(v.role)||typeof v.epoch!=='string'||
+        !Number.isSafeInteger(v.sequence)||!Number.isSafeInteger(v.gameMinute)||!v.positions||
+        !Object.values(v.positions).every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))throw Error('LIFE_INVALID_SNAPSHOT');
       if(snapshot?.epoch===v.epoch&&(v.sequence<snapshot.sequence||v.gameMinute<snapshot.gameMinute))return;
       show(v);
-    }catch(e){if(connection===c)failed('连接失败：'+e.message);}
-    finally{reading=false;}
+    }catch(e){if(connection===c)failed(e);}
+    finally{c.reading=false;}
   }
   function disconnect(){
     practice.close();
@@ -203,8 +253,10 @@ export function mountHostedLife(){
     e.preventDefault();if(connection)return;
     try{
       connection={url:endpoint($('host-url').value.trim()),token:$('host-token').value.trim(),controller:new AbortController()};
-      $('host-token').value='';mountProjection(connection);controls();void refresh();
-    }catch(e){failed(e.message);}
+      $('host-token').value='';
+      $('badge').textContent='宿主模式 · 连接中';$('host-status').textContent='正在读取宿主状态…';
+      controls();void refresh();
+    }catch(e){failed(e);}
   };
   $('host-disconnect').onclick=disconnect;
   async function write(operation,place){
@@ -224,7 +276,7 @@ export function mountHostedLife(){
         if(economyActions.has(operation)&&e.status===400&&economyRejections.has(e.code)){
           actionIntent=null;$('host-intent').textContent='请求 '+id+' · 宿主未接纳（'+e.code+'），刷新后可核对状态，不自动重发';
         }else $('host-intent').textContent='请求 '+id+' · 未确认，请核对宿主回执，不自动重试';
-        failed(e.message);
+        failed(e);
       }
     }finally{
       if(connection===c){busy=false;controls();void refresh();}

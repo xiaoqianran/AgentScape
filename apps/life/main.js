@@ -12,13 +12,56 @@ const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy
 
 const $=id=>document.getElementById(id);
 const storageKey='agentscape.life.district.v1';
-let scene,busy=false,order,closed=false,economy,economyView,music,workshop;
+let scene,busy=false,order,closed=false,economy,music,workshop;
 let stopMeeting,checkpointId=null,conflicted=false,playerHoldingLamp=false,suspended=false;
 let locationId='home',residentBridge=null,residentTimer=null,refreshing=false,bridgeStopping=false;
 const ready=()=>scene?.getLifecycleState()==='ready';
 const disablePlayerControls=()=>document.querySelectorAll('nav button,.actions button,#save,#music-audio,#music-samples,[data-midi]').forEach(button=>button.disabled=true);
 const status=message=>{$('status').textContent=message};
 const orderLabels={pending:'待制作',claimed:'已接受',reserved:'原料已保留',producing:'制作中',ready:'待取杯',carrying:'待送达',completed:'已送达'};
+const placeNames=Object.fromEntries(destinations.map(([id,label])=>[id,label]));
+const makeStages=['pending','claimed','reserved','producing'];
+const taskButtons=['deliver','carry','make','wage','place','buy'];
+function renderNextStep({phase,lamp,earned,canBuy,installed,heldLamp}){
+  const carrying=phase==='carrying',making=makeStages.includes(phase),pickingUp=phase==='ready';
+  const available={
+    make:locationId==='cafe'&&making,carry:locationId==='cafe'&&pickingUp,deliver:carrying,
+    wage:Boolean(economy)&&phase==='completed'&&!earned,
+    buy:!carrying&&locationId==='shop'&&canBuy,
+    place:!carrying&&lamp?.ownerId===actorId&&!installed
+  };
+  const primary=taskButtons.find(id=>available[id]);
+  const walk=primary?null:making||pickingUp?'cafe':canBuy?'shop':null;
+  const hint=({
+    make:'在制作台为客人准备咖啡。',
+    carry:'咖啡已在制作台，先拿起杯子。',
+    deliver:'手中拿着咖啡，送到客桌后即可保存。',
+    wage:'订单已送达，可以领取工资。',
+    buy:'余额足够，可以在商店购买台灯。',
+    place:'台灯已购买，搬回住宅并放到桌面。'
+  })[primary]??(walk==='cafe'
+    ?(pickingUp?'回咖啡店取制作台上的咖啡。':'到咖啡店后才能开始制饮。')
+    :walk==='shop'?'到商店后即可购买台灯。'
+    :installed?'台灯已经放在住宅桌面，可以自由探索街区。'
+    :lamp?.ownerId&&lamp.ownerId!==actorId?'台灯已被购买，可以自由探索街区。'
+    :lamp?'余额不足，暂不能购买台灯。':'当前没有待办事项，可以步行前往其他地点。');
+  $('current-location').textContent='当前位置 · '+(placeNames[locationId]??'街区');
+  $('next-hint').textContent=hint;
+  for(const id of taskButtons){
+    const button=$(id);
+    button.hidden=!available[id];
+    button.disabled=busy||button.hidden;
+    button.classList.toggle('primary',id===primary);
+  }
+  const go=$('next-walk');
+  go.hidden=!walk;go.disabled=busy||!walk;go.classList.toggle('primary',Boolean(walk));
+  if(walk)go.textContent='前往'+placeNames[walk];
+  go.onclick=walk?()=>document.querySelector('[data-place='+walk+']').click():null;
+  const saveHint=carrying?'送达咖啡后即可保存。':heldLamp?'先将手中的台灯放下再保存。':'';
+  $('save').disabled=busy||Boolean(saveHint);
+  $('save-hint').hidden=!saveHint;
+  $('save-hint').textContent=saveHint;
+}
 const commerce=async(request)=>(await scene.commerce(request,{requestId:crypto.randomUUID()})).value;
 const act=(operation,fields={})=>commerce({operation,actorId,orderId,...fields});
 async function interact(input){
@@ -40,9 +83,6 @@ async function refresh() {
       button.disabled=busy;
       button.setAttribute('aria-current',button.dataset.place===locationId?'location':'false');
     }
-    $('make').disabled=busy||locationId!=='cafe'||!['pending','claimed','reserved','producing'].includes(order?.status);
-    $('carry').disabled=busy||locationId!=='cafe'||order?.status!=='ready';
-    $('deliver').disabled=busy||order?.status!=='carrying';
     const inMusic=locationId==='music_hall';
     $('music-tools').hidden=!inMusic;
     $('workshop-tools').hidden=locationId!=='creation_studio';
@@ -51,19 +91,14 @@ async function refresh() {
     $('music-audio').disabled=busy||!inMusic||!music||musicState.audioMode!=='unavailable';
     $('music-samples').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
     for(const button of document.querySelectorAll('[data-midi]'))button.disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
-    const heldLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
-    playerHoldingLamp=Boolean(heldLamp);
-    $('save').disabled=busy||order?.status==='carrying'||heldLamp;
-    if(economy){
-      economyView=await economy.status();
-      const lamp=economyView.stock.find(x=>x.sku==='desk-lamp');
-      const earned=economyView.receipts.some(x=>x.kind==='wage'&&x.orderId===orderId);
-      $('wallet').textContent=String(economyView.balance);
-      $('wage').disabled=busy||order?.status!=='completed'||earned;
-      $('buy').disabled=busy||order?.status==='carrying'||locationId!=='shop'||!lamp||lamp.ownerId!=null||economyView.balance<lamp.price;
-      const installed=scene.verify([{id:'installed-lamp',kind:'relation-exists',subject:'shop_lamp',predicate:'ON',object:'home_desk'}]).verification.status==='verified';
-      $('place').disabled=busy||order?.status==='carrying'||lamp?.ownerId!==actorId||installed;
-    }
+    playerHoldingLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
+    const economyView=economy?.status();
+    const lamp=economyView?.stock.find(x=>x.sku==='desk-lamp');
+    const earned=economyView?.receipts.some(x=>x.kind==='wage'&&x.orderId===orderId);
+    const canBuy=Boolean(lamp&&lamp.ownerId==null&&economyView.balance>=lamp.price);
+    if(economyView)$('wallet').textContent=String(economyView.balance);
+    const installed=economy&&scene.verify([{id:'installed-lamp',kind:'relation-exists',subject:'shop_lamp',predicate:'ON',object:'home_desk'}]).verification.status==='verified';
+    renderNextStep({phase:order?.status,lamp,earned,canBuy,installed,heldLamp:playerHoldingLamp});
   }finally{refreshing=false;}
 }
 async function run(fn) {

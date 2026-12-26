@@ -5,6 +5,8 @@ import type { ProductPage } from '../state/studioStore';
 import { useStudioStore } from '../state/studioStore';
 import { guardAsync } from '../shared/guardAsync';
 import { StudioIcon } from '../shared/StudioIcon';
+import type { AssetPlacementTarget } from '../shared/PlaceAssetButton';
+import type { ResourceLibraryViewState } from '../resources/ResourceLibraryView';
 
 // Route-specific views load in parallel with Runtime startup, not in the
 // shared shell bundle. The world canvas and controllers remain persistent.
@@ -81,7 +83,8 @@ export function ProductPages({
   navigate,
   agentView,
   openAgentView,
-  commandInputRef
+  commandInputRef,
+  placementWorldName
 }: {
   activePage:ProductPage;
   bridgeState:any;
@@ -92,9 +95,19 @@ export function ProductPages({
   agentView:'tasks'|'runs';
   openAgentView:(view:'tasks'|'runs')=>void;
   commandInputRef:RefObject<HTMLInputElement|null>;
+  placementWorldName:string | null;
 }) {
   const content = bridgeState.content;
   const agent = bridgeState.agent;
+  const [libraryView,setLibraryView]=useState<ResourceLibraryViewState>({kind:'assets',query:''});
+  const placementTarget:AssetPlacementTarget | undefined = content && placementWorldName ? {
+    worldName:placementWorldName,
+    start:(assetId,label)=>{
+      if (!content.resourceLibrary.placement.armGroundPlacement(assetId,{label,worldName:placementWorldName})) return false;
+      navigate('world');
+      return true;
+    }
+  } : undefined;
   useEffect(()=>{
     const load=activePage==='build'?loadBuild:activePage==='assets'?loadAssets:
       activePage==='worlds'?loadWorlds:activePage==='agent'&&agentView==='runs'?loadRuns:null;
@@ -126,7 +139,7 @@ export function ProductPages({
         <section className="product-page product-build-page" data-product-page="build">
           {content ? (
             <>
-              <div className="product-feature-frame product-build-surface"><Suspense fallback={<LoadingView label="生成工作台" />}><BuildWorkbenchView {...content.buildWorkbench} /></Suspense></div>
+              <div className="product-feature-frame product-build-surface"><Suspense fallback={<LoadingView label="生成工作台" />}><BuildWorkbenchView {...content.buildWorkbench} placementTarget={placementTarget} /></Suspense></div>
               <div className="product-artifact-tray"><ArtifactTrayView {...content.artifactTray} /></div>
             </>
           ) : <LoadingPage label="Build" />}
@@ -134,7 +147,7 @@ export function ProductPages({
       ) : null}
       {activePage === 'assets' ? (
         <section className="product-page product-assets-page" data-product-page="assets">
-          {content ? <div className="product-feature-frame product-assets-surface"><Suspense fallback={<LoadingView label="资源库" />}><ResourceLibraryView {...content.resourceLibrary} navigate={navigate} /></Suspense></div> : <LoadingPage label="Assets" />}
+          {content ? <div className="product-feature-frame product-assets-surface"><Suspense fallback={<LoadingView label="资源库" />}><ResourceLibraryView {...content.resourceLibrary} placementTarget={placementTarget} view={libraryView} onViewChange={setLibraryView} navigate={navigate} /></Suspense></div> : <LoadingPage label="Assets" />}
         </section>
       ) : null}
       {activePage === 'agent' ? (

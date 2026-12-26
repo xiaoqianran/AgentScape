@@ -1,9 +1,9 @@
 import { StudioIcon } from '../shared/StudioIcon';
+import { PlaceAssetButton, type AssetPlacementTarget } from '../shared/PlaceAssetButton';
 import { MechanicalAssetWorkbench, type MechanicalCreator } from './MechanicalAssetWorkbench';
 import { ThermalExperimentLab, type ThermalExperimentInput } from './ThermalExperimentLab';
 import { assetDisplayName, assetPreview, assetActions } from '../shared/ResourcePresentation';
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { ASSET_DRAG_MIME } from '../../editor/AssetPlacementController.js';
+import { useEffect, useMemo, useState } from 'react';
 import './ResourceLibrary.css';
 
 type ResourceItem = {
@@ -24,7 +24,15 @@ type ResourceItem = {
   jobId?:string;
 };
 
+export type ResourceLibraryViewState = {
+  kind:'assets'|'images'|'worlds'|'create'|'lab';
+  query:string;
+};
+
 type Props = {
+  placementTarget?:AssetPlacementTarget;
+  view?:ResourceLibraryViewState;
+  onViewChange?:(view:ResourceLibraryViewState)=>void;
   resources:{
     snapshot:()=>Record<string,ResourceItem[]>;
     localArtifact:(id:string)=>{data?:Uint8Array|ArrayBuffer|null}|null;
@@ -33,8 +41,6 @@ type Props = {
   creator?:MechanicalCreator;
   experiment?:(input:ThermalExperimentInput)=>Promise<{value:any}>;
   placement:{
-    beginDrag:(assetId:string)=>boolean;
-    cancelDrag:()=>void;
     placeAtCenter:(assetId:string)=>Promise<unknown>;
   };
   openEnvironment?:(id:string)=>Promise<unknown>;
@@ -70,6 +76,9 @@ function ImagePreview({ resources, image }: { resources:Props['resources']; imag
 export function ResourceLibraryView({
   resources,
   placement,
+  placementTarget,
+  view = {kind:'assets',query:''},
+  onViewChange,
   creator,
   experiment,
   openEnvironment,
@@ -77,8 +86,8 @@ export function ResourceLibraryView({
   navigate,
   log = () => {}
 }:Props) {
-  const [kind,setKind] = useState<'assets'|'images'|'worlds'|'create'|'lab'>('assets');
-  const [query,setQuery] = useState('');
+  const {kind,query}=view;
+  const setQuery=(query:string)=>onViewChange?.({kind,query});
   const [revision,setRevision] = useState(0);
   const [busyId,setBusyId] = useState<string|null>(null);
   const [feedback,setFeedback] = useState<{error:boolean;text:string}|null>(null);
@@ -94,7 +103,7 @@ export function ResourceLibraryView({
     try {
       const result:any=await operation();
       if (result?.status?.startsWith('placement-') && (result.status!=='placement-committed' || !result.id)) {
-        const detail=result.status==='placement-blocked'?'当前位置有障碍，请回到编辑器选择其他落点。':'未能添加物体，请检查资源或在编辑器中选择落点。';
+        const detail=result.status==='placement-blocked'?'视口中心有障碍，请使用放置预览选择其他落点。':'未能添加物体，请检查资源或使用放置预览。';
         setFeedback({error:true,text:detail});return;
       }
       if(result?.status==='placement-committed' && result.id) navigate?.('world');
@@ -104,27 +113,17 @@ export function ResourceLibraryView({
     finally { setBusyId(null); }
   };
 
-  const startDrag = (event:DragEvent,assetId:string) => {
-    if (!placement.beginDrag(assetId)) {
-      event.preventDefault();
-      return;
-    }
-    event.dataTransfer.setData(ASSET_DRAG_MIME,assetId);
-    event.dataTransfer.setData('text/plain',assetId);
-    event.dataTransfer.effectAllowed='copy';
-  };
-
   return (
     <section className="resource-console" aria-label="资源库">
       <header className="screen-heading product-heading product-heading--utility">
         <div className="eyebrow">LIBRARY</div>
         <h1>资源库</h1>
-        <p>找到可复用的物体、图片和世界。选择资源，添加到当前场景。</p>
+        <p>找到可复用的物体、图片和世界。选好物体后，在场景中预览并确定落点。</p>
       </header>
       <div className="resource-controls">
         <div className="resource-kind-tabs" role="group" aria-label="资源类型">
           {(['assets','images','worlds',...(creator?['create'] as const:[]),...(experiment?['lab'] as const:[])] as const).map((value)=>(
-            <button key={value} type="button" data-resource-kind={value} className={kind === value ? 'active' : ''} aria-pressed={kind === value} onClick={()=>{setKind(value);setQuery('');}}>
+            <button key={value} type="button" data-resource-kind={value} className={kind === value ? 'active' : ''} aria-pressed={kind === value} onClick={()=>onViewChange?.({kind:value,query:''})}>
               {value === 'assets' ? '3D 物体' : value === 'images' ? '图片' : value==='worlds' ? '世界' : value==='create'?'创建机械资产':'热学实验台'}{value!=='create'&&value!=='lab'?<span>{snapshot[value]?.length || 0}</span>:null}
             </button>
           ))}
@@ -132,7 +131,7 @@ export function ResourceLibraryView({
         {kind!=='create'&&kind!=='lab'?<input id="resource-search" className="resource-search" type="search" placeholder={placeholder} aria-label="搜索资源" value={query} onChange={(event)=>setQuery(event.target.value)} />:null}
       </div>
       {feedback ? <div className="resource-feedback" role={feedback.error?'alert':'status'} data-error={feedback.error}><span>{feedback.text}</span>{!feedback.error && navigate?<button type="button" onClick={()=>navigate?.('world')}>查看场景 <StudioIcon name="arrow" size={15} /></button>:null}</div> : null}
-      {kind==='create' && creator ? <MechanicalAssetWorkbench creator={creator} navigate={navigate} />
+      {kind==='create' && creator ? <MechanicalAssetWorkbench creator={creator} placementTarget={placementTarget} navigate={navigate} />
       : kind==='lab' && experiment ? <ThermalExperimentLab experiment={experiment} />
       : <div id="resource-list" className="resource-list" data-kind={kind} aria-busy={!!busyId}>
         {!visible.length ? (
@@ -144,7 +143,7 @@ export function ResourceLibraryView({
           </div>
         ) : visible.map((item)=>{
           if (kind === 'assets') {
-            return <article key={item.id} className="resource-card resource-asset-card" draggable data-asset-id={item.id} onDragStart={(event)=>startDrag(event,item.id)} onDragEnd={()=>placement.cancelDrag()}>
+            return <article key={item.id} className="resource-card resource-asset-card" data-asset-id={item.id}>
               <div className="resource-asset-preview">{assetPreview(item.id)?<img src={assetPreview(item.id)!} alt={assetDisplayName(item.id,item.label)} loading="lazy" />:<StudioIcon name="cube" size={42} />}</div>
               <div className="resource-card-top">
                 <div className="resource-card-title"><strong>{assetDisplayName(item.id,item.label)}</strong><code>{item.id}</code></div>
@@ -152,8 +151,8 @@ export function ResourceLibraryView({
               </div>
               <div className="resource-card-meta">{assetActions((item.actions || []).slice(0,4)) || '场景物体'}</div>
               <div className="resource-card-actions">
-                <button className="resource-action" type="button" disabled={!!busyId} onClick={()=>void run(item.id,()=>placement.placeAtCenter(item.id),'放置资产失败')}>{busyId===item.id?'正在放置…':'添加到当前世界'}<StudioIcon name="plus" size={16} /></button>
-                <span className="resource-drag-hint">在编辑器中可拖拽放置</span>
+                <PlaceAssetButton className="resource-action" target={placementTarget} assetId={item.id} label={assetDisplayName(item.id,item.label)} disabled={!!busyId} />
+                <button className="resource-action resource-action--secondary" type="button" disabled={!!busyId || !placementTarget} onClick={()=>void run(item.id,()=>placement.placeAtCenter(item.id),'放置资产失败')}>{busyId===item.id?'正在放置…':'放到视口中心'}<StudioIcon name="plus" size={16} /></button>
               </div>
             </article>;
           }

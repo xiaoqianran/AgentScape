@@ -1,4 +1,5 @@
 import { StudioIcon } from '../shared/StudioIcon';
+import { PlaceAssetButton, type AssetPlacementTarget } from '../shared/PlaceAssetButton';
 import { useEffect, useRef, useState } from 'react';
 import { LocalImageEditor, type LocalImageEditorHandle } from './LocalImageEditor';
 import { findForegroundRegions, ImageObjectDraftWorkspace, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, validateImageFile } from '../../build/ImageObjectDrafts.js';
@@ -12,7 +13,7 @@ type Draft = Source & {
 };
 type Workspace = {sources:Source[]; drafts:Draft[]};
 type Props = {
-  controller:any; paired:boolean; disabled:boolean; visible:boolean;
+  controller:any; paired:boolean; disabled:boolean; visible:boolean; placementTarget?:AssetPlacementTarget;
   onConnect:()=>void; onOutput:(result:any)=>void; onBusy:(busy:boolean)=>void;
 };
 const message = (error:unknown) => error instanceof Error ? error.message : String(error);
@@ -50,7 +51,7 @@ function newDraft(source:Source, blob = source.blob, crop:Rect = {x:0,y:0,width:
   return {id, sourceId:source.id, name, blob, crop, width:crop.width, height:crop.height, selected:true, approved:false, status:'draft', assetId:`generated_${id}`};
 }
 
-export function ImageObjectWorkbench({controller, paired, disabled, visible, onConnect, onOutput, onBusy}:Props) {
+export function ImageObjectWorkbench({controller, paired, disabled, visible, placementTarget, onConnect, onOutput, onBusy}:Props) {
   const drafts = useRef<ImageObjectDraftWorkspace | null>(null);
   if (!drafts.current) drafts.current = new ImageObjectDraftWorkspace();
   const [workspace,setWorkspace] = useState<Workspace>(() => drafts.current!.snapshot() as Workspace);
@@ -249,7 +250,7 @@ export function ImageObjectWorkbench({controller, paired, disabled, visible, onC
             <button type="button" disabled={unavailable} onClick={()=>choose(draft,'draft')}>编辑</button>
             <button type="button" disabled={unavailable||draft.approved} onClick={()=>safe(()=>update(draft.id,{approved:true,status:'ready'}))}>{draft.approved?'已确认':'确认此物体'}</button>
           </>:null}
-          {draft.status==='done'?<button type="button" disabled={unavailable} onClick={()=>safe(async()=>{await controller.placeAsset(draft.result.assetId);setNotice(`${draft.name} 已加入当前世界，可在资产栏执行 Agent 验证。`);})}>加入当前世界</button>:null}
+          {draft.status==='done'&&draft.result?.assetId?<PlaceAssetButton target={placementTarget} assetId={draft.result.assetId} label={draft.name} disabled={unavailable} />:null}
           {draft.jobId && ['failed','interrupted'].includes(draft.status)?<button type="button" disabled={unavailable} onClick={()=>safe(async()=>{await controller.assertImageObjectRetryable(draft.jobId);await update(draft.id,{jobId:undefined,imageResult:undefined,assetId:`generated_${crypto.randomUUID()}`,status:'ready',error:undefined});})}>确认失败后重建</button>:null}
           <button type="button" disabled={unavailable} onClick={()=>safe(async()=>{await commit((w)=>({...w,drafts:w.drafts.filter((d)=>d.id!==draft.id)}));if(active?.id===draft.id)setActive(null);})}>移除草稿</button>
         </div>
