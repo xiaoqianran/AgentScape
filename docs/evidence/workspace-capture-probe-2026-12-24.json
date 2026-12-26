@@ -1,0 +1,256 @@
+{
+  "date": "2026-12-24",
+  "scope": "local test host local headless Chromium capture-only; no network, display renderer, decoded image fidelity, click-to-visible, remote compute or GPU benchmark",
+  "environment": {
+    "host": "local test host",
+    "node": "24.24.0",
+    "playwright": "1.65.1",
+    "browser": "159.0.8154.6",
+    "viewport": [
+      1280,
+      720
+    ],
+    "deviceScaleFactor": 1,
+    "sourceCheckout": "8c22a5bc (installed dev dependency used; fixture independent of AgentScape source)",
+    "candidateMain": "ea2f46d2"
+  },
+  "method": {
+    "order": [
+      "png",
+      "jpeg",
+      "jpeg",
+      "png"
+    ],
+    "jpegQuality": 75,
+    "figures": "Each run 12 samples; high entropy stress case 8; p95 is nearest-rank hence each small run max. CDP everyNthFrame 1 with returned frame ACK for 2.5s.",
+    "reproduce": "Run each script using node -e from the local test host AgentScape checkout with the recorded Playwright version and installed Chromium. Uses only synthetic document, finally closes browser.",
+    "scripts": [
+      "const {chromium}=require('@playwright/test');const perf=require('node:perf_hooks').performance;\nconst q=(a,p)=>a.slice().sort((x,y)=>x-y)[Math.min(a.length-1,Math.ceil(a.length*p)-1)];const stats=a=>({n:a.length,p50:+q(a,.5).toFixed(2),p95:+q(a,.95).toFixed(2),max:+Math.max(...a).toFixed(2)});\n(async()=>{const browser=await chromium.launch({headless:true});try{\nconst page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});\nawait page.setContent('<html><body style=\"margin:24px;background:#f5f6f9;font:16px Arial\"><h1>Workspace prototype</h1><button id=\"run\">Compute</button><span id=\"result\"> Ready </span><div id=\"table\"></div><canvas id=\"plot\" width=\"1000\" height=\"240\" style=\"background:#fff\"></canvas><script>for(let i=0;i<12;i++){const d=document.createElement(\"div\");d.textContent=\"Test row \"+i+\" | 10.234 | Completed | data report\";d.style.padding=\"5px\";document.getElementById(\"table\").append(d)}document.getElementById(\"run\").onclick=()=>document.getElementById(\"result\").textContent=\" Finished \"+performance.now();let run=false;const c=document.getElementById(\"plot\").getContext(\"2d\");function draw(t){c.clearRect(0,0,1000,240);c.fillStyle=\"#7556a3\";for(let i=0;i<100;i++)c.fillRect(i*10,240-(80+50*Math.sin(i*.3+(run?t/200:0))),8,80+50*Math.sin(i*.3+(run?t/200:0)));if(run)requestAnimationFrame(draw)}draw(0);window.start=()=>{run=true;requestAnimationFrame(draw)};</script></body></html>');\nawait page.screenshot({type:'png'});await page.screenshot({type:'jpeg',quality:75});\nasync function shot(type,n){const ms=[],bytes=[];for(let i=0;i<n;i++){let t=perf.now();let b=await page.screenshot(type==='jpeg'?{type,quality:75}:{type});ms.push(perf.now()-t);bytes.push(b.length);}return {type,latencyMs:stats(ms),encodedBytes:stats(bytes)};}\nconst records=[];for(const t of ['png','jpeg','jpeg','png'])records.push({...await shot(t,12),scene:'static'});\nawait page.evaluate(()=>window.start());for(const t of ['png','jpeg','jpeg','png'])records.push({...await shot(t,12),scene:'dynamic'});\nconst cdp=await page.context().newCDPSession(page);const frames=[],times=[];const cb=e=>{frames.push(Buffer.from(e.data,'base64').length);times.push(perf.now());void cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})};\ncdp.on('Page.screencastFrame',cb);await cdp.send('Page.startScreencast',{format:'jpeg',quality:75,maxWidth:1280,maxHeight:720,everyNthFrame:1});await new Promise(r=>setTimeout(r,2500));await cdp.send('Page.stopScreencast');cdp.off('Page.screencastFrame',cb);const gaps=times.slice(1).map((t,i)=>t-times[i]);\nconsole.log(JSON.stringify({browser:browser.version(),viewport:[1280,720],records,cdp:{frames:frames.length,latencyBetweenReceivedMs:gaps.length?stats(gaps):null,encodedBytes:frames.length?stats(frames):null,elapsedMs:times.length?times.at(-1)-times[0]:null},note:'Local headless page only; no network, 3D renderer, or click-to-visible latency.'}));}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1})",
+      "const {chromium}=require('@playwright/test');const perf=require('node:perf_hooks').performance;const q=(a,p)=>a.slice().sort((x,y)=>x-y)[Math.min(a.length-1,Math.ceil(a.length*p)-1)];const stats=a=>({n:a.length,p50:+q(a,.5).toFixed(2),p95:+q(a,.95).toFixed(2),max:+Math.max(...a).toFixed(2)});\n(async()=>{let b=await chromium.launch({headless:true});try{let p=await b.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});await p.setContent('<body style=\"margin:0\"><canvas width=1280 height=720></canvas></body>');await p.evaluate(()=>{let c=document.querySelector('canvas').getContext('2d'),im=c.createImageData(1280,720),seed=42;for(let i=0;i<im.data.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;im.data[i]=seed>>>24;im.data[i+1]=seed>>>16&255;im.data[i+2]=seed>>>8&255;im.data[i+3]=255;}c.putImageData(im,0,0)});let results=[];for(let type of ['png','jpeg','jpeg','png']){let ms=[],bytes=[];for(let i=0;i<8;i++){let t=perf.now(),v=await p.screenshot(type==='jpeg'?{type,quality:75}:{type});ms.push(perf.now()-t);bytes.push(v.length)}results.push({type,latencyMs:stats(ms),encodedBytes:stats(bytes)})}console.log(JSON.stringify({browser:b.version(),viewport:[1280,720],scene:'seed42 high-entropy RGB noise; synthetic stress case, not typical web or photo',results}));}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})"
+    ]
+  },
+  "capture": {
+    "browser": "159.0.8154.6",
+    "viewport": [
+      1280,
+      720
+    ],
+    "records": [
+      {
+        "type": "png",
+        "latencyMs": {
+          "n": 12,
+          "p50": 33.13,
+          "p95": 39.22,
+          "max": 39.22
+        },
+        "encodedBytes": {
+          "n": 12,
+          "p50": 45108,
+          "p95": 45108,
+          "max": 45108
+        },
+        "scene": "static"
+      },
+      {
+        "type": "jpeg",
+        "latencyMs": {
+          "n": 12,
+          "p50": 32.7,
+          "p95": 37.03,
+          "max": 37.03
+        },
+        "encodedBytes": {
+          "n": 12,
+          "p50": 71407,
+          "p95": 71407,
+          "max": 71407
+        },
+        "scene": "static"
+      },
+      {
+        "type": "jpeg",
+        "latencyMs": {
+          "n": 12,
+          "p50": 33.16,
+          "p95": 36.83,
+          "max": 36.83
+        },
+        "encodedBytes": {
+          "n": 12,
+          "p50": 71407,
+          "p95": 71407,
+          "max": 71407
+        },
+        "scene": "static"
+      },
+      {
+        "type": "png",
+        "latencyMs": {
+          "n": 12,
+          "p50": 33.48,
+          "p95": 40.36,
+          "max": 40.36
+        },
+        "encodedBytes": {
+          "n": 12,
+          "p50": 45108,
+          "p95": 45108,
+          "max": 45108
+        },
+        "scene": "static"
+      },
+      {
+        "type": "png",
+        "latencyMs": {
+          "n": 12,
+          "p50": 31.83,
+          "p95": 37.05,
+          "max": 37.05
+        },
+        "encodedBytes": {
+          "n": 12,
+          "p50": 45109,
+          "p95": 45160,
+          "max": 45160
+        },
+        "scene": "dynamic"
+      },
+      {
+        "type": "jpeg",
+        "latencyMs": {
+          "n": 12,
+          "p50": 32.56,
+          "p95": 36.82,
+          "max": 36.82
+        },
+        "encodedBytes": {
+          "n": 12,
+          "p50": 71236,
+          "p95": 71477,
+          "max": 71477
+        },
+        "scene": "dynamic"
+      },
+      {
+        "type": "jpeg",
+        "latencyMs": {
+          "n": 12,
+          "p50": 33.47,
+          "p95": 35.55,
+          "max": 35.55
+        },
+        "encodedBytes": {
+          "n": 12,
+          "p50": 71070,
+          "p95": 71271,
+          "max": 71271
+        },
+        "scene": "dynamic"
+      },
+      {
+        "type": "png",
+        "latencyMs": {
+          "n": 12,
+          "p50": 33.73,
+          "p95": 38.23,
+          "max": 38.23
+        },
+        "encodedBytes": {
+          "n": 12,
+          "p50": 45133,
+          "p95": 45174,
+          "max": 45174
+        },
+        "scene": "dynamic"
+      }
+    ],
+    "cdp": {
+      "frames": 150,
+      "latencyBetweenReceivedMs": {
+        "n": 149,
+        "p50": 16.62,
+        "p95": 18.45,
+        "max": 20.27
+      },
+      "encodedBytes": {
+        "n": 150,
+        "p50": 70788,
+        "p95": 71128,
+        "max": 71192
+      },
+      "elapsedMs": 2478.9196
+    },
+    "note": "Local headless page only; no network, 3D renderer, or click-to-visible latency."
+  },
+  "stress": {
+    "browser": "159.0.8154.6",
+    "viewport": [
+      1280,
+      720
+    ],
+    "scene": "seed42 high-entropy RGB noise; synthetic stress case, not typical web or photo",
+    "results": [
+      {
+        "type": "png",
+        "latencyMs": {
+          "n": 8,
+          "p50": 113.07,
+          "p95": 121.62,
+          "max": 121.62
+        },
+        "encodedBytes": {
+          "n": 8,
+          "p50": 2773406,
+          "p95": 2773406,
+          "max": 2773406
+        }
+      },
+      {
+        "type": "jpeg",
+        "latencyMs": {
+          "n": 8,
+          "p50": 32.56,
+          "p95": 39.13,
+          "max": 39.13
+        },
+        "encodedBytes": {
+          "n": 8,
+          "p50": 528302,
+          "p95": 528302,
+          "max": 528302
+        }
+      },
+      {
+        "type": "jpeg",
+        "latencyMs": {
+          "n": 8,
+          "p50": 33.24,
+          "p95": 35.27,
+          "max": 35.27
+        },
+        "encodedBytes": {
+          "n": 8,
+          "p50": 528302,
+          "p95": 528302,
+          "max": 528302
+        }
+      },
+      {
+        "type": "png",
+        "latencyMs": {
+          "n": 8,
+          "p50": 108.85,
+          "p95": 118.41,
+          "max": 118.41
+        },
+        "encodedBytes": {
+          "n": 8,
+          "p50": 2773406,
+          "p95": 2773406,
+          "max": 2773406
+        }
+      }
+    ]
+  }
+}
