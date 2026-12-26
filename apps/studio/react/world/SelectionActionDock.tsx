@@ -1,37 +1,50 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudioStore } from '../state/studioStore';
 import { useActionOperation } from '../inspect/useActionOperation';
-import { LABELS } from '../inspect/ActionPresentation';
+import { interactionChoices, choiceKey, choiceLabel, groupOf, groups, blockedReason, interactionRequest } from '../inspect/InteractionChoices';
 import type { EditorCommandsLike, InspectorProjectionLike, InspectorAffordanceAction, InspectorAffordances } from '../inspect/InspectorTypes';
 import { guardAsync } from '../shared/guardAsync';
 import { StudioIcon } from '../shared/StudioIcon';
 import './SelectionActionDock.css';
-const QUICK=new Set(['pickup','open','close','turn_on','turn_off','pull_out','return']);
 type Props={controls?:any;projection:InspectorProjectionLike;commands:EditorCommandsLike;log:(text:string,kind?:string)=>void;openInspect:()=>void};
 function Actions({id,actor,affordances,commands,openInspect}:{id:string;actor:string|null;affordances:InspectorAffordances|null;commands:EditorCommandsLike;openInspect:()=>void}) {
   const {running,feedback,error}=useActionOperation(commands,actor,id);
-  const actions=(affordances?.actions || []).filter(action=>action.execution==='interaction' || action.execution==='world-action');
-  const primary=actions.find(action=>QUICK.has(action.action) && (action.available || action.canApproach));
+  const actions=interactionChoices(affordances);
+  const sections=Object.entries(groups).map(([group,label])=>({group,label,actions:actions.filter(a=>groupOf(a,actor)===group)}));
+  const primary=sections[0].actions[0]||sections[1].actions[0]||sections[2].actions[0];
+  const setFocus=useStudioStore(state=>state.setActionFocus);
   const [open,setOpen]=useState(false);
   const root=useRef<HTMLDivElement>(null);const trigger=useRef<HTMLButtonElement>(null);const menu=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if(!open)return;
-    menu.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    menu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     const close=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node))setOpen(false);};
     const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();setOpen(false);trigger.current?.focus();}};
     document.addEventListener('pointerdown',close,true);document.addEventListener('keydown',key,true);
     return ()=>{document.removeEventListener('pointerdown',close,true);document.removeEventListener('keydown',key,true);};
   },[open]);
   const execute=(action:InspectorAffordanceAction)=>{
-    if(!actor || running || !commands.executeAffordance)return;
-    guardAsync('执行动作', () => commands.executeAffordance?.({actor,target:id,action:action.action,...(action.partName?{partName:action.partName}:{})}));
+    if(!actor || !affordances || running || !commands.executeAffordance || groupOf(action,actor)==='blocked')return;
+    setOpen(false);
+    if(groupOf(action,actor)==='parameters'){
+      setFocus({target:id,actor,key:choiceKey(action)});openInspect();return;
+    }
+    if(open)trigger.current?.focus();
+    guardAsync('执行动作',()=>commands.executeAffordance?.(interactionRequest(affordances,action,actor,id)));
+
   };
   return <div className="quick-actions" ref={root} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))setOpen(false);}}>
-    {primary ? <button type="button" disabled={running || !actor} onClick={()=>execute(primary)}>{running?'执行中…':LABELS[primary.action] || primary.action}</button> : null}
+    {(primary || running) ? <button type="button" disabled={running || !actor || !commands.executeAffordance} onClick={()=>primary&&execute(primary)}>{running?'执行中…':primary && choiceLabel(primary)+(groupOf(primary,actor)==='parameters'?'…':'')}</button> : null}
     <button type="button" ref={trigger} aria-label="更多动作" aria-expanded={open} onClick={()=>setOpen(!open)}>···</button>
     {open ? <div ref={menu} className="selection-action-menu" aria-label="可用动作">
-      {actions.filter(action=>QUICK.has(action.action)).map(action=><button key={action.action+':'+(action.partName || '')} type="button" disabled={running || !actor || (!action.available && !action.canApproach)} onClick={()=>execute(action)}>{LABELS[action.action] || action.action}{action.partName?' · '+action.partName:''}</button>)}
-      <button type="button" onClick={()=>{setOpen(false);openInspect();}}>更多动作与参数</button>
+      {sections.map(section=>section.actions.length>0 && <div role="group" aria-label={section.label} key={section.group}>
+        <strong>{section.label}</strong>
+        {section.actions.map(action=><button key={choiceKey(action)} type="button" disabled={running || !commands.executeAffordance || section.group==='blocked'} onClick={()=>execute(action)}>
+          {choiceLabel(action)}{section.group==='blocked' ? <small>{actor?blockedReason(action):'请在属性中选择执行 Agent'}</small> : section.group==='parameters'&&action.canApproach ? <small>执行时自动接近</small>:null}
+        </button>)}
+      </div>)}
+      {!actions.length&&<p>没有已注册的交互动作。</p>}
+      <button type="button" onClick={()=>{setOpen(false);openInspect();}}>查看交互属性</button>
     </div> : null}
     {error ? <span role="alert">{error}</span> : feedback ? <span role="status">{feedback}</span> : null}
   </div>;

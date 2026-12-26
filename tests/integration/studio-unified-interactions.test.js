@@ -4,6 +4,8 @@ import { createMonumentHall } from '../../modules/world/content/monumentHall.js'
 import { EditorCommandQueue } from '../../apps/studio/editor/EditorCommandQueue.js';
 import { InspectorProjection } from '../../apps/studio/inspect/InspectorProjection.js';
 
+import {interactionChoices, groupOf, interactionRequest} from '../../apps/studio/react/inspect/InteractionChoices.ts';
+
 const crate=()=>({
   schema:'agentscape.asset-recipe',schemaVersion:1,id:'studio/unseen_crate',
   parts:[{id:'box',position:[0,.2,0],geometry:{type:'box',size:[.4,.4,.4]}}],
@@ -59,6 +61,29 @@ describe('Studio shares SceneFacade action discovery and verification with SDK a
       await expect(advance(scene,commands.executeAffordance({actor:'agent',target:'fixed_chair',action:'push',args:{direction:[1,0,0],distance:.3}}))).rejects.toThrow('TARGET_NOT_DYNAMIC');
       expect(tools.call).not.toHaveBeenCalled();
       expect(commands.snapshot()).toMatchObject({revision:0,pending:0});
+    }finally{scene.close();world.dispose();}
+  });
+
+  it('runs newly declared zero-input and typed-input controls through the Studio request and real Scene job',async()=>{
+    const {scene,world,commands,projection}=await setup();
+    const target='test:photometer',actor='agent';
+    let calibrated=false,sensitivity=1;
+    try{
+      world.environment.affordances=[{
+        id:target,label:'Photometer',kind:'sensor',position:[0,1.2,.5],actions:['zero_sensor','set_gain'],
+        parameters:{set_gain:{gain:{type:'integer',minimum:1,maximum:4,required:true}}},
+        read:()=>({calibrated,sensitivity}),request:(name,args)=>{if(name==='zero_sensor')calibrated=true;else sensitivity=args.gain;},
+        verify:(name,args)=>name==='zero_sensor'?calibrated:sensitivity===args.gain,evidenceKind:'device-state'
+      }];
+      const {affordances}=projection.projectActions({source:'environment',id:target});
+      const [zero,gain]=interactionChoices(affordances);
+      expect([groupOf(zero,actor),groupOf(gain,actor)]).toEqual(['ready','parameters']);
+      expect(()=>interactionRequest(affordances,gain,actor,target)).toThrow('请先填写');
+      for(const [item,input] of [[zero,undefined],[gain,{values:{gain:'3'}}]]){
+        const result=await advance(scene,commands.executeAffordance(interactionRequest(affordances,item,actor,target,input)));
+        expect(result).toMatchObject({verification:{status:'verified'},value:{status:'world-action-completed',physicsVerified:false}});
+      }
+      expect(scene.inspect(target,{actor}).state).toEqual({calibrated:true,sensitivity:3});
     }finally{scene.close();world.dispose();}
   });
 
