@@ -5,6 +5,9 @@ import {createLifeDistrict} from '../../../../modules/world/content/lifeDistrict
 import {RenderingSystem} from '../../../../modules/world/runtime/systems/RenderingSystem.js';
 import {disposeObject3D} from '../../../../modules/rendering/disposeObject3D.js';
 import {actorId,residentIds} from '../../district.js';
+import {createRuntimeAssets} from '../../../../modules/asset/RuntimeAssets.js';
+import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
+const props=Object.freeze({home_desk:'table',shop_counter:'table',shop_lamp:'desk_lamp'});
 
 const ids=[actorId,...residentIds];
 const colors=[0x274fff,0xa52eb5,0xdf6a25];
@@ -13,6 +16,14 @@ function checked(positions){
   const entries=Object.entries(positions);
   if(entries.length>ids.length||entries.some(([id,p])=>!ids.includes(id)||!Array.isArray(p)||p.length!==3||
     ![...p].every(n=>Number.isFinite(n)&&Math.abs(n)<=100)))throw Error('HOSTED_DISTRICT_BAD_POSITIONS');
+  return new Map(entries);
+}
+
+function checkedObjects(objects){
+  if(!objects||typeof objects!=='object'||Array.isArray(objects))throw Error('HOSTED_DISTRICT_BAD_OBJECTS');
+  const entries=Object.entries(objects),vec=(v,n)=>Array.isArray(v)&&v.length===n&&[...v].every(x=>Number.isFinite(x)&&Math.abs(x)<=100);
+  if(entries.length>3||entries.some(([id,p])=>!Object.hasOwn(props,id)||!p||!vec(p.position,3)||!vec(p.quaternion,4)||
+    Math.abs(Math.hypot(...p.quaternion)-1)>.001))throw Error('HOSTED_DISTRICT_BAD_OBJECTS');
   return new Map(entries);
 }
 
@@ -27,6 +38,16 @@ export async function mountHostedDistrictView(container){
     const marker=new Mesh(geometry,new MeshBasicMaterial({color:colors[i],toneMapped:false,fog:false}));
     marker.name=id;marker.visible=false;scene.add(marker);return [id,marker];
   }));
+  const objects=new Map();
+  // Fixed, trusted builtins only. One mesh tree per object ID, including a
+  // single lamp; no world registration, collision shapes or arbitrary assets.
+  const assets=createRuntimeAssets({manifests:{table:assetManifests.table,desk_lamp:assetManifests.desk_lamp}});
+  try{
+    for(const [id,asset] of Object.entries(props)){
+      const {object}=await assets.instantiate(asset);object.name=id;object.visible=false;scene.add(object);objects.set(id,object);
+    }
+  }catch(error){disposeObject3D(scene);district.dispose();throw error;}
+  finally{assets.loader.gltfLoader.dispose?.();}
   let disposed=false,frame=null;
   const invalidate=()=>{
     if(disposed||frame!==null)return;
@@ -54,15 +75,22 @@ export async function mountHostedDistrictView(container){
     invalidate();
   }catch(error){await dispose();throw error;}
   return Object.freeze({
-    update(positions){
+    update(positions,transforms={}){
       if(disposed)return;
-      const next=checked(positions);
+      const next=checked(positions),nextObjects=checkedObjects(transforms);
       let changed=false;
       for(const [id,marker] of markers){
         const p=next.get(id);
         if(marker.visible!==Boolean(p)){marker.visible=Boolean(p);changed=true;}
         if(p&&(marker.position.x!==p[0]||marker.position.y!==p[1]+.85||marker.position.z!==p[2])){
           marker.position.set(p[0],p[1]+.85,p[2]);changed=true;
+        }
+      }
+      for(const [id,object] of objects){
+        const p=nextObjects.get(id);
+        if(object.visible!==Boolean(p)){object.visible=Boolean(p);changed=true;}
+        if(p&&(!object.position.toArray().every((n,i)=>n===p.position[i])||!object.quaternion.toArray().every((n,i)=>n===p.quaternion[i]))){
+          object.position.fromArray(p.position);object.quaternion.fromArray(p.quaternion);changed=true;
         }
       }
       if(changed)invalidate();

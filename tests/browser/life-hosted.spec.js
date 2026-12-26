@@ -1,4 +1,6 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,chromium} from '@playwright/test';
+import {PerspectiveCamera,Vector3,Quaternion} from 'three';
+import sharp from 'sharp';
 import {spawn} from 'node:child_process';
 import {request as httpRequest} from 'node:http';
 import {once} from 'node:events';
@@ -7,10 +9,10 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-test('ordinary Life hosted mode shares one durable player and resident world across browser clients and restart',async({browser,baseURL})=>{
+test('ordinary Life hosted mode shares one durable player and resident world across browser clients and restart',async({browser,baseURL},testInfo)=>{
   const directory=await mkdtemp(join(tmpdir(),'life-hosted-'));
   const keys=Object.fromEntries(['operator','player','a','b'].map(k=>[k,randomBytes(32).toString('hex')]));
-  const origin=new URL(baseURL).origin,contexts=[];let child,exit,port;
+  const origin=new URL(baseURL).origin,contexts=[],assetDownloads=[];let child,exit,port,afterBrowser;
   async function start(p=0){
     child=spawn(process.execPath,['apps/life/host.mjs'],{env:{...process.env,LIFE_HOST_DIR:directory,LIFE_UI_ORIGIN:origin,LIFE_HOST_PORT:String(p),
       LIFE_OPERATOR_TOKEN:keys.operator,LIFE_PLAYER_TOKEN:keys.player,LIFE_A_TOKEN:keys.a,LIFE_B_TOKEN:keys.b},stdio:['ignore','pipe','inherit']});
@@ -21,9 +23,10 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     })),exit.then(([code])=>{throw Error('Host exited '+code)})]);
   }
   async function stop(){if(child){child.kill();await exit;child=null;}}
-  async function tab(role,seed=false){
-    const context=await browser.newContext({baseURL});contexts.push(context);
+  async function tab(role,seed=false,client=browser){
+    const context=await client.newContext({baseURL});contexts.push(context);
     const page=await context.newPage();
+    page.on('request',r=>{if(/\.(?:glb|gltf|ktx2)(?:\?|$)/i.test(r.url()))assetDownloads.push(r.url());});
     if(seed)await page.addInitScript(()=>localStorage.setItem('agentscape.life.district.v1','preserve-local-checkpoint'));
     await page.goto('/apps/life/?mode=host');
     await page.locator('#host-url').fill('http://127.0.0.1:'+port);
@@ -46,13 +49,55 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
       return {count,x:count?sum/count:0};
     },png);
   }
+  async function frame(page,name){
+    const png=await page.locator('.host-render.ready canvas').screenshot();
+    await testInfo.attach(name,{body:png,contentType:'image/png'});
+    return sharp(png).removeAlpha().raw().toBuffer({resolveWithObject:true});
+  }
+  // The existing camera looks at the district origin. Project the actual
+  // solver-committed lamp shade center, then compare pixels at both supports.
+  function shadeRegion(image,transform){
+    const {width,height}=image.info;
+    const camera=new PerspectiveCamera(45,width/height,.05,120);
+    camera.position.set(1,23,31);camera.lookAt(0,0,0);camera.updateMatrixWorld();
+    const point=new Vector3(0,.465,0).applyQuaternion(new Quaternion(...transform.quaternion)).add(new Vector3(...transform.position)).project(camera);
+    const x=Math.round((point.x+1)*width/2),y=Math.round((1-point.y)*height/2);
+    return {x,y,r:Math.max(5,Math.ceil(height*.015))};
+  }
+  function changedPixels(a,b,{x,y,r}){
+    expect(a.info).toMatchObject({width:b.info.width,height:b.info.height,channels:3});
+    let count=0;
+    for(let j=y-r;j<=y+r;j++)for(let i=x-r;i<=x+r;i++){
+      const at=(j*a.info.width+i)*3;
+      if(Math.max(...[0,1,2].map(k=>Math.abs(a.data[at+k]-b.data[at+k])))>=12)count++;
+    }
+    return count;
+  }
+  async function lostShop(path,button,expectedState){
+    let result,posts=0;
+    const drop=async route=>{
+      if(route.request().method()!=='POST'){await route.continue();return;}
+      posts++;const response=await route.fetch({timeout:60000});result=await response.json();await route.abort();
+    };
+    await playerRef.route('**/life/'+path,drop);
+    await playerRef.locator(button).click();
+    await expect.poll(()=>result?.status,{timeout:60000}).toBe('verified');
+    await expect(playerRef.locator('#host-lamp-status')).toHaveAttribute('data-state',expectedState);
+    await expect(playerRef.locator('#host-intent')).toContainText(result.id);
+    await expect(playerRef.locator('#host-intent')).toContainText('verified');
+    expect(posts).toBe(1);await playerRef.unroute('**/life/'+path,drop);return result;
+  }
+  let playerRef;
   try{
     await start();
-    const player=await tab('player',true),second=await tab('player'),operator=await tab('operator'),a=await tab('a');
+    const player=await tab('player',true),second=await tab('player'),operator=await tab('operator'),a=await tab('a');playerRef=player;
     await expect(player.locator('#host-player')).toBeVisible();
     await expect(player.locator('#host-operator')).toBeHidden();
     await expect(a.locator('#host-player')).toBeHidden();
     await expect(a.locator('#host-coffee')).toBeHidden();
+    await expect(a.locator('#host-buy-lamp')).toBeHidden();
+    await expect(player.locator('#host-buy-lamp')).toBeDisabled();
+    await expect(player.locator('#host-place-lamp')).toBeDisabled();
     await expect(player.locator('#host-order-status')).toHaveAttribute('data-state','pending');
     await expect(player.locator('#host-wallet')).toHaveText('0');
     await expect(second.locator('#host-wallet')).toHaveText('0');
@@ -149,8 +194,37 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     await expect(player.locator('#host-intent')).toContainText(lost.id);
     await expect(player.locator('#host-intent')).toContainText('verified');
     expect(posts).toBe(1);
+    expect((await request('buy-lamp','a',{})).status).toBe(403);
+    expect((await request('place-lamp','operator',{})).status).toBe(403);
+    await expect(player.locator('#host-buy-lamp')).toBeEnabled();
+    const bought=await lostShop('buy-lamp','#host-buy-lamp','owned');
+    await expect(second.locator('#host-wallet')).toHaveText('4');
+    await expect(second.locator('#host-lamp-status')).toHaveAttribute('data-state','owned');
+    const purchased=await(await request('state','player')).json();
+    expect(purchased.economy.lamp).toMatchObject({ownerId:'life_player',onCounter:true,installed:false});
+    expect(purchased.economy.receipts).toEqual([lost.wage,bought.purchase]);
+    expect(bought.purchase.amount).toBe(8);
+    expect(purchased.objects.shop_lamp.position[0]).toBeCloseTo(7,0);
+    const buyDuplicate={id:bought.id,epoch:purchased.epoch,expectedVersion:finishedCoffee.playerVersion};
+    expect(await(await request('buy-lamp','player',buyDuplicate)).json()).toEqual(bought);
+    const counterFrame=await frame(second,'台灯购买后仍在商店柜台');
+    await expect(player.locator('#host-place-lamp')).toBeEnabled();
+    const placed=await lostShop('place-lamp','#host-place-lamp','installed');
+    await expect(second.locator('#host-lamp-status')).toHaveAttribute('data-state','installed');
+    await expect(second.locator('#host-lamp-proof')).toContainText('住宅桌面物理支撑已验证');
     const before=await(await request('state','player')).json();
-    expect(before.playerRequests).toHaveLength(2);expect(before.economy.balance).toBe(12);
+    expect(before.playerRequests).toHaveLength(4);expect(before.economy.balance).toBe(4);
+    expect(before.economy.receipts).toEqual(purchased.economy.receipts);
+    expect(before.economy.lamp).toMatchObject({ownerId:'life_player',onCounter:false,installed:true});
+    expect(placed).toMatchObject({objectId:'shop_lamp',supportId:'home_desk'});
+    expect(before.objects.shop_lamp.position[0]).toBeCloseTo(-7,0);
+    expect(before.objects.shop_lamp.position[1]).toBeCloseTo(1.08,1);
+    const homeFrame=await frame(second,'同一台灯已经放置于住宅桌面');
+    const counterRegion=shadeRegion(counterFrame,purchased.objects.shop_lamp),homeRegion=shadeRegion(homeFrame,before.objects.shop_lamp);
+    const removed=changedPixels(counterFrame,homeFrame,counterRegion),appeared=changedPixels(counterFrame,homeFrame,homeRegion);
+    expect(removed).toBeGreaterThan(4);expect(appeared).toBeGreaterThan(4);
+    const placeDuplicate={id:placed.id,epoch:before.epoch,expectedVersion:purchased.playerVersion};
+    expect(await(await request('place-lamp','player',placeDuplicate)).json()).toEqual(placed);
     await player.close();await stop();
     await expect(second.locator('#host-freshness')).toContainText('状态过期');
     await expect(second.locator('#host-destinations [data-place="shop"]')).toBeDisabled();
@@ -160,23 +234,34 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     expect(reopened.epoch).not.toBe(before.epoch);
     expect(reopened.positions).toEqual(before.positions);expect(reopened.playerRequests).toEqual(before.playerRequests);
     expect(reopened.economy).toEqual(before.economy);
-    await expect(second.locator('#host-wallet')).toHaveText('12');
+    await expect(second.locator('#host-wallet')).toHaveText('4');
     await expect(second.locator('#host-order-status')).toHaveAttribute('data-state','completed');
     expect(await(await request('coffee','player',{...coffeeDuplicate,epoch:reopened.epoch})).json()).toEqual(lost);
-    expect((await(await request('state','player')).json()).economy.balance).toBe(12);
+    expect(await(await request('buy-lamp','player',{...buyDuplicate,epoch:reopened.epoch})).json()).toEqual(bought);
+    expect(await(await request('place-lamp','player',{...placeDuplicate,epoch:reopened.epoch})).json()).toEqual(placed);
+    expect((await(await request('state','player')).json()).economy.balance).toBe(4);
     expect((await request('walk','player',duplicate)).status).toBe(400);
     await expect.poll(()=>pose(second,'life_player')).toBe(JSON.stringify(reopened.positions.life_player));
-    const after=await tab('player');
+    afterBrowser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+    const after=await tab('player',false,afterBrowser);
     await expect.poll(()=>pose(after,'life_player')).toBe(JSON.stringify(before.positions.life_player));
-    await expect(after.locator('#host-receipts li')).toHaveCount(2);
-    await expect(after.locator('#host-wallet')).toHaveText('12');
+    await expect(after.locator('#host-receipts li')).toHaveCount(4);
+    await expect(after.locator('#host-wallet')).toHaveText('4');
+    await expect(after.locator('#host-lamp-status')).toHaveAttribute('data-state','installed');
+    await expect(after.locator('#host-buy-lamp')).toBeDisabled();await expect(after.locator('#host-place-lamp')).toBeDisabled();
     await expect(after.locator('#host-coffee')).toBeDisabled();
     await expect(after.locator('.host-render.ready canvas')).toHaveCount(1);
+    const reopenedFrame=await frame(after,'新浏览器重启后住宅台灯实景');
+    const homeMismatch=changedPixels(homeFrame,reopenedFrame,homeRegion),counterMismatch=changedPixels(homeFrame,reopenedFrame,counterRegion);
+    expect(homeMismatch).toBeLessThanOrEqual(2);expect(counterMismatch).toBeLessThanOrEqual(2);
+    console.log('Committed lamp render evidence',JSON.stringify({counterRegion,homeRegion,removed,appeared,homeMismatch,counterMismatch,
+      before:purchased.objects.shop_lamp,after:reopened.objects.shop_lamp}));
     await after.locator('.host-render canvas').evaluate(canvas=>canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
     await expect(after.locator('#host-view-mode')).toContainText('二维布局');
     await expect(after.locator('#host-map')).toBeVisible();
     await expect.poll(()=>pose(after,'life_player')).toBe(JSON.stringify(before.positions.life_player));
     await after.locator('#host-disconnect').click();
     await expect(after.locator('canvas')).toHaveCount(0);
-  }finally{for(const c of contexts)await c.close();await stop();await rm(directory,{recursive:true,force:true});}
+    expect(assetDownloads).toEqual([]);
+  }finally{for(const c of contexts)await c.close();await afterBrowser?.close();await stop();await rm(directory,{recursive:true,force:true});}
 });
