@@ -19,6 +19,26 @@ const inside=(root,file)=>{
   return path!=='..'&&!path.startsWith('..'+sep)&&!isAbsolute(path);
 };
 
+// Only generated, byte-identical legacy aliases are accepted. The exact allowlist
+// avoids turning the standalone host into a generic path-rewrite service.
+export const studioAssetAliasRules = Object.freeze({
+  '/assets/player-anime.glb': /^\/assets\/player-anime-[A-Za-z0-9_-]{8}\.glb$/,
+  '/assets/player-motion-library.glb': /^\/assets\/player-motion-library-[A-Za-z0-9_-]{8}\.glb$/,
+  '/basis/basis_transcoder.wasm': /^\/assets\/basis_transcoder-[A-Za-z0-9_-]{8}\.wasm$/
+});
+export const studioAssetAliasManifest = 'asset-aliases.json';
+
+async function readAssetAliases(root){
+  let manifest;
+  try{manifest=JSON.parse(await readFile(resolve(root,studioAssetAliasManifest),'utf8'));}
+  catch(error){if(error.code==='ENOENT')return new Map();throw error;}
+  const rules=Object.entries(studioAssetAliasRules);
+  if(!manifest||typeof manifest!=='object'||Object.keys(manifest).length!==rules.length||
+    rules.some(([alias,pattern])=>typeof manifest[alias]!=='string'||!pattern.test(manifest[alias])))
+    throw new Error('INVALID_STUDIO_ASSET_ALIASES');
+  return new Map(rules.map(([alias])=>[alias,manifest[alias]]));
+}
+
 export async function startStudio({ host = '127.0.0.1', port = 4173,
   siteRoot = fileURLToPath(new URL('./site/', import.meta.url)), worldsDir = null,
   runtimeModule = null } = {}) {
@@ -27,6 +47,7 @@ export async function startStudio({ host = '127.0.0.1', port = 4173,
     throw new Error('Port must be an integer between 0 and 65535');
   }
   const root = await realpath(siteRoot);
+  const assetAliases = await readAssetAliases(root);
   let handleWorld=null;
   if(worldsDir){
     if(!loopbackHosts.has(host))throw new Error('WORLD_RUNTIME_REQUIRES_LOOPBACK');
@@ -70,7 +91,7 @@ export async function startStudio({ host = '127.0.0.1', port = 4173,
     }
     try {
       const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-      let file = resolve(root, pathname.replace(/^\/+/, ''));
+      let file = resolve(root, (assetAliases.get(pathname) || pathname).replace(/^\/+/, ''));
       if (!inside(root,file)) {
         response.writeHead(403).end();
         return;

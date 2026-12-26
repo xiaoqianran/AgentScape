@@ -3,6 +3,7 @@ import { build as buildVite } from 'vite';
 import { readFile, writeFile, mkdir, copyFile, rm, lstat, cp, open, unlink } from 'node:fs/promises';
 import { resolve, dirname, basename, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { deduplicateStudioAssets } from './deduplicateStudioAssets.mjs';
 
 const root = new URL('../', import.meta.url);
 const corePackage = new URL('sdk/typescript/', root);
@@ -169,7 +170,8 @@ async function buildStudio() {
     await cleanDirectory(site, studioPackage);
     await cp(new URL('dist/', root), site, { recursive: true });
   }
-  console.log('agentscape3d-studio static website built');
+  await deduplicateStudioAssets(site);
+  console.log('agentscape3d-studio standalone website built');
 }
 
 const release = snapshotRoot ? null : await acquireBuildLock();
