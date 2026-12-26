@@ -27,7 +27,7 @@ const stack = await startLocalAgentStack({adapters: [observer]});
 - 自选框架将提供的 `tools` 转成自己的工具格式，每项包含 `name/label/description/parameters`。逐一等待 `execute(callId, args)`；每次新调用使用唯一 ID，不要盲目重复写操作。请将 `signal` 传给模型，取消时及时停止；忽略取消的 Node 代码不能被跨进程强杀。返回后不能继续使用工具，已发出的调用须先结束，取消不会回滚写入。HTTP 客户端请显式调用 `/cancel`，不要把断开连接视为取消。
 - 适配器可返回 `message`、`usage`、`finishReason`；不能自行宣布任务完成。Host 只根据实际工具调用记录和重新读取的世界状态验收。只读动作是 `no-mutation`，不代表完成了创建或修改任务。
 - 注册的是可信任的 Node 代码，**不是运行不可信插件的沙箱**。不扫描目录、不从浏览器安装模块，不给模型 Shell、本地文件或凭据。工具仍遵守原有 Studio 受限 MCP、会话及项目的权限；SDK、Home 策略和原有模式未改变。第三方框架包须由开发者自行集成并验证。
-- 通用 Host 使用官方 MCP 客户端；只在选择内置 Pi 或 DSH 时加载对应后端。开发仓库安装依赖时仍可能装入内置后端的软件包。
+- 通用 Host 使用官方 MCP 客户端；只在选择内置 Pi 或 DSH 时加载对应后端。默认 `npm ci` 不安装 Pi 或 DSH；未独立安装或配置不完整时，Host 报告不可用并拒绝执行，不会自动安装或切换不受限后端。
 
 ## 可选：角色音频判断
 
@@ -67,7 +67,10 @@ node dev/benchmarks/home-episode.mjs blind-a
 
 ```powershell
 npm ci
-# 终端 1：启动受限 MCP + Pi/DSH Agent Host（自动生成私有 MCP Token）
+# 按需选择一个或两个内置后端，各自使用锁文件
+npm run agent:install:pi
+# npm run agent:install:dsh
+# 终端 1：启动受限 MCP + Agent Host（自动生成私有 MCP Token）
 npm run agent:stack
 # 终端 2：Studio 界面
 npm run dev
@@ -85,7 +88,7 @@ npm run agent:gateway
 
 DSH 还需要显式设置 `AGENTSCAPE_DSH_RESTRICTED=1`。默认通过 `dsh-newapi.patch.yml` 使用与 Pi 相同的 NewAPI 配置；
 也可设置 `AGENTSCAPE_DSH_PROVIDER` 与 `AGENTSCAPE_DSH_MODEL` 选择经过审核的其他模型路由。
-DSH 需要单独的进程运行时，使用同版本的 `@deepseek-ai/dsh-sdk-client` 和 `@deepseek-ai/dsh`。
+DSH 需要单独的进程运行时，使用同版本的 `@deepseek-ai/dsh-sdk-client` 和 `@deepseek-ai/dsh`。两个后端依赖分别安装在 `apps/agent-host/backends/pi` 与 `apps/agent-host/backends/dsh`；安装后重启 Host。无需改动根依赖、SDK 或世界存档。
 默认补丁 `dsh-restricted.patch.yml` 关闭 Shell、文件系统工具和工作目录工具，仅保留 AgentScape MCP 工具。
 **任何修改此补丁、默认 Profile 或 DSH 供应商的行为，都必须重新检查 `dsh --dump-config` 并做权限审查。**
 
@@ -146,6 +149,9 @@ npm run agent:stack
 
 ```powershell
 npm run test:agent-host
+# 以下仅在相应后端已安装后运行，不使用真实付费模型
+npm run test:agent-backend:pi
+npm run test:agent-backend:dsh
 npm run typecheck
 npm run build
 node_modules/.bin/dsh.cmd --profile sdk-minimal --patch apps/agent-host/dsh-restricted.patch.yml --dump-config

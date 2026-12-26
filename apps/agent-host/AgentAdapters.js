@@ -1,5 +1,6 @@
 import { connectStudioMcp } from './McpWorldTools.js';
 import { executionRecord } from './AgentExecution.js';
+import {backendInstalled} from './backends/installed.mjs';
 
 // Only the host process constructs this registry. No request can install code.
 export function createAgentAdapters({config,backends,adapters=[]}) {
@@ -8,8 +9,8 @@ export function createAgentAdapters({config,backends,adapters=[]}) {
     registry.set(id,{id,label,available:Boolean(available),run,pinSession});
   };
   const builtin=backends ?? {
-    pi:async args=>(await import('./PiAgentBackend.js')).runPiAgent(args),
-    dsh:async args=>(await import('./DshAgentBackend.js')).runDshAgent(args)
+    pi:backendInstalled('pi') ? async args=>(await import('./PiAgentBackend.js')).runPiAgent(args) : undefined,
+    dsh:backendInstalled('dsh') ? async args=>(await import('./DshAgentBackend.js')).runDshAgent(args) : undefined
   };
   add('pi','Pi',typeof builtin.pi==='function'&&config.baseUrl&&config.apiKey&&config.modelId&&config.mcpToken,builtin.pi);
   add('dsh','DSH',typeof builtin.dsh==='function'&&config.dshPatch&&config.dshProvider&&config.dshModel&&config.mcpToken,builtin.dsh,true);

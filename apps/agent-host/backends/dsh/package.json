@@ -1,0 +1,20 @@
+{
+  "name": "agentscape-agent-dsh",
+  "version": "0.0.0-local",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5"
+  },
+  "overrides": {
+    "glob": "14.0.6",
+    "minimatch": "11.0.10",
+    "undici": "8.13.0",
+    "@modelcontextprotocol/client": "2.4.0",
+    "fflate": "0.8.3",
+    "cross-spawn": "7.1.1"
+  }
+}

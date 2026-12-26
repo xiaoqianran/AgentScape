@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Agent } from '@earendil-works/pi-agent-core';
-import { createModels, createProvider } from '@earendil-works/pi-ai';
-import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
+import {Agent,createModels,createProvider,openAICompletionsApi} from './backends/pi/sdk.mjs';
 import { connectStudioMcp } from './McpWorldTools.js';
 import { normalizeExecution } from './AgentExecution.js';
 

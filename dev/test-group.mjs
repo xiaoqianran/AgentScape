@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 
 const [group, ...args] = process.argv.slice(2);
-if (!['core', 'ui', 'world'].includes(group)) {
-  console.error('Usage: node dev/test-group.mjs core|ui|world [vitest options]');
+if (!['core', 'ui', 'world','pi','dsh','backends'].includes(group)) {
+  console.error('Usage: node dev/test-group.mjs core|ui|world|pi|dsh|backends [vitest options]');
   process.exit(1);
 }
 const result = spawnSync(process.execPath, [

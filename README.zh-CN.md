@@ -27,6 +27,8 @@ npm ci
 npm run starter
 ```
 
+默认安装不包含可选 Pi/DSH Agent SDK；如需内置模型 Agent，按需执行 `npm run agent:install:pi` 或 `npm run agent:install:dsh`，详见 [Agent Host 指南](apps/agent-host/README.md)。
+
 打开终端显示的 `/starter/` 页面，通常为 `http://127.0.0.1:5173/starter/`。
 
 1. 点击拾取杯子，再放到桌上，等待实际验证结果。

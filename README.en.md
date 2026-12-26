@@ -27,6 +27,8 @@ npm ci
 npm run dev
 ```
 
+The default install omits the optional Pi and DSH Agent SDKs. Install either explicitly with `npm run agent:install:pi` or `npm run agent:install:dsh`. See [Agent Host](apps/agent-host/README.md).
+
 Vite opens the root path `/`, the full Studio workspace. The SDK learning Starter remains available at `/starter/` with `npm run starter`.
 
 ## Learn with the SDK Starter

@@ -98,8 +98,32 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/agent-host/backends/*/package-lock.json
       - run: npm ci
       - run: node dev/test-group.mjs ${{ matrix.group }} --reporter=default --reporter=junit --outputFile.junit=test-results/${{ matrix.group }}.xml
+      # Test optional providers once, after the slim core suite, rather than
+      # downloading the complete agent harness for every browser shard.
+      - name: Verify default host without provider SDKs
+        if: matrix.group == 'core'
+        run: node dev/verify-agent-backends.mjs
+      - name: Install and verify Pi alone
+        if: matrix.group == 'core'
+        run: |
+          npm run agent:install:pi
+          node dev/verify-agent-backends.mjs pi
+          npm run test:agent-backend:pi -- --reporter=default --reporter=junit --outputFile.junit=test-results/pi.xml
+          npm audit --prefix apps/agent-host/backends/pi --audit-level=moderate
+      - name: Install and verify DSH
+        if: matrix.group == 'core'
+        env:
+          AGENTSCAPE_DSH_INTEGRATION: '1'
+        run: |
+          npm run agent:install:dsh
+          node dev/verify-agent-backends.mjs pi dsh
+          npm run test:agent-backend:dsh -- --reporter=default --reporter=junit --outputFile.junit=test-results/dsh.xml
+          npm audit --prefix apps/agent-host/backends/dsh --audit-level=moderate
       - uses: actions/upload-artifact@v7
         if: always()
         with:
