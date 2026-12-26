@@ -23,16 +23,39 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     })),exit.then(([code])=>{throw Error('Host exited '+code)})]);
   }
   async function stop(){if(child){child.kill();await exit;child=null;}}
-  async function tab(role,seed=false,client=browser){
-    const context=await client.newContext({baseURL});contexts.push(context);
+  async function tab(role,seed=false,client=browser,checkFirstConnect=false){
+    const context=await client.newContext({baseURL,...(checkFirstConnect?{viewport:{width:390,height:844}}:{})});contexts.push(context);
     const page=await context.newPage();
     page.on('request',r=>{if(/\.(?:glb|gltf|ktx2)(?:\?|$)/i.test(r.url()))assetDownloads.push(r.url());});
     if(seed)await page.addInitScript(()=>localStorage.setItem('agentscape.life.district.v1','preserve-local-checkpoint'));
     await page.goto('/apps/life/?mode=host');
     await page.locator('#host-url').fill('http://127.0.0.1:'+port);
-    await page.locator('#host-token').fill(keys[role]);
-    await page.locator('#host-connect button').click();
+    const connect=async token=>{
+      await page.locator('#host-token').fill(token);
+      await page.locator('#host-connect button').click();
+    };
+    if(checkFirstConnect){
+      await connect(keys[role]); // The real host has been stopped before the first attempt.
+      await expect(page.locator('#host-status')).toContainText('请确认宿主已启动');
+      await expect(page.locator('#host-freshness')).toHaveText('尚无已验证位置');
+      await expect(page.locator('#host-connect')).toBeVisible();
+      await expect(page.locator('#host-token')).toHaveValue('');
+      await expect(page.locator('#host-player')).toBeHidden();
+      await expect(page.locator('canvas')).toHaveCount(0);
+      await start(port);
+      await connect(randomBytes(32).toString('hex'));
+      await expect(page.locator('#host-status')).toContainText('令牌无效');
+      await expect(page.locator('#host-freshness')).toHaveText('尚无已验证位置');
+    }
+    await connect(keys[role]);
     await expect(page.locator('#badge')).toHaveText('宿主模式 · 已连接');
+    if(checkFirstConnect){
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await expect(page.locator('#host-coffee')).toBeInViewport({ratio:1});
+      await expect(page.locator('#host-current-location')).toHaveText('当前位置 · 住宅');
+      await expect(page.locator('#host-next-hint')).toContainText('步行前往咖啡店');
+      await page.setViewportSize({width:1280,height:720});
+    }
     return page;
   }
   const request=async(path,role,body,source=origin,headers={})=>fetch('http://127.0.0.1:'+port+'/life/'+path,{method:body?'POST':'GET',
@@ -89,15 +112,15 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
   }
   let playerRef;
   try{
-    await start();
-    const player=await tab('player',true),second=await tab('player'),operator=await tab('operator'),a=await tab('a');playerRef=player;
+    await start();await stop();
+    const player=await tab('player',true,browser,true),second=await tab('player'),operator=await tab('operator'),a=await tab('a');playerRef=player;
     await expect(player.locator('#host-player')).toBeVisible();
     await expect(player.locator('#host-operator')).toBeHidden();
     await expect(a.locator('#host-player')).toBeHidden();
     await expect(a.locator('#host-coffee')).toBeHidden();
     await expect(a.locator('#host-buy-lamp')).toBeHidden();
-    await expect(player.locator('#host-buy-lamp')).toBeDisabled();
-    await expect(player.locator('#host-place-lamp')).toBeDisabled();
+    await expect(player.locator('#host-buy-lamp')).toBeHidden();
+    await expect(player.locator('#host-place-lamp')).toBeHidden();
     await expect(player.locator('#host-order-status')).toHaveAttribute('data-state','pending');
     await expect(player.locator('#host-wallet')).toHaveText('0');
     await expect(second.locator('#host-wallet')).toHaveText('0');
@@ -226,7 +249,10 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     const placeDuplicate={id:placed.id,epoch:before.epoch,expectedVersion:purchased.playerVersion};
     expect(await(await request('place-lamp','player',placeDuplicate)).json()).toEqual(placed);
     await player.close();await stop();
-    await expect(second.locator('#host-freshness')).toContainText('状态过期');
+    await expect(second.locator('#host-freshness')).toContainText('状态过期；显示最后一次提交');
+    await expect(second.locator('#host-status')).toContainText('恢复后会自动刷新');
+    await expect(second.locator('#host-connect')).toBeHidden();
+    await expect(second.locator('#host-wallet')).toHaveText('4');
     await expect(second.locator('#host-destinations [data-place="shop"]')).toBeDisabled();
     await start(port);
     await expect(second.locator('#badge')).toHaveText('宿主模式 · 已连接');
