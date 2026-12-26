@@ -13,6 +13,12 @@ This archive preserves the accepted experimental source, concise measurements, a
 
 The original authored source revision was `d8db0931678e7fb66b16f8dff92363c38eff8037`. The historical Three experiment tip above includes the matching old world implementation and fixture exporter together. Keep that *detached worktree* on the original local repository (or obtain that exact Git object from the repository owner), with its own pinned dependencies. Do not switch the current main worktree, overwrite user files, or invoke the historical result generator on the evolving main Life district.
 
+When old development branches are retired, the verified history backup bundle retains their exact refs and commits. The backup stays outside this repository. In a clone without the frozen Git object, fetch the old Three experiment ref from that bundle before using the commands below (this does not recreate a production branch):
+
+```powershell
+git fetch <path-to-history.bundle> refs/heads/test/life-three-depth-20261225
+```
+
 From the repository owning the historical Git object:
 
 ```powershell
