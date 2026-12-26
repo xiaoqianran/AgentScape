@@ -66,14 +66,14 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@babel/parser": "7.29.14",
-    "@modelcontextprotocol/client": "2.4.0",
+    "@babel/parser": "7.29.21",
+    "@modelcontextprotocol/client": "2.6.0",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
     "@modelcontextprotocol/node": "2.1.2",
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@recast-navigation/core": "^0.44.0",
     "@recast-navigation/generators": "^0.44.0",
     "@sparkjsdev/spark": "~2.1.0",

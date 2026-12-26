@@ -39,4 +39,32 @@ describe('npm release package boundaries', () => {
     expect(studio.exports['./cli']).toBe('./cli.mjs');
     expect(studio.exports['.']).toBe('./cli.mjs');
   });
+
+  it('keeps MCP transport packages and optional Pi SDK releases coherent', async () => {
+    const root = await read('../../package.json');
+    const lock = await read('../../package-lock.json');
+    const client = root.dependencies['@modelcontextprotocol/client'];
+    expect(root.dependencies['@modelcontextprotocol/server']).toBe(client);
+    expect(root.overrides['@modelcontextprotocol/client']).toBe(client);
+    for (const name of ['client', 'core', 'server'])
+      expect(lock.packages['node_modules/@modelcontextprotocol/' + name].version).toBe(client);
+    for (const folder of ['engine', 'connect', 'mcp-server']) {
+      const sdk = await read('../../sdk/' + folder + '/package.json');
+      for (const name of ['@modelcontextprotocol/client', '@modelcontextprotocol/server', '@modelcontextprotocol/node'])
+        if (sdk.dependencies[name]) expect(sdk.dependencies[name]).toBe(root.dependencies[name]);
+    }
+    for (const name of ['engine', 'code-compiler', 'fiber']) {
+      const sdk = await read('../../sdk/' + name + '/package.json');
+      expect(sdk.dependencies['@babel/parser']).toBe(root.dependencies['@babel/parser']);
+    }
+    const pi = await read('../../apps/agent-host/backends/pi/package.json');
+    const piLock = await read('../../apps/agent-host/backends/pi/package-lock.json');
+    const version = pi.dependencies['@earendil-works/pi-agent-core'];
+    for (const name of ['pi-agent-core', 'pi-ai', 'pi-mcp']) {
+      const pkg = '@earendil-works/' + name;
+      expect(pi.dependencies[pkg]).toBe(version);
+      expect(piLock.packages['node_modules/' + pkg].version).toBe(version);
+    }
+    expect(Object.keys(lock.packages).some(path => /node_modules\/(?:@earendil-works\/pi-|@deepseek-ai\/)/.test(path))).toBe(false);
+  });
 });
