@@ -1,0 +1,162 @@
+{
+  "date": "2026-12-24",
+  "host": "PC2",
+  "base": "9e29e2e3130463d4b54d29ab9f0c0717d79f2fae",
+  "source": "loopback HTTP + isolated local Chromium contexts, no paid resources",
+  "live": [
+    {
+      "run": 1,
+      "westActor": "root",
+      "eastActor": "Astra",
+      "sourceReadings": {
+        "west": [
+          97,
+          13
+        ],
+        "east": [
+          91,
+          77
+        ]
+      },
+      "results": [
+        {
+          "desk": "west",
+          "selected": "left",
+          "receipt": "Left: 97",
+          "correct": true
+        },
+        {
+          "desk": "east",
+          "selected": "right",
+          "receipt": "Right: 77",
+          "correct": true
+        }
+      ],
+      "cleanup": {
+        "contexts": 0,
+        "sockets": 0,
+        "listening": false
+      }
+    },
+    {
+      "run": 2,
+      "westActor": "root",
+      "eastActor": "Astra",
+      "sourceReadings": {
+        "west": [
+          80,
+          14
+        ],
+        "east": [
+          36,
+          57
+        ]
+      },
+      "results": [
+        {
+          "desk": "west",
+          "selected": "left",
+          "receipt": "Left: 80",
+          "correct": true
+        },
+        {
+          "desk": "east",
+          "selected": "left",
+          "receipt": "Left: 36",
+          "correct": true
+        }
+      ],
+      "cleanup": {
+        "contexts": 0,
+        "sockets": 0,
+        "listening": false
+      }
+    }
+  ],
+  "automated": {
+    "checks": [
+      "two independent source DOM business receipts",
+      "both viewer compositor pixels independently changed red to green",
+      "foreign frame rejected with empty image",
+      "foreign input denied",
+      "observer sees assigned frame but cannot claim",
+      "observer cannot input",
+      "operator cannot grab with ordinary claim",
+      "wrong impersonation mode denied",
+      "exclusive operator takeover rejects old writer",
+      "operator mouse click reaches assigned source",
+      "takeover cancels pre-dispatch action",
+      "reconnect old presence cannot read",
+      "reconnect requires new writer lease",
+      "explicit cancellation while pending prevents any DOM event",
+      "duplicate operation id returns same receipt without dispatch",
+      "same id with changed payload rejected",
+      "old displayed viewport after real epoch change not writable",
+      "sequence gap not writable",
+      "world occlusion denies read and input",
+      "lost reply after real DOM commit",
+      "retry reconciles same receipt, no new DOM effect",
+      "already-issued operation cannot be cancelled",
+      "takeover refused during issued operation",
+      "unknown result quarantines subsequent input",
+      "reconnected writer cannot resubmit a quarantined operation",
+      "no human takeover of quarantine without reconciliation",
+      "pending PNG withheld when grant revoked before publish",
+      "viewer clears cached preview after read denial",
+      "same actor name from different world rejected",
+      "unaffected east continued",
+      "actual world undo redo restore and replay leave external business logs unchanged",
+      "world data excludes credentials leases and external action ids",
+      "real role revocation cancels provider dispatch",
+      "revoked role cannot fetch PNG",
+      "switch away and back invalidates old grant",
+      "revocation after issued effect withholds its response but cannot undo it",
+      "replacing session invalidates fresh grant"
+    ],
+    "viewerInitial": [
+      [
+        180,
+        33,
+        53
+      ],
+      [
+        180,
+        33,
+        53
+      ]
+    ],
+    "viewerAfter": [
+      [
+        23,
+        132,
+        60
+      ],
+      [
+        23,
+        132,
+        60
+      ]
+    ],
+    "journalEntries": 1,
+    "countsBeforeWorldHistory": [
+      5,
+      2
+    ],
+    "receipts": {
+      "confirmed": 8,
+      "cancelled": 3,
+      "unknown": 1
+    },
+    "scope": "trusted local fixture; automated operator; live.mjs independently exercises role decisions. No production actor MCP extension.",
+    "cleanup": {
+      "contexts": 0,
+      "sockets": 0,
+      "listening": false
+    }
+  },
+  "targeted": {
+    "files": 4,
+    "tests": 22,
+    "wholeRepositoryCI": false
+  }
+}
