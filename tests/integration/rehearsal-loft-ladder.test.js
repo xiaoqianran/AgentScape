@@ -148,3 +148,56 @@ describe('moving ladder to the disconnected rehearsal balcony',()=>{
   it('rejects an obstructed top despite all rung checks, then recovers',()=>exercise({blocked:true,fps:30}),20000);
   it('cancels promptly at a partial height and can descend using the reversal path',()=>exercise({cancelled:true,fps:120}),20000);
 });
+
+// Exercise the same production native job registration as ladder.html. Unlike
+// the lower-level solver tests above, this checks actual job verification and
+// the retained claim across a failed climb and an independently verified retreat.
+it('rejects the blocked dock and climb jobs, retains the claim until verified recovery',async()=>{
+  const {bindLadderActions}=await import('../../examples/rehearsal-loft/ladder-actions.js');
+  const {pumpScene}=await import('../helpers/pumpScene.js');
+  const actorId='performer',scene=new THREE.Scene(),loft=createLoft({THREE,scene});
+  const fixture=createLadderFixture({THREE,scene}),ladder=fixture.ladder;
+  let climber;
+  const host=await attachNativeScene({scene,camera:new THREE.PerspectiveCamera(),
+    renderer:{render(){},extensions:{has:()=>false}},autoStart:false,
+    onFixedStep:(dt,tick)=>{fixture.update(dt);climber?.update(dt,tick);},
+    staticMeshes:[...loft.staticMeshes,...fixture.staticMeshes],name:'排练阁楼 · 移动梯'});
+  const {world}=host;
+  const action=input=>pumpScene(host.scene,host.scene.waitJob(host.scene.interact({actor:actorId,...input}).id),{maxSteps:2200});
+  const invoke=(name,args)=>action({action:'invoke',target:ladder.id,name,...(args&&{args})});
+  const expectCode=(job,code)=>{
+    expect(job.status,JSON.stringify(job)).not.toBe('succeeded');
+    expect(job.result?.verification?.status).not.toBe('verified');
+    expect(job.result?.diagnostics?.[0]?.code,JSON.stringify(job.result)).toBe(code);
+  };
+  try {
+    const aisle=[ladder.approach[0],ladder.approach[1],ladder.approach[2]-.34];
+    expect((await host.scene.addModel({id:actorId,asset:'builtin://agent',position:aisle})).status).toBe('succeeded');
+    climber=createLadderClimb({world,actorId,ladderId:ladder.id,readPlacement:fixture.readPlacement});
+    bindLadderActions({host,fixture,climber,actorId});
+    for(let n=0;n<30;n++)host.scene.step();
+    fixture.setBlocked('dock',true);
+    expectCode(await invoke('dock'),'LADDER_DOCK_BLOCKED');
+    expect(fixture.read()).toMatchObject({locked:false,occupied:false});
+    fixture.setBlocked('dock',false);
+    const dock=await invoke('dock');
+    expect(dock.status).toBe('succeeded');
+    expect(dock.result.verification.status).toBe('verified');
+    expect(fixture.read().locked).toBe(true);
+    fixture.setBlocked('exit',true);
+    const plan=await planLadderRoute(world,fixture,actorId,ladder.exit,{allowClimb:true});
+    expect(plan).toMatchObject({reachable:true,executionVerified:false,legs:[{kind:'walk'},{kind:'climb'}]});
+    expect((await action({action:'navigate',position:plan.legs[0].to})).status).toBe('succeeded');
+    expectCode(await invoke('climb',{dockRevision:plan.legs[1].dockRevision}),'LADDER_PATH_BLOCKED');
+    const failed=climber.read();
+    expect(failed).toMatchObject({state:'needs-recovery',last:{ok:false,walkOut:false}});
+    expect(failed.last.rungs.map(r=>r.id)).toEqual(Array.from({length:7},(_,i)=>'rung-'+(i+1)));
+    expect(fixture.read().occupied).toBe(true);
+    const retreat=await invoke('recover');
+    expect(retreat.status).toBe('succeeded');
+    expect(retreat.result.verification.status).toBe('verified');
+    expect(climber.read().last).toMatchObject({ok:true,recovered:true,grounded:true,walkOut:false});
+    expect(world.physics.getPosition(actorId)[1]).toBeLessThan(.12);
+    expect(fixture.read().occupied).toBe(false);
+  } finally{climber?.dispose();fixture.dispose();host.close();}
+},30000);
