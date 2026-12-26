@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Bench 4 · local task</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';form-action 'none';base-uri 'none'">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efeae3;color:#322746;font:30px system-ui;padding:48px}h1{font-size:44px;margin:0}
+#stamp{position:absolute;left:200px;top:154px;width:230px;height:92px;font:26px system-ui}
+#receipt{position:absolute;left:610px;top:402px;width:260px;height:110px;background:#bb3322;color:white;text-align:center;padding:36px}
+#receipt[data-odd="1"]{background:#168950}#clock{position:absolute;left:900px;top:60px;width:220px}
+#cover{position:absolute;inset:0;width:100%;height:100%;background:#ddd9ed;font:40px system-ui;padding:160px}
+</style>
+<h1>Bench 4 · inspection</h1><p>Stamp the current local sample.</p><button id="stamp">Stamp sample</button>
+<output id="receipt" data-odd="0" aria-live="polite">Stamps: 0</output><span id="clock"></span>
+<button id="cover" hidden>Different task: mark for disposal (fixture only)</button>
+<script>
+// Controlled fixture contract, not a detector for arbitrary web pages.
+// Changing an actionable target must advance layout; repainting a clock must not.
+const receipt=document.querySelector('#receipt'), cover=document.querySelector('#cover');
+let layout=1, count=0, paints=0, rejects=0, armed=null, screenOnly=false, alternate=0, changeAfterArm=false;
+function paint(){document.querySelector('#clock').textContent='Tick '+(++paints);requestAnimationFrame(paint)}paint();
+window.sheet={
+  state:()=>({layout,count,paints,rejects,alternate}),
+  block(on){if(cover.hidden===on){cover.hidden=!on;layout++}},
+  changeAfterArm(){changeAfterArm=true},
+  arm(version,x,y){
+    screenOnly=true;
+    if(version!==layout||document.elementFromPoint(x,y)?.id!=='stamp'){rejects++;armed=null;return false}
+    armed=version;
+    if(changeAfterArm){changeAfterArm=false;this.block(true)}
+    return true;
+  },
+};
+document.addEventListener('click',event=>{
+  if(!event.isTrusted)return;
+  const expected=armed;armed=null;
+  if(screenOnly && (expected!==layout || event.target.id!=='stamp')){rejects++;event.preventDefault();event.stopImmediatePropagation();return;}
+  if(event.target.id==='cover')alternate++;
+  if(event.target.id==='stamp'){
+    receipt.dataset.odd=String(++count%2);receipt.textContent='Stamps: '+count;
+  }
+},true);
+</script></html>

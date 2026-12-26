@@ -1,0 +1,1170 @@
+{
+  "date": "2026-12-24",
+  "sourceCommit": "82c650fe4babc280cb5d8077a85095f638dbf29b",
+  "scope": "Historical loopback test summary reconstructed from original receipts; timings are not new measurements. No raw per-frame/process/sample arrays. Corrected single-present runs only.",
+  "excludedDiagnostic": {
+    "path": "docs/evidence/workspace-screen-r2/double-present-control.json",
+    "gitBlob": "53f900f8472cd13a06338c5e514121907b42a049",
+    "reason": "double-present bug, rejected baseline"
+  },
+  "runs": [
+    {
+      "sourcePath": "docs/evidence/workspace-screen-r2/gl.json",
+      "sourceGitBlob": "72721cff0668fb029d43f51f64e76151bf412388",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "frameSize": [
+        1280,
+        720
+      ],
+      "viewSize": [
+        640,
+        360
+      ],
+      "chromium": "159.0.8154.6",
+      "node": "v24.24.0",
+      "click": {
+        "png-1-1": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 79.03,
+            "p95": 82.94,
+            "p99": 84.58
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 27686,
+            "p95": 28482,
+            "p99": 28676
+          }
+        },
+        "jpeg-1-1": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 69.1,
+            "p95": 73.88,
+            "p99": 74.35
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 23422,
+            "p95": 23713,
+            "p99": 23722
+          }
+        },
+        "jpeg-4-1": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 62.44,
+            "p95": 70.34,
+            "p99": 73.34
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 23603,
+            "p95": 23887,
+            "p99": 23896
+          }
+        },
+        "png-4-1": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 68.24,
+            "p95": 78.69,
+            "p99": 78.79
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 28125,
+            "p95": 28750,
+            "p99": 28905
+          }
+        },
+        "png-4-2": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 68.32,
+            "p95": 79.33,
+            "p99": 80.85
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 28356,
+            "p95": 29014,
+            "p99": 29062
+          }
+        },
+        "jpeg-4-2": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 63.43,
+            "p95": 74.15,
+            "p99": 75.95
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 23820,
+            "p95": 24088,
+            "p99": 24176
+          }
+        },
+        "jpeg-1-2": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 67.59,
+            "p95": 74.14,
+            "p99": 74.47
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 23931,
+            "p95": 24120,
+            "p99": 24131
+          }
+        },
+        "png-1-2": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 68.49,
+            "p95": 73.79,
+            "p99": 73.9
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 28733,
+            "p95": 29394,
+            "p99": 29536
+          }
+        }
+      },
+      "freshness": {},
+      "arms": [
+        {
+          "screenCount": 0,
+          "arm": "no-panels",
+          "durationMs": 1373,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 5.7
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 0.5
+          },
+          "renderCalls": 246,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 1496,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.1,
+            "p95": 0.3,
+            "p99": 0.4
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 14.037
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 1465,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 14.334
+        },
+        {
+          "screenCount": 0,
+          "arm": "no-panels",
+          "durationMs": 1363,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 5.7
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3
+          },
+          "renderCalls": 246,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 4,
+          "arm": "frozen-four",
+          "durationMs": 1368,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 5.7
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.2,
+            "p95": 0.5,
+            "p99": 0.6
+          },
+          "renderCalls": 246,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 1506,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.1,
+            "p95": 0.3,
+            "p99": 0.4
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 13.944
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 1486,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.1
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 14.132
+        },
+        {
+          "screenCount": 4,
+          "arm": "frozen-four",
+          "durationMs": 1369,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 5.7
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.1,
+            "p95": 0.3,
+            "p99": 0.4
+          },
+          "renderCalls": 246,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 1,
+          "arm": "active",
+          "durationMs": 1535,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 16.6
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.1,
+            "p95": 0.3,
+            "p99": 0.5
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 13.681
+        },
+        {
+          "screenCount": 20,
+          "arm": "active",
+          "durationMs": 1465,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 0.7
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 14.334
+        },
+        {
+          "screenCount": 8,
+          "arm": "active",
+          "durationMs": 2085,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 16.8,
+            "p99": 66.7
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.6
+          },
+          "renderCalls": 246,
+          "captures": 72,
+          "capturesPerSec": 34.532
+        }
+      ],
+      "textROI": {
+        "samples": 19200,
+        "mae": 4.91859375,
+        "psnr": 28.500846923224184,
+        "note": "48,48 200x32 header crop, vs PNG. Not subjective legibility or arbitrary page."
+      },
+      "captureMs": {
+        "n": 473,
+        "p50": 27.71,
+        "p95": 104.7,
+        "p99": 123.62
+      },
+      "peakActiveCapturePerSource": 1,
+      "networkSocketBytes": {
+        "read": 671641,
+        "written": 47971239
+      },
+      "framePayloadBytes": 16115622,
+      "release": {
+        "cycles": 50,
+        "beforeTextures": 0,
+        "afterTextures": 0,
+        "viewerContextCycles": {
+          "cycles": 50,
+          "baseline": 9,
+          "end": 9,
+          "socketsBefore": 6,
+          "socketsAfter": 0
+        },
+        "idleCaptures": 0,
+        "contexts": 0,
+        "openSockets": 0,
+        "serverListening": false
+      }
+    },
+    {
+      "sourcePath": "docs/evidence/workspace-screen-r2/gpu.json",
+      "sourceGitBlob": "7681496381bf2ebc279a9aad0638ab226488adae",
+      "renderer": {
+        "backend": "WebGPU",
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "device": ""
+      },
+      "frameSize": [
+        1280,
+        720
+      ],
+      "viewSize": [
+        640,
+        360
+      ],
+      "chromium": "159.0.8154.6",
+      "node": "v24.24.0",
+      "click": {
+        "png-1-1": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 61.79,
+            "p95": 65.9,
+            "p99": 76.77
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 27652,
+            "p95": 28418,
+            "p99": 28497
+          }
+        },
+        "jpeg-1-1": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 60.88,
+            "p95": 80.95,
+            "p99": 81.38
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 23422,
+            "p95": 23700,
+            "p99": 23720
+          }
+        },
+        "jpeg-4-1": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 50.33,
+            "p95": 54.45,
+            "p99": 57.86
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 23591,
+            "p95": 23872,
+            "p99": 23897
+          }
+        },
+        "png-4-1": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 58.28,
+            "p95": 66.29,
+            "p99": 68.33
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 28217,
+            "p95": 28819,
+            "p99": 28839
+          }
+        },
+        "png-4-2": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 52.9,
+            "p95": 62.29,
+            "p99": 62.78
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 28379,
+            "p95": 29027,
+            "p99": 29104
+          }
+        },
+        "jpeg-4-2": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 47.4,
+            "p95": 52.96,
+            "p99": 58.18
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 23803,
+            "p95": 24085,
+            "p99": 24095
+          }
+        },
+        "jpeg-1-2": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 47.37,
+            "p95": 55.69,
+            "p99": 57.36
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 23916,
+            "p95": 24152,
+            "p99": 24176
+          }
+        },
+        "png-1-2": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 58.23,
+            "p95": 59.26,
+            "p99": 63.42
+          },
+          "payloadBytes": {
+            "n": 30,
+            "p50": 28713,
+            "p95": 29380,
+            "p99": 29594
+          }
+        }
+      },
+      "freshness": {},
+      "arms": [
+        {
+          "screenCount": 0,
+          "arm": "no-panels",
+          "durationMs": 1387,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 5.7
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 2.5,
+            "p95": 3.3,
+            "p99": 5.4
+          },
+          "renderCalls": 246,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 1494,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 2.7,
+            "p95": 5.8,
+            "p99": 6.3
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 14.056
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 1748,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 5.2,
+            "p95": 6.6,
+            "p99": 7.1
+          },
+          "renderCalls": 246,
+          "captures": 22,
+          "capturesPerSec": 12.586
+        },
+        {
+          "screenCount": 0,
+          "arm": "no-panels",
+          "durationMs": 1606,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 5.2,
+            "p95": 5.8,
+            "p99": 6.1
+          },
+          "renderCalls": 246,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 4,
+          "arm": "frozen-four",
+          "durationMs": 2059,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 11,
+            "p95": 11.2,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 5.5,
+            "p95": 6.3,
+            "p99": 6.6
+          },
+          "renderCalls": 246,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 1479,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 11.1
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 2.6,
+            "p95": 5.3,
+            "p99": 7.3
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 14.199
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 1442,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 11.1
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 2.5,
+            "p95": 4.1,
+            "p99": 6.1
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 14.563
+        },
+        {
+          "screenCount": 4,
+          "arm": "frozen-four",
+          "durationMs": 1449,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 2.8,
+            "p95": 5.5,
+            "p99": 5.9
+          },
+          "renderCalls": 246,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 1,
+          "arm": "active",
+          "durationMs": 1837,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.2,
+            "p99": 11.3
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 5.2,
+            "p95": 6.6,
+            "p99": 7
+          },
+          "renderCalls": 246,
+          "captures": 23,
+          "capturesPerSec": 12.52
+        },
+        {
+          "screenCount": 20,
+          "arm": "active",
+          "durationMs": 1461,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 2.8,
+            "p95": 5.3,
+            "p99": 6.2
+          },
+          "renderCalls": 246,
+          "captures": 21,
+          "capturesPerSec": 14.374
+        },
+        {
+          "screenCount": 8,
+          "arm": "active",
+          "durationMs": 1668,
+          "frameIntervalMs": {
+            "n": 240,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 16.6
+          },
+          "submitFenceMs": {
+            "n": 240,
+            "p50": 2.4,
+            "p95": 7.5,
+            "p99": 12.6
+          },
+          "renderCalls": 246,
+          "captures": 80,
+          "capturesPerSec": 47.962
+        }
+      ],
+      "textROI": {
+        "samples": 19200,
+        "mae": 4.91859375,
+        "psnr": 28.500846923224184,
+        "note": "48,48 200x32 header crop, vs PNG. Not subjective legibility or arbitrary page."
+      },
+      "captureMs": {
+        "n": 484,
+        "p50": 27.3,
+        "p95": 93.43,
+        "p99": 137.96
+      },
+      "peakActiveCapturePerSource": 1,
+      "networkSocketBytes": {
+        "read": 713686,
+        "written": 81898706
+      },
+      "framePayloadBytes": 16403968,
+      "release": {
+        "cycles": 50,
+        "beforeTextures": 2,
+        "afterTextures": 2,
+        "viewerContextCycles": {
+          "cycles": 50,
+          "baseline": 9,
+          "end": 9,
+          "socketsBefore": 6,
+          "socketsAfter": 0
+        },
+        "idleCaptures": 0,
+        "contexts": 0,
+        "openSockets": 0,
+        "serverListening": false
+      }
+    },
+    {
+      "sourcePath": "docs/evidence/workspace-screen-r2/cadence-gl.json",
+      "sourceGitBlob": "fa28abd79d8fc6c7c5fea3a62f540b725f3f5719",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "frameSize": [
+        1280,
+        720
+      ],
+      "viewSize": [
+        640,
+        360
+      ],
+      "chromium": "159.0.8154.6",
+      "node": "v24.24.0",
+      "click": {},
+      "freshness": {
+        "active": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 80,
+            "p95": 108,
+            "p99": 111
+          },
+          "renderCalls": 928
+        },
+        "5Hz": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 131,
+            "p95": 236,
+            "p99": 263
+          },
+          "renderCalls": 1296
+        }
+      },
+      "arms": [
+        {
+          "screenCount": 4,
+          "arm": "frozen-four",
+          "durationMs": 2707,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 5.7
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 0.3,
+            "p95": 0.5,
+            "p99": 0.7
+          },
+          "renderCalls": 486,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 2932,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.5
+          },
+          "renderCalls": 486,
+          "captures": 41,
+          "capturesPerSec": 13.984
+        },
+        {
+          "screenCount": 4,
+          "arm": "5Hz",
+          "durationMs": 2777,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 0.5
+          },
+          "renderCalls": 486,
+          "captures": 14,
+          "capturesPerSec": 5.041
+        },
+        {
+          "screenCount": 4,
+          "arm": "5Hz",
+          "durationMs": 2770,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 11.1
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.6
+          },
+          "renderCalls": 486,
+          "captures": 13,
+          "capturesPerSec": 4.693
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 2943,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 0.1,
+            "p95": 0.3,
+            "p99": 0.4
+          },
+          "renderCalls": 486,
+          "captures": 41,
+          "capturesPerSec": 13.931
+        },
+        {
+          "screenCount": 4,
+          "arm": "frozen-four",
+          "durationMs": 2706,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 5.7
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 0.5
+          },
+          "renderCalls": 486,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        }
+      ],
+      "textROI": null,
+      "captureMs": {
+        "n": 227,
+        "p50": 27.34,
+        "p95": 29.94,
+        "p99": 33.9
+      },
+      "peakActiveCapturePerSource": 1,
+      "networkSocketBytes": {
+        "read": 229384,
+        "written": 7051796
+      },
+      "framePayloadBytes": 6383884,
+      "release": {
+        "cycles": 0,
+        "beforeTextures": 0,
+        "afterTextures": 0,
+        "viewerContextCycles": {
+          "cycles": 0,
+          "baseline": 9,
+          "end": 9,
+          "socketsBefore": 1,
+          "socketsAfter": 1
+        },
+        "idleCaptures": 0,
+        "contexts": 0,
+        "openSockets": 0,
+        "serverListening": false
+      }
+    },
+    {
+      "sourcePath": "docs/evidence/workspace-screen-r2/cadence-gpu.json",
+      "sourceGitBlob": "acb21b7148e221c5ef58c8a73e60548b9558614b",
+      "renderer": {
+        "backend": "WebGPU",
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "device": ""
+      },
+      "frameSize": [
+        1280,
+        720
+      ],
+      "viewSize": [
+        640,
+        360
+      ],
+      "chromium": "159.0.8154.6",
+      "node": "v24.24.0",
+      "click": {},
+      "freshness": {
+        "active": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 88,
+            "p95": 108,
+            "p99": 111
+          },
+          "renderCalls": 832
+        },
+        "5Hz": {
+          "latencyMs": {
+            "n": 30,
+            "p50": 129,
+            "p95": 251,
+            "p99": 259
+          },
+          "renderCalls": 1222
+        }
+      },
+      "arms": [
+        {
+          "screenCount": 4,
+          "arm": "frozen-four",
+          "durationMs": 2785,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 5.7,
+            "p99": 5.7
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 2.6,
+            "p95": 5.2,
+            "p99": 5.5
+          },
+          "renderCalls": 486,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 2980,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 2.7,
+            "p95": 5.9,
+            "p99": 6.5
+          },
+          "renderCalls": 486,
+          "captures": 41,
+          "capturesPerSec": 13.758
+        },
+        {
+          "screenCount": 4,
+          "arm": "5Hz",
+          "durationMs": 3026,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 3,
+            "p95": 6,
+            "p99": 6.8
+          },
+          "renderCalls": 486,
+          "captures": 14,
+          "capturesPerSec": 4.627
+        },
+        {
+          "screenCount": 4,
+          "arm": "5Hz",
+          "durationMs": 2850,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 10.9,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 2.9,
+            "p95": 5.5,
+            "p99": 6.3
+          },
+          "renderCalls": 486,
+          "captures": 13,
+          "capturesPerSec": 4.561
+        },
+        {
+          "screenCount": 4,
+          "arm": "active",
+          "durationMs": 2984,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 3.2,
+            "p95": 5.8,
+            "p99": 6.8
+          },
+          "renderCalls": 486,
+          "captures": 41,
+          "capturesPerSec": 13.74
+        },
+        {
+          "screenCount": 4,
+          "arm": "frozen-four",
+          "durationMs": 2870,
+          "frameIntervalMs": {
+            "n": 480,
+            "p50": 5.6,
+            "p95": 11.1,
+            "p99": 11.2
+          },
+          "submitFenceMs": {
+            "n": 480,
+            "p50": 3.3,
+            "p95": 5.8,
+            "p99": 6.3
+          },
+          "renderCalls": 486,
+          "captures": 0,
+          "capturesPerSec": 0.0
+        }
+      ],
+      "textROI": null,
+      "captureMs": {
+        "n": 222,
+        "p50": 27.33,
+        "p95": 37.35,
+        "p99": 44.39
+      },
+      "peakActiveCapturePerSource": 1,
+      "networkSocketBytes": {
+        "read": 219510,
+        "written": 7546189
+      },
+      "framePayloadBytes": 6270573,
+      "release": {
+        "cycles": 0,
+        "beforeTextures": 2,
+        "afterTextures": 2,
+        "viewerContextCycles": {
+          "cycles": 0,
+          "baseline": 9,
+          "end": 9,
+          "socketsBefore": 1,
+          "socketsAfter": 1
+        },
+        "idleCaptures": 0,
+        "contexts": 0,
+        "openSockets": 0,
+        "serverListening": false
+      }
+    }
+  ]
+}
