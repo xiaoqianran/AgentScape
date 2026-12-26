@@ -90,7 +90,7 @@
     "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.6.0",
-    "@pixiv/three-vrm": "3.6.1",
+    "@pixiv/three-vrm": "3.7.0",
     "@pixiv/three-vrm-animation": "3.6.1",
     "@recast-navigation/core": "^0.44.0",
     "@recast-navigation/generators": "^0.44.0",
