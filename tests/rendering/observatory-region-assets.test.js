@@ -67,12 +67,21 @@ describe('observatory regional visual assets',()=>{
       expect(api.status().residentIds).toEqual(['east']);
       expect(api.status().residentSources).toEqual({cabinet:1,robot:1});
       expect(api.status().residentVisualIds).toEqual(['east.cabinet','east.robot']);
+      expect(api.status().asset).toMatchObject({resources:2,references:2});
+      // A direct close with east still resident must release its exclusive robot.
+      // The deterministic loader supplies actual Three geometry and texture
+      // resources; disposal events below come from the production AssetLoader.
+      expect(records.get('robot')).toHaveLength(1);
+      expect(records.get('robot')[0].geometryDispose).not.toHaveBeenCalled();
+      expect(records.get('robot')[0].textureDispose).not.toHaveBeenCalled();
     }finally{await api.close();}
     expect(parent.children).toEqual([nonVisual]);
     expect(api.status().residentSources).toEqual({});
     expect(api.status().residentVisualIds).toEqual([]);
     expect(records.get('cabinet')[0].geometryDispose).toHaveBeenCalledTimes(1);
     expect(records.get('cabinet')[0].textureDispose).toHaveBeenCalledTimes(1);
+    expect(records.get('robot')[0].geometryDispose).toHaveBeenCalledTimes(1);
+    expect(records.get('robot')[0].textureDispose).toHaveBeenCalledTimes(1);
     expect(api.status().asset).toMatchObject({resources:0,references:0,estimatedResidentBytes:0});
   });
   it('close drains late results from a loader that ignores abort and waits the renderer fence',async()=>{
