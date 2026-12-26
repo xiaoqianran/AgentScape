@@ -147,3 +147,62 @@ MCP bridge and permission integration. PBR's actual canvas screenshot
 comparison is visual evidence; profile its preparation/apply steps rather
 than trying to remove rendering. Keep cross-tab, input, GPU context-loss
 and real storage/asset lifetime checks in their appropriate environment.
+
+### Life: validate the post-transaction district route without drawing it
+
+On base `bab3c44f`, the browser's full café workflow, wage, lamp purchase,
+installation, actual save/reload, navigation UI, music hall piano/audio
+control and creative workshop presentation remain. The repeated six-leg
+post-reload route is covered by a real integration test on the **same**
+district, not a fresh unrelated fixture: verified coffee, one wage, purchase
+and installation, `scene.save()` / `openScenePackage` with the economy codec,
+then verified solver arrivals within 0.3 m at all six destinations in the
+original order. The saved/restored actor and lamp positions, balance 4,
+stock 2, completed order and unchanged receipts are checked. The installed
+lamp remains on the home desk and moves less than 1 cm through the route.
+The browser checks its actual saved bundle and restored UI pose, and retains
+real arrivals at the music hall and creative workshop, C4 input/audio and
+the workshop control state. The full fresh-district integration test remains.
+
+One controlled pair on the same four-CPU software-rendered Chromium
+159.0.8154.6, one worker, production build, all real assertions passed:
+
+| Test | Before | After |
+|---|---:|---:|
+| Browser test body | 115.347 s | 91.330 s |
+| Browser runner including setup/build | 132.196 s | 108.030 s |
+| Added real restored route | — | 0.756 s |
+
+This is a single observed pair, not a whole-CI speedup estimate. The
+duplicate route now uses the existing native `pumpScene` fixed-step helper;
+no production clock, rendering, dependency, or CI-selection change.
+
+### PBR profile: reject a worker that does not reduce actual work
+
+At the same base, two diagnostic runs instrumented the unchanged real
+PBR material browser assertions (97.207 s and 108.734 s test body). Textured
+canvas screenshot took 20.802 s and 22.229 s, the wood asset's GLB
+optimization pass 18.236 s in the per-pass run. Actual IndexedDB write took
+11.1 ms; same 133712-byte wood/stone asset compiled in Node using the
+memory-store path in roughly 8–22 ms (not equivalent browser persistence).
+
+A further real-scene trace broke down the wood optimization: dedup 0.3 ms,
+bitmap creation 1.2 ms, drawImage 0.1 ms, one 128×128
+`OffscreenCanvas.getImageData()` call **22.220 s**, next pixel read 176.3 ms;
+total prune 22.429 s, weld 0.9 ms and GLB serialization 0.6 ms. That is
+observed wall time, not a GPU kernel benchmark. The installed
+ndarray-pixels browser decoder creates its own Canvas context and glTF
+Transform's prune has no supported decoder/readback-hint option.
+
+An isolated alternative executed the same complete visual compilation in a
+dedicated Worker, without changing dependencies, global Canvas behavior or
+optimization semantics. Five solid/near-solid/alpha/wood/stone cases
+produced identical optimized bytes, quality and resource metrics and
+cancellation passed. However, the genuine Studio test was 100.124 s inline
+versus 99.843 s in the worker; actual wood application was 26.532 versus
+26.755 s. The worker did not eliminate shared graphics readback contention
+and adds startup and lifecycle complexity. **Rejected**: no worker or
+production PBR changes shipped. Keep actual pixel comparison, resource
+validation and instance/revision verification. Future work should establish
+a supported CPU texture-read path or measure a bounded presentation
+submission strategy before changing production behavior.

@@ -91,3 +91,52 @@ it('walks all five locations and crosses the entire district in one physics worl
    }
  }finally{scene.close();}
 },60000);
+
+it('walks the full district after a verified cafe order, lamp installation and real save/reopen',async()=>{
+ const {actorId,destinations}=await import('../../apps/life/district.js');
+ const {lifeEconomyCodec,createLifeEconomy}=await import('../../apps/life/domain/economy/LifeEconomy.js');
+ const {initializeLifeCafe,fulfillLifeCoffee,readLifeCafe}=await import('../../apps/life/domain/economy/LifeCafe.js');
+ const {buyLifeLamp,placeLifeLamp}=await import('../../apps/life/domain/economy/LifeShop.js');
+ const {pumpScene}=await import('../helpers/pumpScene.js');
+ const codecs=[lifeEconomyCodec];
+ let scene=await openScene({project:createDistrictProject(),extensionCodecs:codecs});
+ const physical=async input=>{
+   const job=await pumpScene(scene,scene.waitJob(scene.interact({actor:actorId,...input}).id),{maxSteps:9000});
+   expect(job,JSON.stringify(job.result)).toMatchObject({status:'succeeded',result:{verification:{status:'verified'}}});
+ };
+ const navigate=async id=>{
+   const [, , position]=destinations.find(entry=>entry[0]===id);
+   await physical({action:'navigate',position});
+   const actual=scene.inspectPhysics({id:actorId}).position;
+   expect(Math.hypot(actual[0]-position[0],actual[2]-position[2]),id).toBeLessThan(.3);
+ };
+ try{
+   await initializeLifeCafe(scene);
+   for(let i=0;i<60;i++)scene.step();
+   const economy=createLifeEconomy(scene,{actorId});
+   await navigate('cafe');
+   await fulfillLifeCoffee(scene,economy,physical);
+   await navigate('shop');
+   await buyLifeLamp(scene,economy,physical,'district-lamp-purchase');
+   await placeLifeLamp(scene,economy,physical);
+   const expected=await readLifeCafe(scene,economy);
+   expect(expected).toMatchObject({balance:4,stock:2,orderStatus:'completed',supported:true,
+     receipts:[{kind:'wage',amount:12},{kind:'purchase',amount:8}],lamp:{ownerId:actorId,installed:true,onCounter:false}});
+   const lamp=scene.inspectPhysics({id:'shop_lamp'}).position;
+   const player=scene.inspectPhysics({id:actorId}).position;
+   const bundle=(await scene.save()).value;
+   scene.close();
+   scene=await openScenePackage(bundle,{extensionCodecs:codecs});
+   const restored=createLifeEconomy(scene,{actorId});
+   expect(await readLifeCafe(scene,restored)).toEqual(expected);
+   expect(scene.inspectPhysics({id:'shop_lamp'}).position).toEqual(lamp);
+   expect(scene.inspectPhysics({id:actorId}).position).toEqual(player);
+   for(const id of ['music_hall','home','cafe','shop','creation_studio','music_hall']){
+     await navigate(id);
+     expect(await readLifeCafe(scene,restored)).toEqual(expected);
+   }
+   const lampAfter=scene.inspectPhysics({id:'shop_lamp'}).position;
+   expect(Math.hypot(...lampAfter.map((value,i)=>value-lamp[i]))).toBeLessThan(.01);
+   expect(scene.verify([{id:'installed-lamp',kind:'relation-exists',subject:'shop_lamp',predicate:'ON',object:'home_desk'}]).verification.status).toBe('verified');
+ }finally{scene.close();}
+},60000);
