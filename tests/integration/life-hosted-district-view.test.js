@@ -43,8 +43,20 @@ it('projects only committed markers and coalesces redraw, resize and disposal wi
     expect(marker('life_player').position.x).toBe(-7);
     view.update({life_player:[7,0,.7]});expect(marker('life_resident_a').visible).toBe(false);draw();
     expect(host.render).toHaveBeenCalledTimes(2);
+    const transforms={home_desk:{position:[-7,0,-1.6],quaternion:[0,0,0,1]},
+      shop_counter:{position:[7,0,-1.65],quaternion:[0,0,0,1]},shop_lamp:{position:[7,1.08,-1.3],quaternion:[0,0,0,1]}};
+    const lamp=marker('shop_lamp');expect(lamp.visible).toBe(false);
+    view.update({life_player:[7,0,.7]},transforms);draw();
+    expect(lamp.visible).toBe(true);expect(lamp.position.toArray()).toEqual([7,1.08,-1.3]);
+    const installed={...transforms,shop_lamp:{position:[-7,1.08,-1.6],quaternion:[0,0,0,1]}};
+    expect(()=>view.update(a,{...installed,shop_lamp:{position:[0,0,0],quaternion:[0,0,0,0]}})).toThrow('HOSTED_DISTRICT_BAD_OBJECTS');
+    expect(marker('life_player').position.x).toBe(7);expect(lamp.position.x).toBe(7);
+    view.update({life_player:[7,0,.7]},installed);draw();
+    expect(marker('shop_lamp')).toBe(lamp);expect(lamp.position.x).toBe(-7);
+    expect(host.scene.children.filter(o=>o.name==='shop_lamp')).toHaveLength(1);
+    view.update({life_player:[7,0,.7]},installed);expect(pending.size).toBe(0);
     host.observer.cb();expect(host.resize).toHaveBeenCalledTimes(1);draw();
-    expect(host.render).toHaveBeenCalledTimes(3);
+    expect(host.render).toHaveBeenCalledTimes(5);
     host.controls.addEventListener.mock.calls[0][1]();expect(pending.size).toBe(1);
     const released=vi.fn();marker('life_player').geometry.addEventListener('dispose',released);
     await view.dispose();await view.dispose();

@@ -4,8 +4,10 @@ const residents=['life_resident_a','life_resident_b'],actors=['life_player',...r
 const label={life_player:'玩家',life_resident_a:'居民 A',life_resident_b:'居民 B'};
 // These are host pre-admission rejections; no intent was persisted. Other
 // errors and transport loss may happen after a durable write, so stay locked.
-const coffeeRejections=new Set(['LIFE_PLAYER_STALE_SESSION','LIFE_PLAYER_VERSION_CONFLICT','LIFE_PLAYER_CAPACITY',
-  'LIFE_CAFE_ALREADY_COMPLETED','LIFE_CAFE_REVIEW_REQUIRED']);
+const economyActions=new Set(['coffee','buy-lamp','place-lamp']);
+const economyRejections=new Set(['LIFE_PLAYER_STALE_SESSION','LIFE_PLAYER_VERSION_CONFLICT','LIFE_PLAYER_CAPACITY',
+  'LIFE_CAFE_ALREADY_COMPLETED','LIFE_CAFE_REVIEW_REQUIRED','LIFE_PLAYER_REQUEST_CONFLICT',
+  'LIFE_SHOP_REVIEW_REQUIRED','LIFE_SHOP_NOT_OWNED','LIFE_SHOP_ALREADY_INSTALLED']);
 const $=id=>document.getElementById(id);
 
 function endpoint(value){
@@ -29,6 +31,9 @@ export function mountHostedLife(){
   <div class="summary"><span>咖啡豆</span><strong id="host-stock">—</strong></div>
   <div class="summary"><span>钱包</span><strong id="host-wallet">—</strong></div>
   <p id="host-coffee-proof" class="subtle"></p><button id="host-coffee" disabled>制作、送达并领取工资</button>
+  <h2>商店台灯</h2><div class="summary"><span>台灯</span><strong id="host-lamp-status">—</strong></div>
+  <p id="host-lamp-proof" class="subtle"></p><button id="host-buy-lamp" disabled>购买台灯</button>
+  <button id="host-place-lamp" disabled>将台灯放到住宅桌面</button>
   <h2>玩家步行</h2><div id="host-destinations"></div></section>
   <section id="host-operator" hidden><h2>居民日程管理员</h2><label>居民<select id="host-resident"><option value="life_resident_a">居民 A</option><option value="life_resident_b">居民 B</option></select></label>
   <label>活动<select id="host-activity"><option value="shift">工作室值班</option><option value="break">回住宅休息地点</option><option value="meeting">共同会面</option></select></label>
@@ -43,7 +48,8 @@ export function mountHostedLife(){
   for(const id of actors){
     const marker=document.createElement('div');marker.className='host-marker';marker.dataset.actor=id;marker.textContent=label[id];marker.hidden=true;map.append(marker);
   }
-  let connection=null,snapshot=null,stale=true,busy=false,reading=false,timer,projection=null,coffeeIntent=null;
+  const lampMarker=document.createElement('div');lampMarker.className='host-marker host-lamp';lampMarker.textContent='台灯';lampMarker.hidden=true;map.append(lampMarker);
+  let connection=null,snapshot=null,stale=true,busy=false,reading=false,timer,projection=null,actionIntent=null;
   function disposeProjection(){
     const old=projection;projection=null;map.hidden=false;$('host-view-mode').textContent='二维布局（无本地物理）';
     if(old){old.container.remove();if(old.view)void old.view.dispose()?.catch(()=>{});}
@@ -57,7 +63,7 @@ export function mountHostedLife(){
       candidate.view=view;$('host-view-mode').textContent='三维位置投影（无本地物理）';
       const canvas=container.querySelector('canvas');
       canvas?.addEventListener('webglcontextlost',()=>{if(projection===candidate)disposeProjection();},{once:true});
-      view.update(snapshot?.positions??{});container.classList.add('ready');map.hidden=true;
+      view.update(snapshot?.positions??{},snapshot?.objects??{});container.classList.add('ready');map.hidden=true;
     }).catch(()=>{if(projection===candidate)disposeProjection();});
   }
   const controls=()=>{
@@ -67,9 +73,13 @@ export function mountHostedLife(){
     $('host-player').hidden=snapshot?.role!=='player';
     $('host-operator').hidden=snapshot?.role!=='operator';
     const economy=snapshot?.economy;
-    const unknownCoffee=snapshot?.playerRequests?.some(r=>r.activity==='coffee'&&r.status!=='verified');
-    const waitingCoffee=coffeeIntent?.url===connection?.url&&coffeeIntent?.resolved===false;
-    $('host-coffee').disabled=!enabled||snapshot?.role!=='player'||!economy||economy.orderStatus!=='pending'||unknownCoffee||waitingCoffee||snapshot.playerRequests?.length>=256;
+    const unknown=snapshot?.playerRequests?.some(r=>economyActions.has(r.activity)&&r.status!=='verified');
+    const waiting=actionIntent?.url===connection?.url&&actionIntent?.resolved===false;
+    const canAct=enabled&&snapshot?.role==='player'&&economy&&!unknown&&!waiting&&snapshot.playerRequests?.length<256;
+    const lamp=economy?.lamp;
+    $('host-coffee').disabled=!canAct||economy.orderStatus!=='pending';
+    $('host-buy-lamp').disabled=!canAct||!lamp||lamp.ownerId!==null||!lamp.onCounter||economy.balance<lamp.price;
+    $('host-place-lamp').disabled=!canAct||!lamp||lamp.ownerId!=='life_player'||lamp.installed||!lamp.onCounter;
     $('host-schedule').disabled=!enabled;
     for(const el of $('host-destinations').children)el.disabled=!enabled;
   };
@@ -87,24 +97,33 @@ export function mountHostedLife(){
       const pos=v.positions[marker.dataset.actor];marker.hidden=!pos;
       if(pos){marker.style.left=((pos[0]+19)/38*100)+'%';marker.style.top=((pos[2]+7.5)/15*100)+'%';}
     }
+    const lampPosition=v.objects?.shop_lamp?.position;lampMarker.hidden=!lampPosition;
+    if(lampPosition){lampMarker.style.left=((lampPosition[0]+19)/38*100)+'%';lampMarker.style.top=((lampPosition[2]+7.5)/15*100)+'%';}
     const list=(id,rows,format)=>$(id).replaceChildren(...rows.map(row=>{
       const item=document.createElement('li');item.dataset.requestId=row.id;item.textContent=format(row);return item;
     }));
     list('host-receipts',v.playerRequests??v.receipts??[],r=>r.id+' · '+r.status+(r.place?' · '+r.place:'')+
-      (r.activity==='coffee'?' · 咖啡订单'+(r.wage?' · 工资 +'+r.wage.amount:''):''));
+      (r.activity==='coffee'?' · 咖啡订单'+(r.wage?' · 工资 +'+r.wage.amount:''):
+        r.activity==='buy-lamp'?' · 购买台灯'+(r.purchase?' · 支出 '+r.purchase.amount:''):
+        r.activity==='place-lamp'?' · 台灯放置':''));
     const e=v.role==='player'?v.economy:null;
     $('host-order-status').dataset.state=e?.orderStatus??'';
     $('host-order-status').textContent=e?.orderStatus==='completed'?'已送达':e?.orderStatus==='pending'?'待制作':e?.orderStatus??'—';
     $('host-stock').textContent=e?.stock??'—';$('host-wallet').textContent=e?.balance??'—';
     $('host-coffee-proof').textContent=e?.supported?'已提交实体咖啡杯，客桌物理支撑已验证。':e?'尚无已验证送达回执。':'';
-    if(v.role==='player'&&coffeeIntent?.url===connection?.url){
-      const receipt=v.playerRequests?.find(r=>r.id===coffeeIntent.id);
-      coffeeIntent.resolved=receipt?.status==='verified';
-      $('host-intent').textContent='请求 '+coffeeIntent.id+' · '+(receipt?.status??'未确认；宿主尚无该请求回执')+' · 不自动重发';
+    const lamp=e?.lamp,lampState=lamp?.installed?'installed':lamp?.ownerId==='life_player'?'owned':lamp?.onCounter?'for-sale':'';
+    $('host-lamp-status').dataset.state=lampState;
+    $('host-lamp-status').textContent=lampState==='installed'?'已放在住宅':lampState==='owned'?'已购买':lampState==='for-sale'?'待购买':'—';
+    $('host-lamp-proof').textContent=lamp?.installed?'住宅桌面物理支撑已验证。':lamp?.onCounter?'店内柜台物理支撑已验证。':'';
+    $('host-buy-lamp').textContent=lamp?'购买台灯（'+lamp.price+'）':'购买台灯';
+    if(v.role==='player'&&actionIntent?.url===connection?.url){
+      const receipt=v.playerRequests?.find(r=>r.id===actionIntent.id);
+      actionIntent.resolved=receipt?.status==='verified';
+      $('host-intent').textContent='请求 '+actionIntent.id+' · '+(receipt?.status??'未确认；宿主尚无该请求回执')+' · 不自动重发';
     }
     list('host-events',v.events??[],r=>r.label+' · '+r.status);
     if(projection?.view){
-      try{projection.view.update(v.positions);}catch{disposeProjection();}
+      try{projection.view.update(v.positions,v.objects??{});}catch{disposeProjection();}
     }
     controls();
   }
@@ -138,7 +157,8 @@ export function mountHostedLife(){
     for(const id of ['host-poses','host-events','host-receipts','host-role','host-intent'])$(id).replaceChildren();
     $('host-order-status').dataset.state='';
     for(const id of ['host-order-status','host-stock','host-wallet'])$(id).textContent='—';
-    $('host-coffee-proof').textContent='';controls();
+    $('host-coffee-proof').textContent='';lampMarker.hidden=true;
+    $('host-lamp-status').dataset.state='';$('host-lamp-status').textContent='—';$('host-lamp-proof').textContent='';controls();
   }
   $('host-connect').onsubmit=e=>{
     e.preventDefault();if(connection)return;
@@ -152,18 +172,18 @@ export function mountHostedLife(){
     const c=connection,v=snapshot;if(!c||!v||busy||stale||v.fault)return;
     const id=crypto.randomUUID();
     const body=operation==='walk'?{id,epoch:v.epoch,expectedVersion:v.playerVersion,place}
-      :operation==='coffee'?{id,epoch:v.epoch,expectedVersion:v.playerVersion}
+      :economyActions.has(operation)?{id,epoch:v.epoch,expectedVersion:v.playerVersion}
       :{id,epoch:v.epoch,expectedRevision:v.revision,residentId:$('host-resident').value,activity:$('host-activity').value,dueMinute:v.gameMinute};
-    if(operation==='coffee')coffeeIntent={url:c.url,id,resolved:false};
-    else if(coffeeIntent?.resolved)coffeeIntent=null;
+    if(economyActions.has(operation))actionIntent={url:c.url,id,resolved:false};
+    else if(actionIntent?.resolved)actionIntent=null;
     busy=true;controls();$('host-intent').textContent='请求 '+id+' · 正在等待，不会自动重发';
     try{
       const result=await request(c,operation,body);
       if(connection===c)$('host-intent').textContent='请求 '+id+' · '+result.status;
     }catch(e){
       if(connection===c){
-        if(operation==='coffee'&&e.status===400&&coffeeRejections.has(e.code)){
-          coffeeIntent=null;$('host-intent').textContent='请求 '+id+' · 宿主未接纳（'+e.code+'），刷新后可核对状态，不自动重发';
+        if(economyActions.has(operation)&&e.status===400&&economyRejections.has(e.code)){
+          actionIntent=null;$('host-intent').textContent='请求 '+id+' · 宿主未接纳（'+e.code+'），刷新后可核对状态，不自动重发';
         }else $('host-intent').textContent='请求 '+id+' · 未确认，请核对宿主回执，不自动重试';
         failed(e.message);
       }
@@ -172,6 +192,8 @@ export function mountHostedLife(){
     }
   }
   $('host-coffee').onclick=()=>void write('coffee');
+  $('host-buy-lamp').onclick=()=>void write('buy-lamp');
+  $('host-place-lamp').onclick=()=>void write('place-lamp');
   $('host-schedule').onclick=()=>void write('schedule');
   timer=setInterval(()=>void refresh(),1000);controls();
   addEventListener('pagehide',()=>{clearInterval(timer);timer=null;disconnect();});
