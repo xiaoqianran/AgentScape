@@ -146,7 +146,7 @@ export async function withResidentShiftHost(options,serve){
       function finances(day){
         const lamp=economyView.lamp;
         const uncertain=record.playerRequests?.some(r=>r.activity&&r.status==='unknown');
-        return {balance:wallet.balance,price:lamp.price,wage:coffeeWage,
+        return {lampAvailable:!lamp.ownerId&&lamp.onCounter&&!uncertain,balance:wallet.balance,price:lamp.price,wage:coffeeWage,
           canWork:!uncertain&&economyView.stock>(economyView.orderStatus==='pending'?1:0)&&
             !wallet.receipts.some(r=>r.orderId===jobId(day)),
           canBuy:!uncertain&&!lamp.ownerId&&lamp.onCounter&&wallet.balance>=lamp.price,
@@ -176,13 +176,21 @@ export async function withResidentShiftHost(options,serve){
         const work=tail.then(()=>{if(fault)fail('LIFE_SHIFT_REOPEN_REQUIRED');return fn();});
         tail=work.catch(()=>{});return work;
       };
-      const autonomy=()=>enabled?{autonomy:{...(record.autonomy??initial()),balance:wallet.balance,
-        ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}}:{};
+      const autonomy=(minute,privateView)=>{
+        if(!enabled)return {};
+        const state=record.autonomy??initial();
+        const {memory,...visible}=state;
+        const at=state.paused?(state.history.at(-1)?.minute??0):minute;
+        const finance=finances(Math.floor(at/1440));
+        const {agenda}=plan(state,at,'street',finance);
+        return {autonomy:{...visible,...(privateView?{memory,agenda}:{}),balance:wallet.balance,
+          ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
+      };
       const observe=p=>{
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({epoch:v.epoch,sequence,gameMinute:v.gameMinute,
-          fault:fault||v.fault,positions:poses,...autonomy(),playerVersion:(record.playerRequests??[]).length,playerRequests:record.playerRequests??[],economy:economyView,objects});
+          fault:fault||v.fault,positions:poses,...autonomy(v.gameMinute,false),playerVersion:(record.playerRequests??[]).length,playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
         const complete=record.receipts.filter(r=>r.status==='verified');
         const label=r=>events.find(e=>e.id===r.id).label;
@@ -198,7 +206,7 @@ export async function withResidentShiftHost(options,serve){
             if(p===principal)return r;
             const {peer,...own}=r;return own;
           }),
-          ...(allow(resident)?autonomy():{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
+          ...(allow(resident)?autonomy(v.gameMinute,true):{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
       };
       async function wake(){
         const v=await clock.tick(principal);
@@ -263,8 +271,9 @@ export async function withResidentShiftHost(options,serve){
               ok=false;
             }
           }
-          const next=advance({...state,day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok);
-          const updated=committedPositions(),updatedWallet=residentWallet().status();
+          const updatedWallet=residentWallet().status();
+          const next=advance({...state,day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance);
+          const updated=committedPositions();
           const cafe=await readLifeCafe(scene,economy),items=committedLifeObjects(scene);
           await persist({...record,autonomy:next,bundle:(await scene.save()).value});
           poses=updated;wallet=updatedWallet;economyView=cafe;objects=items;

@@ -59,3 +59,29 @@ it('rolls back an interrupted trade without losing beans, then respects a player
     expect(h.observe(player).autonomy.lampOwned).toBe(false);
   });
 }),30000);
+
+it('carries a verified three-day plan across host restarts without sharing the diary',()=>fixture(async({open,player,b,tick})=>{
+  const inputs=[];
+  const autonomy={policy:async view=>{
+    inputs.push(view);
+    return {actionId:view.preferred};
+  }};
+  for(const [day,expected] of ['work_cafe','buy_lamp','place_lamp'].entries()){
+    await open({autonomy},async h=>{
+      const a=await tick(h,24);
+      expect(a.history.at(-1)).toMatchObject({action:expected,status:'verified',source:'model'});
+      expect(a.memory.days).toHaveLength(day+1);
+      expect(h.observe(player).autonomy.memory).toBeUndefined();
+      expect(h.observe(b).autonomy).toBeUndefined();
+      if(day===2){
+        expect(a.lampInstalled).toBe(true);
+        expect(a.balance).toBe(4);
+        expect(a.agenda).not.toContain('buy_lamp');
+      }
+    });
+  }
+  expect(inputs[1].memory.yesterday.earned).toBe(12);
+  expect(inputs[2].memory.yesterday.spent).toBe(8);
+  expect(inputs[2].carried).toContain('place_lamp');
+  expect(inputs[2].actions).not.toContain('buy_lamp');
+}),30000);

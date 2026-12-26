@@ -58,3 +58,9 @@ Open /apps/life/?mode=host and connect as operator to pause or resume autonomous
 With autonomy enabled, the host enrolls A once with zero credits. Each simulated day can offer one coffee shift while supplies last. Of three portions, one stays reserved for the original player order until fulfilled. The two resident orders use separate physical guest tables. This district has no automatic restock. A verified delivery earns 12 credits. The shared shop has one desk lamp for 8. Either the player or A may buy it first. Only its owner can take it home. Disabling autonomy keeps purchases and wages intact.
 
 The model selects only offered activity IDs. The host supplies actor, order, product and price. A trade commits with its physical scene and history, or the previous saved scene is reopened. Uncertain player trades block autonomous transactions until resolved. Operator and player panels show A's balance, wage count and lamp status.
+
+### Resident A journal and cross-day planning (R4)
+
+In hosted mode, connect as operator or A and expand the resident journal. The player and B do not receive A's journal or agenda. The host keeps eight recent events, summaries of up to 30 active simulation days, pending activities and the last successful day per activity. Legacy event fragments are marked partial. Skipped days create no synthetic work or income.
+
+Each decision checks current cash, availability, ownership, fatigue and location. Yesterday's missed visit can take priority over optional work. Failed choices are deferred when alternatives exist. The model sees recent and relevant summaries, a preferred activity and only currently eligible actions. It can defer the preference. All summaries derive from committed host outcomes. Earnings and expenses use the actual ledger delta. The journal shares the world checkpoint and does not require a second store or an additional model request.

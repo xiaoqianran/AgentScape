@@ -25,7 +25,7 @@ export function mountHostedLife(){
   <form id="host-connect"><label>本机地址<input id="host-url" value="http://127.0.0.1:39016" required></label>
   <label>专用令牌<input id="host-token" type="password" required autocomplete="off"></label><button>连接</button></form>
   <button id="host-disconnect" disabled>断开</button><p id="host-status" role="status">未连接</p>
-  <div id="host-role"></div><div id="host-luna"></div><div id="host-poses"></div>
+  <div id="host-role"></div><div id="host-luna"></div><details id="host-journal" hidden><summary>居民 A · 生活日记与计划</summary><div id="host-days"></div></details><div id="host-poses"></div>
   <section id="host-player" hidden><h2>咖啡订单</h2>
   <div class="summary"><span>订单</span><strong id="host-order-status">—</strong></div>
   <div class="summary"><span>咖啡豆</span><strong id="host-stock">—</strong></div>
@@ -92,6 +92,15 @@ export function mountHostedLife(){
     const a=v.autonomy,last=a?.history.at(-1);
     const names={work_cafe:'咖啡配送',buy_lamp:'购买台灯',place_lamp:'放置台灯',home:'回家',music_hall:'去音乐厅',creation_studio:'去工作室',shop:'去商店',cafe:'去咖啡厅',rest:'休息',wait:'等待',stroll:'散步'};
     const source={model:'模型',rule:'规则',fallback:'降级'};
+    $('host-journal').hidden=!a?.agenda;
+    const describe=counts=>Object.entries(counts).map(([key,n])=>names[key]+' ×'+n).join('、');
+    const agenda=keys=>keys.map(key=>names[key]).join(' → ')||'自由活动';
+    const lines=a?.agenda?['第 '+(Math.floor(v.gameMinute/1440)+1)+' 天 · 计划 '+agenda(a.agenda)]:[];
+    for(const row of [...(a?.memory?.days??[])].reverse()){
+      lines.push(['第 '+(row.day+1)+' 天',describe(row.done),row.partial?'旧存档片段':'收入 '+row.earned+' / 支出 '+row.spent,
+        Object.keys(row.blocked).length?'受阻 '+describe(row.blocked):'',row.unfinished.length?'待办 '+agenda(row.unfinished):''].filter(Boolean).join(' · '));
+    }
+    $('host-days').replaceChildren(...lines.map(text=>{const p=document.createElement('p');p.textContent=text;return p;}));
     $('host-luna').textContent=a?['居民 A · '+(a.paused?'已暂停':'自主运行'),'精力 '+a.energy,'愉悦度 '+a.enjoyment,
       last?names[last.action]+' · '+source[last.source]+(last.status==='blocked'?' · 受阻':''):'等待首次决策',
       '余额 '+a.balance,'已领薪 '+a.ledger.filter(r=>r.kind==='wage').length+' 次',
@@ -165,7 +174,8 @@ export function mountHostedLife(){
     $('badge').textContent='宿主模式 · 未连接';$('host-status').textContent='已断开，本地模式未启动';
     $('host-freshness').textContent='尚无已验证位置';
     for(const m of map.querySelectorAll('[data-actor]'))m.hidden=true;
-    for(const id of ['host-luna','host-poses','host-events','host-receipts','host-role','host-intent'])$(id).replaceChildren();
+    $('host-journal').hidden=true;
+    for(const id of ['host-days','host-luna','host-poses','host-events','host-receipts','host-role','host-intent'])$(id).replaceChildren();
     $('host-order-status').dataset.state='';
     for(const id of ['host-order-status','host-stock','host-wallet'])$(id).textContent='—';
     $('host-coffee-proof').textContent='';lampMarker.hidden=true;
