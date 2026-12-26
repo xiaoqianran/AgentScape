@@ -66,3 +66,14 @@ For the observatory **delayed GLB / collision** test only, compare the same 1440
 | DPR 0.5 | 22.028, 19.284 | 20.656 |
 
 Four paired cloud runs passed; 25.771 s (55.5%) mean reduction for this test, not for the entire workflow. Canvas backing storage decreased from 1394×783 to 697×391 without changing the CSS dimensions. The actual delayed asset was pending at entry, verified movement ended at the same position and returned joint travel of about 0.075 m, 64 forest cells remained covered, and resources were fully released. Physics receipt ticks can differ with wall-clock scheduling. This is not pixel equivalence. The cloud experiment used official Chrome for Testing 159.0.8154.6 (same version as the pinned Playwright browser) with system FFmpeg 7.1.6 because the Playwright CDN was unavailable, not a hosted GitHub timing result. The exact final fixture override is checked again by the production CI suite.
+
+**Refresh shard weights from real reports.** Parsed 18 official Playwright JSON artifacts from three completed runs. The 101 tracked spec files and 192 tests (189 pass, 3 existing skips) match each run's six assignments exactly. The new weights use the per-spec median of [#103 main](https://github.com/xiaoqianran/AgentScape/actions/runs/51929228804) and [#104 PR](https://github.com/xiaoqianran/AgentScape/actions/runs/51929463764). Keep [#104 main](https://github.com/xiaoqianran/AgentScape/actions/runs/51930654315) as independent holdout, not a training input. Replay the old and new schedules using its actual per-spec durations:
+
+| Partition | Holdout per-shard test-body sum (s) | Maximum |
+|---|---|---:|
+| Old | 637.604, 582.513, 745.672, 613.382, 590.375, 425.528 | 745.672 |
+| Updated | 656.725, 625.792, 596.286, 567.199, 521.569, 627.503 | 656.725 |
+
+No files are omitted or duplicated; estimated longest test-body load improves 88.947 s (11.93%). Total test-body work is identical. This is a counterfactual held-out replay, not a promised hosted wall-clock reduction; actual timing includes scheduling, runner differences and asset preparation.
+
+**Do not globally increase workers yet.** Four fixed existing Chromium specs (real MCP/physics, outliner, history, shared repository) passed 4/4 at both 1 and 2 workers, using the same software-rendered cloud browser and four-CPU affinity. One paired end-to-end run was 132.889 → 110.404 s (16.9% less wall time), but sampled peak descendant-tree RSS rose from about 2399 to 3398 MiB (shared pages may be double counted), and two overlapping rendering tests slowed by about 51% and 55%. The small sample does not establish full-suite isolation or hosted-CI benefit. Keep the one-worker default; the existing Playwright CLI `--workers=2` permits a controlled follow-up without adding configuration.
