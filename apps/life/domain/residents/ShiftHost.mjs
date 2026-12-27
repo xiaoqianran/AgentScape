@@ -8,13 +8,14 @@ import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapsho
 import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectTransform.js';
 import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPracticeBinding} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
-import {trades,residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
+import {residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
+import {workAction} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
 import {enrollLifeAccount,lifeEconomyCodec,createLifeEconomy} from '../economy/LifeEconomy.js';
-import {coffeeWage,verifyResidentPay,ensureDeliveryTables,initializeLifeCafe,readLifeCafe,fulfillLifeCoffee} from '../economy/LifeCafe.js';
+import {resolveWorkContent,workAuthorized,verifyResidentPay,ensureDeliveryTables,initializeLifeCafe,readLifeCommerce,fulfillLifeCoffee,fulfillLifeWork} from '../economy/LifeCafe.js';
 import {buyLifeLamp,placeLifeLamp,committedLifeObjects,lampId,desk} from '../economy/LifeShop.js';
 
 const SHIFT='Studio opening shift', BREAK='Home break arrival', MEETING='Studio rendezvous';
@@ -111,6 +112,7 @@ async function arrive(scene,event,maxSteps){
 export async function withResidentShiftHost(options,serve){
   const {principal,directory,worldId,ownerId,grants=new Map(),playerPrincipal=null,pollMs=60000,maxSteps=6000}=options;
   const readers=new Map(grants);
+  const workContent=resolveWorkContent(options.workContent),work=workContent.binding;
   if(playerPrincipal!==null&&(typeof playerPrincipal!=='object'||playerPrincipal===principal||readers.has(playerPrincipal))||
       [...readers].some(([key,id])=>key===principal||!key||typeof key!=='object'||!residentIds.includes(id))||
       !Number.isSafeInteger(pollMs)||pollMs<1||pollMs>2147483647||
@@ -180,7 +182,7 @@ export async function withResidentShiftHost(options,serve){
     let tail=Promise.resolve(),closed=false,fault=false,timer,sequence=0;
     const persist=async next=>{await disk.write(next);record=next;sequence++;};
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
-    let poses,economyView,objects;
+    let poses,economyView,objects,workAvailable=false;
     try{
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
       if(migrated&&record?.playerRequests?.some(r=>r.activity))fail('LIFE_CAFE_BAD_CHECKPOINT');
@@ -188,29 +190,37 @@ export async function withResidentShiftHost(options,serve){
         const added=await scene.addModel(object);
         if(added.status!=='succeeded')fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
       }
-      if(migrated)await initializeLifeCafe(scene);
+      if(!existing)for(const object of workContent.objects){
+        const added=await scene.addModel(object);
+        if(added.status!=='succeeded')fail('LIFE_WORK_OBJECT_REJECTED');
+      }
+      if(migrated)await initializeLifeCafe(scene,work);
       const accounts=scene.extensionState.get(lifeEconomyCodec.id).definition.accounts??[];
       if(accounts.some(id=>id!==resident))fail('LIFE_CAFE_BAD_CHECKPOINT');
       const enrolling=enabled&&!accounts.includes(resident);
       if(enrolling){
         await enrollLifeAccount(scene,resident);
-        await ensureDeliveryTables(scene);
+        await ensureDeliveryTables(scene,work);
       }
       let economy=createLifeEconomy(scene,{actorId});
       const residentWallet=()=>createLifeEconomy(scene,{actorId:resident});
       let wallet=enabled?residentWallet().status():null;
-      if(accounts.includes(resident))await verifyResidentPay(scene,residentWallet().status());
-      const jobId=day=>'cafe_'+resident+'_'+day;
+      if(accounts.includes(resident))await verifyResidentPay(scene,residentWallet().status(),work);
+      const jobId=day=>work.orderPrefix+'_'+resident+'_'+day;
+      const readCafe=async()=>{
+        const status=await readLifeCommerce(scene,economy,work);workAvailable=status.workAvailable;return status.cafe;
+      };
       function finances(day){
         const lamp=economyView.lamp;
         const uncertain=record.playerRequests?.some(r=>r.activity&&r.status==='unknown');
-        return {lampAvailable:!lamp.ownerId&&lamp.onCounter&&!uncertain,balance:wallet.balance,price:lamp.price,wage:coffeeWage,
-          canWork:!uncertain&&economyView.stock>(economyView.orderStatus==='pending'?1:0)&&
+        return {lampAvailable:!lamp.ownerId&&lamp.onCounter&&!uncertain,balance:wallet.balance,price:lamp.price,wage:work.wage,
+          canWork:!uncertain&&workAvailable&&workAuthorized(workContent.authorize,resident,work)&&
+            wallet.receipts.filter(r=>r.kind==='wage').length<work.deliveryIds.length&&
             !wallet.receipts.some(r=>r.orderId===jobId(day)),
           canBuy:!uncertain&&!lamp.ownerId&&lamp.onCounter&&wallet.balance>=lamp.price,
           canPlace:!uncertain&&lamp.ownerId===resident&&lamp.onCounter&&!lamp.installed};
       }
-      economyView=await readLifeCafe(scene,economy);
+      economyView=await readCafe();
       if(!record)await persist({worldKey:crypto.randomUUID(),schema:'agentscape.life-shifts.v1',scope,bundle:(await scene.save()).value,receipts:[]});
       else if(record.receipts.some(r=>r.status==='started')||record.playerRequests?.some(r=>r.status==='started')){
         const recover=rows=>rows.map(r=>r.status==='started'?{...r,status:'unknown'}:r);
@@ -300,7 +310,7 @@ export async function withResidentShiftHost(options,serve){
         const started={id:event.id,residentId:event.residentId,status:'started'};
         try{
           await persist({...record,receipts:[...record.receipts,started]});
-          const result=await arrive(scene,event,maxSteps),nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy),nextObjects=committedLifeObjects(scene);
+          const result=await arrive(scene,event,maxSteps),nextPoses=committedPositions(),nextEconomy=await readCafe(),nextObjects=committedLifeObjects(scene);
           await persist({...record,bundle:(await scene.save()).value,receipts:[...record.receipts.slice(0,-1),result]});
           poses=nextPoses;economyView=nextEconomy;objects=nextObjects;
         }catch(error){fault=true;clearInterval(timer);throw error;}
@@ -357,6 +367,15 @@ export async function withResidentShiftHost(options,serve){
         });
       }
 
+      const tradeHandlers={
+        [workAction]:async(account,physical,day)=>{
+          await fulfillLifeWork(scene,account,physical,work,jobId(day),workContent.authorize);
+          // Optional content-defined aisle clearance after verified delivery.
+          if(localPlan&&work.exitPosition)await navigate(scene,resident,work.exitPosition,maxSteps);
+        },
+        buy_lamp:(account,physical)=>buyLifeLamp(scene,account,physical,crypto.randomUUID()),
+        place_lamp:(account,physical)=>placeLifeLamp(scene,account,physical)
+      };
       async function perform(resident,state,intent,minute,decision,partner=null){
           const a=decision.action;
           let target=a==='stroll'?[poses[resident][0]<0?3:-3,0,2.8]:stops[a];
@@ -407,18 +426,12 @@ export async function withResidentShiftHost(options,serve){
               piano=await rehearse(scene,resident,piano,intent.day,
                 input=>runJob(scene,scene.interact(input).id,maxSteps),targetId);
             }catch(error){ok=false;console.warn('Practice blocked',error.code??error.message);}
-          }else if(trades.includes(a)){
+          }else if(Object.hasOwn(tradeHandlers,a)){
             if(resident!==residentIds[0])fail('LIFE_SHIFT_FORBIDDEN');
             const account=residentWallet();
             const physical=input=>runJob(scene,scene.interact({actor:resident,...input}).id,maxSteps);
             try{
-              if(a==='work_cafe'){
-                await fulfillLifeCoffee(scene,account,physical,jobId(intent.day));
-                // Clear the delivery aisle before the next player order, even if paused.
-                if(localPlan)await navigate(scene,resident,[-3.4,0,3.3],maxSteps);
-              }
-              else if(a==='buy_lamp')await buyLifeLamp(scene,account,physical,crypto.randomUUID());
-              else await placeLifeLamp(scene,account,physical);
+              await tradeHandlers[a](account,physical,intent.day);
             }catch(error){
               // No external effects. Discard partial reservations, carries and payments together.
               scene.close();
@@ -440,7 +453,7 @@ export async function withResidentShiftHost(options,serve){
           if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
             next.next=minute+60-minute%60;
           const updated=committedPositions();
-          const cafe=await readLifeCafe(scene,economy),items=committedLifeObjects(scene);
+          const cafe=await readCafe(),items=committedLifeObjects(scene);
           const changes=resident===residentIds[0]?{autonomy:next}:{peerState:next};
           if(partner){
             changes.peerState=advance({...partner.state,day:intent.day,calls:0},minute,decision,ok,partner.intent.agenda);
@@ -496,7 +509,7 @@ export async function withResidentShiftHost(options,serve){
             await startRequest(started);
             const physical=async input=>runJob(scene,scene.interact({actor:actorId,...input}).id,maxSteps);
             const outcome=activity==='buy-lamp'?await buyLifeLamp(scene,economy,physical,id):await placeLifeLamp(scene,economy,physical);
-            const result={...started,status:'verified',...outcome},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy),nextObjects=committedLifeObjects(scene);
+            const result={...started,status:'verified',...outcome},nextPoses=committedPositions(),nextEconomy=await readCafe(),nextObjects=committedLifeObjects(scene);
             await finishRequest(result);
             poses=nextPoses;economyView=nextEconomy;objects=nextObjects;return structuredClone(result);
           }catch(error){fault=true;clearInterval(timer);throw error;}
@@ -532,7 +545,7 @@ export async function withResidentShiftHost(options,serve){
             try{
               await startRequest(started);
               const {jobId,position,steps}=await navigate(scene,actorId,destination[place],maxSteps);
-              const result={...started,status:'verified',jobId,position,steps},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy),nextObjects=committedLifeObjects(scene);
+              const result={...started,status:'verified',jobId,position,steps},nextPoses=committedPositions(),nextEconomy=await readCafe(),nextObjects=committedLifeObjects(scene);
               await finishRequest(result);
               poses=nextPoses;economyView=nextEconomy;objects=nextObjects;return structuredClone(result);
             }catch(error){fault=true;clearInterval(timer);throw error;}
@@ -559,7 +572,7 @@ export async function withResidentShiftHost(options,serve){
                   if(input.action!=='navigate'||error.code!=='LIFE_SHIFT_UNVERIFIED')throw error;
                   await execute();
                 }
-              })},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy),nextObjects=committedLifeObjects(scene);
+              })},nextPoses=committedPositions(),nextEconomy=await readCafe(),nextObjects=committedLifeObjects(scene);
               await finishRequest(result);
               poses=nextPoses;economyView=nextEconomy;objects=nextObjects;return structuredClone(result);
             }catch(error){fault=true;clearInterval(timer);throw error;}

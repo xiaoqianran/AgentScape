@@ -1,4 +1,5 @@
 import {districtLocations} from '../../modules/world/content/lifeDistrictLayout.js';
+import {cafeStationPoint} from './districtActivities.js';
 // Each place contributes its own instances. They are assembled once, not loaded as separate worlds.
 const physical=(id,asset,position)=>({id,asset:'builtin://'+asset,level:'physical',transform:{position}});
 export const actorId='life_player', orderId='morning_coffee';
@@ -36,7 +37,7 @@ export function createDistrictProject() {
       physical(actorId,'agent',[-7,0,.7]),
       physical('home_desk','table',[-7,0,-1.6]),
       physical('home_chair','chair',[-5.1,0,-.2]),
-      physical('cafe_station','table',[-1.6,0,-1.8]),
+      {...physical('cafe_station','table',[-1.6,0,-1.8]),interactionPoints:[structuredClone(cafeStationPoint)]},
       physical('cafe_guest_table','table',[1.55,0,-1.8]),
       physical('cafe_guest','agent',[2.12,0,.48]),
       physical('shop_counter','table',[7,0,-1.65]),

@@ -1,19 +1,7 @@
 // The district describes consequences. The ranking algorithm knows neither
 // resident identities nor a daily itinerary. Unannotated places remain usable.
 import {useResource} from './ResidentAffordances.mjs';
-const effects = {
-  music_hall: {interest:'music'},
-  practice_piano: {interest:'music', resource:'grand_piano'},
-  meet_peer: {interest:'sociability', mutual:true},
-  creation_studio: {interest:'curiosity'},
-  stroll: {interest:'curiosity'},
-  rest: {recovery:40},
-  home: {recovery:20},
-  work_cafe: {income:true},
-  buy_lamp: {cost:true},
-  place_lamp: {use:true},
-  wait: {idle:true}
-};
+import {actionEffects as effects} from '../../districtActivities.js';
 
 export const resourceOf=action=>useResource(action)??effects[action]?.resource;
 
