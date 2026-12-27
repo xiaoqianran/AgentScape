@@ -20,8 +20,10 @@ test('Life imports a local score and starts one verified automatic performance t
   const status=page.locator('#status');
   await expect(status).toContainText('欢迎来到',{timeout:90000});
   expect(requests.filter(x=>/lune.*\.(wasm|bin)/i.test(x))).toEqual([]);
+  expect(requests.filter(x=>/\/grand[-.].*bin$/i.test(x))).toEqual([]);
   await page.getByRole('button',{name:'音乐厅',exact:true}).click();
   await expect(page.locator('#music-tools')).toBeVisible({timeout:90000});
+  await expect.poll(()=>requests.some(x=>/\/grand[-.].*bin$/i.test(x)),{timeout:15000}).toBe(true);
   await page.locator('#music-audio').click();
   await expect(status).toContainText('Open Grand',{timeout:30000});
   await page.locator('#music-file').setInputFiles({name:'diagnostic.mid',mimeType:'audio/midi',buffer:diagnostic});
@@ -55,6 +57,13 @@ test('Life imports a local score and starts one verified automatic performance t
   await expect(page.locator('#music-time')).toHaveAttribute('data-playing','false');
   await expect(pause).toBeHidden();
   await expect(page.locator('#music-play')).toBeEnabled();
+  // Resume the same resonant state before testing an explicit tempo/seek reset.
+  const pausedAt=Number(await page.locator('#music-seek').inputValue());
+  await page.locator('#music-play').click();
+  await expect(page.locator('#music-time')).toHaveAttribute('data-playing','true');
+  await expect.poll(async()=>Number(await page.locator('#music-seek').inputValue())).toBeGreaterThanOrEqual(pausedAt);
+  await page.locator('#music-pause').click();
+  await expect(page.locator('#music-time')).toHaveAttribute('data-playing','false');
   await page.locator('#music-speed').selectOption('1.5');
   await page.locator('#music-seek').fill('2.3');
   await page.locator('#music-volume').fill('.35');
