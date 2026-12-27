@@ -1,11 +1,10 @@
-import { expanded,containsBox,unionBox,distance2 } from '../spatial/SpatialValues.js';
+import { expanded,containsBox,unionBox,distance2,supportWorldHalfSize } from '../spatial/SpatialValues.js';
 import { boundsBox } from '../ObjectTransform.js';
 
 // Broad-phase only: the SpatialSystem remains the source of truth for exact
 // ON / INSIDE geometry. Reject only pairs that cannot possibly match.
 const mayRestOn = (subjectBox, surface) => {
-  const halfX=surface.size[0]/2+0.05;
-  const halfZ=surface.size[1]/2+0.05;
+  const [halfX,halfZ]=supportWorldHalfSize(surface,.05);
   return subjectBox.min.x <= surface.center.x+halfX &&
     subjectBox.max.x >= surface.center.x-halfX &&
     subjectBox.min.z <= surface.center.z+halfZ &&
@@ -212,9 +211,10 @@ export class SceneGraph {
       containmentBounds.set(id,zones.filter(Boolean).map((box)=>expanded(box,.02)));
       addRelationBound(id, spatialSnapshot.get(id).box);
       for (const surface of surfaces.get(id)) {
+        const [halfX,halfZ]=supportWorldHalfSize(surface);
         addRelationBound(id, boundsBox(
-          [surface.center.x-surface.size[0]/2,surface.center.y-.12,surface.center.z-surface.size[1]/2],
-          [surface.center.x+surface.size[0]/2,surface.center.y+.12,surface.center.z+surface.size[1]/2]
+          [surface.center.x-halfX,surface.center.y-.12,surface.center.z-halfZ],
+          [surface.center.x+halfX,surface.center.y+.12,surface.center.z+halfZ]
         ));
       }
       for (const box of zones) if (box) addRelationBound(id, box);

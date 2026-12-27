@@ -1,4 +1,6 @@
 import { writeEntityCells } from './WorldEntityCells.js';
+import {ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION,environmentDependencySchema,environmentProviderSchema,sameEnvironmentProvider} from '../../modules/world/spec/EnvironmentProvider.js';
+import {bindEnvironmentProvider,environmentProviderOf,environmentProviderInstanceUsed,releaseWorldEnvironment} from '../../modules/world/runtime/WorldResources.js';
 import { WORLD_BLOCK_BYTES, checkCancelled, worldStorageError } from './WorldStorage.js';
 
 export const WORLD_SCHEMA = 'agentscape.world';
@@ -9,6 +11,8 @@ export async function writeWorldDocument(runtime, storage, { name = 'Untitled Wo
   if (runtime.mutationOwner) throw worldStorageError('WORLD_BUSY');
   return runtime.exclusiveMutation('world:save', () => {
     assertSupported?.(runtime);
+    if(environmentProviderOf(runtime.environment)&&runtime.environment.snapshot&&!includeEnvironmentState)
+      throw worldStorageError('WORLD_PLUGIN_STATE_MISSING');
     return writeLocked(runtime, storage, { name, cellSize, signal, includeCamera, includeStyle, includeEnvironmentState });
   });
 }
@@ -52,7 +56,7 @@ async function writeLocked(runtime, storage, { name, cellSize, signal, includeCa
   }
   const assetsRef = await storage.writePages('assets', assetEntries(), { signal });
   return storage.putNode('world', { schema: WORLD_SCHEMA, version: WORLD_VERSION, header,
-    environment: { plugin: runtime.environment.id, version: 1 }, entities: entitiesRef, assets: assetsRef },
+    environment: environmentProviderOf(runtime.environment)??{ plugin: runtime.environment.id, version: 1 }, entities: entitiesRef, assets: assetsRef },
   [entitiesRef, assetsRef].filter(Boolean), { signal });
 }
 
@@ -61,22 +65,56 @@ export async function inspectWorldDocument(storage, root, { plugins, signal } = 
   const { data, refs } = await storage.node(root, { signal });
   if (data.schema !== WORLD_SCHEMA || data.version !== WORLD_VERSION) throw worldStorageError('WORLD_VERSION_UNSUPPORTED');
   if (JSON.stringify(refs) !== JSON.stringify([data.entities, data.assets].filter(Boolean))) throw worldStorageError('WORLD_DEPENDENCY_INVALID');
-  if (!data.environment || data.environment.version !== 1 || !plugins?.has(data.environment.plugin)) throw worldStorageError('WORLD_PLUGIN_UNAVAILABLE');
-  if (data.header?.metadata?.environment !== data.environment.plugin) throw worldStorageError('WORLD_ENVIRONMENT_MISMATCH');
+  if (!plugins) throw worldStorageError('WORLD_PLUGIN_UNAVAILABLE');
+  plugins.assertAvailable(data.environment);
+  const savedProvider=data.header?.metadata?.environmentProvider;
+  if ((data.environment.sha256?!environmentProviderSchema.safeParse(savedProvider).success:savedProvider!==undefined)||
+      data.header?.metadata?.environment !== data.environment.plugin ||
+      !sameEnvironmentProvider(data.environment.sha256?data.environment:null,savedProvider) ||
+      Boolean(data.environment.sha256)!==(data.header?.schemaVersion===ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION))
+    throw worldStorageError('WORLD_ENVIRONMENT_MISMATCH');
   return data;
 }
 
 /** Host explicitly registers trusted implementations. Package data never supplies executable source. */
 export class EnvironmentPlugins {
-  constructor() { this.entries = new Map(); }
-  register(id, { version = 1, create }) {
-    if (!id || version !== 1 || typeof create !== 'function' || this.entries.has(id)) throw worldStorageError('WORLD_PLUGIN_INVALID');
-    this.entries.set(id, { version, create }); return this;
+  #entries=new Map();
+  register(id,{version=1,sha256,create}){
+    const descriptor={plugin:id,version,...(sha256!==undefined?{sha256}:{})};
+    if(!environmentDependencySchema.safeParse(descriptor).success||typeof create!=='function')
+      throw worldStorageError('WORLD_PLUGIN_INVALID');
+    const versions=this.#entries.get(id)??new Map();
+    if(versions.has(version))throw worldStorageError('WORLD_PLUGIN_INVALID');
+    versions.set(version,Object.freeze({sha256,create}));
+    this.#entries.set(id,versions);
+    return this;
   }
-  has(id) { return this.entries.has(id); }
-  async create(descriptor, options) {
-    const plugin = this.entries.get(descriptor.plugin);
-    if (!plugin || plugin.version !== descriptor.version) throw worldStorageError('WORLD_PLUGIN_UNAVAILABLE');
-    return plugin.create(options);
+  has(id){return this.#entries.has(id);}
+  #resolve(input){
+    const parsed=environmentDependencySchema.safeParse(input);
+    if(!parsed.success)throw worldStorageError('WORLD_PLUGIN_INVALID');
+    const descriptor=parsed.data;
+    const versions=this.#entries.get(descriptor.plugin);
+    if(!versions)throw worldStorageError('WORLD_PLUGIN_UNAVAILABLE');
+    const installed=versions.get(descriptor.version);
+    if(!installed)throw worldStorageError('WORLD_PLUGIN_VERSION_UNAVAILABLE');
+    if(installed.sha256!==descriptor.sha256)throw worldStorageError('WORLD_PLUGIN_INTEGRITY_MISMATCH');
+    return {installed,descriptor};
+  }
+  assertAvailable(descriptor){this.#resolve(descriptor);}
+  async create(input,options){
+    const {installed:{create},descriptor}=this.#resolve(input);
+    const environment=await create(options);
+    if(environmentProviderInstanceUsed(environment))throw worldStorageError('WORLD_PLUGIN_INSTANCE_REUSED');
+    try{
+      if(environment?.id!==descriptor.plugin)throw worldStorageError('WORLD_PLUGIN_ID_MISMATCH');
+      if(descriptor.sha256)bindEnvironmentProvider(environment,descriptor);
+      return environment;
+    }catch(error){
+      if(error.code!=='WORLD_PLUGIN_INSTANCE_REUSED'){
+        try{releaseWorldEnvironment(environment);}catch(cleanup){console.warn('Prepared environment cleanup failed',cleanup);}
+      }
+      throw error;
+    }
   }
 }

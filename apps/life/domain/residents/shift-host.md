@@ -82,6 +82,40 @@ The committed state includes economy.lamp (ownerId, price, onCounter, installed)
 
 The real process regressions lose the purchase reply after successful commit, then recover the same receipt and balance 4. They kill the placement process either after fsync of a candidate containing actual ON(shop_lamp, home_desk) but immediately before atomic rename, or after commit before the HTTP reply. The former restores the prior counter pose, balance 4, and an unknown placement which cannot be blindly retried; the latter restores the same verified home support and same purchase ledger. Neither path charges twice or reexecutes an ambiguous placement.
 
+## Content-bound resident work
+
+`districtActivities.js` owns the default district's work effects, availability,
+agenda and goal edges; the resident's search, scoring, memory and execution
+queues are shared. `work_cafe` remains the legacy saved activity key, even when a
+trusted host binds another workplace. No new planner action ID is needed.
+
+The optional in-process `workContent` option on `withResidentShiftHost` has three
+parts:
+
+- `binding`: version 1, station/interaction point IDs, instant production recipe
+  (product, existing asset ID, ingredient quantities, world-axis output offset),
+  bounded initial stock and capacities, customer, ordered delivery tables with
+  top surfaces, wage, order prefix, optional aisle exit position.
+- `objects`: bounded model/recipe data for the extra workplace and delivery
+  fixtures, installed only on a new world. The resident point is authored in
+  the station's local coordinates and resolved from live physics on use.
+- `authorize({actor,target,productId})`: trusted host grant for the complete
+  activity, separate from persisted content and never exposed to models.
+
+The new binding must use a distinct station, product and order prefix. The
+player café remains intact; the new workplace shares the existing Commerce
+inventory, order and LifeEconomy settlement implementation, not a second
+ledger. Reopen requires matching configured recipes, wage and stock capacities;
+authorizations are supplied afresh. A legacy café without a local interaction
+point uses the same local-to-world transform fallback, never a world offset.
+A blocked or revoked attempt rolls back the partial world, including materials
+and receipts. A completed wage is tied to the delivered order and independent
+verified physical placement; it does not claim that money is a physical result.
+
+See the actual lamp-repair workbench and default café acceptance in
+`tests/server/life-content-work.test.js`. This is a trusted assembly seam, not a
+public arbitrary activity scripting API or a migration of saved businesses.
+
 ## Resident memory boundary and storage direction
 
 Keep the existing typed ResidentMemory summary and the committed world snapshot as

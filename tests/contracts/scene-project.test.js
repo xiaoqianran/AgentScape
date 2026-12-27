@@ -52,7 +52,7 @@ describe('Scene Project v1 contract', () => {
   it('rejects YAML, oversized JSON and unsupported versions', () => {
     expect(() => parseSceneProject('schema: agentscape.scene-project')).toThrow('INVALID_DOCUMENT');
     expect(() => parseSceneProject(' '.repeat(256 * 1024 + 1))).toThrow('DOCUMENT_LIMIT');
-    expect(() => parseSceneProject({ ...project(), schemaVersion: 3 })).toThrow('UNSUPPORTED_VERSION');
+    expect(() => parseSceneProject({ ...project(), schemaVersion: 4 })).toThrow('UNSUPPORTED_VERSION');
   });
   it('hashes bytes deterministically and does not claim admission or execute content', async () => {
     const resources = new Map([['./assets/cup.glb', new TextEncoder().encode('abc')]]);

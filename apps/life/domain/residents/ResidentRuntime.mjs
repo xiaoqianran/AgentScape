@@ -5,10 +5,11 @@ import {skillSchema,lesson} from '../music/Practice.mjs';
 import {dailyPlan,memorySchema,stageMemory} from './ResidentMemory.mjs';
 import * as z from 'zod/v4';
 import {destinations} from '../../district.js';
+import {trades,tradeOpportunities,actionEffects} from '../../districtActivities.js';
 
 const count=z.int().nonnegative();
 const places=destinations.map(([id])=>id);
-export const trades=['work_cafe','buy_lamp','place_lamp'];
+export {trades};
 const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest']),useKey]);
 export const residentState=z.strictObject({
   goal:z.strictObject({action:z.enum(['practice_piano','meet_peer']),days:count.max(3),target:z.literal(3),lastDay:count.optional()}).optional(),
@@ -30,11 +31,7 @@ export function opportunities(state,minute,location,finance,profile){
   const lastDay=state.memory?.days.at(-1);
   const visited=location==='music_hall'||(lastDay?.day===day&&lastDay.done.music_hall);
   if(!tired&&visited&&state.piano?.history.at(-1)?.day!==day)actions.unshift('practice_piano');
-  if(!tired&&finance){
-    if(finance.canWork&&!finance.canPlace&&!finance.canBuy)actions.unshift('work_cafe');
-    if(finance.canBuy)actions.unshift('buy_lamp');
-    if(finance.canPlace)actions.unshift('place_lamp');
-  }
+  if(!tired)actions.unshift(...tradeOpportunities(finance));
   if(profile && !tired && profile.sociability>0 && state.bond?.lastDay!==day)actions.push('meet_peer');
   const recent=state.history.slice(-3).map(h=>h.action);
   // Break repeated idle behaviour without suppressing required rest or a sole action.
@@ -92,7 +89,7 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0){
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
   return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta),next:minute+(ok?60:10),
-    energy:clamp(state.energy-(ok&&!['wait','rest'].includes(action)?(action==='work_cafe'?24:12):0)),
-    enjoyment:isUse(action)?state.enjoyment:clamp(state.enjoyment+(ok&&['music_hall','practice_piano','meet_peer','stroll'].includes(action)?15:-3)),
+    energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)),
+    enjoyment:isUse(action)?state.enjoyment:clamp(state.enjoyment+(ok?(actionEffects[action]?.enjoyment??-3):-3)),
     history:[...state.history.slice(-7),event]});
 }

@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import {districtAgenda,districtPreferred} from '../../districtActivities.js';
 
 const count=z.int().nonnegative();
 const dayOf=minute=>Math.floor(minute/1440),maxUses=64;
@@ -55,19 +56,7 @@ export function dailyPlan(state,minute,finance,actions){
   const memory=recall(state),day=dayOf(minute);
   const today=memory.days.find(r=>r.day===day);
   const yesterday=memory.days.find(r=>r.day===day-1);
-  const goals=[];
-  // Rebuild dependencies from live availability, never from a remembered balance.
-  if(finance?.canPlace)goals.push('place_lamp');
-  if(finance?.canBuy)goals.push('buy_lamp','place_lamp');
-  if(finance?.canWork&&!finance.canPlace&&!finance.canBuy){
-    goals.push('work_cafe');
-    if(finance.lampAvailable)goals.push('buy_lamp','place_lamp');
-  }
-  if(state.piano?.history.at(-1)?.day!==day){
-    if(!actions.includes('practice_piano')&&!today?.done.music_hall)goals.push('music_hall');
-    goals.push('practice_piano');
-  }
-  const agenda=[...new Set(goals)];
+  const agenda=districtAgenda(state,day,finance,actions,today);
   const carried=memory.pending.filter(a=>agenda.includes(a));
   const recentBlocks=new Set();
   for(const event of state.history){
@@ -81,9 +70,7 @@ export function dailyPlan(state,minute,finance,actions){
   }
   const allowed=remaining.length?remaining:actions;
   const priorities=agenda.filter(a=>allowed.includes(a));
-  const missedMusic=yesterday?.unfinished.includes('music_hall')&&priorities.includes('music_hall');
-  const preferred=priorities.includes('practice_piano')?'practice_piano':missedMusic&&priorities[0]==='work_cafe'&&finance.balance>=finance.price
-    ?'music_hall':priorities[0];
+  const preferred=districtPreferred(priorities,yesterday,finance);
   const relevant=[];
   for(let i=memory.days.length-1;i>=0&&relevant.length<2;i--){
     const row=memory.days[i];

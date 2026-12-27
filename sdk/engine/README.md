@@ -480,6 +480,49 @@ Use the actual revision (do not assume 4). This transaction rejects scale, asset
 
 For headless worlds, `client.prepareUpdate` now emits `object.patchTransform` with only explicitly changed fields. The server preserves the current solver pose for all unspecified fields. Persist the returned envelope and submit it unchanged for exact retry. For Studio or older servers, `allowLegacyFullTransform:true` (CLI `--legacy-full-transform`) explicitly opts back into the earlier full pose overwrite; it does not guard against physics ticks.
 
+### Installed environment providers
+
+The full Engine can open an environment created by an explicitly installed,
+trusted host plugin without editing the engine's builtin map list. Pin the
+provider implementation/package in the host's dependency installation and
+record its SHA-256 there (do not obtain trust from a scene document).
+
+```js
+import { AgentScape, builtinEnvironmentPlugins } from 'agentscape3d-engine';
+import { createGarden, installedGardenSha256 } from './trusted-local-garden.js';
+
+const plugins = builtinEnvironmentPlugins();
+plugins.register('garden-provider', {
+  version: 2, sha256: installedGardenSha256, create: createGarden
+});
+const project = {
+  schema: 'agentscape.scene-project', schemaVersion: 3, name: 'Garden',
+  environment: { type: 'provider', id: 'garden-provider', version: 2, sha256: installedGardenSha256 },
+  objects: []
+};
+const world = await AgentScape.open({ project, plugins });
+const bundle = (await world.save()).value;
+const reopened = await AgentScape.open({ bundle, plugins });
+```
+
+A factory must return a fresh ordinary Engine environment with the declared
+`id`, its own `root` and `colliders` (and optional navigation/presentation
+data). It also receives host options such as `loadAssets` or an abort signal;
+it must support preparation without an active renderer or live world. If
+stateful, provide all three local `snapshot`, `validateSnapshot`, and
+`restore` functions. State must be portable JSON; validation must be safe
+during isolated preparation. An archive cannot silently omit the state of a
+stateful provider.
+
+Different installed versions may coexist, but a receiving host must match the
+exact ID, integer version, and digest. The same registry is used for project
+packages and streamed world restore, neither of which loads code from JSON or
+automatically fetches a provider. Missing versions or digest mismatches fail
+before installation; importing a project into a different environment version
+is rejected. World archives can replace the world with an explicitly installed
+version through existing staging. Legacy builtin projects and locks are
+unchanged. The lightweight Runtime remains builtin-only by default.
+
 ### Reproducible world delivery (`agentscape.lock`)
 
 Storage is injected, not global. Use the same `WorldStorage` over
@@ -521,6 +564,14 @@ Legacy archives still open without `delivery`. For a deliberate upgrade,
 retain the old delivery, open a separate copy with trusted updated codecs,
 validate the world, then save a new archive and lock. Verification does
 not weaken the normal resource checks or codec migration rules.
+
+An archive stores portable compiled asset definitions and content-addressed
+GLBs, not trusted compiler or physics certificates. The full Engine re-verifies
+compiled physical mechanisms in its isolated preparation stage before restoring
+their saved joint state. Missing or failed local verification prevents commit;
+injected certificates and non-embedded GLBs are rejected. The lightweight
+Runtime still rejects external asset providers instead of loading the full
+Engine implicitly. The destination world remains unchanged if preparation fails.
 
 ## Diagnostic source maps
 

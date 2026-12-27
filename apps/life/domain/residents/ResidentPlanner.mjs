@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import {rankActions} from './ResidentUtility.mjs';
+import {districtGoalGraph} from '../../districtActivities.js';
 
 const level = z.int().min(0).max(100);
 export const profileSchema = z.strictObject({
@@ -54,31 +55,8 @@ export function behavior(view, profile, bond, goal) {
 }
 
 function goalSequence(view, profile, bond, objective) {
-  const {finance:f, actions, enjoyment, day} = view;
-  // Reactive selector: recover first, then try feasible goal sequences,
-  // then choose a leisure action. Re-evaluate after each committed leaf.
-
-  const bonus=action=>objective?.action===action && objective.days<objective.target && objective.lastDay!==day ? 30 : 0;
-  const facts = new Set(), edges = [], goals = [];
-  if (f?.canPlace) facts.add('owned');
-  if (f?.canBuy) facts.add('funded');
-  if (f?.canWork) {
-    edges.push(['work_cafe', [], 'paid']);
-    if (f.balance + f.wage >= f.price) edges.push(['work_cafe', [], 'funded']);
-    goals.push(['paid', 50]);
-  }
-  if (f?.lampAvailable) edges.push(['buy_lamp', ['funded'], 'owned']);
-  edges.push(['place_lamp', ['owned'], 'installed']);
-  goals.push(['installed', 120]);
-  if (actions.includes('practice_piano')) facts.add('visited');
-  if (!view.memory.today?.done.practice_piano) {
-    edges.push(['music_hall', [], 'visited'], ['practice_piano', ['visited'], 'played']);
-    goals.push(['played', 35 + bonus('practice_piano') + profile.music + (100-enjoyment)/5]);
-  }
-  if (actions.includes('meet_peer')) {
-    edges.push(['meet_peer', [], 'met']);
-    goals.push(['met', profile.sociability + bonus('meet_peer') + (bond?.affinity ?? 0)/5]);
-  }
+  const {facts,edges,goals}=districtGoalGraph(view,profile,bond,objective);
+  const {actions}=view;
   for (const [goal] of goals.sort((a,b)=>b[1]-a[1])) {
     const route=pathTo(goal,facts,edges,actions);
     if (route.length) return route;

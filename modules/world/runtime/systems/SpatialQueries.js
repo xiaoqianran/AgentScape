@@ -1,6 +1,7 @@
 import { nativeCarryRecord } from '../interaction/NativePhysicalTarget.js';
 import { SpatialCenterQuery } from '../spatial/SpatialCenterQuery.js';
-import { boxesOverlap,containsBox,expanded,entryFromBounds,xyz,distance2 } from '../spatial/SpatialValues.js';
+import { worldPoseOf } from '../ObjectTransform.js';
+import { boxesOverlap,containsBox,expanded,entryFromBounds,xyz,distance2,supportLocalHalfSize,supportLocalOffset,supportWorldOffset,supportSurfaceFromPose } from '../spatial/SpatialValues.js';
 export class SpatialQueries {
   constructor({ store, entities=null, physics=null, centerIndexFactory=null }) {
     this.centerIndexFactory=centerIndexFactory;
@@ -221,6 +222,21 @@ export class SpatialQueries {
     return null;
   }
 
+  supportPose(record){return worldPoseOf(record.object);}
+  getSupportSurface(targetId,surfaceId,snapshot=null){
+    const record=this.interactionRecord(targetId);
+    if(!record||record.active===false)return null;
+    const surface=surfaceId?record.manifest.surfaces?.find(s=>s.id===surfaceId):record.manifest.surfaces?.[0];
+    if(!surface)return null;
+    let pose;
+    if(record.source==='native'){
+      if(this.physics.manipulationBody(targetId)?.body!=='fixed')return null;
+      const position=this.physics.getPosition(targetId),quaternion=this.physics.getRotation(targetId);
+      if(!position||!quaternion)return null;
+      pose={position,quaternion,scale:[1,1,1]};
+    }else pose=this.supportPose(record,targetId,snapshot);
+    return supportSurfaceFromPose(targetId,surface,pose,center=>this.point(...center));
+  }
   supportGeometry(subjectId, targetId, { surfaceId = null, tolerance = 0.12, snapshot = null } = {}) {
     const localSnapshot = snapshot || this.placementSnapshot(subjectId,targetId);
     const subject = localSnapshot.get(subjectId);
@@ -228,8 +244,11 @@ export class SpatialQueries {
     if(subject.bounds?.geometryAvailable===false)return {supported:false,reason:'GEOMETRY_UNAVAILABLE',evidence:'spatial-geometry'};
     const surface = this.getSupportSurface(targetId, surfaceId, localSnapshot);
     if (!surface) return { supported: false, reason: 'SURFACE_MISSING', evidence: 'spatial-geometry' };
-    const withinX = subject.box.min.x >= surface.center.x - surface.size[0] / 2 - 0.05 && subject.box.max.x <= surface.center.x + surface.size[0] / 2 + 0.05;
-    const withinZ = subject.box.min.z >= surface.center.z - surface.size[1] / 2 - 0.05 && subject.box.max.z <= surface.center.z + surface.size[1] / 2 + 0.05;
+    const [x,z]=supportLocalOffset(surface,subject.center.x-surface.center.x,subject.center.z-surface.center.z);
+    const [halfX,halfZ]=supportLocalHalfSize(surface,subject.size.x/2,subject.size.z/2);
+    // withinX/Z denote the authored local footprint, not its enclosing world AABB.
+    const withinX=Math.abs(x)+halfX<=surface.size[0]/2+.05;
+    const withinZ=Math.abs(z)+halfZ<=surface.size[1]/2+.05;
     const verticalGap = subject.box.min.y - surface.center.y;
     const gap = Math.abs(verticalGap);
     const aboveSurface = verticalGap >= -0.03;
@@ -258,8 +277,7 @@ export class SpatialQueries {
     if(!entry||entry.bounds?.geometryAvailable===false)return null;
     const currentRoot = this.interactionPosition(objectId);
     const { box: bounds, size } = entry;
-    const halfX = size.x / 2 + clearance;
-    const halfZ = size.z / 2 + clearance;
+    const [halfX,halfZ]=supportLocalHalfSize(surface,size.x/2,size.z/2).map(h=>h+clearance);
     if (surface.size[0] < halfX * 2 || surface.size[1] < halfZ * 2) return null;
     const usableX = Math.max(0, surface.size[0] / 2 - halfX);
     const usableZ = Math.max(0, surface.size[1] / 2 - halfZ);
@@ -272,10 +290,11 @@ export class SpatialQueries {
       for (let z = 0; z < grid; z++) {
         const nx = grid === 1 ? 0 : (x / (grid - 1)) * 2 - 1;
         const nz = grid === 1 ? 0 : (z / (grid - 1)) * 2 - 1;
+        const [dx,dz]=supportWorldOffset(surface,nx*usableX,nz*usableZ);
         candidates.push(this.point(
-          surface.center.x + nx * usableX + rootToCenterX,
+          surface.center.x + dx + rootToCenterX,
           surface.center.y + clearance + rootToBottomY,
-          surface.center.z + nz * usableZ + rootToCenterZ
+          surface.center.z + dz + rootToCenterZ
         ));
       }
     }

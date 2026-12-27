@@ -21,6 +21,8 @@ export { createFiberCanvas, recordFiberSource, observeNativeRenderer, listNative
 export { parseSceneProject } from '../../../application/scene/SceneProject.js';
 export { recipeSchema, assetPackageSchema } from '../../../modules/asset/model/AssetInputContracts.js';
 export { stylePackSchema, officialStylePacks } from '../../../modules/rendering/style/StylePack.js';
+export { EnvironmentPlugins } from '../../../application/scene/WorldDocument.js';
+export { builtinEnvironmentPlugins } from '../../../application/scene/WorldIO.js';
 export { WorldStorage, blobChunks } from '../../../application/scene/WorldStorage.js';
 export { createWorldLock, verifyWorldLock } from '../../../application/scene/WorldLock.js';
 export { MemoryWorldBlocks } from '../../../application/scene/MemoryWorldBlocks.js';
@@ -31,10 +33,11 @@ export const AgentScape = {
   attach: attachNativeScene,
   extend: extendSemanticScene,
   openProject: openCodeProject,
-  async open({ canvas, project, bundle, checkpoint, environment = 'woodland-workshop', autoStart = true, extensionCodecs = [], hasPurposeRecipe, rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null, assetBaseUrl = null }: {
+  async open({ canvas, project, bundle, checkpoint, environment = 'woodland-workshop', autoStart = true, extensionCodecs = [], hasPurposeRecipe, plugins, rendererMode = 'auto', pixelRatioScale = 1, codeExecution, codeExecutor = null, codeGLTFLoader, assetModule = null, assetBaseUrl = null }: {
     canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: unknown; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number;
     extensionCodecs?: Array<{id:string;version:number;parse:(state:unknown)=>unknown;migrate?:Record<number,(state:unknown)=>unknown>}>;
     hasPurposeRecipe?: (reference:{recipe:string,version:string})=>boolean;
+    plugins?: import('../../../application/scene/WorldDocument.js').EnvironmentPlugins;
     codeExecution?: {mode?:string;authorized?:boolean;wallTimeoutMs?:number}; codeExecutor?: any; codeGLTFLoader?: any; assetModule?: any; assetBaseUrl?: string|null;
   } = {}) {
     if ([bundle,project,checkpoint].filter(value=>value!=null).length>1) throw Object.assign(new Error('Use project, bundle or checkpoint'), { code: 'INVALID_OPTIONS' });
@@ -46,7 +49,7 @@ export const AgentScape = {
       environment: { type: 'builtin', id: environment }, objects: [] };
     const executor = codeExecutor || createBrowserCodeExecutor(codeExecution);
     let scene;
-    try { scene = bundle ? await openScenePackage(bundle, { container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, extensionCodecs, hasPurposeRecipe, rendererMode, pixelRatioScale }) : await openScene({ project: definition, container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, extensionCodecs, hasPurposeRecipe, rendererMode, pixelRatioScale }); }
+    try { scene = bundle ? await openScenePackage(bundle, { container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, extensionCodecs, hasPurposeRecipe, plugins, rendererMode, pixelRatioScale }) : await openScene({ project: definition, container, codeExecutor:executor, codeGLTFLoader, assetModule, assetBaseUrl, extensionCodecs, hasPurposeRecipe, plugins, rendererMode, pixelRatioScale }); }
     catch(error) { executor?.close(); throw error; }
     if(saved) { try { scene[restoreCheckpointKey](saved); } catch(error) { scene.close(); executor?.close(); throw error; } }
     let frameId: number | undefined;

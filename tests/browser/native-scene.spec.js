@@ -147,16 +147,63 @@ test('native overlay survives detach and reattach without replacing host-owned o
     if(offset<0)throw Error('unexpected fixture');
     bytes[20+new TextEncoder().encode(text.slice(0,offset)).length]=88;
     cabinet.resource=await storage.putResource([bytes],{format:'model/gltf-binary'});
-    const assets=await storage.writePages('assets',entries);
-    const changedWorld=await storage.putNode('world',{...world,assets},[world.entities,assets].filter(Boolean));
-    const changedRoot=await storage.putNode('native-overlay',{...overlay,world:changedWorld},[changedWorld]);
-    await session.scene.restoreOverlay(storage,changedRoot);
-    let reason;try{const inspected=session.scene.inspect('native_cabinet',{actor:'native_agent'});reason=inspected.actions.find(action=>action.action==='open')?.reason;}catch(e){reason=e.message;}
-    const source=session.world.assetModule.getManifest('cabinet').source.kind;
+    const packOverlay=async assetsEntries=>{
+      const assets=await storage.writePages('assets',assetsEntries);
+      const changedWorld=await storage.putNode('world',{...world,assets},[world.entities,assets].filter(Boolean));
+      return storage.putNode('native-overlay',{...overlay,world:changedWorld},[changedWorld]);
+    };
+    const archiveProofAbsent=!Object.hasOwn(cabinet.definition,'verification')&&!Object.hasOwn(cabinet.definition,'compiler');
+    const hostFloor=session.scene.native.scene.getObjectByName('NativeFloor');
+    await session.scene.restoreOverlay(storage,await packOverlay(entries));
+    const manifest=session.world.assetModule.getManifest('cabinet');
+    const report=manifest.verification.articulation;
+    const part=report.parts.find(part=>part.part==='door');
+    const evidence={
+      ok:report.ok,physicsRegistered:report.physicsRegistered,tested:report.tested,
+      part:part.part,jointType:part.jointType,reversible:part.reversibility.ok,
+      actions:part.actions.map(({action,ok,moved,targetReached,settled})=>({action,ok,moved,targetReached,settled}))
+    };
+    const inspectOpen=()=>{
+      const {available,reason}=session.scene.inspect('native_cabinet',{actor:'native_agent'}).actions.find(action=>action.action==='open');
+      return {available,reason};
+    };
+    const far=inspectOpen();
+    // A forged proof must not mutate even an already verified live overlay.
+    const record=session.world.store.get('native_cabinet');
+    const revision=session.scene.getRevision();
+    const forged=await packOverlay(entries.map(entry=>entry===cabinet?{
+      ...entry,definition:{...entry.definition,verification:{articulation:{ok:true}}}
+    }:entry));
+    let forgedError;
+    try{await session.scene.restoreOverlay(storage,forged);}catch(error){forgedError=error.code;}
+    const untouched=session.world.store.get('native_cabinet')===record&&session.scene.getRevision()===revision;
+    await session.scene.setTransform({id:'native_agent',transform:{position:[-1.1,0,1.2]}});
+    const near=inspectOpen();
+    const job=session.scene.interact({action:'invoke',actor:'native_agent',target:'native_cabinet',source:'asset',name:'open',partName:'door',args:{}});
+    for(let i=0;i<1200&&session.scene.getJob(job.id).status==='running';i++){
+      session.scene.step();
+      if(i%12===0)await new Promise(resolve=>setTimeout(resolve,0));else await Promise.resolve();
+    }
+    const completed=session.scene.getJob(job.id);
+    const coordinate=session.world.physics.getArticulationState('native_cabinet','door').coordinate;
     await session.scene.restoreOverlay(storage,root);
-    return {source,reason,recovered:session.world.assetModule.getManifest('cabinet').source.kind};
+    return {source:manifest.source.kind,archiveProofAbsent,evidence,far,near,forgedError,untouched,
+      job:completed,coordinate,recovered:session.world.assetModule.getManifest('cabinet').source.kind,
+      hostFloorUnchanged:session.scene.native.scene.getObjectByName('NativeFloor')===hostFloor,
+      ids:session.scene.observe().objects.map(object=>object.id).sort(),rendererOwned:session.scene.capabilities.ownsRenderer};
   },root);
-  expect(changed).toEqual({source:'compiled',reason:expect.stringContaining('RUNTIME_VERIFICATION_REQUIRED'),recovered:'glb'});
+  expect(changed).toMatchObject({
+    source:'compiled',archiveProofAbsent:true,evidence:{ok:true,physicsRegistered:true,tested:1,part:'door',
+      jointType:'revolute',reversible:true,actions:[
+        {action:'open',ok:true,moved:true,targetReached:true,settled:true},
+        {action:'close',ok:true,moved:true,targetReached:true,settled:true}
+      ]},
+    far:{available:false,reason:'OUT_OF_REACH'},near:{available:true,reason:null},
+    forgedError:'WORLD_ASSET_PROOF_UNTRUSTED',untouched:true,
+    job:{status:'succeeded',result:{outcome:{verified:true,physicsVerified:true},verification:{status:'verified'}}},
+    recovered:'glb',hostFloorUnchanged:true,ids:['native_agent','native_cabinet','native_cup'],rendererOwned:false
+  });
+  expect(changed.coordinate).toBeCloseTo(-1.35,1);
   await page.getByRole('button', { name: '移除注入层' }).click();
 });
 test('published native overlay survives browser reload and restores automatically from OPFS and IndexedDB', async ({ page }) => {
