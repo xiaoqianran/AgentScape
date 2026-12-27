@@ -24,4 +24,6 @@ test('Life creation studio renders authorized artwork and clears the same screen
   expect(report.screenMaskPixels).toBeGreaterThanOrEqual(1000);
   for(const key of ['privateChanged','clearedChanged','expiredChanged'])expect(report[key]).toBeLessThanOrEqual(Math.ceil(report.screenMaskPixels*.01));
   expect(report.browserContexts).toBe(0);
+  expect(report.workspaceRendererIsolated).toBe(true);
+  expect(report.browserProcessesClosed).toBe(true);
 });
