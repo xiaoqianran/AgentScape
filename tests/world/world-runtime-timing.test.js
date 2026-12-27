@@ -8,6 +8,16 @@ describe('WorldRuntime simulation boundary', () => {
     WorldRuntime.prototype.stepSimulation.call(runtime,1/60,{tick:42});
     expect(order).toEqual(['environment','locomotion','physics']);
   });
+  it('advances optional authored clouds once at the same fixed tick',()=>{
+    const order=[];
+    const advance=vi.fn(tick=>{expect(tick).toBe(42);order.push('clouds');});
+    const runtime={ready:true,environment:{step:()=>order.push('environment')},
+      presentation:{cloudWeather:{advance}},
+      locomotion:{update:()=>order.push('locomotion')},physics:{step:()=>{order.push('physics');return false;}},store:{}};
+    WorldRuntime.prototype.stepSimulation.call(runtime,1/60,{tick:42});
+    expect(advance).toHaveBeenCalledExactlyOnceWith(42);
+    expect(order).toEqual(['environment','clouds','locomotion','physics']);
+  });
   it('preserves locomotion → physics → interaction order inside one fixed simulation tick', () => {
     const order=[];
     const runtime = {

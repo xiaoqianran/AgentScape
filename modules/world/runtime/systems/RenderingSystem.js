@@ -90,6 +90,8 @@ export class RenderingSystem {
     this.gpuMeshlets = null;
     this.lightingVersion = 0;
     this.baseLighting = null;
+    this.baseAtmosphere = null;
+    this.presentationClouds = null;
     this.presentationLighting = null;
     this.lightingStatus = "none";
     this.creativeCamera = null;
@@ -352,11 +354,8 @@ export class RenderingSystem {
 
     const rendering = environment.rendering || {};
     this.renderer.toneMappingExposure = rendering.exposure ?? 1.1;
-    try{
-      if(this.postFx?.configureAtmosphere)this.postFx.configureAtmosphere({clouds:rendering.volumetricClouds??null,lightShafts:rendering.lightShafts??null});
-      else this.postFx?.configureClouds?.(rendering.volumetricClouds??null);
-    }
-    catch(error){this.disablePostFx(error);}
+    this.baseAtmosphere=rendering;
+    this.refreshAtmosphere();
 
     this.refreshEnvironmentLighting();
     this.visualTask = environment.generated?.visual
@@ -440,7 +439,25 @@ export class RenderingSystem {
     this.generatedVisualState = { status:'none', format:null, splatCount:0 };
   }
 
-  setPresentation(state,camera) {
+  authoredCloudDisplay() {
+    if(!this.renderer)return 'pending';
+    if(!this.postFx?.enabled||this.postFxFailure)return 'default-sky';
+    return this.postFx.clouds && this.postFx.cloudSource===this.presentationClouds?'active':'pending';
+  }
+
+  refreshAtmosphere() {
+    const clouds=this.presentationClouds??this.baseAtmosphere?.volumetricClouds??null;
+    try{
+      if(this.postFx?.configureAtmosphere)this.postFx.configureAtmosphere({clouds,lightShafts:this.baseAtmosphere?.lightShafts??null});
+      else this.postFx?.configureClouds?.(clouds);
+    }catch(error){this.disablePostFx(error);}
+  }
+
+  setPresentation(state,camera,clouds=null) {
+    if(this.presentationClouds!==clouds){
+      this.presentationClouds=clouds;
+      this.refreshAtmosphere();
+    }
     this.creativeCamera=camera;
     this.previewCamera=camera?.clone()??null;
     if(!camera)this.creativeView=false;
@@ -799,6 +816,8 @@ export class RenderingSystem {
       this.onError ? this.onError(error) : console.error('Renderer disposal failed', error)));
     release(() => surfaceElement?.remove?.());
     this.surfaceElement=null;
+    this.baseAtmosphere=null;
+    this.presentationClouds=null;
     this.pendingEnvironment=null;
     this.rendererReady=false;
     this.renderer = null;

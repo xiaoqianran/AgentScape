@@ -1,5 +1,12 @@
 export const ENVIRONMENTS = Object.freeze([
   Object.freeze({
+    id:'valley-common',number:'世界 10',title:'山谷小镇 · Valley Common',worldFirst:true,
+    headline:'沿溪流跨过桥梁，探索属于居民的山谷。',
+    description:'原创低多边形山谷起步模板，具有实体两岸、桥梁、会客厅、工坊与住宅。',
+    facts:['真实过桥导航','开放建筑空间','原创程序化景观'],load:()=>import('./valleyCommon.js').then(m=>m.createValleyCommon),
+    bootstrap:{agent:[0,0,10]}
+  }),
+  Object.freeze({
     id:'cloudland-workshop',number:'世界 09',title:'云上工坊 · 积云',worldFirst:true,
     headline:'在真实三维积云下漫步。',description:'林间工坊与可随世界天气演化的程序化积云；WebGPU 高质量天空；其他后端保留普通天空。',
     facts:['程序化体积云','可复现种子','天气时间轴'],load:()=>import('./cloudlandWorkshop.js').then(m=>m.createCloudlandWorkshop),

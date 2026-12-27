@@ -86,7 +86,7 @@ export class WorldKeyframes {
   reset(){this.tracks=[];this.playhead=0;this.playing=false;this.duration=0;this.lastError=null;}
   hasEnvironment(){return this.tracks.some(track=>track.kind==='environment');}
   snapshot(){return {tracks:structuredClone(this.tracks),playhead:this.playhead,playing:this.playing};}
-  status(){return {...this.snapshot(),duration:this.duration,tickRate:Math.round(1/this.world.simulation.fixedDt),environment:this.timeline.environmentState(),environmentRendered:typeof this.world.environment?.applyTimelineEnvironment==='function',lastError:this.lastError};}
+  status(){return {...this.snapshot(),duration:this.duration,tickRate:Math.round(1/this.world.simulation.fixedDt),environment:this.timeline.environmentState(),environmentRendered:typeof this.world.environment?.applyTimelineEnvironment==='function'||Boolean(this.world.presentation?.cloudWeather&&this.world.rendering?.authoredCloudDisplay?.()==='active'),lastError:this.lastError};}
   validateTarget(track){
     if(track.kind==='environment')return;
     const world=this.world,record=world.store.has(track.targetId)?world.store.get(track.targetId):null;

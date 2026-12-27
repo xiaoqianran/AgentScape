@@ -115,7 +115,8 @@ let standReceipt = null;
 async function enableAudio() {
   await listener.context.resume();
   if (!audioReady) {
-    await piano.bindAudio(host.scene.native.audio, listener);
+    const {createGrandTransport}=await import('../../modules/world/content/open-grand/GrandTransport.js');
+    await piano.bindAudio(host.scene.native.audio,listener,createGrandTransport);
     audioReady=true;
     el('audio').disabled=true; el('pack').disabled=false;
     el('sound').textContent='Open Grand 物理建模音源；也可加载本地实录音色包。';

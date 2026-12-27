@@ -46,11 +46,11 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     if(disposed)throw err('PIANO_DISPOSED','钢琴已关闭');
     if(transport)return;
     if(!listener?.context)throw err('PIANO_AUDIO_REQUIRED','缺少场景 AudioListener');
-    const create=makeTransport??(await import('./open-grand/GrandTransport.js')).createGrandTransport;
+    if(typeof makeTransport!=='function')throw err('PIANO_TRANSPORT_REQUIRED','缺少钢琴音源构造器');
     let next,ended=false;
     const lease=nativeAudio.attachInstrumentOutput(id,()=>{ended=true;next?.dispose();if(transport===next)transport=null;});
     try{
-      next=await create(listener.context,lease.input,animate,lease.stereoInput);
+      next=await makeTransport(listener.context,lease.input,animate,lease.stereoInput);
       if(disposed||ended){next.dispose();throw err('PIANO_DISPOSED','钢琴已关闭');}
       audio=nativeAudio;context=listener.context;transport=next;output=lease;
     }catch(error){lease.release();throw error;}
@@ -189,5 +189,5 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     if (!key) return null;
     return key.pivot.localToWorld(new THREE.Vector3(0,key.black ? .0125 : .0075,key.tip.position.z));
   }
-  return {object,benchTop,seatAnchor,keyIds,keyPoint,bindAudio,scorePlayer,onFrame(fn){onFrame=fn;},loadSamplePack,pressKey,update,read,stop,dispose};
+  return {object,benchTop,seatAnchor,keyIds,keyPoint,bindAudio,audioReady:audible,scorePlayer,onFrame(fn){onFrame=fn;},loadSamplePack,pressKey,update,read,stop,dispose};
 }
