@@ -16,8 +16,8 @@ export class WorldAgentSystem {
   describeAgent(id,record){
     const runtime=this.runtime;
     return {id,assetId:record.assetId,active:record.active!==false,
-      position:runtime.physics?.getPosition?.(id)||record.object?.position?.toArray?.()||null,
-      rotation:runtime.physics?.getRotation?.(id)||record.object?.quaternion?.toArray?.()||null,
+      position:runtime.physics?.getPosition?.(id)||(record.transform?.position.slice() ?? record.object?.position?.toArray?.())||null,
+      rotation:runtime.physics?.getRotation?.(id)||(record.transform?.quaternion.slice() ?? record.object?.quaternion?.toArray?.())||null,
       navigation:runtime.locomotion?.status?.(id)||{status:'idle'},
       heldObject:runtime.interactions?.heldByAgent?.(id)||null,
       reservationCount:this.liveLease(this.actorReservations,id)?1:0};

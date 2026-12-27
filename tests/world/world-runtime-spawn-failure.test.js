@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { threeSceneHost } from '../../modules/rendering/ThreeView.js';
 import { expect, it, vi } from 'vitest';
 import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
 import { ObjectStore } from '../../modules/world/runtime/ObjectStore.js';
@@ -7,7 +8,7 @@ it('rolls back Three/store resources when physics attachment fails', async () =>
   const geometry = new THREE.BoxGeometry(); geometry.dispose = vi.fn();
   const material = new THREE.MeshStandardMaterial(); material.dispose = vi.fn();
   const object = new THREE.Mesh(geometry, material);
-  const runtime = {
+  const runtime = {sceneHost:threeSceneHost,
     assetModule:{ instantiate:vi.fn(async () => ({ object, manifest:{ id:'x', actions:['move'] } })) },
     scene:{ add:vi.fn(), remove:vi.fn() },
     store:new ObjectStore(),

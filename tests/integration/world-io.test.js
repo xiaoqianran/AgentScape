@@ -84,11 +84,15 @@ it('tracks replacement objects through dormancy, failed activation and retry', a
     expect(record.object).toBe(placeholder);
     placeholder.position.x = 3;
     world.activeEntityIds();
+    expect(world.partition.positions.get('prop')[0]).toBe(8); // visual edit cannot change world authority
+    world.applyObjectTransform('prop',{position:[3,1,0]});
+    world.activeEntityIds();
     expect(world.partition.positions.get('prop')[0]).toBe(3);
     await world.setObjectActive('prop', true);
-    record.object.position.x = 9;
+    expect(record.object.position.x).toBe(3);
+    world.applyObjectTransform('prop',{position:[9,1,0]});
     expect(world.activeEntityIds().has('prop')).toBe(false);
-    record.object.position.x = 2;
+    world.applyObjectTransform('prop',{position:[2,1,0]});
     expect(world.activeEntityIds().has('prop')).toBe(true);
   } finally { scene.close(); world.dispose(); }
 });

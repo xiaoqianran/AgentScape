@@ -1,6 +1,6 @@
 // Use the same physical eye position for perception and interaction. Visual meshes may contain animated or oversized bounds.
 export function actorEyeHeight(record,bounds){
-  const scale=record.physicsScale??record.object?.scale?.x??1;
+  const scale=record.physicsScale??record.transform?.scale[0]??record.object?.scale?.x??1;
   const configured=record.manifest?.embodiment?.perception?.eyeHeight;
   if(Number.isFinite(configured)&&configured>=.5&&configured<=4)return configured*scale;
   const capsule=record.manifest?.physics?.colliders?.find(c=>c.shape==='capsule');

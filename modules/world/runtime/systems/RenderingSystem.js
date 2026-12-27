@@ -1,3 +1,4 @@
+import { createInkPass } from '../../../rendering/style/InkPass.js';
 import { GpuMeshlets, MAX_MESHLET_EXTRA_BYTES } from '../../../rendering/GpuMeshlets.js';
 import { GpuStaticInstances } from '../../../rendering/GpuStaticInstances.js';
 import { nativePixelRatio, drawingBufferLimits, worldPixelRatio, resizeDrawingBuffer } from '../../../rendering/viewportPixelRatio.js';
@@ -639,8 +640,22 @@ export class RenderingSystem {
       ...(Number.isFinite(lod.payloadBytes)?{payloadBytes:lod.payloadBytes}:{})};
   }
 
+  renderInk(camera) {
+    if (this.inkPass?.camera !== camera) {
+      this.inkPass?.dispose();
+      this.inkPass = createInkPass(this.renderer, this.scene, camera);
+    }
+    this.renderWorld(camera, () => this.inkPass.render());
+    this.lastRenderPath = 'ink';
+  }
+
   render(timestamp = performance.now()) {
     if(!this.rendererReady)return;
+    const ink = this.styleSystem?.current?.material.mode === 'ink' && this.renderer.isWebGPURenderer;
+    if (!ink && this.inkPass) {
+      this.inkPass.dispose(); this.inkPass = null;
+      this.postFx?.resetTemporalHistory?.();
+    }
     const started=performance.now();
     this.renderer.info?.reset?.();
     // Moving between displays can change DPR without changing CSS dimensions.
@@ -654,7 +669,8 @@ export class RenderingSystem {
       this.visualChunks?.update(camera.getWorldPosition(new THREE.Vector3()),{camera});
       const visible=this.decorationRoot.visible;this.decorationRoot.visible=false;
       try{
-        if(this.postFx?.enabled)this.renderPostprocessedWorld(camera);
+        if(ink)this.renderInk(camera);
+        else if(this.postFx?.enabled)this.renderPostprocessedWorld(camera);
         else{this.renderWorld(camera,()=>this.renderer.render(this.scene,camera));this.lastRenderPath='direct';}
       }
       finally{this.decorationRoot.visible=visible;}
@@ -681,6 +697,8 @@ export class RenderingSystem {
           this.renderer.autoClear = stageAutoClear;
         }
       }
+    } else if (ink && overlays.length === 0) {
+      this.renderInk(this.camera);
     } else if (this.postFx?.enabled && overlays.length === 0) {
       this.renderPostprocessedWorld(this.camera);
     } else {
@@ -787,6 +805,8 @@ export class RenderingSystem {
     this.gpuMeshlets = null;
     release(() => this.visualChunks?.dispose());
     this.visualChunks = null;
+    release(() => this.inkPass?.dispose());
+    this.inkPass = null;
     release(() => this.styleSystem?.dispose());
     this.styleSystem = null;
     release(() => this.resizeObserver?.disconnect?.());

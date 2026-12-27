@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { threeSceneHost } from '../../modules/rendering/ThreeView.js';
 import { expect, it, vi } from 'vitest';
 import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
 
@@ -6,7 +7,7 @@ it('disposes objects without rebuilding semantic relations during teardown', () 
   const object = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   const store = new Map([['a', { object }]]);
   const runtime = Object.assign(Object.create(WorldRuntime.prototype), {
-    ready:true,
+    sceneHost:threeSceneHost,ready:true,
     store:{ list:()=>[...store], delete:(id)=>store.delete(id) },
     physics:{ removeObject:vi.fn(), dispose:vi.fn() },
     navigation:{ dispose:vi.fn() },

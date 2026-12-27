@@ -1,5 +1,5 @@
+import { scenePose, slerpQuaternion } from '../ObjectTransform.js';
 import {z} from 'zod';
-import {Quaternion} from 'three';
 import {timelineEnvironmentSchema} from './TimelineEnvironment.js';
 
 export const MAX_KEYFRAME_TICK=216000;
@@ -64,7 +64,7 @@ export function sampleKeyframe(track,tick){
   if(track.kind==='environment')return blendEnvironment(a.value,b.value,t);
   return {
     position:a.value.position.map((v,i)=>lerp(v,b.value.position[i],t)),
-    quaternion:new Quaternion(...a.value.quaternion).normalize().slerp(new Quaternion(...b.value.quaternion).normalize(),t).toArray(),
+    quaternion:slerpQuaternion(a.value.quaternion,b.value.quaternion,t),
     scale:lerp(a.value.scale,b.value.scale,t)
   };
 }
@@ -124,8 +124,7 @@ export class WorldKeyframes {
           this.timeline.environment=value;this.timeline.publishEnvironment(worldTick);
         }
       }else{
-        const object=this.world.store.get(track.targetId).object;
-        const previous={position:object.position.toArray(),quaternion:object.quaternion.toArray(),scale:object.scale.x};
+        const previous=scenePose(this.world.store.get(track.targetId));
         if(previous.position.some((v,i)=>Math.abs(v-value.position[i])>1e-9)||previous.quaternion.some((v,i)=>Math.abs(v-value.quaternion[i])>1e-9)||Math.abs(previous.scale-value.scale)>1e-9){
           if(rollbackFrame)priorPoses.push({id:track.targetId,pose:previous});
           this.world.applyObjectTransform(track.targetId,value,{source:'timeline:keyframe'});

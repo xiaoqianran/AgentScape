@@ -99,6 +99,7 @@ export const PHYSICS_API_EXCLUDED = Object.freeze({
   init:'Lab host lifecycle (backend + world creation)',
   dispose:'Lab host lifecycle',
   step:'Lab host owns the fixed-step loop via workbench.step',
+  bindPoseSink:'Host callback for world pose synchronization, not a serializable physics operation',
   writeback:'Runtime internal, invoked by step()',
   updateCollisionEvents:'Runtime internal, invoked by step()',
   updateSolverTiers:'Runtime internal active-body solver tier update, invoked by step()',

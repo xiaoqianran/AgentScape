@@ -1,18 +1,13 @@
 import { assertCommerceEntityRemovable } from '../../commerce/CommerceSystem.js';
 import { advanceWorldRevision } from './WorldRevisions.js';
 import { EntityResidency } from './spatial/EntityResidency.js';
-import { CrowdRenderer } from '../../rendering/CrowdRenderer.js';
-import * as THREE from 'three';
-import { ensureBoundsTrees } from '../../rendering/spatial/ThreeBvhRuntime.js';
-import { EventBus } from '../../../foundation/EventBus.js';
-import { ObjectStore } from './ObjectStore.js';
+import { bindNativeHandle } from './ObjectStore.js';
+import { WorldState } from './WorldState.js';
 import { InteractionSystem } from './systems/InteractionSystem.js';
-import { SpatialSystem } from './systems/SpatialSystem.js';
 import { NavigationSystem } from './systems/NavigationSystem.js';
 import { LocomotionSystem } from './systems/LocomotionSystem.js';
 import { createExtensionCodecs } from './SceneExtensions.js';
 import { SceneSerializer } from './SceneSerializer.js';
-import { ScenePresentation } from './ScenePresentation.js';
 import { nativePhysicsBindings,prepareNativePhysics } from './NativePhysicsSnapshot.js';
 import { CommandHistory } from './CommandHistory.js';
 import { SceneGraph } from './graph/SceneGraph.js';
@@ -20,25 +15,21 @@ import { PolicyEngine } from '../../../foundation/PolicyEngine.js';
 import { TraceRecorder } from '../../../foundation/TraceRecorder.js';
 import { WorldValidator } from '../verification/WorldValidator.js';
 import { RepairEngine } from '../verification/RepairEngine.js';
-import { disposeObject3D } from '../../rendering/disposeObject3D.js';
 import { RuleRuntime } from './behavior/RuleRuntime.js';
 import { clearInteractionEvidenceForTarget } from '../verification/InteractionEvidence.js';
 import { captureWorldAuthority, restoreWorldAuthority } from './WorldAuthority.js';
 import { WorldTimeline } from './simulation/WorldTimeline.js';
-import { SimulationSession } from './simulation/SimulationSession.js';
 import { ReplayJournal } from './simulation/ReplayJournal.js';
 import { PartitionTracker } from './spatial/PartitionTracker.js';
 import { WorldPartition } from './spatial/WorldPartition.js';
 import { ThermalSystem } from './simulation/ThermalSystem.js';
 import { WorldAffordances } from './affordance/WorldAffordances.js';
-import { physicsManifestForUniformScale, scalesEqual, uniformScaleValue } from './ObjectTransform.js';
+import { commitPose, readTransform, physicsManifestForUniformScale, scalesEqual, uniformScaleValue } from './ObjectTransform.js';
 import { WorldObservation } from './WorldObservation.js';
 import { WorldQueries } from './WorldQueries.js';
 import { WorldCommands } from './WorldCommands.js';
 import { WorldRecovery } from './WorldRecovery.js';
 import { ProjectCapabilities } from './ProjectCapabilities.js';
-import { AudioSystem } from './systems/AudioSystem.js';
-import { AnimationSystem } from './systems/AnimationSystem.js';
 import { SemanticWorldView } from './semantic/SemanticWorldView.js';
 import { EntityCapabilityRegistry } from './EntityCapabilityRegistry.js';
 import { WorldNpcSystem } from './WorldNpcSystem.js';
@@ -46,6 +37,8 @@ import { WorldAgentSystem, MAX_RUNTIME_AGENTS } from './WorldAgentSystem.js';
 import { WorldPortalSystem, portalDefinitions } from './WorldPortalSystem.js';
 import { RUNTIME_VERSION } from '../../../foundation/version.js';
 import { releaseWorldEnvironment } from './WorldResources.js';
+
+const hostFor = runtime => runtime.sceneHost;
 
 const mutationResultCommitted=(result)=>!(
   result?.committed===false ||
@@ -115,8 +108,10 @@ async function rollbackMutation(runtime, before, authority, physics) {
   if (!sameSnapshot(captureWorldAuthority(runtime), authority)) restoreWorldAuthority(runtime, authority);
 }
 
-export class WorldRuntimeKernel {
-  constructor({ environmentFactory, assetModule, extensionCodecs = [], audioListener = null, audioThree = THREE, physicsFactory, navigationBackendFactory, centerIndexFactory = null, replay = null, partition = null } = {}) {
+export class WorldRuntimeKernel extends WorldState {
+  constructor({ environmentFactory, assetModule, extensionCodecs = [], audioListener = null, sceneHost, audioThree = sceneHost?.audio, physicsFactory, navigationBackendFactory, centerIndexFactory = null, replay = null, partition = null } = {}) {
+    if (!sceneHost || ['createScene','presentation','spatial','prepare','release','placeholder','rotation','nativePosition'].some(name=>typeof sceneHost[name]!=='function'))
+      throw new TypeError('WorldRuntime requires a scene host adapter');
     const assetMethods=['getManifest','hasAsset','assertCompatibleManifest','instantiate'];
     if (
       !assetModule?.registry || !assetModule?.loader || !assetModule?.catalog || !assetModule?.compiledStore ||
@@ -127,6 +122,7 @@ export class WorldRuntimeKernel {
     if (typeof physicsFactory !== 'function') throw new TypeError('WorldRuntime physicsFactory must be a function');
     if (typeof navigationBackendFactory !== 'function') throw new TypeError('WorldRuntime navigationBackendFactory must be a function');
     if (centerIndexFactory != null && typeof centerIndexFactory !== 'function') throw new TypeError('centerIndexFactory must be a function');
+    super({afterStep:({tick})=>{this.timeline.advance(tick);this.npcs?.captureReplay(tick);}});
     this.centerIndexFactory = centerIndexFactory;
     this.extensionCodecs = createExtensionCodecs(extensionCodecs);
     this.version = RUNTIME_VERSION;
@@ -134,7 +130,7 @@ export class WorldRuntimeKernel {
     this.ready = false;
     this.restoring = false;
     this.affordances = new WorldAffordances(this);
-    this.environmentFactory = environmentFactory; this.events = new EventBus(); this.mutationOwner = null;
+    this.environmentFactory = environmentFactory; this.mutationOwner = null;
     this.policy = new PolicyEngine(); this.trace = new TraceRecorder({ events: this.events });
     this.assetModule = assetModule;
     this.observation = new WorldObservation(this);
@@ -150,19 +146,24 @@ export class WorldRuntimeKernel {
     this.perception = this.agents.perception;
     this.physicsFactory = physicsFactory;
     this.navigationBackendFactory = navigationBackendFactory;
-    this.scene = new THREE.Scene();
-    this.presentation = new ScenePresentation(this.scene,(state,camera)=>{
+    this.sceneHost = sceneHost;
+    this.scene = sceneHost.createScene();
+    this.presentation = sceneHost.presentation(this.scene,(state,camera)=>{
       const layer=this.presentation.cloudWeather;
       layer?.apply(this.timeline.environment,this.simulation.tick);
       this.rendering?.setPresentation?.(state,camera,layer?.clouds);
       this.events.emit('scene.presentation.changed',{presentation:state});
     });
     this.rendering = null;
-    this.ruleRuntime = new RuleRuntime(this); this.serializer = new SceneSerializer(); this.store = new ObjectStore(); this.entities = new EntityCapabilityRegistry({ events:this.events }); this.physics = physicsFactory(); this.navigation = null;
+    this.ruleRuntime = new RuleRuntime(this); this.serializer = new SceneSerializer(); this.entities = new EntityCapabilityRegistry({ events:this.events }); this.physics = physicsFactory(); this.navigation = null;
+    // Kinematic turns and held poses can be saved between two fixed steps.
+    this.physics.bindPoseSink?.((id,root) => {
+      if (this.store.has(id)) commitPose(this.store.get(id),root.position,root.quaternion,root.scale);
+    });
     this.projectCapabilities = new ProjectCapabilities(this);
-    this.audio = audioListener ? new AudioSystem({ entities: this.entities, listener: audioListener, three: audioThree }) : null;
+    this.audio = audioListener ? sceneHost.createAudio({ entities: this.entities, listener: audioListener, three: audioThree }) : null;
     this.semantic = new SemanticWorldView(this);
-    this.animations = new AnimationSystem({ store:this.store });
+    this.animations = sceneHost.animation?.({ store:this.store }) ?? null;
     this.thermal = new ThermalSystem({physics:this.physics,
       isActive:id=>this.store.has(id) && this.store.get(id).active!==false});
     this.timeline = new WorldTimeline(this);
@@ -179,20 +180,12 @@ export class WorldRuntimeKernel {
     }) : null;
     this.partition = partition ? new WorldPartition(partition) : null;
     this.residency = partition?.residency ? new EntityResidency(partition.residency) : null;
-    this.crowd = partition?.crowd ? new CrowdRenderer(this.store, this.maxAgents, partition.crowd) : null;
+    this.crowd = partition?.crowd ? sceneHost.crowd(this.store, this.maxAgents, partition.crowd) : null;
     this.partitionStream = partition?.stream ?? null;
     this.autoRebuildNavigation = partition?.autoRebuildNavigation ?? Boolean(partition);
     this.partitionRadius = partition?.radius ?? 60;
     this.partitionFocusId = partition?.focusId ?? null;
-    this.simulation = new SimulationSession({
-      journal:this.journal,
-      fixedDt:1/60,
-      executeStep:(dt,context)=>this.stepSimulation(dt,context),
-      afterStep:({tick})=>{this.timeline.advance(tick);this.npcs?.captureReplay(tick);},
-      snapshotWorld:()=>this.snapshot(),
-      restoreWorld:(scene)=>this.restore(scene),
-      events:this.events
-    });
+    this.simulation.journal = this.journal;
   }
   quarantine(code = 'PROJECT_RUNTIME_QUARANTINED') {
     quarantineWorld(this, code);
@@ -253,7 +246,7 @@ export class WorldRuntimeKernel {
     if (failure) throw failure.reason;
     this.assertInitializing();
     if (this.rendering?.renderer) this.assetModule.configureRenderer?.(this.rendering.renderer);
-    this.spatial = new SpatialSystem({ store:this.store,entities:this.entities,physics:this.physics,centerIndexFactory:this.centerIndexFactory });
+    this.spatial = this.sceneHost.spatial({ store:this.store,entities:this.entities,physics:this.physics,centerIndexFactory:this.centerIndexFactory });
     this.sceneGraph = new SceneGraph({ store: this.store, spatial: this.spatial, events: this.events });
     this.history = new CommandHistory({
       onCommit: () => { advanceWorldRevision(this); },
@@ -406,7 +399,7 @@ export class WorldRuntimeKernel {
     }
     const sourceEnvironment=this.environment;
     const { object, manifest } = active ? await this.assetModule.instantiate(assetId, { signal })
-      : { object: new THREE.Object3D(), manifest: this.assetModule.getManifest(assetId) };
+      : { object: hostFor(this).placeholder(), manifest: this.assetModule.getManifest(assetId) };
     let stored = false;
     let entityRegistered = false;
     let attached = false;
@@ -419,14 +412,18 @@ export class WorldRuntimeKernel {
       object.quaternion.fromArray(quaternion).normalize();
       object.scale.setScalar(uniformScale);
       object.userData.instanceId = id;
-      ensureBoundsTrees(object);
+      hostFor(this).prepare(object);
       assertWorldWritable(this);
       // Asset instantiation yields: enforce the cap again at the synchronous publication boundary.
       // Another spawn can claim the last slot during instantiation.
       checkAgentCapacity(this, manifest);
       if (this.store.has(id)) throw new Error('Duplicate object id: ' + id);
       this.scene.add(object);
-      this.store.add(id, { id, assetId, object, manifest, state: {}, physicsScale:uniformScale, active });
+      const record = { id, assetId, manifest, transform: {
+        position:[...position], quaternion:object.quaternion.toArray(), scale:[uniformScale,uniformScale,uniformScale]
+      }, state: {}, physicsScale:uniformScale, active };
+      bindNativeHandle(record, object);
+      this.store.add(id, record);
       stored = true;
       this.entities?.register({ id, object, assetId, manifest, state:this.store.get(id).state,
         source:'runtime', phase:'visual-mounted', transformAuthority:manifest.physics?.body === 'dynamic' ? 'physics' : manifest.physics?.body === 'kinematic' ? 'kinematic' : 'static',
@@ -453,7 +450,7 @@ export class WorldRuntimeKernel {
       if (stored) this.store.delete(id);
       if (entityRegistered) this.entities.unregister(id, { reason:'spawn-failed' });
       this.scene.remove?.(object);
-      disposeObject3D(object);
+      hostFor(this).release(object);
       throw error;
     }
   }
@@ -473,17 +470,17 @@ export class WorldRuntimeKernel {
       this.locomotion?.cancel(id, 'OBJECT_DEACTIVATED');
       this.physics.removeObject(id);
       this.scene.remove(old);
-      const placeholder = new THREE.Object3D();
-      placeholder.position.copy(old.position); placeholder.quaternion.copy(old.quaternion); placeholder.scale.copy(old.scale);
+      const placeholder = hostFor(this).placeholder();
+      placeholder.position.fromArray(record.transform.position); placeholder.quaternion.fromArray(record.transform.quaternion); placeholder.scale.fromArray(record.transform.scale);
       this.animations?.drop?.(id);
-      record.object = placeholder; record.active = false;
+      record.object = placeholder; record.active = false; this.store.invalidate(id);
       this.partitionTracker?.track(id, record);
       this.entities?.setObject(id, placeholder);
-      disposeObject3D(old);
+      hostFor(this).release(old);
     } else {
       const { object } = await this.assetModule.instantiate(record.assetId, { signal });
       if(!this.store.has(id) || this.store.get(id)!==record || record.object!==old){
-        disposeObject3D(object);
+        hostFor(this).release(object);
         throw Object.assign(new Error('WORLD_RUNTIME_CHANGED'),{code:'WORLD_RUNTIME_CHANGED'});
       }
       try {
@@ -491,17 +488,17 @@ export class WorldRuntimeKernel {
           throw new Error('WORLD_MUTATION_BUSY');
         assertWorldWritable(this);
         if (signal?.aborted) throw new Error('ASSET_CANCELLED');
-        object.position.copy(old.position); object.quaternion.copy(old.quaternion); object.scale.copy(old.scale);
-        object.userData.instanceId = id; ensureBoundsTrees(object); this.scene.add(object);
-        if (record.manifest.capabilityLevel !== 'visual') this.physics.addObject(id, physicsManifestForUniformScale(record.manifest, old.scale.x), object);
-        record.object = object; record.active = true;
+        object.position.fromArray(record.transform.position); object.quaternion.fromArray(record.transform.quaternion); object.scale.fromArray(record.transform.scale);
+        object.userData.instanceId = id; hostFor(this).prepare(object); this.scene.add(object);
+        if (record.manifest.capabilityLevel !== 'visual') this.physics.addObject(id, physicsManifestForUniformScale(record.manifest, record.transform.scale[0]), object);
+        record.object = object; record.active = true; this.store.invalidate(id);
         this.partitionTracker?.track(id, record);
         this.entities?.setObject(id, object);
         this.restoreObjectState(id, record.state);
         if (record.dormantArticulation?.length) this.physics.restoreArticulationPose(id, record.dormantArticulation);
         this.scene.remove(old);
       } catch (error) {
-        this.physics.removeObject(id); this.scene.remove(object); disposeObject3D(object);
+        this.physics.removeObject(id); this.scene.remove(object); hostFor(this).release(object);
         record.object = old; record.active = false;
         this.partitionTracker?.track(id, record);
         this.entities?.setObject(id, old); throw error;
@@ -518,10 +515,11 @@ export class WorldRuntimeKernel {
     assertWorldWritable(this);
     const record=this.store.get(id);
     const object=record.object;
+    const pose=readTransform(record);
     const previous={
-      position:object.position.toArray(),
-      quaternion:object.quaternion.toArray(),
-      scale:uniformScaleValue(object.scale.toArray()),
+      position:pose.position,
+      quaternion:pose.quaternion,
+      scale:uniformScaleValue(pose.scale),
       physicsScale:Number.isFinite(record.physicsScale)?record.physicsScale:1
     };
     if (position!=null && (!Array.isArray(position) || position.length!==3 || !position.every(Number.isFinite))) {
@@ -536,8 +534,7 @@ export class WorldRuntimeKernel {
       if (!Array.isArray(rotationDegrees) || rotationDegrees.length!==3 || !rotationDegrees.every(Number.isFinite)) {
         const error=new TypeError('Object rotation requires finite degree vec3'); error.code='OBJECT_ROTATION_INVALID'; throw error;
       }
-      const euler=new THREE.Euler(...rotationDegrees.map(THREE.MathUtils.degToRad),'XYZ');
-      nextQuaternion=new THREE.Quaternion().setFromEuler(euler).toArray();
+      nextQuaternion=hostFor(this).rotation(rotationDegrees);
     }
     const nextScale=scale==null?previous.scale:uniformScaleValue(scale);
     if (!poseOnly) this.thermal?.assertScale?.(id,nextScale);
@@ -576,6 +573,7 @@ export class WorldRuntimeKernel {
       } else this.physics.syncTransform(id,object);
       throw error;
     }
+    commitPose(record, object.position, object.quaternion, object.scale);
     if (!poseOnly) this.thermal?.setScale?.(id,nextScale);
     if (!poseOnly || notify) this.invalidateNavigationForObject(id,'object.transformed');
     this.sceneGraph?.invalidate?.(id);
@@ -878,6 +876,7 @@ export class WorldRuntimeKernel {
     assertWorldWritable(this);
     const record = this.store.get(id);
     record.state=structuredClone(state);
+    this.store.invalidate?.(id);
     const entity=this.entities?.get(id);
     if (entity) entity.state=record.state;
     if (record.active === false) return;
@@ -907,7 +906,7 @@ export class WorldRuntimeKernel {
     this.thermal?.remove?.(id);
     this.physics.removeObject(id);
     this.scene.remove(record.object);
-    disposeObject3D(record.object);
+    hostFor(this).release(record.object);
     this.store.delete(id);
     this.entities?.unregister(id, { reason:'object-removed' });
     clearInteractionEvidenceForTarget(this,id);
@@ -918,12 +917,11 @@ export class WorldRuntimeKernel {
 
   async duplicate(id) {
     const record = this.store.get(id);
-    const p = record.object.position;
+    const {position:[x,y,z],quaternion,scale} = readTransform(record);
     const duplicateId = `${record.assetId}_${crypto.randomUUID()}`;
     await this.spawn(record.assetId, {
-      position:[p.x + 0.6,p.y,p.z + 0.6],
-      quaternion:record.object.quaternion.toArray(),
-      scale:uniformScaleValue(record.object.scale.toArray()),
+      position:[x + 0.6,y,z + 0.6],
+      quaternion, scale:uniformScaleValue(scale),
       id:duplicateId
     });
     this.events.emit('object.duplicated', { sourceId: id, id: duplicateId });
@@ -935,11 +933,11 @@ export class WorldRuntimeKernel {
     this.partitionTracker ??= new PartitionTracker(this.store, this.partition);
     const firstPosition = this.partitionTracker.flush();
     const positionOf = id => {
-      if (this.store.has(id)) return this.store.get(id).object?.position;
+      if (this.store.has(id)) return this.partitionTracker.position(id);
       // Host-owned components may be nested outside the runtime scene.
       const entity = id && this.entities?.get(id);
       if (entity?.source === 'native' && entity.object?.getWorldPosition)
-        return this.scene.worldToLocal(entity.object.getWorldPosition(new THREE.Vector3()));
+        return hostFor(this).nativePosition(this.scene,entity.object);
     };
     const p = positionOf(this.partitionFocusId) ?? positionOf('agent_01') ?? firstPosition;
     this.partitionFocus = p;
@@ -983,6 +981,7 @@ export class WorldRuntimeKernel {
     this.ready=false;
     release(()=>this.simulation?.pause());
     release(()=>this.residency?.dispose());
+    for (const view of this.store.views ?? []) release(()=>view.dispose());
     release(()=>this.crowd?.dispose());
     release(()=>this.partitionStream?.dispose());
     release(()=>this.partitionTracker?.dispose());
@@ -1003,7 +1002,7 @@ export class WorldRuntimeKernel {
     for (const [id, record] of this.store.list()) {
       release(()=>this.physics.removeObject(id));
       release(()=>this.scene.remove(record.object));
-      release(()=>disposeObject3D(record.object));
+      release(()=>hostFor(this).release(record.object));
       release(()=>this.store.delete(id));
       release(()=>this.entities?.unregister(id,{reason:'runtime-disposed'}));
     }
@@ -1015,7 +1014,7 @@ export class WorldRuntimeKernel {
     this.releaseImportedAssets = null;
     release(()=>releaseAssets?.());
     release(()=>this.presentation?.dispose());
-    release(()=>disposeObject3D(this.scene));
+    release(()=>hostFor(this).release(this.scene));
     release(()=>this.navigation?.dispose());
     this.navigation=null;
     release(()=>this.physics.dispose());

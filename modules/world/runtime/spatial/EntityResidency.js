@@ -25,19 +25,21 @@ export class EntityResidency {
       if (!world.store.has(id)) continue;
       const record = world.store.get(id);
       const { manifest, object } = record;
+      const position=world.partitionTracker?.position(id) ?? object?.position;
+      if (!position) continue;
       if (manifest.type === 'agent' || (manifest.capabilityLevel !== 'visual' &&
           manifest.physics?.body !== 'fixed')) continue;
       const loaded = record.active !== false;
       if (loaded) used += bytes;
       if (world.agents.reservations.has(id) || record.state?.heldBy || world.interactions?.isHeld?.(id) ||
           world.audio?.emitters?.has(id) || world.timeline?.keyframes?.tracks.some(t => t.targetId === id) ||
-          object.position === focus || (this.retry.get(id) ?? 0) > this.frame) {
+          position === focus || (this.retry.get(id) ?? 0) > this.frame) {
         if (loaded) pinned += bytes;
         continue;
       }
       if (loaded) resident.push(id);
       if (active.has(id)) candidates.push({ id, bytes, loaded,
-        distance: Math.hypot(object.position.x-focus.x, object.position.z-focus.z) });
+        distance: Math.hypot(position.x-focus.x, position.z-focus.z) });
     }
     this.usedBytes = used;
     let remaining = this.maxBytes - pinned;

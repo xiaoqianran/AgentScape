@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Vector3, Quaternion } from 'three';
+import { rotateVector } from '../ObjectTransform.js';
 
 const positiveTicks=z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 import { timelineEnvironmentSchema } from './TimelineEnvironment.js';
@@ -86,8 +86,19 @@ export class WorldTimeline {
     if (this.world.store.has(id)) {
       const record = this.world.store.get(id);
       if (record.active === false) return null;
+      if (record.transform) return record;
     }
     return this.world.entities.get(id)?.object;
+  }
+
+  position(id, source) {
+    if (source.transform) return this.world.physics?.getPosition?.(id) ?? source.transform.position;
+    return source.getWorldPosition(source.position.clone()).toArray();
+  }
+
+  rotation(id, source) {
+    if (source.transform) return this.world.physics?.getRotation?.(id) ?? source.transform.quaternion;
+    return source.getWorldQuaternion(source.quaternion.clone()).toArray();
   }
 
   advance(tick) {
@@ -121,10 +132,8 @@ export class WorldTimeline {
       return [];
     const {eye,forward}=pose;
     const tick=this.world.simulation.tick;
-    return this.traceSounds(observerId,new Vector3(...eye),delta=>{
-      const direction=delta.normalize();
-      return [direction.x*(-forward.z)+direction.z*forward.x,direction.y,
-        -direction.x*forward.x-direction.z*forward.z];
+    return this.traceSounds(observerId,eye,([x,y,z])=>{
+      return [x*(-forward.z)+z*forward.x,y,-x*forward.x-z*forward.z];
     },true,tick).sort((a,b)=>b.audibility-a.audibility||a.source.localeCompare(b.source)||a.emittedTick-b.emittedTick)
       .slice(0,ACTOR_HEARING_LIMIT);
   }
@@ -132,9 +141,9 @@ export class WorldTimeline {
   observeSounds(observerId) {
     const observer=this.object(observerId);
     if (!observer) throw new Error('Missing sound observer');
-    const origin=observer.getWorldPosition(new Vector3());
-    const inverse=observer.getWorldQuaternion(new Quaternion()).invert();
-    return this.traceSounds(observerId,origin,delta=>delta.normalize().applyQuaternion(inverse).toArray());
+    const origin=this.position(observerId,observer);
+    const [x,y,z,w]=this.rotation(observerId,observer);
+    return this.traceSounds(observerId,origin,delta=>rotateVector(delta,[-x,-y,-z,w]));
   }
 
   traceSounds(observerId,origin,direction,actorView=false,tick=this.world.simulation.tick){
@@ -142,16 +151,16 @@ export class WorldTimeline {
     for (const sound of this.sounds) {
       if (this.object(sound.source)!==sound.object) continue;
       if(actorView&&(sound.until<=tick||['inactive','removing','removed'].includes(this.world.entities.get(sound.source)?.phase)))continue;
-      const delta=sound.object.getWorldPosition(new Vector3()).sub(origin);
-      const distance=delta.length();
+      const target=this.position(sound.source,sound.object);
+      const delta=target.map((value,i)=>value-origin[i]);
+      const distance=Math.hypot(...delta);
       if (distance>=sound.radius||(actorView&&(distance>ACTOR_HEARING_RADIUS||distance<1e-5||!Number.isFinite(distance)))) continue;
-      const target=sound.object.getWorldPosition(new Vector3());
-      const hit=this.world.physics?.raycast?.(origin.toArray(),target.toArray(),{excludeIds:[observerId,sound.source]});
+      const hit=this.world.physics?.raycast?.(origin,target,{excludeIds:[observerId,sound.source]});
       const occluded=Boolean(hit && hit.distance < distance-1e-5);
       const audibility=(1-distance/sound.radius)*(occluded ? 0.35 : 1);
       if(actorView&&audibility<ACTOR_HEARING_MIN)continue;
       result.push({occluded,source:sound.source,category:sound.category,distance,
-        direction:direction(delta),audibility,...(actorView?{emittedTick:sound.until-sound.ticks,heardAtTick:tick}: {})});
+        direction:direction(distance?delta.map(v=>v/distance):[0,0,0]),audibility,...(actorView?{emittedTick:sound.until-sound.ticks,heardAtTick:tick}: {})});
     }
     return result;
   }

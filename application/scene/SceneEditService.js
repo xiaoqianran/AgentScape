@@ -1,3 +1,4 @@
+import { commitPose, scenePose } from '../../modules/world/runtime/ObjectTransform.js';
 import {commerceCommandSchema,commerceMutation,commerceStatus} from '../../modules/commerce/CommerceSystem.js';
 import { createRequestWindow } from './RequestWindow.js';
 import { notifyObserver } from '../../foundation/notifyObserver.js';
@@ -229,17 +230,19 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
             for (const [index, {id,transform}] of args.transforms.entries()) {
               try {
                 assertEditable(id);
-                const object = world.store.get(id).object;
-                checkpoint.push({object,position:object.position.clone(),quaternion:object.quaternion.clone()});
+                const record = world.store.get(id);
+                checkpoint.push({record,...scenePose(record)});
                 values.push(world.commands.transform(id,transform,{source:'scene-api',poseOnly:true,notify:false}));
               } catch (error) {
                 failedIndex = index;
                 // Restore the scene nodes in place before the Runtime restores physics.
                 // An unrelated resource must not be recreated on a failed pose change.
-                for (const saved of checkpoint) {
-                  saved.object.position.copy(saved.position);
-                  saved.object.quaternion.copy(saved.quaternion);
-                  saved.object.updateMatrixWorld(true);
+                for (const saved of checkpoint.reverse()) {
+                  const {object} = saved.record;
+                  object.position.fromArray(saved.position);
+                  object.quaternion.fromArray(saved.quaternion);
+                  commitPose(saved.record,object.position,object.quaternion,object.scale);
+                  object.updateMatrixWorld(true);
                 }
                 throw error;
               }

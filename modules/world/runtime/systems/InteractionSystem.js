@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import { commitPose, addScaledVector, axisQuaternion, distanceVector, dotVector, inverseQuaternion, multiplyQuaternion, normalizeVector, quaternionAngle, subtractVector } from '../ObjectTransform.js';
+const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 import { Errors } from '../../errors.js';
 import { compileInteractionContract } from '../interaction/InteractionContract.js';
 import { ArticulationRuntime } from '../interaction/ArticulationRuntime.js';
@@ -12,8 +13,8 @@ import { inferCarryCapability, isCarryOperation } from '../interaction/CarryCapa
 import { nativePhysicalTarget,nativeSupportContacts } from '../interaction/NativePhysicalTarget.js';
 
 export { DEFAULT_INTERACTION_DISTANCE };
-export class InteractionSystem {
 import {BodyController,loadRatio} from './BodyController.js';
+export class InteractionSystem {
   constructor({ store, entities=null, physics, spatial, navigation = null, locomotion = null, events, onObjectTransform = null, agentCoordinator=null }) {
     this.store = store;
     this.entities = entities;
@@ -25,11 +26,11 @@ import {BodyController,loadRatio} from './BodyController.js';
     this.onObjectTransform = typeof onObjectTransform === 'function' ? onObjectTransform : null;
     this.agentCoordinator=agentCoordinator;
     this.carry = new CarryRuntime({ store, entities, physics, spatial, events, assertSupports:(...args)=>this.assertSupports(...args) });
-    this.articulationRuntime = new ArticulationRuntime({ store, physics, events, assertSupports:(...args)=>this.assertSupports(...args) });
+    this.articulationRuntime = new ArticulationRuntime({ store, physics, spatial, events, assertSupports:(...args)=>this.assertSupports(...args) });
     this.articulationTasks = this.articulationRuntime.tasks;
     this.articulationResults = this.articulationRuntime.results;
-    this.physicalTasks = new Map();
     this.bodyController = new BodyController(this);
+    this.physicalTasks = new Map();
     this.manipulationEpoch = 0;
     this.settleRuntime = new SettleRuntime({ store, physics, spatial, events, carry:this.carry, articulation:this.articulationRuntime });
     this.settleTasks = this.settleRuntime.tasks;
@@ -131,8 +132,8 @@ import {BodyController,loadRatio} from './BodyController.js';
   rebuildHeldOwnership() { this.recoveryHeld.clear(); return this.carry.rebuildHeldOwnership(); }
 
   beforeRemove(id,{silent=false}={}) {
-    for (const task of this.physicalTasks.values()) if (task.targetId === id || task.actorId === id) this.finishPhysicalTask(task, 'OBJECT_REMOVED');
     this.bodyController.cancel('OBJECT_REMOVED',id);
+    for (const task of this.physicalTasks.values()) if (task.targetId === id || task.actorId === id) this.finishPhysicalTask(task, 'OBJECT_REMOVED');
     for (const [actorId,recovery] of [...this.recoveryHeld]) if (actorId===id || recovery.blockerId===id || recovery.targetId===id) this.recoveryHeld.delete(actorId);
     for (const key of [...this.articulationResults.keys()]) if (key.startsWith(`${id}:`)) this.articulationResults.delete(key);
     for (const task of [...this.articulationTasks.values()]) if (task.id === id) {
@@ -151,8 +152,8 @@ import {BodyController,loadRatio} from './BodyController.js';
   }
 
   cancelPending(reason = 'RUNTIME_DISPOSED') {
-    this.manipulationEpoch++;
     this.bodyController.cancel(reason);
+    this.manipulationEpoch++;
     for (const task of this.physicalTasks.values()) this.finishPhysicalTask(task, reason);
     for (const task of [...this.settleTasks.values()]) {
       this.finishPlacementSettle(task,task.kind==='recovery-cleanup'
@@ -167,7 +168,14 @@ import {BodyController,loadRatio} from './BodyController.js';
     }
   }
 
-  notifyObjectTransform(id, reason) { return this.onObjectTransform?.(id, reason) ?? false; }
+  notifyObjectTransform(id, reason) {
+    const record = this.store.has(id) ? this.store.get(id) : null;
+    if (record?.transform) {
+      const {position, quaternion, scale} = record.object;
+      commitPose(record, position, quaternion, scale);
+    }
+    return this.onObjectTransform?.(id, reason) ?? false;
+  }
 
   supports(record, action) {
     if (isCarryOperation(action)) {
@@ -438,6 +446,7 @@ import {BodyController,loadRatio} from './BodyController.js';
 
   async approachAndPickup(actorId,targetId,options={}) {
     this.assertAgentCarryable(actorId,targetId);
+    if(loadRatio(this.store,actorId,targetId)>1)return {status:'pickup-blocked',reason:'OVERLOAD',actorId,targetId,held:false};
     const reservation=this.approachReservation(actorId,targetId,'pickup',options);
     if(reservation&&!reservation.acquired)return {status:'pickup-blocked',reason:reservation.reason,actorId,targetId,held:false,reservedBy:reservation.owner||null};
     try{return await this.performApproachAndPickup(actorId,targetId,options,reservation);}
@@ -446,7 +455,6 @@ import {BodyController,loadRatio} from './BodyController.js';
 
   async performApproachAndPickup(actorId, targetId, { speed, maxDistance = DEFAULT_INTERACTION_DISTANCE, owner=null, signal, fromSupport } = {},reservation=null) {
     const target = this.assertAgentCarryable(actorId,targetId);
-    if(loadRatio(this.store,actorId,targetId)>1)return {status:'pickup-blocked',reason:'OVERLOAD',actorId,targetId,held:false};
     const sourceRecord=fromSupport&&this.store.has(fromSupport.targetId)?this.store.get(fromSupport.targetId):null;
     const sourceProof=()=>fromSupport&&sourceRecord&&this.store.has(fromSupport.targetId)&&this.store.get(fromSupport.targetId)===sourceRecord?
       sourceSupportEvidence({store:this.store,physics:this.physics,spatial:this.spatial,interactions:this},targetId,fromSupport):null;
@@ -587,7 +595,7 @@ import {BodyController,loadRatio} from './BodyController.js';
       const dx=releasePoint[0]-position[0], dz=releasePoint[2]-position[2];
       const yaw=Math.hypot(dx,dz) < 1e-8 ? 0 : Math.atan2(-dx,-dz);
       const predicted=this.holdPoseAt(position,yaw,anchor);
-      return new THREE.Vector3(...predicted.position).distanceTo(release) <= DEFAULT_INTERACTION_DISTANCE - INTERACTION_APPROACH_MARGIN;
+      return distanceVector(predicted.position,releasePoint) <= DEFAULT_INTERACTION_DISTANCE - INTERACTION_APPROACH_MARGIN;
     };
     const pose = await this.findInteractionPose(actorId,targetId,{
       ignoreIds:[heldId],standOff:this.carryStandOff(actorId,heldId),candidateFilter:canReachRelease,
@@ -625,7 +633,7 @@ import {BodyController,loadRatio} from './BodyController.js';
     }
     if (!reorientation.clear) return { status:'place-blocked', reason:'CARRY_REORIENT_BLOCKED', actorId,targetId,heldId,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,reorientation,stillHeld:true };
     const originalPosition=this.physics.getPosition(heldId);
-    const releaseDistance=originalPosition ? new THREE.Vector3(...originalPosition).distanceTo(release) : Infinity;
+    const releaseDistance=originalPosition ? distanceVector(originalPosition,release.toArray()) : Infinity;
     if (releaseDistance>DEFAULT_INTERACTION_DISTANCE) return {
       status:'place-blocked',reason:'RELEASE_OUT_OF_RANGE',actorId,targetId,heldId,
       pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,reorientation,
@@ -662,11 +670,11 @@ import {BodyController,loadRatio} from './BodyController.js';
     }
     plan=await this.findRecoveryCleanupPlan(actorId,targetId,{partName:plan.partName,action:plan.action,blockerId:plan.blockerId});
     if (plan.status!=='cleanup-proposed' || plan.pose.status!=='current-pose') return {status:'recovery-cleanup-blocked',reason:'CLEANUP_PLAN_CHANGED',actorId,targetId,blockerId:blockerId || this.heldByAgent(actorId),plan,locomotion,stillHeld:true};
-    const release=new THREE.Vector3(...plan.release);
+    const release=plan.release;
     const reorientation=this.reorientHeldToward(actorId,plan.blockerId,plan.release);
     if (!reorientation.clear) return {status:'recovery-cleanup-blocked',reason:'CARRY_REORIENT_BLOCKED',actorId,targetId,blockerId:plan.blockerId,plan,locomotion,reorientation,stillHeld:true};
     const heldPosition=this.physics.getPosition(plan.blockerId);
-    const releaseDistance=heldPosition ? new THREE.Vector3(...heldPosition).distanceTo(release) : Infinity;
+    const releaseDistance=heldPosition ? distanceVector(heldPosition,release) : Infinity;
     if (releaseDistance>DEFAULT_INTERACTION_DISTANCE) return {status:'recovery-cleanup-blocked',reason:'RELEASE_OUT_OF_RANGE',actorId,targetId,blockerId:plan.blockerId,plan,locomotion,reorientation,releaseDistance:Number(releaseDistance.toFixed(3)),stillHeld:true};
     const moved=this.transferHeldToRelease(actorId,plan.blockerId,release);
     if (!moved.clear) return {status:'recovery-cleanup-blocked',reason:moved.reason==='HELD_BODY_UNAVAILABLE'?'HELD_BODY_UNAVAILABLE':'CLEANUP_TRANSFER_BLOCKED',actorId,targetId,blockerId:plan.blockerId,plan,locomotion,reorientation,transfer:moved.transfer,stillHeld:true};
@@ -771,11 +779,11 @@ import {BodyController,loadRatio} from './BodyController.js';
     const bodyEntry=this.physics.entries.get(targetId);
     const currentTarget=()=> (!reservation||reservation.isCurrent())&&this.manipulationTarget(targetId)===targetRecord&&this.physics.entries.get(targetId)===bodyEntry;
     const linear = ['push','drag'].includes(action);
-    const direction = linear ? new THREE.Vector3(...args.direction).normalize() : null;
+    const direction = linear ? normalizeVector(args.direction) : null;
     const validSide = position => {
       if (!linear) return true;
       const center = this.manipulationTargetBounds(targetId).center;
-      const side = (center[0]-position[0])*direction.x + (center[2]-position[2])*direction.z;
+      const side = (center[0]-position[0])*direction[0] + (center[2]-position[2])*direction[2];
       return action === 'push' ? side > .05 : side < -.05;
     };
     const nativeJoint=targetRecord.source==='native'&&['slide','rotateJoint'].includes(action);
@@ -825,8 +833,8 @@ import {BodyController,loadRatio} from './BodyController.js';
     if (linear && !validSide(this.physics.getPosition(actorId))) return blocked('CONTACT_DIRECTION_UNREACHABLE');
     return new Promise(resolve => {
       const task = { actorId, targetId, action, args, direction, accessReason, resolve,currentTarget,
-        initialPosition:new THREE.Vector3(...this.physics.getPosition(targetId)), initialRotation:new THREE.Quaternion(...this.physics.getRotation(targetId)),
-        axis:action === 'rotate' ? new THREE.Vector3(...args.axis).normalize() : null,
+        initialPosition:[...this.physics.getPosition(targetId)], initialRotation:[...this.physics.getRotation(targetId)],
+        axis:action === 'rotate' ? normalizeVector(args.axis) : null,
         mass:this.physics.manipulationBody(targetId).mass || 1, elapsed:0, stable:0, appliedSteps:0, maxEffort:0,
         samples:[], progress:0, error:linear ? args.distance : Math.abs(args.angle) };
       const size = this.manipulationTargetBounds(targetId).size;
@@ -845,10 +853,10 @@ import {BodyController,loadRatio} from './BodyController.js';
     const report = { status:verified ? 'physical-action-completed' : 'physical-action-unverified', reason,
       actorId:task.actorId, targetId:task.targetId, action:task.action, verified, physicsVerified:verified,
       targetReached:verified, settled:verified, evidenceKind:task.action === 'rotate' ? 'rigid-body-torque' : 'rigid-body-force',
-      initialPosition:task.initialPosition.toArray(), finalPosition:this.physics.getPosition(task.targetId),
+      initialPosition:[...task.initialPosition], finalPosition:this.physics.getPosition(task.targetId),
       progress:task.progress, error:task.error, elapsed:task.elapsed, appliedSteps:task.appliedSteps,
       maxEffort:task.maxEffort, contactPoint:task.contactPoint || null, contactEvidence };
-    report.initialRotation = task.initialRotation.toArray();
+    report.initialRotation = [...task.initialRotation];
     report.finalRotation = task.currentTarget?.() ? this.physics.getRotation(task.targetId) : null;
     report.graspVerified = false;
     this.notifyObjectTransform(task.targetId, 'interaction.physical');
@@ -860,40 +868,40 @@ import {BodyController,loadRatio} from './BodyController.js';
       task.elapsed += dt;
       const reason = task.accessReason();
       if (reason) { this.finishPhysicalTask(task, reason); continue; }
-      const position = new THREE.Vector3(...this.physics.getPosition(task.targetId));
+      const position = this.physics.getPosition(task.targetId);
       const motion = this.physics.getMotion(task.targetId);
       const rotate = task.action === 'rotate';
       let effort, applied, speed, deviated;
       if (rotate) {
-        const currentRotation=new THREE.Quaternion(...this.physics.getRotation(task.targetId));
-        const rotation = currentRotation.clone().multiply(task.initialRotation.clone().invert()).normalize();
-        task.progress = 2*Math.atan2(rotation.x*task.axis.x + rotation.y*task.axis.y + rotation.z*task.axis.z, rotation.w);
+        const currentRotation=this.physics.getRotation(task.targetId);
+        const rotation = normalizeVector(multiplyQuaternion(currentRotation,inverseQuaternion(task.initialRotation)));
+        task.progress = 2*Math.atan2(dotVector(rotation.slice(0,3),task.axis), rotation[3]);
         task.progress = Math.atan2(Math.sin(task.progress), Math.cos(task.progress));
         task.error = Math.atan2(Math.sin(task.args.angle-task.progress), Math.cos(task.args.angle-task.progress));
-        const velocity = new THREE.Vector3(...motion.angularVelocity);
-        speed = velocity.length();
-        const desired = Math.abs(task.error) < .05 ? 0 : THREE.MathUtils.clamp(task.error*2, -.6, .6);
-        effort = THREE.MathUtils.clamp(task.inertia*(desired-velocity.dot(task.axis))*8, -task.args.maxTorque, task.args.maxTorque);
-        const expected = new THREE.Quaternion().setFromAxisAngle(task.axis, task.progress).multiply(task.initialRotation);
-        deviated = position.distanceTo(task.initialPosition) > .15 || expected.angleTo(currentRotation) > .15;
-        applied = () => this.physics.applyTorque(task.targetId, task.axis.clone().multiplyScalar(effort).toArray());
+        const velocity = motion.angularVelocity;
+        speed = Math.hypot(...velocity);
+        const desired = Math.abs(task.error) < .05 ? 0 : clamp(task.error*2, -.6, .6);
+        effort = clamp(task.inertia*(desired-dotVector(velocity,task.axis))*8, -task.args.maxTorque, task.args.maxTorque);
+        const expected = multiplyQuaternion(axisQuaternion(task.axis,task.progress),task.initialRotation);
+        deviated = distanceVector(position,task.initialPosition) > .15 || quaternionAngle(expected,currentRotation) > .15;
+        applied = () => this.physics.applyTorque(task.targetId, task.axis.map(v=>v*effort));
       } else {
-        const delta = position.clone().sub(task.initialPosition);
-        task.progress = delta.dot(task.direction); task.error = task.args.distance-task.progress;
-        const velocity = new THREE.Vector3(...motion.linearVelocity);
-        speed = velocity.length();
-        const desired = Math.abs(task.error) < .04 ? 0 : THREE.MathUtils.clamp(task.error*2, -.45, .45);
+        const delta = subtractVector(position,task.initialPosition);
+        task.progress = dotVector(delta,task.direction); task.error = task.args.distance-task.progress;
+        const velocity = motion.linearVelocity;
+        speed = Math.hypot(...velocity);
+        const desired = Math.abs(task.error) < .04 ? 0 : clamp(task.error*2, -.45, .45);
         const friction = desired === 0 ? 0 : 9.81*.8*Math.sign(desired);
-        effort = THREE.MathUtils.clamp(task.mass*(10*(desired-velocity.dot(task.direction))+friction), -task.args.maxForce, task.args.maxForce);
-        deviated = delta.clone().addScaledVector(task.direction, -task.progress).length() > .15;
+        effort = clamp(task.mass*(10*(desired-dotVector(velocity,task.direction))+friction), -task.args.maxForce, task.args.maxForce);
+        deviated = Math.hypot(...addScaledVector(delta,task.direction,-task.progress)) > .15;
         const sign = task.action === 'push' ? -1 : 1;
         const contacts = this.physics.manipulationBody(task.targetId, undefined, {contacts:true}).contactCandidates.map(candidate => {
-          const origin = new THREE.Vector3(...candidate.center).addScaledVector(task.direction,sign*(candidate.radius+.05));
-          return this.physics.raycast(origin.toArray(),candidate.center,{excludeId:task.actorId});
+          const origin = addScaledVector(candidate.center,task.direction,sign*(candidate.radius+.05));
+          return this.physics.raycast(origin,candidate.center,{excludeId:task.actorId});
         }).filter(hit => hit?.id === task.targetId);
         if (!contacts.length) { this.finishPhysicalTask(task,'CONTACT_POINT_UNAVAILABLE'); continue; }
         task.contactPoint = contacts[0].point;
-        applied = () => this.physics.applyForce(task.targetId, task.direction.clone().multiplyScalar(effort).toArray(), { point:task.contactPoint });
+        applied = () => this.physics.applyForce(task.targetId, task.direction.map(v=>v*effort), { point:task.contactPoint });
       }
       const reached = Math.abs(task.error) <= .05 && speed < .08;
       task.stable = reached ? task.stable+dt : 0;
@@ -925,6 +933,6 @@ import {BodyController,loadRatio} from './BodyController.js';
     this.updateArticulationTasks(dt);
     this.carry.update();
     this.updatePhysicalTasks(dt);
+    this.bodyController.update(dt);
   }
 }
-    this.bodyController.update(dt);

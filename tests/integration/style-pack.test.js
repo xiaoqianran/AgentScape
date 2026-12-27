@@ -6,7 +6,7 @@ import { officialStylePacks, stylePackSchema } from '../../modules/rendering/sty
 import { openScene } from '../../application/scene/SceneFacade.js';
 import { openScenePackage } from '../../application/scene/ScenePackage.js';
 
-it('prepares three styles, rolls back failed compilation and releases derived materials', async () => {
+it('prepares four styles, rolls back failed compilation and releases derived materials', async () => {
   const scene = new THREE.Scene(), events = new EventBus();
   const original = new THREE.MeshStandardMaterial({ color: '#aa7733' });
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(), original); mesh.userData.instanceId = 'box'; scene.add(mesh);
@@ -24,7 +24,7 @@ it('prepares three styles, rolls back failed compilation and releases derived ma
   const styles = new StyleSystem({ scene, events, getRenderer: () => renderer, getCamera: () => new THREE.PerspectiveCamera() });
   try {
     const geometry = mesh.geometry, uuid = mesh.uuid, position = mesh.position.toArray();
-    for (const id of ['realistic', 'toon', 'low-poly']) {
+    for (const id of ['realistic', 'ink', 'toon', 'low-poly']) {
       expect((await styles.set(`builtin://${id}`)).status).toBe('applied');
       expect(mesh.geometry).toBe(geometry); expect(mesh.uuid).toBe(uuid); expect(mesh.position.toArray()).toEqual(position);
       expect(original.map).toBe(texture);
@@ -56,7 +56,13 @@ it('preserves Runtime facts across styles and carries the style dependency in po
   let reopened;
   try {
     const original = scene.observe();
-    for (const id of ['realistic', 'toon', 'low-poly']) {
+    const calls = [];
+    scene.setView({sync:delta=>calls.push(delta),render:()=>{},dispose:()=>calls.push('disposed')});
+    scene.frame(0);
+    expect(calls[0].upsert[0].id).toBe('cup');
+    scene.setView(null);
+    expect(calls.at(-1)).toBe('disposed');
+    for (const id of ['realistic', 'ink', 'toon', 'low-poly']) {
       expect((await scene.setStyle(`builtin://${id}`)).value.status).toBe('deferred');
       const { style, revision, history, ...facts } = scene.observe();
       expect(revision).toBeGreaterThan(original.revision);

@@ -14,7 +14,7 @@ describe('InteractionSystem human view input', () => {
 
     expect(physics.setHeldTarget).toHaveBeenCalledOnce();
     expect(physics.setHeldTarget.mock.calls[0][0]).toBe('box_01');
-    expect(physics.setHeldTarget.mock.calls[0][1].toArray()).toEqual([0,1,0.3999999999999999]);
+    expect(physics.setHeldTarget.mock.calls[0][1]).toEqual([0,1,0.3999999999999999]);
 
     expect(system.setHumanViewPose(null)).toBe(false);
     system.update(1/60);

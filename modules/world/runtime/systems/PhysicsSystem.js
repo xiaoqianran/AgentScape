@@ -1,3 +1,4 @@
+import { commitPose, addScaledVector, distanceVector, dotVector, inverseQuaternion, multiplyQuaternion, normalizeVector, rotateVector, subtractVector } from '../ObjectTransform.js';
 import * as THREE from 'three';
 import { orderParts, ROOT_PART } from '../../../asset/model/parts.js';
 
@@ -28,15 +29,13 @@ const capsuleAabbHalfExtents = (radius, halfHeight, q) => {
   return axis.map((component) => radius + halfHeight * Math.abs(component));
 };
 const convexAabb = (vertices, position, rotation) => {
-  const q = new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
-  const v = new THREE.Vector3();
-  const min = new THREE.Vector3(Infinity, Infinity, Infinity);
-  const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
-  for (let i = 0; i < vertices.length; i += 3) {
-    v.set(vertices[i], vertices[i + 1], vertices[i + 2]).applyQuaternion(q).add(position);
-    min.min(v); max.max(v);
+  const q=[rotation.x,rotation.y,rotation.z,rotation.w];
+  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<vertices.length;i+=3){
+    const v=addScaledVector(position,rotateVector([vertices[i],vertices[i+1],vertices[i+2]],q));
+    for(let j=0;j<3;j++){ min[j]=Math.min(min[j],v[j]);max[j]=Math.max(max[j],v[j]); }
   }
-  return { position:min.clone().add(max).multiplyScalar(0.5).toArray(), halfExtents:max.clone().sub(min).multiplyScalar(0.5).toArray() };
+  return {position:min.map((v,i)=>(v+max[i])*.5),halfExtents:max.map((v,i)=>(v-min[i])*.5)};
 };
 
 const navigationObstacleDescriptor=(objectId,partName,i,{shape,position,rotation})=>{
@@ -63,7 +62,7 @@ const navigationObstacleDescriptor=(objectId,partName,i,{shape,position,rotation
       return ({id,objectId,part:partName,collider:i,shape:'box',sourceShape:'capsule',quality:'conservative-aabb',position:array3(position),halfExtents:capsuleAabbHalfExtents(shape.radius,shape.halfHeight,rotation),angle:0});
     }
   } else if(shape.kind==='convexHull' && shape.vertices?.length) {
-    const box=convexAabb(shape.vertices,new THREE.Vector3(position.x,position.y,position.z),rotation);
+    const box=convexAabb(shape.vertices,array3(position),rotation);
     return ({id,objectId,part:partName,collider:i,shape:'box',sourceShape:'convexHull',quality:'conservative-aabb',...box,angle:0});
   } else {
     return null;
@@ -221,9 +220,8 @@ export class PhysicsSystem {
           const localAnchor=part.spec?.joint?.childAnchor ? [...part.spec.joint.childAnchor] : [0,0,0];
           let worldAxis=null,worldAnchor=null;
           if(pose?.position && pose?.rotation) {
-            const rotation=new THREE.Quaternion(...pose.rotation);
-            worldAnchor=new THREE.Vector3(...localAnchor).applyQuaternion(rotation).add(new THREE.Vector3(...pose.position)).toArray();
-            if(localAxis) worldAxis=new THREE.Vector3(...localAxis).applyQuaternion(rotation).normalize().toArray();
+            worldAnchor=addScaledVector(pose.position,rotateVector(localAnchor,pose.rotation));
+            if(localAxis) worldAxis=normalizeVector(rotateVector(localAxis,pose.rotation));
           }
           joints.push({
             objectId,partName,
@@ -494,6 +492,8 @@ export class PhysicsSystem {
     return entry;
   }
 
+  bindPoseSink(sink) { this.poseSink = sink; }
+
   setPosition(id, position) {
     const entry = this.entries.get(id);
     if (!entry) return;
@@ -505,6 +505,7 @@ export class PhysicsSystem {
       } else entry.root.position.copy(next);
       entry.root.updateMatrixWorld(true);
       entry.lastPosition.copy(next);
+      this.poseSink?.(id,entry.root);
       return true;
     }
     const delta = next.clone().sub(entry.lastPosition);
@@ -663,6 +664,7 @@ export class PhysicsSystem {
       }
     }
     entry.root.updateMatrixWorld(true);
+    this.poseSink?.(id,entry.root);
     return true;
   }
 
@@ -670,24 +672,10 @@ export class PhysicsSystem {
     const entry = this.entries.get(id);
     const body = entry?.body;
     if (!entry || !anchor?.translation) return null;
-    let position;
-    let rotation;
-    if (body) {
-      const pose=this.backend.bodyPose(body,{next});
-      position=new THREE.Vector3(...pose.position);
-      rotation=new THREE.Quaternion(...pose.rotation);
-    } else {
-      entry.root.updateWorldMatrix(true, false);
-      position = new THREE.Vector3();
-      rotation = new THREE.Quaternion();
-      entry.root.getWorldPosition(position);
-      entry.root.getWorldQuaternion(rotation);
-    }
-    const local = new THREE.Vector3(...anchor.translation).applyQuaternion(rotation);
-    const anchorPosition = position.clone().add(local);
-    const localRotation = new THREE.Quaternion(...(anchor.rotation || [0,0,0,1]));
-    const worldRotation = rotation.clone().multiply(localRotation).normalize();
-    return { position:anchorPosition.toArray(), rotation:worldRotation.toArray() };
+    const pose=body?this.backend.bodyPose(body,{next}):{position:this.getPosition(id),rotation:this.getRotation(id)};
+    if(!pose?.position||!pose?.rotation)return null;
+    return {position:addScaledVector(pose.position,rotateVector(anchor.translation,pose.rotation)),
+      rotation:normalizeVector(multiplyQuaternion(pose.rotation,anchor.rotation || [0,0,0,1]))};
   }
 
   checkManifestPose(manifest, targetPosition, { excludeIds = [], quaternion = [0,0,0,1] } = {}) {
@@ -701,9 +689,9 @@ export class PhysicsSystem {
       const spec=colliders[i],shape=this.backend.createQueryShape(spec);
       if (!shape) return {checked:false,clear:false,reason:'ROOT_COLLIDER_UNSUPPORTED',collider:i,shape:spec.shape || null};
       const local=spec.translation || [0,0,0];
-      const rootRotation=new THREE.Quaternion(...quaternion).normalize();
-      const position=new THREE.Vector3(...local).applyQuaternion(rootRotation).add(new THREE.Vector3(...targetPosition));
-      const rotation=rootRotation.clone().multiply(new THREE.Quaternion(...(spec.rotation || [0,0,0,1]))).normalize();
+      const rootRotation=normalizeVector(quaternion);
+      const position=addScaledVector(targetPosition,rotateVector(local,rootRotation));
+      const rotation=normalizeVector(multiplyQuaternion(rootRotation,spec.rotation || [0,0,0,1]));
       try {
         this.backend.intersectionsWithShape(this.world,position,rotation,shape,(other)=>{
           const provenance=this.provenanceOfCollider(other);
@@ -736,20 +724,20 @@ export class PhysicsSystem {
     const entry=this.entries.get(id);
     if (!entry || entry.parts.size) return {clear:false,code:'CARRY_BODY_UNSUPPORTED'};
     const {rotation}=this.backend.bodyPose(entry.body);
-    const nextRotation=new THREE.Quaternion(...(targetRotation || rotation));
-    const targetBody=new THREE.Vector3(...targetPosition),excluded=new Set([id,...excludeIds]);
+    const nextRotation=targetRotation || rotation;
+    const targetBody=targetPosition,excluded=new Set([id,...excludeIds]);
     const filter=this.#colliderFilterExcluding(excluded);
     this.backend.syncSceneQueries(this.world);
     for(const [i,collider] of this.backend.colliders(entry.body).entries()) {
       const snapshot=this.backend.colliderSnapshot(collider),spec=entry.rootSpec.colliders?.[i] || {};
       if (!['box','cylinder','capsule'].includes(spec.shape))
         return {clear:false,code:'CARRY_COLLIDER_UNSUPPORTED',collider:i,shape:spec.shape || null};
-      const targetCenter=new THREE.Vector3(...(spec.translation || [0,0,0])).applyQuaternion(nextRotation).add(targetBody);
+      const targetCenter=addScaledVector(targetBody,rotateVector(spec.translation || [0,0,0],nextRotation));
       const options={excludeCollider:collider,excludeBody:entry.body,predicate:filter};
       if(sweep) {
-        const delta=targetCenter.clone().sub(new THREE.Vector3(snapshot.position.x,snapshot.position.y,snapshot.position.z));
-        if(delta.lengthSq()<=1e-12)continue;
-        const hit=this.backend.castCollider(this.world,collider,delta.toArray(),{
+        const delta=subtractVector(targetCenter,array3(snapshot.position));
+        if(dotVector(delta,delta)<=1e-12)continue;
+        const hit=this.backend.castCollider(this.world,collider,delta,{
           ...options,targetDistance:0,maxToi:1,stopAtPenetration:false
         });
         if(hit) {
@@ -758,7 +746,7 @@ export class PhysicsSystem {
         }
       } else {
         let overlap=null;
-        const colliderRotation=nextRotation.clone().multiply(new THREE.Quaternion(...(spec.rotation || [0,0,0,1])));
+        const colliderRotation=multiplyQuaternion(nextRotation,spec.rotation || [0,0,0,1]);
         this.backend.intersectionsWithShape(this.world,targetCenter,colliderRotation,snapshot.shapeRef,other=>{
           const parent=this.backend.colliderParent(other),owner=parent ? this.ownerOfBody(parent) : null;
           if(owner && excluded.has(owner.id))return true;
@@ -915,7 +903,7 @@ export class PhysicsSystem {
   manipulationBounds(id,partName=ROOT_PART) {
     const entry=this.entries.get(id),body=partName===ROOT_PART?entry?.body:entry?.parts.get(partName)?.body;
     if(!body)return null;
-    const bounds=new THREE.Box3();
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
     for(const collider of this.backend.colliders(body)){
       const {shape,position,rotation}=this.backend.colliderSnapshot(collider);
       let half,center=array3(position);
@@ -923,16 +911,14 @@ export class PhysicsSystem {
       else if(shape.kind==='cylinder')half=cylinderAabbHalfExtents(shape.radius,shape.halfHeight,rotation);
       else if(shape.kind==='capsule')half=capsuleAabbHalfExtents(shape.radius,shape.halfHeight,rotation);
       else if(shape.kind==='convexHull'&&shape.vertices?.length){
-        const box=convexAabb(shape.vertices,new THREE.Vector3(...center),rotation);
+        const box=convexAabb(shape.vertices,center,rotation);
         center=box.position;half=box.halfExtents;
       }else return null;
       if(![...center,...half].every(Number.isFinite))return null;
-      bounds.expandByPoint(new THREE.Vector3(...center.map((n,i)=>n-half[i])));
-      bounds.expandByPoint(new THREE.Vector3(...center.map((n,i)=>n+half[i])));
+      for(let i=0;i<3;i++){min[i]=Math.min(min[i],center[i]-half[i]);max[i]=Math.max(max[i],center[i]+half[i]);}
     }
-    if(bounds.isEmpty())return null;
-    return {id,min:bounds.min.toArray(),max:bounds.max.toArray(),
-      center:bounds.getCenter(new THREE.Vector3()).toArray(),size:bounds.getSize(new THREE.Vector3()).toArray()};
+    if(min.some((v,i)=>v>max[i]))return null;
+    return {id,min,max,center:min.map((v,i)=>(v+max[i])*.5),size:subtractVector(max,min)};
   }
 
   manipulationBody(id, partName = ROOT_PART, { contacts = false } = {}) {
@@ -1090,20 +1076,20 @@ export class PhysicsSystem {
     const parent=part.parentName===ROOT_PART?entry.body:entry.parts.get(part.parentName)?.body;
     const parentPose=this.backend.bodyPose(parent),childPose=this.backend.bodyPose(part.body);
     if(!parentPose||!childPose)return null;
-    const inverse=new THREE.Quaternion(...parentPose.rotation).invert();
-    const axis=new THREE.Vector3(...part.spec.joint.axis).normalize();
-    const localPosition=new THREE.Vector3(...childPose.position).sub(new THREE.Vector3(...parentPose.position)).applyQuaternion(inverse);
-    const localRotation=inverse.multiply(new THREE.Quaternion(...childPose.rotation));
+    const inverse=inverseQuaternion(parentPose.rotation);
+    const axis=normalizeVector(part.spec.joint.axis);
+    const localPosition=rotateVector(subtractVector(childPose.position,parentPose.position),inverse);
+    const localRotation=multiplyQuaternion(inverse,childPose.rotation);
     const type=part.spec.joint.type;
-    const delta=localRotation.multiply(part.restLocalRotation.clone().invert()).normalize();
+    const delta=normalizeVector(multiplyQuaternion(localRotation,inverseQuaternion(part.restLocalRotation.toArray())));
     const wrap=n=>Math.atan2(Math.sin(n),Math.cos(n));
-    const coordinate=type==='prismatic'?localPosition.sub(part.restLocalPosition).dot(axis):
-      wrap(2*Math.atan2(delta.x*axis.x+delta.y*axis.y+delta.z*axis.z,delta.w));
+    const coordinate=type==='prismatic'?dotVector(subtractVector(localPosition,part.restLocalPosition.toArray()),axis):
+      wrap(2*Math.atan2(dotVector(delta.slice(0,3),axis),delta[3]));
     if(!Number.isFinite(coordinate))return null;
     return {id,partName,jointType:type,coordinate,target:Number.isFinite(target)?target:null,
       error:Number.isFinite(target)?Math.abs(type==='revolute'?wrap(coordinate-target):coordinate-target):null,
       tolerance:type==='prismatic'?.03:.08,limits:[...part.spec.joint.limits],
-      localAxis:axis.toArray(),coordinateReference:'rest-zero-pose'};
+      localAxis:axis,coordinateReference:'rest-zero-pose'};
   }
 
   // Native serial assemblies move descendant shapes with an ancestor joint.
@@ -1195,18 +1181,17 @@ export class PhysicsSystem {
     const delta=Math.abs(target-current);
     if (delta<1e-9) return {checked:true,count:minSamples,delta,maxTravel:0,resolution:.08};
     const bodyPose=this.backend.bodyPose(part.body);
-    const bodyPosition=new THREE.Vector3(...bodyPose.position);
-    const bodyRotation=new THREE.Quaternion(...bodyPose.rotation).normalize();
-    const inverseBody=bodyRotation.clone().invert();
-    const childAnchor=new THREE.Vector3(...(part.spec.joint.childAnchor || [0,0,0]));
+    const bodyPosition=bodyPose.position;
+    const inverseBody=inverseQuaternion(normalizeVector(bodyPose.rotation));
+    const childAnchor=part.spec.joint.childAnchor || [0,0,0];
     let minRadius=Infinity,maxLever=0,covered=0;
     for(const name of this.#articulationMovingParts(id,partName)) for(const collider of this.backend.colliders(entry.parts.get(name).body)) {
       const snapshot=this.backend.colliderSnapshot(collider);
       const radius=this.shapeBoundingRadius(snapshot.shape);
       if (!Number.isFinite(radius) || radius<=0) continue;
-      const localCenter=new THREE.Vector3(snapshot.position.x,snapshot.position.y,snapshot.position.z).sub(bodyPosition).applyQuaternion(inverseBody);
+      const localCenter=rotateVector(subtractVector(array3(snapshot.position),bodyPosition),inverseBody);
       minRadius=Math.min(minRadius,radius);
-      maxLever=Math.max(maxLever,localCenter.distanceTo(childAnchor)+radius);
+      maxLever=Math.max(maxLever,distanceVector(localCenter,childAnchor)+radius);
       covered+=1;
     }
     if (!covered || !Number.isFinite(minRadius)) return {checked:false,reason:'COLLIDER_EXTENT_UNAVAILABLE'};
@@ -1472,6 +1457,7 @@ export class PhysicsSystem {
     entry.root.quaternion.copy(rotation);
     entry.lastRotation.copy(rotation);
     entry.root.updateMatrixWorld(true);
+    this.poseSink?.(id,entry.root);
     return true;
   }
 
@@ -1639,6 +1625,7 @@ export class PhysicsSystem {
   }
 
   dispose() {
+    this.poseSink = null;
     this.#clearRuntimeRecords();
     if(this.world && this.characterController) this.backend.removeCharacterController(this.world,this.characterController);
     this.characterController = null;
@@ -1737,6 +1724,7 @@ export class PhysicsSystem {
         const q = new THREE.Quaternion();
         record.object.getWorldPosition(p);
         record.object.getWorldQuaternion(q);
+        commitPose(record,record.object.position,record.object.quaternion,record.object.scale);
         if (p.distanceToSquared(entry.lastPosition) > 1e-10 || 1 - Math.abs(q.dot(entry.lastRotation)) > 1e-10) changed = true;
         entry.lastPosition.copy(p);
         entry.lastRotation.copy(q);
@@ -1775,13 +1763,13 @@ export class PhysicsSystem {
         this.rootRotation.set(q.x, q.y, q.z, q.w);
         if (object.parent) {
           object.parent.updateWorldMatrix(true, false);
-          object.position.copy(object.parent.worldToLocal(this.rootWorldPosition));
+          object.parent.worldToLocal(this.rootWorldPosition);
           object.parent.getWorldQuaternion(this.parentWorldRotation);
-          object.quaternion.copy(this.parentWorldRotation.invert()).multiply(this.rootRotation);
-        } else {
-          object.position.copy(this.rootWorldPosition);
-          object.quaternion.copy(this.rootRotation);
+          this.rootRotation.premultiply(this.parentWorldRotation.invert());
         }
+        commitPose(record, this.rootWorldPosition, this.rootRotation, object.scale);
+        object.position.copy(this.rootWorldPosition);
+        object.quaternion.copy(this.rootRotation);
         object.updateMatrixWorld(true);
         entry.lastPosition.set(p.x,p.y,p.z);
         entry.lastRotation.set(q.x,q.y,q.z,q.w);

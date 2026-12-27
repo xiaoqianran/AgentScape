@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { addScaledVector, boundsBox, subtractVector } from '../ObjectTransform.js';
 import { Errors } from '../../errors.js';
 import { actorEyeHeight } from './ActorGeometry.js';
 import { solveTwoBoneIk } from '../animation/TwoBoneIk.js';
@@ -30,16 +30,15 @@ export class InteractionApproach {
     const record = this.store.get(actorId);
     const collider = record.manifest.physics?.colliders?.find((value) => value.shape === 'capsule');
     if (collider) {
-      const center = new THREE.Vector3(...position).add(new THREE.Vector3(...(collider.translation || [0,0,0])));
-      const half = new THREE.Vector3(collider.radius, collider.halfHeight + collider.radius, collider.radius);
-      return new THREE.Box3(center.clone().sub(half), center.clone().add(half));
+      const center = addScaledVector(position,collider.translation || [0,0,0]);
+      const half = [collider.radius,collider.halfHeight+collider.radius,collider.radius];
+      return boundsBox(subtractVector(center,half),addScaledVector(center,half));
     }
     const current = this.physics.getPosition(actorId);
     if (!current) return null;
     const bounds = this.spatial.getBounds(actorId);
-    const center = new THREE.Vector3(...bounds.center).sub(new THREE.Vector3(...current)).add(new THREE.Vector3(...position));
-    const half = new THREE.Vector3(...bounds.size).multiplyScalar(.5);
-    return new THREE.Box3(center.clone().sub(half), center.clone().add(half));
+    const center = addScaledVector(subtractVector(bounds.center,current),position);
+    return boundsBox(addScaledVector(center,bounds.size,-.5),addScaledVector(center,bounds.size,.5));
   }
 
   actorMetrics(actorId) {

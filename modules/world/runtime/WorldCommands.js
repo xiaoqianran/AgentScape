@@ -1,3 +1,4 @@
+import { readTransform } from './ObjectTransform.js';
 import { assetAdmission } from '../../asset/model/admission.js';
 import { physicsManifestForUniformScale } from './ObjectTransform.js';
 import { samePhysicalGeometry } from './WorldCollisionSignature.js';
@@ -46,7 +47,8 @@ export class WorldCommands {
     if(record.manifest.type==='agent')throw Object.assign(new Error('Agent embodiment upgrades are not supported'),{code:'ASSET_UPGRADE_AGENT_UNSUPPORTED'});
     const manifest=this.runtime.assetModule.getManifest(assetId);
     if(assetAdmission(manifest).status!=='ready')throw Object.assign(new Error('Asset is not ready'),{code:'ASSET_NOT_READY'});
-    const pose={id,position:record.object.position.toArray(),quaternion:record.object.quaternion.toArray(),scale:record.object.scale.x};
+    const {position,quaternion,scale}=readTransform(record);
+    const pose={id,position,quaternion,scale:scale[0]};
     const previousAssetId=record.assetId;
     return this.runtime.mutate('asset:replace',async()=>{
       // An identical collider/joint layout preserves legitimate resting contacts; new physics is still registered.

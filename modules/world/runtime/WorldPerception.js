@@ -1,7 +1,6 @@
-import * as THREE from 'three';
+import { rotateVector } from './ObjectTransform.js';
 import { actorEyeHeight } from './interaction/ActorGeometry.js';
 import { nativePhysicalTarget } from './interaction/NativePhysicalTarget.js';
-import { spatialSnapshotEntry } from './spatial/SpatialSnapshot.js';
 
 const MEMORY_LIMIT=64;
 
@@ -31,11 +30,9 @@ function readOptions(options){
 
 
 function normalizeForward(rotation,norm){
-  const quaternion=new THREE.Quaternion(...rotation.map(value=>value/norm));
-  const forward=new THREE.Vector3(0,0,-1).applyQuaternion(quaternion);
-  forward.y=0;
-  if(forward.lengthSq()<1e-8)return new THREE.Vector3(0,0,-1);
-  return forward.normalize();
+  const [x,,z]=rotateVector([0,0,-1],rotation.map(value=>value/norm));
+  const length=Math.hypot(x,z);
+  return length<1e-4?{x:0,y:0,z:-1}:{x:x/length,y:0,z:z/length};
 }
 
 export class WorldPerception {
@@ -51,7 +48,7 @@ export class WorldPerception {
     for(const {id} of this.runtime.entities?.list?.({source:'native',capability:'physics'})||[]){
       const entity=nativePhysicalTarget(this.runtime.entities,this.runtime.physics,id);
       if(entity&&!['inactive','removing','removed'].includes(entity.phase))
-        snapshot.set(id,spatialSnapshotEntry(id,entity.object));
+        { const entry=spatial.snapshotNative?.(id,entity); if(entry)snapshot.set(id,entry); }
     }
     return spatial.captureCenterQuery({snapshot});
   }
@@ -107,7 +104,7 @@ export class WorldPerception {
     const sounds=this.runtime.timeline?.observeActorSounds?.(base.actorId,pose)||[];
     if(sounds.length)this.runtime.events?.emit?.('perception.sound',{actorId:base.actorId,tick,sounds:structuredClone(sounds)},{isolateListeners:true});
     const selfActions=this.runtime.projectCapabilities?.actorSelfActions?.(base.actorId)||[];
-    return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec(pose.forward.toArray()),
+    return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec([pose.forward.x,pose.forward.y,pose.forward.z]),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
       heldObject,...(this.runtime.locomotion?.status?.(base.actorId)?.phase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
       observations,lastSeen,sounds,...(selfActions.length?{selfActions}:{})};
@@ -119,8 +116,8 @@ export class WorldPerception {
     const actor=runtime.store.get(actorId);
     if(actor.manifest?.type!=='agent')return {status:'actor-not-agent'};
     if(actor.active===false)return {status:'actor-inactive'};
-    const position=runtime.physics?.getPosition?.(actorId)||actor.object?.getWorldPosition?.(new THREE.Vector3())?.toArray?.();
-    const rotation=runtime.physics?.getRotation?.(actorId)||actor.object?.getWorldQuaternion?.(new THREE.Quaternion())?.toArray?.();
+    const position=runtime.physics?.getPosition?.(actorId)||actor.transform?.position||actor.object?.getWorldPosition?.(actor.object.position.clone())?.toArray?.();
+    const rotation=runtime.physics?.getRotation?.(actorId)||actor.transform?.quaternion||actor.object?.getWorldQuaternion?.(actor.object.quaternion.clone())?.toArray?.();
     if(!finiteVec(position,3)||!finiteVec(rotation,4))return {status:'actor-pose-unavailable'};
     const norm=Math.hypot(...rotation);
     if(!finite(norm)||norm<1e-8)return {status:'actor-pose-unavailable'};
@@ -135,8 +132,8 @@ export class WorldPerception {
       (typeof physics.backend?.hasCapability==='function'&&!physics.backend.hasCapability('scene-query')))
       return {status:'physics-query-unavailable'};
     return {status:'observed',position,eye,forward:normalizeForward(rotation,norm),
-      halfHorizontal:THREE.MathUtils.degToRad(options.horizontalFov*.5),
-      halfVertical:THREE.MathUtils.degToRad(options.verticalFov*.5)};
+      halfHorizontal:options.horizontalFov*Math.PI/360,
+      halfVertical:options.verticalFov*Math.PI/360};
   }
 
   candidate(actorId,id,record,pose,options,capturedBounds=null){
@@ -145,7 +142,7 @@ export class WorldPerception {
     if(record.active===false)return {reason:'TARGET_INACTIVE'};
     const runtime=this.runtime;
     const bounds=capturedBounds||runtime.spatial?.getBounds?.(id);
-    const target=bounds?.center||runtime.physics?.getPosition?.(id)||record.object?.getWorldPosition?.(new THREE.Vector3())?.toArray?.();
+    const target=bounds?.center||runtime.physics?.getPosition?.(id)||record.transform?.position||record.object?.getWorldPosition?.(record.object.position.clone())?.toArray?.();
     if(!finiteVec(target,3))return {reason:'TARGET_POSE_UNAVAILABLE'};
     const {eye,forward,halfHorizontal,halfVertical}=pose;
     const dx=target[0]-eye[0],dy=target[1]-eye[1],dz=target[2]-eye[2];
@@ -177,8 +174,8 @@ export class WorldPerception {
     const capabilities=this.runtime.entities?.get?.(id)?.capabilities||[];
     return {raycastCount,observation:{id,assetId:record.assetId,type:record.manifest?.type||null,
       label:record.manifest?.label||record.object?.name||record.assetId||id,
-      position:roundVec(center),distance:round(distance),bearingDegrees:round(THREE.MathUtils.radToDeg(bearing)),
-      elevationDegrees:round(THREE.MathUtils.radToDeg(elevation)),visibility:visible?'visible':'occluded',
+      position:roundVec(center),distance:round(distance),bearingDegrees:round(bearing*180/Math.PI),
+      elevationDegrees:round(elevation*180/Math.PI),visibility:visible?'visible':'occluded',
       ...(visible?{}:{occluder}),capabilities:[...capabilities],
       actions:[...(record.manifest?.actions||[])],heldBy:record.state?.heldBy?.id||null}};
   }
@@ -228,7 +225,7 @@ export class WorldPerception {
       if(observations.length>=settings.maxResults)break;
     }
     if(settings.view==='actor')return this.actorReport(base,pose,settings,observations);
-    return {...base,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec(pose.forward.toArray()),
+    return {...base,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec([pose.forward.x,pose.forward.y,pose.forward.z]),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
       candidateCount:candidates.length,checkedCount,raycastCount,visibleCount,occludedCount,
       truncated:checkedCount<candidates.length,observations};
@@ -241,7 +238,7 @@ export class WorldPerception {
     const record=this.candidateRecord(targetId,settings);
     // Only discovery needs a scene-wide snapshot. An explicit native target still
     // uses its live visual bounds after candidateRecord validates its physical binding.
-    const bounds=record?.source==='native'?spatialSnapshotEntry(targetId,record.object).bounds:null;
+    const bounds=record?.source==='native'?this.runtime.spatial?.snapshotNative?.(targetId,record)?.bounds:null;
     const candidate=this.candidate(actorId,targetId,record,pose,settings,bounds);
     if(candidate.reason)return {...base,visible:false,
       visibility:['OUT_OF_RANGE','OUT_OF_FOV','SELF','TARGET_INACTIVE'].includes(candidate.reason)?'not-visible':'unknown',

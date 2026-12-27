@@ -7,6 +7,9 @@ export class PartitionTracker {
     this.dirty = new Set();
     this.poll = new Set();
     this.detach = store.observe((id, record) => this.track(id, record));
+    this.detachChanges = store.observeChanges?.(id=>{
+      if(this.positions.has(id))this.dirty.add(id);
+    });
     for (const [id, record] of store.entries()) this.track(id, record);
   }
 
@@ -16,6 +19,13 @@ export class PartitionTracker {
     this.dirty.delete(id);
     this.poll.delete(id);
     this.partition.remove(id);
+    if (record?.transform) {
+      // Stable position view for the streaming/residency focus identity check.
+      const p={get x(){return record.transform.position[0]},get y(){return record.transform.position[1]},get z(){return record.transform.position[2]}};
+      this.positions.set(id,{p,restore(){}});
+      this.dirty.add(id);
+      return;
+    }
     const p = record?.object?.position;
     if (!p) return;
     const axes = ['x', 'y', 'z'];
@@ -43,6 +53,8 @@ export class PartitionTracker {
     this.dirty.add(id);
   }
 
+  position(id) { return this.positions.get(id)?.p; }
+
   flush() {
     for (const id of this.poll) this.dirty.add(id);
     for (const id of this.dirty) {
@@ -66,6 +78,7 @@ export class PartitionTracker {
 
   dispose() {
     this.detach();
+    this.detachChanges?.();
     for (const id of this.positions.keys()) this.track(id);
   }
 }

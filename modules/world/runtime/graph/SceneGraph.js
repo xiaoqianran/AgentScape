@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { boundsBox } from '../ObjectTransform.js';
 
 // Broad-phase only: the SpatialSystem remains the source of truth for exact
 // ON / INSIDE geometry. Reject only pairs that cannot possibly match.
@@ -211,9 +211,9 @@ export class SceneGraph {
       containmentBounds.set(id,zones.filter(Boolean).map((box)=>box.clone().expandByScalar(0.02)));
       addRelationBound(id, spatialSnapshot.get(id).box);
       for (const surface of surfaces.get(id)) {
-        addRelationBound(id, new THREE.Box3(
-          new THREE.Vector3(surface.center.x - surface.size[0] / 2, surface.center.y - 0.12, surface.center.z - surface.size[1] / 2),
-          new THREE.Vector3(surface.center.x + surface.size[0] / 2, surface.center.y + 0.12, surface.center.z + surface.size[1] / 2)
+        addRelationBound(id, boundsBox(
+          [surface.center.x-surface.size[0]/2,surface.center.y-.12,surface.center.z-surface.size[1]/2],
+          [surface.center.x+surface.size[0]/2,surface.center.y+.12,surface.center.z+surface.size[1]/2]
         ));
       }
       for (const box of zones) if (box) addRelationBound(id, box);

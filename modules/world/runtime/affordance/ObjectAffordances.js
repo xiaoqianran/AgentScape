@@ -99,7 +99,7 @@ export function inspectObjectAffordances(runtime, id, actorId = null) {
     schema: 'agentscape.object-affordances', schemaVersion: 1, id,
     label: manifest.label || manifest.id, kind: manifest.type, source: 'asset',
     ...(record.purposes?{purposes:structuredClone(record.purposes)}:{}),
-    position: record.object.position.toArray(), state: structuredClone(record.state || {}),
+    position: record.transform?.position.slice() ?? record.object.position.toArray(), state: structuredClone(record.state || {}),
     physics: { registered, body: manifest.physics?.body || null, currentBody:runtime.physics?.manipulationBody?.(id)?.body ?? null,
       mass: manifest.physics?.mass ?? null, friction: manifest.physics?.friction ?? null,
       colliderCount: manifest.physics?.colliders?.length || 0 },

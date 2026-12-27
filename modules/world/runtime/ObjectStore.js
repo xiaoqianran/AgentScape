@@ -1,7 +1,66 @@
+import { readTransform } from './ObjectTransform.js';
 import { Errors } from '../errors.js';
+
+// Optional host handles are deliberately absent from serializable records.
+const handles = new WeakMap();
+const nativeHandle = {
+  get() { return handles.get(this); },
+  set(node) { handles.set(this,node); },
+  configurable:true
+};
+export function bindNativeHandle(record,node) {
+  handles.set(record,node);
+  Object.defineProperty(record,'object',nativeHandle);
+}
 
 export class ObjectStore {
   constructor() { this.items = new Map(); }
+  // Each consumer owns its dirty IDs. A slow secondary view cannot miss a change.
+  attachView(plugin) {
+    if (typeof plugin?.sync !== 'function' || typeof plugin.render !== 'function')
+      throw new TypeError('A view requires sync and render');
+    let pending = new Set(this.items.keys()), closed = false;
+    const stop = this.observe(id => pending.add(id));
+    const view = {
+      invalidate: id => pending.add(id),
+      render: frame => {
+        if (closed) throw new Error('VIEW_DISPOSED');
+        if (pending.size) {
+          const batch = pending;
+          pending = new Set();
+          const upsert = [], removed = [];
+          try {
+            for (const id of batch) {
+              const r = this.items.get(id);
+              if (r) upsert.push({ id, assetId:r.assetId, active:r.active !== false,
+                transform:readTransform(r), state:structuredClone(r.state ?? {}) });
+              else removed.push(id);
+            }
+            plugin.sync({ upsert, removed });
+          } catch (error) {
+            for (const id of batch) pending.add(id);
+            throw error;
+          }
+        }
+        return plugin.render(frame);
+      },
+      dispose: () => {
+        if (closed) return;
+        closed = true; stop(); pending.clear(); this.views.delete(view);
+        plugin.dispose?.();
+      }
+    };
+    (this.views ??= new Set()).add(view);
+    return view;
+  }
+  invalidate(id) {
+    this.changes?.forEach(listener=>listener(id));
+    if (this.views?.size) for (const view of this.views) view.invalidate(id);
+  }
+  observeChanges(listener) {
+    (this.changes ??= new Set()).add(listener);
+    return () => this.changes.delete(listener);
+  }
   observe(listener) {
     (this.listeners ??= new Set()).add(listener);
     return () => this.listeners.delete(listener);
@@ -9,6 +68,9 @@ export class ObjectStore {
   get size() { return this.items.size; }
   add(id, value) {
     if (this.items.has(id)) throw new Error(`Duplicate object id: ${id}`);
+    if (value.transform) Object.defineProperty(value, 'markVisualChange', {
+      configurable:true, value:() => this.invalidate(id)
+    });
     this.items.set(id, value);
     this.listeners?.forEach(listener => listener(id, value));
     return value;

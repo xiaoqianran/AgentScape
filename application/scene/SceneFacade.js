@@ -1,3 +1,4 @@
+import { scenePose } from '../../modules/world/runtime/ObjectTransform.js';
 import { bindManagedHost,releaseManagedHost } from './ManagedHostBindings.js';
 import { createSceneEditService, spawnSceneModel } from './SceneEditService.js';
 import { describeCapabilities, inspectCapabilities } from './CapabilityResolver.js';
@@ -62,6 +63,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     if (!world.navigation) throw sceneError('NAVIGATION_UNAVAILABLE');
     return start;
   };
+  let activeView = null, activePlugin = null;
   const facade = {
     getLifecycleState: lifecycle.getState,
     attachDisplay: options=>displays.attach(options),
@@ -193,7 +195,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         }))},
         objects:Array.from(world.store.entries(),([id,record])=>({
           id,label:record.manifest.label||id,
-          transform:{position:record.object.position.toArray(),quaternion:record.object.quaternion.toArray(),scale:record.object.scale.x}
+          transform:scenePose(record)
         })),
         ...(nativeEditables?{nativeEditables:nativeEditables.list()}:{}),
         actors:facade.actors(),portals:facade.listPortals(),history:world.history.status()
@@ -210,7 +212,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
         return { schema: 'agentscape.scene-object-page', schemaVersion: 1, revision: lifecycle.getRevision(),
           total: world.store.size, offset, nextOffset: page.nextOffset,
           objects: page.entries.map(([key, record]) => ({ ...world.observation.object(key), state: structuredClone(record.state),
-            transform: { position: record.object.position.toArray(), quaternion: record.object.quaternion.toArray(), scale: record.object.scale.x },
+            transform:scenePose(record),
             physicsRegistered: Boolean(world.physics.getPosition(key)),
             ...(world.thermal.has(key) ? {simulation:world.thermal.inspect(key)} : {}) })) };
       }
@@ -231,7 +233,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
           truncated:(native?.items?.length || 0)>100
         },
         objects: world.store.list().map(([key, record]) => ({ ...world.observation.object(key), state: structuredClone(record.state),
-          transform: { position: record.object.position.toArray(), quaternion: record.object.quaternion.toArray(), scale: record.object.scale.x },
+          transform:scenePose(record),
           physicsRegistered: Boolean(world.physics.getPosition(key)),
           ...(world.thermal.has(key)?{simulation:world.thermal.inspect(key)}:{}) })), relations: structuredClone(world.sceneGraph.list()) };
     },
@@ -351,12 +353,28 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     restoreSnapshot: (snapshot, options) => persistence.restoreSnapshot(snapshot, options),
     setStyle: (input, options) => persistence.setStyle(input, options),
     importProject: (input, options) => persistence.importProject(input, options),
-    frame(timestamp) { assertOpen(); jobController.cancelPending(); world.simulation.pump(timestamp); world.rendering?.render(timestamp); },
+    setView(plugin = null) {
+      assertOpen();
+      if (activePlugin === plugin) return;
+      const next = plugin ? world.attachView(plugin) : null;
+      const previous = activeView;
+      activeView = next;
+      activePlugin = plugin;
+      previous?.dispose();
+    },
+    frame(timestamp) {
+      assertOpen();
+      jobController.cancelPending();
+      world.simulation.pump(timestamp);
+      if (activeView) activeView.render(timestamp);
+      else world.rendering?.render(timestamp);
+    },
     step() { assertOpen(); jobController.cancelPending(); return world.simulation.step(); },
     close() {
       if (!lifecycle.close()) return;
       releaseManagedHost(facade);
       services.delete(world);
+      const previous = activeView; activeView = activePlugin = null;
       jobController.dispose();
       displays.dispose();
       for (const name of facadeSkills) world.skills?.unregister?.(name);
@@ -365,7 +383,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       if(world.styleSystem===styles) world.styleSystem=null;
       if (world.rendering?.styleSystem === styles) world.rendering.attachStyleSystem(null);
       codeExecutor?.close();
-      if (ownsWorld) world.dispose();
+      try { previous?.dispose(); } finally { if (ownsWorld) world.dispose(); }
     }
   };
   services.set(world, facade);

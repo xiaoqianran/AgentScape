@@ -12,7 +12,7 @@ export class WorldObservation {
   object(id) {
     if (!this.hasObject(id)) return null;
     const record = this.runtime.store.get(id);
-    const position = this.runtime.physics?.getPosition?.(id) || record.object?.position?.toArray?.() || null;
+    const position = this.runtime.physics?.getPosition?.(id) || (record.transform?.position.slice() ?? record.object?.position?.toArray?.()) || null;
     return {
       id,
       asset: record.assetId,

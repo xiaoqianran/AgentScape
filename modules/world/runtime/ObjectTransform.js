@@ -1,3 +1,67 @@
+// Local entity poses are plain values. Save files and views receive detached arrays.
+export function readTransform(record) {
+  const {transform} = record;
+  if (transform) return { position:[...transform.position], quaternion:[...transform.quaternion], scale:[...transform.scale] };
+  const {object} = record;
+  return { position:object.position.toArray(), quaternion:object.quaternion.toArray(), scale:object.scale.toArray() };
+}
+
+export function scenePose(record) {
+  const {position,quaternion,scale}=readTransform(record);
+  return {position,quaternion,scale:scale[0]};
+}
+
+export function commitPose(record, p, q, scale) {
+  const t = record.transform;
+  if (!t) return; // external legacy adapters
+  if (t.position[0]===p.x && t.position[1]===p.y && t.position[2]===p.z &&
+      t.quaternion[0]===q.x && t.quaternion[1]===q.y && t.quaternion[2]===q.z && t.quaternion[3]===q.w &&
+      t.scale[0]===scale.x && t.scale[1]===scale.y && t.scale[2]===scale.z) return;
+  p.toArray(t.position); q.toArray(t.quaternion); scale.toArray(t.scale);
+  record.markVisualChange?.();
+}
+
+// Quaternion math for simulation code that has no graphics dependency.
+export function rotateVector([x,y,z], [a,b,c,w]) {
+  const u=2*(b*z-c*y),v=2*(c*x-a*z),t=2*(a*y-b*x);
+  return [x+w*u+b*t-c*v,y+w*v+c*u-a*t,z+w*t+a*v-b*u];
+}
+export const dotVector = (a,b) => a.reduce((sum,v,i)=>sum+v*b[i],0);
+export const subtractVector = (a,b) => a.map((v,i)=>v-b[i]);
+export const addScaledVector = (a,b,s=1) => a.map((v,i)=>v+b[i]*s);
+export const distanceVector = (a,b) => Math.hypot(...subtractVector(a,b));
+export function normalizeVector(v) {
+  const n=Math.hypot(...v);
+  return n?v.map(x=>x/n):v.length===4?[0,0,0,1]:v.map(()=>0);
+}
+export const inverseQuaternion = ([x,y,z,w]) => [-x,-y,-z,w];
+export function multiplyQuaternion([a,b,c,d],[x,y,z,w]) {
+  return [a*w+d*x+b*z-c*y,b*w+d*y+c*x-a*z,c*w+d*z+a*y-b*x,d*w-a*x-b*y-c*z];
+}
+export function axisQuaternion(axis,angle) {
+  return [...axis.map(v=>v*Math.sin(angle/2)),Math.cos(angle/2)];
+}
+export const quaternionAngle = (a,b) => 2*Math.acos(Math.min(1,Math.abs(dotVector(a,b))));
+export function quaternionYaw([x,y,z,w]) {
+  return Math.abs(2*(y*z-w*x))<.9999999
+    ? Math.atan2(2*(x*z+w*y),1-2*(x*x+y*y))
+    : Math.atan2(2*(w*y-x*z),1-2*(y*y+z*z));
+}
+// Plain broad-phase bounds. The xyz fields also allow legacy visual boxes to
+// consume the value without constructing a render-engine object.
+export const boundsBox = (min,max) => ({
+  min:{x:min[0],y:min[1],z:min[2]},max:{x:max[0],y:max[1],z:max[2]}
+});
+export function slerpQuaternion(from,to,t) {
+  const normalize=q=>{const n=Math.hypot(...q);return q.map(v=>v/n);};
+  const a=normalize(from), b=normalize(to);
+  let dot=a.reduce((s,v,i)=>s+v*b[i],0);
+  if(dot<0){dot=-dot;for(let i=0;i<4;i++)b[i]=-b[i];}
+  if(dot>.9995)return normalize(a.map((v,i)=>v+(b[i]-v)*t));
+  const angle=Math.acos(Math.min(1,dot)), s=Math.sin(angle);
+  return a.map((v,i)=>(v*Math.sin((1-t)*angle)+b[i]*Math.sin(t*angle))/s);
+}
+
 const SCALE_EPSILON = 1e-6;
 export const MIN_UNIFORM_SCALE = 0.05;
 export const MAX_UNIFORM_SCALE = 20;

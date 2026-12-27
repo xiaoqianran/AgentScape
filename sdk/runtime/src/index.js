@@ -1,3 +1,4 @@
+import { threeSceneHost } from '../../../modules/rendering/ThreeView.js';
 import { WorldRuntimeKernel } from '../../../modules/world/runtime/WorldRuntimeKernel.js';
 import { PhysicsSystem } from '../../../modules/world/runtime/systems/PhysicsSystem.js';
 import { TransformPhysicsBackend } from '../../../modules/physics/PhysicsBackend.js';
@@ -33,13 +34,13 @@ function checkedFactory(name, factory, methods) {
 // No renderer, RAF, transports, solver or compiler is constructed implicitly.
 // The caller owns the world; a supplied asset module remains caller-owned.
 export function createHeadlessWorld({
-  assetModule, environmentFactory = createBlankWorld,
+  assetModule, environmentFactory = createBlankWorld, sceneHost = threeSceneHost,
   physicsFactory = () => new PhysicsSystem({ backend:new TransformPhysicsBackend() }),
   navigationBackendFactory = () => new NoNavigation(), ...options
 } = {}) {
   const assets = assetModule ?? createRuntimeAssets({ manifests:builtins, headless:true });
   try {
-    const world = new WorldRuntimeKernel({ ...options, assetModule:assets, environmentFactory,
+    const world = new WorldRuntimeKernel({ ...options, sceneHost, assetModule:assets, environmentFactory,
       physicsFactory:checkedFactory('physicsFactory', physicsFactory, physicsMethods),
       navigationBackendFactory:checkedFactory('navigationBackendFactory', navigationBackendFactory, navigationMethods)
     });

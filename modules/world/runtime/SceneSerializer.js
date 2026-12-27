@@ -4,8 +4,8 @@ import { prepareSceneExtensions, captureSceneExtensions, applySceneExtensions } 
 import { npcStateSchema } from './WorldNpcSystem.js';
 import { timelineSnapshotSchema } from './simulation/WorldTimeline.js';
 import {validateKeyframeSnapshotTargets} from './simulation/WorldKeyframes.js';
-import { parseScenePresentation } from './ScenePresentation.js';
-import { uniformScaleValue } from './ObjectTransform.js';
+import { parseScenePresentation } from './ScenePresentationSchema.js';
+import { readTransform, uniformScaleValue } from './ObjectTransform.js';
 import { thermalStateSchema,validateThermalStateForProfile } from '../../../foundation/simulation/SimulationProfile.js';
 import { compileRuleGraph } from './behavior/RuleGraph.js';
 import { captureWorldAuthority, restoreWorldAuthority } from './WorldAuthority.js';
@@ -22,10 +22,9 @@ const isFiniteVec = (value, length) => Array.isArray(value) && value.length === 
 export class SceneSerializer {
   *objects(runtime) {
     for (const [id, record] of runtime.store.entries()) {
-      const object = record.object;
       const articulation = runtime.physics?.captureArticulationPose?.(id) || [];
       yield { id, assetId: record.assetId, ...(record.purposes?{purposes:clone(record.purposes)}:{}),
-        transform: { position: object.position.toArray(), quaternion: object.quaternion.toArray(), scale: object.scale.toArray() },
+        transform: readTransform(record),
         state: clone(record.state || {}), ...(record.npc?{npc:clone(record.npc)}:{}), ...(runtime.thermal?.capture?.(id) ? { simulation:runtime.thermal.capture(id) } : {}),
         ...(record.active === false ? { active: false } : {}),
         ...(articulation.length ? { articulation } : record.dormantArticulation?.length ? { articulation: clone(record.dormantArticulation) } : {}) };

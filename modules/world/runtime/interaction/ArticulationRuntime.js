@@ -1,11 +1,11 @@
-import * as THREE from 'three';
 import { Errors } from '../../errors.js';
 import { getInteractionContract } from './InteractionContract.js';
 
 export class ArticulationRuntime {
-  constructor({ store, physics, events, assertSupports }) {
+  constructor({ store, physics, spatial, events, assertSupports }) {
     this.store = store;
     this.physics = physics;
+    this.spatial = spatial;
     this.events = events;
     this.assertSupports = assertSupports;
     this.tasks = new Map();
@@ -34,34 +34,9 @@ export class ArticulationRuntime {
     const target = part.targets[action];
     const live = this.physics.getArticulationState(targetId,name,{target});
     if (!live) return { checked:false, reason:'JOINT_COORDINATE_UNAVAILABLE', partName:name };
-    const axis = new THREE.Vector3(...live.localAxis);
     const currentCoordinate = live.coordinate;
-    const restPosition = new THREE.Vector3(...rest.position);
-    const restRotation = new THREE.Quaternion(...rest.rotation);
-    const originalPosition = node.position.clone();
-    const originalRotation = node.quaternion.clone();
-    const swept = new THREE.Box3();
-    try {
-      for (let i = 0; i < samples; i++) {
-        const alpha = samples === 1 ? 1 : i / (samples - 1);
-        const coordinate = currentCoordinate + (target - currentCoordinate) * alpha;
-        if (part.joint.type === 'prismatic') {
-          node.position.copy(restPosition).addScaledVector(axis, coordinate);
-          node.quaternion.copy(restRotation);
-        } else {
-          node.position.copy(restPosition);
-          node.quaternion.setFromAxisAngle(axis, coordinate).multiply(restRotation);
-        }
-        node.updateMatrixWorld(true);
-        swept.union(new THREE.Box3().setFromObject(node));
-      }
-    } finally {
-      node.position.copy(originalPosition);
-      node.quaternion.copy(originalRotation);
-      node.updateMatrixWorld(true);
-    }
-    if (swept.isEmpty()) return { checked:false, reason:'PART_SWEEP_EMPTY', partName:name };
-    swept.expandByScalar(.02);
+    const swept=this.spatial?.articulationSweep?.(node,rest,live.localAxis,part.joint.type,currentCoordinate,target,samples);
+    if (!swept) return { checked:false, reason:'PART_SWEEP_EMPTY', partName:name };
     return { checked:true, partName:name, action, currentCoordinate, target, bounds:{ min:swept.min.toArray(), max:swept.max.toArray() }, box:swept };
   }
 

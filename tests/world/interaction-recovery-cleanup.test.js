@@ -64,7 +64,7 @@ describe('InteractionSystem recovery cleanup contracts',()=>{
     system.waitForRecoveryCleanupSettle=vi.fn(async()=>({status:'recovery-cleaned',released:true,settled:true,sweepClear:true,contactClear:true}));
     const result=await system.cleanupRecoveryBlocker('agent_01','cabinet_01',{partName:'door',action:'open',blockerId:'blocker_01'});
     expect(system.findRecoveryCleanupPlan).toHaveBeenCalledTimes(2);
-    expect(system.transferHeldToRelease).toHaveBeenCalledWith('agent_01','blocker_01',expect.any(THREE.Vector3));
+    expect(system.transferHeldToRelease).toHaveBeenCalledWith('agent_01','blocker_01',[1,.05,1]);
     expect(system.releaseHeld).toHaveBeenCalledWith('blocker_01','RECOVERY_CLEANUP_RELEASE');
     expect(system.waitForRecoveryCleanupSettle).toHaveBeenCalledWith('agent_01','blocker_01','cabinet_01','door','open');
     expect(result).toMatchObject({status:'recovery-cleaned',released:true,settled:true,sweepClear:true,contactClear:true,stillHeld:false,recovery:{blockerId:'blocker_01'}});

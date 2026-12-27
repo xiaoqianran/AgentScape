@@ -34,7 +34,7 @@ export class StyleSystem {
   }
   export() { return this.current ? structuredClone(this.current) : null; }
   notify() { try { this.events.emit('style.changed', { id: this.current?.id || null }); return []; } catch { return ['STYLE_OBSERVER_FAILED']; } }
-  capabilities() { return new Set(['material.standard', 'material.toon', 'material.flat', 'renderer.exposure', 'renderer.shadows', 'scene.fog']); }
+  capabilities() { return new Set(['material.ink', 'material.standard', 'material.toon', 'material.flat', 'renderer.exposure', 'renderer.shadows', 'scene.fog']); }
   capture() {
     const renderer = this.getRenderer();
     return { background: this.scene.background, fog: this.scene.fog, exposure: renderer.toneMappingExposure, toneMapping: renderer.toneMapping, shadows: renderer.shadowMap?.enabled, rig: this.rig };
@@ -63,6 +63,22 @@ export class StyleSystem {
       if ('roughness' in next) next.roughness = pack.material.roughness;
       if ('metalness' in next) next.metalness = pack.material.metalness;
       next.flatShading = pack.material.mode === 'flat';
+    }
+    if (pack.material.mode === 'ink') {
+      for (const color of [next.color, next.emissive]) {
+        if (color) color.setScalar(color.r * .213 + color.g * .715 + color.b * .072);
+      }
+      if (this.getRenderer()?.isWebGLRenderer) {
+        next.customProgramCacheKey = () => 'agentscape-ink-1';
+        next.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', [
+            'float toneInk = clamp(dot(outgoingLight,vec3(.213,.715,.072)),0.,1.);',
+            'float hatchInk = smoothstep(.65,.98,sin((gl_FragCoord.x+gl_FragCoord.y)*.86));',
+            'outgoingLight = vec3(.012 + floor(toneInk*4.+.5)*.23) * (1.-hatchInk*(1.-toneInk));',
+            '#include <opaque_fragment>'
+          ].join('\n'));
+        };
+      }
     }
     next.needsUpdate = true; cache.set(original, next); return next;
   }

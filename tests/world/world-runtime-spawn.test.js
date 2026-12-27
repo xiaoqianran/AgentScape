@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { threeSceneHost } from '../../modules/rendering/ThreeView.js';
 import { expect, it, vi } from 'vitest';
 import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
 import { ObjectStore } from '../../modules/world/runtime/ObjectStore.js';
@@ -6,7 +7,7 @@ import { ObjectStore } from '../../modules/world/runtime/ObjectStore.js';
 it('updates the semantic scene graph immediately after direct spawn', async () => {
   const object = new THREE.Group();
   const manifest = { id:'chair', actions:['move'] };
-  const runtime = {
+  const runtime = {sceneHost:threeSceneHost,
     assetModule:{ instantiate:vi.fn(async () => ({ object, manifest })) },
     scene:{ add:vi.fn() },
     store:new ObjectStore(),
@@ -25,7 +26,7 @@ it('updates the semantic scene graph immediately after direct spawn', async () =
 it('applies revision-authored initial state only after physics attachment succeeds', async () => {
   const object=new THREE.Group();
   const manifest={id:'cabinet',actions:['move']};
-  const runtime={
+  const runtime={sceneHost:threeSceneHost,
     assetModule:{instantiate:vi.fn(async()=>({object,manifest}))},
     scene:{add:vi.fn()},store:new ObjectStore(),
     physics:{addObject:vi.fn(),removeObject:vi.fn()},
@@ -45,7 +46,7 @@ it('builds BVH bounds when an object enters WorldRuntime instead of relying on a
   const object=new THREE.Mesh(new THREE.BoxGeometry(1,1,1));
   object.userData={};
   const manifest={id:'box',actions:['move']};
-  const runtime={
+  const runtime={sceneHost:threeSceneHost,
     assetModule:{instantiate:vi.fn(async()=>({object,manifest}))},
     scene:{add:vi.fn(),remove:vi.fn()},
     store:new ObjectStore(),
@@ -63,7 +64,7 @@ it('enforces the shared agent limit when two asynchronous spawns race for the fi
   const releases=[];
   const store=new ObjectStore();
   for(let i=0;i<63;i++)store.add('existing_'+i,{manifest});
-  const runtime={store,assetModule:{getManifest:()=>manifest,instantiate:()=>new Promise(resolve=>releases.push(resolve))},
+  const runtime={sceneHost:threeSceneHost,store,assetModule:{getManifest:()=>manifest,instantiate:()=>new Promise(resolve=>releases.push(resolve))},
     scene:new THREE.Scene(),physics:{addObject:vi.fn(),removeObject:vi.fn()},
     sceneGraph:{changed:vi.fn()},invalidateNavigationForObject:vi.fn(),events:{emit:vi.fn()}};
   const a=WorldRuntime.prototype.spawn.call(runtime,'agent',{id:'a'});

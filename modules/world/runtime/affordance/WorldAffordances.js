@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { inspectObjectAffordances } from './ObjectAffordances.js';
 
 const clone=value=>structuredClone(value);
@@ -10,8 +9,9 @@ export class WorldAffordances {
   get(id) {return this.contracts().find(entry=>entry.id===id);}
   position(entry) {
     if(entry.position) return [...entry.position];
-    const box=new THREE.Box3().setFromObject(entry.object);
-    return box.getCenter(new THREE.Vector3()).toArray();
+    const position=entry.getPosition?.() ?? this.runtime.sceneHost?.boundsCenter?.(entry.object);
+    if(!position)throw Object.assign(new Error('AFFORDANCE_POSITION_UNAVAILABLE'),{code:'AFFORDANCE_POSITION_UNAVAILABLE'});
+    return position;
   }
   access(entry,actorId,position=null) {
     const runtime=this.runtime;

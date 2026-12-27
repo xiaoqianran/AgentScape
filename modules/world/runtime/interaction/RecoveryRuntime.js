@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { addScaledVector, boundsBox, distanceVector, subtractVector } from '../ObjectTransform.js';
 
 export class RecoveryRuntime {
   constructor({ store, physics, spatial, navigation = null, locomotion = null, approach, carry, articulation, interactionDistance = 1.5, waypointTolerance = .18 }) {
@@ -44,7 +44,7 @@ export class RecoveryRuntime {
     const halfX=bounds.size[0]/2,halfZ=bounds.size[2]/2;
     const centerOffset=[bounds.center[0]-bodyPosition[0],bounds.center[1]-bodyPosition[1],bounds.center[2]-bodyPosition[2]];
     const rootToBottom=bodyPosition[1]-bounds.min[1];
-    const center=sweep.box.getCenter(new THREE.Vector3());
+    const center={x:(sweep.box.min.x+sweep.box.max.x)*.5,z:(sweep.box.min.z+sweep.box.max.z)*.5};
     const left=sweep.box.min.x-sweepMargin-halfX,right=sweep.box.max.x+sweepMargin+halfX;
     const back=sweep.box.min.z-sweepMargin-halfZ,front=sweep.box.max.z+sweepMargin+halfZ;
     const centers=[
@@ -60,9 +60,8 @@ export class RecoveryRuntime {
       const hit=this.physics.raycast([rootX,topY,rootZ],[rootX,lowY,rootZ],{excludeIds:[actorId,heldId,targetId]});
       if (!hit?.environment) continue;
       const release=[rootX,hit.point[1]+rootToBottom+clearance,rootZ];
-      const min=new THREE.Vector3(bounds.min[0]-bodyPosition[0]+release[0],bounds.min[1]-bodyPosition[1]+release[1],bounds.min[2]-bodyPosition[2]+release[2]);
-      const max=new THREE.Vector3(bounds.max[0]-bodyPosition[0]+release[0],bounds.max[1]-bodyPosition[1]+release[1],bounds.max[2]-bodyPosition[2]+release[2]);
-      const box=new THREE.Box3(min,max);
+      const offset=subtractVector(release,bodyPosition);
+      const box=boundsBox(addScaledVector(bounds.min,offset),addScaledVector(bounds.max,offset));
       if (sweepGuard.intersectsBox(box)) continue;
       candidates.push({release,support:{environment:true,point:[...hit.point],distance:hit.distance},box});
     }
@@ -87,11 +86,11 @@ export class RecoveryRuntime {
     const standOff=Math.max(metrics.radius+.18,this.carry.carryStandOff(actorId,heldId)+.12);
     const plans=[];
     for (const candidate of source.candidates) {
-      const release=new THREE.Vector3(...candidate.release);
+      const release=candidate.release;
       const stancePositions=[[...actorPosition]];
       for (let i=0;i<8;i++) {
         const angle=i*Math.PI/4;
-        stancePositions.push([release.x+Math.cos(angle)*standOff,actorPosition[1],release.z+Math.sin(angle)*standOff]);
+        stancePositions.push([release[0]+Math.cos(angle)*standOff,actorPosition[1],release[2]+Math.sin(angle)*standOff]);
       }
       for (let index=0;index<stancePositions.length;index++) {
         let position=stancePositions[index],routeCost=0,route=null,status='current-pose';
@@ -101,10 +100,10 @@ export class RecoveryRuntime {
           position=route.end.snapped; routeCost=route.cost; status='approach-pose';
         }
         if (source.sweep.box.intersectsBox(this.approach.actorBoxAt(actorId,position))) continue;
-        const dx=release.x-position[0],dz=release.z-position[2];
+        const dx=release[0]-position[0],dz=release[2]-position[2];
         const yaw=Math.hypot(dx,dz)<1e-8?0:Math.atan2(-dx,-dz);
         const predicted=this.carry.holdPoseAt(position,yaw,anchor);
-        const releaseDistance=new THREE.Vector3(...predicted.position).distanceTo(release);
+        const releaseDistance=distanceVector(predicted.position,release);
         if (releaseDistance>this.interactionDistance-this.waypointTolerance) continue;
         const endpointClear=this.physics.checkBodyPose(heldId,candidate.release,predicted.rotation,{excludeIds:[actorId]});
         if (!endpointClear.clear) continue;

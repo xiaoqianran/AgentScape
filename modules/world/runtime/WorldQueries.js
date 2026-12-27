@@ -74,9 +74,9 @@ export class WorldQueries {
       id,
       asset:record.assetId,
       type:record.manifest.type,
-      position:record.object.position.toArray().map((value) => Number(value.toFixed(3))),
+      position:(record.transform?.position ?? record.object.position.toArray()).map((value) => Number(value.toFixed(3))),
       rotation:record.object.rotation.toArray().slice(0, 3).map((value) => Number((value * 180 / Math.PI).toFixed(1))),
-      scale:Number(uniformScaleValue(record.object.scale.toArray()).toFixed(3)),
+      scale:Number(uniformScaleValue(record.transform?.scale ?? record.object.scale.toArray()).toFixed(3)),
       actions:[...record.manifest.actions]
     };
   }
@@ -86,7 +86,7 @@ export class WorldQueries {
       asset:record.assetId,
       type:record.manifest?.type ?? null,
       label:record.manifest?.label || record.object?.name || record.assetId || id,
-      position:record.object?.position?.toArray?.().map((value) => Number(value.toFixed(2))) || null,
+      position:(record.transform?.position.slice() ?? record.object?.position?.toArray?.()).map((value) => Number(value.toFixed(2))) || null,
       actions:[...(record.manifest?.actions || [])],
       surfaces:(record.manifest?.surfaces || []).map((surface) => surface.id).filter(Boolean)
     }));
@@ -121,7 +121,7 @@ export class WorldQueries {
     for (const [objectId, record] of entries) {
       if (objectId === id) continue;
       const nearbyEntry = nearbyMap.get(objectId);
-      const position = runtime.physics?.getPosition?.(objectId) || record.object?.position?.toArray?.() || null;
+      const position = runtime.physics?.getPosition?.(objectId) || (record.transform?.position.slice() ?? record.object?.position?.toArray?.()) || null;
       let distance = Number.isFinite(nearbyEntry?.distance)
         ? nearbyEntry.distance
         : (position && feet ? horizontalAndVerticalDistance(position, feet) : null);

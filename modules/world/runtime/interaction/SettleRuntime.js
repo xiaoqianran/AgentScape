@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { boundsBox } from '../ObjectTransform.js';
 import { Errors } from '../../errors.js';
 import { nativeSupportContacts } from './NativePhysicalTarget.js';
 
@@ -75,7 +75,7 @@ export class SettleRuntime {
     const held=this.store.has(task.objectId) ? this.store.get(task.objectId).state?.heldBy : null;
     const sweep=this.store.has(task.targetId) ? this.articulation.actionSweepBounds(task.targetId,task.action,task.partName) : {checked:false,reason:'TARGET_UNAVAILABLE'};
     const bounds=this.store.has(task.objectId) ? this.spatial.getBounds(task.objectId) : null;
-    const box=bounds ? new THREE.Box3(new THREE.Vector3(...bounds.min),new THREE.Vector3(...bounds.max)) : null;
+    const box=bounds ? boundsBox(bounds.min,bounds.max) : null;
     const sweepClear=Boolean(sweep.checked && box && !sweep.box.intersectsBox(box));
     const contacts=sweep.checked ? (this.physics.articulationContacts?.(task.targetId,sweep.partName) || []) : [];
     const contactClear=!contacts.some((contact)=>contact.external && contact.target?.kind==='object' && contact.target.objectId===task.objectId);

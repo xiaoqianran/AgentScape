@@ -8,7 +8,7 @@ const families = ['rapier','jolt','recast'];
 const provider = process.argv[2];
 if (provider && !families.includes(provider)) throw new Error('Unknown Runtime provider: '+provider);
 const outputDir = provider ? here('../providers/'+provider+'/dist') : here('dist');
-const input = provider ? {index:here('src/'+provider+'.js')} : {index:here('src/index.js'),'physics-host':here('src/physics-host.js'),storage:here('src/storage.js')};
+const input = provider ? {index:here('src/'+provider+'.js')} : {index:here('src/index.js'),state:here('../../modules/world/runtime/WorldState.js'),'physics-host':here('src/physics-host.js'),storage:here('src/storage.js')};
 // A module worker must resolve relative to the installed Recast provider, not the app or Runtime.
 if (provider==='recast') input.StaticTileWorker = here('../../modules/navigation/StaticTileWorker.js');
 const build = await rolldown({input,external:id=>!id.startsWith('.') && !id.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(id)});
@@ -29,7 +29,7 @@ try {
       await writeFile(join(outputDir,target),'export * from '+JSON.stringify(name)+';\n');
       keep.add(target);
     }
-    for (const id of ['index','physics-host','storage',...families]) {
+    for (const id of ['index','state','physics-host','storage',...families]) {
       const file=id+'.d.ts';
       await copyFile(here('src/'+file), join(outputDir,file));
       keep.add(file);

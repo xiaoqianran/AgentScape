@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { addScaledVector, axisQuaternion, dotVector, inverseQuaternion, multiplyQuaternion, normalizeVector, quaternionAngle, rotateVector, subtractVector } from './ObjectTransform.js';
 import * as z from 'zod/v4';
 import {matchingEntityRecords} from './EntityCapabilityRegistry.js';
 import { inferCarryCapability } from './interaction/CarryCapability.js';
@@ -154,9 +154,9 @@ function linkNodes(entity){
 }
 
 function relativePose(parent,child){
-  const inverse=new THREE.Quaternion(...parent.rotation).invert();
-  return {position:new THREE.Vector3(...child.position).sub(new THREE.Vector3(...parent.position)).applyQuaternion(inverse).toArray(),
-    rotation:inverse.multiply(new THREE.Quaternion(...child.rotation)).normalize().toArray()};
+  const inverse=inverseQuaternion(parent.rotation);
+  return {position:rotateVector(subtractVector(child.position,parent.position),inverse),
+    rotation:normalizeVector(multiplyQuaternion(inverse,child.rotation))};
 }
 
 function validateArticulationSnapshot(entity,row){
@@ -169,20 +169,17 @@ function validateArticulationSnapshot(entity,row){
   for(const part of parts){
     const definition=definitions[part.name],joint=definition.joint,rest=entity.metadata.articulationRest[part.name];
     const local=relativePose(poses.get(definition.parent),part.pose);
-    const axis=new THREE.Vector3(...joint.axis),rotation=new THREE.Quaternion(...local.rotation);
-    const delta=rotation.clone().multiply(new THREE.Quaternion(...rest.rotation).invert()).normalize();
-    const displacement=new THREE.Vector3(...local.position).sub(new THREE.Vector3(...rest.position));
-    const coordinate=joint.type==='prismatic'?displacement.dot(axis):
-      Math.atan2(Math.sin(2*Math.atan2(delta.x*axis.x+delta.y*axis.y+delta.z*axis.z,delta.w)),
-        Math.cos(2*Math.atan2(delta.x*axis.x+delta.y*axis.y+delta.z*axis.z,delta.w)));
-    const expectedRotation=joint.type==='prismatic'?new THREE.Quaternion(...rest.rotation):
-      new THREE.Quaternion().setFromAxisAngle(axis,coordinate).multiply(new THREE.Quaternion(...rest.rotation));
-    const anchorError=new THREE.Vector3(...local.position).add(new THREE.Vector3(...joint.childAnchor).applyQuaternion(rotation))
-      .sub(new THREE.Vector3(...joint.parentAnchor));
-    if(joint.type==='prismatic')anchorError.addScaledVector(axis,-coordinate);
+    const axis=joint.axis,rotation=local.rotation;
+    const delta=normalizeVector(multiplyQuaternion(rotation,inverseQuaternion(rest.rotation)));
+    const displacement=subtractVector(local.position,rest.position);
+    const angle=2*Math.atan2(dotVector(delta.slice(0,3),axis),delta[3]);
+    const coordinate=joint.type==='prismatic'?dotVector(displacement,axis):Math.atan2(Math.sin(angle),Math.cos(angle));
+    const expectedRotation=joint.type==='prismatic'?rest.rotation:multiplyQuaternion(axisQuaternion(axis,coordinate),rest.rotation);
+    let anchorError=subtractVector(addScaledVector(local.position,rotateVector(joint.childAnchor,rotation)),joint.parentAnchor);
+    if(joint.type==='prismatic')anchorError=addScaledVector(anchorError,axis,-coordinate);
     const tolerance=joint.type==='prismatic'?.03:.08;
     if(!Number.isFinite(coordinate)||coordinate<joint.limits[0]-tolerance||coordinate>joint.limits[1]+tolerance||
-      anchorError.length()>.06||rotation.angleTo(expectedRotation)>.1||
+      Math.hypot(...anchorError)>.06||quaternionAngle(rotation,expectedRotation)>.1||
       (part.motorTarget!==null&&(part.motorTarget<joint.limits[0]||part.motorTarget>joint.limits[1])))
       throw fail('NATIVE_ARTICULATION_SNAPSHOT_POSE_INVALID');
   }
@@ -197,17 +194,17 @@ function localPose(entity,worldPose,frames){
   const matrix=parent.matrixWorld;
   let frame=frames.get(parent);
   if(!frame || !frame.matrix.equals(matrix)){
-    const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
+    const p=parent.position.clone(),q=parent.quaternion.clone(),s=parent.scale.clone();
     matrix.decompose(p,q,s);
-    const recomposed=new THREE.Matrix4().compose(p,q,s);
+    const recomposed=matrix.clone().compose(p,q,s);
     if(s.toArray().some(value=>Math.abs(value-1)>1e-6)||
        matrix.elements.some((value,index)=>Math.abs(value-recomposed.elements[index])>1e-6))
       throw fail('NATIVE_PHYSICS_PARENT_TRANSFORM_INVALID');
-    frame={matrix:matrix.clone(),rotation:q.invert()};
+    frame={matrix:matrix.clone(),rotation:inverseQuaternion(q.toArray())};
     frames.set(parent,frame);
   }
-  return {position:parent.worldToLocal(new THREE.Vector3(...worldPose.position)).toArray(),
-    rotation:new THREE.Quaternion(...worldPose.rotation).premultiply(frame.rotation).normalize().toArray()};
+  return {position:parent.worldToLocal(parent.position.clone().fromArray(worldPose.position)).toArray(),
+    rotation:normalizeVector(multiplyQuaternion(frame.rotation,worldPose.rotation))};
 }
 
 /** Called after managed agents and their held ownership have been restored. Native objects are never recreated. */
@@ -231,8 +228,8 @@ export function applyNativePhysics(runtime,prepared){
       // Source restore() can update host-owned kinematic objects after setup.
       // Synchronize immediately without treating their visual state as solver-owned.
       const body=runtime.physics.entries.get(entity.id).body;
-      const pose={position:entity.object.getWorldPosition(new THREE.Vector3()).toArray(),
-        rotation:entity.object.getWorldQuaternion(new THREE.Quaternion()).toArray()};
+      const pose={position:entity.object.getWorldPosition(entity.object.position.clone()).toArray(),
+        rotation:entity.object.getWorldQuaternion(entity.object.quaternion.clone()).toArray()};
       runtime.physics.backend.setBodyPose(body,{...pose,wake:false});
       runtime.physics.backend.setBodyPose(body,{...pose,next:true,wake:false});
     }
@@ -263,7 +260,7 @@ export function applyNativePhysics(runtime,prepared){
     if(!carry||!owner||owner.active===false||owner.manifest.type!=='agent'||carry.heldByAgent(actor))throw fail('NATIVE_PHYSICS_HELD_OWNER_INVALID');
     const anchor=runtime.physics.anchorPose(actor,carry.holdAnchor(actor));
     const positionError=anchor?Math.hypot(...row.pose.position.map((n,i)=>n-anchor.position[i])):Infinity;
-    const angleError=anchor?new THREE.Quaternion(...row.pose.rotation).angleTo(new THREE.Quaternion(...anchor.rotation)):Infinity;
+    const angleError=anchor?quaternionAngle(row.pose.rotation,anchor.rotation):Infinity;
     if(positionError>.15||angleError>.2||!runtime.physics.checkBodyPose(row.id,row.pose.position,row.pose.rotation,{excludeIds:[actor]}).clear)
       throw fail('NATIVE_PHYSICS_HELD_POSE_INVALID');
     entity.state.heldBy=structuredClone(row.heldBy);

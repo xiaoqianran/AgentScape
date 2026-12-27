@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { addScaledVector, axisQuaternion, multiplyQuaternion, normalizeVector, quaternionYaw, rotateVector } from '../ObjectTransform.js';
 import { Errors } from '../../errors.js';
 import { inferCarryCapability } from './CarryCapability.js';
 
@@ -12,16 +12,15 @@ export class CarryRuntime {
     this.assertSupports = assertSupports;
     this.humanHeldId = null;
     this.agentHeld = new Map();
-    this.humanViewPosition = new THREE.Vector3();
-    this.humanViewRotation = new THREE.Quaternion();
+    this.humanViewPosition = [0,0,0];
+    this.humanViewRotation = [0,0,0,1];
     this.humanViewValid = false;
-    this.humanHeldTarget = new THREE.Vector3();
   }
 
   setHumanViewPose(viewPose = null) {
     if (viewPose?.position?.length === 3 && viewPose?.rotation?.length === 4) {
-      this.humanViewPosition.fromArray(viewPose.position);
-      this.humanViewRotation.fromArray(viewPose.rotation).normalize();
+      this.humanViewPosition = [...viewPose.position];
+      this.humanViewRotation = normalizeVector(viewPose.rotation);
       this.humanViewValid = true;
       return true;
     }
@@ -54,10 +53,9 @@ export class CarryRuntime {
   }
 
   holdPoseAt(actorPosition, yaw, anchor) {
-    const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
-    const position = new THREE.Vector3(...actorPosition).add(new THREE.Vector3(...anchor.translation).applyQuaternion(rotation));
-    const localRotation = new THREE.Quaternion(...(anchor.rotation || [0,0,0,1]));
-    return { position:position.toArray(), rotation:rotation.multiply(localRotation).normalize().toArray() };
+    const rotation = axisQuaternion([0,1,0],yaw);
+    const position = addScaledVector(actorPosition,rotateVector(anchor.translation,rotation));
+    return { position, rotation:normalizeVector(multiplyQuaternion(rotation,anchor.rotation || [0,0,0,1])) };
   }
 
   reorientHeldToward(actorId, heldId, point, { maxStep = Math.PI / 12 } = {}) {
@@ -68,7 +66,7 @@ export class CarryRuntime {
     if (!actorPosition || !actorRotation || !heldPosition || !heldRotation) return { clear:false, reason:'POSE_UNAVAILABLE' };
     const dx = point[0]-actorPosition[0], dz = point[2]-actorPosition[2];
     if (Math.hypot(dx,dz) < 1e-8) return { clear:true, steps:0, yaw:null };
-    const current = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(...actorRotation),'YXZ').y;
+    const current = quaternionYaw(actorRotation);
     const target = Math.atan2(-dx,-dz);
     const delta = Math.atan2(Math.sin(target-current),Math.cos(target-current));
     const steps = Math.max(1,Math.ceil(Math.abs(delta)/maxStep));
@@ -223,8 +221,8 @@ export class CarryRuntime {
 
   update() {
     if (this.humanHeldId && this.humanViewValid) {
-      this.humanHeldTarget.set(0,0,-1.6).applyQuaternion(this.humanViewRotation).add(this.humanViewPosition);
-      this.physics.setHeldTarget(this.humanHeldId, this.humanHeldTarget);
+      const target=addScaledVector(this.humanViewPosition,rotateVector([0,0,-1.6],this.humanViewRotation));
+      this.physics.setHeldTarget(this.humanHeldId,target);
     }
     for (const [actorId, targetId] of this.agentHeld) {
       const native=this.entities?.get(targetId)?.source==='native';

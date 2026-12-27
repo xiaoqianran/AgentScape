@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { uniformScaleValue } from '../ObjectTransform.js';
 import {nativeColliderNavigationInputs,nativeFixedNavigationInputs,validateNativeNavigationInputs} from '../NativeNavigationGeometry.js';
 const DEFAULT_CONFIG = Object.freeze({
   agentRadius: 0.3,
@@ -17,10 +17,11 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const pathCost = (path) => path.slice(1).reduce((sum, current, index) => sum + distance(path[index], current), 0);
 
 const geometryInputs=(meshes)=>{
-  const vertex=new THREE.Vector3();
+  // Mesh extraction is the legacy fallback for assets without navigation geometry.
   const inputs=[];
   for(const mesh of meshes){
     mesh.updateWorldMatrix(true,false);
+    const vertex=mesh.position.clone();
     const attribute=mesh.geometry.getAttribute('position');
     if(!attribute||attribute.itemSize!==3) continue;
     const positions=new Float32Array(attribute.count*3);
@@ -170,7 +171,7 @@ export class NavigationSystem {
   }
 
   collectStaticMeshes() {
-    const meshes = [];
+    const meshes = [], solids = [];
     const skipped = [];
     const seen = new Set();
     const collect = (root, source, excludedPartNodes = new Set()) => {
@@ -196,6 +197,12 @@ export class NavigationSystem {
     this.environmentRoots.forEach((root, index) => collect(root, `environment:${index}`));
     for (const [id, record] of this.store?.entries?.() || []) {
       if (record.active===false || !this.isStaticRecord(record)) continue;
+      const colliders=record.navigationColliders ?? record.manifest.navigationColliders ??
+        (!record.object ? record.manifest.physics.colliders : null);
+      if (record.transform && colliders != null) {
+        solids.push({colliders, transform:record.transform});
+        continue;
+      }
       const excludedPartNodes = new Set(
         Object.values(record.manifest.parts || {})
           .filter((part) => part?.joint || (part?.physics?.body && part.physics.body !== 'fixed'))
@@ -204,7 +211,7 @@ export class NavigationSystem {
       );
       collect(record.object, id, excludedPartNodes);
     }
-    return { meshes, skipped };
+    return { meshes, skipped, solids };
   }
 
   async rebuildWhenIdle(revision) {
@@ -238,11 +245,17 @@ export class NavigationSystem {
     const staged=this.backend.hasCapability?.('staged-build')===true;
     const clearFailed=()=>{if(!staged){this.backend.clear?.();this.obstacles.clear();}};
     const startedAt=Date.now();
-    const {meshes,skipped}=this.collectStaticMeshes();
+    const {meshes,skipped,solids=[]}=this.collectStaticMeshes();
     let inputs,nativeInputCount=0;
     try{
       const budget={triangles:0,vertices:0,colliders:0};
-      const nativeInputs=[...nativeColliderNavigationInputs(this.nativeEnvironmentColliders||[],undefined,budget),...nativeFixedNavigationInputs(this.physics,budget)];
+      const nativeInputs=[...await nativeColliderNavigationInputs(this.nativeEnvironmentColliders||[],undefined,budget),...await nativeFixedNavigationInputs(this.physics,budget)];
+      for(const {colliders,transform} of solids) {
+        const scale=uniformScaleValue(transform.scale);
+        nativeInputs.push(...await nativeColliderNavigationInputs(colliders,{
+          position:transform.position, rotation:transform.quaternion, scale
+        },budget));
+      }
       nativeInputCount=nativeInputs.length;
       inputs=[...geometryInputs(meshes),...nativeInputs];
       if(this.nativeEnvironmentColliders!==null||nativeInputCount)validateNativeNavigationInputs(inputs);

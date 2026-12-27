@@ -1,3 +1,4 @@
+import { scenePose } from '../../modules/world/runtime/ObjectTransform.js';
 import {composePrefabTransform} from './PrefabTransform.js';
 import * as z from 'zod/v4';
 import {assetManifests} from '../../modules/asset/registry/manifests/index.js';
@@ -22,6 +23,7 @@ function assetReference(record){
 }
 
 function currentTransform(record){
+  if(record.transform) return transform.parse(scenePose(record));
   const object=record.object;
   if(!object||Math.abs(object.scale.x-object.scale.y)>1e-6||Math.abs(object.scale.x-object.scale.z)>1e-6)throw sceneError('PREFAB_NON_UNIFORM_SCALE');
   return transform.parse({position:object.position.toArray(),quaternion:object.quaternion.toArray(),scale:object.scale.x});

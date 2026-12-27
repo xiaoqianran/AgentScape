@@ -19,6 +19,33 @@ export class SpatialSystem {
     this.raycaster = new THREE.Raycaster();
   }
 
+  // Visual fallback for legacy assets without portable articulation bounds.
+  // The interaction controller owns the joint plan, not the Three.js sweep.
+  articulationSweep(node,rest,localAxis,jointType,current,target,samples) {
+    const axis=new THREE.Vector3(...localAxis),position=new THREE.Vector3(...rest.position);
+    const rotation=new THREE.Quaternion(...rest.rotation);
+    const originalPosition=node.position.clone(),originalRotation=node.quaternion.clone();
+    const swept=new THREE.Box3();
+    try {
+      for(let i=0;i<samples;i++){
+        const coordinate=current+(target-current)*(samples===1?1:i/(samples-1));
+        node.position.copy(position);
+        if(jointType==='prismatic'){
+          node.position.addScaledVector(axis,coordinate);
+          node.quaternion.copy(rotation);
+        }else node.quaternion.setFromAxisAngle(axis,coordinate).multiply(rotation);
+        node.updateMatrixWorld(true);
+        swept.union(new THREE.Box3().setFromObject(node));
+      }
+    }finally{
+      node.position.copy(originalPosition);node.quaternion.copy(originalRotation);
+      node.updateMatrixWorld(true);
+    }
+    return swept.isEmpty()?null:swept.expandByScalar(.02);
+  }
+
+  snapshotNative(id,entity) { return spatialSnapshotEntry(id,entity.object); }
+
   snapshotObject(id) {
     return spatialSnapshotEntry(id, this.store.get(id).object);
   }

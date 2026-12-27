@@ -1,3 +1,5 @@
+import { Box3, Vector3 } from 'three';
+
 // Adapters describe source state explicitly. They never expose arbitrary callbacks
 // or claim that an animated hinge is a force-verified articulated asset.
 export function createCabinAffordances({hinges,switches,texts,drawers,books}) {
@@ -48,6 +50,7 @@ export function createCabinAffordances({hinges,switches,texts,drawers,books}) {
     });
   });
   for(const entry of contracts) {
+    if(!entry.position)entry.getPosition=()=>new Box3().setFromObject(entry.object).getCenter(new Vector3()).toArray();
     const restore=entry.restore;
     entry.validateSnapshot=value=>{
       const template=entry.capture();
