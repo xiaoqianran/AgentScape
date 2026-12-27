@@ -1,20 +1,14 @@
-import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
-import {fileURLToPath} from 'node:url';
 import {z} from 'zod/v4';
 import {createHomeComputerTools} from './HomeComputerTools.mjs';
-import {modalSessionProvider} from '../../services/workspace-providers/modal-sandbox/session.mjs';
+import {createModalRuntime} from '../../services/runtimes/modal/index.mjs';
 
-const bridge=fileURLToPath(new URL('../../services/workspace-providers/modal-sandbox/browse.py',import.meta.url));
 export function cloudConfig(env){
   const python=env.MODAL_HOST_PYTHON,app=env.AGENTSCAPE_MODAL_APP,volume=env.AGENTSCAPE_MODAL_VOLUME;
   if(!volume)throw Error('Dedicated v2 Volume required');
   const domains=(env.HOME_BROWSER_DOMAINS||'').split(',').map(x=>x.trim()).filter(Boolean);
   if(domains.length>8||domains.some(x=>!/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(x)))throw Error('Invalid browser domain');
-  return {provider:modalSessionProvider({python,app,volume}),domains,async browse(url){
-    const {stdout}=await promisify(execFile)(python,['-E','-s','-B',bridge,app,url],{timeout:240000,maxBuffer:65536,windowsHide:true});
-    return JSON.parse(stdout);
-  }};
+  const provider=createModalRuntime({python,app,volume,targets:JSON.parse(env.AGENTSCAPE_MODAL_TARGETS??'{}')});
+  return {provider,domains,browse:provider.browse};
 }
 
 // One grant pair per workshop. Viewing never allocates or extends a guest.
@@ -41,6 +35,7 @@ export function cloudDesk({provider,roles,authorRole,reviewerRole,domains=[],bro
     if(mode==='room')try{await notify(true);}catch(error){await hide();throw error;}
   }
   const register=createHomeComputerTools({roles,allow:r=>r===authorRole&&active(),provider:{
+    targets:provider.targets,execute:provider.execute,
     runProject(id,args){owner=id;return provider.runProject(id,args);},
     async desktop(id,profile,op){
       owner=id;

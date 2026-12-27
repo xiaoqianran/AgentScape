@@ -1,10 +1,12 @@
 """Private stdin/stdout bridge for the trusted Node provider. Never run inside a guest."""
-from contextlib import ExitStack
+import base64
+from contextlib import ExitStack, redirect_stdout
 import json
 import re
 import sys
 
-from provider import MAX_FILES, MAX_RUNS, CompletionUnknown, Principal, SandboxProvider, filename, runtime, validate_project
+if __name__ != "__main__" or len(sys.argv) < 3 or sys.argv[2] not in ("--jev", "--function"):
+    from provider import MAX_FILES, MAX_RUNS, CompletionUnknown, Principal, SandboxProvider, filename, runtime, validate_project
 
 WIRE_LIMIT = 4 * 1024 * 1024
 
@@ -124,5 +126,94 @@ def main():
     return 0
 
 
+
+def remote(app_name, target, audio):
+    # Stdout is strictly the protocol; SDK diagnostics must not become replies.
+    reader, writer = sys.stdin.buffer, sys.stdout.buffer
+    with redirect_stdout(sys.stderr):
+        import modal
+
+        call = (modal.Cls.from_name(app_name, target)().decide if audio
+                else modal.Function.from_name(app_name, target))
+        limit = 8 * 1024 * 1024 if audio else 65536
+        while line := reader.readline(limit + 1):
+            if len(line) > limit or not line.endswith(b"\n"):
+                return 2
+            try:
+                items = json.loads(line)
+                if audio and (not isinstance(items, list) or not 1 <= len(items) <= 2):
+                    return 2
+                result = call.remote(items)
+                reply = json.dumps({"result": result}, separators=(",", ":"), allow_nan=False)
+            except Exception:
+                # Provider exceptions may contain account, host, or request details.
+                reply = '{"error":"REMOTE_FAILED"}'
+            writer.write(reply.encode("utf-8") + b"\n")
+            writer.flush()
+    return 0
+
+
+def isolated(kind):
+    import modal
+    from pathlib import Path
+    from urllib.parse import urlsplit
+    app = modal.App.lookup(sys.argv[1], create_if_missing=False)
+    if kind == '--browse':
+        url = sys.argv[3]
+        target = urlsplit(url)
+        if target.scheme != "https" or not target.hostname or target.username or target.password or target.port not in (443, None):
+            raise ValueError("HTTPS only")
+        image = modal.Image.from_registry("mcr.microsoft.com/playwright/python:v1.56.0-noble").pip_install("playwright==1.56.0")
+        guest = Path(__file__).with_name("browser_guest.py").read_text(encoding="utf8")
+        arg, domains, seconds, memory, limit = url, [target.hostname], 40, 1024, 65536
+        options = {}
+    else:
+        data = sys.stdin.buffer.read(100001)
+        if len(data) > 100000:
+            raise ValueError("Project too large")
+        image = (modal.Image.from_registry("mcr.microsoft.com/playwright/python:v1.56.0-noble")
+                 .apt_install("nodejs", "npm").pip_install("playwright==1.56.0"))
+        guest = """
+import base64,json,pathlib,subprocess,sys,re
+from playwright.sync_api import sync_playwright
+p=json.loads(base64.b64decode(sys.argv[1]))
+for name,source in p['files'].items():
+    if not re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}',name):
+        raise ValueError('Bad filename')
+    pathlib.Path(name).write_text(source,encoding='utf8')
+for cmd in p['commands']:
+    if cmd[0] not in ('python','python3','node','npm','npx','bash'):
+        raise ValueError('Bad entrypoint')
+    subprocess.run(cmd,timeout=65,check=True,stdout=subprocess.DEVNULL)
+with sync_playwright() as pw:
+    browser=pw.chromium.launch()
+    page=browser.new_page(viewport={'width':960,'height':500})
+    page.goto(pathlib.Path('index.html').resolve().as_uri(),timeout=12000)
+    page.wait_for_timeout(700)
+    print(base64.b64encode(page.screenshot(timeout=5000)).decode())
+    browser.close()
+"""
+        arg = base64.b64encode(data).decode()
+        domains = ['registry.npmjs.org','pypi.org','files.pythonhosted.org']
+        seconds, memory, limit = 145, 2048, 3000000
+        options = {'workdir':'/workspace'}
+    box = modal.Sandbox.create('sleep', str(seconds+35), app=app, image=image,
+        cpu=1, memory=memory, timeout=seconds+35, include_oidc_identity_token=False,
+        outbound_policy=modal.OutboundPolicy(routes=[
+            modal.OutboundRoute.tls(domains=domains), modal.OutboundRoute.any().block()]), **options)
+    try:
+        proc = box.exec('python', '-c', guest, arg, timeout=seconds)
+        out = proc.stdout.read()
+        if proc.wait() != 0 or len(out) > limit:
+            raise RuntimeError('Guest failed')
+        print(out.strip())
+    finally:
+        box.terminate(wait=True)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[2] in ("--browse", "--studio"):
+        sys.exit(isolated(sys.argv[2]))
+    if len(sys.argv) == 4 and sys.argv[2] in ("--jev", "--function"):
+        sys.exit(remote(sys.argv[1], sys.argv[3], sys.argv[2] == "--jev"))
     sys.exit(session_main() if len(sys.argv) in (3, 4, 5) and sys.argv[2] == "--session" else main())

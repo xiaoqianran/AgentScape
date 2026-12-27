@@ -3,7 +3,7 @@ import {spawn} from 'node:child_process';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const bridge = fileURLToPath(new URL('./bridge.py', import.meta.url));
+const bridge = fileURLToPath(new URL('../../runtimes/modal/bridge.py', import.meta.url));
 const name = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const maxRequest = 8 * 1024 * 1024, maxReply = 256 * 1024;
 const maxAudioChars = 4 * Math.ceil((60 * 16000 * 2 + 65536) / 3); // upstream WAV limit
@@ -70,7 +70,7 @@ export function createModalJevProvider({python, appName='020-qwen-audio-jev', cl
     } catch { stop('JEV_PROTOCOL_ERROR'); }
   }
   function start() {
-    child = launch(python, ['-I','-B','-u',bridge,appName,className],
+    child = launch(python, ['-I','-B','-u',bridge,appName,'--jev',className],
       {stdio:['pipe','pipe','ignore'], windowsHide:true, shell:false});
     child.stdout.on('data', receive);
     child.stdin.on('error', () => stop('JEV_BRIDGE_UNAVAILABLE'));

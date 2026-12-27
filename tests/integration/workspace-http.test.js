@@ -1,7 +1,7 @@
 import {test, expect} from 'vitest';
 import {createScreenServer} from '../../services/workspace-providers/http-server.mjs';
 import {httpScreenTransport} from '../../services/workspace-providers/http.mjs';
-import {modalHttpWorkspaceProvider} from '../../services/workspace-providers/modal.mjs';
+import {modalHttpWorkspaceProvider} from '../../services/runtimes/modal/index.mjs';
 import {openWorkspace} from '../../sdk/extras/workspace.js';
 
 async function start(options={}, closeHook) {

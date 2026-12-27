@@ -4,7 +4,7 @@ from pathlib import Path
 
 import modal
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 # Provider-local version; importing the deployed container must not read a host checkout.
 PLAYWRIGHT = "1.65.1"
 REMOTE = "/opt/agentscape-desk"
