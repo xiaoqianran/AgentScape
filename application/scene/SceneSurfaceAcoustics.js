@@ -113,10 +113,13 @@ export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSo
       wetnessOf:conditions.wetnessOf,onSound
     });
     stops.push(world.store.observe((key,next)=>{
-      if(records.has(key)&&next!==records.get(key)){retired.add(key);contacts?.reset();}
+      if(records.has(key)&&next!==records.get(key))retired.add(key);
+      // Even an unbound object may be a contact target. Forget only pairs and
+      // cues that ended at this entity, never independent ongoing contacts.
+      if(!next)contacts?.forgetObject(key);
     }));
     stops.push(world.events.on('object.activation',({id:key,active:enabled})=>{
-      if(records.has(key)&&!enabled)contacts?.reset();
+      if(!enabled)contacts?.forgetObject(key);
     }));
     for(const event of ['scene.restored','simulation.reset','simulation.restored','environment.replaced','world.disposing'])
       stops.push(world.events.on(event,dispose));

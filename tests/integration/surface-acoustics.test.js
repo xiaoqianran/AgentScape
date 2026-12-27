@@ -1,4 +1,4 @@
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {openScene} from '../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../application/scene/ScenePackage.js';
 import {installHeadlessAssetIO} from '../../apps/mcp-server/HeadlessAssetIO.js';
@@ -45,4 +45,64 @@ it('rejects unavailable geometry without partial mounting and binds only exact l
     expect(mount.read().surfaces[0].wetness).toBe(0);
     scene.close();expect(()=>mount.read()).toThrow('SURFACE_ACOUSTICS_CLOSED');
   }finally{mount?.dispose();scene.close();}
+},30000);
+
+it('forgets only affected contact pairs and observed cues, not unrelated stable loads or authored sounds',async()=>{
+  installHeadlessAssetIO();
+  const scene=await open({project:{schema:'agentscape.scene-project',schemaVersion:1,name:'Independent brass weights',environment:{type:'builtin',id:'monument-hall'},objects:[]}});
+  const body={schema:'agentscape.mechanical-draft',schemaVersion:1,name:'Brass weight',type:'test_weight',body:'dynamic',
+    components:[{id:'Body',shape:'box',position:[0,0,0],size:[.24,.24,.24],color:'#997744',collision:true}],motions:[]};
+  const events=[],tick=n=>{for(let i=0;i<n;i++)scene.step();};
+  const callbackError=Error('intentional asynchronous sound observer failure');
+  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  const contactImpact=()=>events.filter(e=>e.category==='contact.impact');
+  const observed=()=>scene.observeAgents({actorIds:['ear'],view:'actor'}).observations[0].sounds;
+  let mount;
+  try{
+    for(const [id,position] of [['left',[-2,2,6]],['right',[2,2,6]]])await scene.addModel({id,asset:body,position});
+    await scene.addModel({id:'ear',asset:'builtin://agent',position:[0,0,6]});
+    await scene.addModel({id:'sample_a',asset:'builtin://table',position:[-5,0,9]});
+    await scene.addModel({id:'sample_b',asset:'builtin://table',position:[5,0,9]});
+    mount=mountSceneSurfaceAcoustics(scene,{surfaces:['sample_a','sample_b'].map(id=>({id,exposure:{type:'authored',exposed:false}})),
+      sources:['left','right'].map(id=>({id,material:'metal'})),onSound:async e=>{
+        events.push(e);if(events.length===1)throw callbackError;
+      }});
+    for(let i=0;i<180&&contactImpact().length<2;i++)scene.step();
+    expect(contactImpact().slice(0,2).map(e=>e.source).sort()).toEqual(['left','right']);
+    expect(contactImpact()[0].tick).toBe(contactImpact()[1].tick);
+    expect(observed()).toEqual([]);
+    await new Promise(resolve=>setImmediate(resolve));
+    expect(warn).toHaveBeenCalledWith(callbackError);
+    // This remote sample was in no contact pair. Both queued genuine sounds
+    // must survive its deletion, including the one dispatched second.
+    await scene.remove({id:'sample_a'});scene.step();
+    const heard=observed().filter(s=>s.category==='contact.impact');
+    expect(heard.map(s=>s.source).sort()).toEqual(['left','right']);
+    const world=managedHostWorld(scene);
+    // Streaming residency must revoke the exact old audible observation; even
+    // a same-record reactivation before the next tick cannot revive it.
+    await world.setObjectActive('left',false);await world.setObjectActive('left',true);
+    expect(observed().filter(s=>s.category==='contact.impact')).toEqual(heard.filter(s=>s.source==='right'));
+    tick(150);
+    const baseline=contactImpact().length;
+    tick(10);expect(contactImpact()).toHaveLength(baseline);
+    const before=['left','right'].map(id=>scene.inspectPhysics({id}).position);
+    await scene.remove({id:'sample_b'});tick(10);
+    expect(contactImpact()).toHaveLength(baseline);
+    for(const [index,id] of ['left','right'].entries()){
+      const position=scene.inspectPhysics({id}).position;
+      expect(Math.hypot(...position.map((value,i)=>value-before[index][i]))).toBeLessThan(.001);
+    }
+
+    // A fresh real contact is still possible. The exact mount can cancel
+    // that observed active cue without deleting an authored timeline sound.
+    await scene.setTransform({id:'right',transform:{position:[2,2,6],quaternion:[0,0,0,1],scale:1}});
+    for(let i=0;i<180&&!contactImpact().slice(baseline).some(e=>e.source==='right');i++)scene.step();
+    expect(contactImpact().slice(baseline).some(e=>e.source==='right')).toBe(true);
+    scene.step();expect(observed().some(s=>s.source==='right'&&s.category==='contact.impact')).toBe(true);
+    world.timeline.schedule(world.simulation.tick+1,{kind:'sound',source:'right',category:'authored.notice',radius:9,ticks:8});
+    scene.step();expect(observed().some(s=>s.category==='authored.notice')).toBe(true);
+    mount.dispose();
+    expect(observed().map(s=>s.category)).toEqual(['authored.notice']);
+  }finally{warn.mockRestore();mount?.dispose();scene.close();}
 },30000);

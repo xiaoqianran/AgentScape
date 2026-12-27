@@ -54,12 +54,15 @@ mount.dispose();
   The timeline queues the cue for the next completed fixed tick. Existing
   actor hearing then considers physical ear position, distance and raycast
   occlusion. The event radius is not a real-world decibel measurement, and
-  the host callback is diagnostic, not a receipt or model instruction.
+  the host callback is diagnostic, not a receipt or model instruction. Callback
+  failures (including rejected promises) are isolated without awaiting them.
 - The managed host captures exact records, not just names or mesh identity.
   Removed/replaced records retire; a same-ID same-asset replacement must be
   bound anew and cannot inherit moisture or queued contact sound from the
-  obsolete incarnation. Dormant records pause; live pending cues are reset
-  on activation changes. One composition per managed world; dispose before
+  obsolete incarnation. Dormant records pause; only the affected endpoint's
+  pending and active observed cues are cancelled on removal or deactivation.
+  Unrelated contact pairs and authored cues are unaffected. Disposal cancels
+  this mount's observed cues. One composition per managed world; dispose before
   remounting. World restore/reset/replacement closes the composition.
 - A snapshot contains only bounded declarative config, actual asset references
   and local wetness. It may omit retired rows. Restore needs a fresh host mount
