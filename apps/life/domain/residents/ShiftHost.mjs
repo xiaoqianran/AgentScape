@@ -170,9 +170,9 @@ export async function withResidentShiftHost(options,serve){
     // Preflight the exact approval and world/visit identity before opening a
     // scene or writing a different checkpoint.
     const installationPlan=await planInstallations(record,catalog,clock.observe(principal).gameMinute);
-    let allowInstalled=installedDeviceGuard(installationPlan.rows,record,catalog),scene;
+    let allowInstalled,scene,installedRows=installationPlan.rows;
     const usage=catalog?residentAffordances({...catalog,authorize:typeof catalog.authorize==='function'?
-      query=>allowInstalled(scene,query.target)&&catalog.authorize(query)===true:catalog.authorize}):null;
+      query=>allowInstalled(query.target)&&catalog.authorize(query)===true:catalog.authorize}):null;
     const sceneOptions={extensionCodecs:[lifeEconomyCodec],hasPurposeRecipe:usage?.hasRecipe};
     scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
     const memoryScope=actorId=>({worldKey:record.worldKey,actorId,gameMinute:clock.observe(principal).gameMinute});
@@ -193,7 +193,10 @@ export async function withResidentShiftHost(options,serve){
     const persist=async next=>{await disk.write(next);record=next;sequence++;};
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
     let poses,economyView,objects,workAvailable=false;
+    const rebindInstalled=()=>{allowInstalled=installedDeviceGuard(scene,installedRows,record,catalog);};
+    const restoreCommitted=async()=>{scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();};
     try{
+      rebindInstalled();
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
       if(migrated&&record?.playerRequests?.some(r=>r.activity))fail('LIFE_CAFE_BAD_CHECKPOINT');
       if(!existing&&usage)for(const object of catalog.objects??[]){
@@ -255,8 +258,8 @@ export async function withResidentShiftHost(options,serve){
         const installations=[...installationPlan.rows,row];
         // Check the next guard before publishing either new content or index.
         const next={...previous,installations,bundle};
-        const guard=installedDeviceGuard(installations,next,catalog);
-        await persist(next);allowInstalled=guard;
+        const guard=installedDeviceGuard(scene,installations,next,catalog);
+        await persist(next);installedRows=installations;allowInstalled=guard;
       }
       poses=committedPositions();objects=committedLifeObjects(scene);
       const authorize=(p,write=false)=>{
@@ -399,8 +402,7 @@ export async function withResidentShiftHost(options,serve){
             decision={...decision,use};ok=use.verified;
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
-              scene.close();
-              scene=await openScenePackage(record.bundle,sceneOptions);
+              await restoreCommitted();
               economy=createLifeEconomy(scene,{actorId});
             }
           }else if(a==='meet_peer'){
@@ -409,8 +411,7 @@ export async function withResidentShiftHost(options,serve){
             }catch(error){
               if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED','LIFE_SHIFT_NOT_TOGETHER','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
               // Neither participant keeps a partial move from a failed rendezvous.
-              scene.close();
-              scene=await openScenePackage(record.bundle,sceneOptions);
+              await restoreCommitted();
               economy=createLifeEconomy(scene,{actorId});
               ok=false;
             }
@@ -440,8 +441,7 @@ export async function withResidentShiftHost(options,serve){
               await tradeHandlers[a](account,physical,intent.day);
             }catch(error){
               // No external effects. Discard partial reservations, carries and payments together.
-              scene.close();
-              scene=await openScenePackage(record.bundle,sceneOptions);
+              await restoreCommitted();
               economy=createLifeEconomy(scene,{actorId});
               ok=false;
               console.warn('Resident trade blocked',a,error.code??'LIFE_TRADE_FAILED');
