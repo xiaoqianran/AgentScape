@@ -126,6 +126,10 @@ export function KeyframePanel({commands,selectedId,disabled=false}:{commands:any
                 </select></label>
                 <label>日光 {Math.round((Number(frame.value.daylight)||0)*100)}%<input type="range" aria-label={track.id+' 帧 '+(index+1)+' 日光'} min={0} max={1} step={.01} value={Number(frame.value.daylight)||0}
                   onChange={event=>editTrack(track.id,{kind:'environment',index,daylight:Number(event.target.value)})}/></label>
+                <label title="仅对支持云种子的环境生效">云种子<input type="number" min={0} max={4294967295} step={1}
+                  aria-label={track.id+' 帧 '+(index+1)+' 云种子'} key={frame.value.cloudSeed??18} defaultValue={frame.value.cloudSeed??18}
+                  onBlur={event=>{const value=Number(event.currentTarget.value);if(!event.currentTarget.value||!Number.isInteger(value)||value<0||value>4294967295){event.currentTarget.value=String(frame.value.cloudSeed??18);setError('云种子超出范围');return;}if(value!==(frame.value.cloudSeed??18))editTrack(track.id,{kind:'environment',index,cloudSeed:value});}}
+                  onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
               </>:null}
               <button type="button" disabled={duplicateTick>216000||track.keyframes.some((f:any)=>f.tick===duplicateTick)} onClick={()=>editTrack(track.id,{kind:'duplicate',index,tick:duplicateTick})}>复制帧</button>
               <button type="button" disabled={index===0} onClick={()=>editTrack(track.id,{kind:'remove',index})}>删除帧</button>

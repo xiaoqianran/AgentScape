@@ -29,6 +29,10 @@ export function editKeyframeDraft(tracks,trackId,operation){
         if(!Number.isFinite(operation.daylight)||operation.daylight<0||operation.daylight>1)throw Error('日光强度必须在 0 到 1 之间');
         value.daylight=operation.daylight;
       }
+      if(operation.cloudSeed!==undefined){
+        if(!Number.isInteger(operation.cloudSeed)||operation.cloudSeed<0||operation.cloudSeed>0xffffffff)throw Error('云种子必须为 0 至 4294967295 的整数');
+        value.cloudSeed=operation.cloudSeed;
+      }
       next.keyframes[index]={...frames[index],value};
     }else if(operation.kind==='remove'){
       if(index===0)throw Error('首帧不能删除');

@@ -1,5 +1,13 @@
 export const ENVIRONMENTS = Object.freeze([
   Object.freeze({
+    id:'cloudland-workshop',number:'世界 09',title:'云上工坊 · 积云',worldFirst:true,
+    headline:'在真实三维积云下漫步。',description:'林间工坊与可随世界天气演化的程序化积云；WebGPU 高质量天空；其他后端保留普通天空。',
+    facts:['程序化体积云','可复现种子','天气时间轴'],load:()=>import('./cloudlandWorkshop.js').then(m=>m.createCloudlandWorkshop),
+    bootstrap:{agent:[0,0,3],table:[2.5,0,-3],cabinet:[-3,0,-5],cup:[2.85,1.4,-3]},
+    coffeeCorner:{table:[2.5,0,-3],cabinet:[-3,0,-5]},
+    inlineEditors:[{id:'board',label:'告示板文字',maxLength:24},{id:'sign',label:'木牌文字',maxLength:12}]
+  }),
+  Object.freeze({
     id:'tide-harbor',number:'世界 08',title:'水上世界 · 潮汐港',rendererMode:'webgl-legacy',worldFirst:true,
     headline:'在海上的小镇沿栈桥漫步。',description:'穿过帆船与彩旗，逛果市、转动水轮，点亮礁湖上的灯塔。',
     facts:['环形栈道','潮汐工坊','水下珊瑚'],load:()=>import('./tideHarbor/index.js').then(m=>m.createTideHarbor),

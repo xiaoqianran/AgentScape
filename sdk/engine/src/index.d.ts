@@ -136,7 +136,7 @@ export type PhysicalInteraction = { action: 'push' | 'drag'; actor: string; targ
   | { action: 'rotate'; actor: string; target: string; args: { axis: Vec3; angle: number; maxTorque?: number } }
   | { action: 'slide'; actor: string; target: string; args: { part: string } & ({ target: number; distance?: never } | { distance: number; target?: never }) }
   | { action: 'rotateJoint'; actor: string; target: string; args: { part: string } & ({ target: number; angle?: never } | { angle: number; target?: never }) };
-export interface KeyframeEnvironment {weather:'clear'|'rain'|'snow'|'fog'|'storm'|'dust';daylight:number;wind?:Vec3;precipitation?:number;humidity?:number;temperatureC?:number;sunAzimuth?:number;sunElevation?:number}
+export interface KeyframeEnvironment {weather:'clear'|'rain'|'snow'|'fog'|'storm'|'dust';daylight:number;wind?:Vec3;precipitation?:number;humidity?:number;temperatureC?:number;sunAzimuth?:number;sunElevation?:number; cloudSeed?:number}
 export type KeyframeTrack = {id:string;interpolation?:'linear'|'smooth'|'step'} & ({kind:'environment';keyframes:Array<{tick:number;value:KeyframeEnvironment}>}|{kind:'visualTransform';targetId:string;keyframes:Array<{tick:number;value:Required<Transform>}>});
 export type NpcMissionGoal={id:string;dependsOn?:string[]}&({kind:'visit';destinations:Vec3[];tolerance?:number;carrying?:string}|{kind:'observe';targetId:string;maxAttempts?:number}|{kind:'actuate';targetId:string;action:string;partName?:string;maxAttempts?:number}|{kind:'pickup';targetId:string;fromSupport?:{targetId:string;surfaceId:string};maxAttempts?:number}|{kind:'place';targetId:string;objectId:string;surfaceId?:string;maxAttempts?:number});
 export interface NpcCarryEvidence {objectId:string;position:Vec3;anchorError:number;attachment:'kinematic-anchor';graspVerified:false}
@@ -177,7 +177,7 @@ export type Interaction = {action:'portal';actor:string;portalId:string} | { act
   | { action: 'turn_on' | 'turn_off' | 'pull_out' | 'return'; actor: string; target: string }
   | { action: 'write'; actor: string; target: string; args: { text: string } };
 export type BuiltinProjectEnvironmentId =
-  | 'grand-urban-block' | 'magic-cabin' | 'suzhou-garden' | 'tide-harbor' | 'woodland-workshop' | 'yuanmingyuan-western-mansions'
+  | 'cloudland-workshop' | 'grand-urban-block' | 'magic-cabin' | 'suzhou-garden' | 'tide-harbor' | 'woodland-workshop' | 'yuanmingyuan-western-mansions'
   | 'monument-hall' | 'ruined-courtyard' | 'mistwood-sanctuary' | 'alien-frontier' | 'industrial-cabinet-lab' | 'life-district';
 export interface ManagedSceneProject {
   schema:'agentscape.scene-project';
@@ -425,7 +425,7 @@ export interface NativeSceneComponentInput {
 }
 export interface TimelineEnvironmentState {
   weather:'clear'|'rain'|'snow'|'fog'|'storm'|'dust';daylight:number;
-  wind?:Vec3; precipitation?:number; humidity?:number; temperatureC?:number; sunAzimuth?:number; sunElevation?:number;
+  wind?:Vec3; precipitation?:number; humidity?:number; temperatureC?:number; sunAzimuth?:number; sunElevation?:number; cloudSeed?:number;
 }
 export type WorldCue =
   | ({kind:'environment'} & TimelineEnvironmentState)
