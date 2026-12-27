@@ -11,12 +11,15 @@ void verified;
 async function exercise(){
   const result:SkillRecipeResult=await runSkillRecipe(scene,compiled,{actor:'resident',bindings,requirePhysics:true,
     authorize:({actor,target,request})=>actor==='resident'&&target==='physical_shade'&&(!request||request.source==='asset'),
+    checkAvailability:({target,request})=>target==='physical_shade'&&request.name==='open',
     waitJob:async({scene,job,signal})=>{
       signal?.throwIfAborted();if(scene.getJob(job.id).status==='running')scene.step();
     }});
   const physical:boolean=result.outcome.physicsVerified;void physical;
   // @ts-expect-error No grant is inferred from installed content.
   await runSkillRecipe(scene,compiled,{actor:'resident',bindings});
+  // @ts-expect-error The trusted optional condition is synchronous, not a delayed permission.
+  await runSkillRecipe(scene,compiled,{actor:'resident',bindings,authorize:()=>true,checkAvailability:async()=>true});
   // @ts-expect-error Plain JSON cannot substitute for the opaque compiled recipe.
   await runSkillRecipe(scene,{recipe,criteria},{actor:'resident',bindings,authorize:()=>true});
   // @ts-expect-error Arbitrary host project actions are not recipe sources.
