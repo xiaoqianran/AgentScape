@@ -12,9 +12,12 @@ The existing local Chromium provider opens the same bundled offline note app
 in two independent browser contexts. No arbitrary URLs, scripts, private
 browser profiles, terminal commands, Modal or GPU jobs are used. The example
 host derives its owner keys from the fixed test account, world and resident.
-The read-only role can only capture frames from its authorized world; the
-server rejects cross-world requests. The owner host alone can hand out an
-agent or human `createWorkspaceControl` input lease. A role label is not
+The publication reader credential is held by the trusted Node host and used
+only to capture its authorized world's frames. Actual input requests with
+that credential are rejected; cross-world requests are rejected. This is
+not an HTTP lifecycle ACL: the existing same-owner protocol also permits
+non-input session creation and closing. The owner host alone hands out
+agent or human `createWorkspaceControl` input leases. A role label is not
 authentication, and another world is not the same owner.
 
 Each actual managed world attaches its authored plane through the public
@@ -30,10 +33,11 @@ same-ID screen, not the other world's independent display. The service host
 must separately close the old private context; a visual mesh is not the
 authority for a remote workspace's lifetime.
 
-Only the existing `displayStateCodec` boolean preference is saved. The fixed
-note's private DOM, workspace session/credential, active source, input or
-viewer grant are not serialized. Reopening a visible screen starts with the
-local fallback, no capture. The host must explicitly open a fresh authorized
+The workspace extension saves only the existing `displayStateCodec` boolean
+preference, not a session or grant. Acceptance checks the saved bundle's
+JSON for absence of the exercised session IDs, credentials and note text;
+this is not a cryptographic scan of every archive byte. Reopening a visible
+screen starts with the local fallback, no capture. The host must explicitly open a fresh authorized
 session and publish again. This is a bounded controlled note app, not a
 general computer or a persisted private filesystem.
 
