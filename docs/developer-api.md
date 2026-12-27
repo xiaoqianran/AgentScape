@@ -30,6 +30,7 @@ For an existing browser project, run `npx agentscape3d-engine assets public` to 
 
 - [Core declarations](../sdk/typescript/src/core.d.ts): register, unregister, inspect, list, actions, subscriptions, plugin lifecycle, dispose. [Runnable Core example](../examples/semantic-core/basic.mjs).
 - [Engine declarations](../sdk/engine/src/index.d.ts): native scene handles, bindings, physics, spatial/navigation helpers, managed scene functions and lifecycle. [Native integration guide](native-threejs-integration.md) and [native browser example](../examples/native-scene/index.html).
+- [Managed piano keys](capabilities/scene-piano-keys.md): mount an existing grand piano in any managed scene, discover it through Scene or paired owner MCP, and verify key travel headlessly.
 - [Physics](modules/physics.md), [Navigation](modules/navigation.md) and [Spatial](modules/spatial.md) describe the actual engine contracts, rather than a separate remote world.
 - Host-created Three.js resources remain host-owned; disposing a semantic binding is not the same as disposing geometry, materials or the renderer.
 

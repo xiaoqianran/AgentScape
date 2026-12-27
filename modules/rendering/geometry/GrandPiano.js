@@ -1,6 +1,8 @@
 const WHITE_WIDTH=.024;
 const BLACK=new Set([1,3,6,8,10]);
-const instances=new WeakMap();
+// The engine bundle and a separately loaded AssetModule may use distinct
+// module instances. Bind the view to the exact Object3D, not a module singleton.
+const pianoGeometry=Symbol.for('agentscape.grand-piano.geometry');
 function decorate(THREE, object, id) {
   const materials = [], geometries = [];
   const material = options => {
@@ -137,7 +139,7 @@ export function createGrandPianoGeometry(THREE,{id='grand_piano',position=[0,0,0
   object.name=id; object.position.fromArray(position); object.rotation.y=yaw;
   const parts=decorate(THREE,object,id);
   const view={object,...parts};
-  instances.set(object,view);
+  Object.defineProperty(object,pianoGeometry,{value:view});
   return view;
 }
-export const getGrandPianoGeometry=object=>instances.get(object);
+export const getGrandPianoGeometry=object=>object?.[pianoGeometry];

@@ -266,6 +266,17 @@ export interface SceneExtensionCodec { id:string; version:number; parse(state:un
 export interface SceneDisplayHandle {
   refresh():Promise<'published'|'no-signal'>; clear():Promise<'published'|'no-signal'>; status():'published'|'no-signal'; dispose():void;
 }
+export interface ScenePianoKeysHandle {
+  read():{revision:number;audioMode:'unavailable';lastPress:ScenePianoKeyProof|null;keys:Array<{id:string;midi:number;black:boolean;travel:number}>};
+  dispose():void;
+}
+export interface ScenePianoKeyProof {
+  revision:number;keyId:string;midi:number;velocity:number;travel:number;source:string;
+  timbre:'silent';onset:number;released:boolean;physicsVerified:false;peak:number;cancelled?:boolean;
+}
+/** Trusted host binding for an existing fixed grand piano. Uses the scene simulation clock; motion only. */
+export declare function mountScenePianoKeys(scene:SceneHandle,options:{id:string;actorId:string;label?:string}):ScenePianoKeysHandle;
+
 export interface SceneHandle {
   /** Local presentation only: authored environment display, no raw object access or MCP operation. */
   attachDisplay(options:{id:string;width:number;height:number;capture:(signal:AbortSignal)=>Promise<Blob>}):SceneDisplayHandle;
