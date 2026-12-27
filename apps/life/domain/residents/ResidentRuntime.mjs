@@ -70,9 +70,11 @@ export async function choose(plan,policy,signal){
   if(policy==='utility')return {action:rankActions(view)[0].action,source:'rule'};
   if(!policy||view.actions.length===1||calls>=24)return {action:choice,source:'rule'};
   try{
-    const value=await policy(view,signal);
-    if(value&&Object.keys(value).length===1&&view.actions.includes(value.actionId))
-      return {action:value.actionId,source:'model'};
+    // Keep the resident's history, memory and approved choices host-owned.
+    const value=await policy(structuredClone(view),signal);
+    const action=value?.actionId;
+    if(value&&Object.keys(value).length===1&&view.actions.includes(action))
+      return {action,source:'model'};
   }catch{/* Transport failure never grants a new action. */}
   return {action:choice,source:'fallback'};
 }

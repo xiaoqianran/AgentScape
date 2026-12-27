@@ -34,3 +34,16 @@ it('requires a fresh host epoch on every simulation day even with retries',()=>{
   expect(restart([...opens.slice(0,6),{...opens[6],day:5}])).toBe(false);
   expect(restart([...opens,opens[6]])).toBe(false);
 });
+
+it('keeps policy changes out of resident memory and the approved action list',async()=>{
+  const view={actions:['rest','stroll'],history:[],memory:{lastSuccess:{rest:2}}};
+  const before=structuredClone(view);
+  const result=await choose({choice:'rest',calls:0,view},async input=>{
+    input.memory.lastSuccess.rest=8;
+    input.history.push({action:'forged'});
+    input.actions.push('forged');
+    return {actionId:'forged'};
+  });
+  expect(result).toEqual({action:'rest',source:'fallback'});
+  expect(view).toEqual(before);
+});
