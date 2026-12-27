@@ -6,7 +6,13 @@ import {mountScenePlanters,planterStateCodec} from '../../application/scene/Scen
 import {mountSceneHeater} from '../../application/scene/SceneHeater.js';
 import {compileSkillRecipe,runSkillRecipe} from '../../application/skills/SkillRecipe.js';
 import {provePlanterEcology,plant,valve} from '../../examples/planter-ecology/proof.mjs';
-import {managedHostWorld} from '../../application/scene/ManagedHostBindings.js';
+import {managedHostWorld,bindManagedHost} from '../../application/scene/ManagedHostBindings.js';
+import {createWorldRuntime,registerSceneRuntimeSkills} from '../../application/createWorldRuntime.js';
+import {createSceneFacade} from '../../application/scene/SceneFacade.js';
+import {createAssetModule} from '../../modules/asset/AssetModule.js';
+import {createBlankWorld} from '../../modules/world/content/blankWorld.js';
+import {PhysicsSystem} from '../../modules/world/runtime/systems/PhysicsSystem.js';
+import {TransformPhysicsBackend} from '../../modules/physics/PhysicsBackend.js';
 
 const open=({bundle,...options})=>bundle?openScenePackage(bundle,options):openScene(options);
 it('reuses actual weather, shelter, thermal, valve and actor jobs for two independent water-balanced gardens',async()=>{
@@ -42,6 +48,11 @@ it('rejects missing proof without partial installation, freezes unavailable samp
     for(const waterL of [-1,NaN,Infinity,.9])
       expect(()=>planterStateCodec.parse({...initial,beds:[{...initial.beds[0],waterL}]})).toThrow();
     expect(()=>planterStateCodec.parse({...initial,fixedDt:2})).toThrow();
+    const forged={...initial.beds[0],ageTicks:1,waterL:.9,ledger:{...initial.beds[0].ledger,rainL:1e9,overflowL:1e9}};
+    expect(()=>planterStateCodec.parse({...initial,beds:[forged]})).toThrow('PLANTER_LEDGER_UNREACHABLE');
+    expect(()=>planterStateCodec.parse({...initial,beds:[{...forged,health:0}]})).toThrow('PLANTER_STATE_INVALID');
+    expect(()=>planterStateCodec.parse({...initial,beds:[{...forged,ageTicks:Number.MAX_SAFE_INTEGER}]})).toThrow('PLANTER_WATER_BALANCE');
+    expect(()=>planterStateCodec.parse({...initial,beds:[{...initial.beds[0],ageTicks:1,health:0}]})).toThrow('PLANTER_STATE_INVALID');
     expect(()=>planterStateCodec.parse({...initial,beds:[{...initial.beds[0],ageTicks:-1}]})).toThrow();
     backend.hasCapability=function(cap){return cap==='scene-query'?false:hasCapability.call(this,cap);};
     try{scene.step();expect(mount.read().beds[0]).toMatchObject({sampleAvailable:false,exposed:null,waterL:.5,ageTicks:0});}
@@ -54,11 +65,49 @@ it('rejects missing proof without partial installation, freezes unavailable samp
 
     mount.setIrrigationEnabled('bed',true);
     expect(mount.read().beds[0].irrigationEnabled).toBe(true);
+    const readJoint=world.physics.getArticulationState;
+    world.physics.getArticulationState=function(key,...args){return key==='gate'?null:readJoint.call(this,key,...args);};
+    try{scene.step();expect(mount.read().beds[0]).toMatchObject({irrigationEnabled:false,valveFraction:null});}
+    finally{world.physics.getArticulationState=readJoint;}
+    expect(mount.read().beds[0]).toMatchObject({irrigationEnabled:false,valveFraction:0});
+    mount.setIrrigationEnabled('bed',true); // exact unchanged handles may be re-approved
+    // A visual pose deliberately out of sync with the actual closed solver
+    // cannot supply water, even when the backend itself supports joints.
+    const part=world.physics.entries.get('gate').parts.get('tap');
+    part.node.position.y+=.5;part.node.updateMatrixWorld(true);
+    expect(mount.read().beds[0]).toMatchObject({irrigationEnabled:false,valveFraction:null});
+    expect(()=>mount.setIrrigationEnabled('bed',true)).toThrow('PLANTER_IRRIGATION_UNAVAILABLE');
+    scene.step();
+    expect(mount.read().beds[0]).toMatchObject({irrigationEnabled:false,valveFraction:0});
+    mount.setIrrigationEnabled('bed',true);
     await world.setObjectActive('gate',false);await world.setObjectActive('gate',true);
-    expect(mount.read().beds[0].irrigationEnabled).toBe(false);
+    expect(mount.read().beds[0]).toMatchObject({irrigationEnabled:false,valveFraction:null});
+    expect(()=>mount.setIrrigationEnabled('bed',true)).toThrow('PLANTER_IRRIGATION_UNAVAILABLE');
+    expect(()=>mount.snapshot()).toThrow('PLANTER_CONFIG_STALE');
+    mount.dispose();mount=mountScenePlanters(scene,config);
     mount.setIrrigationEnabled('bed',true);
     await world.setObjectActive('tank',false);await world.setObjectActive('tank',true);
+    expect(mount.read().tank).toMatchObject({status:'retired',available:false});
     expect(mount.read().beds[0].irrigationEnabled).toBe(false);
+    expect(()=>mount.setIrrigationEnabled('bed',true)).toThrow('PLANTER_IRRIGATION_UNAVAILABLE');
+    expect(()=>mount.snapshot()).toThrow('PLANTER_CONFIG_STALE');
+    mount.dispose();mount=mountScenePlanters(scene,config);
+    // Actual solver replacement without changing ObjectStore or issuing a
+    // streaming event is also a new valve incarnation.
+    mount.setIrrigationEnabled('bed',true);
+    const gate=world.store.get('gate'),oldEntry=world.physics.entries.get('gate');
+    world.physics.removeObject('gate');scene.step();
+    expect(mount.read().beds[0]).toMatchObject({irrigationEnabled:false,valveFraction:null});
+    world.physics.addObject('gate',gate.manifest,gate.object);
+    expect(world.store.get('gate')).toBe(gate);expect(world.physics.entries.get('gate')).not.toBe(oldEntry);
+    expect(world.physics.setArticulationTarget('gate','tap',.5)).toBe(true);
+    for(let i=0;i<30;i++)scene.step();
+    expect(world.physics.getArticulationState('gate','tap').coordinate).toBeGreaterThan(.35);
+    expect(mount.read().tank.waterL).toBe(1);
+    expect(mount.read().beds[0]).toMatchObject({irrigationEnabled:false,valveFraction:null});
+    expect(()=>mount.setIrrigationEnabled('bed',true)).toThrow('PLANTER_IRRIGATION_UNAVAILABLE');
+    expect(()=>mount.snapshot()).toThrow('PLANTER_CONFIG_STALE');
+    mount.dispose();mount=mountScenePlanters(scene,config);
     mount.setIrrigationEnabled('bed',true);
     await scene.remove({id:'gate'});await scene.addModel({id:'gate',asset:valve,level:'interactive',position:[-3,0,-4]});
     expect(mount.read().beds[0]).toMatchObject({irrigationEnabled:false,valveFraction:null});
@@ -70,4 +119,32 @@ it('rejects missing proof without partial installation, freezes unavailable samp
     expect(mount.snapshot()).toEqual(initial);
     scene.close();expect(()=>mount.read()).toThrow('PLANTER_CLOSED');
   }finally{mount?.dispose();scene.close();}
+},30000);
+
+it('does not admit water delivery from the actual transform-only backend pose fallback',async()=>{
+  installHeadlessAssetIO();
+  const world=createWorldRuntime({assetModule:createAssetModule({volatile:true,manifestStore:null,libraryStore:null}),
+    environmentFactory:()=>createBlankWorld({id:'render-planter-test'}),
+    physicsFactory:()=>new PhysicsSystem({backend:new TransformPhysicsBackend()})});
+  registerSceneRuntimeSkills(world);
+  const scene=createSceneFacade(world,{ownsWorld:true});
+  try{
+    await world.init();bindManagedHost(scene,world);
+    await world.spawn('table',{id:'bed',position:[0,0,3]});
+    await world.spawn('table',{id:'tank',position:[4,0,3]});
+    await world.spawn('house_door',{id:'gate',position:[0,0,-3]});
+    expect(world.physics.solverEnabled).toBe(false);
+    expect(world.physics.entries.get('gate').body).toBeNull();
+    expect(world.physics.entries.get('gate').parts.get('door').joint).toBeNull();
+    expect(world.physics.setArticulationTarget('gate','door',1.45)).toBe(true);
+    expect(world.physics.getArticulationState('gate','door').coordinate).toBeCloseTo(1.45,6);
+    const bed={id:'bed',capacityL:1,areaM2:1,exposure:{type:'authored',exposed:false},
+      irrigation:{valveId:'gate',partName:'door',flowLps:1}};
+    expect(()=>mountScenePlanters(scene,{beds:[bed],tank:{id:'tank',capacityL:1,initialWaterL:1}})).toThrow('PLANTER_TANK_UNAVAILABLE');
+    // Rain-only authored gameplay content can still use transform-state; there
+    // is no actual valve/tank solver or irrigation permission to fabricate.
+    const mount=mountScenePlanters(scene,{beds:[{...bed,irrigation:null}]});
+    try{for(let i=0;i<60;i++)scene.step();expect(mount.read().beds[0]).toMatchObject({waterL:0,growth:0,irrigationEnabled:false});}
+    finally{mount.dispose();}
+  }finally{scene.close();world.dispose();}
 },30000);

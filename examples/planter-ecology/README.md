@@ -63,7 +63,9 @@ plants.dispose();
 - A single optional finite tank is shared by the configured beds. Each
   irrigation input binds an exact physical object's actual prismatic/revolute
   joint, its declared open/closed coordinates and a bounded flow L/s.
-  The measured solver coordinate determines continuous opening; the small
+  Actual rigid-body and joint capability, exact live solver body/joint/parent
+  handles and finite body poses are required; a transform-only visual pose
+  cannot supply water. The measured solver coordinate determines continuous opening; the small
   closed-position tolerance suppresses phantom jitter leakage. No command,
   authored target or receipt substitutes for a real position. The host must
   explicitly arm each bed. Ordinary actors continue using the existing
@@ -71,23 +73,30 @@ plants.dispose();
   grant or actor action. If the valve is partially open, water may flow
   regardless of whether an attempted motion later completes: it follows
   physical state, not reported success. Invalid, missing, stale or inactive
-  valve/tank evidence produces no irrigation.
+  valve/tank/sample evidence produces no irrigation and disarms that admission.
+  Recovery with the exact same handles requires fresh explicit host approval.
 - Every completed fixed tick apportions scarce tank water proportionally to
   actual demand, independently of author input order. Each bed records total
   rain and irrigation inputs, evaporation/transpiration and overflow outputs,
   remaining water and age ticks. Soil/tank cannot exceed capacity or go
   negative. A tank is not automatically refilled; overflow drains from this
-  model. No fluid pipes or global inventory are simulated. Ledgers are bounded
-  (1e9 L per cumulative channel); exhaustion/clock faults stop this instance
+  model. No fluid pipes or global inventory are simulated. Compensated ledger
+  addition and balance derived from cumulative irrigation avoid growing
+  roundoff; save stores totals and not sub-ULP live arithmetic residuals.
+  Reopen is equal within physical numerical tolerance, not bitwise replay.
+  Ledgers are bounded (1e9 L per cumulative channel); exhaustion/clock faults stop this instance
   with a diagnostic rather than returning partially updated state.
 - Removal, same-ID replacement or streaming deactivation cannot revive an old
-  irrigation admission. Unrelated beds continue. A removed bed's last values
+  irrigation admission. Recreated solver bodies/joints for the same ObjectStore
+  record also retire the old physical binding; a fresh trusted mount is needed.
+  Unrelated beds continue. A removed bed's last values
   are explicitly marked retired, not observations of its replacement.
   A stale bound configuration cannot be snapshotted as a replacement; the
   trusted author must reconcile/remount. Restore/reset/environment replacement
   closes the old composition. `snapshot()` requires quiescing irrigation;
   its strict v1 codec binds actual asset IDs, exact config and fixed dt,
-  finite volumes, balance and bounded growth/health/age, not callbacks,
+  finite volumes, physical water balance with tiny bounded numerical tolerance,
+  age/rate-reachable ledger and bounded growth/health/age, not callbacks,
   grants or runtime handles. Same physical open valve after reopen still
   does not authorize delivery. Required missing codec fails before opening.
 

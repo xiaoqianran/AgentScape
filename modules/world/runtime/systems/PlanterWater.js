@@ -6,6 +6,14 @@ const waterFactor=(water,capacity)=>clamp(water/(capacity*.35));
 const perSecond=(mmPerHour,area)=>mmPerHour*area/3600; // 1 mm * 1 m² = 1 L
 export const emptyPlantLedger=()=>({rainL:0,irrigationL:0,evaporationL:0,transpirationL:0,overflowL:0});
 const fail=()=>{throw Object.assign(new Error('PLANTER_SIMULATION_LIMIT'),{code:'PLANTER_SIMULATION_LIMIT'});};
+// Kahan residuals are sub-ULP arithmetic, not world state. Keep them only in
+// the live immutable value; snapshotted ledger totals stay ordinary JSON.
+const compensation=Symbol('plant-ledger-compensation');
+function compensated(sum,correction,increment){
+  if(increment===0)return [sum,correction];
+  const adjusted=increment-correction,next=sum+adjusted;
+  return [next,(next-sum)-adjusted];
+}
 
 // All samples refer to current exact physical bindings. Beds are ordered by
 // stable ID by the host. Allocate scarce shared water proportionally, then
@@ -39,14 +47,19 @@ export function advancePlanterWater(state,samples){
     const water=waterFactor(waterL,bed.capacityL);
     const health=clamp(bed.health+dt*(2*Math.min(water,temperature)-1)/bed.stressSeconds);
     const growth=clamp(bed.growth+dt/bed.growthSeconds*water*temperature*light*health);
-    const ledger={rainL:bed.ledger.rainL+rainL,irrigationL:bed.ledger.irrigationL+irrigationL,
-      evaporationL:bed.ledger.evaporationL+evaporationL,transpirationL:bed.ledger.transpirationL+transpirationL,
-      overflowL:bed.ledger.overflowL+overflowL};
+    const ledger={},residual={};
+    for(const [key,increment] of Object.entries({rainL,irrigationL,evaporationL,transpirationL,overflowL})){
+      [ledger[key],residual[key]]=compensated(bed.ledger[key],bed[compensation]?.[key]??0,increment);
+    }
     const ageTicks=bed.ageTicks+1;
     if(!Number.isSafeInteger(ageTicks)||Object.values(ledger).some(n=>!Number.isFinite(n)||n>MAX_PLANTER_LEDGER_L)||
       ![waterL,growth,health].every(Number.isFinite))fail();
-    return {...bed,waterL,growth,health,ageTicks,ledger};
+    const next={...bed,waterL,growth,health,ageTicks,ledger};
+    Object.defineProperty(next,compensation,{value:residual});
+    return next;
   });
-  const tank=state.tank?{...state.tank,waterL:Math.max(0,state.tank.waterL-used)}:null;
+  // Delivery is counted once in the bed ledgers; tank balance derives from
+  // those compensated totals rather than accumulating a second drifting sum.
+  const tank=state.tank?{...state.tank,waterL:Math.max(0,state.tank.initialWaterL-beds.reduce((sum,bed)=>sum+bed.ledger.irrigationL,0))}:null;
   return {...state,beds,tank};
 }
