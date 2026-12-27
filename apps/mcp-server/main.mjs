@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { setMaxListeners } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
@@ -21,6 +22,18 @@ import { ProgrammaticAssets } from './ProgrammaticAssets.js';
 import { ProgrammaticAssetBuilder } from '../../application/programmatic-assets/ProgrammaticAssetBuilder.js';
 import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { installHeadlessAssetIO } from './HeadlessAssetIO.js';
+async function closeHttpServer(http,sockets) {
+ const closed=new Promise((resolve,reject)=>http.close(error=>error&&error.code!=='ERR_SERVER_NOT_RUNNING'?reject(error):resolve()));
+ // Stop accepting work first, then let active requests finish within a bounded window.
+ // Node's closeIdleConnections does not cover sockets that have only sent partial headers.
+ http.closeIdleConnections?.();
+ const timer=setTimeout(()=>{
+  http.closeAllConnections?.();
+  // A socket with no complete HTTP request may not be in Node's HTTP connection list.
+  for(const socket of sockets)socket.destroy();
+ },5000);
+ try {await closed;} finally {clearTimeout(timer);}
+}
 export async function startServer({tokens,port=39015,root=path.resolve('.mcp-sessions'),dataRoot=path.resolve('.mcp-assets'),security={},transferOptions={},managerOptions={},studioBridgeOptions={},buildRunner=null,studioOrigins,registerActorExtensions,audioDecisionClient,toolProfile='full',codeExecution={mode:'worker-wasm'}}={}) {
  if(!['full','scene'].includes(toolProfile))throw new Error('INVALID_MCP_TOOL_PROFILE');
  const createAudioTools=audioDecisionClient===undefined?null:(await import('./ActorAudioTools.js')).createActorAudioTools;
@@ -51,14 +64,17 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
  manager.transfers=transfers;
  const authorizeActor=createSecurity([],{...security,rate:120,resolvePrincipal:token=>actorRoles.authenticate(token)});
  const responseLimit=security.maxBody ?? MCP_MESSAGE_BYTES;
- const connections=new Set();let closing=false;
+ const connections=new Set();let closing=false,shutdownPromise;
+ const streamShutdown=new AbortController();
+ setMaxListeners(0,streamShutdown.signal);
+ const sockets=new Set();
  const http=createServer(async(req,res)=>{
   let server;
   try {
    if(closing){res.writeHead(503,{Connection:"close"}).end();return;}
    if(await handleStudioBridgeHttp(req,res,studioBridge,{transfers,...(studioOrigins?{origins:studioOrigins}:{})}))return;
    if(await handleTransferHttp(req,res,authorize,transfers))return;
-   if(await handleRevisionStream(req,res,authorize,manager))return;
+   if(await handleRevisionStream(req,res,authorize,manager,streamShutdown.signal))return;
    if(req.url!=='/mcp' && req.url!=='/agent-mcp' && req.url!=='/actor-mcp') {res.writeHead(404).end();return;}
    const actorRoute=req.url==='/actor-mcp';
    const {owner,body,principal}=await (actorRoute?authorizeActor(req):authorize(req));
@@ -108,10 +124,22 @@ export async function startServer({tokens,port=39015,root=path.resolve('.mcp-ses
    }
   }
  });
+ http.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));});
  http.requestTimeout=120000; http.headersTimeout=10000;
  try {await new Promise((resolve,reject)=>{http.once('error',reject);http.listen(port,'127.0.0.1',resolve);});}
  catch(e){actorAudio?.close();await manager.dispose();await transfers.close();throw e;}
- return {http,manager,assets,studioBridge,...(extension?{actorBindings:extension.bindings}:{}),...(actorAudio?{actorAudio:Object.freeze({provide:actorAudio.provide,revoke:actorAudio.revoke})}:{}),transfers,port:http.address().port,async close(){closing=true;actorAudio?.close();studioBridge.dispose();await assets.close();await manager.dispose();await Promise.all([...connections].map(s=>s.close()));await new Promise(r=>http.close(r));await transfers.close();}};
+ return {http,manager,assets,studioBridge,...(extension?{actorBindings:extension.bindings}:{}),...(actorAudio?{actorAudio:Object.freeze({provide:actorAudio.provide,revoke:actorAudio.revoke})}:{}),transfers,port:http.address().port,close(){
+  if(shutdownPromise)return shutdownPromise;
+  closing=true;
+  shutdownPromise=(async()=>{
+   const drained=closeHttpServer(http,sockets);
+   streamShutdown.abort();
+   actorAudio?.close();studioBridge.dispose();
+   await drained;
+   await assets.close();await manager.dispose();await Promise.all([...connections].map(s=>s.close()));await transfers.close();
+  })();
+  return shutdownPromise;
+ }};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) {
  // Deliberately do not load dotenv or the Studio configuration.
