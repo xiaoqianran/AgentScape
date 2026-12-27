@@ -67,11 +67,7 @@ export function attach(scene) {
   const plugins = [];
   const contracts = createPluginContracts();
   let disposed = false, disposing = false, revision = 0;
-  const ensureOpen = () => { if (disposed) throw new Error('SEMANTIC_WORLD_DISPOSED'); };
-  const ensureWritable = () => {
-    ensureOpen();
-    if (disposing) throw new Error('SEMANTIC_WORLD_DISPOSED');
-  };
+  const ensureOpen = (write = false) => { if (disposed || (write && disposing)) throw new Error('SEMANTIC_WORLD_DISPOSED'); };
   let world;
 
   const find = value => typeof value === 'string' ? entries.get(value) : objects.get(value);
@@ -138,7 +134,7 @@ export function attach(scene) {
   }
 
   function register(object, definition = {}) {
-    ensureWritable();
+    ensureOpen(true);
     if (!isObject(object)) fail('register(object) requires a THREE.Object3D');
     if (!definition || typeof definition !== 'object' || Array.isArray(definition)) fail('Invalid semantic definition');
     const id = definition.id ?? object.uuid;
@@ -162,7 +158,7 @@ export function attach(scene) {
   }
 
   function registerAction(target, name, value) {
-    ensureWritable();
+    ensureOpen(true);
     const entry = find(target);
     if (!entry) fail('SEMANTIC_ENTITY_NOT_FOUND');
     if (typeof name !== 'string' || !name.trim()) fail('Action name must be non-empty');
@@ -181,7 +177,7 @@ export function attach(scene) {
   }
 
   async function invoke(target, name, args = {}, options = {}) {
-    ensureWritable();
+    ensureOpen(true);
     options.signal?.throwIfAborted();
     const entry = find(target);
     if (!entry) fail('SEMANTIC_ENTITY_NOT_FOUND');
@@ -248,7 +244,7 @@ export function attach(scene) {
     },
     invoke,
     subscribe(listener) {
-      ensureWritable();
+      ensureOpen(true);
       if (typeof listener !== 'function') fail('Listener must be a function');
       const lease = listeners.get(listener) ?? { count: 0 };
       lease.count++;
@@ -264,7 +260,7 @@ export function attach(scene) {
     hasCapability(name) { ensureOpen(); return contracts.has(name); },
     listCapabilities() { ensureOpen(); return contracts.list(); },
     use(plugin, options) {
-      ensureWritable();
+      ensureOpen(true);
       const install = typeof plugin === 'function' ? plugin : plugin?.install?.bind(plugin);
       if (typeof install !== 'function') fail('Plugin requires an install(world, options) function');
       if (asyncHook(install)) fail('Plugin install and cleanup must be synchronous');
@@ -293,7 +289,7 @@ export function attach(scene) {
         if (typeof result === 'function') scope.defer(result);
         else if (typeof result?.dispose === 'function') scope.defer(() => result.dispose());
         else if (result != null) fail('Plugin install must return a synchronous teardown or nothing');
-        ensureWritable();
+        ensureOpen(true);
       } catch (error) {
         accepting = false;
         try { teardown(); } catch (cleanupError) {
