@@ -1,6 +1,8 @@
 import {AgentScape} from '../../sdk/engine/src/index.ts';
 import {actorId,orderId,createDistrictProject,destinations,districtVersion,upgradeDistrict,residentIds} from './district.js';
 import {mountLifeMusicHall} from './domain/music/LifeMusicHall.js';
+import {mountMusicHallControls} from './domain/music/MusicHallControls.js';
+import {createMusicHallCamera} from './domain/music/MusicHallCamera.js';
 import {mountLifeWorkshopDisplay} from './domain/workshop/WorkshopDisplay.js';
 import {LocalActorBridge,isLocalLife} from './LocalActorBridge.js';
 import {studioMeeting,studioMeetingCodec} from './domain/residents/StudioMeeting.js';
@@ -12,11 +14,14 @@ const economyModule=Object.values(import.meta.glob('./domain/economy/LifeEconomy
 
 const $=id=>document.getElementById(id);
 const storageKey='agentscape.life.district.v1';
-let scene,busy=false,order,closed=false,economy,music,workshop;
+let scene,busy=false,order,closed=false,economy,music,musicControls,hallCamera,workshop;
 let stopMeeting,checkpointId=null,conflicted=false,playerHoldingLamp=false,suspended=false;
 let locationId='home',residentBridge=null,residentTimer=null,refreshing=false,bridgeStopping=false;
 const ready=()=>scene?.getLifecycleState()==='ready';
-const disablePlayerControls=()=>document.querySelectorAll('nav button,.actions button,#save,#music-audio,[id^="music-"]:is(input,button,select),[data-midi]').forEach(button=>button.disabled=true);
+const disablePlayerControls=()=>{
+  document.querySelectorAll('nav button,.actions button,#save').forEach(button=>button.disabled=true);
+  musicControls?.disable();
+};
 const status=message=>{$('status').textContent=message};
 const orderLabels={pending:'待制作',claimed:'已接受',reserved:'原料已保留',producing:'制作中',ready:'待取杯',carrying:'待送达',completed:'已送达'};
 const placeNames=Object.fromEntries(destinations.map(([id,label])=>[id,label]));
@@ -84,16 +89,9 @@ async function refresh() {
       button.setAttribute('aria-current',button.dataset.place===locationId?'location':'false');
     }
     const inMusic=locationId==='music_hall';
-    $('music-tools').hidden=!inMusic;
+    musicControls?.refresh(inMusic);
+    hallCamera?.setActive(inMusic);
     $('workshop-tools').hidden=locationId!=='creation_studio';
-    const musicState=music?.read();
-    $('music-source').textContent=musicState?.audioLabel||'未启用';
-    $('music-audio').disabled=busy||!inMusic||!music||musicState.audioMode!=='unavailable';
-    $('music-ace').disabled=$('music-file').disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
-    const perf=musicState?.performance;
-    for(const id of ['music-play','music-pause','music-speed','music-seek','music-volume','music-export'])
-      $(id).disabled=busy||!inMusic||!musicState?.scoreRevision||(id==='music-play'&&perf?.playing)||(id==='music-pause'&&!perf?.playing);
-    for(const button of document.querySelectorAll('[data-midi]'))button.disabled=busy||!inMusic||!music||musicState.audioMode==='unavailable';
     playerHoldingLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
     const economyView=economy?.status();
     const lamp=economyView?.stock.find(x=>x.sku==='desk-lamp');
@@ -124,9 +122,12 @@ async function exclusive(fn){
 }
 const save=()=>exclusive(writeSave);
 async function writeSave() {
+  const inMusic=locationId==='music_hall';
+  if(!inMusic)hallCamera?.setActive(false);
+  const districtCamera=inMusic?hallCamera?.districtPose:null;
   const bundle=(await scene.save()).value;
   const saveId=crypto.randomUUID();
-  localStorage.setItem(storageKey,JSON.stringify({bundle,locationId,districtVersion,saveId}));
+  localStorage.setItem(storageKey,JSON.stringify({bundle,locationId,districtVersion,saveId,...(districtCamera?{districtCamera}:{})}));
   checkpointId=saveId;
 }
 // The position panel normally polls, but a verified arrival must publish
@@ -195,6 +196,7 @@ async function start() {
   scene=await AgentScape.open({canvas:'#viewport',rendererMode:'webgl2',autoStart:true,
     extensionCodecs:[studioMeetingCodec,...(economyModule?[economyModule.lifeEconomyCodec]:[])],
     ...(checkpoint?{bundle:checkpoint.bundle}:{project:createDistrictProject()})});
+  hallCamera=createMusicHallCamera(scene,checkpoint?.locationId==='music_hall'?checkpoint.districtCamera:null);
   if(globalThis.lifeCloudShift===true)(await import('./domain/residents/CloudSeat.js')).installCloudSeat(scene,residentIds[0],status);
   if(checkpoint){
     locationId=checkpoint.locationId;
@@ -214,75 +216,7 @@ async function start() {
       el.textContent=state==='published'?'已授权展出':'暂无授权作品';
     }});
   }
-  $('music-audio').onclick=()=>run(async()=>{
-    const state=await music.enableAudio();status('声音已启用：'+state.audioLabel);
-  });
-  let notation,loadedScore,showRevision=0;
-  const stamp=v=>Math.floor(v/60)+':'+String(Math.floor(v)%60).padStart(2,'0');
-  const display=s=>{
-    notation?.update(s.time);
-    if(!busy&&!closed&&locationId==='music_hall'){
-      $('music-play').disabled=s.playing;$('music-pause').disabled=!s.playing;
-    }
-    if(document.activeElement!==$('music-seek'))$('music-seek').value=String(s.time);
-    $('music-time').textContent=stamp(s.time)+' / '+stamp(s.duration);
-    $('music-time').dataset.playing=String(s.playing);
-    $('music-time').dataset.signal=s.peak>0?'detected':'pending';
-  };
-  const importPianoFile=async file=>{
-    try{
-      const {loadPianoScore}=await import('./domain/music/ScoreImport.js');
-      const {mountPianoScore}=await import('./domain/music/ScoreView.js');
-      const score=await loadPianoScore(file);
-      const next=document.createElement('div');next.className='score-page';
-      $('music-score').append(next);
-      let view;
-      try {view=await mountPianoScore(next,score,t=>display(music.control('seek',t)));music.loadScore(score,display);}
-      catch(e){view?.dispose();next.remove();throw e;}
-      notation?.dispose();$('music-score').replaceChildren(next);notation=view;loadedScore=score;
-      showRevision++;$('music-score').dataset.revision=String(showRevision);
-      $('music-seek').max=String(score.duration);
-      display(music.read().performance);
-      $('music-file-state').textContent=(score.title||file.name)+' · '+score.notes.length+' 个音符';
-      status('乐谱已就绪；播放时自动走近钢琴。');
-    }catch(error){$('music-file-state').textContent='未导入：'+error.message;throw error;}
-  };
-  $('music-file').onchange=event=>run(async()=>{
-    const file=event.target.files[0];
-    try{if(file)await importPianoFile(file);}
-    finally{event.target.value='';}
-  });
-  $('music-ace').onclick=()=>run(async()=>{
-    const response=await fetch('/ace-piano/latest.json',{cache:'no-store'});
-    if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))
-      throw new Error('尚无 009 作品，请先导出至本机音乐厅');
-    const {title,midi}=await response.json();
-    if(typeof midi!=='string'||midi.length>2800000)throw new Error('009 乐谱数据无效');
-    const bytes=Uint8Array.from(atob(midi),c=>c.charCodeAt(0));
-    await importPianoFile(new File([bytes],title+'.mid',{type:'audio/midi'}));
-  });
-  $('music-export').onclick=()=>run(async()=>{
-    if(!loadedScore)return;
-    const {exportPianoMidi}=await import('./domain/music/ScoreExport.js');
-    const url=URL.createObjectURL(new Blob([exportPianoMidi(loadedScore)],{type:'audio/midi'}));
-    const anchor=document.createElement('a');anchor.href=url;anchor.download='agentscape-piano.mid';
-    anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  });
-  $('music-play').onclick=()=>run(async()=>{await music.playScore();status('自动演奏已开始');});
-  $('music-pause').onclick=()=>run(()=>display(music.control('pause')));
-  for(const [id,op] of [['music-seek','seek'],['music-speed','rate'],['music-volume','volume']])
-    $(id).onchange=()=>run(()=>display(music.control(op,Number($(id).value))));
-  window.addEventListener('pagehide',event=>{
-    if(!event.persisted)notation?.dispose();
-    else if(music?.read().performance?.playing)music.control('pause');
-  });
-  for(const key of document.querySelectorAll('[data-midi]'))key.onclick=()=>run(async()=>{
-    const job=await music.pressKey(Number(key.dataset.midi),.7);
-    if(job.result?.verification?.status!=='verified')throw Error('琴键尚未验证');
-    const note=music.read().lastPress;
-    if(!note)throw Error('缺少琴键回执');
-    status('琴键已演奏：'+key.textContent+'，'+(note.timbre==='sample-pack'?'实录音色':'Open Grand'));
-  });
+  musicControls=mountMusicHallControls({music,run,status,canInteract:()=>ready()&&!busy&&!closed&&!suspended});
   for(const [id,label,position] of destinations)document.querySelector('[data-place='+id+']').onclick=()=>run(async()=>{
     status('正在步行前往'+label+'…');
     await interact({action:'navigate',position});
@@ -327,12 +261,13 @@ async function start() {
   status(checkpoint?'已恢复街区存档。':'欢迎来到晨光街区，选择咖啡店开始。');
   await refresh();
   if(window.location.hash==='#music-hall' && locationId!=='music_hall'){
-    document.querySelector('[data-place="music_hall"]').click();
+    await document.querySelector('[data-place="music_hall"]').onclick();
   }
 }
-addEventListener('pageshow',()=>{suspended=false;});
+addEventListener('pageshow',event=>{suspended=false;if(event.persisted)void refresh().catch(console.warn);});
 addEventListener('pagehide',event=>{
   suspended=true;
+  musicControls?.pageHide(event.persisted);
   const bridge=residentBridge;
   // Keepalive disconnect invalidates the broker grants on reload. No reconnect
   // or credentials are persisted. A frozen tab must not retain admissions.
@@ -344,4 +279,5 @@ addEventListener('pagehide',event=>{
     else finish();
   }else if(bridge)void bridge.stop().catch(()=>{});
 });
-start().catch(error=>{status('启动失败：'+error.message);console.error(error);});
+start().catch(error=>{status('启动失败：'+error.message);console.error(error);})
+  .finally(()=>{delete document.body.dataset.arrival;});
