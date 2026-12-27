@@ -34,3 +34,10 @@ it('keeps v2 purpose references in the exact instantiate request',()=>{
  expect(request.prefab).toEqual(doc);
  expect(request.overrides).toEqual([{memberId:'beacon',id:'custom'}]);
 });
+
+it('keeps authored local points unchanged when the v3 instance is rotated',()=>{
+ const point={id:'operator',position:[0,0,1],forward:[0,0,-1]};
+ const doc={...prefab,schemaVersion:3,members:[prefab.members[0],{...prefab.members[1],interactionPoints:[point]}]};
+ const {request}=buildPrefabDraft(doc,'station',['2','0','4'],'90','1');
+ expect(request.prefab).toEqual(doc);
+});

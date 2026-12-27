@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import {objectInteractionPoints} from '../../modules/world/spec/ObjectInteractionPoints.js';
 import {objectPurposes} from '../../modules/world/spec/ObjectPurposes.js';
 import { scenePresentationSchema } from '../../modules/world/runtime/ScenePresentation.js';
 import { nativeEditableChangesSchema } from './NativeEditableContracts.js';
@@ -9,8 +10,8 @@ import { sceneObjectIdSchema as id, sceneTransformSchema, sceneVector3Schema } f
 export const sceneError = (code, message = code) => Object.assign(new Error(message), { code });
 export const ref = z.string().regex(/^(builtin:\/\/[a-zA-Z][a-zA-Z0-9_-]{0,63}|asset:\/\/sha256\/[a-f0-9]{64})$/);
 export const level = z.enum(['visual', 'physical', 'interactive']).default('physical');
-export const modelSchema = z.object({ id, purposes:objectPurposes.optional(), asset: ref, level, transform: sceneTransformSchema.optional(), position: sceneVector3Schema.optional() }).strict().refine(v => !v.transform || !v.position, 'Use transform or position');
-export const sceneAgentModelSchema = z.object({ id, purposes:objectPurposes.optional(), asset: z.union([ref, recipeSchema, mechanicalDraftSchema]), level: z.enum(['visual', 'physical', 'interactive']).optional(), transform: sceneTransformSchema.optional(), position: sceneVector3Schema.optional() }).strict().refine(v => !v.transform || !v.position, 'Use transform or position');
+export const modelSchema = z.object({ id, purposes:objectPurposes.optional(), interactionPoints:objectInteractionPoints.optional(), asset: ref, level, transform: sceneTransformSchema.optional(), position: sceneVector3Schema.optional() }).strict().refine(v => !v.transform || !v.position, 'Use transform or position');
+export const sceneAgentModelSchema = z.object({ id, purposes:objectPurposes.optional(), interactionPoints:objectInteractionPoints.optional(), asset: z.union([ref, recipeSchema, mechanicalDraftSchema]), level: z.enum(['visual', 'physical', 'interactive']).optional(), transform: sceneTransformSchema.optional(), position: sceneVector3Schema.optional() }).strict().refine(v => !v.transform || !v.position, 'Use transform or position');
 export const operations = z.discriminatedUnion('type', [
   z.object({ type: z.literal('add'), model: modelSchema }).strict(),
   z.object({ type: z.literal('setTransform'), id, transform: sceneTransformSchema }).strict(),

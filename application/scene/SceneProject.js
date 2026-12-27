@@ -1,6 +1,7 @@
 // @ts-check
 import * as z from 'zod/v4';
 import { CUMULUS_ID } from '../../modules/world/content/CloudPresets.js';
+import {objectInteractionPoints} from '../../modules/world/spec/ObjectInteractionPoints.js';
 import {objectPurposes} from '../../modules/world/spec/ObjectPurposes.js';
 import { BUILTIN_ENVIRONMENT_IDS } from '../../modules/world/content/environments.js';
 
@@ -31,12 +32,13 @@ const sceneObjectSchema = z.object({
   id: sceneObjectIdSchema,
   asset: sceneAssetRefSchema,
   purposes: objectPurposes.optional(),
+  interactionPoints: objectInteractionPoints.optional(),
   level: z.enum(['visual', 'physical', 'interactive']),
   transform: sceneTransformSchema.default(() => ({ position: origin(), quaternion: identityQuaternion(), scale: 1 }))
 }).strict();
 export const sceneProjectSchema = z.object({
   schema: z.literal('agentscape.scene-project'),
-  schemaVersion: z.literal(1),
+  schemaVersion: z.union([z.literal(1),z.literal(2)]),
   name: z.string().trim().min(1).max(100),
   environment: z.object({ type: z.literal('builtin'), id: z.enum(BUILTIN_ENVIRONMENT_IDS) }).strict(),
   style: sceneAssetRefSchema.optional(),
@@ -46,6 +48,7 @@ export const sceneProjectSchema = z.object({
 }).strict().superRefine((project, ctx) => {
   const used = new Set();
   for (let index = 0; index < project.objects.length; index++) {
+    if(project.schemaVersion===1&&project.objects[index].interactionPoints!==undefined)ctx.addIssue({code:'custom',path:['objects',index,'interactionPoints'],message:'Interaction points require scene project v2'});
     const id = project.objects[index].id;
     if (used.has(id)) ctx.addIssue({ code: 'custom', path: ['objects', index, 'id'], message: 'Duplicate scene object ID' });
     used.add(id);
@@ -59,7 +62,7 @@ export function parseSceneProject(input) {
     try { input = JSON.parse(input); } catch { throw projectError('INVALID_DOCUMENT'); }
   }
   if (input && typeof input === 'object' && 'schema' in input && input.schema === 'agentscape.scene-project'
-    && (!('schemaVersion' in input) || input.schemaVersion !== 1)) throw projectError('UNSUPPORTED_VERSION');
+    && (!('schemaVersion' in input) || (input.schemaVersion!==1&&input.schemaVersion!==2))) throw projectError('UNSUPPORTED_VERSION');
   const result = sceneProjectSchema.safeParse(input);
   if (!result.success) throw projectError('INVALID_DOCUMENT', result.error.issues.map(issue => ({ path: issue.path, message: issue.message })));
   return result.data;

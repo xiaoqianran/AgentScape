@@ -110,6 +110,13 @@ physics state, recipe implementations or permissions. Save the JSON separately,
 make its assets available in the destination scene, and let that host supply any
 recipes and grants. Instances are independent copies, not linked templates.
 
+An authored managed model may declare up to eight local `interactionPoints`
+(`id`, `position`, normalized `forward`). A v3 prefab preserves these points;
+scene project/snapshot v2 records them at their local coordinates. Inspection
+resolves each world point from the live solver transform. For articulation,
+these authored stances replace guessed poses, but path, range/visibility,
+action sweep and verification are still checked. Points do not grant authority.
+
 Preflight uses the same admission/ID/transform plan as instantiate, with no
 resource attachment, simulation, history or revision writes. It reports one
 bounded row per member and exact missing dependencies. Missing purpose recipes

@@ -47,6 +47,19 @@ export function scenePose(record) {
 const components=['x','y','z','w'];
 const sameComponents=(values,source)=>values.every((v,i)=>v===(Array.isArray(source)?source[i]:source[components[i]]));
 
+// The same local-to-world transform serves authored positions and legacy host bindings.
+export function projectInteractionPoint(point,{position,quaternion,scale}) {
+  const factor=uniformScaleValue(scale);
+  return {position:addScaledVector(position,rotateVector(point.position.map(v=>v*factor),quaternion)),
+    forward:rotateVector(point.forward,quaternion)};
+}
+export function resolveObjectInteractionPoint(record,physics,id,point) {
+  if(record?.active===false||!record)return null;
+  const position=physics?.getPosition(id), quaternion=physics?.getRotation(id);
+  if(!position||!quaternion)return null;
+  return projectInteractionPoint(point,{position,quaternion,scale:readTransform(record).scale});
+}
+
 export function commitPose(record, p, q, scale) {
   const t = record.transform;
   if (!t) return; // external legacy adapters

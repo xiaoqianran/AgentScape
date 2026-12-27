@@ -98,7 +98,8 @@ export interface CapabilityProposal { schema:'agentscape.capability-proposal';sc
   parts:Array<{id:string;node:string;parent?:string;joint:Record<string,unknown>;physics?:Record<string,unknown>;confidence?:number;executable:false;physicsVerified:false;missing:string[]}>;
   operations:Array<{action:string;part?:string;executable:false;physicsVerified:false;requires:string}>;missing:string[];evidence:Record<string,unknown> }
 export interface ObjectPurpose { need:string; recipe:string; version:string }
-export interface ModelInput { id: string; purposes?:ObjectPurpose[]; asset: string | AssetRecipe | MechanicalDraft | GLBInput | ThreeCodeInput; level?: CapabilityLevel; transform?: Transform; position?: Vec3 }
+export interface InteractionPoint { id:string; position:Vec3; forward:Vec3 }
+export interface ModelInput { id: string; purposes?:ObjectPurpose[]; interactionPoints?:InteractionPoint[]; asset: string | AssetRecipe | MechanicalDraft | GLBInput | ThreeCodeInput; level?: CapabilityLevel; transform?: Transform; position?: Vec3 }
 export interface Diagnostic { code: string; message: string; stage: string; retryable: boolean }
 export type AdmissionStatus = 'ready' | 'provisional' | 'rejected';
 export interface AdmissionLayer { status: AdmissionStatus; reasons: string[]; required: boolean }
@@ -116,6 +117,7 @@ export interface AffordanceAction {
 }
 export interface ObjectAffordances {
   purposes?:ObjectPurpose[];
+  interactionPoints?:Array<InteractionPoint & {world:{position:Vec3;forward:Vec3}|null}>;
   schema: 'agentscape.object-affordances'; schemaVersion: 1; id: string; source: 'asset' | 'environment' | 'composite';
   label: string; kind: string; position: Vec3; state: Record<string, unknown>;
   physics?: AffordancePhysics;
@@ -168,7 +170,8 @@ export interface KeyframeStatus {tracks:KeyframeTrack[];playhead:number;playing:
 export interface PrefabMember {id:string;asset:string;level:CapabilityLevel;transform:Transform}
 export type PrefabDocument =
   | {schema:'agentscape.prefab';schemaVersion:1;name:string;members:PrefabMember[]}
-  | {schema:'agentscape.prefab';schemaVersion:2;name:string;members:Array<PrefabMember & {purposes?:ObjectPurpose[]}>};
+  | {schema:'agentscape.prefab';schemaVersion:2;name:string;members:Array<PrefabMember & {purposes?:ObjectPurpose[]}>}
+  | {schema:'agentscape.prefab';schemaVersion:3;name:string;members:Array<PrefabMember & {purposes?:ObjectPurpose[];interactionPoints?:InteractionPoint[]}>};
 export type PrefabPreflight = Omit<PrefabInstantiate,'operation'|'requestId'> & {operation:'preflight'};
 export interface PrefabPreflightReport {
   schema:'agentscape.prefab-preflight';schemaVersion:1;instanceId:string;scope:'admission-only';canInstantiate:boolean;
@@ -190,19 +193,19 @@ export type BuiltinProjectEnvironmentId =
   | 'monument-hall' | 'ruined-courtyard' | 'mistwood-sanctuary' | 'alien-frontier' | 'industrial-cabinet-lab' | 'life-district';
 export interface ManagedSceneProject {
   schema:'agentscape.scene-project';
-  schemaVersion:1;
+  schemaVersion:1|2;
   name:string;
   environment:{type:'builtin';id:BuiltinProjectEnvironmentId};
   presentation?:{cloudPreset:'cloud-lab-cumulus'};
   style?:string;
-  objects:Array<{id:string;asset:string;purposes?:ObjectPurpose[];level:'visual'|'physical'|'interactive';transform:{position:Vec3;quaternion:[number,number,number,number];scale:number}}>;
+  objects:Array<{id:string;asset:string;purposes?:ObjectPurpose[];interactionPoints?:InteractionPoint[];level:'visual'|'physical'|'interactive';transform:{position:Vec3;quaternion:[number,number,number,number];scale:number}}>;
 }
 export interface RuntimeSceneSnapshot {
   [field:string]:unknown;
   schema:'agentscape.scene';
-  schemaVersion:1;
+  schemaVersion:1|2;
   metadata:{[field:string]:unknown;name:string;savedAt:string;generator:string;environment:string|null};
-  objects:Array<{[field:string]:unknown;id:string;assetId:string;active?:boolean;transform:{[field:string]:unknown;position:Vec3;quaternion:[number,number,number,number];scale:Vec3};state:Record<string,unknown>}>;
+  objects:Array<{[field:string]:unknown;id:string;assetId:string;active?:boolean;interactionPoints?:InteractionPoint[];transform:{[field:string]:unknown;position:Vec3;quaternion:[number,number,number,number];scale:Vec3};state:Record<string,unknown>}>;
   assets:Array<Record<string,unknown>>;
 }
 export interface PortableSceneSnapshot extends RuntimeSceneSnapshot {

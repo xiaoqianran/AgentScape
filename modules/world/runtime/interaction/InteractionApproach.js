@@ -1,4 +1,4 @@
-import { addScaledVector, boundsBox, subtractVector } from '../ObjectTransform.js';
+import { addScaledVector, boundsBox, subtractVector, distanceVector, resolveObjectInteractionPoint } from '../ObjectTransform.js';
 import { Errors } from '../../errors.js';
 import { actorEyeHeight } from './ActorGeometry.js';
 import { solveTwoBoneIk } from '../animation/TwoBoneIk.js';
@@ -6,6 +6,7 @@ import { solveTwoBoneIk } from '../animation/TwoBoneIk.js';
 export const DEFAULT_INTERACTION_DISTANCE = 1.5;
 export const INTERACTION_APPROACH_MARGIN = 0.18;
 export const ACTION_INTERACTION_CORRECTION_TOLERANCE = 0.05;
+const POINT_TOLERANCE=.28;
 
 export class InteractionApproach {
   constructor({ store, physics, spatial, navigation = null, locomotion = null, actionSweepBounds, targetBounds, targetAimPoints }) {
@@ -111,6 +112,21 @@ export class InteractionApproach {
     return this.interactionStatusAt(actorId, targetId, position, options);
   }
 
+  authoredPoints(targetId) {
+    if(!this.store.has(targetId))return [];
+    const record=this.store.get(targetId);
+    return (record.interactionPoints??[]).flatMap(point=>{
+      const world=resolveObjectInteractionPoint(record,this.physics,targetId,point);
+      return world?[{id:point.id,...world}]:[];
+    });
+  }
+
+  currentAuthoredPoint(actorId,targetId,pose) {
+    if(!pose?.point)return null;
+    const actual=this.physics.getPosition(actorId),point=this.authoredPoints(targetId).find(p=>p.id===pose.point.id);
+    return actual&&point&&distanceVector(actual,point.position)<=POINT_TOLERANCE?point:null;
+  }
+
   async findInteractionPose(actorId, targetId, { maxDistance = DEFAULT_INTERACTION_DISTANCE, clearance = 0.12, action = null, partName = null, ignoreIds = [], standOff = 0, stanceBounds = null, candidateFilter = null, aimPoint = null, aimPart = null, allowClearEndpoint = false } = {}) {
     if (!this.navigation) throw Errors.interactionUnavailable(actorId, targetId, 'NAVIGATION_UNAVAILABLE');
     const current = this.physics.getPosition(actorId);
@@ -119,6 +135,21 @@ export class InteractionApproach {
     if (action && !sweep.checked) throw Errors.interactionUnavailable(actorId, targetId, 'ACTION_SWEEP_UNAVAILABLE', { sweep:{ checked:false, reason:sweep.reason, partName:sweep.partName } });
     const clearOfSweep = (position) => !sweep || !sweep.box.intersectsBox(this.actorBoxAt(actorId, position));
     const now = this.interactionStatusAt(actorId, targetId, current, { maxDistance, ignoreIds, aimPoint, aimPart, allowClearEndpoint });
+    // Explicit authored stands replace guessed AABB stances for articulation.
+    // Navigation, fresh sight/range and actual sweep checks still govern use.
+    if(action&&this.store.has(targetId)&&this.store.get(targetId).interactionPoints){
+      const valid=[];
+      for(const point of this.authoredPoints(targetId)){
+        const currentPose=distanceVector(current,point.position)<=POINT_TOLERANCE;
+        const route=currentPose?null:await this.navigation.findPath(current,point.position);
+        if(!currentPose&&(!route?.reachable||!route.end?.snapped))continue;
+        const position=currentPose?current:route.end.snapped;
+        if(distanceVector(position,point.position)>POINT_TOLERANCE||!clearOfSweep(position)||(candidateFilter&&!candidateFilter(position)))continue;
+        const status=this.interactionStatusAt(actorId,targetId,position,{maxDistance,ignoreIds,aimPoint,aimPart,allowClearEndpoint});
+        if(status.interactable)valid.push({status:currentPose?'current-pose':'approach-pose',position:[...position],routeCost:route?.cost??0,distance:status.distance,lineOfSight:status.lineOfSight,point:{id:point.id,forward:point.forward},...(sweep?{actionSweep:{checked:true,clear:true,partName:sweep.partName}}:{})});
+      }
+      return valid.sort((a,b)=>a.routeCost-b.routeCost)[0]??null;
+    }
     if (now.interactable && clearOfSweep(current) && (!candidateFilter || candidateFilter(current))) return { status:'current-pose', position:[...current], routeCost:0, distance:now.distance, lineOfSight:now.lineOfSight, ...(sweep ? { actionSweep:{checked:true,clear:true,partName:sweep.partName} } : {}) };
 
     const metrics = this.actorMetrics(actorId);

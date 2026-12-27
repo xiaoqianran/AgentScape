@@ -1,4 +1,6 @@
 import {it,expect} from 'vitest';
+import {setImmediate as yieldTurn} from 'node:timers/promises';
+import {rehearse} from '../../apps/life/domain/music/Practice.mjs';
 import {openScene} from '../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../application/scene/ScenePackage.js';
 import {assetManifests} from '../../modules/asset/registry/manifests/index.js';
@@ -52,5 +54,29 @@ it('accepts only exact former manifests and rejects a post-M2 commerce recipe un
     const {schema,schemaVersion,lock,...payload}=bundle;
     bundle.lock.content=await digest(payload);
     await expect(openScenePackage(bundle)).rejects.toThrow('PROJECT_INTEGRITY_MISMATCH');
+  }finally{scene.close();}
+},30000);
+
+it('rehearses at an authored renamed and rotated piano without the default piano ID',async()=>{
+  const target='west_room_piano',point={id:'keyboard',position:[0,0,1.7],forward:[0,0,-1]};
+  const instrument={...object(target,'grand_piano',[-7,0,-1.6]),interactionPoints:[point],
+    transform:{position:[-7,0,-1.6],quaternion:[0,Math.SQRT1_2,0,Math.SQRT1_2]}};
+  const scene=await openScene({project:{...project([object('performer','agent',[-6,0,.7]),instrument]),schemaVersion:2}});
+  try{
+    const stance=scene.inspect(target).interactionPoints[0].world.position;
+    const pump=async job=>{
+      for(let i=0;i<3000&&scene.getJob(job.id).status==='running';i++){
+        scene.step();if(i%12===0)await yieldTurn();else await Promise.resolve();
+      }
+      await scene.waitJob(job.id);
+      expect(scene.getJob(job.id).result?.verification?.status).toBe('verified');
+    };
+    await pump(scene.interactActor({actor:'performer',action:'navigate',position:stance}));
+    const touched=[];
+    const skill=await rehearse(scene,'performer',undefined,0,async request=>{
+      touched.push(request.target);await pump(scene.interact(request));
+    },target);
+    expect(touched).toEqual(Array(4).fill(target));
+    expect(skill.notes.every(n=>n.peakMm>6)).toBe(true);
   }finally{scene.close();}
 },30000);

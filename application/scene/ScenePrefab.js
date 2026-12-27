@@ -1,3 +1,4 @@
+import {objectInteractionPoints} from '../../modules/world/spec/ObjectInteractionPoints.js';
 import {objectPurposes} from '../../modules/world/spec/ObjectPurposes.js';
 import { scenePose } from '../../modules/world/runtime/ObjectTransform.js';
 import {composePrefabTransform} from './PrefabTransform.js';
@@ -13,7 +14,8 @@ const members=shape=>z.array(shape).min(1).max(MAX_PREFAB_MEMBERS);
 const document=z.strictObject({schema:z.literal('agentscape.prefab'),name:z.string().trim().min(1).max(100)});
 export const prefabSchema=z.discriminatedUnion('schemaVersion',[
   document.extend({schemaVersion:z.literal(1),members:members(member)}),
-  document.extend({schemaVersion:z.literal(2),members:members(member.extend({purposes:objectPurposes.optional()}))})
+  document.extend({schemaVersion:z.literal(2),members:members(member.extend({purposes:objectPurposes.optional()}))}),
+  document.extend({schemaVersion:z.literal(3),members:members(member.extend({purposes:objectPurposes.optional(),interactionPoints:objectInteractionPoints.optional()}))})
 ]).refine(value=>new Set(value.members.map(item=>item.id)).size===value.members.length,'Duplicate prefab member ID');
 const override=z.object({memberId:id,id:id.optional(),transform:transform.optional()}).strict().refine(value=>value.id!==undefined||value.transform!==undefined,'Override must change ID or transform');
 const requestId=z.union([id,z.uuid()]);
@@ -53,10 +55,11 @@ export function capturePrefab(world,input,resolveAssetId){
     const pose=currentTransform(record);
     pose.position=pose.position.map((value,i)=>value-pivot[i]);
     return {id:args.ids[index],asset,level:capability,transform:pose,
-      ...(record.purposes===undefined?{}:{purposes:record.purposes})};
+      ...(record.purposes===undefined?{}:{purposes:record.purposes}),
+      ...(record.interactionPoints===undefined?{}:{interactionPoints:record.interactionPoints})};
   });
   // Parsing the bounded declaration clones its data; never capture live state or grants.
-  const schemaVersion=members.some(item=>item.purposes!==undefined)?2:1;
+  const schemaVersion=members.some(item=>item.interactionPoints!==undefined)?3:members.some(item=>item.purposes!==undefined)?2:1;
   return prefabSchema.parse({schema:'agentscape.prefab',schemaVersion,name:args.name,members});
 }
 
@@ -103,7 +106,7 @@ function evaluatePrefab(world,args,resolveAssetId,report=null){
         const admitted=report.hasPurposeRecipe?.({recipe,version});
         return {need,recipe,version,status:admitted===true?'available':admitted===false?'missing':'unchecked'};
       })});
-    return {memberId:item.id,id:key,assetId,asset:item.asset,admission,pose:parsed.data,purposes:item.purposes};
+    return {memberId:item.id,id:key,assetId,asset:item.asset,admission,pose:parsed.data,purposes:item.purposes,interactionPoints:item.interactionPoints};
   });
 }
 

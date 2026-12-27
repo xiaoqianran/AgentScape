@@ -34,6 +34,7 @@ export async function spawnSceneModel(world, model) {
   const transform = model.transform || sceneTransformSchema.parse({ position: model.position });
   const spawned = await world.commands.spawn(key, { id: model.id, ...transform });
   if(model.purposes)world.store.get(model.id).purposes=structuredClone(model.purposes);
+  if(model.interactionPoints)world.store.get(model.id).interactionPoints=structuredClone(model.interactionPoints);
   return { id: model.id, spawned, admission: assetAdmission(world.assetModule.getManifest(key)) };
 }
 
@@ -183,6 +184,7 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
             const record=world.store.get(item.id);
             if(record?.assetId!==item.assetId||spawned?.status==='asset-rejected')throw sceneError('PREFAB_SPAWN_FAILED');
             if(item.purposes)record.purposes=structuredClone(item.purposes);
+            if(item.interactionPoints)record.interactionPoints=structuredClone(item.interactionPoints);
             instances.push({memberId:item.memberId,id:item.id,asset:item.asset,admission:item.admission});
           }
           return {schema:'agentscape.prefab-instance',schemaVersion:1,instanceId:args.instanceId,committed:true,instances};
