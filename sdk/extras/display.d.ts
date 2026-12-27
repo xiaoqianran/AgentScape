@@ -15,7 +15,7 @@ export class DisplayCleanupError extends Error {
   constructor(cause:unknown);
 }
 export interface Display {
-  connect(source:ScreenSource):Promise<void>; refresh():Promise<void>;
+  connect(source:ScreenSource):Promise<void>; disconnect():void; refresh():Promise<void>;
   click(uv:Pixel):Promise<boolean>; setVisible(visible:boolean):void; dispose():void;
 }
 export function screenPoint(uv:Pixel,width:number,height:number):Pixel;
@@ -30,3 +30,38 @@ export const displayPlugin:{
   install(world:unknown,setup:(mount:(mesh:Mesh)=>Display)=>void,scope:{defer(fn:()=>void):void}):void;
 };
 export const displayStateCodec:{id:string;version:1;parse(state:unknown):{visible:boolean}};
+
+export interface DisplayDeviceState {visible:boolean;sourceId:string|null;textureReady:boolean}
+/** Trusted, passive source selection. No input/workspace authority is exposed. */
+export interface DisplayDeviceOptions {
+  sources:ReadonlyMap<string,ScreenSource>;
+  authorize(sourceId:string):boolean;
+  isCurrent?():boolean;
+  initial?:{visible:boolean};
+}
+export interface DisplayDevice {
+  read():DisplayDeviceState;
+  setPower(on:boolean):DisplayDeviceState;
+  switchSource(id:string):Promise<DisplayDeviceState>;
+  refresh():Promise<DisplayDeviceState>;
+  clear():DisplayDeviceState;
+  revoke(id:string):DisplayDeviceState;
+  dispose():void;
+}
+export function createDisplayDevice(mesh:Mesh,options:DisplayDeviceOptions):DisplayDevice;
+export interface PoweredDisplayControl {
+  read():DisplayDeviceState;
+  setPower(on:boolean):Promise<DisplayDeviceState>;
+  switchSource(id:string):Promise<DisplayDeviceState>;
+  refresh():Promise<DisplayDeviceState>;
+  clear():DisplayDeviceState;
+  revoke(id:string):DisplayDeviceState;
+}
+export interface PoweredDisplayPluginOptions {
+  devices:Array<DisplayDeviceOptions&{id:string;mesh:Mesh}>;
+  controls:Map<string,PoweredDisplayControl>;
+}
+export const poweredDisplayPlugin:{
+  manifest:{id:string;version:string;apiVersion:1;requires:{core:string};provides:string[]};
+  install(world:unknown,options:PoweredDisplayPluginOptions,scope:{signal:AbortSignal;defer(fn:()=>void):void}):void;
+};

@@ -33,6 +33,8 @@ try {
   const expectedLeaves=['display.js','lifecycle.js','scope.js'].map(file=>'dist/runtime/sdk/extras/'+file);
   if(JSON.stringify(runtimeLeaves)!==JSON.stringify(expectedLeaves))throw new Error('Engine raw runtime Extras leaf closure mismatch');
   if(!extrasPacked.files.some(file=>file.path==='display.js'))throw new Error('Extras public display entry missing');
+  for(const name of ['index.js','pages.js'])if(!enginePacked.files.some(file=>file.path==='dist/runtime/application/native-scene/library-cache/'+name))
+    throw new Error('Engine generated library catalogue missing from npm archive: '+name);
   const sdkManifest = JSON.parse(readFileSync(join(root, 'sdk/typescript/package.json'), 'utf8'));
   if (!sdkManifest.peerDependencies?.three || sdkManifest.dependencies?.three) throw new Error('Three.js must be a host-provided SDK peer dependency');
   const consumer = join(temporary, 'consumer'); mkdirSync(consumer);
@@ -85,6 +87,13 @@ void checkPublicCapabilities;
 `);
   execFileSync(process.execPath, [join(root,'node_modules/typescript/bin/tsc'), '--strict', '--skipLibCheck',
     '--noEmit', '--target', 'ES2022', '--module', 'NodeNext', 'storage-types.mts'], {cwd:consumer,stdio:'inherit'});
+  // Reuse this same physical npm consumer for two independently authored worlds.
+  const author=join(consumer,'world-author');mkdirSync(author);
+  for(const name of ['author.mjs','contract-types.mts'])
+    writeFileSync(join(author,name),readFileSync(join(root,'examples/world-author',name)));
+  execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'--strict','--skipLibCheck','--noEmit',
+    '--target','ES2022','--module','NodeNext','contract-types.mts'],{cwd:author,stdio:'inherit'});
+  execFileSync(process.execPath,['author.mjs'],{cwd:author,stdio:'inherit'});
   // Build the real emitted starter as a third-party Vite app (no repository module resolution).
   const starter = join(consumer, 'first-world');
   execFileSync(process.execPath, [join(consumer,'node_modules/agentscape3d-engine/cli.mjs'),'starter',starter]);

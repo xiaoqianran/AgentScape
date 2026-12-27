@@ -42,4 +42,24 @@ describe('managed Life display lease',()=>{
     expect(await h.refresh()).toBe('no-signal');
     f.close();
   });
+
+  it('retires an old same-ID environment while its capture is pending, and leaves no headless display',async()=>{
+    const f=setup(),oldMaterial=f.mesh.material;
+    let resolve;
+    const pending=new Promise(r=>{resolve=r;});
+    const opts={id:'creation_studio_display',width:480,height:250,capture:()=>pending};
+    const old=f.displays.attach(opts),late=old.refresh();
+    const root=new Group(),mesh=new Mesh(new PlaneGeometry(),new MeshBasicMaterial()),original=mesh.material;
+    root.add(mesh);f.world.environment={root,displaySurfaces:{creation_studio_display:mesh}};
+    const next=f.displays.attach({...opts,capture:async()=>image()});
+    expect(f.mesh.material).toBe(oldMaterial);
+    expect(()=>old.status()).toThrow('SCENE_DISPLAY_CLOSED');
+    expect(await next.refresh()).toBe('published');
+    const frame=mesh.material.map;
+    resolve(image());expect(await late).toBe('no-signal');expect(mesh.material.map).toBe(frame);
+    f.world.rendering=null;
+    expect(()=>f.displays.attach(opts)).toThrow('SCENE_DISPLAY_UNAVAILABLE');
+    expect(mesh.material).toBe(original);
+    f.close();
+  });
 });

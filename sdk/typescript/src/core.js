@@ -11,7 +11,7 @@ const fail = message => { throw new TypeError(message); };
 const staleAction = () => new Error('SEMANTIC_ACTION_STALE');
 const asyncHook = fn => ['[object AsyncFunction]', '[object AsyncGeneratorFunction]'].includes(Object.prototype.toString.call(fn));
 function messageOf(error) {
-  try { return error instanceof Error ? String(error.message) : String(error); }
+  try { return String(error instanceof Error ? error.message : error); }
   catch { return 'Unknown callback error'; }
 }
 
@@ -19,19 +19,21 @@ function availableNow(action, context) {
   return !action.available || Boolean(requireSync(action.available(context), 'Action availability must be synchronous'));
 }
 
-const synchronous = value => requireSync(value, 'Plugin install and cleanup must be synchronous');
+const syncError = 'Plugin install and cleanup must be synchronous';
+const synchronous = value => requireSync(value, syncError);
+const notify = (fn,...args) => { try { observeResult(fn?.(...args)); } catch {} };
 
 function actionOf(value) {
-  if (typeof value === 'function') return { execute: value, description: '', available: null, revision: 0 };
+  if (typeof value === 'function') value = { execute: value };
   if (!value || typeof value.execute !== 'function') fail('Action requires a function or { execute }');
   if (value.available != null && typeof value.available !== 'function') fail('Action available must be a function');
   return { execute: value.execute, description: value.description || '', available: value.available || null, revision: 0 };
 }
 
 function parseActions(actions) {
-  if (actions == null) return new Map();
-  if (typeof actions !== 'object' || Array.isArray(actions)) fail('Actions must be a name-to-handler object');
   const result = new Map();
+  if (actions == null) return result;
+  if (typeof actions !== 'object' || Array.isArray(actions)) fail('Actions must be a name-to-handler object');
   for (const [name, action] of Object.entries(actions)) {
     if (!name.trim()) fail('Action name must be non-empty');
     result.set(name, actionOf(action));
@@ -76,8 +78,7 @@ export function attach(scene) {
     for (const [listener, lease] of [...listeners]) {
       if (!current()) break;
       if (listeners.get(listener) !== lease) continue;
-      try { observeResult(listener({ type, id, world, ...(errors?.length ? { errors } : {}) })); }
-      catch { /* A plugin observer must not break its host scene, even asynchronously. */ }
+      notify(listener,{ type, id, world, ...(errors?.length ? { errors } : {}) });
     }
   };
   const describe = entry => {
@@ -128,6 +129,7 @@ export function attach(scene) {
     if (!entry) return false;
     entries.delete(entry.id);
     objects.delete(entry.object);
+    notify(entry.onUnregister);
     emit('entity.unregistered', entry.id, undefined, () => !entries.has(entry.id));
     for (const action of entry.actions.values()) invalidate(action);
     return true;
@@ -140,7 +142,8 @@ export function attach(scene) {
     const id = definition.id ?? object.uuid;
     if (typeof id !== 'string' || !id.trim()) fail('Entity id must be a non-empty string');
     if (entries.has(id) || objects.has(object)) fail('SEMANTIC_ENTITY_CONFLICT');
-    if (definition.read != null && typeof definition.read !== 'function') fail('Entity read must be a function');
+    const {read,onUnregister} = definition;
+    if ([read,onUnregister].some(fn=>fn!=null&&typeof fn!=='function')) fail('Entity callback must be a function');
     const actions = parseActions(definition.actions);
     const entry = {
       id, object,
@@ -148,13 +151,13 @@ export function attach(scene) {
       label: definition.label || object.name || id,
       description: definition.description || '',
       properties: definition.properties ?? {},
-      read: definition.read || null,
-      actions
+      read,onUnregister,actions
     };
     entries.set(id, entry);
     objects.set(object, entry);
-    emit('entity.registered', id, undefined, () => entries.get(id) === entry);
-    return () => entries.get(id) === entry && unregister(id);
+    const isCurrent = () => live(entry);
+    emit('entity.registered', id, undefined, isCurrent);
+    return Object.assign(() => isCurrent() && unregister(id), {isCurrent});
   }
 
   function registerAction(target, name, value) {
@@ -166,9 +169,10 @@ export function attach(scene) {
     const action = actionOf(value);
     action.revision = ++revision;
     entry.actions.set(name, action);
-    emit('action.registered', entry.id, undefined, () => live(entry) && entry.actions.get(name) === action);
+    const current = () => live(entry) && entry.actions.get(name) === action;
+    emit('action.registered', entry.id, undefined, current);
     return () => {
-      if (!live(entry) || entry.actions.get(name) !== action) return false;
+      if (!current()) return false;
       entry.actions.delete(name); revision++;
       emit('action.unregistered', entry.id, undefined, () => live(entry) && !entry.actions.has(name));
       invalidate(action);
@@ -230,8 +234,7 @@ export function attach(scene) {
     inspect(target) {
       ensureOpen();
       const entry = find(target);
-      if (!entry) return null;
-      return finish(entry, describe(entry));
+      return entry ? finish(entry, describe(entry)) : null;
     },
     list({ attachedOnly = false } = {}) {
       ensureOpen();
@@ -263,7 +266,7 @@ export function attach(scene) {
       ensureOpen(true);
       const install = typeof plugin === 'function' ? plugin : plugin?.install?.bind(plugin);
       if (typeof install !== 'function') fail('Plugin requires an install(world, options) function');
-      if (asyncHook(install)) fail('Plugin install and cleanup must be synchronous');
+      if (asyncHook(install)) fail(syncError);
       const controller = new AbortController();
       const contract = contracts.reserve(plugin.manifest);
       const cleanups = [];

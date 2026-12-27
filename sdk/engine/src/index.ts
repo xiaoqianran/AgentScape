@@ -19,6 +19,7 @@ export function attach(scene: Parameters<typeof extendSemanticScene>[0], options
 }
 export { createFiberCanvas, recordFiberSource, observeNativeRenderer, listNativeScenes, subscribeNativeScenes } from '../../../application/native-scene/NativeRenderDiscovery.js';
 export { parseSceneProject } from '../../../application/scene/SceneProject.js';
+export { compileSkillRecipe,inspectSkillRecipeCriteria,runSkillRecipe } from '../../../application/skills/SkillRecipe.js';
 export { recipeSchema, assetPackageSchema } from '../../../modules/asset/model/AssetInputContracts.js';
 export { stylePackSchema, officialStylePacks } from '../../../modules/rendering/style/StylePack.js';
 export { EnvironmentPlugins } from '../../../application/scene/WorldDocument.js';

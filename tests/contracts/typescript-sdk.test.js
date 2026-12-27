@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, cp, symlink, writeFile, rm, readFile, stat } from 'node:fs/promises';
+import { mkdtemp, cp, symlink, writeFile, rm, readFile, stat, lstat } from 'node:fs/promises';
 import { resolve, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -11,12 +11,18 @@ it('runs the bundled SDK without repository sources and creates a safe Starter',
     execFileSync(process.execPath, ['dev/build-sdk.mjs', '--core', '--engine', '--snapshot', directory], { stdio: 'pipe' });
     await symlink(resolve('node_modules'), resolve(directory, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     await writeFile(resolve(directory, 'package.json'), '{"type":"module"}');
-    const { AgentScape } = await import(pathToFileURL(resolve(directory, 'dist/index.js')).href);
+    const { AgentScape,compileSkillRecipe,inspectSkillRecipeCriteria,runSkillRecipe } = await import(pathToFileURL(resolve(directory, 'dist/index.js')).href);
+    expect([compileSkillRecipe,inspectSkillRecipeCriteria,runSkillRecipe].every(fn=>typeof fn==='function')).toBe(true);
     // The default standalone package only provides the semantic extension.
     const { AgentScape: CoreAgentScape, attach } = await import(pathToFileURL(resolve(directory, 'core/index.js')).href);
     expect(CoreAgentScape.attach).toBe(attach);
     expect(CoreAgentScape).not.toHaveProperty('open');
+    expect(CoreAgentScape).not.toHaveProperty('compileSkillRecipe');
     expect((await stat(resolve(directory, 'core/index.js'))).size).toBeLessThan(16384);
+    const libraryCache=resolve(directory,'dist/runtime/application/native-scene/library-cache');
+    expect((await lstat(libraryCache)).isSymbolicLink()).toBe(false);
+    expect((await stat(resolve(libraryCache,'index.js'))).isFile()).toBe(true);
+    expect((await stat(resolve(libraryCache,'pages.js'))).isFile()).toBe(true);
     const existing = new THREE.Scene(), mesh = new THREE.Group();
     existing.add(mesh);
     const semantics = attach(existing);

@@ -54,6 +54,22 @@ query.dispose()
 
 `agentscape3d-extras/display` 提供宿主 mesh 的可卸载显示器、图片/canvas/video/浏览器帧源。`agentscape3d-extras/workspace` 是与具体服务无关的单会话接口，默认只读。显示器仅在自身材质、网格及祖先均可见时转发点击；宿主仍负责光线拾取和遮挡判断。参见 [数字工作台](../../examples/digital-workspace/README.md) 的离线 Chromium 验收、运行命令和支持边界。
 
+### 可选独立供电显示设备
+
+`createDisplayDevice(mesh,{sources,authorize,isCurrent,initial})` 绑定一个实际 Mesh，
+由可信宿主提供有限的 `Map<string,ScreenSource>` 与逐源布尔授权。调用
+`switchSource(id)` 切换已批准内容；`read()` 返回实际材质可见状态与已连接纹理
+及内容 ID，而非物理验证或远程输入凭据。`setPower(false)` 立即断开纹理、取消
+尚未返回的源并释放其租约。再次供电不自动恢复旧源。明确撤销使用
+`revoke(id)` 或 `clear()`，前者使该注册中的旧源 ID 不可重入。仅被授权像素
+可以显示；工作区点击、键盘和私人会话不会随显示源传播。
+
+若宿主使用 Core 语义层，可选安装一次 `poweredDisplayPlugin`，传入设备数组
+与宿主管理的 control Map。卸载或注销对应实体会撤销旧控件；即使重新注册
+同名同一个 Mesh 也不能复用旧控件。该插件需要提供 `registration.isCurrent()` 和 `onUnregister` 精确生命周期的新 Core；不支持的旧 Core 直接拒绝安装。参见 [独立双设备验收](../../examples/powered-displays/README.md)。
+没有新渲染器、后台定时器、云端模型或默认工作区。保存仍只支持
+`displayStateCodec` 的可见性配置，不保存源授权、像素或会话。
+
 ## Audio decisions (optional, no capture)
 
 Import `createAudioDecisionClient` from `agentscape3d-extras/audio-decision`. Construct **one client in the host**, then pass it to NPCs or media consumers. It makes no network connection or microphone request by itself. Do not embed cloud credentials in a browser.
