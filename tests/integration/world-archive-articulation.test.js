@@ -8,13 +8,14 @@ import {createHeadlessGLTFLoader} from '../../apps/mcp-server/HeadlessGLTFLoader
 import {WorldStorage,MemoryWorldBlocks,prepareWorld as prepareSlim} from '../../sdk/runtime/src/storage.js';
 import {prepareWorld as prepareInternal} from '../../application/scene/WorldPreparation.js';
 import {builtinEnvironmentPlugins} from '../../application/scene/WorldIO.js';
+import {openScenePackage} from '../../application/scene/ScenePackage.js';
 import {assetAdmission} from '../../modules/asset/model/admission.js';
 import {observatoryDraft} from '../../examples/evolution/observatoryInstrument.mjs';
 
 const assets=()=>createAssetModule({volatile:true,manifestStore:null,libraryStore:null,gltfLoader:createHeadlessGLTFLoader()});
 const blocks=()=>new WorldStorage(new MemoryWorldBlocks());
-const fixture=async()=>{
-  const f=createSession(null,{environmentFactory:createBlankWorld,assetModule:assets()});
+const fixture=async(environmentFactory=createBlankWorld)=>{
+  const f=createSession(null,{environmentFactory,assetModule:assets()});
   await f.world.init();
   return f;
 };
@@ -79,11 +80,46 @@ it('reveals an opened compiled articulation only after replaying its actual veri
     const opened=coordinate(target,'close');
     expect(opened).toBeGreaterThan(1.2);
     expect(opened).toBeCloseTo(coordinate(source,'close'),1);
+    expect(target.scene.inspect('dial',{actor:'observer'}).capabilities.find(c=>c.name==='close').reason).not.toBe('ACTION_IN_PROGRESS');
     await physical(target.scene,'close');
     const closed=coordinate(target,'open');
     expect(closed).toBeLessThan(.08);
     console.log(JSON.stringify({archiveArticulation:{opened,closed,tested:manifest.verification.articulation.tested}}));
   }finally{close(target);close(source);}
+},60000);
+
+it('restores captured completed poses without replaying an action; explicit pending targets remain distinct',async()=>{
+  installHeadlessAssetIO();
+  const source=await fixture(()=>createBlankWorld({id:'industrial-cabinet-lab'}));let completed,pending;
+  try{
+    await source.scene.addModel({id:'observer',asset:'builtin://agent',position:[0,0,0]});
+    await source.scene.addModel({id:'dial',asset:observatoryDraft,position:[0,0,-4]});
+    const old=await physical(source.scene,'open');
+    const bundle=(await source.scene.save()).value;
+    const item=bundle.snapshot.objects.find(o=>o.id==='dial');
+    expect(item.state.parts.azimuth_pointer).toBe('open');
+    expect(item.state.partTargets).toBeUndefined();
+    expect(item.articulation[0].motorTarget).toBeGreaterThan(1.2);
+    completed=await openScenePackage(bundle,loader());
+    const restored=completed.snapshot().objects.find(o=>o.id==='dial');
+    expect(restored.state).toEqual(item.state);
+    expect(completed.inspect('dial',{actor:'observer'}).capabilities.find(c=>c.name==='close').reason).not.toBe('ACTION_IN_PROGRESS');
+    expect(completed.inspect('dial').actions.find(c=>c.action==='open').state.coordinate).toBeGreaterThan(1.2);
+    const fresh=await physical(completed,'close');
+    expect(fresh.id).not.toBe(old.id);
+    await source.world.setObjectActive('dial',false);
+    await source.world.setObjectActive('dial',true);
+    expect(source.scene.inspect('dial',{actor:'observer'}).capabilities.find(c=>c.name==='close').reason).not.toBe('ACTION_IN_PROGRESS');
+    expect(source.scene.inspect('dial').actions.find(c=>c.action==='open').state.coordinate).toBeGreaterThan(1.2);
+    // This is an explicit unowned authored motor request, not a completed
+    // receipt or actor grant. The legacy pending behavior stays intact.
+    source.world.interactions.setArticulationAction('dial','close',{partName:'azimuth_pointer'});
+    const inFlight=(await source.scene.save()).value;
+    expect(inFlight.snapshot.objects.find(o=>o.id==='dial').state.partTargets).toEqual({azimuth_pointer:'close'});
+    pending=await openScenePackage(inFlight,loader());
+    expect(pending.snapshot().objects.find(o=>o.id==='dial').state.partTargets).toEqual({azimuth_pointer:'close'});
+    expect(pending.inspect('dial',{actor:'observer'}).capabilities.find(c=>c.name==='close').reason).toBe('ACTION_IN_PROGRESS');
+  }finally{pending?.close();completed?.close();close(source);}
 },60000);
 
 it('rejects forged certificates, mismatched identity and actual verifier failures before touching the target',async()=>{

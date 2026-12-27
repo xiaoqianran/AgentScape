@@ -505,8 +505,8 @@ export class WorldRuntimeKernel extends WorldState {
         record.object = object; record.active = true; this.store.invalidate(id);
         this.partitionTracker?.track(id, record);
         this.entities?.setObject(id, object);
-        this.restoreObjectState(id, record.state);
         if (record.dormantArticulation?.length) this.physics.restoreArticulationPose(id, record.dormantArticulation);
+        this.restoreObjectState(id, record.state,{articulation:record.dormantArticulation});
         unmount(this.scene,old);
       } catch (error) {
         this.physics.removeObject(id); unmount(this.scene,object); hostFor(this).release(object);
@@ -868,7 +868,7 @@ export class WorldRuntimeKernel extends WorldState {
     return {status:'state-transition-applied',targetId:id,stateKey:key,value};
   }
 
-  restoreObjectState(id, state = {}) {
+  restoreObjectState(id, state = {}, {articulation=[]} = {}) {
     assertWorldWritable(this);
     const record = this.store.get(id);
     record.state=structuredClone(state);
@@ -878,13 +878,23 @@ export class WorldRuntimeKernel extends WorldState {
     if (record.active === false) return;
     if(state.physicsFrozen===true)this.physics.setFrozen(id,true);
     if (record.state.navigation?.status === 'moving') record.state.navigation.status = 'interrupted';
-    const articulationTargets = Object.keys(state.partTargets || {}).length ? state.partTargets : (state.parts || {});
+    const pending = Object.keys(state.partTargets || {}).length>0;
+    const articulationTargets = pending ? state.partTargets : (state.parts || {});
+    // A captured solver pose already contains the actual part pose and motor
+    // target. Completed state.parts is history, not another pending action.
+    // Legacy pose-less states and explicit in-flight targets retain their
+    // original restoration behavior; no new verified receipt is inferred.
+    const captured=new Set((articulation??[]).map(pose=>pose.partName));
     for (const [partName, action] of Object.entries(articulationTargets)) {
+      if (!pending && captured.has(partName)) continue;
       if (record.manifest.actions.includes(action)) this.interactions.setArticulationAction(id, action, { partName });
     }
-    // 兼容 1.1.8 以前的 cabinet 状态。
-    if (state.door === 'open') this.interactions.setArticulationAction(id, 'open');
-    else if (state.door === 'closed') this.interactions.setArticulationAction(id, 'close');
+    // 兼容 1.1.8 以前的 cabinet 状态，但已有对应部件的实际存档不重发。
+    const doorAction=state.door==='open'?'open':state.door==='closed'?'close':null;
+    if(doorAction){
+      const parts=Object.entries(record.manifest.parts||{}).filter(([,part])=>part.actions?.includes(doorAction));
+      if(parts.length!==1||!captured.has(parts[0][0]))this.interactions.setArticulationAction(id,doorAction);
+    }
   }
 
   remove(id,{silent=false,replacing=false}={}) {

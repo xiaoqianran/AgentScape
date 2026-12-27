@@ -310,12 +310,12 @@ export class SceneSerializer {
         if(item.purposes)record.purposes=clone(item.purposes);
         if(item.interactionPoints)record.interactionPoints=clone(item.interactionPoints);
         if(item.simulation)runtime.thermal.restore(item.id,item.simulation);
-        runtime.restoreObjectState(item.id, clone(item.state || {}));
-        if(item.npc!=null)runtime.npcs.restore(item.id,item.npc);
         if (item.articulation?.length) {
           if (record.active === false) record.dormantArticulation = clone(item.articulation);
           else runtime.physics.restoreArticulationPose(item.id, item.articulation);
         }
+        runtime.restoreObjectState(item.id, clone(item.state || {}),{articulation:item.articulation});
+        if(item.npc!=null)runtime.npcs.restore(item.id,item.npc);
       }
       runtime.interactions?.rebuildHeldOwnership?.();
       if(preparedNative)applyNativePhysics(runtime,preparedNative);
