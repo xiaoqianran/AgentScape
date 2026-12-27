@@ -956,7 +956,7 @@ export class WorldRuntimeKernel {
   stepSimulation(dt, { tick } = {}) {
     if (this.disposed || !this.ready || this.writesFrozen || switchOwners.has(this) || batchOwners.has(this) || this.restoring || this.faultCode) return false;
     this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation,tick});
-    this.presentation.cloudWeather?.advance(tick);
+    this.presentation?.cloudWeather?.advance(tick);
     this.affordances?.update(dt);
     const active = this.partition ? this.activeEntityIds() : null;
     this.residency?.update(this, active, this.partitionFocus);
