@@ -5,6 +5,7 @@ import { legacyPhysicalRequest } from './SceneInteractionAdapters.js';
 import { verifyInteractionResult } from '../../modules/world/runtime/interaction/InteractionContract.js';
 import { createSceneActorActionBatch } from './SceneActorActionBatch.js';
 import {RESIDENT_ARTICULATION,residentArticulationHints} from '../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
+import {RESIDENT_DEVICE,verifiedResidentDeviceResult} from '../../modules/world/runtime/interaction/ResidentDeviceAccess.js';
 
 /** Manages asynchronous Scene actions through one cancellable Job lifecycle. */
 export function createSceneJobController(world, { tools, assertIdle, assertOpen, setBusy, quarantine, actors, onProjectAction = () => {}, result }) {
@@ -33,7 +34,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       if (args.action === 'invoke') return startInvocation(args);
       return startLegacyAction(args);
     },
-    interactActor(input, {capabilities=[],expectedAssetId}={}) {
+    interactActor(input, {capabilities=[],expectedAssetId,expectedDeviceBinding}={}) {
       const request=input?.action==='navigate_route'?sceneActorRouteSchema.parse(input):sceneInteractionSchema.parse(input);
       if(request.action==='invoke'&&request.source==='asset'){
         if(!capabilities.includes(RESIDENT_ARTICULATION)||!request.actor||!request.partName||Object.keys(request.args).length)
@@ -50,6 +51,16 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
         assertIdle(); authorize();
         // Same physical executor as owner; no path into attached Project read callbacks.
         return startPhysicalCapability(request,{source:'asset',partName:request.partName},{authorize});
+      }
+      if(request.action==='invoke'&&request.source==='project'&&expectedDeviceBinding){
+        if(!capabilities.includes(RESIDENT_DEVICE)||!request.actor||request.partName)throw sceneError('ACTION_UNSUPPORTED');
+        const authorize=()=>{
+          if(!world.agents?.canSee(request.actor,request.target,{view:'actor'})?.visible)
+            throw sceneError('ROLE_TARGET_UNAVAILABLE');
+          return world.projectCapabilities.authorizeResidentDevice(request,expectedDeviceBinding);
+        };
+        assertIdle(); const policy=authorize();
+        return startProjectAction(request,{requireVerification:true,authorize,verify:value=>verifiedResidentDeviceResult(policy,value)});
       }
       if(request.action==='invoke'&&request.source==='project'&&['sit','stand'].includes(request.name)){
         if(!request.actor||request.partName||Object.keys(request.args).length||!world.projectCapabilities.allowsActorAction(request.target,request.name,request.actor))throw sceneError('ACTION_UNSUPPORTED');
@@ -391,13 +402,19 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     });
   }
 
-  function startProjectAction(args,{requireVerification=false}={}) {
+  function startProjectAction(args,{requireVerification=false,authorize,verify}={}) {
     return startJob({
       abortable:true,
       timeoutMs:world.projectCapabilities.timeoutFor(args.target, args.name),
-      execute:job => world.projectCapabilities.execute(args, { signal:job.controller.signal }),
+      execute:job => {
+        if(authorize){
+          authorize();
+          clearInteractionEvidenceForTarget(world,args.target,{source:'project-defined',capability:args.name});
+        }
+        return world.projectCapabilities.execute(args, { signal:job.controller.signal });
+      },
       settle:(value, job) => {
-        const verified = !job.cancelled && value.verified;
+        const verified = !job.cancelled && value.verified && (!verify||verify(value));
         if (verified) recordInteractionEvidence(world, {
           targetId:args.target, capability:args.name.toUpperCase(), verified:true,
           source:'project-defined', commandId:job.id, result:value

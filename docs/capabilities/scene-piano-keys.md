@@ -50,7 +50,11 @@ try {
 - Discover it through `scene.inspect` or a paired **owner** Studio session's
   `scene_observe`. Run the same request through `scene.interact` or
   `scene_interact`, and wait for a verified job. This does not add an MCP
-  installation command or grant resident tokens new access.
+  installation command. The default resident token still cannot use it.
+  A trusted host-mounted native motion-only piano may be explicitly granted
+  through the separate `trusted-device` role scope; see the
+  [operation/capability boundary](../architecture/operation-capability-contract.md).
+  That role discovers and invokes only the bounded diagnostic key action.
 - The assigned actor's solver position must be within the keyboard area.
   MIDI 21–108 and velocity 0–1 are bounds, not a promise of future availability.
   Each key press verifies actual travel and return to rest on its own piano.

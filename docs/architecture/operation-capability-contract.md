@@ -1,6 +1,6 @@
 # World operations and resident capabilities
 
-Status: first vertical slice, additive to world operation wire v1. No new runtime,
+Status: owner-operation vertical slice and two resident capability families, additive to world operation wire v1. No new runtime,
 message bus, physics engine, tool registry, or resident programming authority.
 
 ## Boundary
@@ -73,6 +73,61 @@ data conflicts. Observations must be refreshed for subsequent commands.
 Asset identity and the live record are checked; a prior observation is not a
 reservation or immutable snapshot.
 
+## Trusted native semantic devices
+
+The optional `trusted-device` grant is independent of `asset-articulation`;
+both may be requested, neither is granted by default, and the navigation-only
+Life profile remains unchanged. These are two **reviewed policy families**,
+not an editor command and not a permission to invoke normal project callbacks.
+
+The trusted host uses the Engine's native composition functions:
+`mountScenePianoKeys(scene,{id,actorId})` for an installed built-in grand piano,
+or `mountSceneLampSwitch(scene,{id,actorId})` for an installed built-in desk lamp.
+Their actions live in the existing ProjectCapabilities registry. Admission
+is stamped by an internal native-host registration function, using private
+identity maps and a frozen action; not a field accepted by public
+`scene.registerAction`, exposed as a raw runtime registration method, or taken
+from the author's asset/world description. The
+reviewed policy validates the original built-in asset class, binds the existing
+target and actor records and a fresh action incarnation, and supplies the exact
+argument schema, bounded availability and expected evidence kind. No arbitrary
+serialized policy, code, shell, file access, display content or audio transport
+is admitted. Authorized native CodeProject `setup` already receives the raw
+`world` as well as the scene facade in this same-origin runtime. It is trusted
+host code, not a security sandbox: a malicious authorized JS module with
+arbitrary imports can manipulate host state. This boundary prevents remote
+role payloads and ordinary project-action metadata from minting authority;
+it does not make native creator code untrusted-safe. Use the restricted
+execution/data authoring path or actual isolation for untrusted creators.
+
+A visible bound actor can observe only `name`, `available`, and the reviewed
+parameters/description. Internal asset and provider binding IDs and private
+project state never enter the resident response. The existing `scene_interact`
+invoke variant takes `target`, `name`, `args` **without partName**:
+
+- `press_key`: `{midi:60,velocity:0.7}` (strict integer 21–108 and finite
+  number 0–1, no coercion, one diagnostic note).
+- `set_power`: `{on:true}` (strict boolean; no file, URI or arbitrary payload).
+
+At execution the host checks the original registration and record identities,
+actor binding, current visibility, live provider availability and arguments
+again before the same cancellable Project action runs. In addition to the
+native provider's verified completion, the reviewed semantic evidence kind
+must match. The role job contains only status, verification, the allowed
+evidence kind and `physicsVerified:false`; it never returns the raw private
+provider result. An accepted new attempt clears the previous proof of the
+same action; a failed or cancelled operation cannot report the old success.
+
+The key provider observes real mesh travel and release, not applied hand
+force, sound or score playback. The lamp provider reads its own actual
+PointLight state and isolated shade emissive material, not a redundant
+virtual on/off flag. The headless test verifies these properties, not lit
+pixels or illumination quality. Disposing an instance releases the
+subscription/light/material and authority; replacement or reopening does not
+restore a provider/actor binding. A trusted host mounts again, with fresh
+device state. Device attachments remain local composition, not arbitrary
+callbacks in saved scenes.
+
 ## Validation and next extension rule
 
 The real HTTP test `tests/mcp/resident-articulation.test.js` authors two distinct
@@ -89,9 +144,13 @@ authority to mutate the world from a role. Cross-client regression is covered
 by `remote-lifecycle.test.js`, `remote-cli.test.js`, the world operation
 protocol tests and the Python SDK's live MCP replay test.
 
+The real HTTP `resident-device-capabilities.test.js` verifies native key travel,
+lamp light state, the two independent grants, forged ordinary callback, stale
+visibility/actor/registration, schema failures, cross-role job privacy and
+replay. `scene-lamp.test.js` covers disposal, material ownership and save/reopen.
 Project-defined `sit` and `stand` are preserved; their existing dedicated policy
-is not broadened automatically. To add a new family (for instance code-driven
-piano use), require a reviewed typed input, host-owned policy with an explicit
+is not broadened automatically. To admit another family, require a reviewed
+typed input, host-owned policy with an explicit
 grant, bounded structural discovery, a live admission check and a trustworthy
 semantic verifier. An arbitrary project callback declaring its own success is
 never sufficient for physical verification. Keep semantic evidence separate

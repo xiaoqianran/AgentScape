@@ -62,7 +62,7 @@ export class WorldPerception {
     return {...entity,manifest:{...entity.manifest,type:'native-component',label:entity.metadata.label},active:true};
   }
 
-  actorObservation(observation,record){
+  actorObservation(observation,record,actorId){
     // Names of physically grounded affordances are hints, not proof of reach
     // or successful execution. Do not execute project readers or expose arbitrary
     // project state, parameter enums, linked entities, or hidden holder IDs.
@@ -80,6 +80,7 @@ export class WorldPerception {
     const entry=this.runtime.projectCapabilities?.entities?.get(id);
     if(entry&&(!entry.attachedTo||this.runtime.projectCapabilities.attachmentRecord(entry)))
       for(const name of entry.actions.keys())hints.push({name,source:'project',...(this.runtime.projectCapabilities.allowsActorAction(id,name)?{actorAccess:'visible'}:{})});
+    hints.push(...(this.runtime.projectCapabilities?.residentDeviceHints?.(id,actorId)||[]));
     return {id,label,type,position,distance,bearingDegrees,elevationDegrees,visibility,actionHints:hints};
   }
 
@@ -223,7 +224,7 @@ export class WorldPerception {
       raycastCount+=trace.raycastCount;checkedCount++;
       if(trace.observation.visibility==='visible')visibleCount++;else occludedCount++;
       if(trace.observation.visibility==='visible'||settings.includeOccluded)
-        observations.push(settings.view==='actor'?this.actorObservation(trace.observation,candidate.record):trace.observation);
+        observations.push(settings.view==='actor'?this.actorObservation(trace.observation,candidate.record,base.actorId):trace.observation);
       if(observations.length>=settings.maxResults)break;
     }
     if(settings.view==='actor')return this.actorReport(base,pose,settings,observations);

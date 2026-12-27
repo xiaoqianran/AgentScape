@@ -1,9 +1,19 @@
 import * as z from 'zod/v4';
 import { actorOwnsSeat } from './animation/SeatPosture.js';
 import { ProjectStateMachine } from './behavior/ProjectStateMachine.js';
+import {RESIDENT_DEVICE,residentDevicePolicy,deviceParameters} from './interaction/ResidentDeviceAccess.js';
 
 const fail = code => Object.assign(new Error(code), { code });
 const identifier = z.string().min(1).max(256);
+const nativeDeviceRegistrars=new WeakMap();
+/** Internal native host composition, deliberately not a runtime or public SceneFacade method.
+ * This is a privilege boundary for the role protocol, not a sandbox against trusted JS.
+ */
+export function registerHostResidentDevice(capabilities,policyId,definition,options){
+  const register=nativeDeviceRegistrars.get(capabilities);
+  if(!register)throw fail('PROJECT_HOST_DEVICE_INVALID');
+  return register(policyId,definition,options);
+}
 // Callback state remains owned by the project. Only JSON values cross tools/save boundaries.
 export function projectJson(value) {
   const visit = (item, ancestors = new Set()) => {
@@ -20,7 +30,11 @@ export function projectJson(value) {
 
 /** Project-defined behavior, not a second ObjectStore or physics engine. */
 export class ProjectCapabilities {
-  constructor(runtime) { this.runtime = runtime; this.entities = new Map(); this.stateMachines = new Map(); this.closed = false; }
+  #hostAdmissions=new WeakMap();
+  constructor(runtime) {
+    this.runtime=runtime;this.entities=new Map();this.stateMachines=new Map();this.closed=false;
+    nativeDeviceRegistrars.set(this,(...args)=>this.#registerHostAction(...args));
+  }
   assertOpen() { if (this.closed) throw fail('PROJECT_CAPABILITIES_CLOSED'); }
   has(id) { return this.entities.has(id); }
   attachmentOf(id) { return this.entities.get(id)?.attachedTo || null; }
@@ -73,7 +87,25 @@ export class ProjectCapabilities {
       this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-unregistered'});
     };
   }
-  registerAction({ target, name, description = '', parameters = { type: 'object', properties: {}, additionalProperties: false }, execute, verify, available, route, actorAccess, timeoutMs = 60_000 }) {
+  registerAction(definition) { return this.#registerAction(definition); }
+  /** Privileged composition, not a SceneFacade/CodeProject registration option.
+   * Only native host providers call this; ordinary registerAction cannot mint admission.
+   * The registration is tied to one runtime record, action incarnation and actor.
+   */
+  #registerHostAction(policyId,definition,{actorId}={}) {
+    this.assertOpen(); this.runtime.assertWritable();
+    const policy=residentDevicePolicy(policyId),entry=this.entities.get(definition.target);
+    const record=entry&&this.attachmentRecord(entry);
+    const actor=this.runtime.store.has(actorId)?this.runtime.store.get(actorId):null;
+    if(!policy||definition.name!==policy.name||definition.actorAccess!==undefined||definition.route!==undefined||
+      typeof definition.verify!=='function'||typeof definition.available!=='function'||
+      !record||record.active===false||record.assetId!==policy.assetId||record.manifest?.source?.kind!=='builtin'||
+      this.actionObject(entry)!==record.object||actor?.manifest?.type!=='agent'||actor.active===false)
+      throw fail('PROJECT_HOST_DEVICE_INVALID');
+    return this.#registerAction({...definition,parameters:deviceParameters(policy),timeoutMs:5000},
+      Object.freeze({policyId,actorId,actorRecord:actor,record,bindingId:crypto.randomUUID()}));
+  }
+  #registerAction({ target, name, description = '', parameters = { type: 'object', properties: {}, additionalProperties: false }, execute, verify, available, route, actorAccess, timeoutMs = 60_000 }, hostAdmission) {
     this.assertOpen(); identifier.parse(name);
     const entry = this.entities.get(target);
     if (!entry) throw fail('PROJECT_ENTITY_NOT_FOUND');
@@ -87,6 +119,10 @@ export class ProjectCapabilities {
     if (actorAccess && (Object.keys(schema.properties || {}).length || schema.additionalProperties !== false || !z.fromJSONSchema(schema).safeParse({}).success)) throw fail('PROJECT_ACTOR_ACCESS_INVALID');
     const action = { actorAccess, name, description: z.string().parse(description), parameters: schema,
       validate: z.fromJSONSchema(schema), execute, verify, available, route, timeoutMs };
+    if(hostAdmission){
+      // Admission is keyed by the exact reviewed action, not forgeable metadata.
+      Object.freeze(action);this.#hostAdmissions.set(action,hostAdmission);
+    }
     entry.actions.set(name, action);
     this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-registered'});
     return () => {
@@ -182,6 +218,37 @@ export class ProjectCapabilities {
     if (!entry || !action || (entry.attachedTo && !this.attachmentRecord(entry))) return false;
     if (action.actorAccess === 'visible') return true;
     return Boolean(action.actorAccess === 'self' && actor && actorOwnsSeat(this.runtime,target,actor) && action.available({actor,target,object:this.actionObject(entry)}) === true);
+  }
+  #residentDeviceBinding(entry,action,actorId) {
+    const binding=this.#hostAdmissions.get(action);
+    if(!binding||binding.actorId!==actorId||!entry||this.attachmentRecord(entry)!==binding.record||
+      binding.record.active===false||this.actionObject(entry)!==binding.record.object)return null;
+    const policy=residentDevicePolicy(binding.policyId),actor=this.runtime.store.has(actorId)?this.runtime.store.get(actorId):null;
+    return policy&&binding.record.assetId===policy.assetId&&binding.record.manifest?.source?.kind==='builtin'&&
+      actor===binding.actorRecord&&actor?.manifest?.type==='agent'&&actor.active!==false?binding:null;
+  }
+  // Project-defined read/verify callbacks are never run by discovery. Only
+  // the admitted native provider's bounded availability predicate is called.
+  residentDeviceHints(target,actor) {
+    const entry=this.entities.get(target);
+    if(!entry)return [];
+    return [...entry.actions.values()].flatMap(action=>{
+      const binding=this.#residentDeviceBinding(entry,action,actor);
+      if(!binding)return [];
+      let available=false;
+      try{available=action.available({actor,target,object:this.actionObject(entry)})===true;}catch{/* fail closed */}
+      return [{source:'project',roleCapability:RESIDENT_DEVICE,name:action.name,
+        policyId:binding.policyId,bindingId:binding.bindingId,available}];
+    });
+  }
+  authorizeResidentDevice({target,name,actor,args},expectedBinding) {
+    this.assertOpen();
+    const entry=this.entities.get(target),action=entry?.actions.get(name),binding=this.#residentDeviceBinding(entry,action,actor);
+    if(!binding||binding.bindingId!==expectedBinding)throw fail('ROLE_TARGET_UNAVAILABLE');
+    const policy=residentDevicePolicy(binding.policyId);
+    if(!policy.input.safeParse(args).success)throw fail('ROLE_ACTION_ARGUMENTS_INVALID');
+    if(action.available({actor,target,object:this.actionObject(entry)})!==true)throw fail('ROLE_ACTION_UNAVAILABLE');
+    return policy;
   }
   actorSelfActions(actor) {
     return [...this.entities.keys()].filter(target=>this.entities.get(target).actions.get('stand')?.actorAccess==='self'&&this.allowsActorAction(target,'stand',actor))
@@ -290,5 +357,5 @@ export class ProjectCapabilities {
       });
     }
   }
-  dispose() { this.closed = true; this.stateMachines.clear(); this.entities.clear(); }
+  dispose() { this.closed = true; nativeDeviceRegistrars.delete(this); this.stateMachines.clear(); this.entities.clear(); }
 }

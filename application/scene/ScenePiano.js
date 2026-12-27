@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {getGrandPianoGeometry} from '../../modules/rendering/geometry/GrandPiano.js';
 import {createRehearsalPiano} from '../../modules/world/content/PianoInstrument.js';
 import {managedHostWorld} from './ManagedHostBindings.js';
+import {registerHostResidentDevice} from '../../modules/world/runtime/ProjectCapabilities.js';
 
 const fail=code=>Object.assign(new Error(code),{code});
 const verified=job=>job.status==='succeeded'&&job.result?.verification?.status==='verified';
@@ -77,7 +78,7 @@ export function mountScenePiano(scene,{actorId,id,label='三角钢琴',makeTrans
   const removeEntity=scene.registerEntity({id,label,attachTo:'runtime',read});
   let removeAction,removePlay;
   try{
-    removeAction=scene.registerAction({
+    const keyAction={
       target:id,name:'press_key',
       description:motionOnly?'靠近钢琴，按 MIDI 21–108 的一枚实体琴键。只验证键程与回弹，不输出声音。':
         '站在琴键前，按 MIDI 21–108 的一枚实体琴键；音频启用后真实键程触发音源。',
@@ -95,7 +96,14 @@ export function mountScenePiano(scene,{actorId,id,label='三角钢琴',makeTrans
             typeof value.startedAt==='number'&&['sample-pack','open-grand'].includes(value.timbre)));
         return {verified:ok,kind:motionOnly?'entity-key-travel':'entity-key-travel-and-spatial-audio',note:value,physicsVerified:false};
       }
-    });
+    };
+    const record=world.store.get(id);
+    // Only the native motion-only built-in provider is reviewed for role use.
+    // Audio transport, external scores and ordinary project callbacks stay owner-only.
+    const actor=world.store.has(actorId)?world.store.get(actorId):null;
+    removeAction=motionOnly&&record.assetId==='grand_piano'&&record.manifest?.source?.kind==='builtin'&&
+      actor?.manifest?.type==='agent'&&actor.active!==false
+      ?registerHostResidentDevice(world.projectCapabilities,'piano-key',keyAction,{actorId}):scene.registerAction(keyAction);
     if(!motionOnly)removePlay=scene.registerAction({
       target:id,name:'play_score',description:'靠近钢琴，自动演奏已导入乐谱。一次操作即可，不需要逐键输入。',
       parameters:{type:'object',properties:{},additionalProperties:false},
