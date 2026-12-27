@@ -190,4 +190,3 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
   }
   return {object,benchTop,seatAnchor,keyIds,keyPoint,bindAudio,scorePlayer,onFrame(fn){onFrame=fn;},loadSamplePack,pressKey,update,read,stop,dispose};
 }
-

@@ -116,7 +116,7 @@ export async function createGrandTransport(context,destination,draw=()=>{},stere
   }
   function park(t,ring){
     const id=++revision;
-    voice.stop();base=t;pending=false;resumable=false;playing=ring;
+    voice.stop();base=t;pending=ring;resumable=false;playing=ring;
     ({state,i:cursor}=stateAt(events,t));update(true);
     if(!ring)return;
     const packed=packEvents(plan.events),start=t/speed;
@@ -148,5 +148,3 @@ export async function createGrandTransport(context,destination,draw=()=>{},stere
     volume(v){if(!Number.isFinite(v)||v<0||v>1)throw Error('音量无效');volume=v;voice.volume(v);},update,read,
     dispose(){if(closed)return;park(0,false);closed=true;voice.dispose();}};
 }
-
-

@@ -128,4 +128,3 @@ export function mountLifeMusicHall(scene,{actorId,id=pianoId,motionOnly=false}={
   }
   return {setFocused(value){focused=Boolean(value);piano?.scorePlayer().route(focused);},enableAudio,pressKey,loadScore,playScore,control,read,loadSamplePack,dispose};
 }
-

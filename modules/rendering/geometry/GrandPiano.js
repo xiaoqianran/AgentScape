@@ -137,4 +137,3 @@ export function createGrandPianoGeometry(THREE,{id='grand_piano',position=[0,0,0
   return view;
 }
 export const getGrandPianoGeometry=object=>instances.get(object);
-

@@ -668,4 +668,3 @@ export interface NativeSceneObserver {
 }
 export declare function createSceneObserver(native:{scene:any;camera?:any;renderer?:any},options?:{renderCurrent?:()=>void}):NativeSceneObserver;
 export declare function listProjectLibraries(): Array<{specifier:string;version:string;hash:string}>;
-

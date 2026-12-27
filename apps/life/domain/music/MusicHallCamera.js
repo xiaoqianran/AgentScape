@@ -39,4 +39,3 @@ export function createMusicHallCamera(scene, savedDistrictPose) {
     }
   };
 }
-
