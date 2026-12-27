@@ -27,7 +27,7 @@ export async function prepareWorld(storage, root, {
   const releaseAssets = () => {
     if (loaderReleased) return;
     loaderReleased = true;
-    assets.loader.gltfLoader.dispose?.();
+    assets.loader.gltfLoader?.dispose?.();
   };
   const cleanup = (runtime = null) => {
     const release = operation => {

@@ -198,7 +198,7 @@ export class NavigationSystem {
     for (const [id, record] of this.store?.entries?.() || []) {
       if (record.active===false || !this.isStaticRecord(record)) continue;
       const colliders=record.navigationColliders ?? record.manifest.navigationColliders ??
-        (!record.object ? record.manifest.physics.colliders : null);
+        (!record.object || record.object.transform ? record.manifest.physics?.colliders : null);
       if (record.transform && colliders != null) {
         solids.push({colliders, transform:record.transform});
         continue;
@@ -248,7 +248,7 @@ export class NavigationSystem {
     const {meshes,skipped,solids=[]}=this.collectStaticMeshes();
     let inputs,nativeInputCount=0;
     try{
-      const budget={triangles:0,vertices:0,colliders:0};
+      const budget={triangles:0,vertices:0,colliders:0,triangulateHull:this.backend.triangulateHull?.bind(this.backend)};
       const nativeInputs=[...await nativeColliderNavigationInputs(this.nativeEnvironmentColliders||[],undefined,budget),...await nativeFixedNavigationInputs(this.physics,budget)];
       for(const {colliders,transform} of solids) {
         const scale=uniformScaleValue(transform.scale);

@@ -68,12 +68,4 @@ export function spatialEntryAtRootPosition(entry, currentRootPosition, candidate
   return translateSpatialEntry(entry, candidate.clone().sub(current));
 }
 
-export function boxesOverlap(left, right, margin = 0) {
-  const inset = Math.max(0, Number.isFinite(margin) ? margin : 0);
-  const aminX = left.min.x + inset, aminY = left.min.y + inset, aminZ = left.min.z + inset;
-  const amaxX = left.max.x - inset, amaxY = left.max.y - inset, amaxZ = left.max.z - inset;
-  const bminX = right.min.x + inset, bminY = right.min.y + inset, bminZ = right.min.z + inset;
-  const bmaxX = right.max.x - inset, bmaxY = right.max.y - inset, bmaxZ = right.max.z - inset;
-  if (aminX > amaxX || aminY > amaxY || aminZ > amaxZ || bminX > bmaxX || bminY > bmaxY || bminZ > bmaxZ) return false;
-  return aminX <= bmaxX && amaxX >= bminX && aminY <= bmaxY && amaxY >= bminY && aminZ <= bmaxZ && amaxZ >= bminZ;
-}
+export {boxesOverlap} from './SpatialValues.js';

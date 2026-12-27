@@ -51,7 +51,7 @@ try {
     const cwd=join(root,ids.join('-')||'default'); mkdirSync(cwd);
     const overrides = Object.assign({},...ids.map(id=>solverVersions.get(id)));
     writeFileSync(join(cwd,'package.json'),JSON.stringify({name:'clean-headless-consumer',private:true,type:'module',overrides}));
-    for (const file of ['installed.mjs','extension-roundtrip.mjs','consumer-types.mts','storage-roundtrip.mjs','scheduler.mjs'])
+    for (const file of ['installed.mjs','forbid-three.mjs','extension-roundtrip.mjs','consumer-types.mts','storage-roundtrip.mjs','scheduler.mjs'])
       copyFileSync(join(sdk,'test',file),join(cwd,file));
     npm(['install','--ignore-scripts','--no-audit','--no-fund',info.get('runtime').tar,...ids.map(id=>info.get(id).tar)],cwd);
     const installed=json(join(cwd,'package-lock.json')).packages;
@@ -60,8 +60,9 @@ try {
       const matches=Object.entries(installed).filter(([k])=>k.endsWith('node_modules/'+pkg));
       assert.deepEqual(matches.map(([,v])=>v.version),[version],pkg+' tested solver version');
     }
-    for (const singleton of ['three','agentscape3d-runtime']) assert.equal(names.filter(n=>n===singleton).length,1,singleton);
-    if (!ids.length) assert.deepEqual(names,['agentscape3d-runtime','three','three-mesh-bvh','zod']);
+    assert.equal(names.filter(n=>n==='agentscape3d-runtime').length,1);
+    assert.ok(!names.some(n=>n==='three'||n==='three-mesh-bvh'),'headless installs must not include renderer packages');
+    if (!ids.length) assert.deepEqual(names,['agentscape3d-runtime','zod']);
     for (const id of families) {
       const p=info.get(id);
       for (const pkg of [p.name,...Object.keys(p.dependencies)]) assert.equal(names.includes(pkg),ids.includes(id),pkg);

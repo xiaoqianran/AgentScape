@@ -1,3 +1,5 @@
+import {partNode} from '../ObjectTransform.js';
+import {xyz} from '../spatial/SpatialValues.js';
 import { Errors } from '../../errors.js';
 import { getInteractionContract } from './InteractionContract.js';
 
@@ -25,7 +27,7 @@ export class ArticulationRuntime {
   actionSweepBounds(targetId, action, partName = null, samples = 9) {
     const record = this.store.get(targetId);
     const [name, part] = this.findPartForAction(record, action, partName);
-    const node = record.object.getObjectByName(part.node);
+    const node = partNode(record.object,part.node);
     const rest = this.physics.getPartRestPose(targetId, name);
     if (!node || !node.parent || !rest) return { checked:false, reason:'PART_REST_POSE_UNAVAILABLE', partName:name };
     if (part.joint.type === 'revolute' && Math.hypot(...(part.joint.childAnchor || [0,0,0])) > 1e-5) {
@@ -35,9 +37,9 @@ export class ArticulationRuntime {
     const live = this.physics.getArticulationState(targetId,name,{target});
     if (!live) return { checked:false, reason:'JOINT_COORDINATE_UNAVAILABLE', partName:name };
     const currentCoordinate = live.coordinate;
-    const swept=this.spatial?.articulationSweep?.(node,rest,live.localAxis,part.joint.type,currentCoordinate,target,samples);
+    const swept=this.spatial.articulationSweep ? this.spatial.articulationSweep(node,rest,live.localAxis,part.joint.type,currentCoordinate,target,samples) : this.physics.articulationSweepBounds(targetId,name,currentCoordinate,target,samples);
     if (!swept) return { checked:false, reason:'PART_SWEEP_EMPTY', partName:name };
-    return { checked:true, partName:name, action, currentCoordinate, target, bounds:{ min:swept.min.toArray(), max:swept.max.toArray() }, box:swept };
+    return { checked:true, partName:name, action, currentCoordinate, target, bounds:{ min:xyz(swept.min), max:xyz(swept.max) }, box:swept };
   }
 
   finish(task, result) {

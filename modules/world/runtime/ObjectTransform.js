@@ -1,9 +1,42 @@
 // Local entity poses are plain values. Save files and views receive detached arrays.
+// Host-owned native transforms and engine-owned plain poses meet only at this boundary.
+export function poseArray(value) {return Array.isArray(value)?[...value]:value.toArray();}
+export function localPoseOf(node) {
+  const t=node.transform??node;
+  return {position:poseArray(t.position),quaternion:poseArray(t.quaternion),scale:poseArray(t.scale)};
+}
+export function worldPoseOf(node) {
+  if(node.getWorldPosition) return {
+    position:node.getWorldPosition(node.position.clone()).toArray(),
+    quaternion:node.getWorldQuaternion(node.quaternion.clone()).toArray(),
+    scale:node.getWorldScale(node.scale.clone()).toArray()
+  };
+  const t=localPoseOf(node);
+  if(!node.parent)return t;
+  const p=worldPoseOf(node.parent);
+  return {position:addScaledVector(p.position,rotateVector(t.position.map((n,i)=>n*p.scale[i]),p.quaternion)),
+    quaternion:multiplyQuaternion(p.quaternion,t.quaternion),scale:t.scale.map((n,i)=>n*p.scale[i])};
+}
+export function fromWorldPose(node,position,quaternion) {
+  if(!node.parent)return {position,quaternion};
+  const parent=node.parent,p=worldPoseOf(parent),q=inverseQuaternion(p.quaternion);
+  return {position:parent.worldToLocal?parent.worldToLocal(parent.position.clone().fromArray(position)).toArray():
+    rotateVector(subtractVector(position,p.position),q).map((n,i)=>n/p.scale[i]),quaternion:multiplyQuaternion(q,quaternion)};
+}
+export function writeLocalPose(node,{position,quaternion,scale}) {
+  const t=node.transform??node;
+  for(const [key,val] of [['position',position],['quaternion',quaternion],['scale',scale]]){
+    if(!val)continue;
+    if(Array.isArray(t[key]))t[key]=[...val];else t[key].fromArray(val);
+  }
+  node.updateMatrixWorld?.(true);
+}
+export const partNode=(root,name)=>root.getObjectByName?.(name)??root.parts?.get(name);
 export function readTransform(record) {
   const {transform} = record;
   if (transform) return { position:[...transform.position], quaternion:[...transform.quaternion], scale:[...transform.scale] };
   const {object} = record;
-  return { position:object.position.toArray(), quaternion:object.quaternion.toArray(), scale:object.scale.toArray() };
+  return localPoseOf(object);
 }
 
 export function scenePose(record) {
@@ -11,13 +44,14 @@ export function scenePose(record) {
   return {position,quaternion,scale:scale[0]};
 }
 
+const components=['x','y','z','w'];
+const sameComponents=(values,source)=>values.every((v,i)=>v===(Array.isArray(source)?source[i]:source[components[i]]));
+
 export function commitPose(record, p, q, scale) {
   const t = record.transform;
   if (!t) return; // external legacy adapters
-  if (t.position[0]===p.x && t.position[1]===p.y && t.position[2]===p.z &&
-      t.quaternion[0]===q.x && t.quaternion[1]===q.y && t.quaternion[2]===q.z && t.quaternion[3]===q.w &&
-      t.scale[0]===scale.x && t.scale[1]===scale.y && t.scale[2]===scale.z) return;
-  p.toArray(t.position); q.toArray(t.quaternion); scale.toArray(t.scale);
+  if(sameComponents(t.position,p)&&sameComponents(t.quaternion,q)&&sameComponents(t.scale,scale))return;
+  t.position=poseArray(p);t.quaternion=poseArray(q);t.scale=poseArray(scale);
   record.markVisualChange?.();
 }
 
@@ -42,6 +76,12 @@ export function axisQuaternion(axis,angle) {
   return [...axis.map(v=>v*Math.sin(angle/2)),Math.cos(angle/2)];
 }
 export const quaternionAngle = (a,b) => 2*Math.acos(Math.min(1,Math.abs(dotVector(a,b))));
+// XYZ Euler angles, including the non-unique pole case, for inspection only.
+export function quaternionEulerXYZ([x,y,z,w]) {
+  const sinY=2*(x*z+w*y),pitch=Math.asin(Math.max(-1,Math.min(1,sinY)));
+  if(Math.abs(sinY)>=.9999999)return [Math.atan2(2*(y*z+w*x),1-2*(x*x+z*z)),pitch,0];
+  return [Math.atan2(2*(w*x-y*z),1-2*(x*x+y*y)),pitch,Math.atan2(2*(w*z-x*y),1-2*(y*y+z*z))];
+}
 export function quaternionYaw([x,y,z,w]) {
   return Math.abs(2*(y*z-w*x))<.9999999
     ? Math.atan2(2*(x*z+w*y),1-2*(x*x+y*y))

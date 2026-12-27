@@ -29,6 +29,11 @@ const recastConfig=(semantic,tuning)=>({
 // navmesh and tile cache. A failed initialization can be retried.
 let libraryPromise;
 export class RecastNavigationBackend extends NavigationBackend {
+  async triangulateHull(vertices) {
+    const {default:quickhull}=await import('quickhull3d/dist/quickhull3d.js');
+    const points=Array.from({length:vertices.length/3},(_,i)=>vertices.slice(i*3,i*3+3));
+    return quickhull(points).flat();
+  }
   constructor(tuning={}){
     super('recast-detour',{capabilities:['static-routing','route-query','dynamic-obstacles','obstacle-suppression','obstacle-replacement','debug-geometry','incremental-static-tiles','staged-build']});
     this.tuning={...DEFAULT_RECAST_TUNING,...tuning};

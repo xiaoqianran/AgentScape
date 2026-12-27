@@ -134,11 +134,16 @@ async function buildEngine() {
   for (const file of ['scope.js','lifecycle.js','display.js']) await copyFile(new URL('sdk/extras/'+file,root),new URL('sdk/extras/'+file,runtime));
   for (const directory of ['application', 'modules', 'foundation', 'apps/mcp-server', 'apps/server', 'apps/shared/node', 'public/assets']) {
     await cp(new URL(directory, root), new URL(directory, runtime), { recursive: true,
-      filter:source=>basename(source)!=='tasks.jsonl' });
+      filter:source=>!['tasks.jsonl','node_modules'].includes(basename(source)) });
   }
   await bundleFile(new URL('apps/shared/ThreeSourceAdapter.js', root), new URL('apps/shared/ThreeSourceAdapter.js', runtime));
   await copyFile(new URL('package-lock.json', root), new URL('package-lock.json', runtime));
   await copyFile(new URL('package.json', root), new URL('package.json', runtime));
+  // Preserve the source module graph: both SDKs use the very same kernel, not a second bundled engine.
+  const headless=new URL('sdk/runtime/',runtime);
+  await mkdir(headless,{recursive:true});
+  await cp(new URL('sdk/runtime/src/',root),new URL('src/',headless),{recursive:true});
+  await writeFile(new URL('package.json',headless),JSON.stringify({type:'module',imports:{'#physics-host':'./src/physics-host.js'}}));
   await copyFile(new URL('src/node.mjs', enginePackage), new URL('node.js', dist));
   await copyFile(new URL('src/physics.mjs', enginePackage), new URL('physics.js', dist));
   await copyFile(new URL('src/physics.d.ts', enginePackage), new URL('physics.d.ts', dist));

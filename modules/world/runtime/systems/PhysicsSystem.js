@@ -1,5 +1,9 @@
 import { commitPose, addScaledVector, distanceVector, dotVector, inverseQuaternion, multiplyQuaternion, normalizeVector, rotateVector, subtractVector } from '../ObjectTransform.js';
-import * as THREE from 'three';
+import { poseArray,boundsBox,axisQuaternion, fromWorldPose, localPoseOf, partNode, worldPoseOf, writeLocalPose } from '../ObjectTransform.js';
+const changedPose=(p,q,a,b)=>distanceVector(p,a)>1e-5 || 1-Math.abs(dotVector(q,b))>1e-10;
+const setWorldPose=(node,p,q)=>writeLocalPose(node,fromWorldPose(node,p,q));
+const partCache=node=>{const {position,quaternion}=localPoseOf(node);return {restLocalPosition:position,restLocalRotation:quaternion,lastLocalPosition:position,lastLocalRotation:quaternion};};
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 import { orderParts, ROOT_PART } from '../../../asset/model/parts.js';
 
 const array3 = (v) => [v.x, v.y, v.z];
@@ -38,6 +42,19 @@ const convexAabb = (vertices, position, rotation) => {
   return {position:min.map((v,i)=>(v+max[i])*.5),halfExtents:max.map((v,i)=>(v-min[i])*.5)};
 };
 
+function includeCollider(min,max,shape,position,rotation) {
+      let half,center=array3(position);
+      if(shape.kind==='box')half=boxAabbHalfExtents(shape.halfExtents,rotation);
+      else if(shape.kind==='cylinder')half=cylinderAabbHalfExtents(shape.radius,shape.halfHeight,rotation);
+      else if(shape.kind==='capsule')half=capsuleAabbHalfExtents(shape.radius,shape.halfHeight,rotation);
+      else if(shape.kind==='convexHull'&&shape.vertices?.length){
+        const box=convexAabb(shape.vertices,center,rotation);
+        center=box.position;half=box.halfExtents;
+      }else return false;
+      if(![...center,...half].every(Number.isFinite))return false;
+      for(let i=0;i<3;i++){min[i]=Math.min(min[i],center[i]-half[i]);max[i]=Math.max(max[i],center[i]+half[i]);}
+  return true;
+}
 const navigationObstacleDescriptor=(objectId,partName,i,{shape,position,rotation})=>{
   const id=`${objectId}:${partName}:${i}`;
   if(shape.kind==='box') {
@@ -83,17 +100,7 @@ export class PhysicsSystem {
     this.collisionPairs = new Map();
     this.collisionEvents = [];
     this.collisionGroupBits = new Map();
-    this.rootRotation = new THREE.Quaternion();
-    this.inverseRootRotation = new THREE.Quaternion();
-    this.partWorldRotation = new THREE.Quaternion();
-    this.partLocalRotation = new THREE.Quaternion();
-    this.rootWorldPosition = new THREE.Vector3();
-    this.partWorldPosition = new THREE.Vector3();
-    this.partLocalPosition = new THREE.Vector3();
     this.characterController = null;
-    this.parentWorldPosition = new THREE.Vector3();
-    this.parentWorldRotation = new THREE.Quaternion();
-    this.inverseParentWorldRotation = new THREE.Quaternion();
   }
 
   async init(characterControllerOptions = null) {
@@ -398,10 +405,7 @@ export class PhysicsSystem {
     if (!this.solverEnabled) return this.addTransformState(id, manifest, object);
     const createdBodies = [];
     try {
-      const worldPos = new THREE.Vector3();
-      const worldRot = new THREE.Quaternion();
-      object.getWorldPosition(worldPos);
-      object.getWorldQuaternion(worldRot);
+      const {position:worldPos,quaternion:worldRot}=worldPoseOf(object);
       const body=this.backend.createBody(this.world,{
         type:manifest.physics?.body || 'fixed', position:worldPos, rotation:worldRot,
         canSleep:manifest.physics?.canSleep ?? true, lockTranslation:manifest.physics?.lockTranslation, lockRotation:manifest.physics?.lockRotation
@@ -411,7 +415,7 @@ export class PhysicsSystem {
       this.backend.setBodyDynamics(body,manifest.physics || {});
       if(manifest.physics?.ccd != null) this.backend.setBodyCcd(body,manifest.physics.ccd);
 
-      const entry = { body, root: object, rootSpec:manifest.physics || {}, nativeNavigation:manifest.nativeNavigation===true, nativeArticulation:manifest.nativeArticulation===true, parts: new Map(), lastPosition: worldPos.clone(), lastRotation: worldRot.clone() };
+      const entry = { body, root: object, rootSpec:manifest.physics || {}, nativeNavigation:manifest.nativeNavigation===true, nativeArticulation:manifest.nativeArticulation===true, parts: new Map(), lastPosition: worldPos, lastRotation: worldRot };
       // Only links in a serial native assembly need stronger constraint
       // convergence; independent root joints keep their existing sleep policy.
       const coupledNative=new Set();
@@ -422,16 +426,13 @@ export class PhysicsSystem {
       const bodies = new Map([[ROOT_PART, body]]);
       for (const [partName, part] of orderParts(manifest.parts || {})) {
         if (!part.physics || !part.joint) continue;
-        const node = object.getObjectByName(part.node);
+        const node = partNode(object,part.node);
         if (!node) continue;
         const parentName = part.parent || ROOT_PART;
         const parentBody = bodies.get(parentName);
         if (!parentBody) throw new Error(`Part parent body not available: ${partName} -> ${parentName}`);
 
-        const partWorld = new THREE.Vector3();
-        const partRotation = new THREE.Quaternion();
-        node.getWorldPosition(partWorld);
-        node.getWorldQuaternion(partRotation);
+        const {position:partWorld,quaternion:partRotation}=worldPoseOf(node);
         const child=this.backend.createBody(this.world,{
           type:part.physics.body || 'dynamic', position:partWorld, rotation:partRotation,
           canSleep:coupledNative.has(partName)?false:(part.physics?.canSleep ?? true), additionalSolverIterations:coupledNative.has(partName)?12:0, lockTranslation:part.physics?.lockTranslation, lockRotation:part.physics?.lockRotation
@@ -443,7 +444,7 @@ export class PhysicsSystem {
 
         const joint=this.backend.createJoint(this.world,part,parentBody,child);
         bodies.set(partName, child);
-        entry.parts.set(partName, { body: child, joint, node, spec: part, parentName, restLocalRotation:node.quaternion.clone(), restLocalPosition:node.position.clone(), lastLocalRotation: node.quaternion.clone(), lastLocalPosition: node.position.clone() });
+        entry.parts.set(partName, { body: child, joint, node, spec: part, parentName, ...partCache(node) });
       }
 
       this.entries.set(id, entry);
@@ -457,24 +458,21 @@ export class PhysicsSystem {
   }
 
   addTransformState(id, manifest, object) {
-    object.updateMatrixWorld(true);
-    const worldPos = new THREE.Vector3();
-    const worldRot = new THREE.Quaternion();
-    object.getWorldPosition(worldPos);
-    object.getWorldQuaternion(worldRot);
+    object.updateMatrixWorld?.(true);
+    const {position:worldPos,quaternion:worldRot}=worldPoseOf(object);
     const entry = {
       body:null,
       root:object,
       rootSpec:manifest.physics || {},
       parts:new Map(),
-      lastPosition:worldPos.clone(),
-      lastRotation:worldRot.clone(),
+      lastPosition:worldPos,
+      lastRotation:worldRot,
       held:false,
       transformOnly:true
     };
     for (const [partName, part] of orderParts(manifest.parts || {})) {
       if (!part.joint) continue;
-      const node = object.getObjectByName(part.node);
+      const node = partNode(object,part.node);
       if (!node) continue;
       entry.parts.set(partName, {
         body:null,
@@ -482,39 +480,33 @@ export class PhysicsSystem {
         node,
         spec:part,
         parentName:part.parent || ROOT_PART,
-        restLocalRotation:node.quaternion.clone(),
-        restLocalPosition:node.position.clone(),
-        lastLocalRotation:node.quaternion.clone(),
-        lastLocalPosition:node.position.clone()
+        ...partCache(node)
       });
     }
     this.entries.set(id, entry);
     return entry;
   }
 
+  poseChanged(id,p,q){const e=this.entries.get(id);return e?changedPose(p,q,e.lastPosition,e.lastRotation):false;}
+
   bindPoseSink(sink) { this.poseSink = sink; }
 
   setPosition(id, position) {
     const entry = this.entries.get(id);
     if (!entry) return;
-    const next = new THREE.Vector3(...position);
     if (!entry.body) {
-      if (entry.root.parent) {
-        entry.root.parent.updateWorldMatrix(true, false);
-        entry.root.position.copy(entry.root.parent.worldToLocal(next.clone()));
-      } else entry.root.position.copy(next);
-      entry.root.updateMatrixWorld(true);
-      entry.lastPosition.copy(next);
+      setWorldPose(entry.root,position,worldPoseOf(entry.root).quaternion);
+      entry.lastPosition=[...position];
       this.poseSink?.(id,entry.root);
       return true;
     }
-    const delta = next.clone().sub(entry.lastPosition);
+    const delta=subtractVector(position,entry.lastPosition);
     this.backend.setBodyPose(entry.body,{position});
     this.backend.clearBodyMotion(entry.body,{linear:true,angular:false,wake:true});
     for (const { body } of entry.parts.values()) {
-      this.backend.translateBody(body,delta.toArray(),{clearLinearVelocity:true,wake:true});
+      this.backend.translateBody(body,delta,{clearLinearVelocity:true,wake:true});
     }
-    entry.lastPosition.copy(next);
+    entry.lastPosition=[...position];
   }
 
   canFreeze(id) {
@@ -562,29 +554,23 @@ export class PhysicsSystem {
   syncTransform(id, object) {
     const entry = this.entries.get(id);
     if (!entry) return;
-    object.updateMatrixWorld(true);
-    const p = new THREE.Vector3();
-    const q = new THREE.Quaternion();
-    object.getWorldPosition(p);
-    object.getWorldQuaternion(q);
+    object.updateMatrixWorld?.(true);
+    const {position:p,quaternion:q}=worldPoseOf(object);
     if (!entry.body) {
-      entry.lastPosition.copy(p);
-      entry.lastRotation.copy(q);
+      entry.lastPosition=p;
+      entry.lastRotation=q;
       for (const part of entry.parts.values()) {
-        part.lastLocalPosition.copy(part.node.position);
-        part.lastLocalRotation.copy(part.node.quaternion);
+        part.lastLocalPosition=localPoseOf(part.node).position;
+        part.lastLocalRotation=localPoseOf(part.node).quaternion;
       }
       return true;
     }
     this.backend.setBodyPose(entry.body,{position:p,rotation:q});
-    entry.lastPosition.copy(p);
-    entry.lastRotation.copy(q);
+    entry.lastPosition=p;
+    entry.lastRotation=q;
     for (const part of entry.parts.values()) {
-      const pp = new THREE.Vector3();
-      const pq = new THREE.Quaternion();
-      part.node.getWorldPosition(pp);
-      part.node.getWorldQuaternion(pq);
-      this.backend.setBodyPose(part.body,{position:pp,rotation:pq});
+      const pose=worldPoseOf(part.node);
+      this.backend.setBodyPose(part.body,{position:pose.position,rotation:pose.quaternion});
     }
   }
 
@@ -649,21 +635,8 @@ export class PhysicsSystem {
     if (entry.body) {
       this.backend.setBodyPose(entry.body,{position,rotation});
     }
-    if (entry.root.parent) {
-      entry.root.parent.updateWorldMatrix(true, false);
-      entry.root.position.copy(entry.root.parent.worldToLocal(new THREE.Vector3(...position)));
-    } else entry.root.position.fromArray(position);
-    entry.lastPosition.fromArray(position);
-    if (rotation) {
-      entry.lastRotation.fromArray(rotation);
-      if (entry.root.parent) {
-        entry.root.parent.getWorldQuaternion(this.parentWorldRotation);
-        entry.root.quaternion.copy(this.parentWorldRotation.invert()).multiply(entry.lastRotation);
-      } else {
-        entry.root.quaternion.copy(entry.lastRotation);
-      }
-    }
-    entry.root.updateMatrixWorld(true);
+    const q=rotation??worldPoseOf(entry.root).quaternion;
+    setWorldPose(entry.root,position,q);entry.lastPosition=[...position];entry.lastRotation=[...q];
     this.poseSink?.(id,entry.root);
     return true;
   }
@@ -771,10 +744,7 @@ export class PhysicsSystem {
     const pose=entry?.body ? this.backend.bodyPose(entry.body) : null;
     if (pose) return [...pose.position];
     if (!entry?.root) return null;
-    entry.root.updateWorldMatrix(true, false);
-    const world = new THREE.Vector3();
-    entry.root.getWorldPosition(world);
-    return world.toArray();
+    return worldPoseOf(entry.root).position;
   }
 
   getRotation(id) {
@@ -782,10 +752,7 @@ export class PhysicsSystem {
     const pose=entry?.body ? this.backend.bodyPose(entry.body) : null;
     if (pose) return [...pose.rotation];
     if (!entry?.root) return null;
-    entry.root.updateWorldMatrix(true, false);
-    const world = new THREE.Quaternion();
-    entry.root.getWorldQuaternion(world);
-    return world.toArray();
+    return worldPoseOf(entry.root).quaternion;
   }
 
   // Portable body checkpoint, not an exact snapshot of the solver/contact caches.
@@ -797,7 +764,7 @@ export class PhysicsSystem {
     const entry = this.entries.get(id);
     if (!entry) return null;
     const capture = (body, node) => ({
-      position:node.position.toArray(), rotation:node.quaternion.toArray(),
+      position:localPoseOf(node).position, rotation:localPoseOf(node).quaternion,
       ...(body ? {
         type:this.backend.bodyType(body),
         pose:this.backend.bodyPose(body),
@@ -819,7 +786,7 @@ export class PhysicsSystem {
   captureArticulationPose(id) {
     const entry = this.entries.get(id);
     return entry ? [...entry.parts].map(([partName,part]) => ({ partName,
-      position:part.node.position.toArray(), quaternion:part.node.quaternion.toArray(), motorTarget:part.motorTarget ?? null })) : [];
+      position:localPoseOf(part.node).position, quaternion:localPoseOf(part.node).quaternion, motorTarget:part.motorTarget ?? null })) : [];
   }
 
   // Save/history restoration only. Live manipulation never calls this method.
@@ -832,13 +799,13 @@ export class PhysicsSystem {
       if (!part) throw new Error('ARTICULATION_PART_NOT_FOUND');
       const limits = part.spec.joint.limits;
       if (pose.motorTarget != null && limits && (pose.motorTarget < limits[0] || pose.motorTarget > limits[1])) throw new Error('JOINT_LIMIT_EXCEEDED');
-      part.node.position.fromArray(pose.position); part.node.quaternion.fromArray(pose.quaternion);
+      writeLocalPose(part.node,pose);
     }
-    entry.root.updateMatrixWorld(true);
+    entry.root.updateMatrixWorld?.(true);
     for (const pose of poses) {
       const part = entry.parts.get(pose.partName), value = checkpoint.parts.find(item => item.name === pose.partName);
       value.position = pose.position; value.rotation = pose.quaternion; value.motorTarget = pose.motorTarget;
-      if (value.pose) value.pose = { position:part.node.getWorldPosition(new THREE.Vector3()).toArray(), rotation:part.node.getWorldQuaternion(new THREE.Quaternion()).toArray() };
+      if (value.pose) value.pose = { position:worldPoseOf(part.node).position, rotation:worldPoseOf(part.node).quaternion };
     }
     this.restoreObjectState(id, checkpoint);
   }
@@ -850,9 +817,7 @@ export class PhysicsSystem {
   restoreObjectState(id, item) {
     if (id !== item.id) throw new Error("Physics checkpoint id mismatch");
     const restore = (body, node, value) => {
-      node.position.fromArray(value.position);
-      node.quaternion.fromArray(value.rotation);
-      node.updateMatrixWorld(true);
+      writeLocalPose(node,{position:value.position,quaternion:value.rotation});
       if (!body) return;
       if (this.backend.bodyType(body) !== value.type) this.backend.setBodyType(body, value.type);
       this.backend.setBodyPose(body, { ...value.pose, wake:false });
@@ -869,8 +834,7 @@ export class PhysicsSystem {
     if (item.heldOriginalType == null) delete entry.heldOriginalType;
     else entry.heldOriginalType = item.heldOriginalType;
     restore(entry.body, entry.root, item.root);
-    entry.root.getWorldPosition(entry.lastPosition);
-    entry.root.getWorldQuaternion(entry.lastRotation);
+    ({position:entry.lastPosition,quaternion:entry.lastRotation}=worldPoseOf(entry.root));
     for (const value of item.parts) {
       const part = entry.parts.get(value.name);
       if (!part) throw new Error(`Physics checkpoint part missing: ${item.id}:${value.name}`);
@@ -879,8 +843,8 @@ export class PhysicsSystem {
       }
       part.motorTarget = value.motorTarget;
       restore(part.body, part.node, value);
-      part.lastLocalPosition.copy(part.node.position);
-      part.lastLocalRotation.copy(part.node.quaternion);
+      part.lastLocalPosition=localPoseOf(part.node).position;
+      part.lastLocalRotation=localPoseOf(part.node).quaternion;
     }
   }
 
@@ -902,20 +866,22 @@ export class PhysicsSystem {
   /** Solver-space bounds for registered native or managed root colliders. */
   manipulationBounds(id,partName=ROOT_PART) {
     const entry=this.entries.get(id),body=partName===ROOT_PART?entry?.body:entry?.parts.get(partName)?.body;
-    if(!body)return null;
+    if(!entry)return null;
     const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
-    for(const collider of this.backend.colliders(body)){
+    if(!body) {
+      const part=partName===ROOT_PART?null:entry.parts.get(partName);
+      const node=part?.node??entry.root,spec=part?.spec.physics??entry.rootSpec;
+      const pose=worldPoseOf(node);
+      for(const c of spec.colliders??[]){
+        const [x,y,z]=addScaledVector(pose.position,rotateVector(c.translation??[0,0,0],pose.quaternion));
+        const [a,b,d,w]=multiplyQuaternion(pose.quaternion,c.rotation??[0,0,0,1]);
+        const half=c.halfExtents;
+        if(!includeCollider(min,max,{...c,kind:c.shape,halfExtents:half?{x:half[0],y:half[1],z:half[2]}:null},{x,y,z},{x:a,y:b,z:d,w}))return null;
+      }
+    }
+    for(const collider of body?this.backend.colliders(body):[]){
       const {shape,position,rotation}=this.backend.colliderSnapshot(collider);
-      let half,center=array3(position);
-      if(shape.kind==='box')half=boxAabbHalfExtents(shape.halfExtents,rotation);
-      else if(shape.kind==='cylinder')half=cylinderAabbHalfExtents(shape.radius,shape.halfHeight,rotation);
-      else if(shape.kind==='capsule')half=capsuleAabbHalfExtents(shape.radius,shape.halfHeight,rotation);
-      else if(shape.kind==='convexHull'&&shape.vertices?.length){
-        const box=convexAabb(shape.vertices,center,rotation);
-        center=box.position;half=box.halfExtents;
-      }else return null;
-      if(![...center,...half].every(Number.isFinite))return null;
-      for(let i=0;i<3;i++){min[i]=Math.min(min[i],center[i]-half[i]);max[i]=Math.max(max[i],center[i]+half[i]);}
+      if(!includeCollider(min,max,shape,position,rotation))return null;
     }
     if(min.some((v,i)=>v>max[i]))return null;
     return {id,min,max,center:min.map((v,i)=>(v+max[i])*.5),size:subtractVector(max,min)};
@@ -1029,7 +995,7 @@ export class PhysicsSystem {
   getPartRestPose(id, partName) {
     const part = this.entries.get(id)?.parts.get(partName);
     if (!part) return null;
-    return { position:part.restLocalPosition.toArray(), rotation:part.restLocalRotation.toArray() };
+    return { position:[...part.restLocalPosition], rotation:[...part.restLocalRotation] };
   }
 
   getArticulationState(id, partName, { target = null } = {}) {
@@ -1038,25 +1004,16 @@ export class PhysicsSystem {
     if (!entry || !part?.node?.parent || part.spec?.joint?.type === 'fixed') return null;
     const parentFrame = part.parentName === ROOT_PART ? entry.root : entry.parts.get(part.parentName)?.node;
     if (!parentFrame) return null;
-    entry.root.updateWorldMatrix(true, true);
-    const parentWorldRotation = new THREE.Quaternion();
-    const nodeParentWorldRotation = new THREE.Quaternion();
-    parentFrame.getWorldQuaternion(parentWorldRotation);
-    part.node.parent.getWorldQuaternion(nodeParentWorldRotation);
     if(entry.nativeArticulation)return this.#nativeArticulationCoordinate(entry,part,{id,partName,target});
-    const axis = new THREE.Vector3(...(part.spec.joint.axis || [1,0,0])).normalize()
-      .applyQuaternion(parentWorldRotation)
-      .applyQuaternion(nodeParentWorldRotation.invert())
-      .normalize();
-    if (!Number.isFinite(axis.lengthSq()) || axis.lengthSq() < .99) return null;
-
+    const axis=normalizeVector(rotateVector(rotateVector(part.spec.joint.axis || [1,0,0],worldPoseOf(parentFrame).quaternion),inverseQuaternion(worldPoseOf(part.node.parent).quaternion)));
+    if(!(dotVector(axis,axis)>.99))return null;
+    const local=localPoseOf(part.node);
     let coordinate;
-    if (part.spec.joint.type === 'prismatic') {
-      coordinate = part.node.position.clone().sub(part.restLocalPosition).dot(axis);
-    } else {
-      const delta = part.node.quaternion.clone().multiply(part.restLocalRotation.clone().invert()).normalize();
-      const angle = 2 * Math.atan2(delta.x*axis.x + delta.y*axis.y + delta.z*axis.z, delta.w);
-      coordinate = Math.atan2(Math.sin(angle), Math.cos(angle));
+    if(part.spec.joint.type==='prismatic')coordinate=dotVector(subtractVector(local.position,part.restLocalPosition),axis);
+    else {
+      const delta=normalizeVector(multiplyQuaternion(local.quaternion,inverseQuaternion(part.restLocalRotation)));
+      const angle=2*Math.atan2(dotVector(delta.slice(0,3),axis),delta[3]);
+      coordinate=Math.atan2(Math.sin(angle),Math.cos(angle));
     }
     if (!Number.isFinite(coordinate)) return null;
     const wrap = (value) => part.spec.joint.type === 'revolute' ? Math.atan2(Math.sin(value),Math.cos(value)) : value;
@@ -1066,7 +1023,7 @@ export class PhysicsSystem {
       coordinate,target:Number.isFinite(target) ? target : null,error,
       tolerance:part.spec.joint.type === 'prismatic' ? .03 : .08,
       limits:part.spec.joint.limits ? [...part.spec.joint.limits] : null,
-      localAxis:axis.toArray(),
+      localAxis:axis,
       coordinateReference:'rest-zero-pose'
     };
   }
@@ -1081,9 +1038,9 @@ export class PhysicsSystem {
     const localPosition=rotateVector(subtractVector(childPose.position,parentPose.position),inverse);
     const localRotation=multiplyQuaternion(inverse,childPose.rotation);
     const type=part.spec.joint.type;
-    const delta=normalizeVector(multiplyQuaternion(localRotation,inverseQuaternion(part.restLocalRotation.toArray())));
+    const delta=normalizeVector(multiplyQuaternion(localRotation,inverseQuaternion([...part.restLocalRotation])));
     const wrap=n=>Math.atan2(Math.sin(n),Math.cos(n));
-    const coordinate=type==='prismatic'?dotVector(subtractVector(localPosition,part.restLocalPosition.toArray()),axis):
+    const coordinate=type==='prismatic'?dotVector(subtractVector(localPosition,[...part.restLocalPosition]),axis):
       wrap(2*Math.atan2(dotVector(delta.slice(0,3),axis),delta[3]));
     if(!Number.isFinite(coordinate))return null;
     return {id,partName,jointType:type,coordinate,target:Number.isFinite(target)?target:null,
@@ -1105,50 +1062,51 @@ export class PhysicsSystem {
     return [...moving];
   }
 
-  articulationColliderPoses(id, partName, coordinate) {
+  articulationColliderPoses(id,partName,coordinate) {
+    const result=this.#colliderPoses(id,partName,coordinate),root=this.entries.get(id)?.root;
+    // Compatibility for native hosts: historically callers receive their own vector/quaternion types.
+    if(result.checked&&root?.position?.clone)for(const c of result.colliders){
+      c.position=root.position.clone().fromArray(c.position);c.rotation=root.quaternion.clone().fromArray(c.rotation);
+    }
+    return result;
+  }
+  articulationSweepBounds(id,name,current,target,samples=9) {
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<samples;i++){
+      const result=this.#colliderPoses(id,name,current+(target-current)*(samples===1?1:i/(samples-1)));
+      if(!result.checked)return null;
+      for(const c of result.colliders){
+        const [x,y,z]=c.position,[a,b,d,w]=c.rotation;
+        if(!includeCollider(min,max,c.shape,{x,y,z},{x:a,y:b,z:d,w}))return null;
+      }
+    }
+    if(!min.every(Number.isFinite))return null;
+    return boundsBox(min.map(v=>v-.02),max.map(v=>v+.02));
+  }
+  #colliderPoses(id, partName, coordinate) {
     if (!this.backend.hasCapability('collision')) return {checked:false,reason:'PHYSICS_CAPABILITY_UNAVAILABLE',capability:'collision',id,partName,coordinate};
     const entry=this.entries.get(id);
     const part=entry?.parts.get(partName);
     if (!entry || !part?.node?.parent || !Number.isFinite(coordinate)) return {checked:false,reason:'PART_POSE_UNAVAILABLE',id,partName,coordinate};
     const state=this.getArticulationState(id,partName);
     if (!state) return {checked:false,reason:'JOINT_COORDINATE_UNAVAILABLE',id,partName,coordinate};
-    const childAnchor=new THREE.Vector3(...(part.spec.joint.childAnchor || [0,0,0]));
-    const parentRotation=new THREE.Quaternion();
-    part.node.parent.updateWorldMatrix(true,false);
-    if(entry.nativeArticulation){
-      const parent=part.parentName===ROOT_PART?entry.body:entry.parts.get(part.parentName)?.body;
-      const parentPose=this.backend.bodyPose(parent);
-      if(!parentPose)return {checked:false,reason:'JOINT_AXIS_UNAVAILABLE',id,partName,coordinate};
-      parentRotation.fromArray(parentPose.rotation);
-    }else part.node.parent.getWorldQuaternion(parentRotation);
-    const worldAxis=new THREE.Vector3(...state.localAxis).applyQuaternion(parentRotation).normalize();
-    if (!Number.isFinite(worldAxis.lengthSq()) || worldAxis.lengthSq()<.99) return {checked:false,reason:'JOINT_AXIS_UNAVAILABLE',id,partName,coordinate};
-
-    const bodyPose=this.backend.bodyPose(part.body);
-    const currentBodyPosition=new THREE.Vector3(...bodyPose.position);
-    const currentBodyRotation=new THREE.Quaternion(...bodyPose.rotation).normalize();
-    const delta=coordinate-state.coordinate;
-    const bodyPosition=currentBodyPosition.clone();
-    const bodyRotation=currentBodyRotation.clone();
-    if (part.spec.joint.type==='prismatic') {
-      bodyPosition.addScaledVector(worldAxis,delta);
-    } else {
-      const pivotWorld=childAnchor.clone().applyQuaternion(currentBodyRotation).add(currentBodyPosition);
-      bodyRotation.premultiply(new THREE.Quaternion().setFromAxisAngle(worldAxis,delta)).normalize();
-      bodyPosition.copy(pivotWorld).sub(childAnchor.clone().applyQuaternion(bodyRotation));
-    }
-
-    const inverseCurrent=currentBodyRotation.clone().invert();
-    const colliders=[];
-    for(const name of this.#articulationMovingParts(id,partName)) for(const [i,collider] of this.backend.colliders(entry.parts.get(name).body).entries()) {
-      const snapshot=this.backend.colliderSnapshot(collider);
-      const currentColliderPosition=new THREE.Vector3(snapshot.position.x,snapshot.position.y,snapshot.position.z);
-      const currentColliderRotation=new THREE.Quaternion(snapshot.rotation.x,snapshot.rotation.y,snapshot.rotation.z,snapshot.rotation.w).normalize();
-      const localPosition=currentColliderPosition.clone().sub(currentBodyPosition).applyQuaternion(inverseCurrent);
-      const localRotation=inverseCurrent.clone().multiply(currentColliderRotation).normalize();
-      const position=localPosition.clone().applyQuaternion(bodyRotation).add(bodyPosition);
-      const rotation=bodyRotation.clone().multiply(localRotation).normalize();
-      colliders.push({index:i,...(name!==partName?{partName:name}:{}),shape:snapshot.shape,shapeRef:snapshot.shapeRef,position,rotation});
+    const childAnchor=part.spec.joint.childAnchor || [0,0,0];
+    const parent=part.parentName===ROOT_PART?entry.body:entry.parts.get(part.parentName)?.body;
+    const parentRotation=entry.nativeArticulation?this.backend.bodyPose(parent)?.rotation:worldPoseOf(part.node.parent).quaternion;
+    if(!parentRotation)return {checked:false,reason:'JOINT_AXIS_UNAVAILABLE',id,partName,coordinate};
+    const worldAxis=normalizeVector(rotateVector(state.localAxis,parentRotation));
+    if(!(dotVector(worldAxis,worldAxis)>.99))return {checked:false,reason:'JOINT_AXIS_UNAVAILABLE',id,partName,coordinate};
+    const {position:current,rotation:rotation0}=this.backend.bodyPose(part.body),rotation=normalizeVector(rotation0);
+    const delta=coordinate-state.coordinate, slide=part.spec.joint.type==='prismatic';
+    const newRotation=slide?rotation:normalizeVector(multiplyQuaternion(axisQuaternion(worldAxis,delta),rotation));
+    const newPosition=slide?addScaledVector(current,worldAxis,delta):subtractVector(addScaledVector(current,rotateVector(childAnchor,rotation)),rotateVector(childAnchor,newRotation));
+    const inverse=inverseQuaternion(rotation),colliders=[];
+    for(const name of this.#articulationMovingParts(id,partName))for(const [i,collider] of this.backend.colliders(entry.parts.get(name).body).entries()){
+      const snapshot=this.backend.colliderSnapshot(collider),r=snapshot.rotation;
+      const relative=rotateVector(subtractVector(array3(snapshot.position),current),inverse);
+      const position=addScaledVector(newPosition,rotateVector(relative,newRotation));
+      const orientation=normalizeVector(multiplyQuaternion(newRotation,multiplyQuaternion(inverse,[r.x,r.y,r.z,r.w])));
+      colliders.push({index:i,...(name!==partName?{partName:name}:{}),shape:snapshot.shape,shapeRef:snapshot.shapeRef,position,rotation:orientation});
     }
     return {checked:true,id,partName,jointType:state.jointType,currentCoordinate:state.coordinate,coordinate,parentName:part.parentName,frameAssumption:'parent-pose-at-query',colliders};
   }
@@ -1196,8 +1154,8 @@ export class PhysicsSystem {
     }
     if (!covered || !Number.isFinite(minRadius)) return {checked:false,reason:'COLLIDER_EXTENT_UNAVAILABLE'};
     const maxTravel=part.spec.joint.type==='revolute' ? delta*maxLever : delta;
-    const resolution=THREE.MathUtils.clamp(minRadius*.35,.02,.08);
-    const count=THREE.MathUtils.clamp(Math.ceil(maxTravel/resolution)+1,minSamples,maxSamples);
+    const resolution=clamp(minRadius*.35,.02,.08);
+    const count=clamp(Math.ceil(maxTravel/resolution)+1,minSamples,maxSamples);
     return {checked:true,count,delta,maxTravel,resolution,colliders:covered,minRadius,maxLever:part.spec.joint.type==='revolute'?maxLever:null};
   }
 
@@ -1225,7 +1183,7 @@ export class PhysicsSystem {
       for(let i=0;i<count;i++) {
         const alpha=i/(count-1);
         const coordinate=current+(target-current)*alpha;
-        const pose=this.articulationColliderPoses(id,partName,coordinate);
+        const pose=this.#colliderPoses(id,partName,coordinate);
         if (!pose.checked) return pose;
         poses.push(pose);
       }
@@ -1240,8 +1198,8 @@ export class PhysicsSystem {
       let intersections=0;
       for(const left of a.colliders) for(const right of b.colliders) {
         if(this.backend.shapesIntersect(
-          left.shapeRef,left.position.toArray(),left.rotation,
-          right.shapeRef,right.position.toArray(),right.rotation
+          left.shapeRef,left.position,left.rotation,
+          right.shapeRef,right.position,right.rotation
         )) intersections+=1;
       }
       return intersections;
@@ -1301,7 +1259,7 @@ export class PhysicsSystem {
     const poseHits=(pose)=>{
       const hits=new Map();
       for(const source of pose.colliders) {
-        this.backend.intersectionsWithShape(this.world,source.position.toArray(),source.rotation,source.shapeRef,(other)=>{
+        this.backend.intersectionsWithShape(this.world,source.position,source.rotation,source.shapeRef,(other)=>{
           const provenance=this.provenanceOfCollider(other);
           if (provenance?.kind==='object' && (excluded.has(provenance.objectId) || excludedParts.has(`${provenance.objectId}:${provenance.partName || ROOT_PART}`))) return true;
           const key=keyOf(provenance,other);
@@ -1316,7 +1274,7 @@ export class PhysicsSystem {
     for(let i=0;i<sampling.count;i++) {
       const alpha=i/(sampling.count-1);
       const coordinate=state.coordinate+(target-state.coordinate)*alpha;
-      const pose=this.articulationColliderPoses(id,partName,coordinate);
+      const pose=this.#colliderPoses(id,partName,coordinate);
       if (!pose.checked) return {checked:false,reason:pose.reason,source:'trajectory',id,partName};
       poses.push(pose);
     }
@@ -1448,15 +1406,15 @@ export class PhysicsSystem {
   setCharacterYaw(id, yaw) {
     const entry = this.entries.get(id);
     if (!entry || !Number.isFinite(yaw)) return false;
-    const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
+    const rotation = axisQuaternion([0,1,0],yaw);
     if (entry.body) {
       if (this.backend.bodyType(entry.body)!=='kinematic') return false;
       this.backend.setBodyPose(entry.body,{rotation});
       this.backend.setBodyPose(entry.body,{rotation,next:true});
     }
-    entry.root.quaternion.copy(rotation);
-    entry.lastRotation.copy(rotation);
-    entry.root.updateMatrixWorld(true);
+    writeLocalPose(entry.root,{quaternion:rotation});
+    entry.lastRotation=rotation;
+    entry.root.updateMatrixWorld?.(true);
     this.poseSink?.(id,entry.root);
     return true;
   }
@@ -1488,16 +1446,11 @@ export class PhysicsSystem {
       if (limits.length === 2 && (target < limits[0] || target > limits[1])) return false;
       const state = this.getArticulationState(id, partName);
       if (!state) return false;
-      const axis = new THREE.Vector3(...state.localAxis).normalize();
-      if (part.spec.joint.type === 'prismatic') {
-        part.node.position.copy(part.restLocalPosition).addScaledVector(axis, target);
-      } else if (part.spec.joint.type === 'revolute') {
-        const rotation = new THREE.Quaternion().setFromAxisAngle(axis, target);
-        part.node.quaternion.copy(part.restLocalRotation).premultiply(rotation).normalize();
-      } else return false;
-      part.node.updateMatrixWorld(true);
-      part.lastLocalPosition.copy(part.node.position);
-      part.lastLocalRotation.copy(part.node.quaternion);
+      const axis=normalizeVector(state.localAxis);
+      if(part.spec.joint.type==='prismatic')writeLocalPose(part.node,{position:addScaledVector(part.restLocalPosition,axis,target)});
+      else if(part.spec.joint.type==='revolute')writeLocalPose(part.node,{quaternion:normalizeVector(multiplyQuaternion(axisQuaternion(axis,target),part.restLocalRotation))});
+      else return false;
+      ({position:part.lastLocalPosition,quaternion:part.lastLocalRotation}=localPoseOf(part.node));
       return true;
     }
     const motor=part.spec.joint.motor || {};
@@ -1530,9 +1483,9 @@ export class PhysicsSystem {
     // Navigation replacement currently owns one obstacle group, not an
     // entire subtree. Never advertise a partial parent-joint route proof.
     if(this.#articulationMovingParts(id,partName).length>1)return {checked:false,reason:'NATIVE_NAVIGATION_ASSEMBLY_REPLACEMENT_UNSUPPORTED'};
-    const pose=this.articulationColliderPoses(id,partName,target);
+    const pose=this.#colliderPoses(id,partName,target);
     if(!pose.checked)return pose;
-    const descriptors=pose.colliders.map(c=>navigationObstacleDescriptor(id,partName,c.index,c));
+    const descriptors=pose.colliders.map(c=>navigationObstacleDescriptor(id,partName,c.index,{...c,position:{x:c.position[0],y:c.position[1],z:c.position[2]},rotation:{x:c.rotation[0],y:c.rotation[1],z:c.rotation[2],w:c.rotation[3]}}));
     if(!descriptors.length||descriptors.some(c=>!c))return {checked:false,reason:'NATIVE_NAVIGATION_COLLIDER_UNSUPPORTED'};
     return {checked:true,currentCoordinate:pose.currentCoordinate,descriptors};
   }
@@ -1715,90 +1668,25 @@ export class PhysicsSystem {
 
   writeback(store, active = null) {
     let changed = false;
-    if (!this.solverEnabled) {
-      for (const [id, entry] of this.entries) {
-        const record = store.has(id) ? store.get(id) : null;
-        if (!record) continue;
-        record.object.updateMatrixWorld(true);
-        const p = new THREE.Vector3();
-        const q = new THREE.Quaternion();
-        record.object.getWorldPosition(p);
-        record.object.getWorldQuaternion(q);
-        commitPose(record,record.object.position,record.object.quaternion,record.object.scale);
-        if (p.distanceToSquared(entry.lastPosition) > 1e-10 || 1 - Math.abs(q.dot(entry.lastRotation)) > 1e-10) changed = true;
-        entry.lastPosition.copy(p);
-        entry.lastRotation.copy(q);
-        for (const part of entry.parts.values()) {
-          if (part.node.position.distanceToSquared(part.lastLocalPosition) > 1e-10 || 1 - Math.abs(part.node.quaternion.dot(part.lastLocalRotation)) > 1e-10) changed = true;
-          part.lastLocalPosition.copy(part.node.position);
-          part.lastLocalRotation.copy(part.node.quaternion);
-        }
+    for(const [id,entry] of this.entries){
+      if(!store.has(id))continue;
+      const record=store.get(id),object=record.object;
+      if(!this.solverEnabled||this.backend.bodyType(entry.body)!=='fixed'){
+        const pose=this.solverEnabled?this.backend.bodyPose(entry.body):worldPoseOf(object);
+        const p=pose.position,q=pose.rotation??pose.quaternion;
+        const lastP=Array.isArray(entry.lastPosition)?entry.lastPosition:poseArray(entry.lastPosition);
+        const lastQ=Array.isArray(entry.lastRotation)?entry.lastRotation:poseArray(entry.lastRotation);
+        if(active&&!active.has(id)&&!entry.parts.size&&p.every((v,i)=>v===lastP[i])&&q.every((v,i)=>v===lastQ[i])&&this.solverEnabled&&this.backend.bodyMotion(entry.body)?.sleeping)continue;
+        if(changedPose(p,q,lastP,lastQ))changed=true;
+        if(this.solverEnabled)setWorldPose(object,p,q);
+        const local=localPoseOf(object);commitPose(record,local.position,local.quaternion,local.scale);
+        entry.lastPosition=[...p];entry.lastRotation=[...q];
       }
-      return changed;
-    }
-
-    for (const [id, entry] of this.entries) {
-      const record = store.has(id) ? store.get(id) : null;
-      if (!record) continue;
-
-      if (this.backend.bodyType(entry.body)!=='fixed') {
-        const pose=this.backend.bodyPose(entry.body);
-        const p={x:pose.position[0],y:pose.position[1],z:pose.position[2]};
-        const q={x:pose.rotation[0],y:pose.rotation[1],z:pose.rotation[2],w:pose.rotation[3]};
-        const dx=p.x-entry.lastPosition.x;
-        const dy=p.y-entry.lastPosition.y;
-        const dz=p.z-entry.lastPosition.z;
-        const rotationDot=Math.abs(
-          entry.lastRotation.x*q.x+entry.lastRotation.y*q.y+
-          entry.lastRotation.z*q.z+entry.lastRotation.w*q.w
-        );
-        // Keep the solver and collision events live. Only skip redundant
-        // scene writes after the final sleeping pose has been published.
-        if (active && !active.has(id) && !entry.parts.size && !dx && !dy && !dz &&
-            entry.lastRotation.x===q.x && entry.lastRotation.y===q.y &&
-            entry.lastRotation.z===q.z && entry.lastRotation.w===q.w && this.backend.bodyMotion(entry.body)?.sleeping) continue;
-        if(dx*dx+dy*dy+dz*dz>1e-10 || 1-rotationDot>1e-10) changed=true;
-        const object = record.object;
-        this.rootWorldPosition.set(p.x, p.y, p.z);
-        this.rootRotation.set(q.x, q.y, q.z, q.w);
-        if (object.parent) {
-          object.parent.updateWorldMatrix(true, false);
-          object.parent.worldToLocal(this.rootWorldPosition);
-          object.parent.getWorldQuaternion(this.parentWorldRotation);
-          this.rootRotation.premultiply(this.parentWorldRotation.invert());
-        }
-        commitPose(record, this.rootWorldPosition, this.rootRotation, object.scale);
-        object.position.copy(this.rootWorldPosition);
-        object.quaternion.copy(this.rootRotation);
-        object.updateMatrixWorld(true);
-        entry.lastPosition.set(p.x,p.y,p.z);
-        entry.lastRotation.set(q.x,q.y,q.z,q.w);
-      }
-
-      for (const part of entry.parts.values()) {
-        const pose=this.backend.bodyPose(part.body);
-        const p={x:pose.position[0],y:pose.position[1],z:pose.position[2]};
-        const q={x:pose.rotation[0],y:pose.rotation[1],z:pose.rotation[2],w:pose.rotation[3]};
-        this.partWorldRotation.set(q.x,q.y,q.z,q.w);
-        this.partWorldPosition.set(p.x,p.y,p.z);
-        const parentNode = part.node.parent;
-        if (parentNode) {
-          parentNode.updateWorldMatrix(true, false);
-          parentNode.getWorldPosition(this.parentWorldPosition);
-          parentNode.getWorldQuaternion(this.parentWorldRotation);
-          this.inverseParentWorldRotation.copy(this.parentWorldRotation).invert();
-          this.partLocalRotation.copy(this.inverseParentWorldRotation).multiply(this.partWorldRotation);
-          this.partLocalPosition.copy(this.partWorldPosition).sub(this.parentWorldPosition).applyQuaternion(this.inverseParentWorldRotation);
-        } else {
-          this.partLocalRotation.copy(this.partWorldRotation);
-          this.partLocalPosition.copy(this.partWorldPosition);
-        }
-        if (1 - Math.abs(part.lastLocalRotation.dot(this.partLocalRotation)) > 1e-10 || part.lastLocalPosition.distanceToSquared(this.partLocalPosition) > 1e-10) changed = true;
-        part.node.quaternion.copy(this.partLocalRotation);
-        part.node.position.copy(this.partLocalPosition);
-        part.node.updateMatrixWorld(false);
-        part.lastLocalRotation.copy(this.partLocalRotation);
-        part.lastLocalPosition.copy(this.partLocalPosition);
+      for(const part of entry.parts.values()){
+        if(part.body){const pose=this.backend.bodyPose(part.body);setWorldPose(part.node,pose.position,pose.rotation);}
+        const local=localPoseOf(part.node);
+        if(changedPose(local.position,local.quaternion,part.lastLocalPosition,part.lastLocalRotation))changed=true;
+        part.lastLocalPosition=local.position;part.lastLocalRotation=local.quaternion;
       }
     }
     return changed;

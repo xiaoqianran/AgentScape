@@ -595,7 +595,7 @@ export declare function parseSceneProject(input: unknown): ManagedSceneProject;
 export declare const recipeSchema: { parse(input: unknown): unknown };
 export declare const assetPackageSchema: { parse(input: unknown): unknown };
 export declare const stylePackSchema: { parse(input: unknown): unknown };
-export declare const officialStylePacks: Readonly<Record<'realistic' | 'toon' | 'low-poly', Record<string, unknown>>>;
+export declare const officialStylePacks: Readonly<Record<'ink' | 'realistic' | 'toon' | 'low-poly', Record<string, unknown>>>;
 
 export interface WorldBlockRef { hash:string;bytes:number;kind?:string }
 export interface WorldLock {

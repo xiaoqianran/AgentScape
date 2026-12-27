@@ -1,4 +1,5 @@
-import { commitPose, addScaledVector, axisQuaternion, distanceVector, dotVector, inverseQuaternion, multiplyQuaternion, normalizeVector, quaternionAngle, subtractVector } from '../ObjectTransform.js';
+import {xyz} from '../spatial/SpatialValues.js';
+import { writeLocalPose,commitPose, addScaledVector, axisQuaternion, distanceVector, dotVector, inverseQuaternion, multiplyQuaternion, normalizeVector, quaternionAngle, subtractVector } from '../ObjectTransform.js';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 import { Errors } from '../../errors.js';
 import { compileInteractionContract } from '../interaction/InteractionContract.js';
@@ -172,7 +173,7 @@ export class InteractionSystem {
   notifyObjectTransform(id, reason) {
     const record = this.store.has(id) ? this.store.get(id) : null;
     if (record?.transform) {
-      const {position, quaternion, scale} = record.object;
+      const {position, quaternion, scale} = record.object.transform??record.object;
       commitPose(record, position, quaternion, scale);
     }
     return this.onObjectTransform?.(id, reason) ?? false;
@@ -206,7 +207,7 @@ export class InteractionSystem {
   move(id, position, {silent=false} = {}) {
     this.agentCoordinator?.assertAvailable(id);
     const record = this.assertSupports(id, 'move');
-    record.object.position.fromArray(position);
+    writeLocalPose(record.object,{position});
     this.physics.setPosition(id, position);
     this.notifyObjectTransform(id, 'interaction.move');
     if(!silent) this.events.emit('interaction', { action: 'move', id, position });
@@ -237,12 +238,12 @@ export class InteractionSystem {
     const p = this.spatial.findFreeSpace(id, targetId, placementOptions);
     if (!p) throw new Error(`No overlap-free placement found on ${targetId}`);
     this.pickup(id,{silent});
-    this.store.get(id).object.position.copy(p);
-    this.physics.setPosition(id, p.toArray());
+    writeLocalPose(this.store.get(id).object,{position:xyz(p)});
+    this.physics.setPosition(id, xyz(p));
     this.notifyObjectTransform(id, 'interaction.place');
     this.drop(id,{silent});
-    if(!silent) this.events.emit('interaction', { action: 'place', id, targetId, position: p.toArray() });
-    return { id, targetId, position: p.toArray().map((v) => Number(v.toFixed(3))) };
+    if(!silent) this.events.emit('interaction', { action: 'place', id, targetId, position: xyz(p) });
+    return { id, targetId, position: xyz(p).map((v) => Number(v.toFixed(3))) };
   }
 
 
@@ -257,17 +258,17 @@ export class InteractionSystem {
       poseClear:(candidate)=>this.physics.checkManifestPose(record.manifest,candidate,{excludeIds:[id]})
     });
     if (!position) return {status:'inside-blocked',reason:'NO_FREE_RECEPTACLE_SPACE',id,targetId,receptacleId};
-    record.object.position.copy(position);
-    this.physics.setPosition(id,position.toArray());
+    writeLocalPose(record.object,{position:xyz(position)});
+    this.physics.setPosition(id,xyz(position));
     this.notifyObjectTransform(id, 'interaction.place-inside');
-    record.object.updateWorldMatrix(true,true);
+    record.object.updateWorldMatrix?.(true,true);
     const containment=this.spatial.containmentGeometry(id,targetId,{receptacleId});
-    if(!silent) this.events.emit('interaction',{action:'place-inside',id,targetId,receptacleId:containment.receptacleId,position:position.toArray()});
+    if(!silent) this.events.emit('interaction',{action:'place-inside',id,targetId,receptacleId:containment.receptacleId,position:xyz(position)});
     return {
       status:containment.inside?'inside':'inside-unverified',id,targetId,
       receptacleId:containment.receptacleId || receptacleId,
       containmentVerified:containment.inside,
-      position:position.toArray().map((value)=>Number(value.toFixed(4)))
+      position:xyz(position).map((value)=>Number(value.toFixed(4)))
     };
   }
 
@@ -590,7 +591,7 @@ export class InteractionSystem {
     let release = this.spatial.findFreeSpace(heldId,targetId,{surfaceId,clearance,ignore:[actorId]});
     if (!release) throw Errors.placeUnavailable(actorId,targetId,'NO_FREE_SURFACE_SPACE',{heldId,surfaceId});
     const anchor = this.holdAnchor(actorId);
-    const releasePoint = release.toArray();
+    const releasePoint = xyz(release);
     const canReachRelease = (position) => {
       if(blockedPose && Math.hypot(position[0]-blockedPose[0],position[2]-blockedPose[2])<0.35)return false;
       const dx=releasePoint[0]-position[0], dz=releasePoint[2]-position[2];
@@ -618,9 +619,9 @@ export class InteractionSystem {
     if(!valid())return cancelled();
     release = this.spatial.findFreeSpace(heldId,targetId,{surfaceId,clearance,ignore:[actorId]});
     if (!release) return { status:'place-blocked', reason:'NO_FREE_SURFACE_SPACE_AFTER_APPROACH', actorId,targetId,heldId,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),stillHeld:true };
-    const reach = this.interactionStatus(actorId,targetId,{ignoreIds:[heldId],aimPoint:release.toArray(),allowClearEndpoint:true});
+    const reach = this.interactionStatus(actorId,targetId,{ignoreIds:[heldId],aimPoint:xyz(release),allowClearEndpoint:true});
     if (!reach.interactable) return { status:'place-blocked', reason:reach.inRange ? 'LINE_OF_SIGHT_BLOCKED' : 'OUT_OF_RANGE', actorId,targetId,heldId,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,stillHeld:true };
-    const reorientation = this.reorientHeldToward(actorId,heldId,release.toArray());
+    const reorientation = this.reorientHeldToward(actorId,heldId,xyz(release));
     // The swept turn restored both poses. Keep the reservation and retry once
     // from a distinct reachable stance, without changing the release checks.
     if(!blockedPose && reorientation.reason==='CARRY_REORIENT_BLOCKED' && valid()){
@@ -634,11 +635,11 @@ export class InteractionSystem {
     }
     if (!reorientation.clear) return { status:'place-blocked', reason:'CARRY_REORIENT_BLOCKED', actorId,targetId,heldId,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,reorientation,stillHeld:true };
     const originalPosition=this.physics.getPosition(heldId);
-    const releaseDistance=originalPosition ? distanceVector(originalPosition,release.toArray()) : Infinity;
+    const releaseDistance=originalPosition ? distanceVector(originalPosition,xyz(release)) : Infinity;
     if (releaseDistance>DEFAULT_INTERACTION_DISTANCE) return {
       status:'place-blocked',reason:'RELEASE_OUT_OF_RANGE',actorId,targetId,heldId,
       pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,reorientation,
-      heldPosition:originalPosition?[...originalPosition]:null,release:release.toArray(),releaseDistance:Number(releaseDistance.toFixed(3)),stillHeld:true
+      heldPosition:originalPosition?[...originalPosition]:null,release:xyz(release),releaseDistance:Number(releaseDistance.toFixed(3)),stillHeld:true
     };
     const moved=this.transferHeldToRelease(actorId,heldId,release);
     if (!moved.clear) return {status:'place-blocked',reason:moved.reason==='HELD_BODY_UNAVAILABLE'?'HELD_BODY_UNAVAILABLE':'PLACE_TRANSFER_BLOCKED',actorId,targetId,heldId,transfer:moved.transfer,stillHeld:true};
@@ -651,7 +652,7 @@ export class InteractionSystem {
     this.notifyObjectTransform(heldId, 'interaction.place');
     return {
       ...settled, actorId,targetId,heldId,pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),reach,reorientation,
-      release:release.toArray().map((value)=>Number(value.toFixed(4))),
+      release:xyz(release).map((value)=>Number(value.toFixed(4))),
       transfer:transfer.map(({point,clear,code,blockedBy,toi})=>({point,clear,...(code?{code}:{}),...(blockedBy?{blockedBy}:{}),...(Number.isFinite(toi)?{toi}: {})})),
       stillHeld:false
     };

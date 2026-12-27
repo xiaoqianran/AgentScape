@@ -1,6 +1,6 @@
-import { createRuntimeAssets } from '../../../modules/asset/RuntimeAssets.js';
+import {createHeadlessAssets} from '../../../modules/asset/loading/HeadlessAssets.js';
+import { createBlankHeadlessWorld } from '../../../modules/world/runtime/HeadlessHost.js';
 import { assetManifests } from '../../../modules/asset/registry/manifests/index.js';
-import { createBlankWorld } from '../../../modules/world/content/blankWorld.js';
 import { EnvironmentPlugins } from '../../../application/scene/WorldDocument.js';
 import { exportWorld as save, prepareWorld as prepare, importWorld as restore } from '../../../application/scene/WorldPreparation.js';
 import { worldStorageError } from '../../../application/scene/WorldStorage.js';
@@ -22,9 +22,9 @@ function assertSupported(runtime) {
 
 function storageOptions(options) {
   return {...options,
-    plugins:new EnvironmentPlugins().register('blank-world',{create:()=>createBlankWorld()}),
+    plugins:new EnvironmentPlugins().register('blank-world',{create:()=>createBlankHeadlessWorld()}),
     builtinOnly:true,
-    createAssets:()=>createRuntimeAssets({manifests:builtins,headless:true})
+    createAssets:createHeadlessAssets
   };
 }
 

@@ -1,5 +1,23 @@
 # AgentScape Engine (optional)
 
+### Running without Three.js
+
+Use `agentscape3d-engine/headless` to start the same world kernel without importing the browser, WebGL, DOM, or Three.js. The legacy root (`AgentScape.open/attach`) still exposes visual/native APIs. This subpath changes module loading, **not** the install size of the full engine package.
+
+```js
+import {createHeadlessWorld} from 'agentscape3d-engine/headless';
+import {createRapierPhysics} from 'agentscape3d-engine/headless/rapier';
+import {createRecastNavigation} from 'agentscape3d-engine/headless/recast';
+const world=createHeadlessWorld({physicsFactory:createRapierPhysics,navigationBackendFactory:createRecastNavigation});
+try {
+  await world.init();
+  await world.commands.spawn('cup',{id:'cup',position:[0,2,0]});
+  for(let n=0;n<120;n++) world.simulation.step();
+} finally {world.dispose();}
+```
+
+Physics and navigation are opt-in; without a solver the runtime tracks transforms only. Visual-only meshes, GPU picking, sounds, and image effects require a rendering or audio host. The standalone `agentscape3d-runtime` tarball is the lightweight development distribution.
+
 Install with npm install agentscape3d-engine three.
 
 **agentscape3d-engine** contains the existing full WorldRuntime, physics engine, asset processing, Node integration, and explicit MCP server entry. None of these components is required by agentscape3d Core.
