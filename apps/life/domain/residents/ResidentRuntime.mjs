@@ -61,18 +61,62 @@ export function plan(state,minute,location,finance,profile){
   }
   return {day,calls,choice,agenda,view};
 }
-export async function choose(plan,policy,signal){
+export const defaultPolicyTimeoutMs=25000;
+export const validPolicyTimeout=ms=>Number.isSafeInteger(ms)&&ms>=1&&ms<=60000;
+
+// A stopped wait is not proof that the callback's actual transport stopped.
+// Reserve one flight per configured callback (including same-process reopen),
+// and retain it until the underlying promise settles, even after cancellation.
+const policyFlights=new WeakMap();
+export function reservePolicyTransport(policy){
+  if(typeof policy!=='function'||policyFlights.has(policy))return null;
+  let started=false,finished=false;
+  const finish=()=>{
+    if(finished)return;finished=true;
+    if(policyFlights.get(policy)===lease)policyFlights.delete(policy);
+  };
+  const lease=Object.freeze({
+    start(view,signal){
+      if(started||finished)throw Error('LIFE_POLICY_LEASE_INVALID');
+      started=true;
+      const task=Promise.resolve().then(()=>{signal.throwIfAborted();return policy(view,signal);});
+      task.then(finish,finish); // Consume late rejection; never release on timeout alone.
+      return task;
+    },
+    release(){if(!started)finish();}
+  });
+  policyFlights.set(policy,lease);
+  return lease;
+}
+export async function choose(plan,policy,signal,{timeoutMs=defaultPolicyTimeoutMs,reservation}={}){
   const {choice,view,calls}=plan;
+  if(!validPolicyTimeout(timeoutMs))throw Error('LIFE_POLICY_TIMEOUT_INVALID');
+  if(signal?.aborted)return null;
   if(policy==='utility')return {action:rankActions(view,plan.utility)[0].action,source:'rule'};
   if(!policy||view.actions.length===1||calls>=24)return {action:choice,source:'rule'};
+  const lease=reservation===undefined?reservePolicyTransport(policy):reservation;
+  const fallback={action:choice,source:'fallback'};
+  if(!lease)return fallback; // A previous noncooperative flight still owns the slot.
+  const request=new AbortController();
+  let interrupt;
+  const stopped=new Promise(resolve=>{interrupt=resolve;});
+  const stop=()=>{interrupt();request.abort();};
+  signal?.addEventListener('abort',stop,{once:true});
+  const timer=setTimeout(stop,timeoutMs);
   try{
-    // Keep the resident's history, memory and approved choices host-owned.
-    const value=await policy(structuredClone(view),signal);
+    if(signal?.aborted){stop();return null;}
+    // Keep history and approved choices host-owned. Race the actual transport
+    // even when the callback never observes its abort signal.
+    const value=await Promise.race([lease.start(structuredClone(view),request.signal),stopped]);
+    if(signal?.aborted)return null;
     const action=value?.actionId;
-    if(value&&Object.keys(value).length===1&&view.actions.includes(action))
+    if(!request.signal.aborted&&value&&Object.keys(value).length===1&&view.actions.includes(action))
       return {action,source:'model'};
   }catch{/* Transport failure never grants a new action. */}
-  return {action:choice,source:'fallback'};
+  finally{
+    clearTimeout(timer);signal?.removeEventListener('abort',stop);lease.release();
+  }
+  return signal?.aborted?null:fallback;
 }
 export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const {action,source}=decision;

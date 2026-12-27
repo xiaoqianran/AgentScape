@@ -82,6 +82,50 @@ The committed state includes economy.lamp (ownerId, price, onCounter, installed)
 
 The real process regressions lose the purchase reply after successful commit, then recover the same receipt and balance 4. They kill the placement process either after fsync of a candidate containing actual ON(shop_lamp, home_desk) but immediately before atomic rename, or after commit before the HTTP reply. The former restores the prior counter pose, balance 4, and an unknown placement which cannot be blindly retried; the latter restores the same verified home support and same purchase ledger. Neither path charges twice or reexecutes an ambiguous placement.
 
+## Bounded optional resident policy
+
+A trusted embedded host may set `autonomy: {policy, policyTimeoutMs: 25000}`
+(or use the existing default rule/utility/goap/duo modes without a callback).
+The callback has a 25-second wall-clock decision deadline by default, bounded
+to 1–60000 ms when explicitly configured. The host sends a detached planning
+view and accepts only one available action ID. A failed connection, malformed
+reply or timeout may select the current plan's local fallback; pause, close,
+or stale world/clock revision **discards** the old decision instead.
+A normal admitted physical job still runs through the original serialized
+world and receipt path.
+
+Timer and manual wakes independently service the clock and at most one due
+physical obligation, even while the optional model is waiting. A manual
+wake that admits a new decision waits for its bounded result; a second wake
+during model I/O services the obligation lane without joining that model wait.
+The timer never holds its pending bit across model I/O. No missed simulation frames, already committed physical jobs, or retired
+suggestions replay after a host restart. Current
+committed-sequence and calendar-revision checks still run before execution;
+crossing a game-minute boundary can discard a stale prompt. At the normal
+time scale (60 real seconds per game minute) an ordinary bounded response can
+complete between revisions; highly accelerated clocks should use a rule
+policy or accept this conservative invalidation.
+
+Before dispatch, the host reserves one actual in-process transport slot
+and one durable daily model-call budget (24 per day). A cancelled reserved
+attempt is not refunded. If a noncooperative callback ignores cancellation,
+its unresolved underlying promise retains that one slot for the configured
+callback identity, including a same-process host reopen. Further fresh
+decisions can use local fallback without starting or charging another
+transport. Late success or rejection cannot commit the retired proposal and
+releases the slot only when the actual promise settles. This is a bounded
+waiting/concurrency guarantee for promise-returning callbacks, not preemption
+of arbitrary synchronous JavaScript or a guarantee that an external provider
+stops processing after a network abort or process exit.
+
+Real regressions in `tests/server/life-policy-lifecycle.test.js` exercise
+separate timer-only and manual-only physical home-break arrivals during a
+nonresponsive policy, pause/close/reopen, repeated fallback without duplicate
+transport/wage/purchase receipts, late rejected and valid old replies, an actual
+24-call cancellation budget and next-day recovery, a calendar-only stale
+revision, and a delayed healthy choice that physically navigates to Studio.
+No paid external model is used.
+
 ## Content-bound resident work
 
 `districtActivities.js` owns the default district's work effects, availability,
