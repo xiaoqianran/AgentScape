@@ -16,8 +16,8 @@ Factory: `modules/world/content/valleyCommon.js#createValleyCommon`.
 - South: home `[-9,0,8]`; basin `[8,0,8]`.
 - Exposes a standard `root/floor/colliders/navigationRoot/layout/camera/views/dispose`.
   The host owns scene registration and the factory disposes its own resources.
-- Catalog/SceneProject registration is intentionally left to the integrator to
-  avoid conflicting with the environment-asset contract in parallel work.
+- Available in the built-in Studio catalog and managed SceneProject as
+  `environment:{type:"builtin",id:"valley-common"}`. The default world is unchanged.
 - Actors, furniture and additional props are separate existing SDK assets,
   not duplicated world/runtime state.
 
