@@ -398,7 +398,7 @@ export interface PlanterBedReading extends PlanterBedState {
   status:PlanterBindingStatus;sampleAvailable:boolean;exposed:boolean|null;temperatureC:number|null;valveFraction:number|null;irrigationEnabled:boolean;
 }
 export interface PlanterHandle {
-  read():{fault:string|null;tank:(PlanterTankState&{status:PlanterBindingStatus})|null;beds:PlanterBedReading[]};
+  read():{fault:string|null;tank:(PlanterTankState&{status:PlanterBindingStatus;available:boolean})|null;beds:PlanterBedReading[]};
   setIrrigationEnabled(id:string,enabled:boolean):void;
   quiesce():void;snapshot():PlanterSnapshot;dispose():void;
 }
