@@ -735,7 +735,6 @@ export class RenderingSystem {
   /** Viewport quality only; world simulation and export resolution remain independent. */
   setPixelRatioScale(scale) {
     if (!Number.isFinite(scale) || scale < 0.5 || scale > 2) throw new RangeError('RenderingSystem pixelRatioScale must be between 0.5 and 2');
-    if (scale === this.pixelRatioScale) return false;
     this.pixelRatioScale = scale;
     return this.resize();
   }
@@ -745,14 +744,19 @@ export class RenderingSystem {
     const height = this.container.clientHeight;
     if (!width || !height || !this.camera || !this.renderer) return false;
     const ratio = worldPixelRatio(width, height, this.pixelRatioScale, this.drawingBufferLimits);
-    this.resizeDevicePixelRatio = nativePixelRatio();
-    if (width === this.resizeWidth && height === this.resizeHeight && ratio === this.resizePixelRatio) return false;
+    const deviceRatio = nativePixelRatio();
+    if (width === this.resizeWidth && height === this.resizeHeight && ratio === this.resizePixelRatio) {
+      this.resizeDevicePixelRatio = deviceRatio;
+      return false;
+    }
+    // Commit camera and resolution only after allocation succeeds.
+    resizeDrawingBuffer(this.renderer, width, height, ratio);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.resizeDevicePixelRatio = deviceRatio;
     this.resizePixelRatio = ratio;
     this.resizeWidth = width;
     this.resizeHeight = height;
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    resizeDrawingBuffer(this.renderer, width, height, ratio);
     return true;
   }
 

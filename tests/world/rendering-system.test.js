@@ -164,6 +164,22 @@ describe('RenderingSystem', () => {
     expect(()=>new RenderingSystem({container:{},scene:new THREE.Scene(),pixelRatioScale:2.5}))
       .toThrow(RangeError);
   });
+  it('retries a failed buffer allocation without caching a false resolution',async()=>{
+    const h=createHarness();
+    const rendering=new RenderingSystem({container:h.container,scene:new THREE.Scene(),
+      rendererFactory:h.rendererFactory,controlsFactory:h.controlsFactory});
+    try {
+      await rendering.init();
+      const before=rendering.diagnostics().resolution;
+      h.container.clientWidth+=100;
+      h.renderer.setSize.mockImplementationOnce(()=>{throw Error('allocation');});
+      expect(()=>rendering.resize()).toThrow('allocation');
+      expect(rendering.diagnostics().resolution.cssWidth).toBe(before.cssWidth);
+      expect(rendering.resize()).toBe(true);
+      expect(rendering.resize()).toBe(false);
+    } finally { rendering.dispose(); }
+  });
+
   it('renders a native 4K viewport and updates DPR without a CSS resize', async () => {
     const h=createHarness();
     vi.stubGlobal('devicePixelRatio',1);
