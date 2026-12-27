@@ -349,7 +349,9 @@ export async function withResidentShiftHost(options,serve){
         if(closed||signal.aborted)return;
         await enqueue(async()=>{
           if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
-          await perform(resident,state,intent,minute,decision);
+          // Do not persist an unchosen rule suggestion as an unfinished utility goal.
+          const selected=policy==='utility'&&intent.utility?{...intent,agenda:intent.utility.agenda}:intent;
+          await perform(resident,state,selected,minute,decision);
         });
       }
 

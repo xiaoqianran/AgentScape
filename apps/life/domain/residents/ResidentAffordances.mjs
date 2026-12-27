@@ -98,7 +98,10 @@ export function withResidentOffers(intent,offers){
   const prefer=offers[0].score>60;
   const choice=prefer?offers[0].action:intent.choice;
   const agenda=prefer?[choice,...intent.agenda].slice(0,5):intent.agenda;
-  return {...intent,choice,agenda,view:{...view,agenda,preferred:prefer?choice:view.preferred,
+  // Utility compares live need and approach cost with the original goals.
+  // Keep the fallback agenda for rule/model policies out of that comparison.
+  const utility={preferred:view.preferred,agenda:view.agenda,scores:new Map(offers.map(o=>[o.action,o.score]))};
+  return {...intent,choice,agenda,utility,view:{...view,agenda,preferred:prefer?choice:view.preferred,
     actions:[...view.actions,...offers.map(o=>o.action)],
     offers:offers.map(({action,need,approach})=>({action,need,approach}))}};
 }

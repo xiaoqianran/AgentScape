@@ -67,7 +67,7 @@ export function plan(state,minute,location,finance,profile){
 }
 export async function choose(plan,policy,signal){
   const {choice,view,calls}=plan;
-  if(policy==='utility')return {action:rankActions(view)[0].action,source:'rule'};
+  if(policy==='utility')return {action:rankActions(view,plan.utility)[0].action,source:'rule'};
   if(!policy||view.actions.length===1||calls>=24)return {action:choice,source:'rule'};
   try{
     // Keep the resident's history, memory and approved choices host-owned.

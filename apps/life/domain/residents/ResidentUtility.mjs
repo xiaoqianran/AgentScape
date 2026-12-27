@@ -1,9 +1,11 @@
 // Rank only actions already admitted by the planner. Stable ties retain planner order.
-export function rankActions(view) {
-  const {actions, energy, enjoyment, history, memory, preferred, agenda, carried, day} = view;
+export function rankActions(view,utility) {
+  const {actions, energy, enjoyment, history, memory, carried, day} = view;
+  const {preferred,agenda}=utility??view;
   return actions.map(action => {
     const last = memory.lastSuccess[action];
     const reasons = {
+      ...(utility?.scores.has(action)?{opportunity:utility.scores.get(action)}:{}),
       goal: action === preferred ? 100 : agenda.includes(action) ? 45 : 0,
       carry: carried.includes(action) ? 12 : 0,
       recovery: ['home','rest'].includes(action) ? Math.max(0, 45-energy)*2 : 0,
