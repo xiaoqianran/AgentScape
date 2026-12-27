@@ -583,6 +583,19 @@ it('keeps incoming manifests out of the registry when preflight rejects an objec
   expect(world.assetModule.hasAsset('incoming_cup')).toBe(false);
 });
 
+it('retires each asset loader once when disposal interrupts a world commit',async()=>{
+ const world=await createWorld(),snapshot=world.snapshot();
+ const previous=vi.fn(),next=vi.fn();
+ world.releaseImportedAssets=previous;
+ const environment={id:world.environment.id,root:new THREE.Group(),colliders:[],dispose:vi.fn()};
+ vi.spyOn(world.serializer,'applyScene').mockImplementationOnce(async()=>world.dispose());
+ await expect(world.installWorld({snapshot,environment,releaseAssets:next,
+   assetModule:createAssetModule({manifestStore:null,libraryStore:null})})).rejects.toMatchObject({code:'WORLD_RUNTIME_DISPOSED'});
+ expect(previous).toHaveBeenCalledOnce();
+ expect(next).toHaveBeenCalledOnce();
+ expect(environment.dispose).toHaveBeenCalledOnce();
+});
+
 it('keeps the installed environment when cleanup and commit notification throw',async()=>{
   const world=await createWorld();
   const snapshot=world.snapshot();
@@ -637,6 +650,38 @@ it('starts independent prerequisites together and releases only after all settle
  expect(rendering.dispose).toHaveBeenCalledOnce();
  expect(world.physics.world).toBeNull();
  expect(world.ready).toBe(false);
+});
+
+it('releases the world when a ready listener queues disposal before init settles',async()=>{
+ const world=new WorldRuntime({assetModule:createAssetModule({manifestStore:null,libraryStore:null}),
+   environmentFactory:()=>({id:'ready-env',root:new THREE.Group(),colliders:[]})});
+ worlds.push(world);
+ const disposePhysics=vi.spyOn(world.physics,'dispose');
+ world.events.on('runtime.ready',()=>queueMicrotask(()=>world.dispose()));
+ await expect(world.init()).rejects.toMatchObject({code:'WORLD_RUNTIME_DISPOSED'});
+ world.dispose();
+ expect(disposePhysics).toHaveBeenCalledOnce();
+ expect(world.physics.world).toBeNull();
+ expect(world.navigation).toBeNull();
+});
+
+it('releases an invalid factory environment without masking the validation error',async()=>{
+ const environment={root:new THREE.Group(),dispose:vi.fn(()=>{throw Error('cleanup');})};
+ const world=new WorldRuntime({assetModule:createAssetModule({manifestStore:null,libraryStore:null}),environmentFactory:()=>environment});
+ worlds.push(world);
+ await expect(world.init()).rejects.toMatchObject({code:'ENVIRONMENT_INVALID'});
+ expect(environment.dispose).toHaveBeenCalledOnce();
+ expect(world.disposalErrors).toHaveLength(1);
+});
+
+it('rejects invalid portals before touching the running environment',async()=>{
+ const world=await createWorld();
+ const previous=world.environment,physics=world.physics.world,navigation=world.navigation;
+ await expect(world.replaceEnvironment({root:new THREE.Group(),colliders:[],portals:[{}]}))
+   .rejects.toMatchObject({code:'PORTAL_DEFINITION_INVALID'});
+ expect(world.environment).toBe(previous);
+ expect(world.physics.world===physics).toBe(true);
+ expect(world.navigation===navigation).toBe(true);
 });
 
 it('disposes a late environment and never revives a closed runtime',async()=>{

@@ -34,12 +34,11 @@ import { SemanticWorldView } from './semantic/SemanticWorldView.js';
 import { EntityCapabilityRegistry } from './EntityCapabilityRegistry.js';
 import { WorldNpcSystem } from './WorldNpcSystem.js';
 import { WorldAgentSystem, MAX_RUNTIME_AGENTS } from './WorldAgentSystem.js';
-import { WorldPortalSystem, portalDefinitions } from './WorldPortalSystem.js';
+import { WorldPortalSystem } from './WorldPortalSystem.js';
 import { RUNTIME_VERSION } from '../../../foundation/version.js';
-import { releaseWorldEnvironment } from './WorldResources.js';
+import { releaseWorldEnvironment, validateWorldEnvironment, trackRetiredResources } from './WorldResources.js';
 
 const hostFor = runtime => runtime.sceneHost;
-const validRoot = (runtime,root) => !!(root?.isObject3D || runtime.sceneHost.acceptsRoot?.(root));
 const unmount = (scene,node) => scene instanceof Set ? scene.delete(node) : scene.remove(node);
 const mounted = (scene,node) => scene instanceof Set ? scene.has(node) : node?.parent===scene;
 function syncRecord(record,node) {
@@ -223,12 +222,21 @@ export class WorldRuntimeKernel extends WorldState {
     if (this.disposed) return Promise.reject(Object.assign(new Error('WORLD_RUNTIME_DISPOSED'),{code:'WORLD_RUNTIME_DISPOSED'}));
     if (this.initializing) return this.initializing;
     if (this.ready) return Promise.resolve(this);
-    this.initializing=Promise.resolve().then(()=>this.initialize()).catch(error=>{
-      this.disposed=true;
-      this.ready=false;
-      this.releaseResources();
-      throw error;
-    }).finally(()=>{this.initializing=null;});
+    this.initializing=Promise.resolve().then(async()=>{
+      try {
+        await this.initialize();
+        // A runtime.ready listener may have queued disposal while init still owns cleanup.
+        this.assertInitializing();
+        return this;
+      } catch(error) {
+        this.disposed=true;
+        this.ready=false;
+        this.releaseResources();
+        throw error;
+      } finally {
+        this.initializing=null;
+      }
+    });
     return this.initializing;
   }
   assertInitializing() {
@@ -276,18 +284,22 @@ export class WorldRuntimeKernel extends WorldState {
   async addEnvironment() {
     if (!this.environmentFactory) throw new Error('WorldRuntime requires an environmentFactory');
     const environment = await this.environmentFactory({ scene:this.scene, renderer:this.rendering?.renderer || null });
-    if(this.disposed){environment?.dispose?.();this.assertInitializing();}
-    this.installEnvironment(environment);
+    try {
+      this.assertInitializing();
+      this.installEnvironment(environment);
+    } catch (error) {
+      // Once installed, the normal runtime teardown owns the environment.
+      if (this.environment !== environment) {
+        try { releaseWorldEnvironment(environment); }
+        catch (cleanupError) { (this.disposalErrors??=[]).push(cleanupError); }
+      }
+      throw error;
+    }
     return environment;
   }
 
   installEnvironment(environment) {
-    if (!validRoot(this,environment?.root) || !Array.isArray(environment.colliders)) {
-      const error=new TypeError('Runtime environment requires a host-compatible root and colliders');
-      error.code='ENVIRONMENT_INVALID';
-      throw error;
-    }
-    portalDefinitions(environment);
+    validateWorldEnvironment(this.sceneHost,environment);
     this.environment = environment;
     this.environmentFloor = environment.floor || null;
     this.sceneGraph?.setEnvironmentSemantics(environment.id, environment.semantics);
@@ -346,11 +358,7 @@ export class WorldRuntimeKernel extends WorldState {
       error.code='ENVIRONMENT_REPLACE_REQUIRES_EMPTY_WORLD';
       throw error;
     }
-    if (!validRoot(this,environment?.root) || !Array.isArray(environment.colliders)) {
-      const error=new TypeError('Runtime environment requires a host-compatible root and colliders');
-      error.code='ENVIRONMENT_INVALID';
-      throw error;
-    }
+    validateWorldEnvironment(this.sceneHost,environment);
     const previous=this.environment || null;
     if(!this.restoring&&previous!==environment&&nativePhysicsBindings(this).size)throw Object.assign(new Error('NATIVE_PHYSICS_ENVIRONMENT_REPLACE_UNSUPPORTED'),{code:'NATIVE_PHYSICS_ENVIRONMENT_REPLACE_UNSUPPORTED'});
     if (previous===environment) return {status:'environment-ready',environmentId:environment.id || null,previousEnvironmentId:previous?.id || null,reused:true};
@@ -752,6 +760,7 @@ export class WorldRuntimeKernel extends WorldState {
     };
     checkCommit();
     this.serializer.validate(snapshot,this);
+    validateWorldEnvironment(this.sceneHost,environment);
     return this.exclusiveMutation('world:commit', async () => {
       checkCommit();
       const previous = this.snapshot(), oldAssets = this.assetModule, oldEnvironment = this.environment;
@@ -761,17 +770,7 @@ export class WorldRuntimeKernel extends WorldState {
       if(snapshot.nativePhysics)prepareNativePhysics(this,snapshot.nativePhysics,snapshot.objects);
       const authority = captureWorldAuthority(this), physics = this.physics.captureState();
       const running = this.simulation.running;
-      const releaseRetired = () => {
-        if (this.environment !== oldEnvironment) {
-          try { releaseWorldEnvironment(oldEnvironment); }
-          catch (error) { console.warn('Previous environment disposal failed', error); }
-        }
-        if (this.releaseImportedAssets !== oldReleaseAssets) {
-          try { oldReleaseAssets?.(); }
-          catch (error) { console.warn('Previous asset loader disposal failed', error); }
-        }
-      };
-      const stopDisposing = this.events.on('world.disposing', releaseRetired);
+      const releaseRetired = trackRetiredResources(this);
       this.simulation.pause(); this.restoring = true; this.ruleRuntime.suspendEvents();
       try {
         await this.clearObjects({ silent: true });
@@ -806,7 +805,6 @@ export class WorldRuntimeKernel extends WorldState {
         }
         throw failure;
       } finally {
-        stopDisposing();
         releaseRetired();
         this.restoring = false;
         this.ruleRuntime.resumeEvents();
