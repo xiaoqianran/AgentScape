@@ -1,13 +1,48 @@
-# Optional computer: Modal Sandbox
+# Modal Runtime
 
-**Only for running an agent's own Node/Python programs.** Opening a room, displaying known HTML and clicking or typing into the existing desk do not provision a computer. Keep using the [screen provider](../modal.mjs) for those operations. Do not run guest code in the [trusted browser Function](../modal_app.py).
+Use `createModalRuntime({python,app,volume,targets})` from `index.mjs`.
+CloudDesk reads MODAL_HOST_PYTHON, AGENTSCAPE_MODAL_APP, AGENTSCAPE_MODAL_VOLUME
+and optional AGENTSCAPE_MODAL_TARGETS. The last setting is a host-owned JSON
+allowlist. Replace these example values with trusted deployed services.
+
+```json
+{"math.sum":{"mode":"function","app":"example-math","fn":"sum_values"},"preview":{"mode":"app","url":"https://example--preview.modal.run/"}}
+```
+
+Only register services safe for the authorized author. Functions receive one
+JSON value. Apps receive an HTTPS JSON POST without redirects or credentials.
+Each target allows one outstanding call per runtime, 64 KiB input, 256 KiB
+reply and a 150 s host deadline. Timeout does not prove cloud cancellation.
+Set resource limits on deployed services. No implicit retry or deployment.
+Screen and JEV adapters retain their authenticated and audio protocols.
+
+CloudDesk author tool `home_compute` accepts these examples.
+
+```json
+{"target":"math.sum","input":{"values":[1,2]}}
+{"target":"preview","mode":"app","input":{"id":42}}
+{"target":"project","input":{"files":{"main.py":"print(1)"},"run":["main.py"]}}
+{"target":"desktop","input":{"profile":"windows-desktop","op":{"action":"frame"}}}
+```
+
+Auto selects by target. Explicit mode mismatches fail. Without a catalog,
+only project and desktop are available. Legacy computer tools remain valid.
+Call home_computer_close before switching profiles. Browser and Studio
+use disposable guests without the resident Volume.
+The host passes trusted identity separately to `execute(owner,{target,input,mode})`,
+`inspect(owner)` and `close(owner)`. Host project input uses {project,run,export}.
+Inspect and close apply to private sessions.
+
+## Private Sandbox
+
+**Only for running an agent's own Node/Python programs.** Opening a room, displaying known HTML and clicking or typing into the existing desk do not provision a computer. Keep using the [screen provider](./index.mjs) for those operations. Do not run guest code in the [trusted browser Function](./app.py).
 
 ## Host API
 
 No package changes to Core, Engine, Studio or the browser. In a **trusted Node server**, construct one provider, using an absolute path to a dedicated Python with `modal==1.7.1` and an existing operator-owned Modal App. Credentials stay with that Python host. No App/Volume/Secret is created by name. A valid call to `runProject` **allocates a paid CPU Sandbox**; merely importing or constructing the provider does not.
 
 ```js
-import {modalComputerProvider} from './services/workspace-providers/modal-sandbox/index.mjs';
+import {modalComputerProvider} from './services/runtimes/modal/index.mjs';
 const computer = modalComputerProvider({python: configuredPython, app: configuredModalApp});
 
 // Verify world membership and computer permission server-side. Do not copy owner
@@ -58,7 +93,7 @@ Offline checks include an injected fake cloud, the real Python SDK configuration
 Use `modalSessionProvider` from `session.mjs` for a sequence of small commands. Each singleton host starts at most two active guests, and permits only one writer per world/actor (a new session cannot take over a still-open lease). Use the authenticated owner from your existing session, never a user-provided owner or a sandbox ID.
 
 ```js
-import {modalSessionProvider} from './services/workspace-providers/modal-sandbox/index.mjs';
+import {modalSessionProvider} from './services/runtimes/modal/index.mjs';
 const computer=modalSessionProvider({python:configuredPython,app:configuredModalApp});
 const result=await computer.runProject(owner,{project,run:['main.mjs'],export:['main.mjs','answer.txt']});
 // Save result.project in the trusted private project store before the next call.
@@ -78,7 +113,7 @@ PC2 live smoke (2026-12-25): Modal SDK 1.7.1, first creation call 27.609 s, subs
 Provision a dedicated, operator-owned **v2** Volume once (`modal volume create --version=2 <dedicated-volume>`) and a dedicated Modal App. Never point this at model weights, shared application secrets or a mixed-use volume. The formal private-computer configuration is:
 
 ```js
-import {modalSessionProvider} from './services/workspace-providers/modal-sandbox/index.mjs';
+import {modalSessionProvider} from './services/runtimes/modal/index.mjs';
 const provider=modalSessionProvider({python:configuredPython,app:configuredModalApp,volume:configuredPrivateVolume});
 ```
 

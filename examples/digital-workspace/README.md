@@ -56,10 +56,10 @@ node examples/digital-workspace/demo.mjs --local-backend --show
 
 ## Modal CPU 模板（可选，未在线验收）
 
-[modal_app.py](../../services/workspace-providers/modal_app.py) 不进入 npm 包、不请求 GPU。只有人工部署才会创建 Modal 资源，可能产生计算费用。需要 Modal 环境内的 `agentscape-screen` Secret（键 `AGENTSCAPE_SCREEN_TOKEN`，至少 24 字符）和单独的 [Proxy Auth](https://modal.com/docs/guide/webhook-proxy-auth)；不要把它们写入仓库。已自行准备资源且确认费用时，可从仓库根目录执行：
+[app.py](../../services/runtimes/modal/app.py) 不进入 npm 包、不请求 GPU。只有人工部署才会创建 Modal 资源，可能产生计算费用。需要 Modal 环境内的 `agentscape-screen` Secret（键 `AGENTSCAPE_SCREEN_TOKEN`，至少 24 字符）和单独的 [Proxy Auth](https://modal.com/docs/guide/webhook-proxy-auth)；不要把它们写入仓库。已自行准备资源且确认费用时，可从仓库根目录执行：
 
 ~~~sh
-modal deploy services/workspace-providers/modal_app.py
+modal deploy services/runtimes/modal/app.py
 ~~~
 
 宿主 **Node.js 服务端**调用 `modalHttpWorkspaceProvider(deployedUrl,{token,key,secret})` 后交给 `openWorkspace`。不要将此配置打包到浏览器。模板使用 [Modal Web Server](https://modal.com/docs/guide/webhooks) 和最多一个 CPU 容器，Chromium 只显示固定离线页面；容器回收会丢弃会话，调用方需重新打开。它**不是**在运行任意不受信任 Agent 代码的专属 Sandbox，也不支持恢复私人浏览器会话。

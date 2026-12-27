@@ -51,3 +51,27 @@ it('scopes optional real MCP tools by authorized account, world and grant; revoc
     expect(closed).toContain(calls[1][0]);
   }finally{await Promise.allSettled([...clients.map(c=>c.close()),...servers.map(s=>s.close())]);}
 });
+
+it('routes auto and explicit sandbox calls over real MCP without trusting client deployment names',async()=>{
+  const role={owner:'a',worldId:'house',actorId:'helper'};
+  const server=new McpServer({name:'runtime',version:'1'}),client=new Client({name:'test',version:'1'});
+  const provider={
+    targets:[{target:'sum',mode:'function'},{target:'ping',mode:'app'}],
+    async execute(owner,{target,input}){return [owner.actor,target,input];},
+    async runProject(owner,{run}){return run;},async desktop(){return {png:'YQ=='};},async close(){}
+  };
+  createHomeComputerTools({provider,roles:{active:()=>true},allow:()=>true})(server,role);
+  const [a,b]=InMemoryTransport.createLinkedPair();
+  await server.connect(a);await client.connect(b);
+  try{
+    expect((await client.listTools()).tools.some(t=>t.name==='home_compute')).toBe(true);
+    const call=args=>client.callTool({name:'home_compute',arguments:args});
+    for(const target of ['sum','ping']){
+      const result=await call({target,input:{a:1}});
+      expect(JSON.parse(result.content[0].text)).toEqual({untrusted:['helper',target,{a:1}]});
+    }
+    expect((await call({mode:'sandbox',target:'project',input:{run:['app.py']}})).content[0].text).toBe('["app.py"]');
+    expect((await call({target:'desktop',input:{profile:'windows-desktop',op:{action:'frame'}}})).content[0].type).toBe('image');
+    expect((await call({target:'project',input:{run:['../app.py']}})).isError).toBe(true);
+  }finally{await client.close();await server.close();}
+});

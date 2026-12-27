@@ -44,3 +44,32 @@ test('real Python pipe rejects input before importing Modal or allocating', {ski
   for(let i=0;i<2;i++)
     await assert.rejects(provider.runProject(alice,{...request,run:['invalid']}), /Invalid computer request/);
 });
+
+import {createModalRuntime} from './index.mjs';
+const targets={sum:{mode:'function',app:'sample',fn:'sum'},ping:{mode:'app',url:'https://sample.modal.run'}};
+test('auto and explicit routing never infer deployments from user data',async()=>{
+  const calls=[];
+  const sandbox={runProject:(o,v)=>[o,v],desktop:(o,p,v)=>[o,p,v],inspect:()=>null};
+  const r=createModalRuntime({targets},{sandbox,call:async(_,route,input)=>{calls.push(route.mode);return input;}});
+  for(const target of ['sum','ping']){
+    assert.equal(await r.execute(alice,{target,input:12}),12);
+    await r.execute(alice,{target,mode:targets[target].mode,input:{}});
+  }
+  assert.deepEqual(calls,['function','function','app','app']);
+  assert.deepEqual(await r.execute(alice,{mode:'sandbox',target:'project',input:request}),[alice,request]);
+  for(const profile of ['linux-desktop','windows-desktop'])
+    assert.deepEqual(await r.desktop(alice,profile,{action:'frame'}),[alice,profile,{action:'frame'}]);
+  assert.equal(r.inspect(alice).session,null);
+  for(const target of ['constructor','missing','sum','project'])
+    await assert.rejects(r.execute(alice,{mode:'app',target}));
+  for(const url of ['https://localhost','https://x.modal.run.evil','http://x.modal.run'])
+    assert.throws(()=>createModalRuntime({targets:{bad:{mode:'app',url}}},{sandbox}));
+});
+test('one in-flight call per target, no automatic replay after failure',async()=>{
+  let fail;
+  const r=createModalRuntime({targets},{sandbox:{},call:()=>new Promise((_,reject)=>{fail=reject;})});
+  const pending=r.execute(alice,{target:'sum'});
+  await assert.rejects(r.execute(alice,{target:'sum'}),/Unavailable/);
+  fail(Error('offline'));await assert.rejects(pending,/offline/);
+  const again=r.execute(alice,{target:'sum'});fail(Error('later'));await assert.rejects(again,/later/);
+});

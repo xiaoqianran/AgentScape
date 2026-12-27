@@ -1,10 +1,10 @@
 import {it,expect,vi} from 'vitest';
 import {cloudDesk} from '../../apps/agent-host/CloudDesk.mjs';
 
-function setup(){
+function setup(extra={}){
   const a={owner:'o',worldId:'w',actorId:'a'},b={...a,actorId:'b'};
   const live=new Set([a,b]),notify=vi.fn(),browse=vi.fn(async()=>({title:'page'}));
-  const provider={close:vi.fn(),runProject:vi.fn(),desktop:vi.fn(async()=>({png:'YWJj'}))};
+  const provider={...extra,close:vi.fn(),runProject:vi.fn(),desktop:vi.fn(async()=>({png:'YWJj'}))};
   let time=0;
   const desk=cloudDesk({authorRole:a,reviewerRole:b,provider,notify,now:()=>time,
     roles:{active:r=>live.has(r)},domains:['example.com'],browse});
@@ -41,4 +41,20 @@ it('blocks lookalikes, nonstandard ports, credentials and revoked results',async
   browse.mockImplementationOnce(async()=>{revoke();return 'private';});
   expect((await writer.home_browser_read({url:'https://example.com'})).isError).toBe(true);
   await desk.dispose();
+});
+
+it('author can select a configured compute target but cannot override authority or receive late results',async()=>{
+  const execute=vi.fn(async()=>7);
+  const {writer,reader,revoke}=setup({targets:[{target:'sum',mode:'function'}],execute});
+  expect(reader.home_compute).toBeUndefined();
+  const args={target:'sum',input:{n:6}};
+  for(const extra of [{target:'unknown'},{owner:'other'},{url:'https://example.com'},{mode:'sandbox'}])
+    expect((await writer.home_compute({...args,...extra})).isError).toBe(true);
+  expect(execute).not.toHaveBeenCalled();
+  expect(JSON.parse((await writer.home_compute(args)).content[0].text)).toEqual({untrusted:7});
+  expect(execute).toHaveBeenCalledWith(expect.objectContaining({actor:'a'}),{...args,mode:'auto'});
+  const late=writer.home_compute(args);revoke();
+  expect((await late).isError).toBe(true);
+  expect((await writer.home_compute(args)).isError).toBe(true);
+  expect(execute).toHaveBeenCalledTimes(2);
 });

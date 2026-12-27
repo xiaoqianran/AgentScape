@@ -3,7 +3,7 @@ import {Mesh,PlaneGeometry,MeshBasicMaterial,Texture,Scene} from 'three';
 import {attach} from '../../sdk/typescript/src/core.js';
 import {createDisplay,displayPlugin,displayStateCodec,screenPoint,elementSource,textureSource} from '../../sdk/extras/display.js';
 import {openWorkspace} from '../../sdk/extras/workspace.js';
-import {modalWorkspaceProvider} from '../../services/workspace-providers/modal.mjs';
+import {modalWorkspaceProvider} from '../../services/runtimes/modal/index.mjs';
 
 const make=()=>new Mesh(new PlaneGeometry(),new MeshBasicMaterial());
 const lease=()=>({texture:new Texture(),width:10,height:8,click:vi.fn(),dispose:vi.fn()});

@@ -1,5 +1,4 @@
-import {spawn} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {renderModalProject} from '../../services/runtimes/modal/index.mjs';
 import {requestJsonProposal} from './TaskModelClient.js';
 import sharp from 'sharp';
 
@@ -14,16 +13,6 @@ export async function design(task,env=process.env){
 }
 
 export async function renderProject(project,env=process.env){
-  const input=JSON.stringify(project);
-  if(Buffer.byteLength(input)>96000)throw Error('Project too large');
-  const path=fileURLToPath(new URL('../../services/workspace-providers/modal-sandbox/studio.py',import.meta.url));
-  const data=await new Promise((resolve,reject)=>{
-    const child=spawn(env.MODAL_HOST_PYTHON,['-E','-s','-B',path,env.AGENTSCAPE_MODAL_APP],{windowsHide:true,timeout:360000,stdio:['pipe','pipe','ignore']});
-    let text='';
-    child.stdout.on('data',b=>{text+=b;if(text.length>3100000)child.kill();});
-    child.on('error',reject);child.stdin.on('error',reject);
-    child.on('close',code=>code===0?resolve(Buffer.from(text.trim(),'base64')):reject(Error('Cloud project failed')));
-    child.stdin.end(input);
-  });
+  const data=await renderModalProject(env,project);
   return (await sharp(data,{limitInputPixels:960*500}).resize(960,500).png().toBuffer()).toString('base64');
 }

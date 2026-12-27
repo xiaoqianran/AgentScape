@@ -91,6 +91,10 @@ export function modalSessionProvider({python,app,volume,idleMs=300000}, launch=s
       if(!volume||!['linux-desktop','windows-desktop'].includes(profile))throw TypeError('Invalid desktop configuration');
       const {desktop}=await send(owner,profile,{desktop:op});return desktop;
     },
+    inspect(owner){
+      const id=identity(owner),e=active.get(keyFor(id));
+      return e?.id.session===id.session?{profile:e.profile,busy:!!e.pending,closing:e.closing}:null;
+    },
     async close(owner){
       const id=identity(owner),e=active.get(keyFor(id));
       if(!e)return;
