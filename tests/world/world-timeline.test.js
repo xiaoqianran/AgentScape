@@ -106,3 +106,23 @@ it('does not serialize or retarget live observed sound to a same-ID replacement'
   timeline.schedule(3,cue);expect(timeline.snapshot().cues).toHaveLength(1);
   world.simulation.step();expect(timeline.snapshot().sounds).toHaveLength(1);
 });
+
+it('cancels only the exact observed sound even within a due batch or after delivery',()=>{
+  const world={events:new EventBus(),store:new Map(),entities:new Map()};
+  const timeline=new WorldTimeline(world);
+  world.simulation=new SimulationSession({executeStep:()=>true,afterStep:({tick})=>timeline.advance(tick)});
+  const actor={transform:{position:[0,0,0],quaternion:[0,0,0,1]}};
+  const first={transform:{position:[1,0,0],quaternion:[0,0,0,1]}};
+  const second={transform:{position:[2,0,0],quaternion:[0,0,0,1]}};
+  world.store.set('actor',actor);world.store.set('first',first);world.store.set('second',second);
+  const cue=(source,category='contact.impact')=>({kind:'sound',source,category,radius:8,ticks:3});
+  const cancelFirst=timeline.schedule(1,cue('first'),{observedSource:first});
+  const cancelSecond=timeline.schedule(1,cue('second'),{observedSource:second});
+  timeline.schedule(1,cue('second','authored.notice'));
+  // Due entries have already been detached from the queue by the first event.
+  const stop=world.events.on('timeline.sound',({source})=>{if(source==='first')cancelSecond();});
+  world.simulation.step();stop();
+  expect(timeline.observeSounds('actor').map(s=>[s.source,s.category])).toEqual([['first','contact.impact'],['second','authored.notice']]);
+  cancelFirst();
+  expect(timeline.observeSounds('actor').map(s=>[s.source,s.category])).toEqual([['second','authored.notice']]);
+});

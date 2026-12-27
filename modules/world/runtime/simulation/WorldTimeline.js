@@ -65,6 +65,13 @@ export class WorldTimeline {
     return () => {
       const index = this.cues.indexOf(entry);
       if (index >= 0) this.cues.splice(index,1);
+      if(entry.observedSource){
+        // Also cancel when due entries have already moved into the current
+        // advance batch, or the exact observed sound is already audible.
+        entry.cancelled=true;
+        const soundIndex=this.sounds.indexOf(entry.observedSound);
+        if(soundIndex>=0)this.sounds.splice(soundIndex,1);
+      }
     };
   }
 
@@ -123,7 +130,9 @@ export class WorldTimeline {
     if (!this.cues.length || this.cues[0].tick>tick) return;
     const due=[];
     while (this.cues.length && this.cues[0].tick<=tick) due.push(this.cues.shift());
-    for (const {cue,observedSource} of due) {
+    for (const entry of due) {
+      if(entry.cancelled)continue;
+      const {cue,observedSource}=entry;
       if (cue.kind==='environment') {
         const {kind:_,...state}=cue;
         this.environment=structuredClone(state);
@@ -132,7 +141,9 @@ export class WorldTimeline {
         const object=this.object(cue.source);
         if (!object||(observedSource&&object!==observedSource)) continue;
         if (this.sounds.length===256) this.sounds.shift();
-        this.sounds.push({...cue,object,until:tick+cue.ticks,...(observedSource?{observed:true}:{})});
+        const sound={...cue,object,until:tick+cue.ticks,...(observedSource?{observed:true}:{})};
+        if(observedSource)entry.observedSound=sound;
+        this.sounds.push(sound);
       }
       this.world.events.emit('timeline.'+cue.kind,{...structuredClone(cue),tick},{isolateListeners:true});
     }
