@@ -51,7 +51,7 @@ try{
         `import assert from 'node:assert/strict';await assert.rejects(import(${JSON.stringify(name)}),{code:'ERR_MODULE_NOT_FOUND'});`);
     }
     if(selected.includes('runtime')){
-      for(const file of ['installed.mjs','extension-roundtrip.mjs'])
+      for(const file of ['installed.mjs','forbid-three.mjs','extension-roundtrip.mjs'])
         copyFileSync(join(root,'sdk/runtime/test',file),join(cwd,file));
       run(cwd,'installed.mjs',selected.includes('jolt')?'jolt':'transform');
     }
