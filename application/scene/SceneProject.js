@@ -1,6 +1,7 @@
 // @ts-check
 import * as z from 'zod/v4';
 import { CUMULUS_ID } from '../../modules/world/content/CloudPresets.js';
+import {projectEnvironmentProviderSchema,projectEnvironmentDependency} from '../../modules/world/spec/EnvironmentProvider.js';
 import {objectInteractionPoints} from '../../modules/world/spec/ObjectInteractionPoints.js';
 import {objectPurposes} from '../../modules/world/spec/ObjectPurposes.js';
 import { BUILTIN_ENVIRONMENT_IDS } from '../../modules/world/content/environments.js';
@@ -38,14 +39,16 @@ const sceneObjectSchema = z.object({
 }).strict();
 export const sceneProjectSchema = z.object({
   schema: z.literal('agentscape.scene-project'),
-  schemaVersion: z.union([z.literal(1),z.literal(2)]),
+  schemaVersion: z.union([z.literal(1),z.literal(2),z.literal(3)]),
   name: z.string().trim().min(1).max(100),
-  environment: z.object({ type: z.literal('builtin'), id: z.enum(BUILTIN_ENVIRONMENT_IDS) }).strict(),
+  environment: z.union([z.object({ type: z.literal('builtin'), id: z.enum(BUILTIN_ENVIRONMENT_IDS) }).strict(),projectEnvironmentProviderSchema]),
   style: sceneAssetRefSchema.optional(),
   // Portable initial sky. Live presentation edits and full camera/light rigs use the Scene API.
   presentation: z.object({cloudPreset:z.literal(CUMULUS_ID)}).strict().optional(),
   objects: z.array(sceneObjectSchema)
 }).strict().superRefine((project, ctx) => {
+  if((project.schemaVersion===3)!==(project.environment.type==='provider'))
+    ctx.addIssue({code:'custom',path:['environment'],message:'External environment providers require scene project v3'});
   const used = new Set();
   for (let index = 0; index < project.objects.length; index++) {
     if(project.schemaVersion===1&&project.objects[index].interactionPoints!==undefined)ctx.addIssue({code:'custom',path:['objects',index,'interactionPoints'],message:'Interaction points require scene project v2'});
@@ -62,7 +65,7 @@ export function parseSceneProject(input) {
     try { input = JSON.parse(input); } catch { throw projectError('INVALID_DOCUMENT'); }
   }
   if (input && typeof input === 'object' && 'schema' in input && input.schema === 'agentscape.scene-project'
-    && (!('schemaVersion' in input) || (input.schemaVersion!==1&&input.schemaVersion!==2))) throw projectError('UNSUPPORTED_VERSION');
+    && (!('schemaVersion' in input) || (input.schemaVersion!==1&&input.schemaVersion!==2&&input.schemaVersion!==3))) throw projectError('UNSUPPORTED_VERSION');
   const result = sceneProjectSchema.safeParse(input);
   if (!result.success) throw projectError('INVALID_DOCUMENT', result.error.issues.map(issue => ({ path: issue.path, message: issue.message })));
   return result.data;
@@ -77,9 +80,9 @@ function projectError(code, diagnostics = []) {
  * Filesystem/archive adapters must reject links before constructing this Map.
  * This is dependency resolution only, not asset admission or Runtime installation.
  * @param {unknown} input
- * @param {{resources?: Map<string, Uint8Array>, builtins?: Map<string, string>}} options
+ * @param {{resources?: Map<string, Uint8Array>, builtins?: Map<string, string>, plugins?: import('./WorldDocument.js').EnvironmentPlugins}} options
  */
-export async function resolveSceneProject(input, { resources = new Map(), builtins = new Map() } = {}) {
+export async function resolveSceneProject(input, { resources = new Map(), builtins = new Map(), plugins } = {}) {
   const project = parseSceneProject(input);
   if (!(resources instanceof Map) || !(builtins instanceof Map) || resources.size > 128) throw projectError('INVALID_RESOURCES');
   let total = 0;
@@ -93,8 +96,13 @@ export async function resolveSceneProject(input, { resources = new Map(), builti
     if (value.byteLength > 32 * 1024 * 1024 || total > 64 * 1024 * 1024) throw projectError('RESOURCE_LIMIT');
     bytes.set(path, value.slice());
   }
-  const refs = new Set([`builtin://${project.environment.id}`, ...project.objects.map(object => object.asset), ...(project.style ? [project.style] : [])]);
+  const refs = new Set([...(project.environment.type==='builtin'?[`builtin://${project.environment.id}`]:[]), ...project.objects.map(object => object.asset), ...(project.style ? [project.style] : [])]);
   const dependencies = [];
+  if(project.environment.type==='provider'){
+    if(!plugins)throw projectError('WORLD_PLUGIN_UNAVAILABLE');
+    plugins.assertAvailable(projectEnvironmentDependency(project.environment));
+    dependencies.push({ref:`provider://${project.environment.id}@${project.environment.version}`,sha256:project.environment.sha256});
+  }
   for (const ref of refs) {
     let sha256;
     if (ref.startsWith('builtin://') || ref.startsWith('asset://')) {

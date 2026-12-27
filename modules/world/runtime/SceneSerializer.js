@@ -1,4 +1,6 @@
 import {objectInteractionPoints} from '../spec/ObjectInteractionPoints.js';
+import {environmentProviderSchema,ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION} from '../spec/EnvironmentProvider.js';
+import {environmentProviderOf,assertEnvironmentProviderSnapshot} from './WorldResources.js';
 import {objectPurposes} from '../spec/ObjectPurposes.js';
 import {commerceSnapshot,restoreCommerce,validateCommerce} from '../../commerce/CommerceSystem.js';
 import { prepareSceneExtensions, captureSceneExtensions, applySceneExtensions } from './SceneExtensions.js';
@@ -41,6 +43,8 @@ export class SceneSerializer {
     for(const record of includeObjects?objects:runtime.store.values()){
       if(record.interactionPoints!==undefined){schemaVersion=SCENE_INTERACTION_POINTS_VERSION;break;}
     }
+    const environmentProvider=environmentProviderOf(runtime.environment);
+    if(environmentProvider)schemaVersion=ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION;
     const usedAssets = new Set(objects.map(object => object.assetId));
     const assets = [...usedAssets].map(assetId => runtime.assetModule.getManifest(assetId))
       .filter(manifest => ['glb', 'compiled'].includes(manifest.source?.kind)).map(clone);
@@ -59,6 +63,7 @@ export class SceneSerializer {
         savedAt: new Date().toISOString(),
         generator: `AgentScape/${runtime.version || 'unknown'}`,
         environment: runtime.environment?.id || null,
+        ...(environmentProvider?{environmentProvider:structuredClone(environmentProvider)}:{}),
         ...(stylePack?{stylePack}:{}),
         ...(runtime.environment?.snapshot ? {environmentState:clone(runtime.environment.snapshot())} : {}),
         ...(worldRevision?{worldRevision}:{})
@@ -83,7 +88,11 @@ export class SceneSerializer {
   validate(scene,runtime,options=undefined) {
     if (!scene || typeof scene !== 'object') throw new Error('Scene must be an object');
     if (scene.schema !== SCENE_SCHEMA) throw new Error(`Unsupported scene schema: ${scene.schema || 'missing'}`);
-    if (![SCENE_VERSION,SCENE_INTERACTION_POINTS_VERSION].includes(scene.schemaVersion)) throw new Error(`Unsupported scene version: ${scene.schemaVersion}`);
+    if (![SCENE_VERSION,SCENE_INTERACTION_POINTS_VERSION,ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION].includes(scene.schemaVersion)) throw new Error(`Unsupported scene version: ${scene.schemaVersion}`);
+    if(scene.schemaVersion===ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION){
+      const provider=environmentProviderSchema.parse(scene.metadata?.environmentProvider);
+      if(provider.plugin!==scene.metadata?.environment)throw new Error('Scene environment provider mismatch');
+    }else if(scene.metadata?.environmentProvider!==undefined)throw new Error('Environment provider requires scene snapshot v3');
     if (!Array.isArray(scene.objects)) throw new Error('Scene objects must be an array');
     if (!Array.isArray(scene.assets)) throw new Error('Scene assets must be an array');
     const extensions=prepareSceneExtensions(scene.extensions,runtime);
@@ -129,7 +138,7 @@ export class SceneSerializer {
       if (object.active != null && typeof object.active !== 'boolean') throw new Error('Invalid entity activation');
       if(object.purposes!==undefined)objectPurposes.parse(object.purposes);
       if(object.interactionPoints!==undefined){
-        if(scene.schemaVersion!==SCENE_INTERACTION_POINTS_VERSION)throw Error('Interaction points require scene snapshot v2');
+        if(scene.schemaVersion===SCENE_VERSION)throw Error('Interaction points require scene snapshot v2 or later');
         objectInteractionPoints.parse(object.interactionPoints);
       }
       if(object.npc!=null)npcStateSchema.parse(object.npc);
@@ -175,6 +184,7 @@ export class SceneSerializer {
     let preflight,extensions;
     const scene = this.validate(clone(input),runtime,this.validate===SceneSerializer.prototype.validate?{[preflightKey]:check=>{preflight=check;},[extensionKey]:value=>{extensions=value;}}:undefined);
     runtime.rendering?.validateStyle?.(scene.metadata?.stylePack || null);
+    assertEnvironmentProviderSnapshot(runtime.environment,scene.metadata);
     const sceneEnvironment = scene.metadata?.environment;
     const runtimeEnvironment = runtime.environment?.id;
     if (sceneEnvironment && runtimeEnvironment && sceneEnvironment !== runtimeEnvironment) {
@@ -204,7 +214,7 @@ export class SceneSerializer {
     validateKeyframeSnapshotTargets(scene.configuration?.timeline?.keyframes,id=>{
       const item=savedObjects.get(id);return item&&{active:item.active,manifest:incoming.get(item.assetId)??runtime.assetModule.getManifest(item.assetId)};
     });
-    if(scene.metadata?.environmentState)runtime.environment?.validateSnapshot?.(scene.metadata.environmentState);
+    if(!environmentProviderOf(runtime.environment)&&scene.metadata?.environmentState)runtime.environment?.validateSnapshot?.(scene.metadata.environmentState);
     // Legacy snapshots preserve existing native bindings rather than dropping them.
     const nativePhysics=scene.nativePhysics??captureNativePhysics(runtime,{identity:true});
     if(nativePhysics){
@@ -313,7 +323,7 @@ export class SceneSerializer {
     });
 
     check();
-    if(scene.metadata?.environmentState) runtime.environment?.restore?.(scene.metadata.environmentState);
+    if(scene.metadata?.environmentState!==undefined) runtime.environment?.restore?.(scene.metadata.environmentState);
     runtime.navigation?.invalidate?.('scene-restored');
     if (scene.camera) runtime.rendering?.applyCameraState?.(scene.camera);
     runtime.presentation?.replace(scene.presentation??{});

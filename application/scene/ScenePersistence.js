@@ -1,3 +1,5 @@
+import {environmentProviderOf} from '../../modules/world/runtime/WorldResources.js';
+import {sameEnvironmentProvider} from '../../modules/world/spec/EnvironmentProvider.js';
 import { sceneObjectIdSchema as id } from './SceneProject.js';
 import { sceneError } from './SceneContracts.js';
 import { expectedSceneRevision } from './SceneControlContracts.js';
@@ -6,7 +8,7 @@ import { portableSaveBudget } from './ScenePackage.js';
 import { exportManagedCheckpoint,applyManagedCheckpoint,restoreCheckpointKey } from './ManagedCheckpoint.js';
 
 /** Scene snapshots, project packages and content-addressed world archives. */
-export function createScenePersistence(world, { name, styles, assertIdle, exclusive, result, managed }) {
+export function createScenePersistence(world, { name, styles, assertIdle, exclusive, result, managed, plugins }) {
   return {
     extensionState:Object.freeze({
       get(id) { assertIdle(); return readExtensionState(world,id); },
@@ -47,19 +49,20 @@ export function createScenePersistence(world, { name, styles, assertIdle, exclus
     async prepareWorld(storage, root, options = {}) {
       assertIdle();
       const { prepareWorld } = await import('./WorldIO.js');
-      const prepared = await prepareWorld(storage, root, { active:'bounded', ...options });
+      const prepared = await prepareWorld(storage, root, { active:'bounded', plugins, ...options });
       // Never expose the private Runtime simply to commit a validated world.
       return { summary:prepared.summary, commit:()=>exclusive(()=>prepared.commit(world)), dispose:()=>prepared.dispose() };
     },
     async importWorld(storage, source, options = {}) {
       return exclusive(async () => {
         const { importWorld } = await import('./WorldIO.js');
-        return result('importWorld', await importWorld(world, storage, source, { active:'bounded', ...options }));
+        return result('importWorld', await importWorld(world, storage, source, { active:'bounded', plugins, ...options }));
       });
     },
     async restoreSnapshot(snapshot, { prepared = false, validateEnvironmentState } = {}) {
       return exclusive(async () => {
         const copy = structuredClone(snapshot); world.serializer.validate(copy,world);
+        if(!sameEnvironmentProvider(environmentProviderOf(world.environment),copy.metadata?.environmentProvider))throw sceneError('WORLD_ENVIRONMENT_MISMATCH');
         if (copy.assets.length || (!prepared && (copy.configuration?.behaviorBundle || copy.configuration?.physicsRequirements || copy.metadata?.worldRevision))) throw sceneError('UNSUPPORTED_SAVE');
         if (!prepared && copy.metadata?.environmentState != null) {
           if (!validateEnvironmentState) throw sceneError('UNSUPPORTED_SAVE');
@@ -73,7 +76,7 @@ export function createScenePersistence(world, { name, styles, assertIdle, exclus
     async importProject(input, { gltfLoader, templateAssets } = {}) {
       return exclusive(async () => {
         const { importScenePackageInto } = await import('./ScenePackage.js');
-        return result('importProject', await importScenePackageInto(world, input, { gltfLoader, templateAssets, getStyle: () => styles.export(), applyStyle: pack => pack ? styles.set(pack) : styles.clear() }));
+        return result('importProject', await importScenePackageInto(world, input, { gltfLoader, templateAssets, plugins, getStyle: () => styles.export(), applyStyle: pack => pack ? styles.set(pack) : styles.clear() }));
       });
     },
   };

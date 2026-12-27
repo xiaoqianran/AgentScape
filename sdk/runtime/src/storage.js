@@ -1,4 +1,5 @@
 import {createHeadlessAssets} from '../../../modules/asset/loading/HeadlessAssets.js';
+import { environmentProviderOf } from '../../../modules/world/runtime/WorldResources.js';
 import { createBlankHeadlessWorld } from '../../../modules/world/runtime/HeadlessHost.js';
 import { assetManifests } from '../../../modules/asset/registry/manifests/index.js';
 import { EnvironmentPlugins } from '../../../application/scene/WorldDocument.js';
@@ -13,7 +14,7 @@ const builtins = Object.values(assetManifests).filter(asset => asset.source.kind
 const ids = new Set(builtins.map(asset=>asset.id));
 
 function assertSupported(runtime) {
-  if (runtime.environment?.id !== 'blank-world') throw worldStorageError('WORLD_PLUGIN_UNAVAILABLE');
+  if (runtime.environment?.id !== 'blank-world'||environmentProviderOf(runtime.environment)) throw worldStorageError('WORLD_PLUGIN_UNAVAILABLE');
   for (const object of runtime.serializer.objects(runtime)) {
     if (!ids.has(object.assetId) || runtime.assetModule.getManifest(object.assetId).source.kind !== 'builtin')
       throw worldStorageError('WORLD_ASSET_PROVIDER_REQUIRED');

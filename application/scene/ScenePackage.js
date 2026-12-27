@@ -1,6 +1,9 @@
 import * as z from 'zod/v4';
 import {objectInteractionPoints} from '../../modules/world/spec/ObjectInteractionPoints.js';
 import { parseSceneProject } from './SceneProject.js';
+import {projectEnvironmentDependency,sameEnvironmentProvider,environmentProviderSchema,ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION} from '../../modules/world/spec/EnvironmentProvider.js';
+import {environmentProviderOf,assertEnvironmentProviderSnapshot} from '../../modules/world/runtime/WorldResources.js';
+import {builtinEnvironmentPlugins} from './WorldIO.js';
 import { portableAssetDefinition, assetDigest, canonicalAssetJson, assertEmbeddedGLB } from '../../modules/asset/model/AssetInputContracts.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
@@ -26,8 +29,8 @@ const vec3=z.tuple([z.number(),z.number(),z.number()]);
 // Preserve runtime-specific fields (e.g. camera, articulation and extensions) in the archive.
 // Portable snapshots keep resource bytes in the enclosing bundle's asset descriptors.
 const portableSnapshotSchema=z.looseObject({
-  schema:z.literal(SCENE_SCHEMA),schemaVersion:z.union([z.literal(SCENE_VERSION),z.literal(SCENE_INTERACTION_POINTS_VERSION)]),
-  metadata:z.looseObject({name:z.string(),savedAt:z.string(),generator:z.string(),environment:z.string().nullable()}),
+  schema:z.literal(SCENE_SCHEMA),schemaVersion:z.union([z.literal(SCENE_VERSION),z.literal(SCENE_INTERACTION_POINTS_VERSION),z.literal(ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION)]),
+  metadata:z.looseObject({name:z.string(),savedAt:z.string(),generator:z.string(),environment:z.string().nullable(),environmentProvider:environmentProviderSchema.optional()}),
   assets:z.tuple([]),
   objects:z.array(z.looseObject({
     id:z.string(),assetId:z.string(),state:z.record(z.string(),z.unknown()),
@@ -151,6 +154,7 @@ export async function exportRuntimeState(world, { name = 'Untitled World', readR
 export async function restoreRuntimeState(world, { snapshot, assets }, {deferNativePhysics=false}={}) {
   world.serializer.validate(snapshot,world);
   if (snapshot.assets.length || snapshot.metadata?.environment !== world.environment.id || !Array.isArray(assets)) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
+  assertEnvironmentProviderSnapshot(world.environment,snapshot.metadata);
   if (assets.length > maxAssets) throw new Error('RESOURCE_LIMIT');
   const {prepared} = await preparePortableAssets(assets);
   await installPortableAssets(world.assetModule,prepared);
@@ -161,8 +165,10 @@ export async function restoreRuntimeState(world, { snapshot, assets }, {deferNat
 export async function exportScenePackage(world, { name = 'Untitled World', readResource = null, style = null, editable = undefined } = {}) {
   const { snapshot, assets, assetAliases } = await exportRuntimeState(world, { name, readResource });
   const resources = new Map(assets.map((asset,index)=>[asset.id,{asset,index}]));
-  const project = parseSceneProject({ schema: 'agentscape.scene-project', schemaVersion: snapshot.objects.some(o=>o.interactionPoints!==undefined)?2:1, name,
-    environment: { type: 'builtin', id: world.environment.id },
+  const provider=environmentProviderOf(world.environment);
+  const project = parseSceneProject({ schema: 'agentscape.scene-project',
+    schemaVersion: provider?3:snapshot.objects.some(o=>o.interactionPoints!==undefined)?2:1, name,
+    environment: provider?{type:'provider',id:provider.plugin,version:provider.version,sha256:provider.sha256}:{type:'builtin',id:world.environment.id},
     ...(snapshot.presentation?.cloudPreset ? {presentation:{cloudPreset:snapshot.presentation.cloudPreset}} : {}),
     ...(style ? { style: './styles/current/style.json' } : {}),
     objects: snapshot.objects.map(object => {
@@ -187,14 +193,23 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
 }
 
 /** Prepare entirely in a fresh Runtime. Failure never mutates the caller's world. */
-/** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[], hasPurposeRecipe?:(reference:{recipe:string,version:string})=>boolean, templateAssets?: Map<string,{sha256:string,manifest:any}>}} options */
-export async function openScenePackage(input, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1, templateAssets, hasPurposeRecipe } = {}) {
+/** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[], hasPurposeRecipe?:(reference:{recipe:string,version:string})=>boolean, plugins?:import('./WorldDocument.js').EnvironmentPlugins, templateAssets?: Map<string,{sha256:string,manifest:any}>}} options */
+export async function openScenePackage(input, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1, templateAssets, hasPurposeRecipe, plugins = builtinEnvironmentPlugins() } = {}) {
   checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   if (typeof input === 'string') {
     input = JSON.parse(input);
   }
   const bundle = schema.parse(structuredClone(input)), project = parseSceneProject(bundle.project);
   if (!await matchesBuiltinLock(bundle,project) || bundle.lock.content !== await digestContent({ project: bundle.project, snapshot: bundle.snapshot, assets: bundle.assets, ...(bundle.style ? { style: bundle.style } : {}),...(bundle.editable !== undefined ? {editable:bundle.editable}: {}) })) throw new Error('PROJECT_INTEGRITY_MISMATCH');
+  const dependency=projectEnvironmentDependency(project.environment),provider=dependency.sha256?dependency:null;
+  const savedProvider=bundle.snapshot?.metadata?.environmentProvider;
+  if((provider?!environmentProviderSchema.safeParse(savedProvider).success:savedProvider!==undefined)||
+    ![SCENE_VERSION,SCENE_INTERACTION_POINTS_VERSION,ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION].includes(bundle.snapshot?.schemaVersion)||
+    bundle.snapshot?.metadata?.environment!==dependency.plugin||
+    !sameEnvironmentProvider(provider,savedProvider)||
+    Boolean(provider)!==(bundle.snapshot?.schemaVersion===ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION))
+    throw new Error('PROJECT_SNAPSHOT_MISMATCH');
+  plugins.assertAvailable(dependency);
   if (project.presentation && project.presentation.cloudPreset !== bundle.snapshot?.presentation?.cloudPreset) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   if (Boolean(project.style) !== Boolean(bundle.style)) throw new Error('STYLE_DEPENDENCY_MISSING');
   if (bundle.snapshot?.metadata?.stylePack && canonicalAssetJson(bundle.snapshot.metadata.stylePack) !== canonicalAssetJson(bundle.style)) throw new Error('STYLE_DEPENDENCY_MISMATCH');
@@ -203,6 +218,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
     const object = project.objects[index], saved = bundle.snapshot.objects[index];
     const assetIndex = bundle.assets.findIndex(asset => asset.id === saved.assetId);
     const reference = assetIndex < 0 ? `builtin://${saved.assetId}` : `./assets/${assetIndex}/model.glb`;
+    if(saved.interactionPoints!==undefined&&bundle.snapshot.schemaVersion===SCENE_VERSION)throw new Error('PROJECT_SNAPSHOT_MISMATCH');
     if (object.id !== saved.id || object.asset !== reference || canonicalAssetJson(object.purposes??null)!==canonicalAssetJson(saved.purposes??null) || canonicalAssetJson(object.interactionPoints??null)!==canonicalAssetJson(saved.interactionPoints??null) || canonicalAssetJson(object.transform) !== canonicalAssetJson({ ...saved.transform, scale: saved.transform?.scale?.[0] })) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   }
   SceneObjectForge.validateTransfer(bundle.snapshot,bundle.editable || []);
@@ -211,22 +227,24 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
   assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
   await installPortableAssets(assets,prepared,templateAssets);
   const { openScene } = await import('./SceneFacade.js');
-  const scene = await openScene({ container, extensionCodecs, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, hasPurposeRecipe, project: { ...project, objects: [], style: undefined, presentation: undefined } });
+  const scene = await openScene({ container, extensionCodecs, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, hasPurposeRecipe, plugins, project: { ...project, objects: [], style: undefined, presentation: undefined } });
   try { await scene.restoreSnapshot(bundle.snapshot, { prepared: true }); if (bundle.style) await scene.setStyle(bundle.style); return scene; }
   catch (error) { scene.close(); throw error; }
 }
 
 /** Validate in an isolated session, then reuse Runtime's own transactional restore. */
-export async function importScenePackageInto(world, input, { applyStyle, getStyle, gltfLoader, templateAssets } = {}) {
+export async function importScenePackageInto(world, input, { applyStyle, getStyle, gltfLoader, templateAssets, plugins } = {}) {
   checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   const bundle = schema.parse(structuredClone(typeof input === 'string' ? JSON.parse(input) : input));
+  const project=parseSceneProject(bundle.project),dependency=projectEnvironmentDependency(project.environment);
+  if(dependency.plugin!==world.environment.id||!sameEnvironmentProvider(dependency.sha256?dependency:null,environmentProviderOf(world.environment)))
+    throw new Error('ENVIRONMENT_MISMATCH');
   const ids = new Set(bundle.assets.map(asset => asset.id));
   const assets = createAssetModule({ volatile: true, manifests: Object.fromEntries(Object.entries(assetManifests).filter(([id]) => !ids.has(id))), manifestStore: null, libraryStore: null, gltfLoader });
   if (world.rendering?.renderer) assets.configureRenderer(world.rendering.renderer);
   let staged;
   try {
-    staged = await openScenePackage(bundle, { assetModule: assets, templateAssets, extensionCodecs:[...world.extensionCodecs.values()] });
-    if (bundle.project.environment.id !== world.environment.id) throw new Error('ENVIRONMENT_MISMATCH');
+    staged = await openScenePackage(bundle, { assetModule: assets, templateAssets, plugins, extensionCodecs:[...world.extensionCodecs.values()] });
     SceneObjectForge.validateTransfer(bundle.snapshot,bundle.editable||[]);
     const snapshot = staged.snapshot(), entries = [];
     if (bundle.snapshot.camera) snapshot.camera = structuredClone(bundle.snapshot.camera);

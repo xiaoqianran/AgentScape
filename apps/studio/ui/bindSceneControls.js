@@ -1,6 +1,7 @@
 import {createStudioSubscriptions} from './StudioSubscriptions.js';
 import { bootstrapWorld } from '../../../modules/agent/bootstrapWorld.js';
 import { findProjectEnvironment } from '../../../modules/world/content/environments.js';
+import {environmentProviderOf} from '../../../modules/world/runtime/WorldResources.js';
 import { createSceneFacade } from '../../../application/scene/SceneFacade.js';
 import { exportSceneGLB } from '../../../application/world-authoring/SceneGLBExport.js';
 import { exportWorldFile, importWorldFile } from './WorldFileUI.js';
@@ -236,7 +237,7 @@ export function bindSceneControls({
   };
   const exportOptions=()=>({
     originalOnly:Boolean(sceneStore.key && worldSession?.autosave?.blockedKey===sceneStore.key),
-    portable:Boolean(findProjectEnvironment(world.environment?.id)),
+    portable:Boolean(environmentProviderOf(world.environment)||findProjectEnvironment(world.environment?.id)),
     budget:saveBudget()
   });
 

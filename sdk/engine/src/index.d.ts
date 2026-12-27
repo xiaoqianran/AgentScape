@@ -191,11 +191,19 @@ export type Interaction = {action:'portal';actor:string;portalId:string} | { act
 export type BuiltinProjectEnvironmentId =
   | 'valley-common' | 'cloudland-workshop' | 'grand-urban-block' | 'magic-cabin' | 'suzhou-garden' | 'tide-harbor' | 'woodland-workshop' | 'yuanmingyuan-western-mansions'
   | 'monument-hall' | 'ruined-courtyard' | 'mistwood-sanctuary' | 'alien-frontier' | 'industrial-cabinet-lab' | 'life-district';
+export interface EnvironmentProviderReference {plugin:string;version:number;sha256:string}
+export type ProjectEnvironmentProvider={type:'provider';id:string;version:number;sha256:string};
+export declare class EnvironmentPlugins {
+  register(id:string,options:{version?:number;sha256?:string;create:(options:{scene?:unknown;renderer?:unknown;loadAssets?:boolean;signal?:AbortSignal})=>unknown|Promise<unknown>}):this;
+  has(id:string):boolean;
+  assertAvailable(descriptor:{plugin:string;version:number;sha256?:string}):void;
+}
+export declare function builtinEnvironmentPlugins():EnvironmentPlugins;
 export interface ManagedSceneProject {
   schema:'agentscape.scene-project';
-  schemaVersion:1|2;
+  schemaVersion:1|2|3;
   name:string;
-  environment:{type:'builtin';id:BuiltinProjectEnvironmentId};
+  environment:{type:'builtin';id:BuiltinProjectEnvironmentId}|ProjectEnvironmentProvider;
   presentation?:{cloudPreset:'cloud-lab-cumulus'};
   style?:string;
   objects:Array<{id:string;asset:string;purposes?:ObjectPurpose[];interactionPoints?:InteractionPoint[];level:'visual'|'physical'|'interactive';transform:{position:Vec3;quaternion:[number,number,number,number];scale:number}}>;
@@ -203,8 +211,8 @@ export interface ManagedSceneProject {
 export interface RuntimeSceneSnapshot {
   [field:string]:unknown;
   schema:'agentscape.scene';
-  schemaVersion:1|2;
-  metadata:{[field:string]:unknown;name:string;savedAt:string;generator:string;environment:string|null};
+  schemaVersion:1|2|3;
+  metadata:{[field:string]:unknown;name:string;savedAt:string;generator:string;environment:string|null;environmentProvider?:EnvironmentProviderReference};
   objects:Array<{[field:string]:unknown;id:string;assetId:string;active?:boolean;interactionPoints?:InteractionPoint[];transform:{[field:string]:unknown;position:Vec3;quaternion:[number,number,number,number];scale:Vec3};state:Record<string,unknown>}>;
   assets:Array<Record<string,unknown>>;
 }
@@ -522,7 +530,7 @@ export declare function createFiberCanvas<C>(react:{createElement:Function;forwa
 export declare function observeNativeRenderer(renderer: any): () => void;
 export declare function listNativeScenes(): NativeSceneCandidate[];
 export declare function subscribeNativeScenes(listener: (candidate: NativeSceneCandidate) => void): () => void;
-export declare const AgentScape: { attach: typeof attachNativeScene; extend: typeof import('./core.js').attach; openProject: typeof openCodeProject; open(options?: { extensionCodecs?:SceneExtensionCodec[]; hasPurposeRecipe?:(reference:{recipe:string;version:string})=>boolean; canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: ManagedCheckpoint|string; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number; assetBaseUrl?: string|null; codeExecution?:CodeExecutionOptions }): Promise<SceneHandle> };
+export declare const AgentScape: { attach: typeof attachNativeScene; extend: typeof import('./core.js').attach; openProject: typeof openCodeProject; open(options?: { extensionCodecs?:SceneExtensionCodec[]; hasPurposeRecipe?:(reference:{recipe:string;version:string})=>boolean; plugins?:EnvironmentPlugins; canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: ManagedCheckpoint|string; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number; assetBaseUrl?: string|null; codeExecution?:CodeExecutionOptions }): Promise<SceneHandle> };
 
 export interface ProjectEntityDefinition { id: string; label?: string; description?: string; object?: any; attachTo?:'runtime'; read?: () => Record<string, unknown> }
 export interface ProjectActionContext { actor?: string; target: string; object: any; signal?: AbortSignal }

@@ -2,7 +2,7 @@ import { verifyWorldLock } from './WorldLock.js';
 import { assetAdmission } from '../../modules/asset/model/admission.js';
 import { entityPages } from './WorldEntityCells.js';
 import { SceneSerializer } from '../../modules/world/runtime/SceneSerializer.js';
-import { releaseWorldEnvironment } from '../../modules/world/runtime/WorldResources.js';
+import { releaseWorldEnvironment,assertEnvironmentProviderSnapshot } from '../../modules/world/runtime/WorldResources.js';
 import { inspectWorldDocument, writeWorldDocument } from './WorldDocument.js';
 import { importWorldArchive, exportWorldArchive } from './WorldArchive.js';
 import { checkCancelled, worldStorageError } from './WorldStorage.js';
@@ -106,6 +106,7 @@ export async function prepareWorld(storage, root, {
     environment = await plugins.create(document.environment, { signal });
     checkCancelled(signal);
     if (environment?.id !== document.environment.plugin) throw worldStorageError('WORLD_PLUGIN_ID_MISMATCH');
+    assertEnvironmentProviderSnapshot(environment,snapshot.metadata);
     let state = 'prepared';
     return {
       summary: { entities: objects.length, assets: ids.size, activeEntities: activeCount, dormantEntities: objects.length - activeCount, environment: environment.id },

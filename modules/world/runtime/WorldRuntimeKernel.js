@@ -36,7 +36,9 @@ import { WorldNpcSystem } from './WorldNpcSystem.js';
 import { WorldAgentSystem, MAX_RUNTIME_AGENTS } from './WorldAgentSystem.js';
 import { WorldPortalSystem } from './WorldPortalSystem.js';
 import { RUNTIME_VERSION } from '../../../foundation/version.js';
-import { releaseWorldEnvironment, validateWorldEnvironment, trackRetiredResources } from './WorldResources.js';
+import { releaseWorldEnvironment, validateWorldEnvironment, trackRetiredResources, assertEnvironmentProviderSnapshot, environmentProviderOf } from './WorldResources.js';
+
+import {sameEnvironmentProvider} from '../spec/EnvironmentProvider.js';
 
 const hostFor = runtime => runtime.sceneHost;
 const unmount = (scene,node) => scene instanceof Set ? scene.delete(node) : scene.remove(node);
@@ -756,11 +758,12 @@ export class WorldRuntimeKernel extends WorldState {
     checkCommit();
     this.serializer.validate(snapshot,this);
     validateWorldEnvironment(this.sceneHost,environment);
+    assertEnvironmentProviderSnapshot(environment,snapshot.metadata);
     return this.exclusiveMutation('world:commit', async () => {
       checkCommit();
       const previous = this.snapshot(), oldAssets = this.assetModule, oldEnvironment = this.environment;
       const oldReleaseAssets = this.releaseImportedAssets;
-      if(previous.nativePhysics&&environment.id!==oldEnvironment.id)throw Object.assign(new Error('NATIVE_PHYSICS_ENVIRONMENT_MISMATCH'),{code:'NATIVE_PHYSICS_ENVIRONMENT_MISMATCH'});
+      if(previous.nativePhysics&&(environment.id!==oldEnvironment.id||!sameEnvironmentProvider(environmentProviderOf(environment),environmentProviderOf(oldEnvironment))))throw Object.assign(new Error('NATIVE_PHYSICS_ENVIRONMENT_MISMATCH'),{code:'NATIVE_PHYSICS_ENVIRONMENT_MISMATCH'});
       if(previous.nativePhysics&&!snapshot.nativePhysics)snapshot={...snapshot,nativePhysics:previous.nativePhysics};
       if(snapshot.nativePhysics)prepareNativePhysics(this,snapshot.nativePhysics,snapshot.objects);
       const authority = captureWorldAuthority(this), physics = this.physics.captureState();
