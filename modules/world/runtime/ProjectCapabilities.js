@@ -80,11 +80,11 @@ export class ProjectCapabilities {
       ...(attachTo ? {attachedRecord:this.runtime.store.get(id)} : {}), actions: new Map() };
     if (typeof entry.read !== 'function') throw fail('PROJECT_ENTITY_INVALID');
     this.read(entry); this.entities.set(id, entry);
-    this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-registered'});
+    this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-registered'},{isolateListeners:true});
     return () => {
       if (this.entities.get(id)!==entry)return;
       this.entities.delete(id);
-      this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-unregistered'});
+      this.runtime.events?.emit('project.capabilities.changed',{target:id,kind:'entity-unregistered'},{isolateListeners:true});
     };
   }
   registerAction(definition) { return this.#registerAction(definition); }
@@ -124,11 +124,11 @@ export class ProjectCapabilities {
       Object.freeze(action);this.#hostAdmissions.set(action,hostAdmission);
     }
     entry.actions.set(name, action);
-    this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-registered'});
+    this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-registered'},{isolateListeners:true});
     return () => {
       if (this.entities.get(target)!==entry||entry.actions.get(name)!==action)return;
       entry.actions.delete(name);
-      this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-unregistered'});
+      this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-unregistered'},{isolateListeners:true});
     };
   }
   /** One declarative entity, arbitrary guarded transitions, and an optional simulation clock. */
@@ -229,6 +229,17 @@ export class ProjectCapabilities {
   }
   // Project-defined read/verify callbacks are never run by discovery. Only
   // the admitted native provider's bounded availability predicate is called.
+  actorActionHints(target,actor) {
+    const entry=this.entities.get(target);
+    if(!entry||(entry.attachedTo&&!this.attachmentRecord(entry)))return [];
+    const hints=[];
+    for(const [name,action] of entry.actions){
+      // A host-bound device must never fall back to an unscoped project hint.
+      if(this.#hostAdmissions.has(action))continue;
+      hints.push({name,source:'project',...(action.actorAccess==='visible'?{actorAccess:'visible'}:{})});
+    }
+    return hints.concat(this.residentDeviceHints(target,actor));
+  }
   residentDeviceHints(target,actor) {
     const entry=this.entities.get(target);
     if(!entry)return [];

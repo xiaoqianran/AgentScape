@@ -94,7 +94,7 @@ it('second resident discovers a different rotary mechanism and executes two veri
 
 it('never inspects a denied object or executes a forged/stale selection',async()=>{
   let inspected=0,dispatch=0,permission=false;
-  const scene={observeAgents:()=>({observations:[{observations:[{id:'box',distance:1}]}]}),
+  const scene={observeAgents:()=>({observations:[{actorId:actor,view:'actor',status:'observed',observations:[{id:'box',distance:1}]}]}),
     inspect:()=>{inspected++;return {purposes:[purpose],capabilities:[{source:'asset',name:'open',partName:'guide',executor:'interaction',available:true}]};},
     interact(){dispatch++;throw Error('unexpected');}};
   const service=residentAffordances({recipes:[{recipe,criteria}],authorize:()=>permission,needLevel:()=>90});
@@ -103,6 +103,14 @@ it('never inspects a denied object or executes a forged/stale selection',async()
   expect(service.rank(scene,actor,initial(),0)[0].action).toBe(action('box'));
   expect((await service.execute(scene,actor,action('other'))).verified).toBe(false);
   permission=false;expect((await service.execute(scene,actor,action('box'))).verified).toBe(false);
+  permission=true;
+  const before=inspected;
+  for(const override of [{actorId:'other'},{view:'diagnostic'},{status:'actor-inactive'}]){
+    const wrong={...scene,observeAgents:()=>({observations:[{...scene.observeAgents().observations[0],...override}]})};
+    expect(service.rank(wrong,actor,initial(),0)).toEqual([]);
+    expect((await service.execute(wrong,actor,action('box'))).verified).toBe(false);
+  }
+  expect(inspected).toBe(before);
   expect(dispatch).toBe(0);
 });
 it('bounds dynamic memory independently of the number of objects; legacy keys and strict history survive',()=>{

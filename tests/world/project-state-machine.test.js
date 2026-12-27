@@ -1,3 +1,4 @@
+import { EventBus } from '../../foundation/EventBus.js';
 import { describe, expect, it, vi } from 'vitest';
 import { ProjectStateMachine } from '../../modules/world/runtime/behavior/ProjectStateMachine.js';
 import { ProjectCapabilities } from '../../modules/world/runtime/ProjectCapabilities.js';
@@ -13,6 +14,18 @@ const pageDefinition = (options={}) => ({
     {name:'previous',when:[{field:'cover',op:'eq',value:'open'},{field:'page',op:'gt',value:0}],
       effects:[{field:'page',op:'add',value:-1}]}
   ],...options
+});
+
+it('isolates observer failures during plugin registration and teardown',()=>{
+  const events=new EventBus(),api=new ProjectCapabilities({events,store:{has:()=>false},affordances:{get:()=>null}});
+  const seen=[];
+  events.on('project.capabilities.changed',()=>{throw Error('observer');});
+  events.on('project.capabilities.changed',e=>seen.push(e.kind));
+  const remove=api.registerEntity({id:'book'});
+  const undo=api.registerAction({target:'book',name:'open',execute:()=>{}});
+  undo();remove();
+  expect(api.has('book')).toBe(false);
+  expect(seen).toEqual(['entity-registered','action-registered','action-unregistered','entity-unregistered']);
 });
 
 describe('declarative project state machines',()=>{

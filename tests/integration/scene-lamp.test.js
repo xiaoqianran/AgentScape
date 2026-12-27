@@ -19,6 +19,9 @@ it('releases lamp presentation resources and does not restore old resident autho
     const original=shade.material;
     mounted=mountSceneLampSwitch(scene,{id:'lamp',actorId:'worker'});
     const binding=world.projectCapabilities.residentDeviceHints('lamp','worker')[0].bindingId;
+    const hints=world.projectCapabilities.actorActionHints('lamp','worker');
+    expect(hints.filter(h=>h.name==='set_power')).toEqual([expect.objectContaining({bindingId:binding})]);
+    expect(world.projectCapabilities.actorActionHints('lamp','other').some(h=>h.name==='set_power')).toBe(false);
     const activeMaterial=shade.material;
     expect(activeMaterial).not.toBe(original);
     expect(()=>mountSceneLampSwitch(scene,{id:'lamp',actorId:'worker'})).toThrow('PROJECT_ENTITY_CONFLICT');

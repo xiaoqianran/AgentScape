@@ -77,10 +77,7 @@ export class WorldPerception {
       if(typeof action==='string')hints.push({name:action,source:'asset'});
     }
     if(!native)hints.push(...residentArticulationHints(record).filter(h=>this.runtime.physics?.getArticulationState?.(id,h.partName)));
-    const entry=this.runtime.projectCapabilities?.entities?.get(id);
-    if(entry&&(!entry.attachedTo||this.runtime.projectCapabilities.attachmentRecord(entry)))
-      for(const name of entry.actions.keys())hints.push({name,source:'project',...(this.runtime.projectCapabilities.allowsActorAction(id,name)?{actorAccess:'visible'}:{})});
-    hints.push(...(this.runtime.projectCapabilities?.residentDeviceHints?.(id,actorId)||[]));
+    hints.push(...(this.runtime.projectCapabilities?.actorActionHints?.(id,actorId)||[]));
     return {id,label,type,position,distance,bearingDegrees,elevationDegrees,visibility,actionHints:hints};
   }
 

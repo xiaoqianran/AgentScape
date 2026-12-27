@@ -36,8 +36,10 @@ export function residentAffordances({recipes,authorize,needLevel=pressure}){
   const allowed=(actor,target,request=null)=>authorize({actor,target,request})===true;
   function discover(scene,actor){
     const perception=scene.observeAgents({actorIds:[actor],view:'actor'}).observations?.[0];
+    if(perception?.actorId!==actor||perception.view!=='actor'||perception.status!=='observed')return [];
     const out=[];
-    for(const {id:target,distance} of perception?.observations??[]){
+    for(const {id:target,distance} of perception.observations??[]){
+      if(!Number.isFinite(distance)||distance<0)continue;
       if(!allowed(actor,target))continue; // Filter before inspecting any private state.
       let item;
       try{item=scene.inspect(target,{actor});}catch(error){if(error.code==='OBJECT_NOT_FOUND')continue;throw error;}
