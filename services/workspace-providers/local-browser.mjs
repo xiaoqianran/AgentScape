@@ -21,6 +21,22 @@ body[data-editing=saved]{background:#186448}main{padding:4vh 4vw}input,output{di
 output{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 <main><label>Desk note<input maxlength="128" autocomplete="off"></label><output>Empty note</output></main><script>${noteScript}</script>`;
 
+// A passive off-screen workspace must not share the foreground WebGL
+// browser/compositor. Hosts may supply a separate borrowed browser explicitly.
+export async function openWorkspaceRenderer(foreground,{workspaceBrowser,launchOptions={}}={}) {
+  if(!foreground || workspaceBrowser===foreground)throw Error('WORKSPACE_RENDERER_SHARED');
+  const owned=workspaceBrowser?null:await foreground.browserType().launch({...launchOptions,headless:true});
+  if(owned===foreground)throw Error('WORKSPACE_RENDERER_SHARED');
+  let closing;
+  return Object.freeze({browser:workspaceBrowser??owned,close:()=>closing??=(owned?owned.close():Promise.resolve())});
+}
+
+export async function withWorkspaceRenderer(foreground,options,run) {
+  const renderer=await openWorkspaceRenderer(foreground,options);
+  try{return await run(renderer.browser);}
+  finally{await renderer.close();}
+}
+
 export function localBrowserProvider(browser, options = {}) {
   const {pageHTML: trustedHTML = pageHTML, bindControls, app} = options;
   const dynamic = app === 'note';
