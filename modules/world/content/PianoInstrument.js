@@ -9,7 +9,11 @@ const modeled = 'Open Grand · Lune Physical 物理建模钢琴';
 const err = (code, message) => Object.assign(new Error(message), { code });
 
 export function keyAngle(black,velocity,t){
-  const level=t<.07?Math.max(0,t/.07):t<.14?1:Math.max(0,1-(t-.14)/.12);
+  // Closed-form critically damped travel with a velocity-dependent attack.
+  const response=x=>1-(1+x)*Math.exp(-x);
+  const rate=34+18*velocity;
+  const level=t<.07?response(Math.max(0,t)*rate)/response(.07*rate):
+    t<.14?1:Math.max(0,1-response((t-.14)*70)/response(.12*70));
   return level*((black?.105:.067)+velocity*.02);
 }
 
@@ -95,7 +99,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     }
   }
 
-  async function pressKey(midi,velocity=.7,{signal}={}) {
+  async function pressKey(midi,velocity=.7,{signal,contact}={}) {
     if (disposed) throw err('PIANO_DISPOSED','钢琴已关闭');
     const key=keys.get(midi);
     if (!key) throw err('PIANO_NOTE_UNAVAILABLE','可演奏范围为 MIDI 21–108');
@@ -105,7 +109,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     if (!motionOnly&&!audible()) throw err('PIANO_AUDIO_REQUIRED','请先启用场景声音');
     if (pulses.has(midi)) throw err('PIANO_KEY_BUSY','该琴键还未回弹');
     return new Promise((resolve,reject)=>{
-      const pulse={key,velocity,elapsed:0,previous:travel(key),signal,resolve,reject};
+      const pulse={key,velocity,contact,elapsed:0,previous:travel(key),signal,resolve,reject};
       pulse.cancel=()=>release(midi,pulse,err('PIANO_KEY_CANCELLED','演奏动作已取消'));
       pulses.set(midi,pulse);
       signal?.addEventListener('abort',pulse.cancel,{once:true});
@@ -117,15 +121,19 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     transport?.update();
     for (const [voice,end] of voices) if (end<=context.currentTime) voices.delete(voice);
     for (const [midi,pulse] of pulses) {
+      if(pulse.contact&&!pulse.contact(keyPoint(midi))){
+        release(midi,pulse,err('PIANO_CONTACT_LOST','琴键超出触及范围或手部路径受阻'));continue;
+      }
       pulse.elapsed+=Math.min(dt,.05);
       const t=pulse.elapsed;
       pulse.key.pivot.rotation.x=keyAngle(pulse.key.black,pulse.velocity,t);
       const measured=travel(pulse.key);
+      const keySpeed=Math.max(0,(measured-pulse.previous)/Math.min(dt,.05));
       if(motionOnly){
         pulse.peak=Math.max(pulse.peak??0,measured);
         if(!pulse.receipt&&measured>=TRIGGER_TRAVEL){
           lastPress=pulse.receipt={revision:++revision,keyId:keyId(midi),midi,velocity:pulse.velocity,
-            travel:measured,source:id,timbre:'silent',onset:t,released:false,physicsVerified:false};
+            travel:measured,keySpeed,source:id,timbre:'silent',onset:t,released:false,physicsVerified:false};
         }
         if(pulse.receipt)pulse.receipt.peak=pulse.peak;
       }
@@ -144,7 +152,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
           pulse.voice=voice;
           voices.set(voice,startedAt+NOTE_SECONDS);
           lastPress=pulse.receipt={revision:++revision, keyId:keyId(midi), midi,
-            velocity:pulse.velocity, travel:measured, source:id,
+            velocity:pulse.velocity, travel:measured,keySpeed, source:id,
             timbre:recorded?'sample-pack':'open-grand', startedAt, released:false,
             physicsVerified:false};
         } catch (error) {release(midi,pulse,error); continue;}

@@ -16,6 +16,12 @@ export function registerInteractionSkills(add,runtime) {
   const commands = runtime.commands ||= new WorldCommands(runtime);
   if (!queries) throw new TypeError('registerInteractionSkills requires runtime.queries');
   if (!commands) throw new TypeError('registerInteractionSkills requires runtime.commands');
+  add('carryTogether',{...meta('短距离搬运动态物体。先走到物体旁，双人需相对站立。dx、dz 为世界水平位移（米），最长 4 米。',['world.write','physics.read'],['actorId','targetId','dx','dz'],{
+    actorId:string,partnerId:string,targetId:string,dx:{type:'number'},dz:{type:'number'}
+  }),batchable:false,mutates:true},(a,{context}={})=>{
+    commands.assertReady('carryTogether');
+    return runtime.interactions.bodyController.carry({...a,signal:context?.signal});
+  });
   add('approachAndInteract', { ...meta('具身 open/close 的首选单一工具：若 actorId/targetId/action 已知，应直接调用本工具，不要先调用 listObjects/findInteractionPose/navigateTo。内部完成交互位搜索、真实 navigate、距离/物理视线/action-sweep 二次验证，再请求 motor target 并等待 live joint completion。只有 status=action-completed 且 targetReached=true/settled=true 才表示动作最终完成；STALL 返回 action-failed，TIMEOUT 返回 action-unverified。整个任务是一个 mutation。', ['world.write','spatial.read','physics.read'], ['actorId','targetId','action'], { actorId:string, targetId:string, action:{type:'string',enum:['open','close']}, partName:string, speed:{type:'number',exclusiveMinimum:0,maximum:8} }), batchable:false, mutates:true }, async (a) => {
     const command=compileInteractionIntent({id:`direct-${a.action}`,actorId:a.actorId,targetId:a.targetId,capability:a.action},{worldRevisionId:runtime.currentWorldRevision?.revision?.id});
     const result=await commands.approachAndInteract(a.actorId,a.targetId,a.action,{partName:a.partName,speed:a.speed});

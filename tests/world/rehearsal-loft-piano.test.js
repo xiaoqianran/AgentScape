@@ -45,6 +45,17 @@ function samplePack() {
 const run = piano => { for (let i=0;i<25;i++) piano.update(1/60); };
 
 describe('rehearsal loft keyboard',()=>{
+  it('cancels before sounding when the contact is lost',async()=>{
+    const piano=createRehearsalPiano(THREE,{motionOnly:true});
+    try{
+      let touch=true;
+      const key=piano.pressKey(60,.7,{contact:()=>touch});
+      piano.update(1/60);touch=false;piano.update(1/60);
+      await expect(key).rejects.toMatchObject({code:'PIANO_CONTACT_LOST'});
+      expect(piano.read().lastPress).toBeNull();
+      expect(piano.read().keys.every(k=>k.travel<1e-9)).toBe(true);
+    }finally{piano.dispose();}
+  });
   it('moves the selected key before speaking, then releases it on a pitched independent sound',async()=>{
     const piano=createRehearsalPiano(THREE,{position:[3,1.92,-2],yaw:.68});
     const {audio,context,voices,makeTransport}=audioFixture();

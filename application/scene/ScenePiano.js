@@ -61,7 +61,17 @@ export function mountScenePiano(scene,{actorId,id,label='三角钢琴',makeTrans
       const instrument=current();
       if(!instrument)throw fail('PIANO_GEOMETRY_REQUIRED');
       if(motionOnly)unsubscribe=scene.subscribeSimulationStep(dt=>instrument.update(dt));
-      return await instrument.pressKey(midi,velocity,{signal});
+      // Check the arm proxy against the current world on every stroke tick.
+      const contact=tip=>{
+        if(!near(actorId,object)||!tip)return false;
+        const shoulder=world.physics.getPosition(actorId);
+        shoulder[1]+=1.15;
+        const end=tip.toArray();
+        // Includes the navigation stop tolerance and forward lean of the standing proxy.
+        if(Math.hypot(...end.map((n,i)=>n-shoulder[i]))>1.65)return false;
+        return !world.physics.raycast(shoulder,end,{excludeIds:[actorId,id]});
+      };
+      return await instrument.pressKey(midi,velocity,{signal,contact});
     }finally{unsubscribe?.();pressing=false;}
   }
   const removeEntity=scene.registerEntity({id,label,attachTo:'runtime',read});

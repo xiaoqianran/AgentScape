@@ -83,6 +83,9 @@ export function createPosture({ THREE, world, actorId, benchId, seat, signal: li
   }
 
   function checkSeat() {
+    const kg=actorRecord.manifest?.body?.mass??65;
+    if(seat.maxLoad!=null&&(!Number.isFinite(seat.maxLoad)||!Number.isFinite(kg)||kg<=0||kg>seat.maxLoad))
+      throw fail('LOFT_SEAT_OVERLOAD');
     if (!actorCurrent() || actorRecord.object.scale.toArray().some(v=>Math.abs(v-scale)>.001) || (seatIdentity && identity()!==seatIdentity))
       throw fail('LOFT_SEAT_SUPPORT_MISSING');
     if (initialSeat && (initialSeat.point.distanceTo(seatPoint())>.015 ||
@@ -183,6 +186,7 @@ export function createPosture({ THREE, world, actorId, benchId, seat, signal: li
     const legsBent = legAngle.every(value => value!==null && value<.55);
     return {
       supported: pelvisSupported && feetOnFloor && legsBent,
+      loadKg:actorRecord.manifest?.body?.mass??65,
       pelvis:round(pelvis.toArray()),
       feet:foot.map(p=>round(p.toArray())),
       seatHit:{id:hit.id,point:round(hit.point)},

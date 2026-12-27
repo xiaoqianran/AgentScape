@@ -13,6 +13,7 @@ import { nativePhysicalTarget,nativeSupportContacts } from '../interaction/Nativ
 
 export { DEFAULT_INTERACTION_DISTANCE };
 export class InteractionSystem {
+import {BodyController,loadRatio} from './BodyController.js';
   constructor({ store, entities=null, physics, spatial, navigation = null, locomotion = null, events, onObjectTransform = null, agentCoordinator=null }) {
     this.store = store;
     this.entities = entities;
@@ -28,6 +29,7 @@ export class InteractionSystem {
     this.articulationTasks = this.articulationRuntime.tasks;
     this.articulationResults = this.articulationRuntime.results;
     this.physicalTasks = new Map();
+    this.bodyController = new BodyController(this);
     this.manipulationEpoch = 0;
     this.settleRuntime = new SettleRuntime({ store, physics, spatial, events, carry:this.carry, articulation:this.articulationRuntime });
     this.settleTasks = this.settleRuntime.tasks;
@@ -130,6 +132,7 @@ export class InteractionSystem {
 
   beforeRemove(id,{silent=false}={}) {
     for (const task of this.physicalTasks.values()) if (task.targetId === id || task.actorId === id) this.finishPhysicalTask(task, 'OBJECT_REMOVED');
+    this.bodyController.cancel('OBJECT_REMOVED',id);
     for (const [actorId,recovery] of [...this.recoveryHeld]) if (actorId===id || recovery.blockerId===id || recovery.targetId===id) this.recoveryHeld.delete(actorId);
     for (const key of [...this.articulationResults.keys()]) if (key.startsWith(`${id}:`)) this.articulationResults.delete(key);
     for (const task of [...this.articulationTasks.values()]) if (task.id === id) {
@@ -149,6 +152,7 @@ export class InteractionSystem {
 
   cancelPending(reason = 'RUNTIME_DISPOSED') {
     this.manipulationEpoch++;
+    this.bodyController.cancel(reason);
     for (const task of this.physicalTasks.values()) this.finishPhysicalTask(task, reason);
     for (const task of [...this.settleTasks.values()]) {
       this.finishPlacementSettle(task,task.kind==='recovery-cleanup'
@@ -442,6 +446,7 @@ export class InteractionSystem {
 
   async performApproachAndPickup(actorId, targetId, { speed, maxDistance = DEFAULT_INTERACTION_DISTANCE, owner=null, signal, fromSupport } = {},reservation=null) {
     const target = this.assertAgentCarryable(actorId,targetId);
+    if(loadRatio(this.store,actorId,targetId)>1)return {status:'pickup-blocked',reason:'OVERLOAD',actorId,targetId,held:false};
     const sourceRecord=fromSupport&&this.store.has(fromSupport.targetId)?this.store.get(fromSupport.targetId):null;
     const sourceProof=()=>fromSupport&&sourceRecord&&this.store.has(fromSupport.targetId)&&this.store.get(fromSupport.targetId)===sourceRecord?
       sourceSupportEvidence({store:this.store,physics:this.physics,spatial:this.spatial,interactions:this},targetId,fromSupport):null;
@@ -922,3 +927,4 @@ export class InteractionSystem {
     this.updatePhysicalTasks(dt);
   }
 }
+    this.bodyController.update(dt);

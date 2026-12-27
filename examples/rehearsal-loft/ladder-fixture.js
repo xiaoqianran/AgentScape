@@ -155,8 +155,15 @@ export function createLadderFixture({THREE,scene}) {
       lastMove:lastMove?{...lastMove,position:[...lastMove.position]}:null,
       blockers:{...blocked}};
   }
+  function feetSupported(){
+    const [x,y,z]=pose();
+    return [-.45,.45].every(dx=>[-.75,.165].every(dz=>{
+      const hit=physics.raycast([x+dx,y+.08,z+dz],[x+dx,y-.08,z+dz],{excludeId:id});
+      return hit?.environment===true&&Math.abs(hit.point[1]-y)<.035;
+    }));
+  }
   function readPlacement() {
-    if (!isLocked()) return null;
+    if (!isLocked()||(claim&&!feetSupported())) return null;
     const rotation=new THREE.Quaternion(...physics.getRotation(id));
     const offset=new THREE.Vector3(...pose());
     return {revision,approach:[...P.approach],bottom:[...P.bottom],top:[...P.top],exit:[...P.exit],facing:[...FACING],
@@ -168,6 +175,7 @@ export function createLadderFixture({THREE,scene}) {
       throw failure('LADDER_ROUTE_STALE','梯子的泊位已变化，请重新规划路线。');
     if(claim)throw failure('LADDER_BUSY','已有角色在使用这把梯子。');
     if(!isLocked())throw failure('LADDER_NOT_DOCKED','梯子需要先到位锁定。');
+    if(!feetSupported())throw failure('LADDER_SUPPORT_LOST','梯脚缺少地面支撑。');
     const token=Symbol('ladder-claim');
     claim=token;
     return ()=>{if(claim===token)claim=null;};
