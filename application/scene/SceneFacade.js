@@ -29,7 +29,7 @@ const services = new WeakMap();
 const facadeSkills = ['verifyScene', 'observeScene', 'interactScene', 'planSceneTask','diagnoseSceneNavigation'];
 
 /** One application service per existing Runtime. No entity or asset cache. */
-export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled World', codeExecutor = null, codeGLTFLoader = undefined, lifecycle = null, nativeEditables = null } = {}) {
+export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled World', codeExecutor = null, codeGLTFLoader = undefined, lifecycle = null, nativeEditables = null, hasPurposeRecipe } = {}) {
   if (world.disposed) throw sceneError('SCENE_CLOSED');
   if (services.has(world)) return services.get(world);
   lifecycle ||= createSceneLifecycle(world);
@@ -40,7 +40,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   world.rendering?.attachStyleSystem?.(styles);
   const { assertOpen, assertIdle, exclusive, result } = lifecycle;
   const displays=createSceneDisplays(world,assertOpen);
-  const edit = createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision: lifecycle.getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables });
+  const edit = createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision: lifecycle.getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables, hasPurposeRecipe });
   const jobController = createSceneJobController(world, { tools, assertOpen, assertIdle, setBusy: lifecycle.setBusy, quarantine:lifecycle.quarantine, actors: () => facade.actors(), onProjectAction: () => { lifecycle.incrementRevision(); }, result });
   const persistence = createScenePersistence(world, { name, styles, assertIdle, exclusive, result, managed:ownsWorld });
   const withListingCapabilities = (listing, actor) => ({ ...listing,
@@ -423,8 +423,8 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
   return facade;
 }
 
-/** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[]}} options */
-export async function openScene({ project, extensionCodecs = [], partition = null, container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1 } = {}) {
+/** @param {{project?: any, container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, hasPurposeRecipe?:(reference:{recipe:string,version:string})=>boolean, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[]}} options */
+export async function openScene({ project, extensionCodecs = [], partition = null, container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1, hasPurposeRecipe } = {}) {
   const definition = parseSceneProject(project);
   const environment = findProjectEnvironment(definition.environment.id);
   if (!environment) throw sceneError('ENVIRONMENT_UNAVAILABLE');
@@ -451,7 +451,7 @@ export async function openScene({ project, extensionCodecs = [], partition = nul
     world.attachRendering(new RenderingSystem({container,scene:world.scene,events:world.events,rendererMode,pixelRatioScale}));
   }
   registerSceneRuntimeSkills(world);
-  const scene = createSceneFacade(world, { ownsWorld: true, name: definition.name, codeExecutor, codeGLTFLoader });
+  const scene = createSceneFacade(world, { ownsWorld: true, name: definition.name, codeExecutor, codeGLTFLoader, hasPurposeRecipe });
   try {
     await world.init();
     // Project objects form the initial world, loaded in one history transaction.

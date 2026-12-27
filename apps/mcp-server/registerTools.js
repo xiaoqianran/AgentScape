@@ -8,7 +8,7 @@ import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist
 import { operations, sceneInteractionSchema, scenePerceptionSchema, worldAcceptanceCheckSchema, sceneAcceptanceCheckSchema, transformTransactionSchema } from '../../application/scene/SceneContracts.js';
 import {npcCommandSchema} from '../../modules/world/runtime/WorldNpcSystem.js';
 import {keyframeCommandSchema} from '../../modules/world/runtime/simulation/WorldKeyframes.js';
-import { capturePrefabSchema,instantiatePrefabSchema } from '../../application/scene/ScenePrefab.js';
+import { capturePrefabSchema,instantiatePrefabSchema,preflightPrefabSchema } from '../../application/scene/ScenePrefab.js';
 import { allowedSkills } from './HeadlessWorldHost.js';
 import { compileWorldAcceptance } from '../../modules/world/verification/WorldAcceptance.js';
 import { definitionSchema, proceduralContract } from '../../application/programmatic-assets/ProgrammaticAssetContract.js';
@@ -255,9 +255,9 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   const options={requestId:a.requestId,expectedRevision:a.expectedRevision};
   return sceneRun(a,'keyframes',{request:a.request,...options},s=>s.host.scene.keyframes(a.request,options),e);
  });
- add('scene_prefab','Capture managed objects as a portable prefab or instantiate a complete group in one undoable transaction. Capture uses v2 only when copying authored purpose references. Fresh instance state; assets must be available. Recipes and permissions come from the destination host. Instantiate requires requestId. No arbitrary source execution.',{...sceneSession,requestId:z.uuid().optional(),request:z.discriminatedUnion('operation',[capturePrefabSchema,instantiatePrefabSchema.omit({requestId:true})])},(a,e)=>{
+ add('scene_prefab','Capture managed objects as a portable prefab or instantiate a complete group in one undoable transaction. Capture uses v2 only when copying authored purpose references. Preflight checks scene-local asset, capability and instance dependencies without attaching assets or changing the scene. Recipes and permissions come from the destination host. Missing recipes are advisory; absence of a recipe catalog is unchecked. Instantiate requires requestId. No arbitrary source execution.',{...sceneSession,requestId:z.uuid().optional(),request:z.discriminatedUnion('operation',[capturePrefabSchema,instantiatePrefabSchema.omit({requestId:true}),preflightPrefabSchema])},(a,e)=>{
   if(a.request.operation==='instantiate'&&!a.requestId)throw new Error('REQUEST_ID_REQUIRED');
-  if(a.request.operation==='capture'&&a.requestId)throw new Error('PREFAB_CAPTURE_IS_READ_ONLY');
+  if(a.request.operation!=='instantiate'&&a.requestId)throw new Error(a.request.operation==='capture'?'PREFAB_CAPTURE_IS_READ_ONLY':'PREFAB_PREFLIGHT_IS_READ_ONLY');
   const request=a.request.operation==='instantiate'?{...a.request,requestId:a.requestId}:a.request;
   return sceneRun(a,'prefab',{request},async s=>{
     if(request.operation==='instantiate')await attachSceneAssets(s,request.prefab.members.map(member=>member.asset));

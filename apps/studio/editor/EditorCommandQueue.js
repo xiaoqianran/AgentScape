@@ -114,6 +114,7 @@ export class EditorCommandQueue {
     return this.enqueue({type:'npc',id:request.actorId??request.operation},()=>this.scene.npc(request,options));
   }
   capturePrefab({name,ids,origin}){return this.scene.prefab({operation:'capture',name,ids,...(origin?{origin}:{})});}
+  preflightPrefab(input){return this.scene.prefab({...input,operation:'preflight'});}
   instantiatePrefab(input){
     const request={...input,operation:'instantiate',requestId:crypto.randomUUID(),expectedRevision:this.scene.getRevision()};
     return this.enqueue({type:'prefab-instantiate',id:request.instanceId},()=>this.scene.prefab(request));

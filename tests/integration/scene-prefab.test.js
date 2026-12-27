@@ -4,6 +4,7 @@ import {createSession} from '../../application/createSession.js';
 import {createBlankWorld} from '../../modules/world/content/blankWorld.js';
 import {openScene} from '../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../application/scene/ScenePackage.js';
+import {AgentScape} from '../../sdk/engine/src/index.ts';
 import {createAssetModule} from '../../modules/asset/AssetModule.js';
 import {installHeadlessAssetIO} from '../../apps/mcp-server/HeadlessAssetIO.js';
 import {createHeadlessGLTFLoader} from '../../apps/mcp-server/HeadlessGLTFLoader.js';
@@ -76,6 +77,33 @@ describe('managed portable scene prefab',()=>{
       const oldCount=spy.mock.calls.length;
       await expect(f.scene.prefab(input())).rejects.toMatchObject({code:'DUPLICATE_ID'});
       expect(spy).toHaveBeenCalledTimes(oldCount);
+    }finally{f.dispose();}
+  });
+  it('collects ID, asset and capability diagnostics without spawning, writing or recording history',async()=>{
+    const f=await fixture();
+    try {
+      const spy=vi.spyOn(f.world.commands,'spawn'),revision=f.scene.getRevision(),history=f.world.history.status();
+      const request={operation:'preflight',instanceId:'station',prefab:{...document,members:[
+        {...document.members[0],asset:'builtin://not_available'},
+        {...document.members[1],asset:'builtin://grand_piano',level:'interactive'}]},
+        overrides:[{memberId:'seat',id:'station_observer'},{memberId:'unlisted',id:'other'}]};
+      const report=await f.scene.prefab(request);
+      expect(report).toMatchObject({status:'succeeded',mutation:'none',revision,value:{
+        canInstantiate:false,authorization:'unchecked',sceneConditions:'unchecked',scope:'admission-only',
+        members:[{memberId:'observer',assetStatus:'missing',levelStatus:'unchecked'},{memberId:'seat',assetStatus:'present',levelStatus:'unsupported'}],
+        diagnostics:[
+          {memberId:'unlisted',stage:'override',code:'PREFAB_OVERRIDE_INVALID'},
+          {memberId:'observer',stage:'asset',code:'ASSET_UNAVAILABLE'},
+          {memberId:'seat',stage:'id',code:'DUPLICATE_ID'},
+          {memberId:'seat',stage:'asset',code:'CAPABILITY_UNAVAILABLE'}]
+      }});
+      await expect(f.scene.prefab({...request,expectedRevision:revision+1})).rejects.toMatchObject({code:'REVISION_CONFLICT'});
+      await expect(f.scene.prefab({...request,requestId:randomUUID()})).rejects.toThrow();
+      expect(spy).not.toHaveBeenCalled();
+      expect(f.scene.getRevision()).toBe(revision);
+      expect(f.world.history.status()).toEqual(history);
+      expect(f.world.store.size).toBe(0);
+      expect((await f.scene.prefab({...input(),operation:'preflight'})).value.canInstantiate).toBe(true);
     }finally{f.dispose();}
   });
   it('rolls back a later member failure including physics, history and revision',async()=>{
@@ -176,3 +204,57 @@ it('preserves a mechanical purpose across capture, undo/redo, and save without c
     expect(actions(restored,({target})=>target==='control')).toEqual(['control']);
   }finally{restored?.close();scene.close();}
 },30000);
+
+it('preflights a real portable instrument in a different SDK world, verifies installation/version and rechecks actual resident authority after reopen',async()=>{
+  installHeadlessAssetIO();
+  const assets=()=>createAssetModule({volatile:true,gltfLoader:createHeadlessGLTFLoader(),manifestStore:null,libraryStore:null});
+  const project={schema:'agentscape.scene-project',schemaVersion:1,name:'Instrument dependency',environment:{type:'builtin',id:'monument-hall'},objects:[]};
+  const purpose={need:'curiosity',recipe:observatoryRecipe.id,version:observatoryRecipe.version};
+  const unknown={...purpose,version:'9.9.9'};
+  let authorized=false;
+  const usage=residentAffordances({recipes:[{recipe:observatoryRecipe,criteria:observatoryCriteria}],
+    authorize:({actor,target})=>authorized&&actor==='observer'&&target==='copy_dial',needLevel:()=>90});
+  const source=await openScene({project,assetModule:assets()});
+  const target=await AgentScape.open({project,assetModule:assets(),hasPurposeRecipe:usage.hasRecipe});
+  let restored;
+  try{
+    await source.addModel({id:'dial',asset:observatoryDraft,position:[0,0,-4],purposes:[purpose,unknown]});
+    const prefab=(await source.prefab({operation:'capture',name:'Portable instrument',ids:['dial']})).value;
+    // A plain scene has no trusted recipe catalog, not a missing-recipe verdict.
+    expect((await source.prefab({operation:'preflight',prefab,instanceId:'copy'})).value.members[0].purposes)
+      .toEqual([{...purpose,status:'unchecked'},{...unknown,status:'unchecked'}]);
+    const request={prefab,instanceId:'copy',transform:pose([0,0,-4])};
+    const revision=target.getRevision();
+    const missing=await target.prefab({...request,operation:'preflight'});
+    expect(missing).toMatchObject({revision,mutation:'none',value:{canInstantiate:false,
+      members:[{assetStatus:'missing',levelStatus:'unchecked',purposes:[{...purpose,status:'available'},{...unknown,status:'missing'}]}],
+      diagnostics:[{memberId:'dial',stage:'asset',code:'ASSET_UNAVAILABLE'}]}});
+    await expect(target.prefab({...request,operation:'instantiate'})).rejects.toMatchObject({code:'ASSET_UNAVAILABLE'});
+    expect(target.getRevision()).toBe(revision);
+    expect(target.observe().objects).toEqual([]);
+    await target.addModel({id:'installed',asset:observatoryDraft,position:[7,0,-8]});
+    await target.addModel({id:'observer',asset:'builtin://agent',position:[0,0,0]});
+    const ready=await target.prefab({...request,operation:'preflight'});
+    expect(ready.value).toMatchObject({canInstantiate:true,authorization:'unchecked',sceneConditions:'unchecked',
+      members:[{assetStatus:'present',levelStatus:'supported',purposes:[{...purpose,status:'available'},{...unknown,status:'missing'}]}],diagnostics:[]});
+    await target.prefab({...request,operation:'instantiate',expectedRevision:ready.revision});
+    restored=await AgentScape.open({bundle:(await target.save()).value,assetModule:assets(),hasPurposeRecipe:usage.hasRecipe});
+    const reopened=await restored.prefab({...request,instanceId:'another',operation:'preflight'});
+    expect(reopened.value.members[0].purposes).toEqual([{...purpose,status:'available'},{...unknown,status:'missing'}]);
+    for(let i=0;i<30;i++)restored.step();
+    expect(usage.rank(restored,'observer',initial(),0)).toEqual([]);
+    authorized=true;
+    const [offer]=usage.rank(restored,'observer',initial(),0);
+    expect(offer.action).toBe('use:copy_dial:'+purpose.recipe+'@'+purpose.version);
+    const waitJob=async({scene,job})=>{
+      for(let i=0;i<12000&&scene.getJob(job.id).status==='running';i++){
+        scene.step();if(i%12===0)await new Promise(resolve=>setTimeout(resolve,0));else await Promise.resolve();
+      }
+    };
+    const outcome=await usage.execute(restored,'observer',offer.action,waitJob);
+    expect(outcome).toMatchObject({verified:true,jobs:[expect.any(String),expect.any(String)]});
+    for(const id of outcome.jobs)expect(restored.getJob(id).result.outcome.physicsVerified).toBe(true);
+    authorized=false;
+    expect((await usage.execute(restored,'observer',offer.action,waitJob)).verified).toBe(false);
+  }finally{restored?.close();target.close();source.close();}
+},60000);

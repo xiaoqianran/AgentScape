@@ -186,8 +186,8 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
 }
 
 /** Prepare entirely in a fresh Runtime. Failure never mutates the caller's world. */
-/** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[], templateAssets?: Map<string,{sha256:string,manifest:any}>}} options */
-export async function openScenePackage(input, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1, templateAssets } = {}) {
+/** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[], hasPurposeRecipe?:(reference:{recipe:string,version:string})=>boolean, templateAssets?: Map<string,{sha256:string,manifest:any}>}} options */
+export async function openScenePackage(input, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1, templateAssets, hasPurposeRecipe } = {}) {
   checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
   if (typeof input === 'string') {
     input = JSON.parse(input);
@@ -210,7 +210,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
   assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
   await installPortableAssets(assets,prepared,templateAssets);
   const { openScene } = await import('./SceneFacade.js');
-  const scene = await openScene({ container, extensionCodecs, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, project: { ...project, objects: [], style: undefined, presentation: undefined } });
+  const scene = await openScene({ container, extensionCodecs, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, hasPurposeRecipe, project: { ...project, objects: [], style: undefined, presentation: undefined } });
   try { await scene.restoreSnapshot(bundle.snapshot, { prepared: true }); if (bundle.style) await scene.setStyle(bundle.style); return scene; }
   catch (error) { scene.close(); throw error; }
 }

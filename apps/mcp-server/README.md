@@ -291,12 +291,14 @@ MCP 会话默认允许最多 `maxSessions` 个活跃世界。退出会话后仍�
 
 `scene_prefab` 使用同一 Scene Runtime：
 ```js
-// 只读捕获，返回 result.value（agentscape.prefab v1）
+// 只读捕获，返回 result.value（agentscape.prefab v1/v2）
 {worldSessionId, request:{operation:"capture",name:"Observation station",ids:["agent_01","station_platform"]}}
-// 实例化，必须提供 requestId，建议使用 scene_observe 返回的当前 revision
+// 只读依赖预检：无需 requestId，不会安装资产、创建成员或写入历史。
+{worldSessionId,request:{operation:"preflight",prefab,instanceId:"expedition",expectedRevision:revision,transform:{position:[4,0,0],quaternion:[0,0,0,1],scale:1}}}
+// 实例化，必须提供 requestId，建议使用 preflight 或 scene_observe 返回的 revision
 {worldSessionId,requestId,request:{operation:"instantiate",prefab,instanceId:"expedition",expectedRevision:revision,transform:{position:[4,0,0],quaternion:[0,0,0,1],scale:1}}}
 ```
-单个模板最多 32 个受管对象；实例成员 ID 默认是 `instanceId_memberId`，可通过 `overrides:[{memberId,id,transform}]` 显式替换 ID 或局部变换。失败回滚整组，成功可用 `scene_history` 一次撤销/重做。模板仅含引用与布局，目标世界需要具备相应资产。不会复制物理运行状态，不执行任意代码，也不捕获 native host 节点。
+单个模板最多 32 个受管对象；实例成员 ID 默认是 `instanceId_memberId`，可通过 `overrides:[{memberId,id,transform}]` 显式替换 ID 或局部变换。失败回滚整组，成功可用 `scene_history` 一次撤销/重做。模板仅含引用与布局，目标世界需要具备相应资产。不会复制物理运行状态，不执行任意代码，也不捕获 native host 节点。预检返回目标场景当前的本地注册状态，不自动附加已发布资产；如有缺项先准备资源。用途配方按精确版本报告（无可信宿主目录时为 unchecked），不妨碍创建普通实体。canInstantiate 仅代表静态依赖与 ID/变换预检可通过，角色授权、路径、碰撞、执行和回执另行检查。
 
 ### 关键帧时间轴
 

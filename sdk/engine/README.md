@@ -90,9 +90,14 @@ walking. The Scene loop must continue to run for ordinary navigation jobs.
 const { value: prefab } = await handle.prefab({
   operation: 'capture', name: 'Observation station', ids: ['observer', 'platform']
 });
+const { value: report, revision } = await handle.prefab({
+  operation: 'preflight', prefab, instanceId: 'expedition',
+  transform: { position: [4, 0, 0], quaternion: [0, 0, 0, 1], scale: 1 }
+});
+if (!report.canInstantiate) throw new Error(JSON.stringify(report.diagnostics));
 const instance = await handle.prefab({
   operation: 'instantiate', prefab, instanceId: 'expedition',
-  expectedRevision: handle.getRevision(),
+  expectedRevision: revision,
   transform: { position: [4, 0, 0], quaternion: [0, 0, 0, 1], scale: 1 }
 });
 ```
@@ -104,6 +109,18 @@ no purposes and v2 when a member declares a purpose (`need`, `recipe`, exact
 physics state, recipe implementations or permissions. Save the JSON separately,
 make its assets available in the destination scene, and let that host supply any
 recipes and grants. Instances are independent copies, not linked templates.
+
+Preflight uses the same admission/ID/transform plan as instantiate, with no
+resource attachment, simulation, history or revision writes. It reports one
+bounded row per member and exact missing dependencies. Missing purpose recipes
+are advisory: a physical asset can be placed without enabling resident use.
+Trusted local hosts may supply `AgentScape.open({ hasPurposeRecipe })` using their
+actual reviewed recipe catalog, with the signature
+`({ recipe, version }) => boolean`. Without that lookup, recipe status is
+`unchecked`. This is never a permission grant or proof of a reachable pose,
+an executable action, collision clearance or verified completion. Prepare any
+missing assets using the existing import/attachment path; instantiate always
+revalidates the plan against the current scene.
 
 ### Fixed-tick keyframes
 

@@ -39,6 +39,16 @@ export function PrefabPanel({commands,selectedId,disabled=false}:{commands:any;s
     setJson(JSON.stringify(result.value,null,2));setEdits({});
     setMessage('已捕获 '+result.value.members.length+' 个成员');
   });
+  const preflight=()=>void run(async()=>{
+    const token=epoch.current,{request}=buildPrefabDraft(readDocument(),instanceId,origin,yaw,scale,edits);
+    const {value,revision}=await commands.preflightPrefab(request);
+    if(epoch.current!==token)return;
+    const missing=value.members.flatMap((member:any)=>member.purposes.filter((p:any)=>p.status!=='available')
+      .map((p:any)=>member.memberId+': '+p.recipe+'@'+p.version+(p.status==='missing'?' 未安装':' 未检查')));
+    const details=[...value.diagnostics.map((d:any)=>d.memberId+': '+d.code),...missing];
+    setMessage([value.canInstantiate?'静态依赖预检通过':'静态依赖预检未通过',
+      ...details,'场景版本 '+revision+'，实例化时重新校验；未验证角色授权、路径或碰撞'].join('；'));
+  });
   const instantiate=()=>void run(async()=>{
     const token=epoch.current,prefab=readDocument();
     const {request}=buildPrefabDraft(prefab,instanceId,origin,yaw,scale,edits);
@@ -107,6 +117,7 @@ export function PrefabPanel({commands,selectedId,disabled=false}:{commands:any;s
       })}
     </details>:null}
     {previewError?<p className="affordance-reason" role="status">{previewError}</p>:null}
+    {commands.preflightPrefab?<button type="button" disabled={disabled||busy||!draft} onClick={preflight}>检查依赖</button>:null}
     <button type="button" disabled={disabled||busy||!draft} onClick={instantiate}>{busy?'处理中…':'实例化组合'}</button>
     <small>最多 32 个受管对象；模板仅引用资产，不复制运行状态。请先准备所需资产。实例化整组撤销。</small>
     {message?<p role="status" className="affordance-feedback">{message}</p>:null}

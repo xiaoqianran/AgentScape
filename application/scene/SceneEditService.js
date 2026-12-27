@@ -8,7 +8,7 @@ import { mechanicalDraftSchema } from '../../modules/asset/model/MechanicalAsset
 import { prepareThreeCodeAsset, prepareEmbeddedCodeAsset } from '../programmatic-assets/ThreeCodeAsset.js';
 import { sceneTransformSchema } from './SceneProject.js';
 import { applySchema, modelSchema, operations, ref, sceneError, diagnostic, transformTransactionSchema } from './SceneContracts.js';
-import { capturePrefab, planPrefab, prefabRequestSchema } from './ScenePrefab.js';
+import { capturePrefab, planPrefab, preflightPrefab, prefabRequestSchema } from './ScenePrefab.js';
 import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
 import { keyframeCommandSchema } from '../../modules/world/runtime/simulation/WorldKeyframes.js';
 
@@ -38,7 +38,7 @@ export async function spawnSceneModel(world, model) {
 }
 
 /** Scene edit operations and request deduplication. All mutations remain in WorldRuntime. */
-export function createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables = null }) {
+export function createSceneEditService(world, { exclusive, assertOpen, assertIdle, getRevision, result, codeExecutor, codeGLTFLoader, nativeEditables = null, hasPurposeRecipe }) {
   const requestWindow = createRequestWindow({ conflictCode:'REQUEST_CONFLICT', limitCode:'REQUEST_LIMIT' });
   const resolveAssetId = (asset, requested) => resolveSceneAsset(world, asset, requested);
   const assertEditable = key => {
@@ -164,6 +164,11 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
       const args=prefabRequestSchema.parse(input);assertOpen();
       if(args.operation==='capture'){
         assertIdle();return result('prefab.capture',capturePrefab(world,args,resolveAssetId));
+      }
+      if(args.operation==='preflight'){
+        assertIdle();
+        if(args.expectedRevision!=null&&args.expectedRevision!==getRevision())throw sceneError('REVISION_CONFLICT');
+        return result('prefab.preflight',preflightPrefab(world,args,resolveAssetId,hasPurposeRecipe),{mutation:'none'});
       }
       const signature=JSON.stringify(args),replay=requestWindow.replay(args.requestId,signature);
       if(replay)return structuredClone(await replay);

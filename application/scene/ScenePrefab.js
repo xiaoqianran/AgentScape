@@ -19,7 +19,8 @@ const override=z.object({memberId:id,id:id.optional(),transform:transform.option
 const requestId=z.union([id,z.uuid()]);
 export const capturePrefabSchema=z.object({operation:z.literal('capture'),name:z.string().trim().min(1).max(100),ids:z.array(id).min(1).max(MAX_PREFAB_MEMBERS),origin:vec3.optional()}).strict().refine(value=>new Set(value.ids).size===value.ids.length,'Duplicate selection');
 export const instantiatePrefabSchema=z.object({operation:z.literal('instantiate'),prefab:prefabSchema,instanceId:id,transform:transform.default(()=>({position:[0,0,0],quaternion:[0,0,0,1],scale:1})),overrides:z.array(override).max(MAX_PREFAB_MEMBERS).default([]),requestId:requestId.optional(),expectedRevision:z.number().int().nonnegative().optional()}).strict();
-export const prefabRequestSchema=z.discriminatedUnion('operation',[capturePrefabSchema,instantiatePrefabSchema]);
+export const preflightPrefabSchema=instantiatePrefabSchema.omit({requestId:true}).extend({operation:z.literal('preflight')});
+export const prefabRequestSchema=z.discriminatedUnion('operation',[capturePrefabSchema,instantiatePrefabSchema,preflightPrefabSchema]);
 
 function assetReference(record){
   if(Object.hasOwn(assetManifests,record.assetId))return 'builtin://'+record.assetId;
@@ -59,22 +60,62 @@ export function capturePrefab(world,input,resolveAssetId){
   return prefabSchema.parse({schema:'agentscape.prefab',schemaVersion,name:args.name,members});
 }
 
-// One instance is a group of independent managed entities, not a second scene graph.
-export function planPrefab(world,args,resolveAssetId){
+// One plan for both author diagnostics and transactional instantiation. When a
+// report is requested, collect input/asset failures without spawning anything.
+function evaluatePrefab(world,args,resolveAssetId,report=null){
   const root=args.transform;
   const overrides=new Map(),used=new Set(),members=new Set(args.prefab.members.map(item=>item.id));
+  const reject=(error,stage,memberId)=>{
+    if(!report)throw error;
+    report.diagnostics.push({memberId,stage,code:error.code});
+  };
   for(const item of args.overrides){
-    if(!members.has(item.memberId)||overrides.has(item.memberId))throw sceneError('PREFAB_OVERRIDE_INVALID');
+    if(!members.has(item.memberId)||overrides.has(item.memberId)){
+      reject(sceneError('PREFAB_OVERRIDE_INVALID'),'override',item.memberId);continue;
+    }
     overrides.set(item.memberId,item);
   }
   return args.prefab.members.map(item=>{
     const change=overrides.get(item.id),key=change?.id||args.instanceId+'_'+item.id;
-    if(!id.safeParse(key).success)throw sceneError('PREFAB_INSTANCE_ID_INVALID');
-    if(used.has(key)||world.store.has(key)||world.projectCapabilities?.has(key)||world.entities?.has(key))throw sceneError('DUPLICATE_ID');
+    if(!id.safeParse(key).success)reject(sceneError('PREFAB_INSTANCE_ID_INVALID'),'id',item.id);
+    else if(used.has(key)||world.store.has(key)||world.projectCapabilities?.has(key)||world.entities?.has(key))
+      reject(sceneError('DUPLICATE_ID'),'id',item.id);
     used.add(key);
-    const assetId=resolveAssetId(item.asset,item.level),admission=assetAdmission(world.assetModule.getManifest(assetId));
+    let assetId,admission,assetStatus='present',levelStatus='supported';
+    try{
+      assetId=resolveAssetId(item.asset,item.level);
+      admission=assetAdmission(world.assetModule.getManifest(assetId));
+    }catch(error){
+      if(!['ASSET_UNAVAILABLE','CAPABILITY_UNAVAILABLE','ASSET_REJECTED'].includes(error.code))throw error;
+      reject(error,'asset',item.id);
+      if(error.code==='ASSET_UNAVAILABLE'){assetStatus='missing';levelStatus='unchecked';}
+      else if(error.code==='ASSET_REJECTED')assetStatus='rejected';
+      else levelStatus='unsupported';
+    }
     const local=change?.transform||item.transform;
-    const pose=transform.parse(composePrefabTransform(root,local));
-    return {memberId:item.id,id:key,assetId,asset:item.asset,admission,pose,purposes:item.purposes};
+    const parsed=transform.safeParse(composePrefabTransform(root,local));
+    if(!parsed.success)reject(sceneError('PREFAB_TRANSFORM_INVALID'),'transform',item.id);
+    if(report)report.members.push({memberId:item.id,id:key,asset:item.asset,level:item.level,assetStatus,levelStatus,
+      ...(assetId?{assetId,admission}:{}),
+      purposes:(item.purposes??[]).map(({need,recipe,version})=>{
+        // Only the trusted destination host can answer this. No role check,
+        // authorization token, recipe body or runtime callback enters the report.
+        const admitted=report.hasPurposeRecipe?.({recipe,version});
+        return {need,recipe,version,status:admitted===true?'available':admitted===false?'missing':'unchecked'};
+      })});
+    return {memberId:item.id,id:key,assetId,asset:item.asset,admission,pose:parsed.data,purposes:item.purposes};
   });
+}
+
+export function planPrefab(world,args,resolveAssetId){
+  return evaluatePrefab(world,args,resolveAssetId);
+}
+
+export function preflightPrefab(world,args,resolveAssetId,hasPurposeRecipe){
+  const report={diagnostics:[],members:[],hasPurposeRecipe};
+  evaluatePrefab(world,args,resolveAssetId,report);
+  return {schema:'agentscape.prefab-preflight',schemaVersion:1,instanceId:args.instanceId,
+    scope:'admission-only',canInstantiate:report.diagnostics.length===0,
+    authorization:'unchecked',sceneConditions:'unchecked',
+    members:report.members,diagnostics:report.diagnostics};
 }

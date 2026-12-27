@@ -83,7 +83,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure}){
     const reason=result.value.steps.at(-1)?.evidence?.reason;
     return {...denied(result.value.reason),...(/^[A-Z][A-Z0-9_]{0,100}$/.test(reason??'')?{stepReason:reason}:{})};
   }
-  return {rank,execute};
+  return {rank,execute,hasRecipe:reference=>catalog.has(ref(reference))};
 }
 
 // Both single and paired planners consume the same scored candidates. Existing

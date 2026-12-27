@@ -159,9 +159,10 @@ export async function withResidentShiftHost(options,serve){
       if(actions.some(r=>archive.has(r.id)))fail('LIFE_SHIFT_BAD_CHECKPOINT');
       if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!r.activity&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
-    let scene=record?await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]}):await openScene({project:createDistrictProject(),extensionCodecs:[lifeEconomyCodec]});
     const enabled=options.autonomy, resident=residentIds[0];
     const usage=enabled?.affordances?residentAffordances(enabled.affordances):null;
+    const sceneOptions={extensionCodecs:[lifeEconomyCodec],hasPurposeRecipe:usage?.hasRecipe};
+    let scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
     const addOffers=(intent,actor,state,minute)=>usage?withResidentOffers(intent,usage.rank(scene,actor,state,minute)):intent;
     const duo=enabled?.policy==='duo';
     const localPlan=duo||enabled?.policy==='goap';
@@ -373,7 +374,7 @@ export async function withResidentShiftHost(options,serve){
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
               scene.close();
-              scene=await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]});
+              scene=await openScenePackage(record.bundle,sceneOptions);
               economy=createLifeEconomy(scene,{actorId});
             }
           }else if(a==='meet_peer'){
@@ -383,7 +384,7 @@ export async function withResidentShiftHost(options,serve){
               if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED','LIFE_SHIFT_NOT_TOGETHER','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
               // Neither participant keeps a partial move from a failed rendezvous.
               scene.close();
-              scene=await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]});
+              scene=await openScenePackage(record.bundle,sceneOptions);
               economy=createLifeEconomy(scene,{actorId});
               ok=false;
             }
@@ -409,7 +410,7 @@ export async function withResidentShiftHost(options,serve){
             }catch(error){
               // No external effects. Discard partial reservations, carries and payments together.
               scene.close();
-              scene=await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]});
+              scene=await openScenePackage(record.bundle,sceneOptions);
               economy=createLifeEconomy(scene,{actorId});
               ok=false;
               console.warn('Resident trade blocked',a,error.code??'LIFE_TRADE_FAILED');
