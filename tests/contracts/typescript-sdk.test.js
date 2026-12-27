@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, cp, symlink, writeFile, rm, readFile, stat } from 'node:fs/promises';
+import { mkdtemp, cp, symlink, writeFile, rm, readFile, stat, lstat } from 'node:fs/promises';
 import { resolve, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -17,6 +17,10 @@ it('runs the bundled SDK without repository sources and creates a safe Starter',
     expect(CoreAgentScape.attach).toBe(attach);
     expect(CoreAgentScape).not.toHaveProperty('open');
     expect((await stat(resolve(directory, 'core/index.js'))).size).toBeLessThan(16384);
+    const libraryCache=resolve(directory,'dist/runtime/application/native-scene/library-cache');
+    expect((await lstat(libraryCache)).isSymbolicLink()).toBe(false);
+    expect((await stat(resolve(libraryCache,'index.js'))).isFile()).toBe(true);
+    expect((await stat(resolve(libraryCache,'pages.js'))).isFile()).toBe(true);
     const existing = new THREE.Scene(), mesh = new THREE.Group();
     existing.add(mesh);
     const semantics = attach(existing);

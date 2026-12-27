@@ -1,6 +1,6 @@
 import { rolldown } from 'rolldown';
 import { build as buildVite } from 'vite';
-import { readFile, writeFile, mkdir, copyFile, rm, lstat, cp, open, unlink } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, rm, lstat, cp, open, unlink, readdir } from 'node:fs/promises';
 import { resolve, dirname, basename, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { deduplicateStudioAssets } from './deduplicateStudioAssets.mjs';
@@ -132,9 +132,21 @@ async function buildEngine() {
   // The raw Node runtime follows these relative leaf imports; the browser bundle
   // inlines them. Ship only the shared leaf sources, not an Extras dependency.
   for (const file of ['scope.js','lifecycle.js','display.js']) await copyFile(new URL('sdk/extras/'+file,root),new URL('sdk/extras/'+file,runtime));
+  const libraryCache=new URL('application/native-scene/library-cache/',root);
   for (const directory of ['application', 'modules', 'foundation', 'apps/mcp-server', 'apps/server', 'apps/shared/node', 'public/assets']) {
     await cp(new URL(directory, root), new URL(directory, runtime), { recursive: true,
-      filter:source=>!['tasks.jsonl','node_modules'].includes(basename(source)) });
+      filter:source=>!['tasks.jsonl','node_modules'].includes(basename(source))&&resolve(source)!==resolve(fileURLToPath(libraryCache)) });
+  }
+  // The generated local catalogue may be shared by development worktrees via
+  // a directory junction. npm pack omits symlinks, so ship these specific bytes.
+  const libraryDestination=new URL('application/native-scene/library-cache/',runtime);
+  const libraryFiles=await readdir(libraryCache,{withFileTypes:true});
+  if(!['index.js','pages.js'].every(name=>libraryFiles.some(entry=>entry.name===name&&entry.isFile())))
+    throw new Error('Generated project library catalogue missing');
+  await mkdir(libraryDestination,{recursive:true});
+  for(const entry of libraryFiles){
+    if(!entry.isFile()||!/^[a-zA-Z0-9_.-]+\.js$/.test(entry.name))throw new Error('Unexpected generated project library: '+entry.name);
+    await copyFile(new URL(entry.name,libraryCache),new URL(entry.name,libraryDestination));
   }
   await bundleFile(new URL('apps/shared/ThreeSourceAdapter.js', root), new URL('apps/shared/ThreeSourceAdapter.js', runtime));
   await copyFile(new URL('package-lock.json', root), new URL('package-lock.json', runtime));
