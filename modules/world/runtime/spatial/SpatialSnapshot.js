@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 
-const rounded = (vector) => vector.toArray().map((value) => Number(value.toFixed(3)));
+// Multiplication can round a value onto a half step. Keep toFixed for those
+// ties and for magnitudes where the scaled value loses sub-unit precision.
+function millimetres(value) {
+  if (value===0) return 0;
+  const scaled=value*1000;
+  if (Math.abs(scaled)<2**52 && Math.abs(scaled%1)!==0.5) return Math.round(scaled)/1000;
+  return Number(value.toFixed(3));
+}
+const rounded = ({x,y,z}) => [millimetres(x),millimetres(y),millimetres(z)];
 
 // Box3.updateWorldMatrix does not call SkinnedMesh.updateMatrixWorld's
 // attached-bind inverse update. Before sampling a skin, synchronize its

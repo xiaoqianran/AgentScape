@@ -15,7 +15,9 @@ if(!Number.isSafeInteger(actors)||actors<1||actors>1000)throw new RangeError('Ex
 const ids=Array.from({length:actors},(_,i)=>'agent_'+i);
 const columns=Math.ceil(Math.sqrt(actors));
 ids.forEach((id,i)=>add(id,'agent',[(i%columns)*20,0,Math.floor(i/columns)*20]));
-for(let i=0;i<2000;i++)add('prop_'+i,'prop',[(i%50)*2-10,1.2,Math.floor(i/50)*2-10]);
+const props=Number(process.argv[3] ?? 2000);
+if(!Number.isSafeInteger(props)||props<1||props>10000)throw new RangeError('Expected 1 to 10000 props');
+for(let i=0;i<props;i++)add('prop_'+i,'prop',[(i%50)*2-10,1.2,Math.floor(i/50)*2-10]);
 const spatial=new SpatialSystem({store}),physics={getPosition:id=>positions.get(id),getRotation:()=>[0,0,0,1],raycast:()=>null};
 const perception=new WorldPerception({store,spatial,physics}),options={radius:8,horizontalFov:360,maxResults:16};
 const separate=()=>ids.map(id=>perception.observe(id,options));

@@ -207,3 +207,14 @@ it('excludes inactive objects from raycasts',()=>{
  store.add('a',{object:a,active:false});store.add('b',{object:b,active:true});
  expect(new SpatialSystem({store}).raycast([0,0,-3],[0,0,1]).map(hit=>hit.id)).toEqual(['b']);
 });
+
+it('keeps three-decimal bounds identical at half steps, signed zero and large coordinates',()=>{
+  const spatial=new SpatialSystem({store:new ObjectStore()});
+  const object=boxObject([0.2,0.35,0.7]);
+  for(const x of [0,-0,-0.00001,0.0005,-0.0005,1.2345,-1.2345,1/3,2**43]){
+    object.position.set(x,-x,x/3);
+    const {bounds,box,center,size}=spatial.entry('probe',object);
+    for(const [key,v] of Object.entries({min:box.min,max:box.max,center,size}))
+      expect(bounds[key]).toEqual(v.toArray().map(n=>Number(n.toFixed(3))));
+  }
+});
