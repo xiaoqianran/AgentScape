@@ -54,13 +54,17 @@ function getRecipe(state, productId) {
 
 // Reservations are derived so cancelling an order cannot leak reserved units.
 function inventoryView(state) {
-  const reserved = new Map();
-  for (const entry of state.orders) {
-    if (!['reserved','producing'].includes(entry.status)) continue;
-    const definition = getRecipe(state,entry.productId);
+  // Expand each recipe once, even when many orders reserve the same product.
+  const counts = new Map(), reserved = new Map();
+  for (const {status,productId} of state.orders) {
+    if (status==='reserved' || status==='producing')
+      counts.set(productId,(counts.get(productId) ?? 0)+1);
+  }
+  for (const [productId,count] of counts) {
+    const definition = getRecipe(state,productId);
     for (const input of definition.inputs) {
       const stock = getSlot(state,definition.stationId,input.itemId);
-      reserved.set(stock,(reserved.get(stock) || 0)+input.quantity);
+      reserved.set(stock,(reserved.get(stock) ?? 0)+input.quantity*count);
     }
   }
   return state.inventory.map(stock=>{

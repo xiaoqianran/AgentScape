@@ -27,6 +27,23 @@ function fixture() {
   return {world,run,setup,create,hands,tables};
 }
 
+it('aggregates mixed reservations across products sharing a stock slot',async()=>{
+  const {world,setup}=fixture();
+  await setup();
+  const state=commerceSnapshot(world);
+  state.inventory[0].quantity=10;
+  state.recipes.push({...state.recipes[0],productId:'milkshake',inputs:[{itemId:'milk',quantity:2}]});
+  state.orders=['reserved','producing','reserved','cancelled'].map((status,i)=>({
+    orderId:String(i),actorId:'alice',customerId:'bob',destinationId:'desk',status,
+    productId:i===2?'milkshake':'coffee',...(status==='producing'?{finishTick:5}:{})
+  }));
+  restoreCommerce(world,state);
+  const {inventory}=commerceStatus(world,{});
+  expect(inventory[0]).toMatchObject({reserved:4,available:6});
+  expect(inventory[1]).toMatchObject({reserved:0,available:99});
+  expect(inventory[2]).toMatchObject({reserved:4,available:196});
+});
+
 it('protects the last unit, releases reservations, and rebases a production clock on restore',async()=>{
   const {world,run,setup,create}=fixture();
   await setup();
