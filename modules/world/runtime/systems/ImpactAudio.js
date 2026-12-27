@@ -5,9 +5,9 @@ const identity = p => JSON.stringify([p.kind, p.objectId ?? p.environmentId, p.p
 // Opt-in for a small set of audible bodies. Never drain gameplay collision events.
 export function attachImpactAudio({
   simulation, physics, sources, materialOf = () => null, onContact, onImpact, slotFor,
-  accepts = () => true, onError = console.warn
+  accepts = () => true, sourceActive = () => true, onError = console.warn
 }) {
-  let previous = new Set(), lastTick = -1;
+  let previous = new Map(), lastTick = -1;
   function reset() {
     previous.clear();
     lastTick = -1;
@@ -18,6 +18,7 @@ export function attachImpactAudio({
     lastTick = tick;
     const current = new Map();
     for (const { id, partName = ROOT_PART } of sources) {
+      if(!sourceActive(id))continue;
       for (const hit of physics.articulationContacts(id, partName)) {
         if (!hit.external || !hit.activeContactCount || hit.target.kind === 'unknown' || !accepts(hit)) continue;
         const key = JSON.stringify([identity(hit.source), identity(hit.target)].sort());
@@ -28,7 +29,7 @@ export function attachImpactAudio({
       }
     }
     const prior = previous;
-    previous = new Set(current.keys());
+    previous = current;
     for (const [key, { hit, impulse }] of current) {
       if (onContact) {
         try { onContact({ key, tick, hit, impulse, started: !prior.has(key) }); }
@@ -45,5 +46,9 @@ export function attachImpactAudio({
       try { slotFor?.(event)?.play(); } catch (error) { onError(error); }
     }
   });
-  return { reset, dispose() { unsubscribe(); reset(); } };
+  function forgetObject(id){
+    for(const [key,{hit}] of previous)
+      if(hit.source.objectId===id||hit.target.objectId===id)previous.delete(key);
+  }
+  return { reset, forgetObject, dispose() { unsubscribe(); reset(); } };
 }

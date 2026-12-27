@@ -32,7 +32,7 @@ try {
   const runtimeLeaves=enginePacked.files.map(file=>file.path).filter(path=>path.startsWith('dist/runtime/sdk/extras/')).sort();
   const expectedLeaves=['display.js','lifecycle.js','scope.js'].map(file=>'dist/runtime/sdk/extras/'+file);
   if(JSON.stringify(runtimeLeaves)!==JSON.stringify(expectedLeaves))throw new Error('Engine raw runtime Extras leaf closure mismatch');
-  if(!extrasPacked.files.some(file=>file.path==='display.js'))throw new Error('Extras public display entry missing');
+  for(const path of ['display.js','power.js','power.d.ts'])if(!extrasPacked.files.some(file=>file.path===path))throw new Error('Extras public entry missing: '+path);
   for(const name of ['index.js','pages.js'])if(!enginePacked.files.some(file=>file.path==='dist/runtime/application/native-scene/library-cache/'+name))
     throw new Error('Engine generated library catalogue missing from npm archive: '+name);
   const sdkManifest = JSON.parse(readFileSync(join(root, 'sdk/typescript/package.json'), 'utf8'));
@@ -94,6 +94,18 @@ void checkPublicCapabilities;
   execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'--strict','--skipLibCheck','--noEmit',
     '--target','ES2022','--module','NodeNext','contract-types.mts'],{cwd:author,stdio:'inherit'});
   execFileSync(process.execPath,['author.mjs'],{cwd:author,stdio:'inherit'});
+  const powered=join(consumer,'powered-loads');mkdirSync(powered);
+  for(const name of ['author.mjs','contract-types.mts'])
+    writeFileSync(join(powered,name),readFileSync(join(root,'examples/powered-loads',name)));
+  execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'--strict','--skipLibCheck','--noEmit',
+    '--target','ES2022','--module','NodeNext','contract-types.mts'],{cwd:powered,stdio:'inherit'});
+  execFileSync(process.execPath,['author.mjs'],{cwd:powered,stdio:'inherit'});
+  const acoustics=join(consumer,'surface-acoustics');mkdirSync(acoustics);
+  for(const name of ['author.mjs','proof.mjs','contract-types.mts'])
+    writeFileSync(join(acoustics,name),readFileSync(join(root,'examples/surface-acoustics',name)));
+  execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'--strict','--skipLibCheck','--noEmit',
+    '--target','ES2022','--module','NodeNext','contract-types.mts'],{cwd:acoustics,stdio:'inherit'});
+  execFileSync(process.execPath,['author.mjs'],{cwd:acoustics,stdio:'inherit'});
   // Build the real emitted starter as a third-party Vite app (no repository module resolution).
   const starter = join(consumer, 'first-world');
   execFileSync(process.execPath, [join(consumer,'node_modules/agentscape3d-engine/cli.mjs'),'starter',starter]);

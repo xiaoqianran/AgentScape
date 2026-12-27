@@ -129,6 +129,19 @@ an executable action, collision clearance or verified completion. Prepare any
 missing assets using the existing import/attachment path; instantiate always
 revalidates the plan against the current scene.
 
+### Optional trusted heater binding
+
+`mountSceneHeater(scene,{id,watts,nodeId?})` is a local host adapter to the
+existing thermal node, not an actor grant or a new solver. It preserves that
+node's base heat and controls only its additional switched load. A stale
+same-ID replacement rejects old bindings. Compose it with the optional
+`agentscape3d-extras/power` bus and existing passive display; the host drives
+fixed-step accounting and explicitly quiesces the bus before saving the scene.
+Reopen creates fresh grants/bindings. Pass the heater's `isRetired()` to the
+bus to release the exact old lease after node removal or verified disposal;
+inactive/dormant nodes are not retired. Dispose bus loads before the heater/scene.
+See the [independent powered-loads author example](../../examples/powered-loads/README.md).
+
 ### Fixed-tick keyframes
 
 ```js
@@ -600,6 +613,19 @@ their saved joint state. Missing or failed local verification prevents commit;
 injected certificates and non-embedded GLBs are rejected. The lightweight
 Runtime still rejects external asset providers instead of loading the full
 Engine implicitly. The destination world remains unchanged if preparation fails.
+
+## Optional surface weather and contact hearing
+
+`mountSceneSurfaceAcoustics(scene, config)` composes canonical timeline weather,
+surface moisture, existing thermal state and real contact/hearing queries on
+explicitly bound physical objects. Local upward shelter probes are bounded
+one-point raycasts, not full weather volumes. The optional
+`surfaceAcousticsStateCodec` saves configuration and wetness, never live contact
+cues or callback state; restore requires an explicit fresh host mount.
+The [independent authored examples](https://github.com/xiaoqianran/AgentScape/tree/main/examples/surface-acoustics)
+show thermal drying, cover detection, wet versus dry impacts, actor occlusion
+and exact source retirement. No Core dependency, renderer or audio waveform
+is introduced.
 
 ## Diagnostic source maps
 

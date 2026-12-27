@@ -10,6 +10,8 @@ export { openCodeProject, parseCodeProject } from '../../../application/native-s
 export { listProjectLibraries } from '../../../application/native-scene/ProjectLibraries.js';
 export { mountScenePianoKeys } from '../../../application/scene/ScenePiano.js';
 export { mountSceneLampSwitch } from '../../../application/scene/SceneLamp.js';
+export { mountSceneHeater } from '../../../application/scene/SceneHeater.js';
+export { mountSceneSurfaceAcoustics,surfaceAcousticsStateCodec } from '../../../application/scene/SceneSurfaceAcoustics.js';
 export { createSeatPosture } from '../../../application/native-scene/NativeSeatPosture.js';
 export { attachNativeScene };
 export { createSceneObserver } from '../../../application/native-scene/SceneObserver.js';

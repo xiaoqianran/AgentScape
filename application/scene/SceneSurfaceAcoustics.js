@@ -1,0 +1,143 @@
+import {z} from 'zod';
+import {managedHostWorld} from './ManagedHostBindings.js';
+import {resolveObjectInteractionPoint,readTransform} from '../../modules/world/runtime/ObjectTransform.js';
+import {attachSurfaceConditions} from '../../modules/world/runtime/systems/SurfaceConditions.js';
+import {attachContactAcoustics} from '../../modules/world/runtime/systems/ContactAcoustics.js';
+
+const fail=code=>{throw Object.assign(new Error(code),{code});};
+const id=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
+const assetId=z.string().min(1).max(256);
+const unit=z.number().min(0).max(1);
+const material=z.enum(['metal','glass','stone','wood','plastic','rubber','fabric','unknown']);
+const probe=z.tuple(Array.from({length:3},()=>z.number().min(-100).max(100)));
+const exposure=z.discriminatedUnion('type',[
+  z.object({type:z.literal('authored'),exposed:z.boolean()}).strict(),
+  z.object({type:z.literal('vertical-probe'),localPosition:probe}).strict()
+]);
+const surface=z.object({id,exposure,material:material.default('unknown'),wetness:unit.default(0)}).strict();
+const source=z.object({id,material:material.optional(),rollingRadius:z.number().min(0).max(10).default(0)}).strict();
+const unique=list=>new Set(list.map(row=>row.id)).size===list.length;
+const ordered=list=>list.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+const surfaceList=schema=>z.array(schema).max(32).refine(unique);
+const sourceList=schema=>z.array(schema).max(16).refine(unique);
+const configSchema=z.object({surfaces:surfaceList(surface),sources:sourceList(source).default([])}).strict();
+const stateSchema=z.object({schema:z.literal('agentscape.surface-acoustics'),schemaVersion:z.literal(1),
+  surfaces:surfaceList(surface.extend({assetId,material,wetness:unit})),
+  sources:sourceList(source.extend({assetId,material,rollingRadius:z.number().min(0).max(10)}))
+}).strict();
+const descriptor=state=>JSON.stringify({
+  surfaces:state.surfaces.map(({wetness,...row})=>row),sources:state.sources
+});
+function parseState(input){
+  const value=stateSchema.parse(input);
+  ordered(value.surfaces);ordered(value.sources);
+  const surfaces=new Map(value.surfaces.map(row=>[row.id,row]));
+  if(value.sources.some(row=>surfaces.has(row.id)&&(surfaces.get(row.id).assetId!==row.assetId||surfaces.get(row.id).material!==row.material)))
+    fail('SURFACE_ACOUSTICS_CONFIG_MISMATCH');
+  return value;
+}
+export const surfaceAcousticsStateCodec=Object.freeze({id:'agentscape.surface-acoustics',version:1,parse:parseState});
+
+// One opt-in host composition per managed world. No new world/entity registry.
+const mounted=new WeakSet();
+const rainHeight=20;
+export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSound}={}){
+  const world=managedHostWorld(scene);
+  world.assertWritable();
+  if(mounted.has(world))fail('SURFACE_ACOUSTICS_ALREADY_MOUNTED');
+  if(onSound!==undefined&&typeof onSound!=='function')fail('SURFACE_ACOUSTICS_INVALID_CALLBACK');
+  const config=configSchema.parse({surfaces,sources});
+  if(!config.surfaces.length&&!config.sources.length)fail('SURFACE_ACOUSTICS_EMPTY');
+  const physics=world.physics;
+  const supports=cap=>Boolean(physics.world&&physics.backend.hasCapability(cap));
+  if(config.sources.length&&(!supports('collision')||!supports('scene-query')))fail('SURFACE_ACOUSTICS_CONTACT_UNAVAILABLE');
+  if(config.surfaces.some(row=>row.exposure.type==='vertical-probe')&&!supports('scene-query'))fail('SURFACE_ACOUSTICS_QUERY_UNAVAILABLE');
+
+  // Capture actual record incarnations; same ID and asset after deletion never
+  // regain old state or sound authority. Serialized IDs/asset refs are only config.
+  const records=new Map(),retired=new Set(),materials=new Map();
+  for(const row of [...config.surfaces,...config.sources]){
+    const record=world.store.has(row.id)?world.store.get(row.id):null;
+    if(!record||record.active===false||!physics.getPosition(row.id))fail('SURFACE_ACOUSTICS_TARGET_UNAVAILABLE');
+    records.set(row.id,record);
+    if(row.material!==undefined){
+      if(materials.has(row.id)&&materials.get(row.id)!==row.material)fail('SURFACE_ACOUSTICS_CONFIG_MISMATCH');
+      materials.set(row.id,row.material);
+    }
+  }
+  const state=parseState({schema:'agentscape.surface-acoustics',schemaVersion:1,
+    surfaces:config.surfaces.map(row=>({...row,assetId:records.get(row.id).assetId})),
+    sources:config.sources.map(row=>({...row,material:materials.get(row.id)??'unknown',assetId:records.get(row.id).assetId}))
+  });
+  if(snapshot!==undefined){
+    const saved=parseState(snapshot);
+    if(descriptor(saved)!==descriptor(state))fail('SURFACE_ACOUSTICS_CONFIG_MISMATCH');
+    state.surfaces=saved.surfaces;
+  }
+  let closed=false,conditions,contacts;
+  const stops=[];
+  const exact=key=>!closed&&!retired.has(key)&&world.store.has(key)&&world.store.get(key)===records.get(key);
+  const active=key=>exact(key)&&records.get(key).active!==false&&Boolean(physics.getPosition(key));
+  const keyOf=endpoint=>endpoint.objectId;
+  const surfaceById=new Map(state.surfaces.map(row=>[row.id,row]));
+  const sourceById=new Map(state.sources.map(row=>[row.id,row]));
+  const readExposure=key=>{
+    if(!active(key))return null;
+    const rule=surfaceById.get(key)?.exposure;
+    if(!rule)return null;
+    if(rule.type==='authored')return rule.exposed;
+    if(!supports('scene-query'))return null;
+    const pose=resolveObjectInteractionPoint(records.get(key),physics,key,{position:rule.localPosition,forward:[0,1,0]});
+    if(!pose)return null;
+    const [x,y,z]=pose.position;
+    // One vertical point sample against external solver colliders; no weather
+    // volume, wind-driven rain, roofing material or whole-object inference.
+    return !physics.raycast([x,y+.005,z],[x,y+.005+rainHeight,z],{excludeId:key});
+  };
+  function check(){if(closed||world.disposed||scene.getLifecycleState()==='closed')fail('SURFACE_ACOUSTICS_CLOSED');}
+  function dispose(){
+    if(closed)return;
+    closed=true;contacts?.dispose();conditions?.dispose();for(const stop of stops)stop();mounted.delete(world);
+  }
+  mounted.add(world);
+  try{
+    conditions=attachSurfaceConditions(world,state.surfaces,{isActive:active,exposureOf:readExposure});
+    if(state.sources.length)contacts=attachContactAcoustics(world,{
+      sources:state.sources.map(({id})=>({id})),sourceActive:active,
+      observedSourceOf:endpoint=>active(keyOf(endpoint))?records.get(keyOf(endpoint)):null,
+      materialOf:endpoint=>active(keyOf(endpoint))?materials.get(keyOf(endpoint))??'unknown':'unknown',
+      rollingRadiusOf:endpoint=>{
+        const key=keyOf(endpoint);
+        return active(key)?(sourceById.get(key)?.rollingRadius??0)*readTransform(records.get(key)).scale[0]:0;
+      },
+      wetnessOf:conditions.wetnessOf,onSound
+    });
+    stops.push(world.store.observe((key,next)=>{
+      if(records.has(key)&&next!==records.get(key))retired.add(key);
+      // Even an unbound object may be a contact target. Forget only pairs and
+      // cues that ended at this entity, never independent ongoing contacts.
+      if(!next)contacts?.forgetObject(key);
+    }));
+    stops.push(world.events.on('object.activation',({id:key,active:enabled})=>{
+      if(!enabled)contacts?.forgetObject(key);
+    }));
+    for(const event of ['scene.restored','simulation.reset','simulation.restored','environment.replaced','world.disposing'])
+      stops.push(world.events.on(event,dispose));
+  }catch(error){dispose();throw error;}
+  const moisture=()=>new Map(conditions.snapshot().map(row=>[row.id,row.wetness]));
+  return Object.freeze({
+    read(){
+      check();const wetness=moisture();
+      const status=key=>!exact(key)?'retired':active(key)?'active':'inactive';
+      return {surfaces:state.surfaces.map(row=>({id:row.id,status:status(row.id),wetness:exact(row.id)?wetness.get(row.id):null,exposed:readExposure(row.id)})),
+        sources:state.sources.map(row=>({id:row.id,status:status(row.id)}))};
+    },
+    snapshot(){
+      check();const wetness=moisture();
+      return parseState({...state,
+        surfaces:state.surfaces.filter(row=>exact(row.id)).map(row=>({...row,wetness:wetness.get(row.id)})),
+        sources:state.sources.filter(row=>exact(row.id))});
+    },
+    dispose
+  });
+}

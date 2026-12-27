@@ -70,6 +70,21 @@ query.dispose()
 没有新渲染器、后台定时器、云端模型或默认工作区。保存仍只支持
 `displayStateCodec` 的可见性配置，不保存源授权、像素或会话。
 
+## 可选共享电力负载（无电路求解器）
+
+`agentscape3d-extras/power` 的 `createPowerBus` 提供有限供电容量、独立设备
+请求与实际交付 W、过载断路器/显式复位，以及固定时步累计 J。它不自动创建
+设备或连接真实硬件。可信宿主绑定精确消费设备实例及同步读写回调，配合
+`createDisplayDevice` 和 Engine 的 `mountSceneHeater` 可让显示器与热学节点
+共享一个供电规则。电表用整数毫瓦×时步计数；只接受配置中的固定时步。
+无法确认关断的设备返回未知交付并触发断路，不计入能量。
+
+保存前 `quiesce()` 关闭并解除所有实际供电，保留请求偏好；`snapshot()` 仅保存
+严格 JSON 和电表，不保存授权、回调、句柄、不确定输出或激活状态。
+新宿主必须重新授权、绑定并明确请求功率，旧显示源不会恢复。
+详见 [独立供电示例](../../examples/powered-loads/README.md)。
+没有额外强制依赖或默认运行时安装。
+
 ## Audio decisions (optional, no capture)
 
 Import `createAudioDecisionClient` from `agentscape3d-extras/audio-decision`. Construct **one client in the host**, then pass it to NPCs or media consumers. It makes no network connection or microphone request by itself. Do not embed cloud credentials in a browser.

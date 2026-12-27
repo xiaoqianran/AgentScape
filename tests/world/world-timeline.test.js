@@ -84,3 +84,45 @@ it('actor hearing uses a physical ear, excludes inaudible cues and timestamps on
   world.simulation.step();world.simulation.step();
   expect(timeline.observeActorSounds('actor',pose)).toEqual([]);
 });
+
+
+it('does not serialize or retarget live observed sound to a same-ID replacement',()=>{
+  const world={events:new EventBus(),store:new Map(),entities:new Map()};
+  const timeline=new WorldTimeline(world);
+  world.simulation=new SimulationSession({executeStep:()=>true,afterStep:({tick})=>timeline.advance(tick)});
+  const makeRecord=x=>({transform:{position:[x,0,0],quaternion:[0,0,0,1]}});
+  const first=makeRecord(2),second=makeRecord(3),ear=makeRecord(0);
+  world.store.set('ear',ear);world.store.set('plate',first);
+  const cue={kind:'sound',source:'plate',category:'contact.impact',radius:8,ticks:3};
+  timeline.schedule(1,cue,{observedSource:first});
+  expect(timeline.snapshot().cues).toEqual([]);
+  world.store.set('plate',second);world.simulation.step();
+  expect(timeline.observeSounds('ear')).toEqual([]);
+  expect(()=>timeline.schedule(2,cue,{observedSource:first})).toThrow('STALE_SOUND_SOURCE');
+  timeline.schedule(2,cue,{observedSource:second});world.simulation.step();
+  expect(timeline.observeSounds('ear')[0]).toMatchObject({source:'plate',distance:3});
+  expect(timeline.snapshot().sounds).toEqual([]);
+  // Authored cues keep their existing portable timeline behavior.
+  timeline.schedule(3,cue);expect(timeline.snapshot().cues).toHaveLength(1);
+  world.simulation.step();expect(timeline.snapshot().sounds).toHaveLength(1);
+});
+
+it('cancels only the exact observed sound even within a due batch or after delivery',()=>{
+  const world={events:new EventBus(),store:new Map(),entities:new Map()};
+  const timeline=new WorldTimeline(world);
+  world.simulation=new SimulationSession({executeStep:()=>true,afterStep:({tick})=>timeline.advance(tick)});
+  const actor={transform:{position:[0,0,0],quaternion:[0,0,0,1]}};
+  const first={transform:{position:[1,0,0],quaternion:[0,0,0,1]}};
+  const second={transform:{position:[2,0,0],quaternion:[0,0,0,1]}};
+  world.store.set('actor',actor);world.store.set('first',first);world.store.set('second',second);
+  const cue=(source,category='contact.impact')=>({kind:'sound',source,category,radius:8,ticks:3});
+  const cancelFirst=timeline.schedule(1,cue('first'),{observedSource:first});
+  const cancelSecond=timeline.schedule(1,cue('second'),{observedSource:second});
+  timeline.schedule(1,cue('second','authored.notice'));
+  // Due entries have already been detached from the queue by the first event.
+  const stop=world.events.on('timeline.sound',({source})=>{if(source==='first')cancelSecond();});
+  world.simulation.step();stop();
+  expect(timeline.observeSounds('actor').map(s=>[s.source,s.category])).toEqual([['first','contact.impact'],['second','authored.notice']]);
+  cancelFirst();
+  expect(timeline.observeSounds('actor').map(s=>[s.source,s.category])).toEqual([['second','authored.notice']]);
+});

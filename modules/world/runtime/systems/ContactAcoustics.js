@@ -1,4 +1,5 @@
 import { attachImpactAudio } from './ImpactAudio.js';
+import {notifyObserver} from '../../../../foundation/notifyObserver.js';
 
 // Authored gameplay radii in world units, not calibrated sound pressure.
 const radii = new Map(Object.entries({
@@ -24,15 +25,21 @@ function movement(physics, { source, target, normal }, radius) {
 
 export function attachContactAcoustics(world, {
   sources, materialOf = () => 'unknown', radiusOf = () => 0,
-  rollingRadiusOf = () => 0, wetnessOf = () => 0, accepts,
+  rollingRadiusOf = () => 0, wetnessOf = () => 0, accepts, sourceActive, observedSourceOf,
   slotFor, onSound, onError = console.warn
 }) {
   const { simulation, physics, timeline } = world;
-  const pending = new Set();
+  const liveCues = new Map();
   const interval = Math.max(1, Math.round(0.15 / simulation.fixedDt));
+  const notify=invoke=>notifyObserver('Contact acoustic error observer failed',()=>{
+    try{const result=invoke();return result?.then?Promise.resolve(result).catch(onError):result;}
+    catch(error){return onError(error);}
+  });
   function onContact({ tick, hit, impulse, started }) {
     if (!started && tick % interval) return;
     const { source, target } = hit;
+    const observedSource=observedSourceOf?.(source);
+    if(observedSourceOf&&!observedSource)return;
     const motion = started ? null : movement(physics, hit, rollingRadiusOf(source));
     if (!started && !motion) return;
     const kind = motion?.kind ?? 'impact';
@@ -48,16 +55,25 @@ export function attachContactAcoustics(world, {
     const event = Object.freeze({ ...cue, tick, materials: Object.freeze(materials),
       impulse, evidenceKind: hit.evidenceKind, wetness: wet, speed: motion?.speed ?? null });
     // The timeline has already advanced this tick. Queue hearing for the next one.
-    pending.add(timeline.schedule(tick + 1, cue));
-    try { onSound?.(event); } catch (error) { onError(error); }
-    try { slotFor?.(event)?.play(); } catch (error) { onError(error); }
+    const cancel=timeline.schedule(tick + 1, cue, observedSource?{observedSource}:undefined);
+    // Retain exact observed cue cancellation through its brief audible lifetime.
+    // Legacy authored cues only need the old one-tick pending lifetime.
+    liveCues.set(cancel,{source:source.objectId,target:target.objectId,until:tick+1+(observedSource?interval:0)});
+    notify(()=>onSound?.(event));
+    notify(()=>slotFor?.(event)?.play());
   }
-  const cleanup = simulation.subscribeStep(() => pending.clear());
-  const contacts = attachImpactAudio({ simulation, physics, sources, accepts, onContact, onError });
+  const cleanup = simulation.subscribeStep(() => {
+    for(const [cancel,entry] of liveCues)if(entry.until<=simulation.tick)liveCues.delete(cancel);
+  });
+  const contacts = attachImpactAudio({ simulation, physics, sources, accepts, sourceActive, onContact, onError });
   function reset() {
-    for (const cancel of pending) cancel();
-    pending.clear();
+    for (const cancel of liveCues.keys()) cancel();
+    liveCues.clear();
     contacts.reset();
   }
-  return { reset, dispose() { reset(); cleanup(); contacts.dispose(); } };
+  function forgetObject(id){
+    for(const [cancel,entry] of liveCues)if(entry.source===id||entry.target===id){cancel();liveCues.delete(cancel);}
+    contacts.forgetObject(id);
+  }
+  return { reset, forgetObject, dispose() { reset(); cleanup(); contacts.dispose(); } };
 }

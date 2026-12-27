@@ -349,6 +349,32 @@ export interface ScenePianoKeyProof {
 /** Trusted host binding for an existing fixed grand piano. Uses the scene simulation clock; motion only. */
 export declare function mountScenePianoKeys(scene:SceneHandle,options:{id:string;actorId:string;label?:string}):ScenePianoKeysHandle;
 export declare function mountSceneLampSwitch(scene:SceneHandle,options:{id:string;actorId:string;label?:string}):{read():{on:boolean;lightIntensity:number;emissiveIntensity:number};dispose():void};
+/** Trusted local binding, not an actor grant. Unbind power loads before disposing the heater. */
+export declare function mountSceneHeater(scene:SceneHandle,options:{id:string;watts:number;nodeId?:string}):{readPowered():boolean;setPowered(on:boolean):void;isRetired():boolean;dispose():void};
+
+export type AcousticMaterial='metal'|'glass'|'stone'|'wood'|'plastic'|'rubber'|'fabric'|'unknown';
+export type SurfaceExposure={type:'authored';exposed:boolean}|{type:'vertical-probe';localPosition:Vec3};
+export interface SurfaceAcousticsSurface {id:string;exposure:SurfaceExposure;material?:AcousticMaterial;wetness?:number}
+export interface SurfaceAcousticsSource {id:string;material?:AcousticMaterial;rollingRadius?:number}
+export interface SurfaceAcousticsSnapshot {
+  schema:'agentscape.surface-acoustics';schemaVersion:1;
+  surfaces:Array<Required<SurfaceAcousticsSurface>&{assetId:string}>;
+  sources:Array<Required<SurfaceAcousticsSource>&{assetId:string}>;
+}
+export interface SurfaceAcousticsEvent {
+  kind:'sound';source:string;category:'contact.impact'|'contact.slide'|'contact.roll';radius:number;ticks:number;tick:number;
+  materials:readonly AcousticMaterial[];impulse:number|null;evidenceKind:string;wetness:number;speed:number|null;
+}
+export interface SurfaceAcousticsHandle {
+  read():{surfaces:Array<{id:string;status:'active'|'inactive'|'retired';wetness:number|null;exposed:boolean|null}>;
+    sources:Array<{id:string;status:'active'|'inactive'|'retired'}>};
+  snapshot():SurfaceAcousticsSnapshot;
+  dispose():void;
+}
+/** Optional trusted host composition. Physical contact/raycast evidence, not a waveform or actor grant. */
+export declare function mountSceneSurfaceAcoustics(scene:SceneHandle,options:{surfaces:SurfaceAcousticsSurface[];
+  sources?:SurfaceAcousticsSource[];snapshot?:SurfaceAcousticsSnapshot;onSound?:(event:Readonly<SurfaceAcousticsEvent>)=>void}):SurfaceAcousticsHandle;
+export declare const surfaceAcousticsStateCodec:{readonly id:'agentscape.surface-acoustics';readonly version:1;parse(value:unknown):SurfaceAcousticsSnapshot};
 
 export interface SceneHandle {
   /** Local presentation only: authored environment display, no raw object access or MCP operation. */
