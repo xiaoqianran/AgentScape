@@ -642,3 +642,14 @@ mandatory services.
 ## Diagnostic source maps
 
 The local SDK build writes hidden source maps beside the bundles. Published npm tarballs omit the maps; the release CI stores them separately in the same-commit `npm-source-maps-<SHA>` Actions artifact (retained under the workflow policy). Build locally to debug any older revision. No runtime module or public export is removed.
+
+
+### Optional native straight carrier
+
+The trusted local `mountNativeCarrier` uses existing native kinematic sync,
+solver contact evidence and movement leases for a bounded level-deck 3D
+translation. The host supplies pre-boarding, physical route and authorization,
+and may optionally compose a straight level egress. Save only at actual
+docks; restore the native source at that dock and overlay its dynamics,
+then explicitly create a fresh mount. No old movement grant or pending job
+is reconstructed. See [the two authored carrier worlds](../../examples/native-carrier/README.md).

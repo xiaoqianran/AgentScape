@@ -618,6 +618,27 @@ export interface NativeSceneSession {
   world: any;
   close(): void;
 }
+/** Trusted local native-host composition. No automatic actor action or remote grant. */
+export interface NativeCarrierConfig {
+  platformId:string;cargoIds:string[];actorId:string;from:Vec3;to:Vec3;durationSeconds:number;
+  exits?:{from?:Vec3;to?:Vec3};maxDriftM?:number;
+}
+export interface NativeCarrierSnapshot {
+  schema:'agentscape.native-carrier';schemaVersion:1;config:Required<NativeCarrierConfig>;dock:'from'|'to';
+}
+export interface NativeCarrierResult {
+  ok:true;phase:'done';dock:'from'|'to';position:Vec3;actor:Vec3;cargo:Array<{id:string;position:Vec3;supported:boolean}>;
+  contactTicks:number;motionTicks:number;maxDriftM:number;cargoPhysicsVerified:true;actorEvidence:'kinematic-sweep-and-support';physicsVerified:false;
+}
+export interface NativeCarrierHandle {
+  begin(destination:'from'|'to',options?:{signal?:AbortSignal;recover?:boolean}):Promise<NativeCarrierResult>;
+  update(dt:number,tick:number):boolean;
+  verifyArrival(destination:'from'|'to'):{verified:boolean;physicsVerified:false;kind:string;cargoPhysicsVerified?:boolean;contactTicks?:number;positions?:unknown};
+  read():{state:'closed'|'stale'|'moving'|'stalled'|'from'|'to';phase:string|null;owner:string|null;position:Vec3|null;last:unknown};
+  snapshot():NativeCarrierSnapshot;dispose():void;
+}
+export declare function mountNativeCarrier(host:NativeSceneSession,config:NativeCarrierConfig,options?:{snapshot?:NativeCarrierSnapshot}):NativeCarrierHandle;
+export declare const nativeCarrierStateCodec:{readonly id:'agentscape.native-carrier';readonly version:1;parse(value:unknown):NativeCarrierSnapshot};
 /** Native, rig-based kinematic seat. Call update from onFixedStep; dispose before session.close(). */
 export interface SeatPostureState {
   posture:string; seatId:string|null; actorPosition:Vec3|null;
