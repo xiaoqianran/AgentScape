@@ -1,6 +1,7 @@
 import { rotateVector } from './ObjectTransform.js';
 import { actorEyeHeight } from './interaction/ActorGeometry.js';
 import { nativePhysicalTarget } from './interaction/NativePhysicalTarget.js';
+import { residentArticulationHints } from './interaction/ResidentArticulationAccess.js';
 
 const MEMORY_LIMIT=64;
 
@@ -75,6 +76,7 @@ export class WorldPerception {
     }else for(const action of record.manifest?.actions||[]){
       if(typeof action==='string')hints.push({name:action,source:'asset'});
     }
+    if(!native)hints.push(...residentArticulationHints(record).filter(h=>this.runtime.physics?.getArticulationState?.(id,h.partName)));
     const entry=this.runtime.projectCapabilities?.entities?.get(id);
     if(entry&&(!entry.attachedTo||this.runtime.projectCapabilities.attachmentRecord(entry)))
       for(const name of entry.actions.keys())hints.push({name,source:'project',...(this.runtime.projectCapabilities.allowsActorAction(id,name)?{actorAccess:'visible'}:{})});

@@ -444,6 +444,11 @@ export class WorldCommands {
     return this.runtime.interactions.setArticulationAction(id, action, options);
   }
 
+  carryTogether(options) {
+    this.assertReady('carryTogether');
+    return this.runtime.interactions.bodyController.carry(options);
+  }
+
   approachAndInteract(actorId, targetId, action, options = {}) {
     this.assertReady('approachAndInteract');
     return this.runtime.interactions.approachAndInteract(actorId, targetId, action, options);

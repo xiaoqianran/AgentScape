@@ -5,6 +5,8 @@ import { commerceCommandSchema } from '../../modules/commerce/CommerceSystem.js'
 import { npcCommandSchema } from '../../modules/world/runtime/WorldNpcSystem.js';
 import { sceneRevisionInputSchema } from './SceneRevisionContract.js';
 import { navigationInput, physicsInspectInput } from './SceneControlContracts.js';
+import { patchTransformParams } from './SceneTransformPatch.js';
+export { patchTransformParams } from './SceneTransformPatch.js';
 
 const commerceStatusInput = commerceCommandSchema.options.find(schema => schema.shape.operation.value === 'status').omit({operation:true});
 const commerceWriteInput = z.discriminatedUnion('operation',commerceCommandSchema.options.filter(schema => schema.shape.operation.value !== 'status'));
@@ -25,8 +27,9 @@ export const worldOperationRequestSchema = z.strictObject({
   worldSessionId: uuid.optional(), requestId: uuid.optional(), expectedRevision: revision.optional()
 });
 
-// Translate names, not behavior. An adapter must invoke the SAME authenticated,
-// profile-filtered tool with its original schema, cancellation and session scope.
+// Compatibility wire catalog. Migrated commands bind application handlers;
+// remaining aliases route to the same authenticated, profile-filtered handlers
+// with their existing cancellation and session scope.
 const edit = (input, make) => ({
   input, tool: 'scene_apply', mode: 'edit', requestId: true, revision: true, args: params => ({ operations: [make(params)] })
 });
@@ -36,20 +39,11 @@ const history = operation => ({
   mode: operation === 'status' ? 'read' : 'history',
   requestId: operation !== 'status', revision: operation !== 'status'
 });
-const transformFields=operations.options.find(schema=>schema.shape.type.value==='setTransform').shape.transform.shape;
-export const patchTransformParams=z.strictObject({
-  id:modelSchema.shape.id,
-  changes:z.strictObject({
-    position:transformFields.position.unwrap().optional(),
-    quaternion:transformFields.quaternion.unwrap().optional(),
-    scale:transformFields.scale.unwrap().optional()
-  }).refine(value=>Object.keys(value).length>0,'Specify a transform change')
-});
 const shapeOf = type => operations.options.find(schema => schema.shape.type.value === type).omit({ type: true });
 const catalog = new Map(Object.entries({
   'object.create': edit(modelSchema, model => ({ type: 'add', model })),
   'object.setTransform': edit(shapeOf('setTransform'), params => ({ type: 'setTransform', ...params })),
-  'object.patchTransform': { ...read(patchTransformParams,'scene_patch_transform'),mode:'edit',
+  'object.patchTransform': { ...read(patchTransformParams,'scene_patch_transform'),mode:'edit',application:'patchTransform',
     session:'required', requestId:true, revision:true, revisionRequired:true },
   'object.remove': edit(shapeOf('remove'), params => ({ type: 'remove', ...params })),
   'scene.batch': { ...read(applySchema.pick({ operations: true }), 'scene_apply'), mode: 'edit', requestId: true, revision: true },
@@ -111,7 +105,7 @@ const safeCode = code => {
 };
 
 /** Local SDK hot paths deliberately do not invoke this wire protocol. */
-export async function dispatchWorldOperation(raw, invoke) {
+export async function dispatchWorldOperation(raw, invoke, application = {}) {
   const parsed = worldOperationRequestSchema.safeParse(raw);
   const operation = parsed.success ? parsed.data.operation : null;
   const base = { version: 1, operation,
@@ -152,7 +146,10 @@ export async function dispatchWorldOperation(raw, invoke) {
   if (requestId) args.requestId = requestId;
   if (expectedRevision !== undefined) args.expectedRevision = expectedRevision;
   try {
-    const data = await invoke(entry.tool, args);
+    // A migrated operation executes a host-bound application handler. Legacy
+    // operations retain their v1 aliases and original permission gates.
+    const data = await (entry.application && application[entry.application]
+      ? application[entry.application](args) : invoke(entry.tool,args));
     if (!data || typeof data !== 'object') return fail('INVALID_OPERATION_RESULT');
     // A job's own outcome is nested. Do not derive verification from HTTP success,
     // a queued action, the final status alone, or a cancellation request.

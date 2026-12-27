@@ -27,11 +27,11 @@ for(const factory of [createRapierPhysicsSystem,createJoltPhysicsSystem])describ
       store.add(id,{id,object,manifest,state:{}});physics.addObject(id,manifest,object);
     }
     add('a',-1,0,true);add('b',1,0,true);add('load',0,mass<25?.36:.72,false);
-    const tick=()=>{physics.step(1/60,store);host.bodyController.update(1/60);};
+    const tick=()=>{physics.step(1/60,store);host.update(1/60);};
     for(let i=0;i<30;i++)tick();
     const registry=new Map();
     registerInteractionSkills((name,meta,fn)=>registry.set(name,fn),{interactions:host,queries:{},ready:true});
-    const carry=(args={})=>registry.get('carryTogether')({actorId:'a',targetId:'load',dx:0,dz:.65,...args});
+    const carry=(args={},context={})=>registry.get('carryTogether')({actorId:'a',targetId:'load',dx:0,dz:.65,...args},{context});
     return {carry,physics,agents,host,tick};
   }
   for(const pair of [true,false])it(pair?'moves one shared load':'transfers a light box',async()=>{
@@ -69,6 +69,12 @@ for(const factory of [createRapierPhysicsSystem,createJoltPhysicsSystem])describ
       expect(agents.blockingLease('b')).toBeTruthy();
       host.cancelPending('CANCELLED');
       expect(await task).toMatchObject({reason:'CANCELLED'});
+      for(const id of ['a','b','load'])expect(agents.blockingLease(id)).toBeNull();
+      const abort=new AbortController();
+      const cancelled=carry({partnerId:'b'},{signal:abort.signal});
+      expect(agents.blockingLease('b')).toBeTruthy();
+      abort.abort();
+      expect(await cancelled).toMatchObject({reason:'CANCELLED'});
       for(const id of ['a','b','load'])expect(agents.blockingLease(id)).toBeNull();
     }finally{physics.dispose();}
   });

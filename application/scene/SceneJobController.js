@@ -4,6 +4,7 @@ import { resolveCapability } from './CapabilityResolver.js';
 import { legacyPhysicalRequest } from './SceneInteractionAdapters.js';
 import { verifyInteractionResult } from '../../modules/world/runtime/interaction/InteractionContract.js';
 import { createSceneActorActionBatch } from './SceneActorActionBatch.js';
+import {RESIDENT_ARTICULATION,residentArticulationHints} from '../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 
 /** Manages asynchronous Scene actions through one cancellable Job lifecycle. */
 export function createSceneJobController(world, { tools, assertIdle, assertOpen, setBusy, quarantine, actors, onProjectAction = () => {}, result }) {
@@ -32,8 +33,24 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       if (args.action === 'invoke') return startInvocation(args);
       return startLegacyAction(args);
     },
-    interactActor(input) {
+    interactActor(input, {capabilities=[],expectedAssetId}={}) {
       const request=input?.action==='navigate_route'?sceneActorRouteSchema.parse(input):sceneInteractionSchema.parse(input);
+      if(request.action==='invoke'&&request.source==='asset'){
+        if(!capabilities.includes(RESIDENT_ARTICULATION)||!request.actor||!request.partName||Object.keys(request.args).length)
+          throw sceneError('ACTION_UNSUPPORTED');
+        const record=world.store.has(request.target)?world.store.get(request.target):null;
+        const authorize=()=>{
+          if(!record||!world.store.has(request.target)||world.store.get(request.target)!==record||
+            record.assetId!==expectedAssetId||!residentArticulationHints(record).some(h=>h.name===request.name&&h.partName===request.partName)||
+            !world.physics?.getArticulationState(request.target,request.partName))
+            throw sceneError('ROLE_TARGET_UNAVAILABLE');
+          if(!world.agents?.canSee(request.actor,request.target,{view:'actor'})?.visible)
+            throw sceneError('ROLE_TARGET_UNAVAILABLE');
+        };
+        assertIdle(); authorize();
+        // Same physical executor as owner; no path into attached Project read callbacks.
+        return startPhysicalCapability(request,{source:'asset',partName:request.partName},{authorize});
+      }
       if(request.action==='invoke'&&request.source==='project'&&['sit','stand'].includes(request.name)){
         if(!request.actor||request.partName||Object.keys(request.args).length||!world.projectCapabilities.allowsActorAction(request.target,request.name,request.actor))throw sceneError('ACTION_UNSUPPORTED');
         if(request.name==='sit'&&!world.agents?.canSee(request.actor,request.target,{view:'actor'})?.visible)throw sceneError('ROLE_TARGET_UNAVAILABLE');
@@ -328,7 +345,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     return executor(request, capability);
   }
 
-  function startPhysicalCapability(request, capability) {
+  function startPhysicalCapability(request, capability, {authorize}={}) {
     const { target, name, actor, args = {} } = request;
     if (!actor) throw sceneError('ACTOR_REQUIRED');
     if(capability.source==='native-physics'){
@@ -343,6 +360,10 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     if (!contract) return controller.interact(legacyPhysicalRequest(request));
     if (Object.keys(args).length) throw sceneError('ACTION_ARGUMENTS_UNSUPPORTED');
     return startRuntimeCapability({ ...request, source:'asset' }, async () => {
+      authorize?.(); // Recheck at the world mutation boundary.
+      // This accepted attempt supersedes a previous proof of this same action.
+      // A failed motor retry cannot be accepted using an earlier successful receipt.
+      clearInteractionEvidenceForTarget(world,target,{source:'physical-articulation',capability:name,partName:capability.partName});
       const value = await world.commands.approachAndInteract(actor, target, name, { partName:capability.partName });
       const verified = verifyInteractionResult(contract, { ...value, part:value.partName }).verified;
       return { ...value, verified, physicsVerified:verified, evidenceKind:'joint-motor' };

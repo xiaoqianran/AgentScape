@@ -9,6 +9,7 @@ import {chromium} from 'playwright';
 import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
 import {startServer} from '../../apps/mcp-server/main.mjs';
 import {withLifeWorkshop} from '../../apps/life/domain/workshop/LifeWorkshop.mjs';
+import {ArtifactBrowserFailure} from '../../apps/agent-host/AgentArtifactPreview.mjs';
 import {bindLifeWorkshopPage} from '../../apps/life/domain/workshop/WorkshopPage.mjs';
 import {preview} from 'vite';
 import {setTimeout as wait} from 'node:timers/promises';
@@ -179,6 +180,10 @@ try{
   console.log(JSON.stringify({worldId,chromium:browser.version(),publishedVersion:published.version,frameHash:published.frameHash,
     privateDraftHashDifferent:privateHash!==published.frameHash,reviewVerified:true,restoredDraft:true,restoredPublicationExplicitGrant:true,
     reviewerNoDraft:true,roleScopeDenied:true,lifePage:withPage,screenBaseline,publishedPixels,clearedPixels,expiredPixels,screenMaskPixels:mask.length,privateChanged,clearedChanged,expiredChanged,browserContexts:browser.contexts().length}));
+}catch(error){
+  if(error instanceof ArtifactBrowserFailure)
+    console.error('Workspace browser failure:',JSON.stringify(error.diagnostic));
+  throw error;
 }finally{
   for(const timer of heartbeats)clearInterval(timer);
   for(const child of children)child.kill();
