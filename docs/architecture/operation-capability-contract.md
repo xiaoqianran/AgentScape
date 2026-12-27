@@ -84,13 +84,21 @@ The trusted host uses the Engine's native composition functions:
 `mountScenePianoKeys(scene,{id,actorId})` for an installed built-in grand piano,
 or `mountSceneLampSwitch(scene,{id,actorId})` for an installed built-in desk lamp.
 Their actions live in the existing ProjectCapabilities registry. Admission
-is on the internal host-only registration method, not a field accepted by
-public `scene.registerAction` or the author's asset/world description. The
+is stamped by an internal native-host registration function, using private
+identity maps and a frozen action; not a field accepted by public
+`scene.registerAction`, exposed as a raw runtime registration method, or taken
+from the author's asset/world description. The
 reviewed policy validates the original built-in asset class, binds the existing
 target and actor records and a fresh action incarnation, and supplies the exact
 argument schema, bounded availability and expected evidence kind. No arbitrary
 serialized policy, code, shell, file access, display content or audio transport
-is admitted. Authorized host code is trusted code, not a new sandbox.
+is admitted. Authorized native CodeProject `setup` already receives the raw
+`world` as well as the scene facade in this same-origin runtime. It is trusted
+host code, not a security sandbox: a malicious authorized JS module with
+arbitrary imports can manipulate host state. This boundary prevents remote
+role payloads and ordinary project-action metadata from minting authority;
+it does not make native creator code untrusted-safe. Use the restricted
+execution/data authoring path or actual isolation for untrusted creators.
 
 A visible bound actor can observe only `name`, `available`, and the reviewed
 parameters/description. Internal asset and provider binding IDs and private

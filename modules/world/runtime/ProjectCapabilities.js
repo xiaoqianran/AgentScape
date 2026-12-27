@@ -5,6 +5,15 @@ import {RESIDENT_DEVICE,residentDevicePolicy,deviceParameters} from './interacti
 
 const fail = code => Object.assign(new Error(code), { code });
 const identifier = z.string().min(1).max(256);
+const nativeDeviceRegistrars=new WeakMap();
+/** Internal native host composition, deliberately not a runtime or public SceneFacade method.
+ * This is a privilege boundary for the role protocol, not a sandbox against trusted JS.
+ */
+export function registerHostResidentDevice(capabilities,policyId,definition,options){
+  const register=nativeDeviceRegistrars.get(capabilities);
+  if(!register)throw fail('PROJECT_HOST_DEVICE_INVALID');
+  return register(policyId,definition,options);
+}
 // Callback state remains owned by the project. Only JSON values cross tools/save boundaries.
 export function projectJson(value) {
   const visit = (item, ancestors = new Set()) => {
@@ -21,7 +30,11 @@ export function projectJson(value) {
 
 /** Project-defined behavior, not a second ObjectStore or physics engine. */
 export class ProjectCapabilities {
-  constructor(runtime) { this.runtime = runtime; this.entities = new Map(); this.stateMachines = new Map(); this.closed = false; }
+  #hostAdmissions=new WeakMap();
+  constructor(runtime) {
+    this.runtime=runtime;this.entities=new Map();this.stateMachines=new Map();this.closed=false;
+    nativeDeviceRegistrars.set(this,(...args)=>this.#registerHostAction(...args));
+  }
   assertOpen() { if (this.closed) throw fail('PROJECT_CAPABILITIES_CLOSED'); }
   has(id) { return this.entities.has(id); }
   attachmentOf(id) { return this.entities.get(id)?.attachedTo || null; }
@@ -79,7 +92,7 @@ export class ProjectCapabilities {
    * Only native host providers call this; ordinary registerAction cannot mint admission.
    * The registration is tied to one runtime record, action incarnation and actor.
    */
-  registerHostAction(policyId,definition,{actorId}={}) {
+  #registerHostAction(policyId,definition,{actorId}={}) {
     this.assertOpen(); this.runtime.assertWritable();
     const policy=residentDevicePolicy(policyId),entry=this.entities.get(definition.target);
     const record=entry&&this.attachmentRecord(entry);
@@ -104,8 +117,12 @@ export class ProjectCapabilities {
     const schema = projectJson(parameters);
     if (schema.type !== 'object') throw fail('PROJECT_ACTION_SCHEMA_INVALID');
     if (actorAccess && (Object.keys(schema.properties || {}).length || schema.additionalProperties !== false || !z.fromJSONSchema(schema).safeParse({}).success)) throw fail('PROJECT_ACTOR_ACCESS_INVALID');
-    const action = { actorAccess, hostAdmission, name, description: z.string().parse(description), parameters: schema,
+    const action = { actorAccess, name, description: z.string().parse(description), parameters: schema,
       validate: z.fromJSONSchema(schema), execute, verify, available, route, timeoutMs };
+    if(hostAdmission){
+      // Admission is keyed by the exact reviewed action, not forgeable metadata.
+      Object.freeze(action);this.#hostAdmissions.set(action,hostAdmission);
+    }
     entry.actions.set(name, action);
     this.runtime.events?.emit('project.capabilities.changed',{target,name,kind:'action-registered'});
     return () => {
@@ -203,7 +220,7 @@ export class ProjectCapabilities {
     return Boolean(action.actorAccess === 'self' && actor && actorOwnsSeat(this.runtime,target,actor) && action.available({actor,target,object:this.actionObject(entry)}) === true);
   }
   #residentDeviceBinding(entry,action,actorId) {
-    const binding=action?.hostAdmission;
+    const binding=this.#hostAdmissions.get(action);
     if(!binding||binding.actorId!==actorId||!entry||this.attachmentRecord(entry)!==binding.record||
       binding.record.active===false||this.actionObject(entry)!==binding.record.object)return null;
     const policy=residentDevicePolicy(binding.policyId),actor=this.runtime.store.has(actorId)?this.runtime.store.get(actorId):null;
@@ -340,5 +357,5 @@ export class ProjectCapabilities {
       });
     }
   }
-  dispose() { this.closed = true; this.stateMachines.clear(); this.entities.clear(); }
+  dispose() { this.closed = true; nativeDeviceRegistrars.delete(this); this.stateMachines.clear(); this.entities.clear(); }
 }

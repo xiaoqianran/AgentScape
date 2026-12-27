@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {managedHostWorld} from './ManagedHostBindings.js';
+import {registerHostResidentDevice} from '../../modules/world/runtime/ProjectCapabilities.js';
 
 const fail=code=>Object.assign(new Error(code),{code});
 const POWER=4, GLOW=1;
@@ -34,7 +35,7 @@ export function mountSceneLampSwitch(scene,{id,actorId,label='Desk lamp'}={}){
     material.emissive.setHex(0xffcf92);material.emissiveIntensity=0;
     shade.material=material;object.add(light);
     removeEntity=scene.registerEntity({id,label,attachTo:'runtime',read});
-    removeAction=world.projectCapabilities.registerHostAction('lamp-power',{
+    removeAction=registerHostResidentDevice(world.projectCapabilities,'lamp-power',{
       target:id,name:'set_power',description:'Turn the desk lamp light on or off.',available,
       execute:({on})=>set(on),
       verify:({args,after})=>({kind:'device-state',verified:after.on===args.on&&

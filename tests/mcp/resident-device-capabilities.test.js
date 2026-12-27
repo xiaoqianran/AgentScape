@@ -51,6 +51,7 @@ it('uses host-bound native key and lamp providers over the same real role MCP to
     await step(36);
     const world=managedHostWorld(scene);
     expect(scene.registerHostAction).toBeUndefined();
+    expect(world.projectCapabilities.registerHostAction).toBeUndefined();
     piano=mountScenePianoKeys(scene,{id:'keys',actorId:'performer'});
     lamp=mountSceneLampSwitch(scene,{id:'lamp',actorId:'performer'});
     const geometry=getGrandPianoGeometry(world.store.get('keys').object);
@@ -65,6 +66,13 @@ it('uses host-bound native key and lamp providers over the same real role MCP to
       hostAdmission:{policyId:'lamp-power',actorId:'performer',bindingId:randomUUID()},policyId:'lamp-power'};
     expect(()=>scene.registerAction({...untrusted,actorAccess:'visible'})).toThrow('PROJECT_ACTOR_ACCESS_INVALID');
     scene.registerAction(untrusted); // hostAdmission-like fields are not authority.
+    const fakeAction=world.projectCapabilities.entities.get('forged').actions.get('set_power');
+    fakeAction.hostAdmission={policyId:'lamp-power',bindingId:randomUUID(),actorId:'performer',
+      record:world.store.get('forged'),actorRecord:world.store.get('performer')};
+    expect(world.projectCapabilities.residentDeviceHints('forged','performer')).toEqual([]);
+    const nativeAction=world.projectCapabilities.entities.get('lamp').actions.get('set_power');
+    expect(Object.isFrozen(nativeAction)).toBe(true);
+    expect(()=>{nativeAction.execute=untrusted.execute;}).toThrow(TypeError);
     expect(()=>scene.interactActor({...note,source:'project',actor:'performer'})).toThrow('ACTION_UNSUPPORTED');
 
     page=new StudioLiveBridgeClient({world,scene,serverUrl:base,fetchImpl:(url,init)=>fetch(url,{...init,headers:{...init.headers,Origin:'http://127.0.0.1:5173'}})});
