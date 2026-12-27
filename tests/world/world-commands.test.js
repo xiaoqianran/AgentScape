@@ -42,6 +42,22 @@ function runtimeFixture({ admission = 'ready', ready = true } = {}) {
 }
 
 describe('WorldCommands', () => {
+  it('keeps a cooperative carry behind the writable/ready gate and forwards the same abort signal', () => {
+    const runtime=runtimeFixture({ready:false});
+    const carry=vi.fn(()=>({verified:true}));
+    runtime.interactions.bodyController={carry};
+    runtime.assertWritable=vi.fn();
+    const commands=new WorldCommands(runtime);
+    const options={actorId:'a',partnerId:'b',targetId:'table',dx:0,dz:.65,signal:new AbortController().signal};
+    expect(()=>commands.carryTogether(options)).toThrow('initialized WorldRuntime');
+    expect(carry).not.toHaveBeenCalled();
+    runtime.ready=true;
+    runtime.assertWritable.mockImplementationOnce(()=>{throw Error('write denied');});
+    expect(()=>commands.carryTogether(options)).toThrow('write denied');
+    expect(carry).not.toHaveBeenCalled();
+    expect(commands.carryTogether(options)).toEqual({verified:true});
+    expect(carry).toHaveBeenCalledExactlyOnceWith(options);
+  });
   it('routes public mutations through the WorldRuntime boundary', async () => {
     const runtime = runtimeFixture();
     const commands = new WorldCommands(runtime);
