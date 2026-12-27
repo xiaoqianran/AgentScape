@@ -140,6 +140,57 @@ describe('AssetPlacementController',()=>{
     controller.dispose();
   });
 
+  it('rejects a displayed blocked point even if the world changes before the tap, then accepts an explicit retry',async()=>{
+    const {controller,tools,physics}=harness();
+    const blocked={checked:true,clear:false,blockedBy:['object:table:root']};
+    physics.checkManifestPose.mockReturnValueOnce(blocked);
+    controller.surfacePoint=groundSurface;
+    controller.armGroundPlacement('chair');
+    const event={button:0,clientX:10,clientY:20,pointerId:1};
+    controller.onArmMove(event);
+    expect(controller.pose.valid).toBe(false);
+    // A duplicate mousemove (including the move emitted by a click) must not
+    // turn the already displayed red point into a silently accepted tap.
+    controller.onArmMove(event);
+    controller.onArmDown(event);
+    controller.onArmUp(event);
+    await Promise.resolve();
+    expect(tools.call).not.toHaveBeenCalled();
+    expect(controller.armMode).toBe('asset');
+    expect(controller.pose.valid).toBe(false);
+    // A new explicit pointer selection can choose this now-clear point.
+    controller.onArmDown(event);
+    controller.onArmUp(event);
+    await Promise.resolve();
+    expect(tools.call).toHaveBeenCalledTimes(1);
+    expect(controller.armMode).toBe(null);
+    controller.dispose();
+  });
+
+  it('revalidates a displayed ready point against fresh physics on click and can retry another point',async()=>{
+    const {controller,tools,physics}=harness();
+    controller.surfacePoint=groundSurface;
+    controller.armGroundPlacement('chair');
+    const event={button:0,clientX:10,clientY:20,pointerId:1};
+    controller.onArmMove(event);
+    expect(controller.pose.valid).toBe(true);
+    physics.checkManifestPose.mockReturnValueOnce({checked:true,clear:false,blockedBy:['object:table:root']});
+    controller.onArmDown(event);
+    controller.onArmUp(event);
+    await Promise.resolve();
+    expect(tools.call).not.toHaveBeenCalled();
+    expect(controller.armMode).toBe('asset');
+    expect(controller.pose.valid).toBe(false);
+    const next={...event,clientX:30};
+    controller.onArmMove(next);
+    controller.onArmDown(next);
+    controller.onArmUp(next);
+    await Promise.resolve();
+    expect(tools.call).toHaveBeenCalledTimes(1);
+    expect(physics.checkManifestPose).toHaveBeenCalledTimes(4);
+    controller.dispose();
+  });
+
   it('leaves an armed preview available after clicking without a support surface',async()=>{
     const {controller,tools}=harness();
     controller.surfacePoint=()=>null;

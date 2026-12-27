@@ -6,6 +6,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const DEFAULT_HALF_EXTENTS = new THREE.Vector3(0.35, 0.35, 0.35);
 const CLEARANCE = 0.02;
 
+const sameScreenPoint = (point, x, y) => point?.x === x && point?.y === y;
 const finiteVec3 = (value, fallback = [0, 0, 0]) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite) ? value : fallback;
 
 function colliderHalfExtents(collider = {}) {
@@ -133,6 +134,7 @@ export class AssetPlacementController {
     this.preview = null;
     this.position = null;
     this.pose = null;
+    this.candidateScreenPoint = null;
     this.surface = null;
     this.armMode = null;
     this.armStart = null;
@@ -151,8 +153,9 @@ export class AssetPlacementController {
     this.onArmMove = (event) => {
       const start = this.armStart;
       if (start && start.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 6) this.armStart = null;
-      if (this.armMode === 'asset') this.updateCandidate(event.clientX, event.clientY);
-      else this.updateAnchorCandidate(event.clientX, event.clientY);
+      if (this.armMode === 'asset') {
+        if (!sameScreenPoint(this.candidateScreenPoint, event.clientX, event.clientY)) this.updateCandidate(event.clientX, event.clientY);
+      } else this.updateAnchorCandidate(event.clientX, event.clientY);
     };
     this.onArmDown = (event) => {
       this.armStart = event.button === 0 ? { x:event.clientX, y:event.clientY, id:event.pointerId } : null;
@@ -162,8 +165,12 @@ export class AssetPlacementController {
       this.armStart = null;
       if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 6) return;
       if (this.armMode === 'asset') {
-        // A tap may arrive without any pointermove, so the candidate is refreshed here.
-        this.updateCandidate(event.clientX, event.clientY);
+        // A red preview at the same point must not become an accepted tap
+        // merely because a frame changed. A new explicit attempt can retry it.
+        const shownBlocked = sameScreenPoint(this.candidateScreenPoint, event.clientX, event.clientY) && this.pose?.checked && !this.pose.valid;
+        // Every potentially successful tap still refreshes the real ray and solver query.
+        if (!shownBlocked) this.updateCandidate(event.clientX, event.clientY);
+        if (this.pose?.checked && !this.pose.valid) this.candidateScreenPoint = null;
         this.commit().catch((error) => this.log(`放置资产失败：${error.message}`, 'error'));
         return;
       }
@@ -352,6 +359,7 @@ export class AssetPlacementController {
 
   updateCandidate(clientX, clientY) {
     if (!this.activeAssetId || !this.preview || !this.bounds) return null;
+    this.candidateScreenPoint = { x:clientX, y:clientY };
     const surface = this.surfacePoint(clientX, clientY);
     if (!surface) {
       this.preview.group.visible = false;
@@ -417,6 +425,7 @@ export class AssetPlacementController {
     this.bounds = null;
     this.position = null;
     this.pose = null;
+    this.candidateScreenPoint = null;
     this.surface = null;
     try {
       const result = await this.tools.call('spawnAsset', { assetId, position });
@@ -461,6 +470,7 @@ export class AssetPlacementController {
     this.bounds = null;
     this.position = null;
     this.pose = null;
+    this.candidateScreenPoint = null;
     this.surface = null;
   }
 

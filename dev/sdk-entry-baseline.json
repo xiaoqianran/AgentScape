@@ -33,6 +33,7 @@
       "ajv",
       "es-module-lexer",
       "jolt-physics",
+      "quickhull3d",
       "quickjs-emscripten",
       "rolldown",
       "semver",
