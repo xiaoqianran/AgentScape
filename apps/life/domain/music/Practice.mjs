@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import {mountLifeMusicHall,pianoId} from './LifeMusicHall.js';
+import {mountLifeMusicHall} from './LifeMusicHall.js';
 
 const key=z.int().min(59).max(67),level=z.int().min(1).max(3);
 const unit=z.number().min(0).max(1);
@@ -27,11 +27,11 @@ export function lesson(skill){
 
 // A short technical drill. Correct the control input from measured peak travel,
 // independently for each key colour and dynamic. No credit for a mere visit.
-export async function rehearse(scene,resident,skill,day,run){
+export async function rehearse(scene,resident,skill,day,run,targetId){
   const {level,bpm,focus}=lesson(skill);
   const pitches=[[60,62,64,65],[60,61,62,63,64,65],[59,60,61,62,63,64,65,66,67]][level-1];
   const touch=skill?.touch.slice()??[.6,.6,.6,.6],notes=[],corrections=[[],[],[],[]];
-  const hall=mountLifeMusicHall(scene,{actorId:resident,motionOnly:true});
+  const hall=mountLifeMusicHall(scene,{actorId:resident,id:targetId,motionOnly:true});
   let ticks=0;
   const stop=scene.subscribeSimulationStep(()=>ticks++);
   try{
@@ -43,7 +43,7 @@ export async function rehearse(scene,resident,skill,day,run){
     for(const [i,{m,loud}] of drill.entries()){
       while(ticks<Math.round(i*3600/bpm))scene.step();
       const index=group(m,loud),velocity=touch[index],targetMm=targets[index],start=ticks;
-      await run({actor:resident,action:'invoke',target:pianoId,name:'press_key',source:'project',args:{midi:m,velocity}});
+      await run({actor:resident,action:'invoke',target:targetId,name:'press_key',source:'project',args:{midi:m,velocity}});
       const proof=hall.read().lastPress;
       if(!proof?.released||proof.midi!==m||proof.revision!==i+1||!(proof.peak>=.006))
         throw Error('PIANO_PRACTICE_UNVERIFIED');

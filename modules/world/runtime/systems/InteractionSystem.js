@@ -373,9 +373,11 @@ export class InteractionSystem {
     if (!actualPosition || finalSweep.box.intersectsBox(this.actorBoxAt(actorId, actualPosition))) {
       return { status:'interaction-blocked', reason:'AGENT_BLOCKS_ACTION_SWEEP', actorId,targetId,action,pose,locomotion,...(arrivalCorrection?{arrivalCorrection}:{}),sweep:{checked:true,partName:finalSweep.partName} };
     }
+    const authoredPoint=this.approach.currentAuthoredPoint(actorId,targetId,pose);
+    if(pose.point&&!authoredPoint)return {status:'interaction-blocked',reason:'INTERACTION_POINT_NOT_REACHED',actorId,targetId,action,pose,locomotion};
     const center = this.spatial.getBounds(targetId).center;
     const actor = this.physics.getPosition(actorId);
-    if (actor) this.physics.faceCharacter(actorId, [center[0] - actor[0], 0, center[2] - actor[2]]);
+    if (actor) this.physics.faceCharacter(actorId, authoredPoint?.forward??[center[0] - actor[0], 0, center[2] - actor[2]]);
     if(!valid())return cancelled();
     const actionOptions=owner?{partName,owner,guard:()=>valid()?null:'ACTION_CANCELLED_OR_TARGET_REMOVED'}:{partName};
     const interaction = reservation?this.setArticulationAction(targetId,action,actionOptions,reservation):this.setArticulationAction(targetId,action,actionOptions);

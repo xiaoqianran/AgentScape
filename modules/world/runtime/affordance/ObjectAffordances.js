@@ -1,3 +1,4 @@
+import {resolveObjectInteractionPoint} from '../ObjectTransform.js';
 import { compileInteractionContract } from '../interaction/InteractionContract.js';
 import { assetAdmission } from '../../../asset/model/admission.js';
 import { inferCarryCapability } from '../interaction/CarryCapability.js';
@@ -99,6 +100,7 @@ export function inspectObjectAffordances(runtime, id, actorId = null) {
     schema: 'agentscape.object-affordances', schemaVersion: 1, id,
     label: manifest.label || manifest.id, kind: manifest.type, source: 'asset',
     ...(record.purposes?{purposes:structuredClone(record.purposes)}:{}),
+    ...(record.interactionPoints?{interactionPoints:record.interactionPoints.map(point=>({...structuredClone(point),world:resolveObjectInteractionPoint(record,runtime.physics,id,point)}))}:{}),
     position: record.transform?.position.slice() ?? record.object.position.toArray(), state: structuredClone(record.state || {}),
     physics: { registered, body: manifest.physics?.body || null, currentBody:runtime.physics?.manipulationBody?.(id)?.body ?? null,
       mass: manifest.physics?.mass ?? null, friction: manifest.physics?.friction ?? null,

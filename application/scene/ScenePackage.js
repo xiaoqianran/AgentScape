@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import {objectInteractionPoints} from '../../modules/world/spec/ObjectInteractionPoints.js';
 import { parseSceneProject } from './SceneProject.js';
 import { portableAssetDefinition, assetDigest, canonicalAssetJson, assertEmbeddedGLB } from '../../modules/asset/model/AssetInputContracts.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
@@ -7,7 +8,7 @@ import { stylePackSchema } from '../../modules/rendering/style/StylePack.js';
 import { RUNTIME_VERSION } from '../../foundation/version.js';
 import { ArticulationVerifier } from '../../modules/world/verification/ArticulationVerifier.js';
 import { SceneObjectForge } from '../object-forge/SceneObjectForge.js';
-import { SCENE_SCHEMA, SCENE_VERSION } from '../../modules/world/runtime/SceneSerializer.js';
+import { SCENE_SCHEMA, SCENE_VERSION, SCENE_INTERACTION_POINTS_VERSION } from '../../modules/world/runtime/SceneSerializer.js';
 
 const maxAssets = 32;
 const maxResourceBytes = 64 * 1024 * 1024;
@@ -25,13 +26,13 @@ const vec3=z.tuple([z.number(),z.number(),z.number()]);
 // Preserve runtime-specific fields (e.g. camera, articulation and extensions) in the archive.
 // Portable snapshots keep resource bytes in the enclosing bundle's asset descriptors.
 const portableSnapshotSchema=z.looseObject({
-  schema:z.literal(SCENE_SCHEMA),schemaVersion:z.literal(SCENE_VERSION),
+  schema:z.literal(SCENE_SCHEMA),schemaVersion:z.union([z.literal(SCENE_VERSION),z.literal(SCENE_INTERACTION_POINTS_VERSION)]),
   metadata:z.looseObject({name:z.string(),savedAt:z.string(),generator:z.string(),environment:z.string().nullable()}),
   assets:z.tuple([]),
   objects:z.array(z.looseObject({
     id:z.string(),assetId:z.string(),state:z.record(z.string(),z.unknown()),
     transform:z.looseObject({position:vec3,quaternion:z.tuple([z.number(),z.number(),z.number(),z.number()]),scale:vec3}),
-    active:z.boolean().optional()
+    active:z.boolean().optional(),interactionPoints:objectInteractionPoints.optional()
   }))
 });
 const descriptor = z.object({ id: z.string().min(1).max(100), sha256: hash, bytes: z.string().max(45 * 1024 * 1024), definition: z.record(z.string(), z.unknown()) }).strict();
@@ -160,14 +161,14 @@ export async function restoreRuntimeState(world, { snapshot, assets }, {deferNat
 export async function exportScenePackage(world, { name = 'Untitled World', readResource = null, style = null, editable = undefined } = {}) {
   const { snapshot, assets, assetAliases } = await exportRuntimeState(world, { name, readResource });
   const resources = new Map(assets.map((asset,index)=>[asset.id,{asset,index}]));
-  const project = parseSceneProject({ schema: 'agentscape.scene-project', schemaVersion: 1, name,
+  const project = parseSceneProject({ schema: 'agentscape.scene-project', schemaVersion: snapshot.objects.some(o=>o.interactionPoints!==undefined)?2:1, name,
     environment: { type: 'builtin', id: world.environment.id },
     ...(snapshot.presentation?.cloudPreset ? {presentation:{cloudPreset:snapshot.presentation.cloudPreset}} : {}),
     ...(style ? { style: './styles/current/style.json' } : {}),
     objects: snapshot.objects.map(object => {
       const resource=resources.get(object.assetId);
       const definition=resource?.asset.definition ?? world.assetModule.getManifest(object.assetId);
-      return { id:object.id, ...(object.purposes?{purposes:object.purposes}:{}),
+      return { id:object.id, ...(object.purposes?{purposes:object.purposes}:{}), ...(object.interactionPoints?{interactionPoints:object.interactionPoints}:{}),
         asset:resource ? `./assets/${resource.index}/model.glb` : `builtin://${object.assetId}`,
         level:definition.capabilityLevel || 'physical',
         transform:{...object.transform,scale:object.transform.scale[0]} };
@@ -202,7 +203,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
     const object = project.objects[index], saved = bundle.snapshot.objects[index];
     const assetIndex = bundle.assets.findIndex(asset => asset.id === saved.assetId);
     const reference = assetIndex < 0 ? `builtin://${saved.assetId}` : `./assets/${assetIndex}/model.glb`;
-    if (object.id !== saved.id || object.asset !== reference || canonicalAssetJson(object.purposes??null)!==canonicalAssetJson(saved.purposes??null) || canonicalAssetJson(object.transform) !== canonicalAssetJson({ ...saved.transform, scale: saved.transform?.scale?.[0] })) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
+    if (object.id !== saved.id || object.asset !== reference || canonicalAssetJson(object.purposes??null)!==canonicalAssetJson(saved.purposes??null) || canonicalAssetJson(object.interactionPoints??null)!==canonicalAssetJson(saved.interactionPoints??null) || canonicalAssetJson(object.transform) !== canonicalAssetJson({ ...saved.transform, scale: saved.transform?.scale?.[0] })) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   }
   SceneObjectForge.validateTransfer(bundle.snapshot,bundle.editable || []);
   const {ids,prepared} = await preparePortableAssets(bundle.assets);

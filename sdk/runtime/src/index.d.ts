@@ -34,9 +34,9 @@ export interface SceneExtensionEnvelope {
   [key:string]:JsonValue;
 }
 export interface WorldSnapshot {
-  schema:'agentscape.scene'; schemaVersion:1;
+  schema:'agentscape.scene'; schemaVersion:1|2;
   extensions?:Record<string,SceneExtensionEnvelope>;
-  objects:Array<{ id:string; assetId:string; transform:{ position:Vec3; quaternion:Quat; scale:Vec3 } }>;
+  objects:Array<{ id:string; assetId:string; interactionPoints?:Array<{id:string;position:Vec3;forward:Vec3}>; transform:{ position:Vec3; quaternion:Quat; scale:Vec3 } }>;
 }
 export interface HeadlessWorld {
   readonly ready:boolean;

@@ -14,7 +14,7 @@ In a client use `client.operations()`, or the CLI `agentscape connect`, to obtai
 
 | Operation | Mode | World session | Request ID | Expected revision | Parameters |
 |---|---|---|---|---|---|
-| `object.create` | edit | optional | required | optional | `id`, `purposes`?, `asset`, `level`?, `transform`?, `position`? |
+| `object.create` | edit | optional | required | optional | `id`, `purposes`?, `interactionPoints`?, `asset`, `level`?, `transform`?, `position`? |
 | `object.setTransform` | edit | optional | required | optional | `id`, `transform` |
 | `object.patchTransform` | edit | required | required | required | `id`, `changes` |
 | `object.remove` | edit | optional | required | optional | `id` |

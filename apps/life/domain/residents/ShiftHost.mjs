@@ -5,7 +5,8 @@ import * as z from 'zod/v4';
 import {openScene} from '../../../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../../../application/scene/ScenePackage.js';
 import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
-import {actorId,orderId,createDistrictProject,residentIds,destinations} from '../../district.js';
+import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectTransform.js';
+import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPracticeBinding} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
 import {trades,residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
@@ -390,10 +391,21 @@ export async function withResidentShiftHost(options,serve){
             }
           }else if(a==='practice_piano'){
             try{
-              const pos=scene.inspectPhysics({id:'music_hall_piano'}).position;
-              await navigate(scene,resident,[pos[0],pos[1],pos[2]+1.7],maxSteps);
+              const {targetId,point}=options.autonomy?.pianoPracticeBinding??pianoPracticeBinding;
+              const resolve=()=>{
+                const item=scene.inspect(targetId,{actor:resident});
+                if(item.interactionPoints)return item.interactionPoints.find(p=>p.id===point.id)?.world;
+                // Only old saves of the unconfigured default district lack the authored point.
+                if(options.autonomy?.pianoPracticeBinding)return null;
+                const pose=scene.inspectPhysics({id:targetId});
+                const transform=scene.observe().objects.find(o=>o.id===targetId)?.transform;
+                return transform?projectInteractionPoint(point,{...pose,scale:transform.scale}):null;
+              };
+              const stance=resolve();if(!stance)fail('PIANO_INTERACTION_POINT_UNAVAILABLE');
+              const arrived=await navigate(scene,resident,stance.position,maxSteps);
+              const current=resolve();if(!current||!near(arrived.position,current.position))fail('LIFE_SHIFT_NOT_ARRIVED');
               piano=await rehearse(scene,resident,piano,intent.day,
-                input=>runJob(scene,scene.interact(input).id,maxSteps));
+                input=>runJob(scene,scene.interact(input).id,maxSteps),targetId);
             }catch(error){ok=false;console.warn('Practice blocked',error.code??error.message);}
           }else if(trades.includes(a)){
             if(resident!==residentIds[0])fail('LIFE_SHIFT_FORBIDDEN');

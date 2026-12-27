@@ -52,6 +52,12 @@ it('captures and instantiates a portable observation station through authenticat
     const afterUndo=(await call(alice,'scene_observe',other)).revision;
     expect((await call(alice,'scene_history',{...other,operation:'redo',requestId:randomUUID(),expectedRevision:afterUndo})).error).toBe(false);
     expect((await call(alice,'scene_observe',other)).objects.map(o=>o.id)).toEqual(expect.arrayContaining(ids));
+    const point={id:'operator',position:[0,0,1.2],forward:[0,0,-1]};
+    const anchored={schema:'agentscape.prefab',schemaVersion:3,name:'Anchored table',members:[{id:'table',asset:'builtin://table',level:'physical',transform:{},interactionPoints:[point]}]};
+    const placed=await call(alice,'scene_prefab',{...other,requestId:randomUUID(),request:{operation:'instantiate',prefab:anchored,instanceId:'anchors',transform:{position:[4,0,9]}}});
+    expect(placed).toMatchObject({status:'succeeded',mutation:'committed'});
+    expect(await call(alice,'scene_observe',{...other,target:'anchors_table'})).toMatchObject({interactionPoints:[{...point,world:{position:[4,0,10.2],forward:point.forward}}]});
+    expect(await call(alice,'scene_prefab',{...other,request:{operation:'capture',name:'Captured anchored',ids:['anchors_table']}})).toMatchObject({value:{schemaVersion:3,members:[{interactionPoints:[point]}]}});
   }finally{
     await Promise.allSettled(clients.map(client=>client.close()));await app.close();await rm(root,{recursive:true,force:true});
   }

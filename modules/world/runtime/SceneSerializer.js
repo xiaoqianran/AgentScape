@@ -1,3 +1,4 @@
+import {objectInteractionPoints} from '../spec/ObjectInteractionPoints.js';
 import {objectPurposes} from '../spec/ObjectPurposes.js';
 import {commerceSnapshot,restoreCommerce,validateCommerce} from '../../commerce/CommerceSystem.js';
 import { prepareSceneExtensions, captureSceneExtensions, applySceneExtensions } from './SceneExtensions.js';
@@ -13,6 +14,7 @@ import { captureNativePhysics,nativePhysicsPreflight,prepareNativePhysics,applyN
 
 export const SCENE_SCHEMA = 'agentscape.scene';
 export const SCENE_VERSION = 1;
+export const SCENE_INTERACTION_POINTS_VERSION = 2;
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const extensionKey=Symbol('extensionPreflight');
@@ -24,6 +26,7 @@ export class SceneSerializer {
     for (const [id, record] of runtime.store.entries()) {
       const articulation = runtime.physics?.captureArticulationPose?.(id) || [];
       yield { id, assetId: record.assetId, ...(record.purposes?{purposes:clone(record.purposes)}:{}),
+        ...(record.interactionPoints?{interactionPoints:clone(record.interactionPoints)}:{}),
         transform: readTransform(record),
         state: clone(record.state || {}), ...(record.npc?{npc:clone(record.npc)}:{}), ...(runtime.thermal?.capture?.(id) ? { simulation:runtime.thermal.capture(id) } : {}),
         ...(record.active === false ? { active: false } : {}),
@@ -34,6 +37,10 @@ export class SceneSerializer {
   serialize(runtime, { name = 'Untitled World', includeRelations = true, includeObjects = true, nativeIdentity=false } = {}) {
     if (includeRelations) runtime.sceneGraph?.update?.();
     const objects = includeObjects ? Array.from(this.objects(runtime)) : [];
+    let schemaVersion=SCENE_VERSION;
+    for(const record of includeObjects?objects:runtime.store.values()){
+      if(record.interactionPoints!==undefined){schemaVersion=SCENE_INTERACTION_POINTS_VERSION;break;}
+    }
     const usedAssets = new Set(objects.map(object => object.assetId));
     const assets = [...usedAssets].map(assetId => runtime.assetModule.getManifest(assetId))
       .filter(manifest => ['glb', 'compiled'].includes(manifest.source?.kind)).map(clone);
@@ -46,7 +53,7 @@ export class SceneSerializer {
     const stylePack=runtime.rendering?.serializeStyle?.() ?? runtime.styleSystem?.export() ?? null;
     return {
       schema: SCENE_SCHEMA,
-      schemaVersion: SCENE_VERSION,
+      schemaVersion,
       metadata: {
         name,
         savedAt: new Date().toISOString(),
@@ -76,7 +83,7 @@ export class SceneSerializer {
   validate(scene,runtime,options=undefined) {
     if (!scene || typeof scene !== 'object') throw new Error('Scene must be an object');
     if (scene.schema !== SCENE_SCHEMA) throw new Error(`Unsupported scene schema: ${scene.schema || 'missing'}`);
-    if (scene.schemaVersion !== SCENE_VERSION) throw new Error(`Unsupported scene version: ${scene.schemaVersion}`);
+    if (![SCENE_VERSION,SCENE_INTERACTION_POINTS_VERSION].includes(scene.schemaVersion)) throw new Error(`Unsupported scene version: ${scene.schemaVersion}`);
     if (!Array.isArray(scene.objects)) throw new Error('Scene objects must be an array');
     if (!Array.isArray(scene.assets)) throw new Error('Scene assets must be an array');
     const extensions=prepareSceneExtensions(scene.extensions,runtime);
@@ -121,6 +128,10 @@ export class SceneSerializer {
       if (!object.id || !object.assetId) throw new Error('Scene object requires id and assetId');
       if (object.active != null && typeof object.active !== 'boolean') throw new Error('Invalid entity activation');
       if(object.purposes!==undefined)objectPurposes.parse(object.purposes);
+      if(object.interactionPoints!==undefined){
+        if(scene.schemaVersion!==SCENE_INTERACTION_POINTS_VERSION)throw Error('Interaction points require scene snapshot v2');
+        objectInteractionPoints.parse(object.interactionPoints);
+      }
       if(object.npc!=null)npcStateSchema.parse(object.npc);
       if (object.simulation != null) {
         if(!thermalStateSchema.safeParse(object.simulation).success)
@@ -287,6 +298,7 @@ export class SceneSerializer {
         check();
         const record = runtime.store.get(item.id);
         if(item.purposes)record.purposes=clone(item.purposes);
+        if(item.interactionPoints)record.interactionPoints=clone(item.interactionPoints);
         if(item.simulation)runtime.thermal.restore(item.id,item.simulation);
         runtime.restoreObjectState(item.id, clone(item.state || {}));
         if(item.npc!=null)runtime.npcs.restore(item.id,item.npc);
