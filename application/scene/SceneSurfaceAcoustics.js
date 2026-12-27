@@ -35,7 +35,12 @@ function parseState(input){
 export const surfaceAcousticsStateCodec=Object.freeze({id:'agentscape.surface-acoustics',version:1,parse:parseState});
 
 // One opt-in host composition per managed world. No new world/entity registry.
-const mounted=new WeakSet();
+const mounted=new WeakMap();
+// Internal trusted observation used by resident conditions. Resolve the actual
+// currently mounted world, never a caller-supplied sensor or saved value.
+export function readSceneSurfaceWetness(scene,id){
+  try{return mounted.get(managedHostWorld(scene))?.(id)??null;}catch{return null;}
+}
 export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSound}={}){
   const world=managedHostWorld(scene);
   world.assertWritable();
@@ -87,7 +92,7 @@ export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSo
     if(closed)return;
     closed=true;contacts?.dispose();conditions?.dispose();for(const stop of stops)stop();mounted.delete(world);
   }
-  mounted.add(world);
+  mounted.set(world,null);
   try{
     conditions=attachSurfaceConditions(world,state.surfaces,{isActive:active,exposureOf:readExposure});
     if(state.sources.length)contacts=attachContactAcoustics(world,{
@@ -112,6 +117,13 @@ export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSo
     for(const event of ['scene.restored','simulation.reset','simulation.restored','environment.replaced','world.disposing'])
       stops.push(world.events.on(event,dispose));
   }catch(error){dispose();throw error;}
+  // Missing, inactive, retired or currently unsampleable surfaces cannot
+  // satisfy an availability condition, even when their old stored wetness is zero.
+  mounted.set(world,key=>{
+    check();if(!surfaceById.has(key)||!active(key)||typeof readExposure(key)!=='boolean')return null;
+    const value=conditions.wetnessOf({objectId:key});
+    return Number.isFinite(value)&&value>=0&&value<=1?value:null;
+  });
   const moisture=()=>new Map(conditions.snapshot().map(row=>[row.id,row.wetness]));
   return Object.freeze({
     read(){

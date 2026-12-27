@@ -1,4 +1,6 @@
+import * as z from 'zod/v4';
 import {profileSchema} from './ResidentPlanner.mjs';
+import {readSceneSurfaceWetness} from '../../../../application/scene/SceneSurfaceAcoustics.js';
 import {compileSkillRecipe,runSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
 
 import {isUse,lastUseEpisode} from './ResidentMemory.mjs';
@@ -8,6 +10,11 @@ const ref=p=>p.recipe+'@'+p.version;
 const denied=reason=>({verified:false,reason});
 const eligible=c=>c?.available===true||c?.canApproach===true;
 const defaultProfile=profileSchema.parse({});
+const key=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
+// Trusted host configuration only, attached to a concrete target/recipe.
+// No authored callback, remote reference or cross-object sensor is accepted.
+const availabilitySchema=z.array(z.strictObject({target:key,recipe:key,
+  version:z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/),kind:z.literal('surface-wetness'),maxWetness:z.number().finite().min(0).max(1)})).max(128);
 const pressure=(state,need)=>{
   if(need==='energy'||need==='enjoyment')return 100-state[need];
   const profile=state.profile??defaultProfile;
@@ -17,7 +24,7 @@ const pressure=(state,need)=>{
 
 // The trusted host admits exact recipe versions and grants access per resident.
 // Object metadata is just a reference. No registry of furniture types or editor actions.
-export function residentAffordances({recipes,authorize,needLevel=pressure}){
+export function residentAffordances({recipes,authorize,needLevel=pressure,availability=[]}){
   if(typeof authorize!=='function'||typeof needLevel!=='function'||!Array.isArray(recipes)||recipes.length>128)
     throw Error('INVALID_RESIDENT_CATALOG');
   const catalog=new Map();
@@ -27,12 +34,28 @@ export function residentAffordances({recipes,authorize,needLevel=pressure}){
       throw Error('INVALID_RESIDENT_RECIPE');
     catalog.set(id,c);
   }
+  const conditions=new Map(),parsed=availabilitySchema.safeParse(availability);
+  if(!parsed.success)throw Error('INVALID_RESIDENT_AVAILABILITY');
+  for(const condition of parsed.data){
+    const action='use:'+condition.target+':'+ref(condition);
+    if(!catalog.has(ref(condition))||conditions.has(action))throw Error('INVALID_RESIDENT_AVAILABILITY');
+    conditions.set(action,condition);
+  }
+  const conditionAvailable=(scene,action,target)=>{
+    const condition=conditions.get(action);
+    if(!condition)return true;
+    const wetness=readSceneSurfaceWetness(scene,target);
+    return wetness!==null&&wetness<=condition.maxWetness;
+  };
   const allowed=(actor,target,request=null)=>authorize({actor,target,request})===true;
-  function discover(scene,actor){
+  function perceived(scene,actor){
     const perception=scene.observeAgents({actorIds:[actor],view:'actor'}).observations?.[0];
     if(perception?.actorId!==actor||perception.view!=='actor'||perception.status!=='observed')return [];
+    return perception.observations??[];
+  }
+  function discover(scene,actor){
     const out=[];
-    for(const {id:target,distance} of perception.observations??[]){
+    for(const {id:target,distance} of perceived(scene,actor)){
       if(!Number.isFinite(distance)||distance<0)continue;
       if(!allowed(actor,target))continue; // Filter before inspecting any private state.
       let item;
@@ -50,7 +73,11 @@ export function residentAffordances({recipes,authorize,needLevel=pressure}){
           if(caps.length!==1||!allowed(actor,target,request)||(i===0&&!eligible(caps[0]))){available=false;break;}
           if(i===0)approach=caps[0].available!==true;
         }
-        if(available)out.push({action:'use:'+target+':'+ref(p),target,need:p.need,approach,distance,compiled,bindings});
+        if(available){
+          const action='use:'+target+':'+ref(p);
+          if(conditions.has(action)&&!allowed(actor,target))continue;
+          out.push({action,target,need:p.need,approach,distance,compiled,bindings,conditionAvailable:conditionAvailable(scene,action,target)});
+        }
       }
     }
     return out;
@@ -59,6 +86,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure}){
     const scope=clock?{...clock,actorId:actor}:undefined;
     if(state.energy<=25)return []; // The base planner requires recovery; plugins cannot override it.
     return discover(scene,actor).flatMap(entry=>{
+      if(!entry.conditionAvailable)return [];
       const value=needLevel(state,entry.need);
       // A blocked retry uses engine re-observation, not a prediction or remembered permission.
       const last=lastUseEpisode(state,entry.action,minute,scope);
@@ -72,9 +100,16 @@ export function residentAffordances({recipes,authorize,needLevel=pressure}){
   async function execute(scene,actor,action,waitJob){
     const selected=discover(scene,actor).find(c=>c.action===action);
     if(!selected)return denied('OBJECT_PURPOSE_UNAVAILABLE');
-    const {target,compiled,bindings}=selected;
+    if(!selected.conditionAvailable)return denied('OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
+    const {target,compiled,bindings}=selected,conditioned=conditions.has(action);
     const result=await runSkillRecipe(scene,compiled,{actor,bindings,waitJob,requirePhysics:true,
-      authorize:req=>req.actor===actor&&req.target===target&&allowed(actor,target,req.request)});
+      authorize:req=>req.actor===actor&&req.target===target&&
+        (!conditioned||req.request===null||allowed(actor,target))&&allowed(actor,target,req.request),
+      // A previous observation or coarse grant cannot reveal a now-hidden
+      // surface's state between steps. Require fresh actor-view membership
+      // and broad permission before touching the actual mounted sensor.
+      ...(conditioned?{checkAvailability:req=>req.actor===actor&&req.target===target&&allowed(actor,target)&&
+        perceived(scene,actor).some(item=>item.id===target&&Number.isFinite(item.distance)&&item.distance>=0)&&conditionAvailable(scene,action,target)}:{})});
     if(result.status==='succeeded')return {verified:true,jobs:result.value.steps.map(s=>s.jobId)};
     const reason=result.value.steps.at(-1)?.evidence?.reason;
     return {...denied(result.value.reason),...(/^[A-Z][A-Z0-9_]{0,100}$/.test(reason??'')?{stepReason:reason}:{})};
