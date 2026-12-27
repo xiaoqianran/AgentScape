@@ -5,7 +5,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {decodeMeshes} from './model.mjs';
 import {course} from './scale.mjs';
 const url=new URL('./grand.bin',import.meta.url);
-const parts=new Set(['case','base','spruce','board','cast','bridge','lid','prop','rest','keys']);
+const parts=new Set(['case','base','spruce','board','cast','bridge','lid','mirror','fly','prop','half','rest','keys']);
 const transform=new T.Matrix4().compose(new T.Vector3(0,.02,.45),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2),new T.Vector3(.77,1,.92));
 function colorize(g){
   const f=g.attributes.finish,c=new Float32Array(f.count*3);

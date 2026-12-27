@@ -35,7 +35,7 @@ export function createMusicHallCamera(scene, savedDistrictPose) {
       }
       districtPose = current;
       const at = (x, y, z) => piano.localToWorld(new Vector3(x, y, z)).toArray();
-      rig.applyCameraState({position: at(1.8, 1.95, 2.05), target: at(0, .62, -.16)});
+      rig.applyCameraState({position: at(2.05, 2.22, 2.45), target: at(0, .80, -.23)});
     }
   };
 }
