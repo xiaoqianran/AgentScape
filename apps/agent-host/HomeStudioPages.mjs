@@ -1,4 +1,5 @@
 import {homeStudioComputer} from './HomeStudioComputer.mjs';
+import {openWorkspaceRenderer} from '../../services/workspace-providers/local-browser.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHomeStudio} from './HomeStudio.mjs';
 import {bindHomeTVs} from '../../examples/interactive-home/tv-viewer.mjs';
@@ -21,7 +22,8 @@ export async function openHomeStudio(browser,{studioOrigin,homeOrigin,workspaceB
   async function close(){try{await desk?.close();}finally{await Promise.allSettled(contexts.map(c=>c.close()));try{await home?.close();}finally{await worker?.close();}}}
   try{
     // Keep passive off-screen captures independent of the foreground Studio/TV WebGL compositor.
-    const renderer=workspaceBrowser??(worker=await browser.browserType().launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined}));
+    worker=await openWorkspaceRenderer(browser,{workspaceBrowser,launchOptions:{executablePath:process.env.CHROMIUM_PATH||undefined}});
+    const renderer=worker.browser;
     home=await createHomeStudio(renderer,{...options,onDisplay:async(id,active)=>{
       if(!viewer||viewer.isClosed())return;
       if(active)await screenRefresh(viewer);
