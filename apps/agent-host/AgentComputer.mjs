@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {localBrowserProvider} from '../../services/workspace-providers/local-browser.mjs';
 
 import {artifactKeys,createArtifacts} from './AgentArtifacts.mjs';
-import {artifactPreview} from './AgentArtifactPreview.mjs';
+import {ArtifactBrowserFailure,artifactPreview} from './AgentArtifactPreview.mjs';
 
 const html = `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
@@ -112,6 +112,7 @@ export function createAgentComputerHost(browser,{owners,ttlMs=60000,creative=fal
           try { result=await owner.artifacts(command,entry); }
           catch (cause) {
             live(owner,entry);
+            if (cause instanceof ArtifactBrowserFailure) throw cause;
             if (typeof cause?.code==='string' && cause.code.startsWith('ARTIFACT_')) throw cause;
             throw error('WORKSPACE_READ_FAILED'); // do not expose host browser diagnostics to a model
           }

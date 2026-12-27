@@ -4,6 +4,22 @@ const shell = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv
 content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Private artifact preview</title></head><body></body></html>`;
 const unsupported=()=>Object.assign(new Error('ARTIFACT_UNSUPPORTED_PREVIEW'),{code:'ARTIFACT_UNSUPPORTED_PREVIEW'});
+// Only fixed stage/category values leave this adapter. Never attach browser
+// messages, stack causes, URLs, HTML, CSS, frame bytes, or local paths.
+export class ArtifactBrowserFailure extends Error {
+  constructor(stage,reason) {
+    super('WORKSPACE_READ_FAILED');
+    this.code='WORKSPACE_READ_FAILED';
+    this.diagnostic={stage,reason};
+  }
+}
+async function browserStage(stage,run){
+  try{return await run();}
+  catch(error){
+    throw new ArtifactBrowserFailure(stage,error?.name==='TimeoutError'?'timeout':
+      error?.name==='TargetClosedError'?'target-closed':'browser-error');
+  }
+}
 function render({html,css}) {
   const tags=new Set('main section article header footer nav div span h1 h2 h3 h4 h5 h6 p br hr strong b i em small ul ol li pre code blockquote dl dt dd table thead tbody tr th td title'.split(' '));
   const styles=new Set('color background-color font-size font-weight font-style text-align text-decoration margin margin-top margin-bottom padding padding-top padding-bottom border-radius line-height letter-spacing'.split(' '));
@@ -55,22 +71,41 @@ function render({html,css}) {
 export function artifactPreview(desk) {
   let page;
   const current=async(p,html,css)=>{
-    const result=await p.evaluate(render,{html,css});
+    const result=await browserStage('render',()=>p.evaluate(render,{html,css}));
     if(!result)throw unsupported();
     return result.text;
   };
-  const image=async p=>new Blob([await p.screenshot({type:'png',timeout:5000})],{type:'image/png'});
+  const image=async p=>new Blob([await browserStage('screenshot',()=>p.screenshot({type:'png',timeout:5000}))],{type:'image/png'});
+  const newPage=()=>browserStage('open-page',()=>desk.context().newPage());
+  const setup=p=>browserStage('setup-page',()=>p.setContent(shell));
+  const close=p=>browserStage('close-page',()=>p.close());
+  async function cleanup(p,failure){
+    try{await close(p);}
+    catch(error){
+      if(!(failure instanceof ArtifactBrowserFailure))throw error;
+      // Preserve the primary sanitized stage; a secondary close failure is
+      // evidence too, and never records the underlying browser message.
+      failure.diagnostic.cleanupReason=error.diagnostic.reason;
+    }
+  }
   return {
     async preview(html,css) {
-      if(!page){page=await desk.context().newPage();await page.setContent(shell);}
+      if(!page){
+        const next=await newPage();
+        try{await setup(next);}
+        catch(error){await cleanup(next,error);throw error;}
+        page=next;
+      }
       return current(page,html,css);
     },
     frame:()=>image(page),
     // A publish cannot change the author's currently displayed private preview.
     async capture(html,css) {
-      const temporary=await desk.context().newPage();
-      try{await temporary.setContent(shell);await current(temporary,html,css);return await image(temporary);}
-      finally{await temporary.close();}
+      const temporary=await newPage();
+      let failure;
+      try{await setup(temporary);await current(temporary,html,css);return await image(temporary);}
+      catch(error){failure=error;throw error;}
+      finally{await cleanup(temporary,failure);}
     },
   };
 }
