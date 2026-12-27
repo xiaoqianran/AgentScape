@@ -77,11 +77,11 @@ const createDeskLamp = async () => {
   const metal = new THREE.MeshStandardMaterial({color:0x526f5c,roughness:.6});
   const shade = new THREE.MeshStandardMaterial({color:0xffdc9b,roughness:.65});
   const part=(geometry,material,y)=>{
-    const mesh=new THREE.Mesh(geometry,material);mesh.position.y=y;group.add(mesh);
+    const mesh=new THREE.Mesh(geometry,material);mesh.position.y=y;group.add(mesh);return mesh;
   };
   part(new THREE.CylinderGeometry(.17,.19,.06,24),metal,.03);
   part(new THREE.CylinderGeometry(.022,.022,.4,12),metal,.26);
-  part(new THREE.ConeGeometry(.18,.25,24,1,true),shade,.465);
+  part(new THREE.ConeGeometry(.18,.25,24,1,true),shade,.465).name='DeskLampShade';
   return group;
 };
 

@@ -3,6 +3,7 @@ import * as z from 'zod/v4';
 import {sceneVector3Schema} from '../../application/scene/SceneProject.js';
 import {sceneActorRouteSchema} from '../../application/scene/SceneContracts.js';
 import {RESIDENT_ARTICULATION,residentCapabilityGrants,residentArticulationIntent,residentArticulationHint} from '../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
+import {RESIDENT_DEVICE,residentDeviceIntent,residentDeviceHint,residentDevicePolicy,publicResidentDeviceHint,isDeviceEvidenceKind} from '../../modules/world/runtime/interaction/ResidentDeviceAccess.js';
 
 const fail=code=>Object.assign(new Error(code),{code});
 const hash=token=>createHash('sha256').update(token).digest('hex');
@@ -19,19 +20,25 @@ const intent=z.discriminatedUnion('action',[
   z.object({action:z.literal('stand'),target}).strict(),
   z.object({action:z.literal('place'),target,surfaceId:z.string().min(1).max(100)}).strict()
 ]);
-const articulationIntent=z.discriminatedUnion('action',[...intent.options,residentArticulationIntent]);
 const canArticulate=role=>role.capabilities.includes(RESIDENT_ARTICULATION);
+const canDevice=role=>role.capabilities.includes(RESIDENT_DEVICE);
+const articulationIntent=z.discriminatedUnion('action',[...intent.options,residentArticulationIntent]);
+const deviceIntent=z.discriminatedUnion('action',[...intent.options,residentDeviceIntent]);
+const combinedIntent=z.union([intent,residentArticulationIntent,residentDeviceIntent]);
+const roleIntent=role=>canArticulate(role)?(canDevice(role)?combinedIntent:articulationIntent):canDevice(role)?deviceIntent:intent;
 const isRoleSeatHint=h=>h.source==='project'&&h.actorAccess==='visible'&&h.name==='sit';
 const jobId=z.string().regex(/^job_[a-f0-9-]+$/);
 const MAX_GRANTS=32,MAX_ACTIONS=128,MEMORY_LIMIT=64;
 const safeReasons=new Set(['PASSAGE_OCCUPIED','PASSAGE_WAIT_POSE_REQUIRED','PASSAGE_UNCLAIMED','ROUTE_TIMEOUT','ROUTE_LEG_FAILED','ACTION_CANCELLED','STALL','HANDS_FULL','LINE_OF_SIGHT_BLOCKED','OUT_OF_RANGE','APPROACH_FAILED']);
-const jobSummary=(job,articulation=false)=>{
+const jobSummary=(job,family=null)=>{
   const value=job.result?.value;
   const count=Number.isSafeInteger(value?.requestedLegs)&&value.requestedLegs>=2&&value.requestedLegs<=8&&
     Number.isSafeInteger(value.completedLegs)&&value.completedLegs>=0&&value.completedLegs<=value.requestedLegs;
   return {id:job.id,status:job.status,
     ...(job.result?{verification:job.result.verification?.status==='verified'?'verified':'unverified'}:{}),
-    ...(articulation&&job.result?{physicsVerified:job.status==='succeeded'&&job.result.verification?.status==='verified'&&job.result.outcome?.physicsVerified===true&&value?.evidenceKind==='joint-motor'}:{}),
+    ...(family===RESIDENT_ARTICULATION&&job.result?{physicsVerified:job.status==='succeeded'&&job.result.verification?.status==='verified'&&job.result.outcome?.physicsVerified===true&&value?.evidenceKind==='joint-motor'}:{}),
+    ...(family===RESIDENT_DEVICE&&job.result?{physicsVerified:false,
+      ...(job.status==='succeeded'&&job.result.verification?.status==='verified'&&isDeviceEvidenceKind(value?.evidence?.kind)?{evidenceKind:value.evidence.kind}:{})}:{}),
     ...(count?{requestedLegs:value.requestedLegs,completedLegs:value.completedLegs}:{}),
     ...(safeReasons.has(value?.reason)?{reason:value.reason}:{}),
     ...(typeof job.cancellationRequested==='boolean'?{cancellationRequested:job.cancellationRequested}:{})};
@@ -95,9 +102,15 @@ export class ActorRoleRegistry {
       if(item.visibility!=='visible')continue;
       const actionHints=(role.navigationOnly?[]:item.actionHints??[]).flatMap(h=>{
         if((h.source==='native-physics'&&['pickup','place'].includes(h.name))||isRoleSeatHint(h))return [h];
-        if(!canArticulate(role))return [];
-        const parsed=residentArticulationHint.safeParse(h);
-        return parsed.success?[parsed.data]:[];
+        if(canArticulate(role)){
+          const parsed=residentArticulationHint.safeParse(h);
+          if(parsed.success)return [parsed.data];
+        }
+        if(canDevice(role)){
+          const parsed=residentDeviceHint.safeParse(h);
+          if(parsed.success&&residentDevicePolicy(parsed.data.policyId)?.name===parsed.data.name)return [parsed.data];
+        }
+        return [];
       });
       role.visible.set(item.id,{...item,actionHints});
       role.memory.delete(item.id);
@@ -112,11 +125,12 @@ export class ActorRoleRegistry {
       forward:report.forward,heldObject:report.heldObject,fieldOfView:report.fieldOfView,radius:report.radius,
       ...(report.motionPhase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
       observations:[...role.visible.values()].map(item=>({...item,actionHints:item.actionHints.map(h=>h.roleCapability===RESIDENT_ARTICULATION
-        ?{source:h.source,name:h.name,partName:h.partName,roleCapability:h.roleCapability}:h)})),lastSeen,sounds:report.sounds??[],...(role.selfActions.length?{selfActions:role.selfActions}:{})};
+        ?{source:h.source,name:h.name,partName:h.partName,roleCapability:h.roleCapability}
+        :h.roleCapability===RESIDENT_DEVICE?publicResidentDeviceHint(h):h)})),lastSeen,sounds:report.sounds??[],...(role.selfActions.length?{selfActions:role.selfActions}:{})};
   }
   async interact(role,requestId,interaction){
     this.assert(role);
-    const parsed=(canArticulate(role)?articulationIntent:intent).parse(interaction),fingerprint=JSON.stringify(parsed);
+    const parsed=roleIntent(role).parse(interaction),fingerprint=JSON.stringify(parsed);
     if(role.navigationOnly&&!['navigate','navigate_route'].includes(parsed.action))throw fail('ROLE_ACTION_FORBIDDEN');
     const previous=role.requests.get(requestId);
     if(previous){
@@ -126,14 +140,22 @@ export class ActorRoleRegistry {
     const cost=parsed.action==='navigate_route'?parsed.positions.length:1;
     if(role.actionCount+cost>MAX_ACTIONS)throw fail('ROLE_ACTION_LIMIT');
     if(role.tick===null||this.now()-role.observedAt>60_000)throw fail('ROLE_OBSERVE_FIRST');
-    let command,admission;
+    let command,admission,family=null;
     if(['navigate','navigate_route'].includes(parsed.action))command={...parsed,actor:role.actorId};
-    else if(parsed.action==='invoke'){
+    else if(parsed.action==='invoke'&&Object.hasOwn(parsed,'partName')){
       const hint=role.visible.get(parsed.target)?.actionHints?.find(h=>h.roleCapability===RESIDENT_ARTICULATION&&h.source==='asset'&&h.name===parsed.name&&h.partName===parsed.partName);
       if(!hint)throw fail('ROLE_TARGET_UNAVAILABLE');
       command={...parsed,source:'asset',actor:role.actorId};
       // Host-owned grant and observed asset identity, not fields supplied by the resident.
-      admission={capabilities:role.capabilities,expectedAssetId:hint.assetId};
+      admission={capabilities:role.capabilities,expectedAssetId:hint.assetId};family=RESIDENT_ARTICULATION;
+    }else if(parsed.action==='invoke'){
+      const hint=role.visible.get(parsed.target)?.actionHints?.find(h=>h.roleCapability===RESIDENT_DEVICE&&h.name===parsed.name);
+      if(!hint)throw fail('ROLE_TARGET_UNAVAILABLE');
+      const policy=residentDevicePolicy(hint.policyId);
+      if(!policy.input.safeParse(parsed.args).success)throw fail('ROLE_ACTION_ARGUMENTS_INVALID');
+      if(!hint.available)throw fail('ROLE_ACTION_UNAVAILABLE');
+      command={...parsed,source:'project',actor:role.actorId};
+      admission={capabilities:role.capabilities,expectedDeviceBinding:hint.bindingId};family=RESIDENT_DEVICE;
     }else{
       const hint=parsed.action==='stand'?role.selfActions.find(h=>h.target===parsed.target):role.visible.get(parsed.target)?.actionHints?.find(h=>h.name===parsed.action&&(parsed.action==='sit'?isRoleSeatHint(h):h.source==='native-physics'));
       if(!hint||(parsed.action==='place'&&!hint.surfaceIds?.includes(parsed.surfaceId)))throw fail('ROLE_TARGET_UNAVAILABLE');
@@ -144,7 +166,7 @@ export class ActorRoleRegistry {
     // Internal receipt id is unrelated to any other role's or owner's supplied id.
     const promise=this.call(role,'actorRoleInteract',{interaction:command,...(admission?{admission}:{})},randomUUID()).then(job=>{
       if(!jobId.safeParse(job?.id).success)throw fail('ROLE_JOB_UNAVAILABLE');
-      role.jobs.set(job.id,Boolean(admission));return jobSummary(job,Boolean(admission));
+      role.jobs.set(job.id,family);return jobSummary(job,family);
     });
     role.requests.set(requestId,{fingerprint,promise});
     return promise;
@@ -169,7 +191,7 @@ export function registerActorTools(server,registry,role){
     }
   });
   add('scene_perception','Observe only your assigned actor. Returns current visible targets, sounds and your grant-local unconfirmed memory.',z.object({}).strict(),()=>registry.observe(role));
-  add('scene_interact',role.navigationOnly?'Observe first and walk only your assigned resident (navigate or navigate_route). Poll your own job.':'Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Observe before each new action; poll your own job before continuing.'+(canArticulate(role)?' You may also invoke a visible granted asset articulation using exactly its target, name and partName and empty args.':''),z.object({requestId:z.uuid(),interaction:role.navigationOnly?navigationIntent:canArticulate(role)?articulationIntent:intent}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
+  add('scene_interact',role.navigationOnly?'Observe first and walk only your assigned resident (navigate or navigate_route). Poll your own job.':'Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Observe before each new action; poll your own job before continuing.'+(canArticulate(role)?' Invoke visible granted asset articulations using exactly target, name, partName and empty args.':'')+(canDevice(role)?' Invoke a visible available trusted device using target, name, and exactly its observed parameter schema (no partName).':''),z.object({requestId:z.uuid(),interaction:role.navigationOnly?navigationIntent:roleIntent(role)}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
   add('scene_job','Read your own job status and verification (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
   add('scene_cancel','Cancel your own job.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'cancel'));
 }

@@ -101,7 +101,7 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   registry.set(name,{name,description,inputSchema:z.object(shape).strict(),execute:fn});
  };
  if(actorRoles){
-  add('studio_actor_grant','Grant a short-lived bearer capability for one actor in one explicitly selected live Studio world. Optional asset-articulation scope permits the resident to operate visible verified physical joints; default is no added capabilities. The returned token is secret and cannot use owner MCP.',{worldSessionId:z.uuid(),actorId:id,ttlSeconds:z.number().int().min(30).max(900).default(600),capabilities:residentCapabilityGrants.default([])},a=>actorRoles.grant(owner,a));
+  add('studio_actor_grant','Grant a short-lived bearer capability for one actor in one explicitly selected live Studio world. Optional asset-articulation scope permits visible verified physical joints; trusted-device scope permits only visible host-admitted bounded device actions for this actor. Default is no added capabilities. The returned token is secret and cannot use owner MCP.',{worldSessionId:z.uuid(),actorId:id,ttlSeconds:z.number().int().min(30).max(900).default(600),capabilities:residentCapabilityGrants.default([])},a=>actorRoles.grant(owner,a));
   add('studio_actor_revoke','Revoke an owned actor capability. Previously accepted physical actions may still finish; no new role commands are admitted.',{grantId:z.uuid()},a=>actorRoles.revoke(owner,a.grantId));
  }
  add('studio_pair_create','Create a short-lived one-time pairing code for an explicitly approved local Studio world. The bearer token is never delivered to the browser.',{},()=>studioBridge.pair(owner));
