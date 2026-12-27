@@ -6,6 +6,18 @@ async function usingWorld(run) {
   try { await world.init(); await run(world); } finally { world.dispose(); }
 }
 
+it('rejects queued reads on disposal without waiting for a blocked writer',()=>usingWorld(async world=>{
+  const lane=sdk.getWorldScheduler(world),gate=Promise.withResolvers(),entered=Promise.withResolvers();
+  const write=lane.mutate('blocked',async()=>{entered.resolve();await gate.promise;},{expectedRevision:0}).catch(e=>e);
+  await entered.promise;
+  const queued=lane.observe().catch(e=>e.code);
+  world.dispose();
+  try {
+    expect(await Promise.race([queued,new Promise(resolve=>setImmediate(()=>resolve('pending')))])).toBe('WORLD_RUNTIME_DISPOSED');
+    await expect(lane.step()).rejects.toMatchObject({code:'WORLD_RUNTIME_DISPOSED'});
+  } finally { gate.resolve();await write; }
+}));
+
 it('documents why a direct read and clock step are not a committed view', () => usingWorld(async world => {
   const gate = Promise.withResolvers(), entered = Promise.withResolvers();
   const write = world.mutate('temporary cup', async () => {

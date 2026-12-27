@@ -13,13 +13,17 @@ function assertAvailable(world) {
 export function getWorldScheduler(world) {
   if (lanes.has(world)) return lanes.get(world).lane;
 
-  const waiting = new Set();
+  const waiting = new Map();
+  // A blocked owner may never return. Queued jobs have not begun and own no state.
+  if (!world.disposed) world.events.on('world.disposing', () => {
+    for (const cancel of waiting.values()) cancel(failure('WORLD_RUNTIME_DISPOSED'));
+  });
   let running = false;
   async function drain() {
     if (running) return;
     running = true;
     try {
-      for (const job of waiting) {
+      for (const job of waiting.keys()) {
         waiting.delete(job);
         await job();
       }
@@ -28,13 +32,19 @@ export function getWorldScheduler(world) {
   function schedule(operation, signal) {
     return new Promise((resolve, reject) => {
       signal?.throwIfAborted();
-      const abort = () => { waiting.delete(job); reject(signal.reason); };
+      if (world.disposed) throw failure('WORLD_RUNTIME_DISPOSED');
+      const cancel = reason => {
+        waiting.delete(job);
+        signal?.removeEventListener('abort', abort);
+        reject(reason);
+      };
+      const abort = () => cancel(signal.reason);
       const job = async () => {
         signal?.removeEventListener('abort', abort);
         try { assertAvailable(world); resolve(await operation()); }
         catch (error) { reject(error); }
       };
-      waiting.add(job);
+      waiting.set(job, cancel);
       signal?.addEventListener('abort', abort, {once:true});
       void drain();
     });
