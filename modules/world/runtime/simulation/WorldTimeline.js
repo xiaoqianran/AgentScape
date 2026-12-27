@@ -49,10 +49,16 @@ export class WorldTimeline {
     this.world.events?.emit('timeline.environment-state',{state:this.environmentState(),tick},{isolateListeners:true});
   }
 
-  schedule(tick, cue) {
+  schedule(tick, cue, {observedSource}={}) {
     if (!Number.isSafeInteger(tick) || tick <= this.world.simulation.tick) throw new RangeError('Expected a future simulation tick');
     if (this.cues.length >= 4096) throw new RangeError('Timeline cue limit exceeded');
     const entry = {tick,cue:cueSchema.parse(cue)};
+    // Live contact evidence belongs to one exact current incarnation. It is
+    // transient, not an authored future cue and never replayed by an archive.
+    if(observedSource!==undefined){
+      if(entry.cue.kind!=='sound'||!observedSource||this.object(entry.cue.source)!==observedSource)throw new Error('STALE_SOUND_SOURCE');
+      entry.observedSource=observedSource;
+    }
     if(entry.cue.kind==='environment'&&this.keyframes.hasEnvironment())throw Object.assign(new Error('KEYFRAME_ENVIRONMENT_CUE_CONFLICT'),{code:'KEYFRAME_ENVIRONMENT_CUE_CONFLICT'});
     this.cues.push(entry);
     this.cues.sort((a,b)=>a.tick-b.tick);
@@ -65,8 +71,8 @@ export class WorldTimeline {
   snapshot() {
     const now=this.world.simulation.tick;
     return {version:1,environment:this.environmentState(),
-      cues:this.cues.map(({tick,cue})=>({after:tick-now,cue:structuredClone(cue)})),
-      sounds:this.sounds.filter(s=>s.until>now && this.object(s.source)===s.object)
+      cues:this.cues.filter(entry=>!entry.observedSource).map(({tick,cue})=>({after:tick-now,cue:structuredClone(cue)})),
+      sounds:this.sounds.filter(s=>!s.observed&&s.until>now && this.object(s.source)===s.object)
         .map(({object,until,...cue})=>({remaining:until-now,cue})),
       ...(this.keyframes.tracks.length?{keyframes:this.keyframes.snapshot()}:{})};
   }
@@ -117,16 +123,16 @@ export class WorldTimeline {
     if (!this.cues.length || this.cues[0].tick>tick) return;
     const due=[];
     while (this.cues.length && this.cues[0].tick<=tick) due.push(this.cues.shift());
-    for (const {cue} of due) {
+    for (const {cue,observedSource} of due) {
       if (cue.kind==='environment') {
         const {kind:_,...state}=cue;
         this.environment=structuredClone(state);
         this.publishEnvironment(tick);
       } else {
         const object=this.object(cue.source);
-        if (!object) continue;
+        if (!object||(observedSource&&object!==observedSource)) continue;
         if (this.sounds.length===256) this.sounds.shift();
-        this.sounds.push({...cue,object,until:tick+cue.ticks});
+        this.sounds.push({...cue,object,until:tick+cue.ticks,...(observedSource?{observed:true}:{})});
       }
       this.world.events.emit('timeline.'+cue.kind,{...structuredClone(cue),tick},{isolateListeners:true});
     }

@@ -24,7 +24,7 @@ function movement(physics, { source, target, normal }, radius) {
 
 export function attachContactAcoustics(world, {
   sources, materialOf = () => 'unknown', radiusOf = () => 0,
-  rollingRadiusOf = () => 0, wetnessOf = () => 0, accepts,
+  rollingRadiusOf = () => 0, wetnessOf = () => 0, accepts, sourceActive, observedSourceOf,
   slotFor, onSound, onError = console.warn
 }) {
   const { simulation, physics, timeline } = world;
@@ -33,6 +33,8 @@ export function attachContactAcoustics(world, {
   function onContact({ tick, hit, impulse, started }) {
     if (!started && tick % interval) return;
     const { source, target } = hit;
+    const observedSource=observedSourceOf?.(source);
+    if(observedSourceOf&&!observedSource)return;
     const motion = started ? null : movement(physics, hit, rollingRadiusOf(source));
     if (!started && !motion) return;
     const kind = motion?.kind ?? 'impact';
@@ -48,12 +50,12 @@ export function attachContactAcoustics(world, {
     const event = Object.freeze({ ...cue, tick, materials: Object.freeze(materials),
       impulse, evidenceKind: hit.evidenceKind, wetness: wet, speed: motion?.speed ?? null });
     // The timeline has already advanced this tick. Queue hearing for the next one.
-    pending.add(timeline.schedule(tick + 1, cue));
+    pending.add(timeline.schedule(tick + 1, cue, observedSource?{observedSource}:undefined));
     try { onSound?.(event); } catch (error) { onError(error); }
     try { slotFor?.(event)?.play(); } catch (error) { onError(error); }
   }
   const cleanup = simulation.subscribeStep(() => pending.clear());
-  const contacts = attachImpactAudio({ simulation, physics, sources, accepts, onContact, onError });
+  const contacts = attachImpactAudio({ simulation, physics, sources, accepts, sourceActive, onContact, onError });
   function reset() {
     for (const cancel of pending) cancel();
     pending.clear();

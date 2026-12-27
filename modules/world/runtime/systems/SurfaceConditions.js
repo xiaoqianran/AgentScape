@@ -1,5 +1,5 @@
 // Optional per-instance moisture. No changes to shared material definitions.
-export function attachSurfaceConditions(world, surfaces) {
+export function attachSurfaceConditions(world, surfaces, {isActive=()=>true, exposureOf=(_id,exposed)=>exposed}={}) {
   const state = new Map(surfaces.map(({ id, wetness = 0, exposed = true }) => {
     if (!id || !Number.isFinite(wetness) || wetness < 0 || wetness > 1)
       throw new RangeError('Invalid surface');
@@ -10,17 +10,21 @@ export function attachSurfaceConditions(world, surfaces) {
     const rain = ['rain', 'storm'].includes(env.weather) ? env.precipitation ?? 1 : 0;
     const wind = Math.hypot(...(env.wind ?? [0, 0, 0]));
     for (const [id, surface] of state) {
+      if(!isActive(id))continue;
+      const exposed=exposureOf(id,surface.exposed);
+      // An unavailable physical exposure sample must not invent a wet/dry result.
+      if(typeof exposed!=='boolean')continue;
       const kelvin = world.thermal?.readState(id)?.temperatureK;
       const celsius = kelvin == null ? env.temperatureC ?? 20 : kelvin - 273.15;
       const drying = (1 - (env.humidity ?? 0.5)) * (1 + wind / 5)
         * Math.max(0.1, 1 + (celsius - 20) / 30) / 120;
-      const uptake = surface.exposed ? rain / 20 : 0;
+      const uptake = exposed ? rain / 20 : 0;
       const rate = uptake + drying;
       if (rate > 0) surface.wetness += (uptake / rate - surface.wetness) * -Math.expm1(-rate * dt);
     }
   });
   return {
-    wetnessOf: p => state.get(p.objectId ?? p.environmentId)?.wetness ?? 0,
+    wetnessOf: p => {const id=p.objectId??p.environmentId;return isActive(id)?state.get(id)?.wetness??0:0;},
     snapshot: () => Array.from(state, ([id, surface]) => ({ id, ...surface })),
     dispose: unsubscribe
   };

@@ -5,7 +5,7 @@ const identity = p => JSON.stringify([p.kind, p.objectId ?? p.environmentId, p.p
 // Opt-in for a small set of audible bodies. Never drain gameplay collision events.
 export function attachImpactAudio({
   simulation, physics, sources, materialOf = () => null, onContact, onImpact, slotFor,
-  accepts = () => true, onError = console.warn
+  accepts = () => true, sourceActive = () => true, onError = console.warn
 }) {
   let previous = new Set(), lastTick = -1;
   function reset() {
@@ -18,6 +18,7 @@ export function attachImpactAudio({
     lastTick = tick;
     const current = new Map();
     for (const { id, partName = ROOT_PART } of sources) {
+      if(!sourceActive(id))continue;
       for (const hit of physics.articulationContacts(id, partName)) {
         if (!hit.external || !hit.activeContactCount || hit.target.kind === 'unknown' || !accepts(hit)) continue;
         const key = JSON.stringify([identity(hit.source), identity(hit.target)].sort());

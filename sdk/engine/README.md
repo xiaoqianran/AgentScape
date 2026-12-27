@@ -614,6 +614,19 @@ injected certificates and non-embedded GLBs are rejected. The lightweight
 Runtime still rejects external asset providers instead of loading the full
 Engine implicitly. The destination world remains unchanged if preparation fails.
 
+## Optional surface weather and contact hearing
+
+`mountSceneSurfaceAcoustics(scene, config)` composes canonical timeline weather,
+surface moisture, existing thermal state and real contact/hearing queries on
+explicitly bound physical objects. Local upward shelter probes are bounded
+one-point raycasts, not full weather volumes. The optional
+`surfaceAcousticsStateCodec` saves configuration and wetness, never live contact
+cues or callback state; restore requires an explicit fresh host mount.
+The [independent authored examples](https://github.com/xiaoqianran/AgentScape/tree/main/examples/surface-acoustics)
+show thermal drying, cover detection, wet versus dry impacts, actor occlusion
+and exact source retirement. No Core dependency, renderer or audio waveform
+is introduced.
+
 ## Diagnostic source maps
 
 The local SDK build writes hidden source maps beside the bundles. Published npm tarballs omit the maps; the release CI stores them separately in the same-commit `npm-source-maps-<SHA>` Actions artifact (retained under the workflow policy). Build locally to debug any older revision. No runtime module or public export is removed.
