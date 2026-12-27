@@ -13,21 +13,27 @@ function stage(initial = wide, savedDistrictPose) {
   let pose = initial;
   const rig = {cameraState:()=>pose, applyCameraState:p=>{pose=p;}};
   bindManagedHost(scene,{events:{on:()=>()=>{}},store:new Map([['music_hall_piano',{object:piano}]]),rendering:rig});
-  return {camera:createMusicHallCamera(scene,savedDistrictPose), rig};
+  return {camera:createMusicHallCamera(scene,savedDistrictPose), rig, piano};
 }
 describe('local music hall camera', () => {
   it('frames the transformed piano once, preserves orbit, restores the exact district view', () => {
-    const {camera,rig} = stage();
+    const {camera,rig,piano} = stage();
     camera.setActive(false); expect(rig.cameraState()).toBe(wide);
     camera.setActive(true);
-    expect(rig.cameraState().target[0]).toBeCloseTo(-14.16);
-    expect(rig.cameraState().target[2]).toBeCloseTo(-1.6);
+    // Full original lid needs the wider/higher view. This fixture is rotated
+    // by 90 degrees, so the local coordinates must transform with the piano.
+    expect(rig.cameraState().position).toEqual([-11.55,2.22,-3.65].map(value=>expect.closeTo(value,10)));
+    expect(rig.cameraState().target).toEqual([-14.23,.80,-1.6].map(value=>expect.closeTo(value,10)));
+    expect(piano.position.toArray()).toStrictEqual([-14,0,-1.6]);
+    expect(piano.rotation.y).toBe(Math.PI/2);
     expect(camera.districtPose).toEqual(wide);
     rig.applyCameraState(manual); camera.setActive(true);
     expect(rig.cameraState()).toBe(manual);
     camera.setActive(false);
     expect(rig.cameraState()).toStrictEqual(wide);
     expect(camera.districtPose).toBeNull();
+    expect(piano.position.toArray()).toStrictEqual([-14,0,-1.6]);
+    expect(piano.rotation.y).toBe(Math.PI/2);
   });
   it('keeps the restored concert camera and only uses the saved district view on exit', () => {
     const {camera,rig} = stage(manual,wide);
