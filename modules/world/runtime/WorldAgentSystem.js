@@ -55,6 +55,7 @@ export class WorldAgentSystem {
   releaseLease(lease){
     if(!lease||this.reservations.get(lease.targetId)!==lease)return false;
     this.reservations.delete(lease.targetId);
+    if(lease.partnerId&&this.actorReservations.get(lease.partnerId)===lease)this.actorReservations.delete(lease.partnerId);
     if(this.actorReservations.get(lease.actorId)===lease)this.actorReservations.delete(lease.actorId);
     return true;
   }
@@ -62,11 +63,12 @@ export class WorldAgentSystem {
     const lease=index.get(id);
     if(!lease)return null;
     if(this.isAgent(lease.actorId)&&this.runtime.store.get(lease.actorId)===lease.actor&&
-       active(lease.actor)&&this.record(lease.targetId)===lease.target&&active(lease.target))return lease;
+       active(lease.actor)&&this.record(lease.targetId)===lease.target&&active(lease.target)&&
+       (!lease.partnerId||(this.record(lease.partnerId)===lease.partner&&active(lease.partner))))return lease;
     this.releaseLease(lease);
     return null;
   }
-  reserveTarget(actorId,targetId,kind='interaction'){
+  reserveTarget(actorId,targetId,kind='interaction',partnerId=null){
     if(!this.isAgent(actorId))throw fail('ACTOR_NOT_AGENT');
     const actor=this.runtime.store.get(actorId),target=this.record(targetId);
     if(!active(actor))return {acquired:false,reason:'ACTOR_INACTIVE',actorId,targetId};
@@ -78,7 +80,10 @@ export class WorldAgentSystem {
       actorId,targetId,owner:existing.actorId,kind:existing.kind};
     const occupied=this.liveLease(this.actorReservations,actorId)||this.liveLease(this.reservations,actorId);
     if(occupied)return {acquired:false,reason:'ACTOR_BUSY',actorId,targetId,owner:occupied.actorId,kind:occupied.kind};
-    const lease={actorId,targetId,actor,target,kind,token:++this.nextReservation};
+    if(partnerId&&(!this.isAgent(partnerId)||partnerId===actorId||partnerId===targetId||
+      !active(this.record(partnerId))||this.blockingLease(partnerId)))return {acquired:false,reason:'PARTNER_UNAVAILABLE'};
+    const lease={actorId,targetId,actor,target,kind,token:++this.nextReservation,partnerId,partner:partnerId&&this.record(partnerId)};
+    if(partnerId)this.actorReservations.set(partnerId,lease);
     this.reservations.set(targetId,lease);this.actorReservations.set(actorId,lease);
     lease.handle=Object.freeze({acquired:true,actorId,targetId,kind,token:lease.token,
       isCurrent:()=>this.liveLease(this.reservations,targetId)===lease,

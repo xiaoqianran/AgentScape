@@ -1,3 +1,4 @@
+import {loadRatio} from './BodyController.js';
 import {PassageTraffic} from './PassageTraffic.js';
 
 export const DEFAULT_WAYPOINT_TOLERANCE = 0.18;
@@ -320,13 +321,14 @@ export class LocomotionSystem {
     task.v = targetSpeed > task.v ? Math.min(targetSpeed, task.v + delta) : Math.max(targetSpeed, task.v - delta);
     const direction=this.agentAvoidance(task.id,current,[dx/distance,dz/distance]);
     if(Number.isFinite(direction.speedLimit))task.v=Math.min(task.v,direction.speedLimit);
-    const horizontalStep = Math.min(distance, task.v * dt);
+    let horizontalStep = Math.min(distance, task.v * dt);
     task.avoidanceCount=direction.neighbors;
     if ((direction.crossingYield || direction.following) && direction.speedLimit < .22)
       this.crowdStats.queued++;
     const carried = [...(this.carriedBy.get(task.id) ?? [])];
     const nativeHeld=this.nativeHeldBy?.(task.id);
     if(nativeHeld)carried.push([nativeHeld,null]);
+    for(const [id] of carried)horizontalStep *= 1-.35*Math.min(1,loadRatio(this.store,task.id,id));
     const priorRotation=nativeHeld?this.physics.getRotation(task.id):null;
     this.steer(task, direction.x, direction.z, dt, carried.length > 0);
     task.vy = Math.max(-8, task.vy - 9.81 * dt);

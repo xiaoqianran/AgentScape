@@ -15,7 +15,7 @@ const bench = {
     colliders:[{shape:'box',halfExtents:[.34,.035,.15],translation:[0,.255,0]}]}},
 };
 
-async function withPosture({worker=[0,0,.35], support=true}={}, run) {
+async function withPosture({worker=[0,0,.35], support=true,maxLoad}={}, run) {
   const {scene,world}=createSession(null,{environmentFactory:()=>createMonumentHall({loadAssets:false})});
   try {
     await world.init();
@@ -30,7 +30,7 @@ async function withPosture({worker=[0,0,.35], support=true}={}, run) {
     actor.animations=gltf.animations;
     const anchor=new THREE.Object3D();
     anchor.position.set(0,.29,.91);
-    const posture=createPosture({THREE,world,actorId:'worker',benchId:'piano_bench',seat:{anchor}});
+    const posture=createPosture({THREE,world,actorId:'worker',benchId:'piano_bench',seat:{anchor,maxLoad}});
     const drive=promise=>{
       promise.catch(()=>{});
       for(let i=0;i<50;i++){posture.update(1/60);scene.step();}
@@ -41,6 +41,12 @@ async function withPosture({worker=[0,0,.35], support=true}={}, run) {
 }
 
 describe('rehearsal loft posture / real robot clips on Rapier',()=>{
+  it('refuses an overloaded seat before claiming it',async()=>{
+    await withPosture({maxLoad:40},async({posture})=>{
+      await expect(posture.sit()).rejects.toMatchObject({code:'LOFT_SEAT_OVERLOAD'});
+      expect(posture.read().posture).toBe('standing');
+    });
+  });
   it('sits with bent legs, real seat and floor support; stands without teleporting',async()=>{
     await withPosture({worker:[.179,0,.341]},async({posture,drive})=>{
       const before=posture.read().actorPosition;
