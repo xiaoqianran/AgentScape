@@ -322,10 +322,13 @@ export interface SkillRecipeResult {
   outcome:{state:'verified'|'failed';verified:boolean;physicsVerified:boolean};
   diagnostics:Array<{code:string}>;
 }
+type SkillRecipeRequest=Readonly<Extract<Interaction,{action:'invoke'}>&{actor:string;source:SkillRecipeStep['source'];args:Readonly<Record<string,SkillRecipeArgument>>}>;
 export interface SkillRecipeRunOptions {
   actor:string;bindings:Readonly<Record<string,string>>;
   /** Trusted host decision on each target and concrete request; no function is read from recipe data. */
-  authorize:(context:{actor:string;target:string;request:Readonly<Extract<Interaction,{action:'invoke'}>&{actor:string;source:SkillRecipeStep['source'];args:Readonly<Record<string,SkillRecipeArgument>>}>|null})=>boolean;
+  authorize:(context:{actor:string;target:string;request:SkillRecipeRequest|null})=>boolean;
+  /** Optional synchronous trusted live condition, checked separately from authorization before each concrete job. */
+  checkAvailability?:(context:{actor:string;target:string;request:SkillRecipeRequest})=>boolean;
   waitJob?:(context:{scene:SceneHandle;job:JobRef;signal?:AbortSignal})=>void|Promise<void>;
   signal?:AbortSignal;requirePhysics?:boolean;
 }
