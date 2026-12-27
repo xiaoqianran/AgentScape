@@ -39,4 +39,4 @@ and reports a verified terminal position; deleting the bridge and its collider
 rejects the same physical route. It does not measure long-running simulation,
 rendering performance or cross-device save/reopen. A real Chromium screenshot
 was manually inspected in an isolated preview; it is visual evidence only and
-was not an end-to-end Studio catalog/save test.
+The integration test `tests/integration/valley-asset-composition.test.js` additionally opens the registered valley through the managed Scene API, applies the shared cloud preset, navigates across the bridge to a mounted piano, verifies a single silent key action and saves/reopens the scene.
