@@ -28,6 +28,17 @@ it('captures and instantiates a portable observation station through authenticat
     const revision=(await call(alice,'scene_observe',other)).revision;
     const request={operation:'instantiate',prefab:result.value,instanceId:'expedition',expectedRevision:revision,transform:{position:[-5,0,1]}};
     expect((await call(alice,'scene_prefab',{...other,request})).code).toBe('REQUEST_ID_REQUIRED');
+    const preview={...request,operation:'preflight'};
+    expect(await call(alice,'scene_prefab',{...other,request:preview})).toMatchObject({
+      status:'succeeded',revision,mutation:'none',value:{canInstantiate:true,
+        members:[{assetStatus:'present'},{assetStatus:'present',purposes:[{...purposes[0],status:'unchecked'}]}],
+        authorization:'unchecked',sceneConditions:'unchecked',diagnostics:[]}});
+    expect((await call(bob,'scene_prefab',{...other,request:preview})).code).toBe('SESSION_NOT_FOUND');
+    expect((await call(alice,'scene_prefab',{...other,requestId:randomUUID(),request:preview})).code).toBe('PREFAB_PREFLIGHT_IS_READ_ONLY');
+    const missing={...preview,prefab:{...preview.prefab,members:[preview.prefab.members[0],{...preview.prefab.members[1],asset:'asset://sha256/'+'a'.repeat(64)}]}};
+    expect(await call(alice,'scene_prefab',{...other,request:missing})).toMatchObject({mutation:'none',revision,
+      value:{canInstantiate:false,diagnostics:[{memberId:'station_platform',code:'ASSET_UNAVAILABLE'}]}});
+    expect((await call(alice,'scene_observe',other)).revision).toBe(revision);
     const args={...other,requestId:randomUUID(),request};
     const created=await call(alice,'scene_prefab',args);
     expect(created).toMatchObject({error:false,status:'succeeded',mutation:'committed',revision:revision+1,appliedCount:2});

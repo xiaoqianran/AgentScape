@@ -169,6 +169,13 @@ export interface PrefabMember {id:string;asset:string;level:CapabilityLevel;tran
 export type PrefabDocument =
   | {schema:'agentscape.prefab';schemaVersion:1;name:string;members:PrefabMember[]}
   | {schema:'agentscape.prefab';schemaVersion:2;name:string;members:Array<PrefabMember & {purposes?:ObjectPurpose[]}>};
+export type PrefabPreflight = Omit<PrefabInstantiate,'operation'|'requestId'> & {operation:'preflight'};
+export interface PrefabPreflightReport {
+  schema:'agentscape.prefab-preflight';schemaVersion:1;instanceId:string;scope:'admission-only';canInstantiate:boolean;
+  authorization:'unchecked';sceneConditions:'unchecked';
+  members:Array<{memberId:string;id:string;asset:string;level:CapabilityLevel;assetStatus:'present'|'missing'|'rejected';levelStatus:'supported'|'unsupported'|'unchecked';assetId?:string;admission?:unknown;purposes:Array<ObjectPurpose & {status:'available'|'missing'|'unchecked'}>}>;
+  diagnostics:Array<{memberId:string;stage:'override'|'id'|'asset'|'transform';code:string}>;
+}
 export interface PrefabInstance {schema:'agentscape.prefab-instance';schemaVersion:1;instanceId:string;committed:true;instances:Array<{memberId:string;id:string;asset:string;admission:unknown}>}
 export type PrefabCapture = {operation:'capture';name:string;ids:string[];origin?:Vec3};
 export type PrefabInstantiate = {operation:'instantiate';prefab:PrefabDocument;instanceId:string;transform?:Transform;overrides?:Array<{memberId:string;id?:string;transform?:Transform}>;requestId?:string;expectedRevision?:number};
@@ -330,6 +337,7 @@ export interface SceneHandle {
   subscribeKeyframes(listener:(event:unknown)=>void):()=>void;
   prefab(input:PrefabCapture):Promise<SceneResult<PrefabDocument>>;
   prefab(input:PrefabInstantiate):Promise<SceneResult<PrefabInstance>>;
+  prefab(input:PrefabPreflight):Promise<SceneResult<PrefabPreflightReport>>;
   apply(input: { requestId?: string; expectedRevision?: number; operations: Edit[] }): Promise<SceneResult>;
   interact(input: Interaction, options?: { expectedRevision?: number }): JobRef;
   getJob(id: string): JobRef & { result: SceneResult | null };
@@ -511,7 +519,7 @@ export declare function createFiberCanvas<C>(react:{createElement:Function;forwa
 export declare function observeNativeRenderer(renderer: any): () => void;
 export declare function listNativeScenes(): NativeSceneCandidate[];
 export declare function subscribeNativeScenes(listener: (candidate: NativeSceneCandidate) => void): () => void;
-export declare const AgentScape: { attach: typeof attachNativeScene; extend: typeof import('./core.js').attach; openProject: typeof openCodeProject; open(options?: { extensionCodecs?:SceneExtensionCodec[]; canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: ManagedCheckpoint|string; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number; assetBaseUrl?: string|null; codeExecution?:CodeExecutionOptions }): Promise<SceneHandle> };
+export declare const AgentScape: { attach: typeof attachNativeScene; extend: typeof import('./core.js').attach; openProject: typeof openCodeProject; open(options?: { extensionCodecs?:SceneExtensionCodec[]; hasPurposeRecipe?:(reference:{recipe:string;version:string})=>boolean; canvas?: string | HTMLElement; project?: unknown; bundle?: unknown; checkpoint?: ManagedCheckpoint|string; environment?: string; autoStart?: boolean; rendererMode?: 'auto' | 'webgpu' | 'webgl2' | 'webgl-legacy'; pixelRatioScale?: number; assetBaseUrl?: string|null; codeExecution?:CodeExecutionOptions }): Promise<SceneHandle> };
 
 export interface ProjectEntityDefinition { id: string; label?: string; description?: string; object?: any; attachTo?:'runtime'; read?: () => Record<string, unknown> }
 export interface ProjectActionContext { actor?: string; target: string; object: any; signal?: AbortSignal }
