@@ -112,6 +112,12 @@ void checkPublicCapabilities;
   execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'--strict','--skipLibCheck','--noEmit',
     '--target','ES2022','--module','NodeNext','contract-types.mts'],{cwd:planters,stdio:'inherit'});
   execFileSync(process.execPath,['author.mjs'],{cwd:planters,stdio:'inherit'});
+  const carrier=join(consumer,'native-carrier');mkdirSync(carrier);
+  for(const name of ['author.mjs','worlds.mjs','contract-types.mts'])
+    writeFileSync(join(carrier,name),readFileSync(join(root,'examples/native-carrier',name)));
+  execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'--strict','--skipLibCheck','--noEmit',
+    '--target','ES2022','--module','NodeNext','contract-types.mts'],{cwd:carrier,stdio:'inherit'});
+  execFileSync(process.execPath,['author.mjs'],{cwd:carrier,stdio:'inherit'});
   // Build the real emitted starter as a third-party Vite app (no repository module resolution).
   const starter = join(consumer, 'first-world');
   execFileSync(process.execPath, [join(consumer,'node_modules/agentscape3d-engine/cli.mjs'),'starter',starter]);

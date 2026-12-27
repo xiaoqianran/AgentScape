@@ -14,6 +14,7 @@ export { mountSceneHeater } from '../../../application/scene/SceneHeater.js';
 export { mountSceneSurfaceAcoustics,surfaceAcousticsStateCodec } from '../../../application/scene/SceneSurfaceAcoustics.js';
 export { mountScenePlanters,planterStateCodec } from '../../../application/scene/ScenePlanters.js';
 export { createSeatPosture } from '../../../application/native-scene/NativeSeatPosture.js';
+export { mountNativeCarrier,nativeCarrierStateCodec } from '../../../application/native-scene/NativeCarrier.js';
 export { attachNativeScene };
 export { createSceneObserver } from '../../../application/native-scene/SceneObserver.js';
 import { attachObjectScene } from '../../../application/native-scene/NativeObjectScene.js';
