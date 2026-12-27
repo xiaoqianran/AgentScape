@@ -193,6 +193,7 @@ export default defineConfig(({ mode, command }) => {
         input: {
           examples: fromRoot('./examples/index.html'),
           ...Object.fromEntries(examples.filter(world=>world.previewFile).map(world=>['example-'+world.slug,fromRoot('./'+world.previewFile)])),
+          worldWorkspaces: fromRoot('./examples/digital-workspace/worlds/index.html'),
           musicHall: fromRoot('./examples/music-hall/index.html'),
           musicEstate: fromRoot('./examples/music-estate/index.html'),
           mountainObservatory: fromRoot('./examples/mountain-observatory/index.html'),

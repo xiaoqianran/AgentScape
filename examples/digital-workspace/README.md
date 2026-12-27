@@ -91,3 +91,11 @@ The trusted host authenticates the person/agent and hands each **only its lease*
 A lease expires after at most five minutes. Closing, release, cancellation or takeover invalidates old calls and ignores late replies. Writes through the arbiter are ordered; relinquishing control **cannot undo a write already accepted** by the page or a remote provider. A lost transport reply is not proof a write failed: refresh; do not retry automatically. Text is limited to 128 code units per event; `press` accepts Enter, Tab, Backspace, Delete, ArrowLeft/Right, Home, End or Escape (no shortcuts). The optional HTTP routes use the existing owner/input authentication. Providers without these methods remain click-only.
 
 **Repeat the offline end-to-end acceptance:** pack `sdk/extras` and the installed `node_modules/three` with `npm pack`; in a **separate** new directory run `npm init -y` and `npm install --offline --ignore-scripts --no-audit <extras.tgz> <three.tgz>`. From this repository run `node examples/digital-workspace/controlled-note.mjs <that-directory>`. The script exercises authenticated HTTP, an independent host browser page, the consumer's installed display package and real Three/WebGL canvas pixels. It does not contact Modal or start a GPU job.
+
+
+## Reusable managed worlds
+
+[Research station and library workspaces](./worlds/README.md) compose the same
+fixed offline note provider and passive displays into two independent authored
+Engine worlds, including role isolation, actual rendered pixels, archive
+reopen and environment replacement. No new provider or cloud service.
