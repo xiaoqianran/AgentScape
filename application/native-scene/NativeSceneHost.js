@@ -163,8 +163,7 @@ export async function attachNativeScene({
         }
         const entry = world.physics.entries.get(id);
         const fixedMoved = !reason && component.bodyType === 'fixed' && entry &&
-          (positionBuffer.distanceToSquared(entry.lastPosition) > 1e-10 ||
-           1 - Math.abs(rotationBuffer.dot(entry.lastRotation)) > 1e-10);
+          world.physics.poseChanged(id,positionBuffer.toArray(),rotationBuffer.toArray());
         if (!reason && !fixedMoved) continue;
         if (lifecycle.getState() !== 'ready') {
           // A host edit cannot safely mutate an active transaction.

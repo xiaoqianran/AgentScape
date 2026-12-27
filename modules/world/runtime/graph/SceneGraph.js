@@ -1,3 +1,4 @@
+import { expanded,containsBox,unionBox,distance2 } from '../spatial/SpatialValues.js';
 import { boundsBox } from '../ObjectTransform.js';
 
 // Broad-phase only: the SpatialSystem remains the source of truth for exact
@@ -208,7 +209,7 @@ export class SceneGraph {
       const zones=receptacles.length
         ? receptacles.map((entry)=>this.spatial.getReceptacle(id,entry.id,spatialSnapshot)?.box)
         : [spatialSnapshot.get(id).box];
-      containmentBounds.set(id,zones.filter(Boolean).map((box)=>box.clone().expandByScalar(0.02)));
+      containmentBounds.set(id,zones.filter(Boolean).map((box)=>expanded(box,.02)));
       addRelationBound(id, spatialSnapshot.get(id).box);
       for (const surface of surfaces.get(id)) {
         addRelationBound(id, boundsBox(
@@ -229,7 +230,7 @@ export class SceneGraph {
           this.set(targetId, 'SUPPORTS', subjectId, meta);
         }
       }
-      if (containmentBounds.get(targetId).some((box)=>box.containsBox(subject.box))) {
+      if (containmentBounds.get(targetId).some((box)=>containsBox(box,subject.box))) {
         const containment = this.spatial.containmentGeometry(subjectId,targetId,{snapshot:spatialSnapshot});
         if (containment.inside) {
           const meta = { ...(containment.receptacleId ? { receptacleId:containment.receptacleId } : {}), evidence:'spatial-geometry' };
@@ -246,8 +247,8 @@ export class SceneGraph {
     for (const [id] of records) {
       const center = spatialSnapshot.get(id).center;
       const previousCenter = this.nearCenters.get(id);
-      if (!previousCenter?.equals(center)) moved.add(id);
-      centers.set(id, moved.has(id) ? center.clone() : previousCenter);
+      if (!previousCenter || distance2(previousCenter,center)!==0) moved.add(id);
+      centers.set(id, moved.has(id) ? {x:center.x,y:center.y,z:center.z} : previousCenter);
     }
     if (!partial) for (const id of this.neighbors.keys()) {
       if (!centers.has(id)) moved.add(id);
@@ -282,7 +283,8 @@ export class SceneGraph {
       }
       for (const other of neighbors) {
         if (!centers.has(other)) continue;
-        const distance = a.center.distanceTo(spatialSnapshot.get(other).center);
+        const b=spatialSnapshot.get(other).center;
+        const distance = a.center.distanceTo?.(b) ?? Math.sqrt(distance2(a.center,b));
         const forward = this.key(id, 'NEAR', other);
         const reverse = this.key(other, 'NEAR', id);
         if (!Number.isFinite(distance) || distance > 2) {
@@ -305,7 +307,7 @@ export class SceneGraph {
     for (const [id] of records) {
       const a = spatialSnapshot.get(id);
       const seenTargets = new Set();
-      const box = partial ? relationBounds.get(id).reduce((region,bound)=>region.union(bound),a.box.clone()) : a.box;
+      const box = partial ? relationBounds.get(id).reduce(unionBox,a.box) : a.box;
       const range = gridRange(box, 0.12);
       const considerTarget = (targetId) => {
         if (targetId === id || seenTargets.has(targetId)) return;

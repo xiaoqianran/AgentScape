@@ -4,7 +4,7 @@ Run a world without a renderer, server or compiler. This uses the same world mut
 history, snapshot, simulation clock and resource lifecycle as Engine. It is not a second engine.
 
 Build and pack in the source checkout: `npm pack ./sdk/runtime`. Install the resulting
-tarball in your application with Three.js r187. **This package is private; it is not on npm.**
+tarball in your application. Neither Three.js nor a DOM is required. **This package is private; it is not on npm.**
 
 ```js
 import { createHeadlessWorld } from 'agentscape3d-runtime';
@@ -38,7 +38,7 @@ exact compatible preview version. No broad compatibility range is implied.
 | Recast navigation | `agentscape3d-navigation-recast` | `navigationBackendFactory: createRecastNavigation` |
 
 Import the factory from its provider package. Each adapter declares its own native
-libraries as direct dependencies. The default installation gets none of them.
+libraries as direct dependencies. The default installation gets none of them. The scene host reads physical asset manifests and stores data poses. Studio and native mesh views retain their Three.js host.
 The old private preview subpaths `agentscape3d-runtime/rapier`, `/jolt`, and
 `/recast` forward to the *same* installed factories: applications upgrading from
 the vendor-only preview must add the matching provider tarball. The public full

@@ -104,6 +104,7 @@
     "meshline": "3.3.1",
     "midi-file": "^1.2.4",
     "postprocessing": "6.39.6",
+    "quickhull3d": "3.1.2",
     "quickjs-emscripten": "0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

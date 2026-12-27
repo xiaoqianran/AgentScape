@@ -1,6 +1,7 @@
+import {xyz} from './spatial/SpatialValues.js';
 import { composeObservedNearPlacement } from '../compiler/WorldComposer.js';
 import { listObservedEntities, resolveObservedEntity } from './ObservedEntity.js';
-import { uniformScaleValue } from './ObjectTransform.js';
+import { uniformScaleValue,readTransform,worldPoseOf,quaternionEulerXYZ } from './ObjectTransform.js';
 
 const INTERACTABLE_MANIFEST_ACTIONS = new Set([
   'pickup', 'drop', 'place', 'open', 'close', 'read', 'write',
@@ -12,6 +13,7 @@ const horizontalAndVerticalDistance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b
 
 function objectWorldPosition(object) {
   if (!object) return null;
+  if(object.transform)return worldPoseOf(object).position;
   if (object.isObject3D) {
     object.updateWorldMatrix?.(true, false);
     const elements = object.matrixWorld?.elements;
@@ -69,14 +71,14 @@ export class WorldQueries {
   observeAgents(actorIds,options={}){return this.runtime.agents?.observeMany?.(actorIds,options)||{status:'agent-system-unavailable'};}
   agentVisibility(actorId,targetId,options={}){return this.runtime.agents?.canSee?.(actorId,targetId,options)||{visible:false,reason:'AGENT_SYSTEM_UNAVAILABLE'};}
   getObjectInfo(id) {
-    const record = this.runtime.store.get(id);
+    const record = this.runtime.store.get(id),pose=readTransform(record);
     return {
       id,
       asset:record.assetId,
       type:record.manifest.type,
-      position:(record.transform?.position ?? record.object.position.toArray()).map((value) => Number(value.toFixed(3))),
-      rotation:record.object.rotation.toArray().slice(0, 3).map((value) => Number((value * 180 / Math.PI).toFixed(1))),
-      scale:Number(uniformScaleValue(record.transform?.scale ?? record.object.scale.toArray()).toFixed(3)),
+      position:pose.position.map((value) => Number(value.toFixed(3))),
+      rotation:(record.object.rotation?.toArray().slice(0,3)??quaternionEulerXYZ(pose.quaternion)).map((value) => Number((value * 180 / Math.PI).toFixed(1))),
+      scale:Number(uniformScaleValue(pose.scale).toFixed(3)),
       actions:[...record.manifest.actions]
     };
   }
@@ -108,7 +110,7 @@ export class WorldQueries {
       return { status:'actor-not-found', schema:'agentscape.interactables-near-me.v1', actorId:id };
     }
 
-    const feet = runtime.physics?.getPosition?.(id) || actorRecord.object?.position?.toArray?.() || null;
+    const feet = runtime.physics?.getPosition?.(id) || actorRecord.transform?.position || actorRecord.object?.position?.toArray?.() || null;
     let nearby = [];
     try {
       nearby = runtime.spatial?.findNearby?.(id, limitRadius) || [];
@@ -264,11 +266,11 @@ export class WorldQueries {
 
   findSupportSurface(targetId, surfaceId) {
     const surface = this.runtime.spatial.getSupportSurface(targetId, surfaceId);
-    return surface ? { ...surface, center: surface.center.toArray().map((value) => Number(value.toFixed(3))) } : null;
+    return surface ? { ...surface, center: xyz(surface.center).map((value) => Number(value.toFixed(3))) } : null;
   }
 
   findFreeSpace(id, targetId, { surfaceId, clearance } = {}) {
-    return this.runtime.spatial.findFreeSpace(id, targetId, { surfaceId, clearance })?.toArray() ?? null;
+    const point=this.runtime.spatial.findFreeSpace(id,targetId,{surfaceId,clearance});return point?xyz(point):null;
   }
   supportGeometry(id, targetId, options = {}) { return this.runtime.spatial.supportGeometry(id, targetId, options); }
 

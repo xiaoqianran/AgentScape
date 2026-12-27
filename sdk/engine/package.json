@@ -41,6 +41,30 @@
     "./runtime-host": {
       "types": "./dist/runtime-host.d.ts",
       "import": "./dist/runtime-host.js"
+    },
+    "./headless": {
+      "types": "./dist/runtime/sdk/runtime/src/index.d.ts",
+      "import": "./dist/runtime/sdk/runtime/src/index.js"
+    },
+    "./headless/rapier": {
+      "types": "./dist/runtime/sdk/runtime/src/rapier.d.ts",
+      "import": "./dist/runtime/sdk/runtime/src/rapier.js"
+    },
+    "./headless/jolt": {
+      "types": "./dist/runtime/sdk/runtime/src/jolt.d.ts",
+      "import": "./dist/runtime/sdk/runtime/src/jolt.js"
+    },
+    "./headless/recast": {
+      "types": "./dist/runtime/sdk/runtime/src/recast.d.ts",
+      "import": "./dist/runtime/sdk/runtime/src/recast.js"
+    },
+    "./headless/storage": {
+      "types": "./dist/runtime/sdk/runtime/src/storage.d.ts",
+      "import": "./dist/runtime/sdk/runtime/src/storage.js"
+    },
+    "./headless/physics-host": {
+      "types": "./dist/runtime/sdk/runtime/src/physics-host.d.ts",
+      "import": "./dist/runtime/sdk/runtime/src/physics-host.js"
     }
   },
   "bin": {
@@ -63,7 +87,8 @@
   },
   "scripts": {
     "build": "node ../../dev/build-sdk.mjs --engine",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "verify:headless": "node test-headless.mjs"
   },
   "dependencies": {
     "@babel/parser": "7.29.21",
@@ -80,6 +105,7 @@
     "ajv": "8.20.0",
     "es-module-lexer": "^2.3.2",
     "jolt-physics": "1.1.1",
+    "quickhull3d": "3.1.2",
     "quickjs-emscripten": "0.32.0",
     "rolldown": "1.3.2",
     "semver": "7.8.6",

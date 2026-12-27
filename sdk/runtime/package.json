@@ -46,11 +46,9 @@
     "verify": "node test/install.mjs"
   },
   "dependencies": {
-    "three-mesh-bvh": "^0.9.18",
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "three": "^0.187.0",
     "agentscape3d-physics-rapier": "0.0.0-development",
     "agentscape3d-physics-jolt": "0.0.0-development",
     "agentscape3d-navigation-recast": "0.0.0-development"

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {blankWorldData} from './blankWorldData.js';
 
 // A minimal physical environment: no architecture or pre-existing furniture.
 // Furniture and the Agent are spawned separately through the world bootstrap API.
@@ -24,12 +25,5 @@ export function createBlankWorld({ id = 'blank-world' } = {}) {
   Object.assign(sun.shadow.camera, { left:-14, right:14, top:14, bottom:-14, near:0.5, far:32 });
   root.add(sun);
 
-  return {
-    id, root, floor,
-    colliders:[{ shape:'box', halfExtents:[12,0.12,12], translation:[0,-0.12,0] }],
-    layout:{ bounds:{min:[-11,-11],max:[11,11]}, groundY:0, margin:1 },
-    camera:{ position:[7,5.5,9], target:[0,0,-1] },
-    rendering:{ background:0xa9c5d6, exposure:1.05 },
-    dispose() {}
-  };
+  return blankWorldData(id,root,floor);
 }

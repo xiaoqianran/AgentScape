@@ -1,3 +1,4 @@
+import {xyz} from '../spatial/SpatialValues.js';
 import { addScaledVector, axisQuaternion, multiplyQuaternion, normalizeVector, quaternionYaw, rotateVector } from '../ObjectTransform.js';
 import { Errors } from '../../errors.js';
 import { inferCarryCapability } from './CarryCapability.js';
@@ -190,7 +191,7 @@ export class CarryRuntime {
     const originalPosition=this.physics.getPosition(heldId);
     const rotation=this.physics.getRotation(heldId);
     if (!originalPosition || !rotation) return {clear:false,reason:'HELD_BODY_UNAVAILABLE',transfer:[]};
-    const point=Array.isArray(release) ? release : release.toArray();
+    const point=xyz(release);
     const size=this.bounds(heldId).size;
     const liftY=Math.max(originalPosition[1],point[1]+size[1]+.08);
     const transferPoints=[

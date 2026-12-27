@@ -1,12 +1,14 @@
 // Copy alongside package.json in a clean tarball consumer; do not resolve from the checkout.
 import assert from 'node:assert/strict';
-import { createHeadlessWorld } from 'agentscape3d-runtime';
+import { assertNoThreeImports, assertRestoredObjects } from './forbid-three.mjs';
+const runtime=process.env.AGENTSCAPE_VERIFY_ENGINE==='1'?'agentscape3d-engine/headless':'agentscape3d-runtime';
+const { createHeadlessWorld }=await import(runtime);
 
 const profile = process.argv[2] || 'transform';
 const navigation = process.argv.includes('--recast');
-const physicsFactory = profile === 'rapier' ? (await import('agentscape3d-runtime/rapier')).createRapierPhysics
-  : profile === 'jolt' ? (await import('agentscape3d-runtime/jolt')).createJoltPhysics : undefined;
-const navigationBackendFactory = navigation ? (await import('agentscape3d-runtime/recast')).createRecastNavigation : undefined;
+const physicsFactory = profile === 'rapier' ? (await import(runtime+'/rapier')).createRapierPhysics
+  : profile === 'jolt' ? (await import(runtime+'/jolt')).createJoltPhysics : undefined;
+const navigationBackendFactory = navigation ? (await import(runtime+'/recast')).createRecastNavigation : undefined;
 let captures=0;
 const centerIndexFactory = centers => {
   captures++;
@@ -20,6 +22,8 @@ try {
   assert.equal(w.physics.profile().solverEnabled, profile !== 'transform');
   assert.equal(await w.mutate('add cup', () => w.commands.spawn('cup', { id:'cup-1', position:[0,2,0] })), 'cup-1');
   assert.equal(w.revision, 1);
+  assert.deepEqual(w.queries.getObjectInfo('cup-1').rotation,[0,0,0]);
+  assert.deepEqual(w.queries.getObjectInfo('cup-1').position,[0,2,0]);
   assert.equal(w.snapshot().objects[0].id, 'cup-1');
   await w.history.undo();
   assert.deepEqual(w.snapshot().objects, []);
@@ -51,13 +55,24 @@ try {
     } finally { backend.removeBody(world,body); }
   }
   assert.equal(w.assetModule.hasAsset('cabinet'), false, 'no unbundled GLB catalog entries');
+  if(navigation&&profile!=='transform'){
+    const reopened=createHeadlessWorld({physicsFactory,navigationBackendFactory});
+    try {
+      const snapshot=w.snapshot();
+      await reopened.init();
+      await reopened.restore(snapshot);
+      assertRestoredObjects(reopened.snapshot().objects,snapshot.objects);
+      assert.ok((await reopened.navigation.findPath([-2,0,0],[2,0,0])).reachable,'rebuilt route after reopening');
+    } finally { reopened.dispose(); }
+  }
   console.log(JSON.stringify({ profile, solver:w.physics.profile().solverEnabled, ticks:w.simulation.tick, cupY:y, route:route.reachable || route.reason }));
 } finally { w.dispose(); w.dispose(); }
 assert.equal(w.simulation.step().skipped, true);
 assert.equal(w.store.list().length, 0);
 
 if (profile === 'transform') {
-  const { physicsForBackend }=await import('agentscape3d-runtime/physics-host');
+  await import(runtime+'/storage');
+  const { physicsForBackend }=await import(runtime+'/physics-host');
   assert.throws(()=>physicsForBackend({identity:'invalid'}),{code:'RUNTIME_PROVIDER_INVALID'});
   assert.throws(()=>createHeadlessWorld({physicsFactory:()=>({profile(){}})}),{code:'RUNTIME_PROVIDER_INVALID'});
   const invalid=createHeadlessWorld({navigationBackendFactory:()=>({profile(){}})});
@@ -67,3 +82,5 @@ if (profile === 'transform') {
   await exerciseExtensionSnapshots(createHeadlessWorld);
   console.log('Installed extension snapshot roundtrip passed');
 }
+
+assertNoThreeImports();

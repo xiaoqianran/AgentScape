@@ -33,19 +33,6 @@ function curvedTriangles({shape,radius:r,halfHeight:h}){
   return {vertices,indices};
 }
 
-async function colliderMesh(spec){
-  const THREE=await import('three');
-  if(spec.shape==='convexHull'){
-    if(!Array.isArray(spec.vertices)||spec.vertices.length%3||spec.vertices.length<12||spec.vertices.length>60000)
-      throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
-    const points=[];
-    for(let i=0;i<spec.vertices.length;i+=3)points.push(new THREE.Vector3(...spec.vertices.slice(i,i+3)));
-    const {ConvexGeometry}=await import('three/addons/geometries/ConvexGeometry.js');
-    return new ConvexGeometry(points);
-  }
-  throw fail('NATIVE_NAVIGATION_COLLIDER_UNSUPPORTED');
-}
-
 /** Exact registered box/trimesh inputs; curved primitives are tessellated.
  * No host-render geometry or ObjectStore identity is created or changed.
  */
@@ -57,39 +44,35 @@ export async function nativeColliderNavigationInputs(colliders,bodyPose={positio
     if(++budget.colliders>2048)throw fail('NATIVE_NAVIGATION_BUILD_LIMIT');
     if(!spec||typeof spec!=='object')throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
     const translation=spec.translation||origin, rotation=spec.rotation||unit;
-    let geometry=null;
-    try{
-      let source=spec.vertices, sourceIndices=spec.indices;
-      if(spec.shape==='box'){
-        const [x,y,z]=spec.halfExtents;
-        source=[-x,-y,-z,x,-y,-z,x,-y,z,-x,-y,z,-x,y,-z,x,y,-z,x,y,z,-x,y,z];
-        sourceIndices=[0,1,2,0,2,3,4,7,6,4,6,5,0,4,5,0,5,1,3,2,6,3,6,7,0,3,7,0,7,4,1,5,6,1,6,2];
-      } else if(spec.shape==='cylinder'||spec.shape==='capsule'){
-        ({vertices:source,indices:sourceIndices}=curvedTriangles(spec));
-      } else if(spec.shape!=='trimesh'){
-        geometry=await colliderMesh(spec);
-        const attribute=geometry.getAttribute('position');
-        source=attribute.array;
-        sourceIndices=geometry.getIndex()?.array||Uint32Array.from({length:attribute.count},(_,i)=>i);
-      }
-      if(!source||!sourceIndices||source.length%3||sourceIndices.length%3||source.length<9||
-         source.length>600000||sourceIndices.length>300000)throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
-      budget.triangles+=sourceIndices.length/3;budget.vertices+=source.length/3;
-      if(budget.triangles>200000||budget.vertices>400000)throw fail('NATIVE_NAVIGATION_BUILD_LIMIT');
-      const positions=new Float32Array(source.length),indices=new Uint32Array(sourceIndices.length);
-      for(let i=0;i<source.length;i+=3){
-        const local=rotateVector([source[i],source[i+1],source[i+2]],rotation).map((v,j)=>(v+translation[j])*scale);
-        const world=rotateVector(local,bodyPose.rotation).map((v,j)=>v+bodyPose.position[j]);
-        if(!world.every(Number.isFinite))throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
-        positions.set(world,i);
-      }
-      for(let i=0;i<sourceIndices.length;i++){
-        const index=sourceIndices[i];
-        if(!Number.isSafeInteger(index)||index<0||index>=source.length/3)throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
-        indices[i]=index;
-      }
-      result.push({positions,indices});
-    }finally{geometry?.dispose();}
+    let source=spec.vertices, sourceIndices=spec.indices;
+    if(spec.shape==='box'){
+      const [x,y,z]=spec.halfExtents;
+      source=[-x,-y,-z,x,-y,-z,x,-y,z,-x,-y,z,-x,y,-z,x,y,-z,x,y,z,-x,y,z];
+      sourceIndices=[0,1,2,0,2,3,4,7,6,4,6,5,0,4,5,0,5,1,3,2,6,3,6,7,0,3,7,0,7,4,1,5,6,1,6,2];
+    } else if(spec.shape==='cylinder'||spec.shape==='capsule'){
+      ({vertices:source,indices:sourceIndices}=curvedTriangles(spec));
+    }else if(spec.shape==='convexHull'){
+      if(!Array.isArray(source)||source.length%3||source.length<12||source.length>60000||!source.every(Number.isFinite))throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
+      if(!budget.triangulateHull)throw fail('NATIVE_NAVIGATION_HULL_PROVIDER_REQUIRED');
+      sourceIndices=await budget.triangulateHull(source);
+    }else if(spec.shape!=='trimesh')throw fail('NATIVE_NAVIGATION_COLLIDER_UNSUPPORTED');
+    if(!source||!sourceIndices||source.length%3||sourceIndices.length%3||source.length<9||
+       source.length>600000||sourceIndices.length>300000)throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
+    budget.triangles+=sourceIndices.length/3;budget.vertices+=source.length/3;
+    if(budget.triangles>200000||budget.vertices>400000)throw fail('NATIVE_NAVIGATION_BUILD_LIMIT');
+    const positions=new Float32Array(source.length),indices=new Uint32Array(sourceIndices.length);
+    for(let i=0;i<source.length;i+=3){
+      const local=rotateVector([source[i],source[i+1],source[i+2]],rotation).map((v,j)=>(v+translation[j])*scale);
+      const world=rotateVector(local,bodyPose.rotation).map((v,j)=>v+bodyPose.position[j]);
+      if(!world.every(Number.isFinite))throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
+      positions.set(world,i);
+    }
+    for(let i=0;i<sourceIndices.length;i++){
+      const index=sourceIndices[i];
+      if(!Number.isSafeInteger(index)||index<0||index>=source.length/3)throw fail('NATIVE_NAVIGATION_GEOMETRY_INVALID');
+      indices[i]=index;
+    }
+    result.push({positions,indices});
   }
   return result;
 }

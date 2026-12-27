@@ -368,8 +368,9 @@ for (const file of productJs) {
   // RuntimeAssets is the sole construction factory. AssetModule delegates to
   // it, retaining production/storage ownership and the same registry/loader.
   imports(file);
-  const runtimeOwner = name === 'modules/asset/RuntimeAssets.js';
+  const assetOwners={AssetRegistry:'modules/asset/RuntimeAssetRegistry.js',AssetLoader:'modules/asset/RuntimeAssets.js'};
   for (const [kind,count] of Object.entries(assetConstructors.get(file))) {
+    const runtimeOwner=name===assetOwners[kind];
     const label = kind==='AssetRegistry' ? 'Asset registry' : 'Asset loader';
     if (runtimeOwner && count!==1) failures.push(label+' ownership violation: '+name+' must construct exactly one '+kind+' (found '+count+')');
     if (!runtimeOwner && count) failures.push(label+' ownership violation: '+name+' constructs '+kind+' outside RuntimeAssets');
@@ -381,7 +382,8 @@ for (const file of productJs) {
   }
   for (const specifier of imports(file)) {
     const target = resolveImport(file, specifier);
-    if (!runtimeOwner && ['modules/asset/registry/AssetRegistry.js','modules/asset/loading/AssetLoader.js'].includes(target)) {
+    const owner = target==='modules/asset/registry/AssetRegistry.js' ? assetOwners.AssetRegistry : target==='modules/asset/loading/AssetLoader.js' ? assetOwners.AssetLoader : null;
+    if (owner && name!==owner) {
       failures.push('Asset construction boundary violation: '+name+' imports '+target+' outside RuntimeAssets');
     }
     if (target === "modules/asset/production/AssetProductionPipeline.js" && name !== "modules/asset/AssetModule.js") {

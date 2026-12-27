@@ -22,7 +22,8 @@
   },
   "dependencies": {
     "@recast-navigation/core": "^0.44.0",
-    "@recast-navigation/generators": "^0.44.0"
+    "@recast-navigation/generators": "^0.44.0",
+    "quickhull3d": "3.1.2"
   },
   "peerDependencies": {
     "agentscape3d-runtime": "0.0.0-development"

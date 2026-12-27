@@ -1,3 +1,5 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { Group } from 'three';
 import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
@@ -7,6 +9,36 @@ import { createHeadlessWorld } from '../../sdk/runtime/src/index.js';
 import { createRapierPhysics } from '../../sdk/runtime/src/rapier.js';
 
 describe('headless world profile', () => {
+  it('opens a full renderer-free world with real convex navigation and physics in a guarded Node process', async () => {
+    await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import {assertNoThreeImports,assertRestoredObjects} from './sdk/runtime/test/forbid-three.mjs';
+      const {createHeadlessWorld}=await import('./sdk/runtime/src/index.js');
+      const {createRapierPhysics}=await import('./sdk/runtime/src/rapier.js');
+      const {createRecastNavigation}=await import('./sdk/runtime/src/recast.js');
+      const {createBlankHeadlessWorld}=await import('./modules/world/runtime/HeadlessHost.js');
+      const hull={shape:'convexHull',translation:[8,0,8],vertices:[0,0,0,1,0,0,0,1,0,0,0,1]};
+      const options={physicsFactory:createRapierPhysics,navigationBackendFactory:createRecastNavigation,environmentFactory(){
+        const environment=createBlankHeadlessWorld();
+        const colliders=[...environment.colliders,hull];return {...environment,colliders,navigationColliders:colliders};
+      }};
+      const world=createHeadlessWorld(options),restored=createHeadlessWorld(options);
+      try {
+        await world.init();
+        await world.spawn('cup',{id:'cup',position:[0,2,0]});
+        world.commands.transform('cup',{quaternion:[0,Math.SQRT1_2,0,Math.SQRT1_2]});
+        assert.deepEqual(world.queries.getObjectInfo('cup').rotation,[0,90,0]);
+        for(let i=0;i<150;i++)world.simulation.step();
+        const snapshot=world.snapshot();assert.ok(Math.abs(snapshot.objects[0].transform.position[1])<.05);
+        await restored.init();await restored.restore(snapshot);
+        assertRestoredObjects(restored.snapshot().objects,snapshot.objects);
+        const route=await restored.navigation.findPath([-3,0,-3],[3,0,-3]);
+        assert.equal(route.reachable,true);assert.ok(restored.navigation.lastBuild.nativeColliderCount>=2);
+      } finally {restored.dispose();world.dispose()}
+      assertNoThreeImports();
+    `]);
+  }, 30000);
+
   it('shares Engine mutation, history and body behaviour under the same solver', async () => {
     const engine = new WorldRuntime({ assetModule:createRuntimeAssets(), environmentFactory:createBlankWorld });
     const slim = createHeadlessWorld({ physicsFactory:createRapierPhysics });

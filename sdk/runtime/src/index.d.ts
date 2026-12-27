@@ -42,6 +42,7 @@ export interface HeadlessWorld {
   readonly ready:boolean;
   readonly revision:number;
   readonly physics:PhysicsProvider;
+  readonly queries:{getObjectInfo(id:string):{id:string;asset:string;type:string;position:Vec3;rotation:Vec3;scale:number;actions:string[]}};
   readonly spatial?:{ captureCenterQuery(options?:{indexed?:boolean}):CenterQuery };
   readonly navigation:null | NavigationProvider & {
     findPath(start:Vec3, end:Vec3):Promise<{ reachable:boolean; path:Vec3[]; reason?:string }>;

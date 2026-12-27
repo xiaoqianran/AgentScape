@@ -24,7 +24,7 @@ import { PartitionTracker } from './spatial/PartitionTracker.js';
 import { WorldPartition } from './spatial/WorldPartition.js';
 import { ThermalSystem } from './simulation/ThermalSystem.js';
 import { WorldAffordances } from './affordance/WorldAffordances.js';
-import { commitPose, readTransform, physicsManifestForUniformScale, scalesEqual, uniformScaleValue } from './ObjectTransform.js';
+import { localPoseOf,writeLocalPose,normalizeVector,commitPose, readTransform, physicsManifestForUniformScale, scalesEqual, uniformScaleValue } from './ObjectTransform.js';
 import { WorldObservation } from './WorldObservation.js';
 import { WorldQueries } from './WorldQueries.js';
 import { WorldCommands } from './WorldCommands.js';
@@ -39,6 +39,13 @@ import { RUNTIME_VERSION } from '../../../foundation/version.js';
 import { releaseWorldEnvironment } from './WorldResources.js';
 
 const hostFor = runtime => runtime.sceneHost;
+const validRoot = (runtime,root) => !!(root?.isObject3D || runtime.sceneHost.acceptsRoot?.(root));
+const unmount = (scene,node) => scene instanceof Set ? scene.delete(node) : scene.remove(node);
+const mounted = (scene,node) => scene instanceof Set ? scene.has(node) : node?.parent===scene;
+function syncRecord(record,node) {
+  const t=node.transform??node;
+  commitPose(record,t.position,t.quaternion,t.scale);
+}
 
 const mutationResultCommitted=(result)=>!(
   result?.committed===false ||
@@ -158,9 +165,10 @@ export class WorldRuntimeKernel extends WorldState {
     this.ruleRuntime = new RuleRuntime(this); this.serializer = new SceneSerializer(); this.entities = new EntityCapabilityRegistry({ events:this.events }); this.physics = physicsFactory(); this.navigation = null;
     // Kinematic turns and held poses can be saved between two fixed steps.
     this.physics.bindPoseSink?.((id,root) => {
-      if (this.store.has(id)) commitPose(this.store.get(id),root.position,root.quaternion,root.scale);
+      if (this.store.has(id)) syncRecord(this.store.get(id),root);
     });
     this.projectCapabilities = new ProjectCapabilities(this);
+    if(audioListener&&!sceneHost.createAudio)throw Object.assign(new Error('Audio requires an audio-capable scene host'),{code:'HOST_AUDIO_UNAVAILABLE'});
     this.audio = audioListener ? sceneHost.createAudio({ entities: this.entities, listener: audioListener, three: audioThree }) : null;
     this.semantic = new SemanticWorldView(this);
     this.animations = sceneHost.animation?.({ store:this.store }) ?? null;
@@ -180,7 +188,7 @@ export class WorldRuntimeKernel extends WorldState {
     }) : null;
     this.partition = partition ? new WorldPartition(partition) : null;
     this.residency = partition?.residency ? new EntityResidency(partition.residency) : null;
-    this.crowd = partition?.crowd ? sceneHost.crowd(this.store, this.maxAgents, partition.crowd) : null;
+    this.crowd = partition?.crowd ? sceneHost.crowd?.(this.store, this.maxAgents, partition.crowd) ?? null : null;
     this.partitionStream = partition?.stream ?? null;
     this.autoRebuildNavigation = partition?.autoRebuildNavigation ?? Boolean(partition);
     this.partitionRadius = partition?.radius ?? 60;
@@ -274,8 +282,8 @@ export class WorldRuntimeKernel extends WorldState {
   }
 
   installEnvironment(environment) {
-    if (!environment?.root?.isObject3D || !Array.isArray(environment.colliders)) {
-      const error=new TypeError('Runtime environment requires root Object3D and colliders');
+    if (!validRoot(this,environment?.root) || !Array.isArray(environment.colliders)) {
+      const error=new TypeError('Runtime environment requires a host-compatible root and colliders');
       error.code='ENVIRONMENT_INVALID';
       throw error;
     }
@@ -338,8 +346,8 @@ export class WorldRuntimeKernel extends WorldState {
       error.code='ENVIRONMENT_REPLACE_REQUIRES_EMPTY_WORLD';
       throw error;
     }
-    if (!environment?.root?.isObject3D || !Array.isArray(environment.colliders)) {
-      const error=new TypeError('Runtime environment requires root Object3D and colliders');
+    if (!validRoot(this,environment?.root) || !Array.isArray(environment.colliders)) {
+      const error=new TypeError('Runtime environment requires a host-compatible root and colliders');
       error.code='ENVIRONMENT_INVALID';
       throw error;
     }
@@ -348,7 +356,7 @@ export class WorldRuntimeKernel extends WorldState {
     if (previous===environment) return {status:'environment-ready',environmentId:environment.id || null,previousEnvironmentId:previous?.id || null,reused:true};
     try {
       this.teardownEnvironmentSystems('ENVIRONMENT_REPLACED');
-      if (previous?.root?.parent===this.scene) this.scene.remove(previous.root);
+      if (mounted(this.scene,previous?.root)) unmount(this.scene,previous.root);
       this.physics.resetWorld();
       this.installEnvironment(environment);
       this.createEnvironmentSystems();
@@ -363,7 +371,7 @@ export class WorldRuntimeKernel extends WorldState {
     } catch (error) {
       let rollbackError=null;
       try {
-        if (environment.root?.parent===this.scene) this.scene.remove(environment.root);
+        if (mounted(this.scene,environment.root)) unmount(this.scene,environment.root);
         this.teardownEnvironmentSystems('ENVIRONMENT_REPLACE_ROLLBACK');
         this.physics.resetWorld();
         if (previous) {
@@ -408,9 +416,7 @@ export class WorldRuntimeKernel extends WorldState {
       assertWorldLive(this);
       if(sourceEnvironment!==this.environment) throw Object.assign(new Error('WORLD_RUNTIME_CHANGED'),{code:'WORLD_RUNTIME_CHANGED'});
       const physicsManifest = physicsManifestForUniformScale(manifest,uniformScale);
-      object.position.fromArray(position);
-      object.quaternion.fromArray(quaternion).normalize();
-      object.scale.setScalar(uniformScale);
+      writeLocalPose(object,{position,quaternion:normalizeVector(quaternion),scale:Array(3).fill(uniformScale)});
       object.userData.instanceId = id;
       hostFor(this).prepare(object);
       assertWorldWritable(this);
@@ -420,7 +426,7 @@ export class WorldRuntimeKernel extends WorldState {
       if (this.store.has(id)) throw new Error('Duplicate object id: ' + id);
       this.scene.add(object);
       const record = { id, assetId, manifest, transform: {
-        position:[...position], quaternion:object.quaternion.toArray(), scale:[uniformScale,uniformScale,uniformScale]
+        position:[...position], quaternion:localPoseOf(object).quaternion, scale:[uniformScale,uniformScale,uniformScale]
       }, state: {}, physicsScale:uniformScale, active };
       bindNativeHandle(record, object);
       this.store.add(id, record);
@@ -449,7 +455,7 @@ export class WorldRuntimeKernel extends WorldState {
       if (stored) this.thermal?.remove?.(id);
       if (stored) this.store.delete(id);
       if (entityRegistered) this.entities.unregister(id, { reason:'spawn-failed' });
-      this.scene.remove?.(object);
+      unmount(this.scene,object);
       hostFor(this).release(object);
       throw error;
     }
@@ -469,9 +475,9 @@ export class WorldRuntimeKernel extends WorldState {
       record.dormantArticulation = this.physics.captureArticulationPose(id);
       this.locomotion?.cancel(id, 'OBJECT_DEACTIVATED');
       this.physics.removeObject(id);
-      this.scene.remove(old);
+      unmount(this.scene,old);
       const placeholder = hostFor(this).placeholder();
-      placeholder.position.fromArray(record.transform.position); placeholder.quaternion.fromArray(record.transform.quaternion); placeholder.scale.fromArray(record.transform.scale);
+      writeLocalPose(placeholder,record.transform);
       this.animations?.drop?.(id);
       record.object = placeholder; record.active = false; this.store.invalidate(id);
       this.partitionTracker?.track(id, record);
@@ -488,7 +494,7 @@ export class WorldRuntimeKernel extends WorldState {
           throw new Error('WORLD_MUTATION_BUSY');
         assertWorldWritable(this);
         if (signal?.aborted) throw new Error('ASSET_CANCELLED');
-        object.position.fromArray(record.transform.position); object.quaternion.fromArray(record.transform.quaternion); object.scale.fromArray(record.transform.scale);
+        writeLocalPose(object,record.transform);
         object.userData.instanceId = id; hostFor(this).prepare(object); this.scene.add(object);
         if (record.manifest.capabilityLevel !== 'visual') this.physics.addObject(id, physicsManifestForUniformScale(record.manifest, record.transform.scale[0]), object);
         record.object = object; record.active = true; this.store.invalidate(id);
@@ -496,9 +502,9 @@ export class WorldRuntimeKernel extends WorldState {
         this.entities?.setObject(id, object);
         this.restoreObjectState(id, record.state);
         if (record.dormantArticulation?.length) this.physics.restoreArticulationPose(id, record.dormantArticulation);
-        this.scene.remove(old);
+        unmount(this.scene,old);
       } catch (error) {
-        this.physics.removeObject(id); this.scene.remove(object); hostFor(this).release(object);
+        this.physics.removeObject(id); unmount(this.scene,object); hostFor(this).release(object);
         record.object = old; record.active = false;
         this.partitionTracker?.track(id, record);
         this.entities?.setObject(id, old); throw error;
@@ -539,7 +545,7 @@ export class WorldRuntimeKernel extends WorldState {
     const nextScale=scale==null?previous.scale:uniformScaleValue(scale);
     if (!poseOnly) this.thermal?.assertScale?.(id,nextScale);
     const scaleChanged=record.manifest.capabilityLevel !== 'visual' && !scalesEqual(nextScale,previous.physicsScale);
-    if (poseOnly && (scaleChanged || scale !== null || nextScale !== object.scale.x || object.scale.x !== object.scale.y || object.scale.x !== object.scale.z)) {
+    if (poseOnly && (scaleChanged || scale !== null || !localPoseOf(object).scale.every(s=>s===nextScale))) {
       throw Object.assign(new Error('Pose transaction cannot change object scale'),{code:'TRANSACTION_SCALE_UNSUPPORTED'});
     }
     if (scaleChanged && record.state?.heldBy) {
@@ -548,10 +554,7 @@ export class WorldRuntimeKernel extends WorldState {
     const nextPhysicsManifest=scaleChanged?physicsManifestForUniformScale(record.manifest,nextScale):null;
     const previousPhysicsManifest=scaleChanged?physicsManifestForUniformScale(record.manifest,previous.physicsScale):null;
 
-    object.position.fromArray(nextPosition);
-    if (!poseOnly || quaternion !== null) object.quaternion.fromArray(nextQuaternion).normalize();
-    object.scale.setScalar(nextScale);
-    object.updateMatrixWorld(true);
+    writeLocalPose(object,{position:nextPosition,quaternion:!poseOnly||quaternion!==null?normalizeVector(nextQuaternion):undefined,scale:Array(3).fill(nextScale)});
     try {
       if (record.active === false) { if (!poseOnly) record.physicsScale = nextScale; }
       else if (scaleChanged) {
@@ -561,10 +564,7 @@ export class WorldRuntimeKernel extends WorldState {
         record.physicsScale=nextScale;
       } else this.physics.syncTransform(id,object);
     } catch (error) {
-      object.position.fromArray(previous.position);
-      object.quaternion.fromArray(previous.quaternion);
-      object.scale.setScalar(previous.scale);
-      object.updateMatrixWorld(true);
+      writeLocalPose(object,{position:previous.position,quaternion:previous.quaternion,scale:Array(3).fill(previous.scale)});
       if (scaleChanged) {
         try { this.physics.removeObject(id); } catch {}
         this.physics.addObject(id,previousPhysicsManifest,object);
@@ -573,14 +573,14 @@ export class WorldRuntimeKernel extends WorldState {
       } else this.physics.syncTransform(id,object);
       throw error;
     }
-    commitPose(record, object.position, object.quaternion, object.scale);
+    syncRecord(record,object);
     if (!poseOnly) this.thermal?.setScale?.(id,nextScale);
     if (!poseOnly || notify) this.invalidateNavigationForObject(id,'object.transformed');
     this.sceneGraph?.invalidate?.(id);
     if (notify) this.events.emit('object.transformed',{
       id,source,position:[...nextPosition],quaternion:[...nextQuaternion],scale:nextScale,physicsRebuilt:scaleChanged
     });
-    return {status:'object-transformed',id,position:[...nextPosition],quaternion:poseOnly ? object.quaternion.toArray() : [...nextQuaternion],scale:nextScale,physicsRebuilt:scaleChanged};
+    return {status:'object-transformed',id,position:[...nextPosition],quaternion:poseOnly ? localPoseOf(object).quaternion : [...nextQuaternion],scale:nextScale,physicsRebuilt:scaleChanged};
   }
 
   snapshot() {
@@ -905,7 +905,7 @@ export class WorldRuntimeKernel extends WorldState {
     this.audio?.unregisterEmitter(id);
     this.thermal?.remove?.(id);
     this.physics.removeObject(id);
-    this.scene.remove(record.object);
+    unmount(this.scene,record.object);
     hostFor(this).release(record.object);
     this.store.delete(id);
     this.entities?.unregister(id, { reason:'object-removed' });
@@ -1001,7 +1001,7 @@ export class WorldRuntimeKernel extends WorldState {
     this.locomotion=null;
     for (const [id, record] of this.store.list()) {
       release(()=>this.physics.removeObject(id));
-      release(()=>this.scene.remove(record.object));
+      release(()=>unmount(this.scene,record.object));
       release(()=>hostFor(this).release(record.object));
       release(()=>this.store.delete(id));
       release(()=>this.entities?.unregister(id,{reason:'runtime-disposed'}));
