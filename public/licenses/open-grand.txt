@@ -1,7 +1,7 @@
 AgentScape optional Open Grand autopiano
 Original: https://github.com/o-zhu/open_grand, revision 8f903739cf8bd0d9ed19c35a2953fc8e74f1d0dd
 Web implementation MIT; Lune Physical calibration CC BY 4.0 (credits below).
-AgentScape changes: dry world-spatial audio adapter, transport, score import and animated world geometry.
+AgentScape changes: world-spatial / focused stereo audio adapter using the pinned Open Grand concert transport and fitted solver; score import; selected original packed instrument geometry and string survey remapped into the original world entity. The model decoder is restricted to selected parts using the existing Three.js Meshopt decoder. Original renderer, lighting atlases, full mechanical view and repertoire are not included.
 No upstream repertoire, recordings, native DAW plugins or external music are distributed.
 The following are upstream legal notices, not a list of works distributed by AgentScape.
 

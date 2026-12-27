@@ -90,7 +90,7 @@ async function refresh() {
     }
     const inMusic=locationId==='music_hall';
     musicControls?.refresh(inMusic);
-    hallCamera?.setActive(inMusic);
+    hallCamera?.setActive(inMusic);music?.setFocused(inMusic);
     $('workshop-tools').hidden=locationId!=='creation_studio';
     playerHoldingLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
     const economyView=economy?.status();
@@ -274,7 +274,7 @@ addEventListener('pagehide',event=>{
   residentBridge=null;
   if(!event.persisted){
     closed=true;clearInterval(residentTimer);stopMeeting?.();
-    const finish=()=>{workshop?.dispose();music?.dispose();if(scene?.getLifecycleState()!=='executing')scene?.close();};
+    const finish=()=>{hallCamera?.setActive(false);workshop?.dispose();music?.dispose();if(scene?.getLifecycleState()!=='executing')scene?.close();};
     if(bridge)void bridge.stop().catch(()=>{}).finally(finish);
     else finish();
   }else if(bridge)void bridge.stop().catch(()=>{});

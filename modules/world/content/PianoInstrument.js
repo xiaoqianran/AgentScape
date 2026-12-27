@@ -49,7 +49,7 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
     let next,ended=false;
     const lease=nativeAudio.attachInstrumentOutput(id,()=>{ended=true;next?.dispose();if(transport===next)transport=null;});
     try{
-      next=await create(listener.context,lease.input,animate);
+      next=await create(listener.context,lease.input,animate,lease.stereoInput);
       if(disposed||ended){next.dispose();throw err('PIANO_DISPOSED','钢琴已关闭');}
       audio=nativeAudio;context=listener.context;transport=next;output=lease;
     }catch(error){lease.release();throw error;}
@@ -190,3 +190,4 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
   }
   return {object,benchTop,seatAnchor,keyIds,keyPoint,bindAudio,scorePlayer,onFrame(fn){onFrame=fn;},loadSamplePack,pressKey,update,read,stop,dispose};
 }
+

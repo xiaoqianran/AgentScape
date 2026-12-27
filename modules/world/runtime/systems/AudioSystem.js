@@ -82,7 +82,7 @@ export class AudioSystem {
       sound.removeFromParent();
       throw error;
     }
-    this.emitters.set(id, { object, sound, input, slots:new Map(), previousPhase: entity.phase });
+    this.emitters.set(id, { object, sound, input, bus, slots:new Map(), previousPhase: entity.phase });
     this.entities.addCapabilities(id, ['audio-emitter']);
     this.entities.setPhase(id, 'audio-registered');
     return sound;
@@ -96,7 +96,7 @@ export class AudioSystem {
     if(!emitter)throw fail('AUDIO_EMITTER_NOT_FOUND','Instrument requires an active emitter');
     const binding={entityId:id,dispose:()=>{if(this.instruments.delete(binding))onClose();}};
     this.instruments.add(binding);
-    return {input:emitter.input,release:binding.dispose};
+    return {input:emitter.input,stereoInput:emitter.bus,release:binding.dispose};
   }
 
   unregisterEmitter(id) {
@@ -363,3 +363,4 @@ export class AudioSystem {
     this.disposed = true;
   }
 }
+

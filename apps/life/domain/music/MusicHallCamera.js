@@ -1,5 +1,6 @@
 import {Vector3} from 'three';
 import {managedHostWorld} from '../../../../application/scene/ManagedHostBindings.js';
+import {getGrandPianoGeometry} from '../../../../modules/rendering/geometry/GrandPiano.js';
 import {pianoId} from './LifeMusicHall.js';
 
 const vector = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
@@ -16,12 +17,14 @@ export function createMusicHallCamera(scene, savedDistrictPose) {
     get districtPose() { return districtPose; },
     setActive(active) {
       if (!rig || Boolean(districtPose) === active) return;
+      const piano = world.store.get(pianoId)?.object;
+      // Only the focused hall loads the original high-detail piano.
+      getGrandPianoGeometry(piano)?.setDetail(active).catch(error=>console.warn('Open Grand detail unavailable',error));
       if (!active) {
         rig.applyCameraState(districtPose);
         districtPose = null;
         return;
       }
-      const piano = world.store.get(pianoId)?.object;
       const current = rig.cameraState();
       if (!piano || !current) return;
       if (saved) {
@@ -36,3 +39,4 @@ export function createMusicHallCamera(scene, savedDistrictPose) {
     }
   };
 }
+

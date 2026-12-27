@@ -7,13 +7,13 @@ const model=new URL('./lune.bin',import.meta.url);
 const modules=new WeakMap();
 let resources;
 async function bytes(url){const response=await fetch(url);if(!response.ok)throw Error('无法加载 Open Grand：'+response.status);return response.arrayBuffer();}
-async function createVoice(context,destination) {
+async function createVoice(context,destination,stereoDestination) {
   if(!context?.audioWorklet)throw Error('Open Grand 需要在 localhost 或 HTTPS 下使用 AudioWorklet');
   if(!modules.has(context))modules.set(context,context.audioWorklet.addModule(worklet).catch(e=>{modules.delete(context);throw e;}));
   resources??=Promise.all([bytes(solver).then(b=>WebAssembly.compile(b)),bytes(model)]).catch(e=>{resources=null;throw e;});
   const [[module,parameters]]=await Promise.all([resources,modules.get(context)]);
   const node=new AudioWorkletNode(context,'agentscape-lune-physical',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{module,parameters,value:concertSettings}});
-  const gain=context.createGain();node.connect(gain);gain.connect(destination);
+  const gain=context.createGain();node.connect(gain);gain.connect(destination);let route=destination;
   let peak=0,worker,pending,serial=0,onClock=()=>{};
   try{await new Promise((yes,no)=>{
     const timer=setTimeout(()=>no(Error('Open Grand 初始化超时')),12000);
@@ -38,7 +38,7 @@ async function createVoice(context,destination) {
     });
   }
   return {start(events,origin,start,state,id,resume=false){if(!resume)peak=0;node.port.postMessage({kind:'play',events,origin,start,state,id,resume,value:concertSettings});},
-    preroll,cancel,onClock(fn){onClock=fn;},
+    preroll,cancel,onClock(fn){onClock=fn;},route(focused){const next=focused&&stereoDestination?stereoDestination:destination;if(next!==route){gain.disconnect(route);gain.connect(next);route=next;}},
     strike(midi,velocity,startAt,duration){node.port.postMessage({kind:'strike',midi,velocity,startAt,duration});return ()=>node.port.postMessage({kind:'release',midi});},
     pause(){node.port.postMessage({kind:'pause'});},stop(){cancel();node.port.postMessage({kind:'stop'});},volume(v){gain.gain.setTargetAtTime(v,context.currentTime,.01);},
     peak:()=>peak,dispose(){cancel();node.port.postMessage({kind:'dispose'});node.disconnect();gain.disconnect();node.port.close();}};
@@ -90,8 +90,8 @@ export function scheduleFrom(events,from,speed){
   for(let j=i;j<events.length;j++){const [t,...event]=events[j];out.push([(t-from)/speed,...event]);}
   return out;
 }
-export async function createGrandTransport(context,destination,draw=()=>{}){
-  const voice=await createVoice(context,destination);
+export async function createGrandTransport(context,destination,draw=()=>{},stereoDestination){
+  const voice=await createVoice(context,destination,stereoDestination);
   let score=null,events=[],plan=null,state=empty(),cursor=0,base=0,origin=0,speed=1,playing=false,closed=false;
   let volume=.72,resumable=false,pending=false,revision=0;voice.volume(volume);
   function compile(){
@@ -142,10 +142,11 @@ export async function createGrandTransport(context,destination,draw=()=>{}){
     update(true);
   }
   return {strike(midi,velocity,startAt,duration){if(playing)throw Error('自动演奏中');resumable=false;return voice.strike(midi,velocity,startAt,duration);},
-    load(s){scoreEvents(s);score=s;compile();park(0,false);},play,pause,
+    route:voice.route,load(s){scoreEvents(s);score=s;compile();park(0,false);},play,pause,
     seek(t){if(!Number.isFinite(t)||!score)throw Error('无效播放位置');park(Math.min(score.duration,Math.max(0,t)),playing&&t<score.duration);},
     rate(v){if(!Number.isFinite(v)||v<.25||v>2)throw Error('播放速度必须为 0.25–2');const t=pos();speed=v;if(score){compile();park(t,playing);}},
     volume(v){if(!Number.isFinite(v)||v<0||v>1)throw Error('音量无效');volume=v;voice.volume(v);},update,read,
     dispose(){if(closed)return;park(0,false);closed=true;voice.dispose();}};
 }
+
 
