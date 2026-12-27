@@ -9,6 +9,7 @@ import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectT
 import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPracticeBinding} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
 import {residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
+import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
 import {workAction} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
@@ -144,6 +145,9 @@ export async function withResidentShiftHost(options,serve){
     if(record!==undefined){
       const events=clock.observe(principal).events.filter(isShift);
       if(!fileShape.safeParse(record).success||record.scope!==scope)fail('LIFE_SHIFT_BAD_CHECKPOINT');
+      const gameMinute=clock.observe(principal).gameMinute;
+      assertUseEpisodeScope(record.autonomy,{worldKey:record.worldKey,actorId:residentIds[0],gameMinute});
+      assertUseEpisodeScope(record.peerState,{worldKey:record.worldKey,actorId:residentIds[1],gameMinute});
       record.receipts=activeReceipts();
       if(new Set(record.receipts.map(r=>r.id)).size!==record.receipts.length||
           record.receipts.some(r=>!events.some(e=>e.id===r.id&&e.residentId===r.residentId&&
@@ -166,7 +170,8 @@ export async function withResidentShiftHost(options,serve){
     const usage=enabled?.affordances?residentAffordances(enabled.affordances):null;
     const sceneOptions={extensionCodecs:[lifeEconomyCodec],hasPurposeRecipe:usage?.hasRecipe};
     let scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
-    const addOffers=(intent,actor,state,minute)=>usage?withResidentOffers(intent,usage.rank(scene,actor,state,minute)):intent;
+    const memoryScope=actorId=>({worldKey:record.worldKey,actorId,gameMinute:clock.observe(principal).gameMinute});
+    const addOffers=(intent,actor,state,minute)=>usage?withResidentOffers(intent,usage.rank(scene,actor,state,minute,memoryScope(actor))):intent;
     const duo=enabled?.policy==='duo';
     const localPlan=duo||enabled?.policy==='goap';
     const policy=localPlan?undefined:enabled?.policy;
@@ -274,7 +279,7 @@ export async function withResidentShiftHost(options,serve){
           const finance=finances(Math.floor(at/1440));
           const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
-          details={memory,agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
+          details={memory:residentMemoryView(memory,memoryScope(resident)),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
         return {autonomy:{...visible,lesson:lesson(state.piano),...details,balance:wallet.balance,
           ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
@@ -285,6 +290,7 @@ export async function withResidentShiftHost(options,serve){
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
           fault:fault||v.fault,positions:poses,...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
+        const peer=record.peerState??initial();
         const complete=record.receipts.filter(r=>r.status==='verified');
         const byId=new Map(events.map(e=>[e.id,e]));
         const label=r=>byId.get(r.id).label;
@@ -301,7 +307,7 @@ export async function withResidentShiftHost(options,serve){
             const {peer,...own}=r;return own;
           }),
           ...(allow(resident)?autonomy(v.gameMinute,true):{}),
-          ...(duo&&allow(residentIds[1])?{peerState:{...(record.peerState??initial()),paused:record.autonomy?.paused??false}}:{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
+          ...(duo&&allow(residentIds[1])?{peerState:{...peer,...(peer.memory?{memory:residentMemoryView(peer.memory,memoryScope(residentIds[1]))}:{}),paused:record.autonomy?.paused??false}}:{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
       };
       async function wake(){
         const v=await clock.tick(principal);
@@ -448,7 +454,7 @@ export async function withResidentShiftHost(options,serve){
             }
           }
           const updatedWallet=residentWallet().status();
-          const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance);
+          const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,memoryScope(resident));
           // Align the next successful decision with the shared hour after short retries.
           if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
             next.next=minute+60-minute%60;
@@ -456,7 +462,7 @@ export async function withResidentShiftHost(options,serve){
           const cafe=await readCafe(),items=committedLifeObjects(scene);
           const changes=resident===residentIds[0]?{autonomy:next}:{peerState:next};
           if(partner){
-            changes.peerState=advance({...partner.state,day:intent.day,calls:0},minute,decision,ok,partner.intent.agenda);
+            changes.peerState=advance({...partner.state,day:intent.day,calls:0},minute,decision,ok,partner.intent.agenda,0,memoryScope(residentIds[1]));
           }
           await persist({...record,...changes,bundle:(await scene.save()).value});
           poses=updated;wallet=updatedWallet;economyView=cafe;objects=items;

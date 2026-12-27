@@ -1,15 +1,9 @@
-import * as z from 'zod/v4';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {compileSkillRecipe,runSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
 
-const key='[A-Za-z][A-Za-z0-9_-]{0,63}',version='\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}';
-export const useKey=z.string().regex(new RegExp('^use:'+key+':'+key+'@'+version+'$'));
-export const isUse=action=>typeof action==='string'&&action.startsWith('use:');
+import {isUse,lastUseEpisode} from './ResidentMemory.mjs';
+export {useKey,useEvidence,isUse} from './ResidentMemory.mjs';
 export const useResource=action=>isUse(action)?'object:'+action.split(':')[1]:undefined;
-export const useEvidence=z.discriminatedUnion('verified',[
-  z.strictObject({verified:z.literal(true),jobs:z.array(z.string().min(1).max(256)).min(1).max(16)}),
-  z.strictObject({verified:z.literal(false),reason:z.string().min(1).max(160),stepReason:z.string().regex(/^[A-Z][A-Z0-9_]{0,100}$/).optional()})
-]);
 const ref=p=>p.recipe+'@'+p.version;
 const denied=reason=>({verified:false,reason});
 const eligible=c=>c?.available===true||c?.canApproach===true;
@@ -61,16 +55,18 @@ export function residentAffordances({recipes,authorize,needLevel=pressure}){
     }
     return out;
   }
-  function rank(scene,actor,state,minute){
+  function rank(scene,actor,state,minute,clock){
+    const scope=clock?{...clock,actorId:actor}:undefined;
     if(state.energy<=25)return []; // The base planner requires recovery; plugins cannot override it.
     return discover(scene,actor).flatMap(entry=>{
       const value=needLevel(state,entry.need);
       // A blocked retry uses engine re-observation, not a prediction or remembered permission.
-      const last=state.history.findLast(e=>e.action===entry.action);
+      const last=lastUseEpisode(state,entry.action,minute,scope);
       const cooldown=last&&(last.status==='blocked'?60:180);
       if(!Number.isFinite(value)||value<=0||(last&&minute-last.minute<cooldown))return [];
       return [{action:entry.action,need:entry.need,approach:entry.approach,
-        score:Math.min(100,value)-Math.min(10,entry.distance)/10,resource:useResource(entry.action)}];
+        score:Math.min(100,value)-Math.min(10,entry.distance)/10,resource:useResource(entry.action),
+        ...(last?{experience:{minute:last.minute,status:last.status}}:{})}];
     }).sort((a,b)=>b.score-a.score||(a.action<b.action?-1:a.action>b.action?1:0));
   }
   async function execute(scene,actor,action,waitJob){
@@ -103,5 +99,5 @@ export function withResidentOffers(intent,offers){
   const utility={preferred:view.preferred,agenda:view.agenda,scores:new Map(offers.map(o=>[o.action,o.score]))};
   return {...intent,choice,agenda,utility,view:{...view,agenda,preferred:prefer?choice:view.preferred,
     actions:[...view.actions,...offers.map(o=>o.action)],
-    offers:offers.map(({action,need,approach})=>({action,need,approach}))}};
+    offers:offers.map(({action,need,approach,experience})=>({action,need,approach,...(experience?{experience}:{})}))}};
 }

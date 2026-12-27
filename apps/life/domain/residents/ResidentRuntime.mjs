@@ -1,8 +1,7 @@
 import {behavior,profileSchema,bondSchema} from './ResidentPlanner.mjs';
-import {useKey,useEvidence,isUse} from './ResidentAffordances.mjs';
 import {rankActions} from './ResidentUtility.mjs';
 import {skillSchema,lesson} from '../music/Practice.mjs';
-import {dailyPlan,memorySchema,stageMemory} from './ResidentMemory.mjs';
+import {dailyPlan,memorySchema,stageMemory,useKey,useEvidence,isUse} from './ResidentMemory.mjs';
 import * as z from 'zod/v4';
 import {destinations} from '../../district.js';
 import {trades,tradeOpportunities,actionEffects} from '../../districtActivities.js';
@@ -75,7 +74,7 @@ export async function choose(plan,policy,signal){
   }catch{/* Transport failure never grants a new action. */}
   return {action:choice,source:'fallback'};
 }
-export function advance(state,minute,decision,ok,agenda=[],delta=0){
+export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const {action,source}=decision;
   const clamp=n=>Math.max(0,Math.min(100,n));
   const day=Math.floor(minute/1440);
@@ -88,7 +87,7 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0){
   const event={minute,action,source,status:ok?'verified':'blocked',...(decision.use?{use:decision.use}:{})};
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
-  return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta),next:minute+(ok?60:10),
+  return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),
     energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)),
     enjoyment:isUse(action)?state.enjoyment:clamp(state.enjoyment+(ok?(actionEffects[action]?.enjoyment??-3):-3)),
     history:[...state.history.slice(-7),event]});

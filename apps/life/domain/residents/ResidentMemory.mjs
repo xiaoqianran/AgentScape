@@ -4,6 +4,108 @@ import {districtAgenda,districtPreferred} from '../../districtActivities.js';
 const count=z.int().nonnegative();
 const dayOf=minute=>Math.floor(minute/1440),maxUses=64;
 const dynamic=key=>key.startsWith('use:');
+const key='[A-Za-z][A-Za-z0-9_-]{0,63}',version='\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}';
+export const useKey=z.string().regex(new RegExp('^use:'+key+':'+key+'@'+version+'$'));
+export const isUse=action=>typeof action==='string'&&dynamic(action);
+export const useEvidence=z.discriminatedUnion('verified',[
+  z.strictObject({verified:z.literal(true),jobs:z.array(z.string().min(1).max(256)).min(1).max(16)}),
+  z.strictObject({verified:z.literal(false),reason:z.string().min(1).max(160),stepReason:z.string().regex(/^[A-Z][A-Z0-9_]{0,100}$/).optional()})
+]);
+
+// A compact, optional historical index for committed dynamic uses. The full
+// typed evidence is small (actual SceneJobController IDs are fixed-length
+// UUIDs), not an authorization, live observation or a replayable command.
+const episodeLimit=64,episodeMinutes=30*1440;
+const jobId=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const actualJobIds=use=>!use.verified||use.jobs.every(id=>jobId.test(id))&&new Set(use.jobs).size===use.jobs.length;
+const episode=z.strictObject({minute:count,action:useKey,source:z.enum(['rule','model','fallback']),
+  status:z.enum(['verified','blocked']),use:useEvidence}).refine(e=>
+  e.use.verified===(e.status==='verified')&&actualJobIds(e.use));
+const episodeIndex=z.strictObject({version:z.literal(1),worldKey:z.uuid(),actorId:z.string().regex(new RegExp('^'+key+'$')),
+  events:z.array(episode).min(1).max(episodeLimit)}).refine(({events})=>{
+  const jobs=events.flatMap(e=>e.use.verified?e.use.jobs:[]);
+  return events.length>0&&events.every((e,i)=>!i||e.minute>events[i-1].minute)&&
+    events.at(-1).minute-events[0].minute<=episodeMinutes&&new Set(jobs).size===jobs.length;
+});
+const matchesScope=(index,scope)=>scope&&index.worldKey===scope.worldKey&&index.actorId===scope.actorId;
+const validMinute=n=>Number.isSafeInteger(n)&&n>=0;
+const fail=code=>Object.assign(new Error(code),{code});
+
+function sameOutcome(a,b){
+  if(a.action!==b.action||a.source!==b.source||a.status!==b.status||a.use?.verified!==b.use.verified)return false;
+  return b.use.verified?a.use.jobs?.length===b.use.jobs.length&&a.use.jobs.every((id,i)=>id===b.use.jobs[i]):
+    a.use.reason===b.use.reason&&a.use.stepReason===b.use.stepReason;
+}
+
+// Called in the trusted host before opening a checkpoint, and before a write.
+// Existing legacy summaries/history aren't retroactively made into evidence.
+export function assertUseEpisodeScope(state,scope){
+  if(!state)return;
+  if(!validMinute(scope?.gameMinute))throw fail('LIFE_MEMORY_SCOPE_MISMATCH');
+  const day=dayOf(scope.gameMinute),index=state.memory?.useEpisodes;
+  if(state.history.some(e=>e.minute>scope.gameMinute)||state.memory?.days.some(row=>row.day>day)||
+    Object.values(state.memory?.milestones??{}).some(seen=>seen>day))throw fail('LIFE_MEMORY_FUTURE');
+  if(!index)return;
+  if(!matchesScope(index,scope))throw fail('LIFE_MEMORY_SCOPE_MISMATCH');
+  const latest=index.events.at(-1).minute;
+  if(latest>scope.gameMinute)throw fail('LIFE_MEMORY_FUTURE');
+  if(!state.history.length||latest>Math.max(...state.history.map(e=>e.minute)))
+    throw fail('LIFE_MEMORY_HISTORY_MISMATCH');
+  for(const event of state.history){
+    const indexed=index.events.find(e=>e.minute===event.minute);
+    if(indexed?!sameOutcome(event,indexed):isUse(event.action)&&event.minute>=index.events[0].minute)
+      throw fail('LIFE_MEMORY_HISTORY_MISMATCH');
+  }
+}
+
+const windowStart=now=>Math.max(0,now-episodeMinutes);
+const windowEvents=(index,now)=>index.events.filter(e=>e.minute>=windowStart(now)&&e.minute<=now);
+
+// The committed index ages on every actual resident outcome, including a
+// normal wait or rest. Merely advancing the wall clock does not write a save.
+function appendEpisode(memory,event,scope){
+  const previous=memory.useEpisodes,using=isUse(event.action);
+  if(!scope||!previous&&!using)return;
+  if(!validMinute(scope.gameMinute)||event.minute!==scope.gameMinute)
+    throw fail('LIFE_MEMORY_FUTURE');
+  if(previous&&!matchesScope(previous,scope))throw fail('LIFE_MEMORY_SCOPE_MISMATCH');
+  if(previous&&event.minute<=previous.events.at(-1).minute)throw fail('LIFE_MEMORY_ORDER');
+  const retained=previous?windowEvents(previous,scope.gameMinute):[];
+  if(using)memory.useEpisodes={version:1,worldKey:scope.worldKey,actorId:scope.actorId,
+    events:[...retained.slice(-(episodeLimit-1)),event]};
+  else if(!retained.length)delete memory.useEpisodes;
+  else if(retained.length!==previous.events.length)memory.useEpisodes={...previous,events:retained};
+}
+
+// Owner/own-resident views use the same clock window, even between writes.
+// The enclosing host detaches its returned state; never mutate the checkpoint.
+export function residentMemoryView(memory,scope){
+  const index=memory?.useEpisodes;
+  if(!index)return memory;
+  const retained=matchesScope(index,scope)&&validMinute(scope.gameMinute)?windowEvents(index,scope.gameMinute):[];
+  if(retained.length===index.events.length)return memory;
+  const {useEpisodes,...view}=memory;
+  return retained.length?{...view,useEpisodes:{...index,events:retained}}:view;
+}
+
+// Read as of game time; a newer observation cannot be used to answer an
+// earlier decision. Only the host supplies the authoritative upper bound and
+// resident/world identity. A scoped index must never be read in another scope.
+export function lastUseEpisode(state,action,minute,scope){
+  if(!validMinute(minute)||scope&&(!validMinute(scope.gameMinute)||minute>scope.gameMinute))return null;
+  const floor=windowStart(scope?.gameMinute??minute);
+  if(minute<floor)return null;
+  const index=state.memory?.useEpisodes;
+  if(index&&!matchesScope(index,scope))return null;
+  let latest=null;
+  for(const event of [...(index?.events??[]),...state.history]){
+    if(event.action!==action||!validMinute(event.minute)||event.minute>minute||event.minute<floor||
+      !['verified','blocked'].includes(event.status)||!useEvidence.safeParse(event.use).success||
+      event.use.verified!==(event.status==='verified')||!actualJobIds(event.use))continue;
+    if(!latest||event.minute>latest.minute)latest=event;
+  }
+  return latest?structuredClone(latest):null;
+}
 const bounded=values=>{const keys=Object.keys(values);return keys.length<=maxUses||keys.filter(dynamic).length<=maxUses;};
 // Fixed actions retain their original lifetime semantics. Only the newest 64
 // distinct dynamic keys per bucket are retained, regardless of world size.
@@ -22,7 +124,7 @@ export function memorySchema(action){
   const daily=z.strictObject({day:count,done:counts,blocked:counts,partial:z.boolean(),
     earned:count,spent:count,unfinished:z.array(action).max(5)});
   return z.strictObject({days:z.array(daily).max(30),pending:z.array(action).max(5),
-    milestones:counts});
+    milestones:counts,useEpisodes:episodeIndex.optional()});
 }
 
 // Only committed, typed outcomes enter memory. Legacy saves have at most eight
@@ -80,7 +182,8 @@ export function dailyPlan(state,minute,finance,actions){
     memory:{today,yesterday,relevant,lastSuccess:memory.milestones}};
 }
 
-function recordOutcome(memory,event,agenda,delta){
+function recordOutcome(memory,event,agenda,delta,scope){
+  appendEpisode(memory,event,scope);
   const row=append(memory,event,delta,false);
   const pending=agenda.filter(a=>event.status!=='verified'||a!==event.action);
   if(event.status==='blocked')pending.unshift(event.action);
@@ -95,10 +198,11 @@ export function remember(state,event,agenda,delta){
 
 // Internal to ResidentRuntime: the subsequent schema parse validates and detaches
 // this snapshot. Copy only fields recordOutcome can write before that parse.
-export function stageMemory(state,event,agenda,delta){
+export function stageMemory(state,event,agenda,delta,scope){
+  if(scope)assertUseEpisodeScope(state,scope);
   const previous=recall(state),days=previous.days.slice(),last=days.at(-1);
   if(last?.day===dayOf(event.minute)){
     days[days.length-1]={...last,done:{...last.done},blocked:{...last.blocked}};
   }
-  return recordOutcome({...previous,days,milestones:{...previous.milestones}},event,agenda,delta);
+  return recordOutcome({...previous,days,milestones:{...previous.milestones}},event,agenda,delta,scope);
 }

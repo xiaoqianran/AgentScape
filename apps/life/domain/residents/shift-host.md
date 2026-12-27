@@ -137,6 +137,54 @@ providers optional; retain full-history reads when a recent-window query misses.
 A transient computer is not a memory authority: persist verified experience and
 explicitly saved works independently of the compute session.
 
+### Bounded dynamic-use episodes
+
+When the host installs its optional `autonomy.affordances` catalog, each committed
+dynamic use adds one typed episode to ResidentMemory's optional `useEpisodes`
+v1 index. It records the exact target/recipe/version action key, game minute,
+decision source, and either the actual verified job IDs or a blocked reason.
+The host writes it together with the same committed world bundle and resident
+state, after restoring the prior world on a blocked sequence. Neither the
+policy nor a remote client can submit a memory event.
+
+The index retains at most 64 episodes within the last 30 simulated days. Every
+committed resident outcome prunes it, including ordinary waiting and rest.
+An idle/reopened checkpoint can still contain expired rows until the next
+actual commit; both historical queries and detached owner/own-resident
+projections exclude them against the current authoritative game minute.
+A query for an older as-of time cannot recover episodes outside that window.
+The standalone eight-entry history and daily summaries retain their existing
+compatibility and are not a claim of complete erasure.
+
+The index is not a complete transcript, vector database or proof of current
+physics. Its world key and resident ID are checked against the private saved
+host scope. Legacy v1 checkpoints without the optional index remain readable;
+their recent, in-window typed history is a fallback, not a fabricated set of
+old indexed job receipts. Verified fallback requires the same actual engine
+job-ID format and distinct IDs; legacy malformed IDs remain plain history,
+not verified recall. Older strict readers may reject the new optional field,
+so back up before downgrading.
+
+Live affordance discovery still performs visibility, recipe version and actor
+authorization checks first. A successful dynamic use cools down for 180 game
+minutes, a blocked one for 60, even after the eight-entry recent history has
+rolled over. Only currently eligible offers reveal their last known minute and
+outcome to that resident's planning view. The player view omits private memory;
+a different resident/world cannot borrow the index. A known episode never
+grants access, replays a prior job, or claims that the object remains as it was.
+No database, model provider or new Engine component is required.
+
+`tests/server/life-use-episodes.test.js` exercises two independently saved
+districts with authored wind-vane and flood-gauge devices, real solver-verified
+cycles and nine physically blocked uses apiece. The original outcome leaves
+the short history but its cooldown remains; another version works, a fresh
+host epoch reopens the save, a later simulated day permits a new action, and
+revoked access cannot use remembered evidence. Scope/future/format corruption
+is rejected, and migration from an index-less checkpoint only records a new
+actual committed use. Advancing idle time past both retention boundaries then
+committing ordinary actions preserves a recent episode before pruning the
+final expired one, without resurrecting old as-of results.
+
 The Dec 27 CPU experiment used synthetic 10,000 residents with 24 events each:
 scoped recent-128 SQLite measured 34.81 MiB, P95 0.425 ms; optimized FTS5 measured
 133.78 MiB, P95 5.442 ms. On a single resident with 10,000 events, a recent-window
