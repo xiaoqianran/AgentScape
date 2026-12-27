@@ -32,7 +32,14 @@ describe('native straight carrier actual solver transport',()=>{
         expect(value).toMatchObject({ok:true,dock:'to',cargoPhysicsVerified:true,physicsVerified:false,motionTicks:360,contactTicks:360});
         expect(value.maxDriftM).toBeLessThan(.12);expect(vecDistance(value.position,layout.to)).toBeLessThan(.003);
         expect(vecDistance(initial.cargo,value.cargo[0].position)).toBeGreaterThan(3);
-        if(layout.exits)expect(value.actor[2]).toBeGreaterThan(2);
+        if(layout.exits){
+          expect(value.actor[2]).toBeGreaterThan(2);
+          const a=physics.getPosition(layout.actorId);
+          physics.setHeldPose(layout.actorId,[a[0],a[1]+.12,a[2]]);
+          expect(f.carrier.verifyArrival('to').verified).toBe(false);
+          physics.setHeldPose(layout.actorId,a);f.step();
+          expect(f.carrier.verifyArrival('to').verified).toBe(true);
+        }
         const saved=f.carrier.snapshot();
         expect(()=>nativeCarrierStateCodec.parse({...saved,lease:'forged'})).toThrow();
         await f.host.scene.extensionState.set(nativeCarrierStateCodec.id,saved,{required:true});
@@ -69,6 +76,45 @@ describe('native straight carrier actual solver transport',()=>{
       expect(result.result.verification.status).toBe('verified');
       expect(f.carrier.verifyArrival('to')).toMatchObject({verified:true,cargoPhysicsVerified:true,physicsVerified:false});
       unregister();
+    }finally{f.close();}
+  },30000);
+  it('rejects stale contacts, a mismatched deck and hovering characters without stepping',async()=>{
+    const f=await fixture(layouts.pallet);
+    try{
+      const physics=f.host.world.physics,id=layouts.pallet.cargoIds[0];
+      f.step(60);
+      const suspended=()=>{
+        const p=physics.getPosition(id);
+        physics.setHeldPose(id,[p[0],p[1]+2,p[2]]);
+        expect(physics.getPosition(id)[1]-p[1]).toBeCloseTo(2);
+        expect(physics.articulationContacts(id,'$root').some(h=>h.target.objectId===layouts.pallet.platformId&&h.activeContactCount>0)).toBe(true);
+        return p;
+      };
+      const actorId=layouts.pallet.actorId,actorStart=physics.getPosition(actorId);
+      const hover=()=>{const a=physics.getPosition(actorId);physics.setHeldPose(actorId,[a[0],a[1]+.14,a[2]]);
+        expect(physics.getPosition(actorId)[1]-a[1]).toBeCloseTo(.14);return a;};
+      const before=f.read().deck;hover();
+      expect(()=>f.carrier.begin('to')).toThrow('CARRIER_SUPPORT_LOST');
+      expect(f.read().deck).toEqual(before);
+      physics.setHeldPose(actorId,actorStart);f.step(60);
+      const p=suspended();
+      expect(()=>f.carrier.begin('to')).toThrow('CARRIER_SUPPORT_LOST');
+      expect(f.read().deck).toEqual(before);
+      physics.setHeldPose(id,p);f.step(60);
+      f.deck.rotateY(.2);
+      expect(()=>f.carrier.begin('to')).toThrow('CARRIER_DOCK_REQUIRED');
+      f.deck.rotateY(-.2);
+      const result=await run(f,'to');expect(result.value?.ok).toBe(true);
+      expect(f.carrier.verifyArrival('to').cargoPhysicsVerified).toBe(true);
+      const actorEnd=hover();expect(f.carrier.verifyArrival('to').verified).toBe(false);
+      physics.setHeldPose(actorId,actorEnd);f.step(1);
+      expect(f.carrier.verifyArrival('to').verified).toBe(true);
+      f.deck.rotateY(.2);
+      expect(f.carrier.verifyArrival('to').verified).toBe(false);
+      f.deck.rotateY(-.2);
+      suspended();
+      expect(f.carrier.verifyArrival('to')).toMatchObject({verified:false,cargoPhysicsVerified:false});
+      expect(()=>f.carrier.begin('from')).toThrow('CARRIER_SUPPORT_LOST');
     }finally{f.close();}
   },30000);
   it('rejects a missing contact, concurrent ownership, route obstruction and actual blocked egress',async()=>{
