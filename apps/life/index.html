@@ -1,30 +1,59 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgentScape Life · 晨光街区</title></head><body>
 <header><div><small>AGENTSCAPE LIFE</small><h1>晨光街区</h1></div><div class="pill" id="badge">本地街区</div></header>
-<main><section class="world"><div id="viewport" aria-label="街区世界"></div><nav aria-label="步行地点"><button data-place="music_hall">音乐厅</button><button data-place="home">住宅</button><button data-place="cafe">咖啡店</button><button data-place="shop">商店</button><button data-place="creation_studio">创作工作室</button></nav></section>
+<main><section class="world"><div id="viewport" aria-label="街区世界"></div><p class="music-arrival" role="status">正在进入音乐厅…</p><nav aria-label="步行地点"><button data-place="music_hall">音乐厅</button><button data-place="home">住宅</button><button data-place="cafe">咖啡店</button><button data-place="shop">商店</button><button data-place="creation_studio">创作工作室</button></nav></section>
+  <div class="music-heading">
+    <div>
+      <small class="music-kicker">AGENTSCAPE LIFE / OPEN GRAND</small>
+      <h2 id="music-title">音乐厅</h2>
+    </div>
+    <div class="music-source"><span>钢琴音源</span><strong id="music-source">未启用</strong></div>
+  </div>
+  <details id="music-score-panel">
+    <summary id="music-score-toggle">五线谱</summary>
+    <div class="music-score-body">
+      <div id="music-score" aria-label="五线谱"></div>
+      <p class="music-score-empty">导入 MIDI 或 MusicXML 后，乐谱会随钢琴演奏翻页。</p>
+    </div>
+  </details>
+  <section id="music-tools" class="music-dock" aria-label="演奏控制" hidden>
+    <div class="music-track">
+      <div class="music-track-title">
+        <small>当前乐谱</small>
+        <span id="music-file-state" aria-live="polite">尚未选择乐谱</span>
+      </div>
+      <div class="music-actions">
+        <button id="music-audio" disabled>启用声音</button>
+        <label class="music-file-button">导入乐谱<input id="music-file" type="file" accept=".mid,.midi,.xml,.musicxml" disabled></label>
+        <button id="music-ace" disabled>载入最新 AI 作品</button>
+      </div>
+    </div>
+    <div class="music-transport">
+      <div class="music-playback-button">
+        <button id="music-play" disabled><span aria-hidden="true">▶</span> 播放</button>
+        <button id="music-pause" disabled hidden><span aria-hidden="true">Ⅱ</span> 暂停</button>
+      </div>
+      <div class="music-timeline">
+        <input type="range" id="music-seek" aria-label="播放进度" min="0" max="0" value="0" step=".01" disabled>
+        <span id="music-time">0:00 / 0:00</span>
+      </div>
+      <div class="music-options">
+        <label>速度 <select id="music-speed" disabled><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+        <label class="music-volume">音量 <input type="range" id="music-volume" min="0" max="1" step=".01" value=".72" disabled></label>
+        <button id="music-export" disabled>导出 MIDI</button>
+      </div>
+    </div>
+    <p id="music-feedback"></p>
+    <details class="music-utilities">
+      <summary>单键试听</summary>
+      <div class="music-keys"><button data-midi="60" disabled>C4</button><button data-midi="62" disabled>D4</button><button data-midi="64" disabled>E4</button><button data-midi="67" disabled>G4</button></div>
+      <a href="/licenses/open-grand.txt" target="_blank" rel="noopener">Open Grand 音源与乐谱软件许可</a>
+    </details>
+  </section>
 <aside><section class="next-step" aria-labelledby="next-title">
   <small id="current-location">正在载入街区</small><h2 id="next-title">今日下一步</h2><p id="next-hint" class="next-hint">等街区准备好后即可开始。</p>
   <div class="actions"><button id="next-walk" hidden></button><button id="make" disabled hidden>制饮</button><button id="carry" disabled hidden>取杯</button><button id="deliver" disabled hidden>送到客桌</button><button id="wage" disabled hidden>领取工资</button><button id="buy" disabled hidden>购买台灯</button><button id="place" disabled hidden>放置台灯</button></div>
 </section>
 <p role="status" id="status">正在载入街区…</p>
-<section id="music-tools" class="place-tools" hidden>
-  <h2>自动演奏钢琴</h2><p class="subtle">导入自己的 MIDI 或 MusicXML，琴键、踏板和五线谱会随音乐同步。</p>
-  <div class="summary"><span>音源</span><strong id="music-source">未启用</strong></div>
-  <button id="music-audio" disabled>启用声音</button>
-  <button id="music-ace" disabled>载入 009 最新作品</button>
-  <label>选择乐谱 <input id="music-file" type="file" accept=".mid,.midi,.xml,.musicxml" disabled></label>
-  <span id="music-file-state" aria-live="polite">尚未选择乐谱</span>
-  <div id="music-score" aria-label="五线谱"></div>
-  <div class="music-transport">
-    <button id="music-export" disabled>导出 MIDI</button>
-    <button id="music-play" disabled>播放</button><button id="music-pause" disabled>暂停</button>
-    <label>位置 <input type="range" id="music-seek" min="0" max="0" value="0" step=".01" disabled></label>
-    <span id="music-time">0:00 / 0:00</span>
-    <label>速度 <select id="music-speed" disabled><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
-    <label>音量 <input type="range" id="music-volume" min="0" max="1" step=".01" value=".72" disabled></label>
-  </div>
-  <a href="/licenses/open-grand.txt" target="_blank" rel="noopener">Open Grand 音源与乐谱软件许可</a>
-  <details><summary>单键试听</summary><div class="music-keys"><button data-midi="60" disabled>C4</button><button data-midi="62" disabled>D4</button><button data-midi="64" disabled>E4</button><button data-midi="67" disabled>G4</button></div></details>
-</section>
 <section id="workshop-tools" class="place-tools" hidden>
   <h2>创作工作室</h2><div class="summary"><span>展出</span><strong id="workshop-status" data-workshop-state="unavailable">未连接受控工作室</strong></div>
   <p class="subtle">屏幕仅显示居民明确授权的作品；私稿不显示。</p>
