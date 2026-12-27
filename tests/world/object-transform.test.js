@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { threeSceneHost } from '../../modules/rendering/ThreeView.js';
+import { threeSceneHost } from '../../modules/world/runtime/ThreeSceneHost.js';
 import { describe, expect, it, vi } from 'vitest';
 import { physicsManifestForUniformScale, uniformScaleValue } from '../../modules/world/runtime/ObjectTransform.js';
 import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';

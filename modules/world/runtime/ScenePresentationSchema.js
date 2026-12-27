@@ -66,4 +66,3 @@ export function parseScenePresentation(input={}){
     if(light.target&&coincident(light.position,light.target))throw fail('SCENE_EXPORT_DIRECTION_INVALID');
   return state;
 }
-

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { threeSceneHost } from '../../modules/rendering/ThreeView.js';
+import { threeSceneHost } from '../../modules/world/runtime/ThreeSceneHost.js';
 import { expect, it, vi } from 'vitest';
 import { WorldRuntime } from '../../modules/world/runtime/WorldRuntime.js';
 

@@ -205,7 +205,7 @@ export interface SceneStylePack {
   id:string;
   version:string;
   requires:string[];
-  material:{mode:'standard'|'toon'|'flat';roughness:number;metalness:number;unsupported:'preserve'|'reject'};
+  material:{mode:'standard'|'toon'|'flat'|'ink';roughness:number;metalness:number;unsupported:'preserve'|'reject'};
   lighting:{ambient:number;directional:number};
   scene:{background:string;fog?:{color:string;near:number;far:number}};
   postprocessing:{exposure:number;toneMapping:'aces'|'linear';shadows:boolean};

@@ -1,4 +1,4 @@
-import { threeSceneHost } from '../../../modules/rendering/ThreeView.js';
+import { threeSceneHost } from '../../../modules/world/runtime/ThreeSceneHost.js';
 import { WorldRuntimeKernel } from '../../../modules/world/runtime/WorldRuntimeKernel.js';
 import { PhysicsSystem } from '../../../modules/world/runtime/systems/PhysicsSystem.js';
 import { TransformPhysicsBackend } from '../../../modules/physics/PhysicsBackend.js';

@@ -44,4 +44,3 @@ export function createInkPass(renderer, scene, camera) {
   pipeline.outputNode = filtered;
   return { camera, render: () => pipeline.render(), dispose() { filtered.dispose(); input.dispose(); pipeline.dispose(); layer.dispose(); } };
 }
-
