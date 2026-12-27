@@ -47,3 +47,7 @@ AgentScape 自身代码独立实现，并使用 `package.json` 和服务端 `req
 ## Open Grand optional piano
 Selected browser code and Lune Physical solver: [o-zhu/open_grand](https://github.com/o-zhu/open_grand/tree/8f903739cf8bd0d9ed19c35a2953fc8e74f1d0dd) (MIT); fitted parameters: CC BY 4.0. The optional score viewer uses OpenSheetMusicDisplay.
 [Shipped attributions and licenses](public/licenses/open-grand.txt). No upstream repertoire or recordings are bundled.
+
+## Cloud Lab cumulus scaffold
+
+[lovisdotio/cloud-lab](https://github.com/lovisdotio/cloud-lab/tree/ca81df11147cdfc32b9a65cac83fc8c7dc6e5ba3/engine) (MIT, Lovis Odin). Adapted cumulus form generation only; [shipped license](public/licenses/cloud-lab.txt). No external runtime dependency or upstream noise data.

@@ -24,8 +24,9 @@ export function createWeatherAtmosphere({span,color,nightColor,clearDensity=1.3,
     fog.density=clearDensity/span*density*(1+.22*humidity+.18*precipitation);
     fog.color.copy(palette[weather]??base).lerp(night,(1-daylight)*.82);
     if(clouds){
+      if(clouds.form==='cumulus')clouds.seed=state.cloudSeed??cloudLayer.seed??18;
       clouds.coverage=Math.min(1,(cloudCoverage[weather]??.48)+humidity*.08);
-      clouds.density=.035+(clouds.coverage-.4)*.12+precipitation*.035;
+      clouds.density=(.035+(clouds.coverage-.4)*.12+precipitation*.035)*(clouds.form==='cumulus'?4:1);
       clouds.illumination=.16+daylight*.84;
       const a=MathUtils.degToRad(state.sunAzimuth??238),e=MathUtils.degToRad(state.sunElevation??35);
       clouds.sunDirection=[Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e)];

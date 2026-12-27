@@ -228,7 +228,7 @@ export class WebGpuPostFxPipeline {
   configureAtmosphere({clouds=null,lightShafts=null}={}){
     if(!this.enabled)return false;
     const next=clouds&&typeof clouds==='object'?clouds:null;
-    const changed=Boolean(next)!==Boolean(this.cloudSource);
+    const changed=Boolean(next)!==Boolean(this.cloudSource)||next?.form!==this.cloudSource?.form;
     this.cloudSource=next;
     this.raySource=lightShafts?.light?.isDirectionalLight===true?lightShafts:null;
     this.syncAtmosphere(changed);
@@ -293,12 +293,12 @@ export class WebGpuPostFxPipeline {
     if(this.options.antialias==='taa'&&(!this.camera.isPerspectiveCamera||this.camera.view?.enabled||this.camera.reversedDepth||this.renderer.reversedDepthBuffer||this.renderer.xr?.isPresenting)){
       throw new Error('TEMPORAL_VIEW_UNSUPPORTED');
     }
+    if(this.clouds?.update(this.cloudSource))this.resetTemporalHistory();
     this.updateTemporalView(camera);
     if(this.aoNode&&this.options.ao.resolutionScale==='auto'){
       const size=this.renderer.getDrawingBufferSize?.(this.aoSize);
       this.aoNode.resolutionScale=resolveGtaoResolution('auto',size?.x,size?.y);
     }
-    this.clouds?.update(this.cloudSource);
     if(this.rayNode){
       const settings=this.raySource;
       this.rayNode.density.value=bounded(settings.density,.65,0,3)*bounded(this.rayLight.intensity,1,0,4)/3;
@@ -328,12 +328,12 @@ export class WebGpuPostFxPipeline {
       ...(this.aoNode?{gtao:{resolutionScale:this.aoNode.resolutionScale,policy:this.options.ao.resolutionScale==='auto'?'auto':'fixed',
         samples:this.aoNode.samples.value,reconstruction:this.aoNode.resolutionScale<1?this.options.ao.reconstruction:'native'}}:{}),
       ...(this.raySource?{lightShafts:{status:this.rayNode?'active':'waiting-for-shadow',steps:RAY_STEPS,resolutionScale:.5,method:'shadow-map-raymarch'}}:{}),
-      ...(this.clouds?{volumetricClouds:{steps:CLOUD_STEPS,method:'depth-clipped-raymarch',cloudShadows:false}}:{})
+      ...(this.clouds?{volumetricClouds:{steps:this.clouds.steps??CLOUD_STEPS,method:'depth-clipped-raymarch',cloudShadows:false,...(this.clouds.form==='cumulus'?{form:'cumulus'}:{})}}:{})
     });
   }
 
   disposeGraph() {
-    this.clouds=null;
+    this.clouds?.dispose();this.clouds=null;
     this.temporalView=null;this.temporalFrames=0;
     this.rayNode?.dispose();this.rayNode=null;this.rayTint=null;
     this.antialiasNode?.dispose?.();
