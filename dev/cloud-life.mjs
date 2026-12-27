@@ -72,7 +72,7 @@ try{
   }
   desk=cloudDesk({...config,...pair,notify,clearViewer});
   console.log('Role pair ready');
-  await withLifeWorkshop({directory,browser,...pair,onDisplay:active=>desk.room?undefined:notify(active)},async api=>{
+  await withLifeWorkshop({directory,browser,workspaceBrowserOptions:{channel:'chrome'},...pair,onDisplay:active=>desk.room?undefined:notify(active)},async api=>{
     workshop=api;
     const call=await connect(a.token),review=await connect(b.token);
     let latest,reviewId,draft;

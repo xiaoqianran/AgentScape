@@ -34,7 +34,7 @@ try{
   const authorRole=role('creation_artist'),reviewerRole=role('creation_critic');
   heartbeat=setInterval(()=>{try{bridge.heartbeat(session.worldSessionId,session.studioToken);}catch{}},10000);heartbeat.unref();
   terminal=createInterface({input:stdin,output:stdout});
-  await withLifeWorkshop({directory,browser,roles,authorRole,reviewerRole,onDisplay:notify},async api=>{
+  await withLifeWorkshop({directory,browser,workspaceBrowserOptions:{channel:'chrome'},roles,authorRole,reviewerRole,onDisplay:notify},async api=>{
     workshop=api;let latest;
     page.once('close',()=>terminal.close());
     console.log('Life 创作工作室：draft <HTML文件路径> | publish | show [版本hash] | hide | review approve|changes-requested | quit');
