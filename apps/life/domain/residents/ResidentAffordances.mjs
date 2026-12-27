@@ -48,11 +48,14 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     return wetness!==null&&wetness<=condition.maxWetness;
   };
   const allowed=(actor,target,request=null)=>authorize({actor,target,request})===true;
-  function discover(scene,actor){
+  function perceived(scene,actor){
     const perception=scene.observeAgents({actorIds:[actor],view:'actor'}).observations?.[0];
     if(perception?.actorId!==actor||perception.view!=='actor'||perception.status!=='observed')return [];
+    return perception.observations??[];
+  }
+  function discover(scene,actor){
     const out=[];
-    for(const {id:target,distance} of perception.observations??[]){
+    for(const {id:target,distance} of perceived(scene,actor)){
       if(!Number.isFinite(distance)||distance<0)continue;
       if(!allowed(actor,target))continue; // Filter before inspecting any private state.
       let item;
@@ -72,6 +75,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
         }
         if(available){
           const action='use:'+target+':'+ref(p);
+          if(conditions.has(action)&&!allowed(actor,target))continue;
           out.push({action,target,need:p.need,approach,distance,compiled,bindings,conditionAvailable:conditionAvailable(scene,action,target)});
         }
       }
@@ -97,10 +101,15 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     const selected=discover(scene,actor).find(c=>c.action===action);
     if(!selected)return denied('OBJECT_PURPOSE_UNAVAILABLE');
     if(!selected.conditionAvailable)return denied('OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
-    const {target,compiled,bindings}=selected;
+    const {target,compiled,bindings}=selected,conditioned=conditions.has(action);
     const result=await runSkillRecipe(scene,compiled,{actor,bindings,waitJob,requirePhysics:true,
-      authorize:req=>req.actor===actor&&req.target===target&&allowed(actor,target,req.request),
-      ...(conditions.has(action)?{checkAvailability:req=>req.target===target&&conditionAvailable(scene,action,target)}:{})});
+      authorize:req=>req.actor===actor&&req.target===target&&
+        (!conditioned||req.request===null||allowed(actor,target))&&allowed(actor,target,req.request),
+      // A previous observation or coarse grant cannot reveal a now-hidden
+      // surface's state between steps. Require fresh actor-view membership
+      // and broad permission before touching the actual mounted sensor.
+      ...(conditioned?{checkAvailability:req=>req.actor===actor&&req.target===target&&allowed(actor,target)&&
+        perceived(scene,actor).some(item=>item.id===target&&Number.isFinite(item.distance)&&item.distance>=0)&&conditionAvailable(scene,action,target)}:{})});
     if(result.status==='succeeded')return {verified:true,jobs:result.value.steps.map(s=>s.jobId)};
     const reason=result.value.steps.at(-1)?.evidence?.reason;
     return {...denied(result.value.reason),...(/^[A-Z][A-Z0-9_]{0,100}$/.test(reason??'')?{stepReason:reason}:{})};

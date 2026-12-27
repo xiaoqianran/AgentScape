@@ -47,7 +47,11 @@ object. Invalid thresholds, extra fields, absent catalogue recipe versions and d
 Missing, inactive, retired or unsampleable mounts fail closed. An unchanged
 target ID recreated in the same scene cannot inherit the retired sample.
 Visibility, actual capability, need/profile, cooldown and actor/step permission
-remain independent; no condition on a recipe means previous behavior.
+remain independent; no condition on a recipe means previous behavior. Each
+conditioned step requires a fresh actor-view observation of that exact target
+and current broad target grant as well as its concrete request permission.
+A previous selection or concrete grant alone cannot sample a now-hidden or
+broadly revoked surface.
 
 The generic trusted host-only runSkillRecipe options also accept an optional
 synchronous checkAvailability callback for a concrete step. This is not part
@@ -78,7 +82,11 @@ can set this callback. Existing callers that omit it do not change.
   the guide to about 0.384 m. Expose it to real rain between the open and
   close jobs; moisture reaches 0.39346934. The second job is not created.
   The low-level recipe reports failure with the first verified receipt and
-  does not falsely claim success or undo it.
+  does not falsely claim success or undo it. Independent dry/wet pairs move
+  the actor outside real perception or withdraw only the broad target grant
+  after a verified open. The same reason is returned for dry and wet in each
+  pair, with zero subsequent jobs and zero mounted vertical-probe reads after
+  the explicit trusted diagnostic.
 - The reading corner saves the existing optional moisture and quiesced power
   codecs and its real articulated position. A new scene requires the codecs
   and explicit mount/host approval; stored moisture alone cannot satisfy a
