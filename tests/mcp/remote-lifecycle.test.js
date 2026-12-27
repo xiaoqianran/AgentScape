@@ -94,6 +94,8 @@ it('partial rotation preserves current solver position after fixed ticks with un
   const receipt=await a.execute(plan.operation,plan.params,plan.options);
   expect((await a.inspectPhysics(world,'falling')).data.position).toEqual(falling.data.position);
   expect(await a.execute(plan.operation,plan.params,plan.options)).toEqual(receipt);
+  // Alias and v1 share the same application handler and receipt namespace.
+  expect((await a.call('scene_patch_transform',{...plan.params,expectedRevision:plan.options.expectedRevision,requestId:plan.options.requestId},{world})).data).toEqual(receipt.data);
   await expect(b.execute(plan.operation,plan.params,plan.options)).rejects.toMatchObject({code:'SESSION_NOT_FOUND'});
   await expect(a.execute('world.create',{}, {requestId:'invalid'})).rejects.toMatchObject({code:'INVALID_ARGUMENTS',usage:true});
   await expect(a.inspectPhysics('invalid','falling')).rejects.toMatchObject({code:'INVALID_ARGUMENTS',usage:true});

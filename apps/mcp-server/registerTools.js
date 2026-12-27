@@ -2,6 +2,7 @@ import { expectedSceneRevision, navigationInput, physicsInspectInput } from '../
 import { sceneRevisionInputSchema } from '../../application/scene/SceneRevisionContract.js';
 import { readWorldRevisions } from '../../modules/world/runtime/WorldRevisions.js';
 import {commerceCommandSchema} from '../../modules/commerce/CommerceSystem.js';
+import {residentCapabilityGrants} from '../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 import * as z from 'zod/v4';
 import { AGENT_STUDIO_MCP_SET } from '../../application/agent/StudioMcpAllowlist.js';
 import { operations, sceneInteractionSchema, scenePerceptionSchema, worldAcceptanceCheckSchema, sceneAcceptanceCheckSchema, transformTransactionSchema } from '../../application/scene/SceneContracts.js';
@@ -18,7 +19,8 @@ import { createHeadlessGLTFLoader } from './HeadlessGLTFLoader.js';
 import { publicMcpError } from './errorDiagnostics.js';
 import { exportSceneGLB, sceneGLBOptions } from '../../application/world-authoring/SceneGLBExport.js';
 import { registerStudioProjectTools } from './StudioProjectToolContracts.js';
-import { dispatchWorldOperation, listWorldOperations, patchTransformParams, worldOperationInputs, worldOperationRequestSchema } from '../../application/scene/WorldOperationProtocol.js';
+import { dispatchWorldOperation, listWorldOperations, worldOperationInputs, worldOperationRequestSchema } from '../../application/scene/WorldOperationProtocol.js';
+import { bindPatchTransformOperation,patchTransformInput } from '../../application/scene/SceneTransformPatch.js';
 const id=z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);
 const targetId=z.string().min(1).max(256);
 const vec=z.array(z.number().finite().min(-100).max(100)).length(3);
@@ -43,7 +45,8 @@ const sceneRecord=schema=>z.record(z.string(),z.unknown()).meta({
 const sceneSessionTools=new Set(['session_create','session_status','session_close']);
 
 export function registerTools(server,manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope,toolProfile='full',actorRoles}={}) {
- const registry=createOperationRegistry(manager,owner,assets,studioBridge,{agentOnly,projectScope,toolProfile,actorRoles});
+ const patchTransform=bindPatchTransformOperation((world,fn,options)=>manager.run(owner,world,fn,options));
+ const registry=createOperationRegistry(manager,owner,assets,studioBridge,{agentOnly,projectScope,toolProfile,actorRoles,patchTransform});
  for(const {name,description,inputSchema,execute:fn} of registry.values()){
   server.registerTool(name,{description,inputSchema},async(a,extra)=>{
   try {
@@ -77,14 +80,17 @@ export function registerTools(server,manager,owner,assets,studioBridge=null,{age
       const entry=registry.get(name);
       if(!entry)throw new Error('OPERATION_UNAVAILABLE');
       return entry.execute(entry.inputSchema.parse(args),extra);
-    });
+    },{patchTransform:args=>{
+      if(!registry.has('scene_patch_transform'))throw new Error('OPERATION_UNAVAILABLE');
+      return patchTransform(args,extra);
+    }});
     return {isError:!result.ok,content:[{type:'text',text:JSON.stringify(result)}]};
   });
  }
 }
 
 // Each registry is bound to one authenticated owner and profile.
-export function createOperationRegistry(manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope,toolProfile='full',actorRoles}={}){
+export function createOperationRegistry(manager,owner,assets,studioBridge=null,{agentOnly=false,projectScope,toolProfile='full',actorRoles,patchTransform=bindPatchTransformOperation((world,fn,options)=>manager.run(owner,world,fn,options))}={}){
  const registry=new Map();
  const session={worldSessionId:z.uuid()};
  const sceneSession={worldSessionId:z.uuid().optional()};
@@ -95,7 +101,7 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   registry.set(name,{name,description,inputSchema:z.object(shape).strict(),execute:fn});
  };
  if(actorRoles){
-  add('studio_actor_grant','Grant a short-lived bearer capability for one actor in one explicitly selected live Studio world. The returned token is secret and cannot use owner MCP.',{worldSessionId:z.uuid(),actorId:id,ttlSeconds:z.number().int().min(30).max(900).default(600)},a=>actorRoles.grant(owner,a));
+  add('studio_actor_grant','Grant a short-lived bearer capability for one actor in one explicitly selected live Studio world. Optional asset-articulation scope permits the resident to operate visible verified physical joints; default is no added capabilities. The returned token is secret and cannot use owner MCP.',{worldSessionId:z.uuid(),actorId:id,ttlSeconds:z.number().int().min(30).max(900).default(600),capabilities:residentCapabilityGrants.default([])},a=>actorRoles.grant(owner,a));
   add('studio_actor_revoke','Revoke an owned actor capability. Previously accepted physical actions may still finish; no new role commands are admitted.',{grantId:z.uuid()},a=>actorRoles.revoke(owner,a.grantId));
  }
  add('studio_pair_create','Create a short-lived one-time pairing code for an explicitly approved local Studio world. The bearer token is never delivered to the browser.',{},()=>studioBridge.pair(owner));
@@ -259,24 +265,7 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   },e);
  });
  add('scene_apply','For built-in objects use scene_prefab instantiate, with member asset builtin://agent, builtin://table, builtin://cup or builtin://cabinet. For custom geometry use scene_add_model. Remove with {type:"remove",id}. Apply structured scene edits with revision protection and explicit partial results. Use type=setPresentation to replace the creative rig (camera, lights, HDRI environment, optional cloudPreset:"cloud-lab-cumulus"); carry forward unchanged fields from scene_observe. Omit cloudPreset to inherit the world sky. An empty presentation clears the rig.',{...sceneSession,requestId:z.uuid(),expectedRevision:z.number().int().nonnegative().optional(),operations:z.array(sceneRecord(operations)).min(1).max(32)},(a,e)=>sceneRun(a,'apply',{requestId:a.requestId,expectedRevision:a.expectedRevision,operations:a.operations},async s=>{await attachSceneAssets(s,a.operations.map(op=>op.type==='add'?op.model?.asset:op.asset));return s.host.scene.apply({expectedRevision:a.expectedRevision,operations:a.operations});},e));
- if(!projectScope) add('scene_patch_transform','Atomically patch specified fields of an idle managed object in a private headless world. Unspecified pose fields use current solver values. Requires revision and requestId; not a physical verification.',{
-  ...session,...patchTransformParams.shape,requestId:z.uuid(),expectedRevision:expectedSceneRevision
- },(a,e)=>{
-  const {worldSessionId,requestId,expectedRevision,id,changes}=a;
-  patchTransformParams.parse({id,changes});
-  return manager.run(owner,worldSessionId,s=>{
-   const {scene,world}=s.host;
-   if(world.simulation.running)throw new Error('POSE_PATCH_OFFLINE_ONLY');
-   // Headless idle worlds have no frame loop. inspectPhysics refuses a live
-   // action, and the existing scene.apply acquires its exclusive edit lock
-   // synchronously before yielding. manager.run excludes all remote writes.
-   const pose=scene.inspectPhysics({id});
-   if(pose.revision!==expectedRevision)throw new Error('REVISION_CONFLICT');
-   if(!world.store.has(id))throw new Error('OBJECT_NOT_FOUND');
-   const transform={position:pose.position,quaternion:pose.quaternion,scale:world.store.get(id).object.scale.x,...changes};
-   return scene.apply({expectedRevision,operations:[{type:'setTransform',id,transform}]});
-  },{signal:e?.signal,requestId,fingerprint:JSON.stringify(['scene_patch_transform',{id,changes,expectedRevision}])});
- });
+ if(!projectScope) add('scene_patch_transform','Atomically patch specified fields of an idle managed object in a private headless world. Unspecified pose fields use current solver values. Requires revision and requestId; not a physical verification.',patchTransformInput.shape,patchTransform);
  if(!projectScope) add('scene_transform_transaction','Apply 2–16 managed object poses together in a private offline world. Requires requestId and current revision. No scale, assets, native Studio objects or physics actions.',{
   worldSessionId:z.uuid(),...transformTransactionSchema.shape
  },(a,e)=>{
