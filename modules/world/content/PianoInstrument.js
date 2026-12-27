@@ -30,15 +30,16 @@ export function createRehearsalPiano(THREE,{id='piano',position=[0,0,0],yaw=0,ob
   const travel=key=>Math.max(0,key.rest-object.worldToLocal(key.tip.getWorldPosition(scratch)).y);
 
   let lastKeys=new Set(),lastPedals=new Set(),onFrame=()=>{};
-  function animate(keysDown,pedalsDown,state) {
-    for(const midi of new Set([...lastKeys,...keysDown.keys()])){
+  function animate(keysDown,pedalsDown,state,motion) {
+    for(const midi of new Set([...lastKeys,...keysDown.keys(),...(motion?.keys()??[])])){
       if(pulses.has(midi))continue;
       const key=keys.get(midi),velocity=(keysDown.get(midi)??0)/127;
-      key.pivot.rotation.x=velocity?keyAngle(key.black,velocity,.1):0;
-      geometry.setHammer(midi,key.pivot.position.x,velocity);
+      const pose=motion?.get(midi);
+      key.pivot.rotation.x=motion?(pose?.key??0)*(key.black?.112:.065):(velocity?keyAngle(key.black,velocity,.1):0);
+      geometry.setHammer(midi,key.pivot.position.x,motion?(pose?.hammer??0):velocity);
     }
     for(const cc of new Set([...lastPedals,...pedalsDown.keys()]))geometry.pedals.get(cc).rotation.x=(pedalsDown.get(cc)??0)*.18;
-    lastKeys=new Set(keysDown.keys());lastPedals=new Set(pedalsDown.keys());onFrame(state);
+    lastKeys=new Set([...keysDown.keys(),...(motion?.keys()??[])]);lastPedals=new Set(pedalsDown.keys());onFrame(state);
   }
 
   async function bindAudio(nativeAudio,listener,makeTransport) {

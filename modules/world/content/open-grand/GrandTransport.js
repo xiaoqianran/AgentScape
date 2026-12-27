@@ -1,6 +1,6 @@
 // Playback, score cursor and mesh animation share a single AudioContext clock.
 import worklet from './LuneProcessor.js?worker&url';
-import {concertSettings,performancePlan} from './Performance.js';
+import {concertSettings,performancePlan,motionAt} from './Performance.js';
 import {packEvents} from './upstream/audio/sequence.mjs';
 const solver=new URL('./lune.wasm',import.meta.url);
 const model=new URL('./lune.bin',import.meta.url);
@@ -112,7 +112,7 @@ export async function createGrandTransport(context,destination,draw=()=>{},stere
   function update(force=false){if(!score||closed||(!playing&&!force))return;const t=pos();
     while(cursor<events.length&&events[cursor][0]<=t)apply(state,events[cursor++]);
     if(playing&&t>=score.duration){playing=false;base=score.duration;state=empty();resumable=false;}
-    draw(playing?state.keys:new Map(),playing?state.pedals:new Map(),read());
+    draw(playing?state.keys:new Map(),playing?state.pedals:new Map(),read(),playing?motionAt(plan,t/speed,state.pedals.get(64)??0):new Map());
   }
   function park(t,ring){
     const id=++revision;

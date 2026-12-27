@@ -1,7 +1,7 @@
 // Adapter for the pinned Open Grand audio-only transport; no songs or mechanism study.
-import {plan,concertPreset} from './upstream/audio/sequence.mjs';
+import {plan,concertPreset,atOrBefore} from './upstream/audio/sequence.mjs';
 import {preparedEngine} from './upstream/audio/transport.mjs';
-import {strike} from './upstream/action/action.mjs';
+import {strike,stateAt} from './upstream/action/action.mjs';
 const blows=Array.from({length:128},(_,i)=>strike(60,i).speed);
 export const concertSettings=Object.freeze({...concertPreset});
 export function makeEngine(module,parameters,rate,value=concertSettings){
@@ -28,4 +28,19 @@ export function prepareSeek(e,events,start,value){
   while(e.clock<end)e.render(L,R,0,Math.min(L.length,end-e.clock));
   const {clock,origin,index,scorePedals,pedals,keys}=e;
   return {active:false,rate,clock,origin,index,scorePedals,pedals,keys,memory:null,luneMemory:e.lune.snapshot()};
+}
+
+ // Display the same action trajectories as the score planner, not merely
+ // a held key at a velocity-dependent fixed angle.
+export function motionAt(plan,time,pedal){
+  const active=new Map(),seen=new Set(),strokes=plan.strokes;
+  for(let i=atOrBefore(strokes,time,'start');i>=0;i--){
+    const s=strokes[i];
+    if(s.latestEnd<time-.3)break;
+    if(seen.has(s.midi))continue;
+    seen.add(s.midi);
+    const m=stateAt(s.midi,s.velocity,time-s.start,s.end-s.start,pedal,s.from);
+    if(m.key||m.hammer)active.set(s.midi,m);
+  }
+  return active;
 }

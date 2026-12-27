@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {makeEngine,performancePlan,prepareSeek,concertSettings} from '../../modules/world/content/open-grand/Performance.js';
+import {makeEngine,performancePlan,prepareSeek,concertSettings,motionAt} from '../../modules/world/content/open-grand/Performance.js';
 import {preparedEngine} from '../../modules/world/content/open-grand/upstream/audio/transport.mjs';
 import {plan,concertPreset} from '../../modules/world/content/open-grand/upstream/audio/sequence.mjs';
 import {strike} from '../../modules/world/content/open-grand/upstream/action/action.mjs';
@@ -31,4 +31,13 @@ it('retains exact resonance across parked sample boundaries, and worker snapshot
 it('preserves continuous CC64/66/67 and releases unclosed pedals at score end',()=>{
   const p=performancePlan({...v,pedals:[{time:.1,cc:64,down:.6},{time:.15,cc:66,down:1},{time:.2,cc:67,down:.5}]},2);
   expect(p.events.filter(e=>e[1]===3).slice(-3)).toEqual([[.35,3,64,0],[.35,3,66,0],[.35,3,67,0]]);
+});
+
+it('drives visible keys and hammers with the same continuous planned strike',()=>{
+  const p=performancePlan(v),first=p.strokes[0];
+  const early=motionAt(p,(first.start+first.time)/2,0).get(first.midi);
+  const contact=motionAt(p,first.time,0).get(first.midi);
+  expect(early.hammer).toBeGreaterThan(0);expect(early.hammer).toBeLessThan(contact.hammer);
+  expect(contact.hammer).toBeCloseTo(1,5);
+  expect(motionAt(p,p.duration+.5,0).size).toBe(0);
 });
