@@ -9,7 +9,7 @@ import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectT
 import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPracticeBinding} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
 import {residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
-import {assertUseEpisodeScope} from './ResidentMemory.mjs';
+import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
 import {workAction} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
@@ -279,7 +279,7 @@ export async function withResidentShiftHost(options,serve){
           const finance=finances(Math.floor(at/1440));
           const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
-          details={memory,agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
+          details={memory:residentMemoryView(memory,memoryScope(resident)),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
         return {autonomy:{...visible,lesson:lesson(state.piano),...details,balance:wallet.balance,
           ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
@@ -290,6 +290,7 @@ export async function withResidentShiftHost(options,serve){
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
           fault:fault||v.fault,positions:poses,...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
+        const peer=record.peerState??initial();
         const complete=record.receipts.filter(r=>r.status==='verified');
         const byId=new Map(events.map(e=>[e.id,e]));
         const label=r=>byId.get(r.id).label;
@@ -306,7 +307,7 @@ export async function withResidentShiftHost(options,serve){
             const {peer,...own}=r;return own;
           }),
           ...(allow(resident)?autonomy(v.gameMinute,true):{}),
-          ...(duo&&allow(residentIds[1])?{peerState:{...(record.peerState??initial()),paused:record.autonomy?.paused??false}}:{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
+          ...(duo&&allow(residentIds[1])?{peerState:{...peer,...(peer.memory?{memory:residentMemoryView(peer.memory,memoryScope(residentIds[1]))}:{}),paused:record.autonomy?.paused??false}}:{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
       };
       async function wake(){
         const v=await clock.tick(principal);

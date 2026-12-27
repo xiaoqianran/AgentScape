@@ -147,13 +147,23 @@ The host writes it together with the same committed world bundle and resident
 state, after restoring the prior world on a blocked sequence. Neither the
 policy nor a remote client can submit a memory event.
 
-The index retains at most 64 episodes within 30 simulated days; it is not a
-complete transcript, vector database or proof of current physics. Its world key
-and resident ID are checked against the private saved host scope, and the
-authoritative calendar bounds historical reads. Legacy v1 checkpoints without
-the optional index remain readable; their valid recent history is a fallback,
-not a fabricated set of old indexed job receipts. Older strict readers may
-reject the new optional field, so back up before downgrading.
+The index retains at most 64 episodes within the last 30 simulated days. Every
+committed resident outcome prunes it, including ordinary waiting and rest.
+An idle/reopened checkpoint can still contain expired rows until the next
+actual commit; both historical queries and detached owner/own-resident
+projections exclude them against the current authoritative game minute.
+A query for an older as-of time cannot recover episodes outside that window.
+The standalone eight-entry history and daily summaries retain their existing
+compatibility and are not a claim of complete erasure.
+
+The index is not a complete transcript, vector database or proof of current
+physics. Its world key and resident ID are checked against the private saved
+host scope. Legacy v1 checkpoints without the optional index remain readable;
+their recent, in-window typed history is a fallback, not a fabricated set of
+old indexed job receipts. Verified fallback requires the same actual engine
+job-ID format and distinct IDs; legacy malformed IDs remain plain history,
+not verified recall. Older strict readers may reject the new optional field,
+so back up before downgrading.
 
 Live affordance discovery still performs visibility, recipe version and actor
 authorization checks first. A successful dynamic use cools down for 180 game
@@ -171,7 +181,9 @@ the short history but its cooldown remains; another version works, a fresh
 host epoch reopens the save, a later simulated day permits a new action, and
 revoked access cannot use remembered evidence. Scope/future/format corruption
 is rejected, and migration from an index-less checkpoint only records a new
-actual committed use.
+actual committed use. Advancing idle time past both retention boundaries then
+committing ordinary actions preserves a recent episode before pruning the
+final expired one, without resurrecting old as-of results.
 
 The Dec 27 CPU experiment used synthetic 10,000 residents with 24 events each:
 scoped recent-128 SQLite measured 34.81 MiB, P95 0.425 ms; optimized FTS5 measured

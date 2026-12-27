@@ -157,10 +157,39 @@ it.each(layouts)('retains committed use evidence through nine actual blocked job
     const migrated=await f.act(host,1560,alternate);
     expect(migrated.event).toMatchObject({minute:1560,action:alternate,status:'verified'});
     expect(migrated.view.autonomy.memory.useEpisodes.events).toEqual([migrated.event]);
+    const recent=await f.act(host,43200,primary);
+    expect(recent.event).toMatchObject({minute:43200,action:primary,status:'verified'});
+    expect(recent.view.autonomy.memory.useEpisodes.events.map(e=>e.minute)).toEqual([1560,43200]);
+  });
+  f.revoke();f.setMinute(44761); // 30 simulated days + 1 minute after the migrated use
+  await f.open(async host=>{
+    const raw=await f.disk.read(),scope={worldKey,actorId:actor,gameMinute:44761};
+    // An idle reopen advances the clock, but doesn't rewrite the world.
+    expect(raw.autonomy.memory.useEpisodes.events.map(e=>e.minute)).toEqual([1560,43200]);
+    expect(host.observe(f.owner).autonomy.memory.useEpisodes.events.map(e=>e.minute)).toEqual([43200]);
+    expect(host.observe(f.resident).autonomy.memory.useEpisodes.events.map(e=>e.minute)).toEqual([43200]);
+    expect(lastUseEpisode(raw.autonomy,alternate,1560,scope)).toBeNull();
+    expect(lastUseEpisode(raw.autonomy,primary,43200,scope).minute).toBe(43200);
+    const aged=await f.act(host,44761,'wait');
+    expect(aged.event).toMatchObject({minute:44761,status:'verified'});
+    expect(aged.event.action).not.toMatch(/^use:/);
+    expect((await f.disk.read()).autonomy.memory.useEpisodes.events.map(e=>e.minute)).toEqual([43200]);
+  });
+  f.setMinute(86401);
+  await f.open(async host=>{
+    const raw=await f.disk.read();
+    expect(raw.autonomy.memory.useEpisodes.events.map(e=>e.minute)).toEqual([43200]);
+    expect(host.observe(f.owner).autonomy.memory.useEpisodes).toBeUndefined();
+    expect(host.observe(f.resident).autonomy.memory.useEpisodes).toBeUndefined();
+    expect(lastUseEpisode(raw.autonomy,primary,43200,{worldKey,actorId:actor,gameMinute:86401})).toBeNull();
+    const aged=await f.act(host,86401,'wait');
+    expect(aged.event).toMatchObject({minute:86401,status:'verified'});
+    expect(aged.event.action).not.toMatch(/^use:/);
+    expect((await f.disk.read()).autonomy.memory.useEpisodes).toBeUndefined();
   });
   console.log('resident-use-proof',JSON.stringify({world:layout.name,worldKey,first:first.use.jobs,blocked:9,
     beforeRestart:before.events.length,afterNextDay:saved.autonomy.memory.useEpisodes.events.length,day:saved.autonomy.day,
-    minutes:saved.autonomy.memory.useEpisodes.events.map(e=>e.minute)}));
+    minutes:saved.autonomy.memory.useEpisodes.events.map(e=>e.minute),retention:{partial:44761,empty:86401}}));
 }),60000);
 
 it('checks chronological bounds, exact use evidence and legacy non-future history without inventing episodes',()=>{
@@ -170,6 +199,14 @@ it('checks chronological bounds, exact use evidence and legacy non-future histor
   expect(state.memory.useEpisodes).toBeUndefined();
   expect(lastUseEpisode(state,action,0,scope(10))).toBeNull();
   expect(lastUseEpisode(state,action,1,scope(10)).use.jobs).toEqual(decision.use.jobs);
+  expect(lastUseEpisode(state,action,1,scope(43201)).minute).toBe(1);
+  expect(lastUseEpisode(state,action,1,scope(43202))).toBeNull();
+  const legacyFake=structuredClone(state);legacyFake.history[0].use.jobs=['not-an-engine-job'];
+  expect(residentState.safeParse(legacyFake).success).toBe(true);
+  expect(lastUseEpisode(legacyFake,action,1,scope(10))).toBeNull();
+  legacyFake.history[0].use.jobs=[decision.use.jobs[0],decision.use.jobs[0]];
+  expect(residentState.safeParse(legacyFake).success).toBe(true);
+  expect(lastUseEpisode(legacyFake,action,1,scope(10))).toBeNull();
   state=advance(state,2,{...decision,use:{verified:false,reason:'SKILL_RECIPE_STEP_UNVERIFIED'}},false,[],0,scope(2));
   expect(state.memory.useEpisodes.events).toHaveLength(1);
   expect(lastUseEpisode(state,action,1,scope(2)).minute).toBe(1);

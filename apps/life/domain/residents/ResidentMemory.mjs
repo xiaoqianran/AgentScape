@@ -17,9 +17,10 @@ export const useEvidence=z.discriminatedUnion('verified',[
 // UUIDs), not an authorization, live observation or a replayable command.
 const episodeLimit=64,episodeMinutes=30*1440;
 const jobId=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const actualJobIds=use=>!use.verified||use.jobs.every(id=>jobId.test(id))&&new Set(use.jobs).size===use.jobs.length;
 const episode=z.strictObject({minute:count,action:useKey,source:z.enum(['rule','model','fallback']),
   status:z.enum(['verified','blocked']),use:useEvidence}).refine(e=>
-  e.use.verified===(e.status==='verified')&&(!e.use.verified||e.use.jobs.every(id=>jobId.test(id))));
+  e.use.verified===(e.status==='verified')&&actualJobIds(e.use));
 const episodeIndex=z.strictObject({version:z.literal(1),worldKey:z.uuid(),actorId:z.string().regex(new RegExp('^'+key+'$')),
   events:z.array(episode).min(1).max(episodeLimit)}).refine(({events})=>{
   const jobs=events.flatMap(e=>e.use.verified?e.use.jobs:[]);
@@ -57,15 +58,34 @@ export function assertUseEpisodeScope(state,scope){
   }
 }
 
+const windowStart=now=>Math.max(0,now-episodeMinutes);
+const windowEvents=(index,now)=>index.events.filter(e=>e.minute>=windowStart(now)&&e.minute<=now);
+
+// The committed index ages on every actual resident outcome, including a
+// normal wait or rest. Merely advancing the wall clock does not write a save.
 function appendEpisode(memory,event,scope){
-  if(!isUse(event.action)||!scope)return;
+  const previous=memory.useEpisodes,using=isUse(event.action);
+  if(!scope||!previous&&!using)return;
   if(!validMinute(scope.gameMinute)||event.minute!==scope.gameMinute)
     throw fail('LIFE_MEMORY_FUTURE');
-  const previous=memory.useEpisodes;
   if(previous&&!matchesScope(previous,scope))throw fail('LIFE_MEMORY_SCOPE_MISMATCH');
   if(previous&&event.minute<=previous.events.at(-1).minute)throw fail('LIFE_MEMORY_ORDER');
-  const events=(previous?.events??[]).filter(e=>event.minute-e.minute<=episodeMinutes).slice(-(episodeLimit-1));
-  memory.useEpisodes={version:1,worldKey:scope.worldKey,actorId:scope.actorId,events:[...events,event]};
+  const retained=previous?windowEvents(previous,scope.gameMinute):[];
+  if(using)memory.useEpisodes={version:1,worldKey:scope.worldKey,actorId:scope.actorId,
+    events:[...retained.slice(-(episodeLimit-1)),event]};
+  else if(!retained.length)delete memory.useEpisodes;
+  else if(retained.length!==previous.events.length)memory.useEpisodes={...previous,events:retained};
+}
+
+// Owner/own-resident views use the same clock window, even between writes.
+// The enclosing host detaches its returned state; never mutate the checkpoint.
+export function residentMemoryView(memory,scope){
+  const index=memory?.useEpisodes;
+  if(!index)return memory;
+  const retained=matchesScope(index,scope)&&validMinute(scope.gameMinute)?windowEvents(index,scope.gameMinute):[];
+  if(retained.length===index.events.length)return memory;
+  const {useEpisodes,...view}=memory;
+  return retained.length?{...view,useEpisodes:{...index,events:retained}}:view;
 }
 
 // Read as of game time; a newer observation cannot be used to answer an
@@ -73,12 +93,15 @@ function appendEpisode(memory,event,scope){
 // resident/world identity. A scoped index must never be read in another scope.
 export function lastUseEpisode(state,action,minute,scope){
   if(!validMinute(minute)||scope&&(!validMinute(scope.gameMinute)||minute>scope.gameMinute))return null;
+  const floor=windowStart(scope?.gameMinute??minute);
+  if(minute<floor)return null;
   const index=state.memory?.useEpisodes;
   if(index&&!matchesScope(index,scope))return null;
   let latest=null;
   for(const event of [...(index?.events??[]),...state.history]){
-    if(event.action!==action||!validMinute(event.minute)||event.minute>minute||minute-event.minute>episodeMinutes||
-      !['verified','blocked'].includes(event.status)||!useEvidence.safeParse(event.use).success||event.use.verified!==(event.status==='verified'))continue;
+    if(event.action!==action||!validMinute(event.minute)||event.minute>minute||event.minute<floor||
+      !['verified','blocked'].includes(event.status)||!useEvidence.safeParse(event.use).success||
+      event.use.verified!==(event.status==='verified')||!actualJobIds(event.use))continue;
     if(!latest||event.minute>latest.minute)latest=event;
   }
   return latest?structuredClone(latest):null;
