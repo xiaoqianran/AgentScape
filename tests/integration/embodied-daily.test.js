@@ -27,7 +27,7 @@ for(const factory of [createRapierPhysicsSystem,createJoltPhysicsSystem])describ
       store.add(id,{id,object,manifest,state:{}});physics.addObject(id,manifest,object);
     }
     add('a',-1,0,true);add('b',1,0,true);add('load',0,mass<25?.36:.72,false);
-    const tick=()=>{physics.step(1/60,store);host.bodyController.update(1/60);};
+    const tick=()=>{physics.step(1/60,store);host.update(1/60);};
     for(let i=0;i<30;i++)tick();
     const registry=new Map();
     registerInteractionSkills((name,meta,fn)=>registry.set(name,fn),{interactions:host,queries:{},ready:true});

@@ -11,9 +11,10 @@ import { assetAdmission } from '../../../asset/model/admission.js';
 import { inferCarryCapability, isCarryOperation } from '../interaction/CarryCapability.js';
 import { nativePhysicalTarget,nativeSupportContacts } from '../interaction/NativePhysicalTarget.js';
 
+import {BodyController,loadRatio} from './BodyController.js';
+
 export { DEFAULT_INTERACTION_DISTANCE };
 export class InteractionSystem {
-import {BodyController,loadRatio} from './BodyController.js';
   constructor({ store, entities=null, physics, spatial, navigation = null, locomotion = null, events, onObjectTransform = null, agentCoordinator=null }) {
     this.store = store;
     this.entities = entities;
@@ -925,6 +926,6 @@ import {BodyController,loadRatio} from './BodyController.js';
     this.updateArticulationTasks(dt);
     this.carry.update();
     this.updatePhysicalTasks(dt);
+    this.bodyController.update(dt);
   }
 }
-    this.bodyController.update(dt);
