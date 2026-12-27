@@ -272,6 +272,7 @@ export async function proveInterruptedWetRecipe(){
         await scene.setTransform({id:'awning',transform:pose([9,2.8,-2])});
         await weather(scene,rain);step(scene,600);
         assert.ok(readSceneSurfaceWetness(scene,target)>.38);
+        assert.ok(scene.observeAgents({actorIds:[actor],view:'actor'}).observations[0].observations.some(item=>item.id===target));
       }
     };
     const result=await service.execute(scene,actor,action,interrupt);
@@ -298,4 +299,56 @@ export async function proveInterruptedWetRecipe(){
     return {offered,anchor,after,wetness:readSceneSurfaceWetness(scene,target),firstJob:partial.value.steps[0].jobId,
       reason:partial.value.reason,partialEvidence:partial.value.steps.length,secondJobCreated:false};
   }finally{surface?.dispose();scene.close();}
+}
+// Independent denied-state pairs use real solver jobs and count only the
+// mounted sensor's distinctive vertical 20 m query after the first receipt.
+// The instrumentation delegates every query to the actual backend.
+export async function proveConditionObservationBoundary(){
+  installHeadlessAssetIO();
+  const results=[];
+  for(const reason of ['hidden','revoked'])for(const wet of [false,true]){
+    const scene=await openScene({project:project('Reader condition boundary '+reason+' '+wet)});
+    let surface,restoreRaycast;
+    try{
+      const actor='boundary_reader',target='boundary_dial',entry=recipe('cycle_boundary_dial',true);
+      await add(scene,target,rotary,[0,0,4],{purposes:[{need:'curiosity',recipe:entry.recipe.id,version:'1.0.0'}]});
+      await add(scene,actor,'builtin://agent',[0,0,6.3]);step(scene,30);
+      surface=mountSceneSurfaceAcoustics(scene,{surfaces:[{id:target,material:'metal',exposure:{type:'vertical-probe',localPosition:[0,1.55,0]}}]});
+      await weather(scene,dry);
+      let broad=true,counting=false,queries=0,observedAfter,wetness;
+      const authorize=({actor:a,target:t,request})=>a===actor&&t===target&&(request!==null||broad);
+      const service=residentAffordances({recipes:[entry],authorize,availability:[{target,recipe:entry.recipe.id,
+        version:'1.0.0',kind:'surface-wetness',maxWetness:.2}]});
+      const action='use:'+target+':'+entry.recipe.id+'@1.0.0';
+      assert.deepEqual(service.rank(scene,actor,{...initial(),profile:profiles[0]},0).map(r=>r.action),[action]);
+      const physics=managedHostWorld(scene).physics,raycast=physics.raycast;
+      physics.raycast=function(from,to,options){
+        if(counting&&options?.excludeId===target&&Math.abs(from[0]-to[0])<1e-8&&Math.abs(from[2]-to[2])<1e-8&&Math.abs(to[1]-from[1]-20)<1e-6)queries++;
+        return raycast.call(this,from,to,options);
+      };
+      restoreRaycast=()=>{physics.raycast=raycast;};
+      const jobs=[];
+      const outcome=await service.execute(scene,actor,action,async context=>{
+        await waitJob(context);const done=await scene.waitJob(context.job.id);jobs.push(done);
+        assert.equal(done.result.outcome.physicsVerified,true);
+        if(jobs.length!==1)return;
+        if(reason==='hidden')await scene.setTransform({id:actor,transform:pose([18,0,18])});
+        else broad=false; // Concrete request grant remains true.
+        await weather(scene,wet?rain:dry);step(scene,600);
+        wetness=readSceneSurfaceWetness(scene,target); // explicit trusted diagnostic, before counting
+        observedAfter=scene.observeAgents({actorIds:[actor],view:'actor'}).observations[0].observations.some(item=>item.id===target);
+        assert.equal(observedAfter,reason==='revoked');
+        assert.ok(wet?wetness>.38:wetness===0);
+        if(reason==='hidden')assert.ok(scene.inspect(target,{actor}).capabilities.some(c=>c.name==='close'&&c.canApproach===true));
+        counting=true;
+      });
+      const expected=reason==='hidden'?'SKILL_RECIPE_CONDITION_UNAVAILABLE':'SKILL_RECIPE_FORBIDDEN';
+      assert.equal(outcome.verified,false);assert.equal(outcome.reason,expected);
+      assert.equal(jobs.length,1);assert.equal(queries,0);
+      const coordinateAfter=coordinate(scene,target);assert.ok(coordinateAfter>.9);
+      assert.equal(scene.getJob(jobs[0].id).status,'succeeded');
+      results.push({reason,wet,wetness,observedAfter,queries,coordinateAfter,jobs:jobs.length,denial:outcome.reason,firstJob:jobs[0].id});
+    }finally{restoreRaycast?.();surface?.dispose();scene.close();}
+  }
+  return results;
 }

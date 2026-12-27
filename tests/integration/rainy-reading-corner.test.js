@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {proveRainyBaseline,proveRainyAvailability,proveInterruptedWetRecipe} from '../../examples/rainy-reading-corner/proof.mjs';
+import {proveRainyBaseline,proveRainyAvailability,proveInterruptedWetRecipe,proveConditionObservationBoundary} from '../../examples/rainy-reading-corner/proof.mjs';
 
 it('observes independent physical weather, sign power and live resident candidates in an authored reading corner',async()=>{
   const result=await proveRainyBaseline();
@@ -17,4 +17,11 @@ it('rechecks wetness before each actual job and retains the first receipt from a
   const result=await proveInterruptedWetRecipe();
   expect(result).toMatchObject({partialEvidence:1,secondJobCreated:false});
   console.log('rainy-reading-interruption',JSON.stringify(result));
+},60000);
+
+it('does not sample a hidden or broadly revoked condition after a real previous job, wet or dry',async()=>{
+  const result=await proveConditionObservationBoundary();
+  expect(result).toHaveLength(4);
+  expect(result.every(row=>row.queries===0&&row.jobs===1)).toBe(true);
+  console.log('rainy-reading-observation-boundary',JSON.stringify(result));
 },60000);
