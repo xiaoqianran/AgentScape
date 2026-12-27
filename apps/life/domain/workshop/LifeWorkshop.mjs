@@ -10,12 +10,13 @@ import {openHomeCollaboration} from '../../../agent-host/HomeCollaboration.mjs';
 import {registerHomeAuthorTools,registerHomeReviewerTools} from '../../../agent-host/HomeCollaborationTools.mjs';
 import {ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
 import {withWorldFileLock} from '../../../shared/node/WorldFileLock.js';
+import {withWorkspaceRenderer} from '../../../../services/workspace-providers/local-browser.mjs';
 
 export const workshopPlaceId='creation_studio',workshopDisplayId='creation_studio_display';
 const reviewDisplayId='creation_studio_review',path='gallery.html';
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 
-export async function withLifeWorkshop({directory,browser,roles,authorRole,reviewerRole,onDisplay=()=>{}},serve){
+export async function withLifeWorkshop({directory,browser,workspaceBrowser,workspaceBrowserOptions={executablePath:process.env.CHROMIUM_PATH||undefined},roles,authorRole,reviewerRole,onDisplay=()=>{}},serve){
   if(!roles?.active(authorRole)||!roles.active(reviewerRole)||authorRole.actorId===reviewerRole.actorId||
       authorRole.owner!==reviewerRole.owner||authorRole.worldId!==reviewerRole.worldId||
       authorRole.worldSessionId!==reviewerRole.worldSessionId||typeof serve!=='function'||typeof onDisplay!=='function')
@@ -24,10 +25,10 @@ export async function withLifeWorkshop({directory,browser,roles,authorRole,revie
   const root=join(directory,'life-workshop-'+ownerScopeHash(authorRole.owner,worldId));
   await mkdir(root,{recursive:true,mode:0o700});
   // One writer per author in this owner/world, independent of reviewer or browser.
-  return withWorldFileLock(join(root,ownerScopeHash(worldId,actorId)+'.mutex.sqlite'),async()=>{
+  return withWorldFileLock(join(root,ownerScopeHash(worldId,actorId)+'.mutex.sqlite'),()=>withWorkspaceRenderer(browser,{workspaceBrowser,launchOptions:workspaceBrowserOptions},async renderer=>{
     const ownerPrincipal={},viewerPrincipal={},reviewerDisplay={},reviewerPrincipal={};
     const scope={directory:root,worldId,actorId,principal:ownerPrincipal};
-    const host=createAgentComputerHost(browser,{owners:[{actorId,principal:ownerPrincipal},
+    const host=createAgentComputerHost(renderer,{owners:[{actorId,principal:ownerPrincipal},
       {actorId:reviewerRole.actorId,principal:reviewerPrincipal}],creative:true,ttlMs:3600000});
     const creative=bindAgentCreativeTool(host,scope),draft=bindAgentArtifactFile(host,scope);
     const reviewCreative=bindAgentCreativeTool(host,{actorId:reviewerRole.actorId,principal:reviewerPrincipal});
@@ -114,5 +115,5 @@ export async function withLifeWorkshop({directory,browser,roles,authorRole,revie
     }finally{
       closed=true;abort.abort();clearTimeout(timer);await active;await notify(false);publication?.close();await host.close();
     }
-  });
+  }));
 }
