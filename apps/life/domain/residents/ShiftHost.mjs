@@ -10,6 +10,7 @@ import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPrac
 import {lesson,rehearse} from '../music/Practice.mjs';
 import {residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
 import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
+import {legacyInstallation,installationCollection,planInstallations,installedDeviceGuard,installApprovedDevice} from './ResidentInstallations.mjs';
 import {workAction} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
@@ -52,9 +53,8 @@ const shopReceipt=z.union(['buy-lamp','place-lamp'].flatMap(activity=>[
 const playerRequest=z.union([walkReceipt,coffeeReceipt,shopReceipt]);
 const recentLimit=256,pageSize=128;
 const historyPage=z.strictObject({scope:z.string(),page:z.int().nonnegative(),walks:z.array(walkReceipt).length(pageSize)});
-const installation=z.strictObject({worldKey:z.string(),visitMinute:z.int().nonnegative(),digest:z.string().min(1),id:z.string().min(1)});
 const fileShape=z.strictObject({
-  worldKey:z.uuid().optional(),installation:installation.optional(),
+  worldKey:z.uuid().optional(),installation:legacyInstallation.optional(),installations:installationCollection.optional(),
   playerVersion:z.int().nonnegative().optional(),claimedStudioMinute:z.int().nonnegative().optional(),
   peerState:residentState.optional(),autonomy:residentState.optional(),schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(recentLimit).optional()});
 const fail=code=>{throw Object.assign(new Error(code),{code});};
@@ -166,10 +166,15 @@ export async function withResidentShiftHost(options,serve){
       if(actions.some(r=>archive.has(r.id)))fail('LIFE_SHIFT_BAD_CHECKPOINT');
       if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!r.activity&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
-    const enabled=options.autonomy, resident=residentIds[0];
-    const usage=enabled?.affordances?residentAffordances(enabled.affordances):null;
+    const enabled=options.autonomy, resident=residentIds[0],catalog=enabled?.affordances;
+    // Preflight the exact approval and world/visit identity before opening a
+    // scene or writing a different checkpoint.
+    const installationPlan=await planInstallations(record,catalog,clock.observe(principal).gameMinute);
+    let allowInstalled,scene,installedRows=installationPlan.rows;
+    const usage=catalog?residentAffordances({...catalog,authorize:typeof catalog.authorize==='function'?
+      query=>allowInstalled(query.target)&&catalog.authorize(query)===true:catalog.authorize}):null;
     const sceneOptions={extensionCodecs:[lifeEconomyCodec],hasPurposeRecipe:usage?.hasRecipe};
-    let scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
+    scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
     const memoryScope=actorId=>({worldKey:record.worldKey,actorId,gameMinute:clock.observe(principal).gameMinute});
     const addOffers=(intent,actor,state,minute)=>usage?withResidentOffers(intent,usage.rank(scene,actor,state,minute,memoryScope(actor))):intent;
     const duo=enabled?.policy==='duo';
@@ -188,10 +193,13 @@ export async function withResidentShiftHost(options,serve){
     const persist=async next=>{await disk.write(next);record=next;sequence++;};
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
     let poses,economyView,objects,workAvailable=false;
+    const rebindInstalled=()=>{allowInstalled=installedDeviceGuard(scene,installedRows,record,catalog);};
+    const restoreCommitted=async()=>{scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();};
     try{
+      rebindInstalled();
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
       if(migrated&&record?.playerRequests?.some(r=>r.activity))fail('LIFE_CAFE_BAD_CHECKPOINT');
-      if(!existing&&usage&&!enabled.affordances.installation)for(const object of enabled.affordances.objects??[]){
+      if(!existing&&usage)for(const object of catalog.objects??[]){
         const added=await scene.addModel(object);
         if(added.status!=='succeeded')fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
       }
@@ -239,24 +247,19 @@ export async function withResidentShiftHost(options,serve){
       if(bought.length>1||placed.length>1||Boolean(bought.length)!==(economyView.lamp.ownerId===actorId)||
           Boolean(placed.length)!==(economyView.lamp.installed&&economyView.lamp.ownerId===actorId)||bought.some(r=>r.purchase.requestId!==r.id||
           !economyView.receipts.some(w=>Object.keys(r.purchase).every(key=>w[key]===r.purchase[key]))))fail('LIFE_SHOP_BAD_CHECKPOINT');
-      if((migrated||enrolling)&&existing)await persist({...record,bundle:(await scene.save()).value});
+      if((migrated||enrolling)&&existing&&!installationPlan.pending)await persist({...record,bundle:(await scene.save()).value});
       if(!record.worldKey)await persist({...record,worldKey:crypto.randomUUID()});
-      // An approved studio handoff can add one device to its original district.
-      // Reopening without the trusted catalog leaves the object inert.
-      const handoff=enabled?.affordances?.installation;
-      if(handoff){
-        installation.parse(handoff);
-        const old=record?.installation;
-        if(!existing||handoff.worldKey!==record.worldKey||
-          (old?Object.keys(old).some(k=>old[k]!==handoff[k]):record.claimedStudioMinute!==handoff.visitMinute))
-          fail('LIFE_INSTALLATION_CONFLICT');
-        if(!old){
-          const [object]=enabled.affordances.objects;
-          if(object.id!==handoff.id||record.bundle.project.objects.some(o=>o.id===object.id))fail('LIFE_INSTALLATION_CONFLICT');
-          const added=await scene.addModel(object);
-          if(added.status!=='succeeded')fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
-          await persist({...record,installation:structuredClone(handoff),bundle:(await scene.save()).value});
-        }
+      // One fresh approved visit may extend the bounded collection. All
+      // prior installations remain independent, including when their current
+      // trusted catalogue or permission has been withdrawn.
+      if(installationPlan.pending){
+        const {bundle,row}=await installApprovedDevice(scene,installationPlan.pending);
+        const {installation,...previous}=record;
+        const installations=[...installationPlan.rows,row];
+        // Check the next guard before publishing either new content or index.
+        const next={...previous,installations,bundle};
+        const guard=installedDeviceGuard(scene,installations,next,catalog);
+        await persist(next);installedRows=installations;allowInstalled=guard;
       }
       poses=committedPositions();objects=committedLifeObjects(scene);
       const authorize=(p,write=false)=>{
@@ -399,8 +402,7 @@ export async function withResidentShiftHost(options,serve){
             decision={...decision,use};ok=use.verified;
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
-              scene.close();
-              scene=await openScenePackage(record.bundle,sceneOptions);
+              await restoreCommitted();
               economy=createLifeEconomy(scene,{actorId});
             }
           }else if(a==='meet_peer'){
@@ -409,8 +411,7 @@ export async function withResidentShiftHost(options,serve){
             }catch(error){
               if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED','LIFE_SHIFT_NOT_TOGETHER','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
               // Neither participant keeps a partial move from a failed rendezvous.
-              scene.close();
-              scene=await openScenePackage(record.bundle,sceneOptions);
+              await restoreCommitted();
               economy=createLifeEconomy(scene,{actorId});
               ok=false;
             }
@@ -440,8 +441,7 @@ export async function withResidentShiftHost(options,serve){
               await tradeHandlers[a](account,physical,intent.day);
             }catch(error){
               // No external effects. Discard partial reservations, carries and payments together.
-              scene.close();
-              scene=await openScenePackage(record.bundle,sceneOptions);
+              await restoreCommitted();
               economy=createLifeEconomy(scene,{actorId});
               ok=false;
               console.warn('Resident trade blocked',a,error.code??'LIFE_TRADE_FAILED');

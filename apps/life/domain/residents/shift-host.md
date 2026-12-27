@@ -168,8 +168,12 @@ so back up before downgrading.
 Live affordance discovery still performs visibility, recipe version and actor
 authorization checks first. A successful dynamic use cools down for 180 game
 minutes, a blocked one for 60, even after the eight-entry recent history has
-rolled over. Only currently eligible offers reveal their last known minute and
-outcome to that resident's planning view. The player view omits private memory;
+rolled over. The key is the stable named target ID and recipe/version within
+the scoped world/resident; replacing an asset under the same logical ID keeps
+its cooldown, while a distinct station needs a distinct ID. Live permission
+and physical verification are always independent of recall. Only currently
+eligible offers reveal their last known minute and outcome to that resident's
+planning view. The player view omits private memory;
 a different resident/world cannot borrow the index. A known episode never
 grants access, replays a prior job, or claims that the object remains as it was.
 No database, model provider or new Engine component is required.
@@ -215,6 +219,10 @@ machine loads vary; these figures do not extrapolate to complete simulation.
 
 ## Trusted studio handoff
 
-Use createLifeStudioCreator after a verified studio visit. Pass its original in-process report to approveLifeInstrument with an independently reviewed expectedDigest, an authorize callback, a fresh object id, a placement and a live allowUse policy. Supply the returned catalog as autonomy.affordances when reopening the same district. This opt-in Node integration accepts one single-slot mechanical instrument. Its placement and approval reference are saved, while the host supplies the trusted catalog and access policy on each open. Removing the catalog disables new uses. A copied report cannot authorize installation. There is no public HTTP approval operation.
+Use `createLifeStudioCreator` after a verified studio visit. Pass its original in-process report to `approveLifeInstrument` with an independently reviewed expectedDigest, an authorize callback, a fresh object id, a placement and a live allowUse policy. Each visit permits one claimed proposal and one new approved single-slot mechanical instrument in that same district. The owner must install from the latest claimed visit; there is no queue of stale approvals.
 
-The evolution-life test uses a synthetic proposal with two isolated physics trials. B independently discovers the installed instrument, operates its joint twice and loses access when the policy is revoked. No learning gain or model authorship is inferred from that fixture.
+Supply the returned catalogue as `autonomy.affordances` when reopening the district. `composeLifeInstrumentCatalog([first, second, ...])` combines original approved adapters (up to eight installations per world), shares identical versioned recipe implementations, and keeps target permissions independent. New installs require a real runtime-ready asset and native collider placement without external penetration deeper than 5 mm; a resting floor contact is allowed. Trial success does not guarantee target placement or subsequent live access. The new v2 installation stores the reviewed report/draft/recipe references, placement, actual bundled asset ID, resource byte SHA-256 and portable definition SHA-256 atomically with the world. Reopening an exact previous approval never reinstalls a removed object. Older single-entry saves remain readable; when extended the old row retains its original fields without a fabricated v2 proof.
+
+Existing devices do not require a surviving in-process approval to reopen. A trusted host may supply an ordinary recipe catalogue and live authorize policy matching each saved target/version; v2 devices also require the exact normalized recipe/criteria hash and saved resource/definition hashes, independently of an asset ID string. A structurally valid rehashed package containing a different resource under the old ID cannot authorize that device. These are local consistency checks against the trusted installation row, not a signature against an owner rewriting the entire checkpoint. Legacy rows can bind only their saved actual asset and enjoyment purpose with a matching current trusted recipe; they do not acquire an invented historical content hash. Each trusted scene open or committed rollback binds the exact current entity record, not a future record sharing its ID. A live removal and same-ID/same-asset reconstruction cannot recover that binding. Restoring the saved exact device in a new trusted scene is a fresh bind. Absent, removed, replaced or revoked devices are unavailable independently of the other devices. The save contains no permission callback, installation grant, provider credential or executable code. A copied report/catalogue or one from another world cannot authorize installation. There is no public HTTP approval operation.
+
+`tests/agent-host/evolution-life-collection.test.js` proves two actual visits and two independently approved instruments in each of two separately saved districts, reopening the installations, independently scoped physical jobs by B, legacy extension, duplicate and cross-world rejection, idempotence, and real blocked placement without a changed checkpoint. These are synthetic creator proposals with actual isolated physics trials, not claims of model authorship or autonomous learning.

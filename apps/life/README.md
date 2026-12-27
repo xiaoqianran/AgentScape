@@ -83,7 +83,7 @@ Each day uses a new host process and the same save. The player fulfils a separat
 
 In a trusted Node host, call createLifeStudioCreator(options, {allowedEnvironments, capabilities, criteria, cases}) from apps/agent-host/LifeStudioCreator.js. Invoke the returned function with {host, principal, id, summary, signal} for an explicit user brief after a verified creation_studio action and before the next decision is due.
 
-Only the host principal can claim the visit. Starting a proposal consumes that visit even if the provider fails. Deduplication lasts for this host session. The caller owns durable budgets and retry handling across restarts. Trials use isolated worlds. A passing report still needs separate approval and never installs anything in Life. See tests/agent-host/evolution-life.test.js for an offline example.
+Only the host principal can claim the visit. Starting a proposal consumes that visit even if the provider fails. Deduplication lasts for this host session. The caller owns durable budgets and retry handling across restarts. Trials use isolated worlds. A passing report still needs separate approval and never installs anything on its own. The trusted `approveLifeInstrument` and `composeLifeInstrumentCatalog` handoff can extend one district over distinct visits (up to eight instruments); approval, placement and live actor access remain separate. See `tests/agent-host/evolution-life-collection.test.js` and [the host contract](domain/residents/shift-host.md#trusted-studio-handoff) for actual offline examples.
 
 ### Optional local utility policy
 

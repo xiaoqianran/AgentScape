@@ -6,13 +6,22 @@ import {withResidentShiftHost} from '../../apps/life/domain/residents/ShiftHost.
 import {approveLifeInstrument,createLifeStudioCreator} from '../../apps/agent-host/LifeStudioCreator.js';
 import {observatoryCandidate, observatoryCriteria, observatoryCases} from '../../examples/evolution/observatoryInstrument.mjs';
 
+// The original wide dial would overlap the jamb and the resident at the
+// old handoff position. Author and independently trial a compact footprint.
+const compactCandidate=structuredClone(observatoryCandidate);
+compactCandidate.world.models[0].asset.name='Compact sky-dial calibration bench';
+for(const component of compactCandidate.world.models[0].asset.components){
+  component.position=component.position.map((v,i)=>i===1?v:v*.65);
+  if(component.shape!=='group')component.size=component.size.map((v,i)=>i===1&&component.shape!=='sphere'?v:v*.65);
+}
+
 it('requires approval before handing an isolated studio design to B and respects revocation', async()=>{
   const directory=await mkdtemp(join(tmpdir(),'life-studio-')), principal={}, player={}, reader={};
   let instrument,permitted=true;
   const propose=createLifeStudioCreator({provider:{kind:'synthetic',id:'studio-fixture',async propose(input){
     expect(input).not.toHaveProperty('memory');
     expect(input).not.toHaveProperty('cases');
-    return observatoryCandidate;
+    return compactCandidate;
   }}},{
     allowedEnvironments:['monument-hall'], criteria:observatoryCriteria, cases:observatoryCases,
     capabilities:[{source:'asset',name:'open'},{source:'asset',name:'close'}]
