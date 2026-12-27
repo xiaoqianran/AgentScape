@@ -2,6 +2,9 @@ import {expect,it} from 'vitest';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {canonicalJson} from '../../foundation/canonicalJson.js';
+import {managedHostWorld} from '../../application/scene/ManagedHostBindings.js';
 import {withResidentShiftHost} from '../../apps/life/domain/residents/ShiftHost.mjs';
 import {createLifeStudioCreator,approveLifeInstrument,composeLifeInstrumentCatalog} from '../../apps/agent-host/LifeStudioCreator.js';
 import {installedDeviceGuard,installationCollection,readInstallations,planInstallations} from '../../apps/life/domain/residents/ResidentInstallations.mjs';
@@ -77,6 +80,10 @@ it.each(layouts)('installs two independently approved creator instruments over d
     reports.push(result.report);
     const bad=await approve(result.report,firstId,[11,0,3.3],()=>true);
     adapters.push(await approve(result.report,firstId,layout.poses[0],({actor})=>actor===B&&access[0]));
+    const approvedAsset=adapters[0].objects[0].asset;
+    expect(approvedAsset).not.toBe(result.report.candidate.world.models[0].asset);
+    expect(Object.isFrozen(approvedAsset.motions[0])).toBe(true);
+    expect(()=>{approvedAsset.motions[0].open=.65;}).toThrow(TypeError);
     await expect(approve(structuredClone(result.report),firstId,layout.poses[0],()=>true)).rejects.toThrow('LIFE_INSTRUMENT_INVALID');
     // The physical world is unchanged until the separately opened handoff.
     expect(host.observe(f.principal).worldKey).toBe(adapters[0].installation.worldKey);
@@ -93,7 +100,8 @@ it.each(layouts)('installs two independently approved creator instruments over d
   let first=await f.disk.read();
   expect(first.installations).toHaveLength(1);
   expect(first.installations[0]).toMatchObject({schemaVersion:2,id:firstId,visitMinute:0,assetId:expect.stringMatching(/^asset_/),
-    digest:reports[0].digest,recipe:expect.objectContaining({id:layout.designs[0].candidate.recipe.id,version:'1.0.0'})});
+    digest:reports[0].digest,resourceSha256:expect.stringMatching(/^[a-f0-9]{64}$/),
+    definitionSha256:expect.stringMatching(/^[a-f0-9]{64}$/),recipe:expect.objectContaining({id:layout.designs[0].candidate.recipe.id,version:'1.0.0'})});
   await f.open(adapters[0],async()=>{});
   expect(await f.disk.read()).toEqual(first);
   const stale=await approve(reports[0],secondId,layout.poses[1],()=>true);
@@ -177,18 +185,40 @@ it.each(layouts)('installs two independently approved creator instruments over d
   const saved=await f.disk.read(),scene=await openScenePackage(saved.bundle,{extensionCodecs:[lifeEconomyCodec]});
   try{
     const normal={recipes:combined.recipes,authorize:q=>q.actor===B};
-    const guard=installedDeviceGuard(saved.installations,saved,normal);
-    expect(guard(scene,firstId)).toBe(true);expect(guard(scene,secondId)).toBe(true);
+    const guard=installedDeviceGuard(scene,saved.installations,saved,normal);
+    expect(guard(firstId)).toBe(true);expect(guard(secondId)).toBe(true);
     if(!layout.legacy){
       const changed=structuredClone(normal.recipes);
       changed[0].recipe.description+=' Changed implementation same version.';
-      const mismatched=installedDeviceGuard(saved.installations,saved,{recipes:changed});
-      expect(mismatched(scene,firstId)).toBe(false);expect(mismatched(scene,secondId)).toBe(true);
+      const mismatched=installedDeviceGuard(scene,saved.installations,saved,{recipes:changed});
+      expect(mismatched(firstId)).toBe(false);expect(mismatched(secondId)).toBe(true);
+      // A valid differently compiled resource can still be relabeled under
+      // the old logical asset ID in a rehashed private bundle. The package
+      // itself is structurally valid, but the approved device must be inert.
+      const other=structuredClone(adapters[0].objects[0].asset);other.name='Alternate wind stop';
+      other.motions[0].open=.65;other.components[2].color='#ff3344';
+      await scene.addModel({id:'alternate_dial',asset:other,position:[-4,0,4]});
+      const exported=(await scene.save()).value,alternateId=exported.snapshot.objects.find(o=>o.id==='alternate_dial').assetId;
+      const actual=exported.assets.find(a=>a.id===alternateId),fake=structuredClone(saved.bundle),row=saved.installations[0];
+      fake.assets[fake.assets.findIndex(a=>a.id===row.assetId)]={...actual,id:row.assetId};
+      const {schema,schemaVersion,lock,...payload}=fake;
+      fake.lock.content=createHash('sha256').update(canonicalJson(payload)).digest('hex');
+      const forged=await openScenePackage(fake,{extensionCodecs:[lifeEconomyCodec]});
+      try{
+        const forgedGuard=installedDeviceGuard(forged,saved.installations,{...saved,bundle:fake},normal);
+        expect(managedHostWorld(forged).store.get(firstId).manifest.parts.guide.targets.open).toBeCloseTo(.65);
+        expect(forgedGuard(firstId)).toBe(false);expect(forgedGuard(secondId)).toBe(true);
+      }finally{forged.close();}
     }
+    const old=managedHostWorld(scene).store.get(firstId),assetId=old.assetId;
     await scene.remove({id:firstId});
-    expect(guard(scene,firstId)).toBe(false);expect(guard(scene,secondId)).toBe(true);
+    expect(guard(firstId)).toBe(false);expect(guard(secondId)).toBe(true);
+    await scene.addModel({id:firstId,asset:'asset://sha256/'+assetId.slice(6),position:layout.poses[0],purposes:adapters[0].objects[0].purposes});
+    expect(managedHostWorld(scene).store.get(firstId)).not.toBe(old);
+    expect(guard(firstId)).toBe(false);expect(guard(secondId)).toBe(true);
+    await scene.remove({id:firstId});
     await scene.addModel({id:firstId,asset:'builtin://chair',position:layout.poses[0],purposes:adapters[0].objects[0].purposes});
-    expect(guard(scene,firstId)).toBe(false);expect(guard(scene,secondId)).toBe(true);
+    expect(guard(firstId)).toBe(false);expect(guard(secondId)).toBe(true);
   }finally{scene.close();}
   f.at(240);access[1]=false;
   await f.open({recipes:combined.recipes,authorize:()=>false},async host=>{

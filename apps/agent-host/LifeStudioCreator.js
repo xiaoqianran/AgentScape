@@ -28,13 +28,14 @@ export async function approveLifeInstrument(report,{expectedDigest,authorize,all
     !Array.isArray(position)||position.length!==3||!position.every(Number.isFinite))
     throw Error('LIFE_INSTRUMENT_INVALID');
   const placement=[...position];
-  const {recipe,criteria}=await approveSkillRecipeTrials(report,{expectedDigest,authorize});
+  const {recipe,criteria}=structuredClone(await approveSkillRecipeTrials(report,{expectedDigest,authorize}));
   const models=report.candidate.world.models;
   if(recipe.slots.length!==1||models.length!==1||models[0].id!==recipe.slots[0]||
       models[0].asset?.schema!=='agentscape.mechanical-draft')throw Error('LIFE_INSTRUMENT_UNSUPPORTED');
+  const asset=structuredClone(models[0].asset);
   const approval=installationApproval.parse({schemaVersion:2,...visit,digest:report.digest,id,
-    draftSha256:installationDigest(models[0].asset),recipe:recipeIdentity({recipe,criteria}),position:placement});
-  const object={id,asset:models[0].asset,position:placement,
+    draftSha256:installationDigest(asset),recipe:recipeIdentity({recipe,criteria}),position:placement});
+  const object={id,asset,position:placement,
     purposes:[{need:'enjoyment',recipe:recipe.id,version:recipe.version}]};
   return makeCatalogue([freeze({approval,object,recipe:{recipe,criteria},allowUse})],true);
 }
@@ -55,7 +56,7 @@ export function readApprovedLifeCatalogue(catalogue){
 
 const approved=new WeakMap();
 function freeze(value){
-  if(value&&typeof value==='object'&&!Object.isFrozen(value)){
+  if(value&&typeof value==='object'){
     for(const child of Object.values(value))freeze(child);
     Object.freeze(value);
   }

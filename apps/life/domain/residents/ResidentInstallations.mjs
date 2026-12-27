@@ -4,6 +4,7 @@ import {canonicalJson} from '../../../../foundation/canonicalJson.js';
 import {compileSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
 import {managedHostWorld} from '../../../../application/scene/ManagedHostBindings.js';
 import {assetAdmission} from '../../../../modules/asset/model/admission.js';
+import {portableAssetDefinition} from '../../../../modules/asset/model/AssetInputContracts.js';
 
 const fail=code=>Object.assign(new Error(code),{code});
 const id=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
@@ -17,7 +18,8 @@ export const installationLimit=8;
 export const legacyInstallation=z.strictObject({worldKey:z.string(),visitMinute:minute,digest:z.string().min(1),id:z.string().min(1)});
 export const installationApproval=z.strictObject({schemaVersion:z.literal(2),worldKey:z.uuid(),visitMinute:minute,
   digest:hash,id,draftSha256:hash,recipe:recipeRef,position});
-const installed=installationApproval.extend({assetId:z.string().regex(/^asset_[a-f0-9]{64}$/)});
+const installed=installationApproval.extend({assetId:z.string().regex(/^asset_[a-f0-9]{64}$/),
+  resourceSha256:hash,definitionSha256:hash});
 export const installationCollection=z.array(z.union([installed,legacyInstallation])).max(installationLimit);
 export const installationDigest=value=>createHash('sha256').update(canonicalJson(value)).digest('hex');
 export const recipeIdentity=({recipe,criteria})=>({id:recipe.id,version:recipe.version,sha256:installationDigest({recipe,criteria})});
@@ -46,7 +48,7 @@ export function readInstallations(record,gameMinute){
 const savedObject=(record,id)=>record?.bundle.snapshot?.objects?.find(o=>o.id===id);
 function sameApproval(row,approval,record){
   if(row.schemaVersion===2){
-    const {assetId,...prior}=row;
+    const {assetId,resourceSha256,definitionSha256,...prior}=row;
     return same(prior,approval);
   }
   // Legacy rows didn't record a placement/draft/recipe hash. Accept an
@@ -87,13 +89,20 @@ export async function planInstallations(record,catalog,gameMinute){
 // Keep the authority decision in the existing resident affordance adapter.
 // A missing/replaced/rebound device does not affect other approved devices;
 // an exact saved recipe version must still have a trusted live implementation.
-export function installedDeviceGuard(rows,record,catalog){
-  const bindings=new Map(),recipes=new Map();
+export function installedDeviceGuard(scene,rows,record,catalog){
+  const bindings=new Map(),recipes=new Map(),world=managedHostWorld(scene);
+  const entityOf=id=>world.store.has(id)?world.store.get(id):null;
   for(const row of rows){
     const object=savedObject(record,row.id);
     const purpose=row.schemaVersion===2?purposeOf(row):object?.purposes?.length===1&&object.purposes[0].need==='enjoyment'?object.purposes[0]:null;
     const assetId=row.schemaVersion===2?row.assetId:object?.assetId;
-    bindings.set(row.id,{purpose,assetId,recipeSha:row.recipe?.sha256});
+    const entity=entityOf(row.id),descriptor=record?.bundle.assets?.find(a=>a.id===assetId);
+    // The enclosing package already validates the actual bytes against this
+    // descriptor. Its identity alone cannot promise the approved contents.
+    const exactResource=row.schemaVersion!==2||descriptor?.sha256===row.resourceSha256&&
+      installationDigest(descriptor.definition)===row.definitionSha256&&entity&&
+      installationDigest(portableAssetDefinition(entity.manifest))===row.definitionSha256;
+    bindings.set(row.id,{purpose,assetId,recipeSha:row.recipe?.sha256,entity:exactResource?entity:null});
   }
   const needed=new Set([...bindings.values()].filter(b=>b.purpose).map(b=>b.purpose.recipe+'@'+b.purpose.version));
   for(const entry of catalog?.recipes??[]){
@@ -103,14 +112,15 @@ export function installedDeviceGuard(rows,record,catalog){
     const identity=recipeIdentity(normalized);
     recipes.set(ref(identity),identity.sha256);
   }
-  return (scene,target)=>{
+  return target=>{
+    if(world.disposed||scene.getLifecycleState()==='closed')return false;
     const binding=bindings.get(target);
     if(!binding)return true;
-    if(!binding.purpose||!binding.assetId)return false;
+    if(!binding.purpose||!binding.assetId||!binding.entity)return false;
     const digest=recipes.get(binding.purpose.recipe+'@'+binding.purpose.version);
     if(!digest||binding.recipeSha&&binding.recipeSha!==digest)return false;
-    const world=managedHostWorld(scene),entity=world.store.has(target)?world.store.get(target):null;
-    return Boolean(entity&&entity.active!==false&&entity.assetId===binding.assetId&&same(entity.purposes??null,[binding.purpose]));
+    const entity=entityOf(target);
+    return Boolean(entity===binding.entity&&entity.active!==false&&entity.assetId===binding.assetId&&same(entity.purposes??null,[binding.purpose]));
   };
 }
 
@@ -119,6 +129,9 @@ export function installedDeviceGuard(rows,record,catalog){
 // a grant to place through other objects or the environment.
 export async function installApprovedDevice(scene,entry){
   const {approval,object}=entry;
+  if(object.id!==approval.id||!same(object.position,approval.position)||
+    !same(object.purposes,[purposeOf(approval)])||installationDigest(object.asset)!==approval.draftSha256||
+    !same(recipeIdentity(entry.recipe),approval.recipe))throw fail('LIFE_INSTALLATION_PROOF_REQUIRED');
   const added=await scene.addModel(object);
   if(added.status!=='succeeded')throw fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
   const world=managedHostWorld(scene),physics=world.physics,record=world.store.get(approval.id),body=physics.entries.get(approval.id);
@@ -135,6 +148,8 @@ export async function installApprovedDevice(scene,entry){
         against:physics.provenanceOfCollider(hit.other),distance:hit.distance}});
   }
   const bundle=(await scene.save()).value,actual=bundle.snapshot.objects.find(o=>o.id===approval.id);
-  if(!actual||actual.assetId!==record.assetId)throw fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
-  return {bundle,row:installed.parse({...approval,assetId:actual.assetId})};
+  const descriptor=bundle.assets.find(a=>a.id===actual?.assetId);
+  if(!actual||actual.assetId!==record.assetId||!descriptor)throw fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
+  return {bundle,row:installed.parse({...approval,assetId:actual.assetId,resourceSha256:descriptor.sha256,
+    definitionSha256:installationDigest(descriptor.definition)})};
 }
