@@ -218,6 +218,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       world.sceneGraph.update();
       const native = world.queries?.listEnvironmentInteractables?.({actorId:actor,radius:20});
       return { schema: 'agentscape.scene-observation', schemaVersion: 1, revision: lifecycle.getRevision(),
+        ...(world.presentation?.cloudWeather?{cloudDisplay:world.rendering?.authoredCloudDisplay?.()??'not-rendered'}:{}),
         style: styles.export(), presentation:world.presentation?.snapshot()||null, actors:facade.actors(), portals:facade.listPortals(), affordances: withListingCapabilities(world.affordances.list({ actorId: actor, limit: 100 }), actor),
         project: withListingCapabilities(world.projectCapabilities.list({ actor }), actor),
         ...(nativeEditables ? {nativeEditables:nativeEditables.list()} : {}),
@@ -441,6 +442,7 @@ export async function openScene({ project, extensionCodecs = [], partition = nul
         for (const model of definition.objects) await spawnSceneModel(world, model);
       });
     }
+    if (definition.presentation) world.presentation.replace(definition.presentation);
     if (definition.style) await scene.setStyle(definition.style);
     const camera = world.environment?.camera;
     world.rendering?.applyCameraState({

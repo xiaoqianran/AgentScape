@@ -152,7 +152,9 @@ export class WorldRuntimeKernel {
     this.navigationBackendFactory = navigationBackendFactory;
     this.scene = new THREE.Scene();
     this.presentation = new ScenePresentation(this.scene,(state,camera)=>{
-      this.rendering?.setPresentation?.(state,camera);
+      const layer=this.presentation.cloudWeather;
+      layer?.apply(this.timeline.environment,this.simulation.tick);
+      this.rendering?.setPresentation?.(state,camera,layer?.clouds);
       this.events.emit('scene.presentation.changed',{presentation:state});
     });
     this.rendering = null;
@@ -164,7 +166,10 @@ export class WorldRuntimeKernel {
     this.thermal = new ThermalSystem({physics:this.physics,
       isActive:id=>this.store.has(id) && this.store.get(id).active!==false});
     this.timeline = new WorldTimeline(this);
-    this.events.on('timeline.environment-state',({state,tick})=>this.environment?.applyTimelineEnvironment?.(state,tick));
+    this.events.on('timeline.environment-state',({state,tick})=>{
+      this.environment?.applyTimelineEnvironment?.(state,tick);
+      this.presentation.cloudWeather?.apply(state,tick);
+    });
     this.events.on('simulation.restored',({tick,previousTick})=>this.timeline.rebase(tick-previousTick));
     this.events.on('simulation.reset',()=>this.timeline.reset());
     const replayOptions = replay && typeof replay === 'object' ? replay : {};
@@ -951,6 +956,7 @@ export class WorldRuntimeKernel {
   stepSimulation(dt, { tick } = {}) {
     if (this.disposed || !this.ready || this.writesFrozen || switchOwners.has(this) || batchOwners.has(this) || this.restoring || this.faultCode) return false;
     this.environment?.step?.(dt,{physics:this.physics,navigation:this.navigation,tick});
+    this.presentation.cloudWeather?.advance(tick);
     this.affordances?.update(dt);
     const active = this.partition ? this.activeEntityIds() : null;
     this.residency?.update(this, active, this.partitionFocus);

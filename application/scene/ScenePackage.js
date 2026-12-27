@@ -162,6 +162,7 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
   const resources = new Map(assets.map((asset,index)=>[asset.id,{asset,index}]));
   const project = parseSceneProject({ schema: 'agentscape.scene-project', schemaVersion: 1, name,
     environment: { type: 'builtin', id: world.environment.id },
+    ...(snapshot.presentation?.cloudPreset ? {presentation:{cloudPreset:snapshot.presentation.cloudPreset}} : {}),
     ...(style ? { style: './styles/current/style.json' } : {}),
     objects: snapshot.objects.map(object => {
       const resource=resources.get(object.assetId);
@@ -193,6 +194,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
   }
   const bundle = schema.parse(structuredClone(input)), project = parseSceneProject(bundle.project);
   if (!await matchesBuiltinLock(bundle,project) || bundle.lock.content !== await digestContent({ project: bundle.project, snapshot: bundle.snapshot, assets: bundle.assets, ...(bundle.style ? { style: bundle.style } : {}),...(bundle.editable !== undefined ? {editable:bundle.editable}: {}) })) throw new Error('PROJECT_INTEGRITY_MISMATCH');
+  if (project.presentation && project.presentation.cloudPreset !== bundle.snapshot?.presentation?.cloudPreset) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
   if (Boolean(project.style) !== Boolean(bundle.style)) throw new Error('STYLE_DEPENDENCY_MISSING');
   if (bundle.snapshot?.metadata?.stylePack && canonicalAssetJson(bundle.snapshot.metadata.stylePack) !== canonicalAssetJson(bundle.style)) throw new Error('STYLE_DEPENDENCY_MISMATCH');
   if (!Array.isArray(bundle.snapshot?.objects) || bundle.snapshot.objects.length !== project.objects.length) throw new Error('PROJECT_SNAPSHOT_MISMATCH');
@@ -208,7 +210,7 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
   assets.configureVerification({articulationVerifier:new ArticulationVerifier({assetRegistry:assets.registry,assetLoader:assets.loader})});
   await installPortableAssets(assets,prepared,templateAssets);
   const { openScene } = await import('./SceneFacade.js');
-  const scene = await openScene({ container, extensionCodecs, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, project: { ...project, objects: [], style: undefined } });
+  const scene = await openScene({ container, extensionCodecs, assetModule: assets, codeExecutor, codeGLTFLoader, rendererMode, pixelRatioScale, project: { ...project, objects: [], style: undefined, presentation: undefined } });
   try { await scene.restoreSnapshot(bundle.snapshot, { prepared: true }); if (bundle.style) await scene.setStyle(bundle.style); return scene; }
   catch (error) { scene.close(); throw error; }
 }

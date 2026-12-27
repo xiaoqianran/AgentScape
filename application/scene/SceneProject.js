@@ -1,5 +1,6 @@
 // @ts-check
 import * as z from 'zod/v4';
+import { CUMULUS_ID } from '../../modules/world/content/CloudPresets.js';
 import {objectPurposes} from '../../modules/world/spec/ObjectPurposes.js';
 import { BUILTIN_ENVIRONMENT_IDS } from '../../modules/world/content/environments.js';
 
@@ -39,6 +40,8 @@ export const sceneProjectSchema = z.object({
   name: z.string().trim().min(1).max(100),
   environment: z.object({ type: z.literal('builtin'), id: z.enum(BUILTIN_ENVIRONMENT_IDS) }).strict(),
   style: sceneAssetRefSchema.optional(),
+  // Portable initial sky. Live presentation edits and full camera/light rigs use the Scene API.
+  presentation: z.object({cloudPreset:z.literal(CUMULUS_ID)}).strict().optional(),
   objects: z.array(sceneObjectSchema)
 }).strict().superRefine((project, ctx) => {
   const used = new Set();

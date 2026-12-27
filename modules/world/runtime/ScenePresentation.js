@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import * as z from 'zod/v4';
+import {CUMULUS_ID,createCumulusLayer} from '../content/CloudPresets.js';
+import {createWeatherClouds} from '../content/WeatherAtmosphere.js';
 
 const vector=z.tuple([z.number().finite().min(-100000).max(100000),z.number().finite().min(-100000).max(100000),z.number().finite().min(-100000).max(100000)]);
 const name=z.string().trim().min(1).max(100);
@@ -48,6 +50,7 @@ export const presentationEnvironmentSchema=z.object({
   background:z.boolean().default(false)
 }).strict();
 export const scenePresentationSchema=z.object({
+  cloudPreset:z.literal(CUMULUS_ID).optional(),
   camera:presentationCameraSchema.nullable().default(null),
   lights:presentationLightsSchema.default([]),
   environment:presentationEnvironmentSchema.nullable().optional()
@@ -111,6 +114,7 @@ export function buildPresentationGroup(input){
  * Data is authoritative; Three objects are a replaceable projection of that data. */
 export class ScenePresentation {
   #state=null;
+  cloudWeather=null;
   #root=null;
   constructor(scene,onChange=()=>{}){this.scene=scene;this.onChange=onChange;}
   get camera(){return this.#root?.children.find(node=>node.isCamera)??null;}
@@ -119,7 +123,9 @@ export class ScenePresentation {
     const {state,root}=buildPresentationGroup(input);
     this.releaseRoot();
     this.#root=root.children.length?root:null;
-    this.#state=this.#root||state.environment?state:null;
+    if(state.cloudPreset!==this.#state?.cloudPreset)
+      this.cloudWeather=state.cloudPreset?createWeatherClouds(createCumulusLayer()):null;
+    this.#state=this.#root||state.environment||state.cloudPreset?state:null;
     if(this.#root)this.scene.add(this.#root);
     this.onChange(this.snapshot(),this.camera);
     return this.snapshot();
@@ -129,6 +135,6 @@ export class ScenePresentation {
     this.#root?.removeFromParent();
   }
   dispose(){
-    this.releaseRoot();this.#root=null;this.#state=null;
+    this.releaseRoot();this.#root=null;this.#state=null;this.cloudWeather=null;
   }
 }

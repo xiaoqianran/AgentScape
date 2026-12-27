@@ -1,4 +1,5 @@
 import {useState,useSyncExternalStore} from 'react';
+import {CUMULUS_ID} from '../../../../modules/world/content/CloudPresets.js';
 import {useStudioStore} from '../state/studioStore';
 import './ScenePresentationEditor.css';
 
@@ -83,6 +84,14 @@ function Draft({controls,source,sourceKey,creativeView,editing,selection,lightin
         <div className="presentation-buttons"><select aria-label="新增灯光类型" value={lightType} onChange={e=>setLightType(e.target.value)}>{Object.entries(lightNames).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select><button type="button" disabled={draft.lights.length>=16} onClick={addLight}>添加灯光</button></div>
         {draft.lights.map((light,index)=><LightEditor key={index} light={light} index={index} update={patch=>changeLight(index,patch)} remove={()=>setDraft(value=>({...value,lights:value.lights.filter((_,i)=>i!==index)}))}/>)}
         <small>灯光叠加于当前世界的基础照明。</small>
+      </section>
+      <section>
+        <h4>天空</h4>
+        <label className="presentation-field">云层预设<select aria-label="云层预设" value={draft.cloudPreset??'inherit'} onChange={e=>{
+          const preset=e.target.value;
+          setDraft(({cloudPreset,...rest})=>preset==='inherit'?rest:{...rest,cloudPreset:preset});
+        }}><option value="inherit">继承世界天空</option><option value={CUMULUS_ID}>Cloud Lab 积云</option></select></label>
+        <small>体积云需要 WebGPU 后处理。其他后端保留世界原有天空，预设仍可保存。</small>
       </section>
       <section>
         <h4>HDRI 环境光</h4><small data-hdri-status={lightingStatus}>{({none:"未启用 HDRI",loading:"HDRI 加载中…",ready:"HDRI 已加载",failed:"HDRI 加载失败，使用基础光照"})[lightingStatus]}</small>
