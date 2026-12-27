@@ -37,6 +37,14 @@ host.close();
   clock; it never starts another clock. Each target clears the platform,
   actor and cargo sweeps. Cargo moves solely by the solver: actual supporting
   contacts and relative drift are read back every completed motion tick.
+  At admission, all travel ticks and verification, cargo requires a downward
+  solver-contact normal, a current collider bottom within 8 mm of the actual
+  deck top, and a fresh <=8 mm downward cast of that same collider to the
+  exact deck. These conservative proximity checks reject stale contact
+  manifolds after immediate host pose edits; geometry alone is never proof.
+  The deck visual pose must agree with its actual solver collider. Actors
+  must have an actual collider foot gap of -2 to +6.5 cm to stand on a
+  supporting surface; the wider egress planning ray is not arrival evidence.
   The actor's supported motion uses the existing kinematic character sweep,
   not force-based balance. `cargoPhysicsVerified` identifies that actual
   cargo proof; `physicsVerified:false` describes the combined job honestly.

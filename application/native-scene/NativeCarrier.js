@@ -16,6 +16,10 @@ const configuration=z.object({platformId:id,cargoIds:z.array(id).min(1).max(4),a
   new Set([c.platformId,c.actorId,...c.cargoIds]).size===c.cargoIds.length+2);
 const length=v=>Math.hypot(...v),distance=(a,b)=>length(subtractVector(a,b));
 const near=(a,b,t=.003)=>a&&b&&distance(a,b)<=t;
+const xyz=v=>[v.x,v.y,v.z],xyzw=v=>[v.x,v.y,v.z,v.w];
+const sameRotation=(a,b)=>a?.length===4&&b?.length===4&&a.every(Number.isFinite)&&b.every(Number.isFinite)&&
+  Math.abs(a.reduce((s,n,i)=>s+n*b[i],0))>1-1e-5;
+const contactTolerance=.008;
 function parseConfig(value){
   const c=configuration.parse(value);c.cargoIds.sort();
   const d=distance(c.from,c.to);
@@ -75,7 +79,20 @@ export function mountNativeCarrier(host,options,{snapshot}={}){
   const actorExact=()=>world.store.has(actorId)&&world.store.get(actorId)===actorRecord&&actorRecord.active!==false&&exact(actor)&&!world.interactions?.heldByAgent?.(actorId);
   const pose=b=>exact(b)?actualPose(b.body)?.position??null:null;
   const dockAt=p=>near(p,config.from)?'from':near(p,config.to)?'to':null;
-  const orientation=()=>{const now=actualPose(platform.body)?.rotation;return now&&Math.abs(now.reduce((s,n,i)=>s+n*q[i],0))>1-1e-5;};
+  const orientation=()=>sameRotation(actualPose(platform.body)?.rotation,q);
+  // Host mesh and actual single, centered deck collider must still agree.
+  function deckCollider(p){
+    if(!p||!orientation())return null;
+    const visual=worldPoseOf(platform.object);
+    if(!near(visual.position,p)||!sameRotation(visual.quaternion,q)||!near(visual.scale,[1,1,1],1e-6))return null;
+    backend.syncSceneQueries(solverWorld);
+    const items=backend.colliders(platform.body);if(items.length!==1)return null;
+    const ref=items[0],snap=backend.colliderSnapshot(ref);
+    if(snap?.shape.kind!=='box'||backend.bodyKey(snap.parent)!==backend.bodyKey(platform.body)||
+      !near(xyz(snap.position),p)||!sameRotation(xyzw(snap.rotation),q)||
+      !near(xyz(snap.shape.halfExtents),[halfX,halfY,halfZ],1e-4))return null;
+    return ref;
+  }
   const valid=()=>!world.disposed&&entries.every(exact)&&actorExact()&&orientation();
   const routeVector=subtractVector(config.to,config.from),routeLength=length(routeVector);
   const onRoute=p=>{if(!p)return false;const v=subtractVector(p,config.from),t=v.reduce((a,x,i)=>a+x*routeVector[i],0)/(routeLength**2);
@@ -84,10 +101,32 @@ export function mountNativeCarrier(host,options,{snapshot}={}){
   const actorSupport=p=>physics.raycast([p[0],p[1]+.10,p[2]],[p[0],p[1]-.20,p[2]],{excludeId:actorId});
   const cargoSupported=(b,p,c)=>{
     if(!c||!inside(p,c)||c[1]<p[1]+halfY-.02)return false;
-    return physics.articulationContacts(b.id,'$root').some(hit=>hit.target.objectId===platformId&&
-      hit.evidenceKind==='solver-contact'&&hit.activeContactCount>0&&Array.isArray(hit.normal)&&Math.abs(hit.normal[1])>.65);
+    const deck=deckCollider(p);if(!deck)return false;
+    // Rapier manifolds describe the preceding solver tick; immediate host pose
+    // edits can leave them stale. Revalidate the bottom plane and that SAME
+    // source collider's current proximity to the actual deck. Neither is
+    // independently sufficient to certify load-bearing solver contact.
+    const bounds=physics.manipulationBounds(b.id);
+    if(!Number.isFinite(bounds?.min[1])||Math.abs(bounds.min[1]-p[1]-halfY)>contactTolerance)return false;
+    const deckKey=backend.colliderKey(deck),sources=backend.colliders(b.body);
+    return physics.articulationContacts(b.id,'$root').some(hit=>{
+      const source=sources[hit.source.colliderIndex];
+      if(!source||hit.target.objectId!==platformId||hit.target.partName!=='$root'||hit.target.colliderIndex!==0||
+        hit.evidenceKind!=='solver-contact'||hit.activeContactCount<=0||hit.normal?.[1]>=-.65||
+        !Number.isFinite(hit.normal?.[1]))return false;
+      const current=backend.castCollider(solverWorld,source,[0,-contactTolerance,0],{
+        predicate:other=>backend.colliderKey(other)===deckKey,targetDistance:0,maxToi:1,stopAtPenetration:true});
+      return current?.colliderKey===deckKey&&Number.isFinite(current.timeOfImpact)&&current.timeOfImpact>=0&&current.timeOfImpact<=1;
+    });
   };
-  const aboard=(p,a)=>a&&inside(p,a)&&actorSupport(a)?.id===platformId;
+  // The wide ray finds egress terrain; actual arrival also requires the
+  // current collider foot to be within the controller's stand-off distance.
+  function standingOn(a){
+    const hit=actorSupport(a),foot=physics.manipulationBounds(actorId)?.min[1];
+    if(!hit||!Number.isFinite(foot)||!Number.isFinite(hit.point[1]))return null;
+    const gap=foot-hit.point[1];return gap>=-.02&&gap<=.065?hit:null;
+  }
+  const aboard=(p,a)=>a&&inside(p,a)&&standingOn(a)?.id===platformId;
   const settled=b=>{const motion=physics.getMotion(b.id);return Number.isFinite(motion?.linearSpeed)&&motion.linearSpeed<.15&&Number.isFinite(motion.angularSpeed)&&motion.angularSpeed<.3;};
   let closed=false,last=null;
   const currentPlatform=()=>exact(platform)&&orientation();
@@ -110,7 +149,7 @@ export function mountNativeCarrier(host,options,{snapshot}={}){
   const ready=()=>{
     assertLive();
     if(tracked.some(b=>claims.has(b.entry)))throw fail('CARRIER_BODY_CLAIMED');
-    if(!dockAt(pose(platform))||!near(worldPoseOf(platform.object).position,pose(platform)))throw fail('CARRIER_DOCK_REQUIRED');
+    if(!dockAt(pose(platform))||!deckCollider(pose(platform)))throw fail('CARRIER_DOCK_REQUIRED');
     if(snapshot!==undefined){
       const saved=nativeCarrierStateCodec.parse(snapshot);
       if(JSON.stringify(saved.config)!==JSON.stringify(config)||saved.dock!==dockAt(pose(platform)))throw fail('CARRIER_SNAPSHOT_MISMATCH');
@@ -144,7 +183,7 @@ export function mountNativeCarrier(host,options,{snapshot}={}){
     if(!['from','to'].includes(destination)||typeof recover!=='boolean')throw fail('CARRIER_DESTINATION_INVALID');
     if(!stopped())throw fail('CARRIER_OCCUPIED');
     const start=pose(platform),dock=dockAt(start),end=config[destination];
-    if(!onRoute(start)||(!dock&&!recover)||dock===destination||!near(worldPoseOf(platform.object).position,start))
+    if(!onRoute(start)||(!dock&&!recover)||dock===destination||!deckCollider(start))
       throw fail('CARRIER_DOCK_REQUIRED');
     supports(start,pose(actor));if(!cargo.every(settled))throw fail('CARRIER_CARGO_NOT_SETTLED');
     const durationTicks=Math.ceil(config.durationSeconds/dt);
@@ -155,7 +194,7 @@ export function mountNativeCarrier(host,options,{snapshot}={}){
   }
   function finish(job,p,a){
     const contacts=cargo.map(b=>({id:b.id,position:pose(b),supported:cargoSupported(b,p,pose(b))}));
-    const actorSafe=job.phase==='exit'?actorSupport(a)?.environment===true:aboard(p,a);
+    const actorSafe=job.phase==='exit'?standingOn(a)?.environment===true:aboard(p,a);
     if(!near(p,job.end)||!actorSafe||contacts.some(c=>!c.supported)||job.contactTicks!==job.issued)
       throw fail('CARRIER_UNVERIFIED');
     last={ok:true,phase:'done',dock:job.destination,position:p,actor:a,cargo:contacts,
@@ -168,7 +207,7 @@ export function mountNativeCarrier(host,options,{snapshot}={}){
     const updated=runner.step(delta,tick,job=>{
       assertLive();if(delta!==dt||tick!==world.simulation.tick+1)throw fail('CARRIER_CLOCK_INVALID');
       const p=pose(platform),a=pose(actor);
-      if(!near(p,job.expected)||!near(worldPoseOf(platform.object).position,p))throw fail('CARRIER_POSE_UNVERIFIED');
+      if(!near(p,job.expected)||!deckCollider(p))throw fail('CARRIER_POSE_UNVERIFIED');
       if(job.phase==='travel'){
         supports(p,a);
         for(const [i,b] of cargo.entries()){
@@ -210,8 +249,8 @@ export function mountNativeCarrier(host,options,{snapshot}={}){
     if(closed||!valid()||runner.active||last?.ok!==true||last.dock!==destination)
       return {verified:false,physicsVerified:false,kind:'carrier-solver-contact'};
     try{const p=pose(platform),a=pose(actor),exit=config.exits[destination];
-    if(!p||!a)throw fail('CARRIER_POSE_UNVERIFIED');
-    const actorSafe=exit?actorSupport(a)?.environment===true&&Math.hypot(a[0]-exit[0],a[2]-exit[2])<.04&&Math.abs(a[1]-exit[1])<.12:aboard(p,a);
+    if(!p||!a||!deckCollider(p))throw fail('CARRIER_POSE_UNVERIFIED');
+    const actorSafe=exit?standingOn(a)?.environment===true&&Math.hypot(a[0]-exit[0],a[2]-exit[2])<.04&&Math.abs(a[1]-exit[1])<.12:aboard(p,a);
     const verified=Boolean(near(p,config[destination])&&actorSafe&&cargo.every(b=>cargoSupported(b,p,pose(b))&&settled(b))&&
       last.contactTicks===last.motionTicks);
     return {verified,physicsVerified:false,kind:'carrier-solver-contact',cargoPhysicsVerified:verified,contactTicks:last.contactTicks,
@@ -223,7 +262,7 @@ export function mountNativeCarrier(host,options,{snapshot}={}){
       phase:runner.active?.phase??null,owner:runner.active?.actor??null,position:pose(platform),last});
   },snapshot(){
     assertLive();const dock=dockAt(pose(platform));
-    if(!stopped()||!dock||!near(worldPoseOf(platform.object).position,pose(platform))||!cargo.every(settled))
+    if(!stopped()||!dock||!deckCollider(pose(platform))||!cargo.every(settled))
       throw fail('CARRIER_SAVE_AT_DOCK_REQUIRED');
     return nativeCarrierStateCodec.parse({schema:'agentscape.native-carrier',schemaVersion:1,config,dock});
   },dispose});
