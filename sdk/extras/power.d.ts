@@ -1,6 +1,6 @@
 /** Trusted host load accounting. The bus contains no electrical circuit solver or saved grants. */
 export interface PowerLoadState {
-  id:string;ratedW:number;requested:boolean;armed:boolean;bound:boolean;powered:boolean|null;deliveredW:number|null;
+  id:string;ratedW:number;requested:boolean;armed:boolean;bound:boolean;quarantined:boolean;powered:boolean|null;deliveredW:number|null;
 }
 export interface PowerBusState {
   capacityW:number;fixedDt:number;supplyOn:boolean;tripped:boolean;faulted:boolean;reason:string|null;
@@ -13,8 +13,9 @@ export interface PowerBusSnapshot {
 export interface PowerLoad {
   request(on:boolean):PowerLoadState;read():PowerLoadState;dispose():boolean;
 }
+/** A retirement callback is trusted exact proof of permanent release, not read failure. */
 export interface PowerBus {
-  bindLoad(options:{id:string;ratedW:number;identity:object;setPowered(on:boolean):unknown;readPowered():boolean}):PowerLoad;
+  bindLoad(options:{id:string;ratedW:number;identity:object;setPowered(on:boolean):unknown;readPowered():boolean;isRetired?():boolean}):PowerLoad;
   read():PowerBusState;setSupply(on:boolean):PowerBusState;resetBreaker():PowerBusState;
   step(dt:number):PowerBusState;quiesce():PowerBusState;snapshot():PowerBusSnapshot;dispose():void;
 }

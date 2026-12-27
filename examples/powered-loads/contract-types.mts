@@ -3,7 +3,7 @@ import {createPowerBus,powerBusStateCodec,type PowerBusSnapshot} from 'agentscap
 declare const scene:SceneHandle;
 const bus=createPowerBus({capacityW:500});
 const heater=mountSceneHeater(scene,{id:'panel',watts:200});
-const load=bus.bindLoad({id:'heat',ratedW:200,identity:heater,setPowered:heater.setPowered,readPowered:heater.readPowered});
+const load=bus.bindLoad({id:'heat',ratedW:200,identity:heater,setPowered:heater.setPowered,readPowered:heater.readPowered,isRetired:heater.isRetired});
 const delivered:number|null=load.read().deliveredW;void delivered;
 const step=scene.subscribeSimulationStep(dt=>{bus.step(dt);});
 const snapshot:PowerBusSnapshot=bus.snapshot();

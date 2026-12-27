@@ -137,7 +137,9 @@ node's base heat and controls only its additional switched load. A stale
 same-ID replacement rejects old bindings. Compose it with the optional
 `agentscape3d-extras/power` bus and existing passive display; the host drives
 fixed-step accounting and explicitly quiesces the bus before saving the scene.
-Reopen creates fresh grants/bindings. Dispose bus loads before the heater/scene.
+Reopen creates fresh grants/bindings. Pass the heater's `isRetired()` to the
+bus to release the exact old lease after node removal or verified disposal;
+inactive/dormant nodes are not retired. Dispose bus loads before the heater/scene.
 See the [independent powered-loads author example](../../examples/powered-loads/README.md).
 
 ### Fixed-tick keyframes

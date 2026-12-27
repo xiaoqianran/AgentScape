@@ -27,7 +27,7 @@ let heater,stop,restored,newHeater;
 try{
   assert.equal((await scene.addModel({id:'ceramic',asset:draft,position:[0,0,0]})).status,'succeeded');
   heater=mountSceneHeater(scene,{id:'ceramic',watts:300});
-  const h=bus.bindLoad({id:'heater',ratedW:300,identity:heater,setPowered:heater.setPowered,readPowered:heater.readPowered});
+  const h=bus.bindLoad({id:'heater',ratedW:300,identity:heater,setPowered:heater.setPowered,readPowered:heater.readPowered,isRetired:heater.isRetired});
   const screen=bus.bindLoad({id:'notice',ratedW:70,identity:display,setPowered:display.setPower,readPowered:()=>display.read().visible});
   h.request(true);screen.request(true);await display.switchSource('public');
   assert.equal(mesh.material.map,texture);assert.equal(bus.read().deliveredW,370);
@@ -43,7 +43,7 @@ try{
   assert.equal(restored.read().requestedW,370);assert.equal(restored.read().deliveredW,0);
   assert.equal((await inspect(scene)).heatPowerW,2);
   newHeater=mountSceneHeater(scene,{id:'ceramic',watts:300});
-  const fresh=restored.bindLoad({id:'heater',ratedW:300,identity:newHeater,setPowered:newHeater.setPowered,readPowered:newHeater.readPowered});
+  const fresh=restored.bindLoad({id:'heater',ratedW:300,identity:newHeater,setPowered:newHeater.setPowered,readPowered:newHeater.readPowered,isRetired:newHeater.isRetired});
   assert.equal(fresh.read().armed,false);fresh.request(true);
   stop=scene.subscribeSimulationStep(delta=>restored.step(delta));
   for(let i=0;i<60;i++)scene.step();

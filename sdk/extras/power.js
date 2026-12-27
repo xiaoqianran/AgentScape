@@ -69,8 +69,24 @@ export function createPowerBus({capacityW,fixedDt=1/60,supplyOn=true,snapshot}={
     try{sync(row.binding.setPowered(on));}catch{ok=false;}
     return readActual(row)===on&&ok;
   }
-  function stopAll(){
+  // Exact trusted retirement is distinct from an unreadable still-live output.
+  function release(row){
+    boundConsumers.delete(row.binding.identity);row.binding=null;records.delete(row.id);
+  }
+  function retirement(row){
+    try{return row.binding.isRetired?bool(sync(row.binding.isRetired())):false;}
+    catch{return null;}
+  }
+  function sweepRetired(){
     let ok=true;
+    for(const row of rows())if(row.binding){
+      const retired=retirement(row);
+      if(retired===true)release(row);else if(retired===null)ok=false;
+    }
+    return ok;
+  }
+  function stopAll(){
+    let ok=sweepRetired();
     for(const row of rows())if(row.binding&&!apply(row,false))ok=false;
     if(!ok)faulted=true;
     return ok;
@@ -81,6 +97,7 @@ export function createPowerBus({capacityW,fixedDt=1/60,supplyOn=true,snapshot}={
   }
   // External device changes are not credited as delivered electric energy.
   function audit(){
+    if(!sweepRetired()){trip('OUTPUT_FAULT');return;}
     for(const row of records.values())if(row.binding&&readActual(row)!==expected(row)){trip('OUTPUT_FAULT');break;}
   }
   function reconcile(){
@@ -105,41 +122,47 @@ export function createPowerBus({capacityW,fixedDt=1/60,supplyOn=true,snapshot}={
       const deliveredMW=!bound?0:row.powered!==want?null:want?row.rated:0;
       if(deliveredMW===null)unverified=true;else delivered+=deliveredMW;
       return {id:row.id,ratedW:row.rated/1000,requested:row.requested,armed:row.armed,bound,
-        powered:bound?row.powered:null,deliveredW:deliveredMW===null?null:deliveredMW/1000};
+        quarantined:Boolean(row.quarantined),powered:bound?row.powered:null,deliveredW:deliveredMW===null?null:deliveredMW/1000};
     });
     return {capacityW:capacity/1000,fixedDt:dt,supplyOn:supply,tripped,faulted,reason,
       requestedW:requested/1000,armedW:armedMW/1000,deliveredW:unverified?null:delivered/1000,
       energyJ:energy*dt/1000,loads};
   }
-  function bindLoad({id,ratedW,identity,setPowered,readPowered}={}){
+  function bindLoad({id,ratedW,identity,setPowered,readPowered,isRetired}={}){
     return transaction(()=>{
-      if(!idOk(id)||!identity||typeof identity!=='object'||typeof setPowered!=='function'||typeof readPowered!=='function')fail('POWER_BUS_INVALID_LOAD');
+      if(!idOk(id)||!identity||typeof identity!=='object'||typeof setPowered!=='function'||typeof readPowered!=='function'||(isRetired!==undefined&&typeof isRetired!=='function'))fail('POWER_BUS_INVALID_LOAD');
+      const rated=mw(ratedW);audit();
       if(boundConsumers.has(identity))fail('POWER_BUS_CONSUMER_IN_USE');
-      const rated=mw(ratedW),previous=records.get(id);
+      const previous=records.get(id);
       if(previous?.binding)fail('POWER_BUS_DUPLICATE_LOAD');
       if(previous&&previous.rated!==rated)fail('POWER_BUS_LOAD_MISMATCH');
       if(!previous&&records.size>=MAX_LOADS)fail('POWER_BUS_LOAD_LIMIT');
-      audit();
-      const row={id,rated,requested:previous?.requested??false,armed:false,powered:null,retiring:false,
-        binding:{identity,setPowered,readPowered}};
+      const row={id,rated,requested:previous?.requested??false,armed:false,powered:null,retiring:false,quarantined:false,
+        binding:{identity,setPowered,readPowered,isRetired}};
       // Do not accept an already-active or unverified device as a grant.
-      if(boundConsumers.has(identity))fail('POWER_BUS_CONSUMER_IN_USE');
       boundConsumers.add(identity);
-      if(!apply(row,false)){boundConsumers.delete(identity);fail('POWER_BUS_BINDING_UNVERIFIED');}
       records.set(id,row);
+      const retired=retirement(row);
+      if(retired===true){release(row);if(previous)records.set(id,previous);fail('POWER_BUS_LOAD_STALE');}
+      if(retired===null||!apply(row,false)){
+        // Admission failed, but a live output may still be energized. Retain
+        // exclusive ownership until actual off (or exact retirement) is proved.
+        row.retiring=row.quarantined=true;row.requested=false;
+        trip('OUTPUT_FAULT');fail('POWER_BUS_BINDING_UNVERIFIED');
+      }
       const live=()=>{if(records.get(id)!==row||!row.binding)fail('POWER_BUS_LOAD_STALE');};
       return Object.freeze({
-        request(on){return transaction(()=>{live();if(row.retiring)fail('POWER_BUS_LOAD_STALE');bool(on);audit();row.requested=on;row.armed=on;reconcile();return state().loads.find(load=>load.id===id);});},
-        read(){return transaction(()=>{live();audit();return state().loads.find(load=>load.id===id);});},
+        request(on){return transaction(()=>{audit();live();if(row.retiring)fail('POWER_BUS_LOAD_STALE');bool(on);row.requested=on;row.armed=on;reconcile();live();return state().loads.find(load=>load.id===id);});},
+        read(){return transaction(()=>{audit();live();return state().loads.find(load=>load.id===id);});},
         dispose(){
           if(closed||records.get(id)!==row||!row.binding)return false;
           return transaction(()=>{
-            audit();row.retiring=true;row.armed=false;row.requested=false;
+            audit();if(!row.binding)return true;row.retiring=true;row.armed=false;row.requested=false;
             const ok=apply(row,false);
             if(!ok)trip('OUTPUT_FAULT');
-            if(row.powered!==false)fail('POWER_BUS_CLEANUP_UNVERIFIED');
-            boundConsumers.delete(row.binding.identity);row.binding=null;records.delete(id);reconcile();
-            if(!ok)fail('POWER_BUS_CLEANUP_UNVERIFIED');
+            if(!row.binding)return true;
+            if(!ok||row.powered!==false)fail('POWER_BUS_CLEANUP_UNVERIFIED');
+            release(row);reconcile();
             return true;
           });
         }
@@ -155,6 +178,7 @@ export function createPowerBus({capacityW,fixedDt=1/60,supplyOn=true,snapshot}={
       if(demand()>capacity)fail('POWER_BUS_OVERLOAD');
       if(!Number.isSafeInteger(energy+demand()))fail('POWER_BUS_ENERGY_LIMIT');
       if(tripped&&!stopAll())fail('POWER_BUS_CLEANUP_UNVERIFIED');
+      for(const row of rows())if(row.quarantined)release(row);
       tripped=false;faulted=false;reason=null;reconcile();return state();
     });},
     step(delta){
@@ -175,7 +199,7 @@ export function createPowerBus({capacityW,fixedDt=1/60,supplyOn=true,snapshot}={
     quiesce(){return transaction(()=>{audit();for(const row of rows())row.armed=false;reconcile();return state();});},
     snapshot(){return transaction(()=>{
       audit();
-      if(rows().some(row=>row.binding&&(row.armed||row.powered!==false)))fail('POWER_BUS_QUIESCE_REQUIRED');
+      if(rows().some(row=>row.binding&&(row.quarantined||row.armed||row.powered!==false)))fail('POWER_BUS_QUIESCE_REQUIRED');
       return parseSnapshot({schema:'agentscape.power-bus',schemaVersion:1,capacityW:capacity/1000,fixedDt:dt,
         supplyOn:supply,tripped,energyMilliWattTicks:energy,loads:rows().map(row=>({id:row.id,ratedW:row.rated/1000,requested:row.requested}))});
     });},

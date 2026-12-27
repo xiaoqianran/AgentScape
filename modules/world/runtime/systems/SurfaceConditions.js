@@ -53,10 +53,13 @@ export function bindHeater(thermal, id, { watts, nodeId='root' } = {}) {
   }
   return {
     setPowered,readPowered,
+    // Only exact node removal or successful restoration of base heat retires
+    // this trusted binding. A live read failure is not retirement.
+    isRetired:()=>disposed||!current(),
     dispose() {
       if(disposed)return;
-      try {if(powered&&read()===base+watts)setPowered(false);}
-      finally {disposed=true;heaterNodes.delete(node);}
+      if(current()){setPowered(false);readPowered();}
+      disposed=true;heaterNodes.delete(node);
     }
   };
 }

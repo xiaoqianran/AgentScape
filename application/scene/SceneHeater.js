@@ -8,19 +8,27 @@ export function mountSceneHeater(scene,{id,watts,nodeId='root'}={}){
   const record=typeof id==='string'&&world.store.has(id)?world.store.get(id):null;
   if(!record||record.active===false||!world.thermal?.has(id))fail('HEATER_BINDING_REQUIRED');
   const heater=bindHeater(world.thermal,id,{watts,nodeId});
-  const current=()=>world.store.has(id)&&world.store.get(id)===record&&record.active!==false;
-  let disposed=false,stopStore,stopDisposing;
+  const current=()=>world.store.has(id)&&world.store.get(id)===record;
+  let disposed=false,stopStore,stopDisposing,stopActivation;
   const check=()=>{if(disposed||world.disposed||!current()||scene.getLifecycleState()==='closed')fail('HEATER_BINDING_STALE');};
   function dispose(){
-    if(disposed)return;disposed=true;stopStore?.();stopDisposing?.();heater.dispose();
+    if(disposed)return;heater.dispose();disposed=true;stopStore?.();stopDisposing?.();stopActivation?.();
   }
   try{
     stopStore=world.store.observe((key,next)=>{if(key===id&&next!==record)dispose();});
     stopDisposing=world.events.on('world.disposing',dispose);
+    stopActivation=world.events.on('object.activation',event=>{
+      if(event.id===id&&event.active===false&&current()){
+        // Residency retains the exact thermal node. Stop its contribution
+        // without transferring the grant or silently treating it as retired.
+        try{heater.setPowered(false);}catch{/* Readback remains unverified. */}
+      }
+    });
   }catch(error){dispose();throw error;}
   return Object.freeze({
-    readPowered(){check();return heater.readPowered();},
-    setPowered(on){check();world.assertWritable();heater.setPowered(on);},
+    readPowered(){check();const on=heater.readPowered();if(on&&record.active===false)fail('HEATER_BINDING_INACTIVE');return on;},
+    setPowered(on){check();world.assertWritable();if(on&&record.active===false)fail('HEATER_BINDING_INACTIVE');heater.setPowered(on);},
+    isRetired:heater.isRetired,
     dispose
   });
 }

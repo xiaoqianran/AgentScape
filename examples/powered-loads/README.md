@@ -15,7 +15,10 @@ supply does not reset a tripped breaker. An explicit reset requires supply on,
 safe armed demand, meter capacity, and verified outputs off. A device fault
 attempts all outputs off, trips the breaker and reports any uncertain output
 as `deliveredW:null`, without crediting energy. Cleanup failure is reported;
-repair the affected trusted adapter and retry disposal.
+repair the affected trusted adapter and retry disposal. A failed admission that
+cannot prove off retains an exclusive quarantined lease, trips the breaker,
+and reports the uncertain delivery. It cannot be saved or re-armed; an explicit
+verified reset or bus disposal releases it.
 
 ## Bind and persist
 
@@ -26,7 +29,8 @@ const bus = createPowerBus({capacityW: 1000, fixedDt: 1/60});
 const heater = mountSceneHeater(scene, {id: 'plate', watts: 750});
 const heat = bus.bindLoad({
   id: 'heat', ratedW: 750, identity: heater,
-  setPowered: heater.setPowered, readPowered: heater.readPowered
+  setPowered: heater.setPowered, readPowered: heater.readPowered,
+  isRetired: heater.isRetired
 });
 const television = bus.bindLoad({
   id: 'tv', ratedW: 200, identity: display,
@@ -47,7 +51,14 @@ power on does not reopen an old source or transfer private inputs. The heater
 retains unrelated base heat, verifies the actual simulated node, and rejects
 stale same-name replacements or a second heater on the same node. Each opaque
 consumer identity may be bound to only one bus; a retired load handle cannot
-retarget another registration. Callbacks are synchronous trusted host
+retarget another registration. The optional synchronous `isRetired()` proof
+allows the bus to release the exact old consumer after a managed thermal node
+is removed, or after explicit verified baseline restoration. A streaming
+deactivation retains that node; it turns off the heater and does not restore
+power on activation. Missing, failed, async, or invalid proof is not retirement.
+For a display, switch off and dispose its bus lease before disposing the display;
+a detached material alone does not prove its asynchronous source lease is gone.
+Callbacks are synchronous trusted host
 composition, never supplied by saved JSON. Bind and issue commands only while
 the scene host is writable, and unsubscribe the fixed-step listener before
 disposal. The engine's existing thermal state remains authoritative.

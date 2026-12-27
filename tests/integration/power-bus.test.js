@@ -5,6 +5,7 @@ import {createDisplayDevice} from '../../sdk/extras/display.js';
 import {openScene} from '../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../application/scene/ScenePackage.js';
 import {mountSceneHeater} from '../../application/scene/SceneHeater.js';
+import {managedHostWorld} from '../../application/scene/ManagedHostBindings.js';
 import {installHeadlessAssetIO} from '../../apps/mcp-server/HeadlessAssetIO.js';
 
 const dt=1/60;
@@ -25,7 +26,7 @@ function screen(){
   return {mesh,device,open,leases,dispose(){device.dispose();expect(mesh.material).toBe(original);mesh.geometry.dispose();original.dispose();}};
 }
 const bindScreen=(bus,id,ratedW,f)=>bus.bindLoad({id,ratedW,identity:f.device,setPowered:f.device.setPower,readPowered:()=>f.device.read().visible});
-const bindHeat=(bus,id,ratedW,heater)=>bus.bindLoad({id,ratedW,identity:heater,setPowered:heater.setPowered,readPowered:heater.readPowered});
+const bindHeat=(bus,id,ratedW,heater)=>bus.bindLoad({id,ratedW,identity:heater,setPowered:heater.setPowered,readPowered:heater.readPowered,isRetired:heater.isRetired});
 const thermal=async(scene,id)=>(await scene.thermalExperiment({operation:'inspect',targetId:id})).value.state;
 const tick=(scene,n=60)=>{for(let i=0;i<n;i++)scene.step();};
 
@@ -152,7 +153,6 @@ it('validates bounded fixed-step data and never re-arms a saved load or grants s
   expect(()=>powerBusStateCodec.parse({...saved,loads:[saved.loads[0],saved.loads[0]]})).toThrow();
   expect(()=>powerBusStateCodec.parse({...saved,loads:Array(2)})).toThrow();
   expect(()=>createPowerBus({capacityW:.3,fixedDt:1/60,snapshot:saved})).toThrow('POWER_BUS_CONFIG_MISMATCH');
-  expect(()=>bus.bindLoad({id:'async',ratedW:1,identity:{},setPowered(){},readPowered:async()=>false})).toThrow('POWER_BUS_BINDING_UNVERIFIED');
   const restored=createPowerBus({capacityW:.3,fixedDt:.1,snapshot:saved});
   expect(restored.read()).toMatchObject({requestedW:.3,armedW:0,deliveredW:0,energyJ:.3});
   expect(restored.read().loads.every(row=>!row.bound&&!row.armed&&row.powered===null)).toBe(true);
@@ -172,4 +172,130 @@ it('trips before the next tick would overflow integer energy accounting',()=>{
   a.bound.request(true);expect(bus.read()).toMatchObject({tripped:true,reason:'ENERGY_LIMIT',deliveredW:0});
   expect(a.actual()).toBe(false);expect(()=>bus.resetBreaker()).toThrow('POWER_BUS_ENERGY_LIMIT');
   expect(bus.quiesce().deliveredW).toBe(0);expect(bus.snapshot().energyMilliWattTicks).toBe(Number.MAX_SAFE_INTEGER-1);bus.dispose();
+});
+
+it('retires only the exact energized thermal node and keeps surviving load and meter independent',async()=>{
+  installHeadlessAssetIO();const options={extensionCodecs:[powerBusStateCodec]};
+  let scene=await openScene({project,...options}),restored,reopened,old,next,other,fresh;
+  const bus=createPowerBus({capacityW:800});
+  let stop;
+  try{
+    await scene.addModel({id:'a',asset:draft,position:[-2,0,0]});
+    await scene.addModel({id:'b',asset:draft,position:[2,0,0]});
+    old=mountSceneHeater(scene,{id:'a',watts:300});
+    other=mountSceneHeater(scene,{id:'b',watts:300});
+    const a=bindHeat(bus,'a',300,old),b=bindHeat(bus,'b',300,other);
+    a.request(true);b.request(true);
+    stop=scene.subscribeSimulationStep(delta=>bus.step(delta));tick(scene,1);
+    expect(bus.read()).toMatchObject({deliveredW:600,energyJ:10});
+    await scene.remove({id:'a'});
+    expect(old.isRetired()).toBe(true);
+    expect(()=>old.readPowered()).toThrow('HEATER_BINDING_STALE');
+    expect(()=>old.setPowered(false)).toThrow('HEATER_BINDING_STALE');
+    expect(()=>a.request(true)).toThrow('POWER_BUS_LOAD_STALE');
+    expect(()=>a.read()).toThrow('POWER_BUS_LOAD_STALE');expect(a.dispose()).toBe(false);
+    expect(bus.read()).toMatchObject({tripped:false,deliveredW:300,energyJ:10});
+    expect((await thermal(scene,'b')).heatPowerW).toBe(305);
+    tick(scene,1);expect(bus.read().energyJ).toBe(15);
+    await scene.addModel({id:'a',asset:draft,position:[-2,0,0]});
+    next=mountSceneHeater(scene,{id:'a',watts:300});
+    const replacement=bindHeat(bus,'a',300,next);
+    expect(replacement.read()).toMatchObject({requested:false,armed:false,powered:false});
+    expect((await thermal(scene,'a')).heatPowerW).toBe(5);
+    old.dispose();expect((await thermal(scene,'a')).heatPowerW).toBe(5);
+    replacement.request(true);tick(scene,1);expect(bus.read().energyJ).toBe(25);
+    // Deactivation is not retirement: the same thermal node is retained.
+    const world=managedHostWorld(scene);
+    await world.setObjectActive('a',false);
+    expect(next.isRetired()).toBe(false);expect(next.readPowered()).toBe(false);
+    expect(()=>next.setPowered(true)).toThrow('HEATER_BINDING_INACTIVE');
+    expect(bus.read()).toMatchObject({tripped:true,deliveredW:0,energyJ:25});
+    expect((await thermal(scene,'b')).heatPowerW).toBe(5);
+    await world.setObjectActive('a',true);
+    expect(next.readPowered()).toBe(false);expect(bus.read().deliveredW).toBe(0);
+    bus.quiesce();bus.resetBreaker();
+    expect(bus.read()).toMatchObject({tripped:false,deliveredW:0,energyJ:25});
+    const snapshot=bus.snapshot();
+    expect(snapshot.loads.map(x=>[x.id,x.requested])).toEqual([['a',true],['b',true]]);
+    await scene.extensionState.set(powerBusStateCodec.id,snapshot,{required:true});
+    const bundle=(await scene.save()).value;
+    stop();stop=null;bus.dispose();old.dispose();next.dispose();other.dispose();scene.close();
+    reopened=await openScenePackage(bundle,options);
+    restored=createPowerBus({capacityW:800,snapshot:reopened.extensionState.get(powerBusStateCodec.id)});
+    fresh=mountSceneHeater(reopened,{id:'a',watts:300});
+    const revived=bindHeat(restored,'a',300,fresh);
+    expect(revived.read()).toMatchObject({requested:true,armed:false,powered:false});
+    expect((await thermal(reopened,'a')).heatPowerW).toBe(5);
+    expect(restored.read()).toMatchObject({energyJ:25,deliveredW:0});
+    revived.request(true);const end=reopened.subscribeSimulationStep(delta=>restored.step(delta));
+    try{tick(reopened,1);}finally{end();}
+    expect(restored.read().energyJ).toBe(30);
+    // Explicit verified off also closes the old lease, without touching a new one.
+    fresh.dispose();expect(fresh.isRetired()).toBe(true);
+    expect(restored.read()).toMatchObject({tripped:false,energyJ:30,deliveredW:0});
+    console.log('power-retirement-proof: 10J → 15J → 25J, surviving 305W, dormant retained, restored fresh 30J');
+  }finally{stop?.();restored?.dispose();bus.dispose();old?.dispose();next?.dispose();other?.dispose();fresh?.dispose();reopened?.close();scene.close();}
+},60000);
+
+it('quarantines rejected live outputs until actual off is verified, not merely until bind throws',()=>{
+  const bus=createPowerBus({capacityW:100,fixedDt:.1}),other=createPowerBus({capacityW:100,fixedDt:.1});
+  const working=load(bus,'working',30);working.bound.request(true);bus.step(.1);
+  const identity={};let on=true,offFails=true,readAsync=false;
+  const config={id:'rejected',ratedW:30,identity,setPowered(value){if(offFails&&!value)throw Error('live');on=value;},
+    readPowered:()=>readAsync?Promise.resolve(on):on};
+  expect(()=>bus.bindLoad(config)).toThrow('POWER_BUS_BINDING_UNVERIFIED');
+  expect(bus.read()).toMatchObject({tripped:true,faulted:true,deliveredW:null,energyJ:3});
+  expect(bus.read().loads.find(x=>x.id==='rejected')).toMatchObject({quarantined:true,requested:false,armed:false,powered:true,deliveredW:null});
+  expect(working.actual()).toBe(false);
+  expect(()=>other.bindLoad(config)).toThrow('POWER_BUS_CONSUMER_IN_USE');
+  expect(()=>bus.step(.1)).toThrow('POWER_BUS_OUTPUT_UNVERIFIED');
+  expect(()=>bus.dispose()).toThrow('POWER_BUS_CLEANUP_UNVERIFIED');
+  offFails=false;readAsync=true;
+  expect(()=>bus.dispose()).toThrow('POWER_BUS_CLEANUP_UNVERIFIED');
+  readAsync=false;expect(bus.read().loads.find(x=>x.id==='rejected').powered).toBe(false);
+  expect(()=>bus.snapshot()).toThrow('POWER_BUS_QUIESCE_REQUIRED');
+  bus.setSupply(true);bus.quiesce();bus.resetBreaker();
+  expect(bus.read()).toMatchObject({tripped:false,faulted:false,deliveredW:0,energyJ:3});
+  expect(bus.snapshot().loads.map(x=>x.id)).toEqual(['working']);
+  const bound=other.bindLoad(config);expect(bound.read().powered).toBe(false);
+  bound.dispose();other.dispose();bus.dispose();
+});
+
+it('keeps a live heater read fault distinct from retirement and never writes a replacement',async()=>{
+  installHeadlessAssetIO();const scene=await openScene({project});
+  const bus=createPowerBus({capacityW:600});let heater;
+  try{
+    await scene.addModel({id:'plate',asset:draft,position:[0,0,0]});
+    heater=mountSceneHeater(scene,{id:'plate',watts:300});
+    bindHeat(bus,'plate',300,heater).request(true);
+    const world=managedHostWorld(scene);world.thermal.setHeatPower('plate',321);
+    expect(heater.isRetired()).toBe(false);expect(()=>heater.dispose()).toThrow('Thermal power changed externally');
+    expect(bus.read()).toMatchObject({tripped:true,faulted:true,deliveredW:null});
+    expect(()=>bus.dispose()).toThrow('POWER_BUS_CLEANUP_UNVERIFIED');
+    expect((await thermal(scene,'plate')).heatPowerW).toBe(321);
+    world.thermal.setHeatPower('plate',305);
+    bus.dispose();expect((await thermal(scene,'plate')).heatPowerW).toBe(5);heater.dispose();
+    expect(heater.isRetired()).toBe(true);
+  }finally{scene.close();}
+},30000);
+
+it('does not confuse an invalid, throwing or reentrant retirement proof with verified absence',()=>{
+  const bus=createPowerBus({capacityW:100,fixedDt:.1});
+  let on=false,proof='normal';
+  const config={id:'load',ratedW:30,identity:{},setPowered:value=>{on=value;},readPowered:()=>on,
+    isRetired(){if(proof==='reenter')return bus.read();if(proof==='async')return Promise.resolve(true);
+      if(proof==='throw')throw Error('unknown device');return proof==='retired';}};
+  const load=bus.bindLoad(config);
+  load.request(true);bus.step(.1);
+  for(const mode of ['reenter','async','throw']){
+    proof=mode;
+    expect(bus.read()).toMatchObject({tripped:true,faulted:true,deliveredW:0,energyJ:3});
+    expect(on).toBe(false);expect(bus.read().loads[0].bound).toBe(true);
+    expect(()=>bus.resetBreaker()).toThrow('POWER_BUS_CLEANUP_UNVERIFIED');
+  }
+  proof='normal';bus.quiesce();bus.resetBreaker();
+  expect(bus.read().loads[0].bound).toBe(true);
+  // Model the host's actual retirement, not a read failure or stale callback.
+  proof='retired';expect(bus.read().loads).toEqual([]);
+  expect(()=>load.read()).toThrow('POWER_BUS_LOAD_STALE');bus.dispose();
 });
