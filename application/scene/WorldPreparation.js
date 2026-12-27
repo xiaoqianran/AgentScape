@@ -1,4 +1,5 @@
 import { verifyWorldLock } from './WorldLock.js';
+import { assetAdmission } from '../../modules/asset/model/admission.js';
 import { entityPages } from './WorldEntityCells.js';
 import { SceneSerializer } from '../../modules/world/runtime/SceneSerializer.js';
 import { releaseWorldEnvironment } from '../../modules/world/runtime/WorldResources.js';
@@ -9,7 +10,7 @@ import { checkCancelled, worldStorageError } from './WorldStorage.js';
 
 /** Single data import lifecycle: inspect, prepare isolated resources/state, validate, commit. */
 export async function prepareWorld(storage, root, {
-  plugins, createAssets, builtinOnly = false, signal, activeCells, active = 'saved', maxActiveEntities = 256,
+  plugins, createAssets, verifyAsset, builtinOnly = false, signal, activeCells, active = 'saved', maxActiveEntities = 256,
   onStage = () => {}, templateAssets, delivery
 }) {
   if (delivery !== undefined) verifyWorldLock(delivery?.lock, root, delivery?.packageLock);
@@ -47,7 +48,11 @@ export async function prepareWorld(storage, root, {
           continue;
         }
         if (builtinOnly) throw worldStorageError('WORLD_ASSET_PROVIDER_REQUIRED');
-        if (assets.hasAsset(item.id) || item.definition?.id !== item.id || item.definition?.source) throw worldStorageError('WORLD_ASSET_ID_CONFLICT');
+        if (assets.hasAsset(item.id) || item.definition?.id !== item.id || Object.hasOwn(item.definition,'source')) throw worldStorageError('WORLD_ASSET_ID_CONFLICT');
+        // Exported archives contain definitions, not locally trusted proof.
+        // Reject injected certificates even when every content hash is valid.
+        if (Object.hasOwn(item.definition,'compiler') || Object.hasOwn(item.definition,'verification'))
+          throw worldStorageError('WORLD_ASSET_PROOF_UNTRUSTED');
         const resource = await storage.describeResource(item.resource, { signal });
         if (resource.mediaType !== 'model/gltf-binary') throw worldStorageError('WORLD_RESOURCE_FORMAT');
         // Fully validate stream before any Runtime mutation, but retain no resource bytes.
@@ -56,6 +61,7 @@ export async function prepareWorld(storage, root, {
         // Only a byte-identical host template can use the local interaction manifest.
         const template = await templateAssets?.get(item.id);
         if (template?.sha256 === key) {
+          if(template.manifest?.id!==item.id)throw worldStorageError('WORLD_ASSET_ID_CONFLICT');
           const manifest = structuredClone(template.manifest);
           assets.registry.registerManifest(manifest);
           manifests.push(manifest);
@@ -65,7 +71,18 @@ export async function prepareWorld(storage, root, {
           bytes: resource.byteLength, read: () => storage.resource(item.resource)
         });
         const manifest = { ...item.definition, source: { kind: 'compiled', key } };
-        assets.registry.registerManifest(manifest); manifests.push(manifest);
+        assets.registry.registerManifest(manifest);
+        // The lightweight archive reader must not load a graphics/physics
+        // verifier itself. Each full host supplies its trusted implementation.
+        if (assetAdmission(manifest).layers.runtime.required) {
+          if (!verifyAsset) throw worldStorageError('WORLD_ASSET_VERIFIER_REQUIRED');
+          checkCancelled(signal);
+          await verifyAsset(assets,item.id,{signal});
+          checkCancelled(signal);
+          if(assetAdmission(assets.getManifest(item.id)).layers.runtime.status!=='ready')
+            throw worldStorageError('WORLD_ASSET_VERIFICATION_FAILED');
+        }
+        manifests.push(assets.getManifest(item.id));
       }
     }
     const objects = []; let activeCount = 0;

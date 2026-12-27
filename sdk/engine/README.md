@@ -522,6 +522,14 @@ retain the old delivery, open a separate copy with trusted updated codecs,
 validate the world, then save a new archive and lock. Verification does
 not weaken the normal resource checks or codec migration rules.
 
+An archive stores portable compiled asset definitions and content-addressed
+GLBs, not trusted compiler or physics certificates. The full Engine re-verifies
+compiled physical mechanisms in its isolated preparation stage before restoring
+their saved joint state. Missing or failed local verification prevents commit;
+injected certificates and non-embedded GLBs are rejected. The lightweight
+Runtime still rejects external asset providers instead of loading the full
+Engine implicitly. The destination world remains unchanged if preparation fails.
+
 ## Diagnostic source maps
 
 The local SDK build writes hidden source maps beside the bundles. Published npm tarballs omit the maps; the release CI stores them separately in the same-commit `npm-source-maps-<SHA>` Actions artifact (retained under the workflow policy). Build locally to debug any older revision. No runtime module or public export is removed.

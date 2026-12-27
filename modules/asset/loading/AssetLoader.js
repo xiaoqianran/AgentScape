@@ -1,4 +1,5 @@
 import { GltfAssetLoader } from './GltfAssetLoader.js';
+import { assertEmbeddedGLB } from '../../../foundation/EmbeddedGLB.js';
 import { Errors } from '../model/errors.js';
 import { disposeObject3D, RELEASE_RESOURCE } from '../../rendering/disposeObject3D.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -134,6 +135,9 @@ export class AssetLoader {
       if (source.fallbackUrl) return this.loadGLB(source.fallbackUrl);
       throw new Error(`Compiled asset binary missing: ${source.key}`);
     }
+    // Streamed world archives are untrusted GLBs even when their SHA is valid.
+    // Validate the single decoded unit before the loader can fetch a URI.
+    if(stored.metadata?.contentAddressed)assertEmbeddedGLB(stored.bytes);
     if (this.gltfLoader.loadBytes) {
       const object = await this.gltfLoader.loadBytes(stored.bytes);
       object.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
