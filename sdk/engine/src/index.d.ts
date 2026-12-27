@@ -166,7 +166,9 @@ export interface NpcStatus {tickRate:number;maxDecisionsPerTick:number;maxInFlig
 export type KeyframeCommand={operation:'status'|'play'|'pause'}|{operation:'replace';tracks:KeyframeTrack[]}|{operation:'seek';tick:number}|{operation:'step';steps:number};
 export interface KeyframeStatus {tracks:KeyframeTrack[];playhead:number;playing:boolean;duration:number;tickRate:number;environment:KeyframeEnvironment;environmentRendered:boolean;lastError:string|null;advanced?:number}
 export interface PrefabMember {id:string;asset:string;level:CapabilityLevel;transform:Transform}
-export interface PrefabDocument {schema:'agentscape.prefab';schemaVersion:1;name:string;members:PrefabMember[]}
+export type PrefabDocument =
+  | {schema:'agentscape.prefab';schemaVersion:1;name:string;members:PrefabMember[]}
+  | {schema:'agentscape.prefab';schemaVersion:2;name:string;members:Array<PrefabMember & {purposes?:ObjectPurpose[]}>};
 export interface PrefabInstance {schema:'agentscape.prefab-instance';schemaVersion:1;instanceId:string;committed:true;instances:Array<{memberId:string;id:string;asset:string;admission:unknown}>}
 export type PrefabCapture = {operation:'capture';name:string;ids:string[];origin?:Vec3};
 export type PrefabInstantiate = {operation:'instantiate';prefab:PrefabDocument;instanceId:string;transform?:Transform;overrides?:Array<{memberId:string;id?:string;transform?:Transform}>;requestId?:string;expectedRevision?:number};

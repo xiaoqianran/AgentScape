@@ -4,6 +4,12 @@ import {createSession} from '../../application/createSession.js';
 import {createBlankWorld} from '../../modules/world/content/blankWorld.js';
 import {openScene} from '../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../application/scene/ScenePackage.js';
+import {createAssetModule} from '../../modules/asset/AssetModule.js';
+import {installHeadlessAssetIO} from '../../apps/mcp-server/HeadlessAssetIO.js';
+import {createHeadlessGLTFLoader} from '../../apps/mcp-server/HeadlessGLTFLoader.js';
+import {residentAffordances} from '../../apps/life/domain/residents/ResidentAffordances.mjs';
+import {initial} from '../../apps/life/domain/residents/ResidentRuntime.mjs';
+import {observatoryDraft,observatoryRecipe,observatoryCriteria} from '../../examples/evolution/observatoryInstrument.mjs';
 
 const pose=(position,scale=1,quaternion=[0,0,0,1])=>({position,quaternion,scale});
 const document={schema:'agentscape.prefab',schemaVersion:1,name:'Observation station',members:[
@@ -16,7 +22,7 @@ async function fixture(){
   return {...session,dispose(){session.scene.close();session.world.dispose();}};
 }
 const input=(extra={})=>({operation:'instantiate',prefab:document,instanceId:'station',...extra});
-describe('managed reference-only scene prefab',()=>{
+describe('managed portable scene prefab',()=>{
   it('instantiates the group as one revision with rotated/scaled local positions, ID overrides and a single undo/redo',async()=>{
     const f=await fixture();
     try{
@@ -38,6 +44,8 @@ describe('managed reference-only scene prefab',()=>{
       expect(f.world.store.has('station_observer')).toBe(true);
       expect(f.world.physics.getPosition('seat_custom')[2]).toBeCloseTo(-2,5);
       const captured=(await f.scene.prefab({operation:'capture',name:'Station copy',ids:['station_observer','seat_custom']})).value;
+      expect(captured.schemaVersion).toBe(1);
+      expect(captured.members[0]).not.toHaveProperty('purposes');
       expect(captured.members[0].transform.position).toEqual([0,0,0]);
       expect(captured.members[1].transform.position[2]).toBeCloseTo(-6,5);
       expect(f.scene.getRevision()).toBe(revision+3);
@@ -56,6 +64,12 @@ describe('managed reference-only scene prefab',()=>{
       ];
       for(const [request,code] of invalid)await expect(f.scene.prefab(request)).rejects.toMatchObject({code});
       await expect(f.scene.prefab(input({prefab:{...document,members:[document.members[0],document.members[0]]}}))).rejects.toThrow();
+      const declared={need:'curiosity',recipe:'observation',version:'1.0.0'};
+      for(const [schemaVersion,purposes] of [[1,[declared]],[2,[{...declared,version:'latest'}]],
+        [2,[declared,declared]],[2,[{...declared,authorize:true}]]]){
+        const prefab={...document,schemaVersion,members:[document.members[0],{...document.members[1],purposes}]};
+        await expect(f.scene.prefab(input({prefab}))).rejects.toThrow();
+      }
       expect(spy).not.toHaveBeenCalled();
       expect(f.world.store.size).toBe(0);expect(f.scene.getRevision()).toBe(revision);
       await f.scene.prefab(input());
@@ -115,3 +129,50 @@ describe('managed reference-only scene prefab',()=>{
     }finally{a.dispose();b.dispose();}
   },30000);
 });
+
+it('preserves a mechanical purpose across capture, undo/redo, and save without copying host authority',async()=>{
+  installHeadlessAssetIO();
+  const assets=()=>createAssetModule({volatile:true,gltfLoader:createHeadlessGLTFLoader(),manifestStore:null,libraryStore:null});
+  const project={schema:'agentscape.scene-project',schemaVersion:1,name:'Azimuth comparison',environment:{type:'builtin',id:'monument-hall'},objects:[]};
+  const scene=await openScene({project,assetModule:assets()});
+  let restored;
+  const actor='observer',purpose={need:'curiosity',recipe:observatoryRecipe.id,version:observatoryRecipe.version};
+  const recipes=[{recipe:observatoryRecipe,criteria:observatoryCriteria}];
+  const targets=['control','copy_dial','dial'];
+  const actions=(handle,authorize=()=>true,catalog=recipes)=>residentAffordances({
+    recipes:catalog,authorize,needLevel:()=>90
+  }).rank(handle,actor,initial(),0).map(offer=>offer.action.split(':')[1]).sort();
+  try{
+    await scene.addModel({id:actor,asset:'builtin://agent',position:[0,0,0]});
+    await scene.addModel({id:'dial',asset:observatoryDraft,position:[-2,0,-4],purposes:[purpose]});
+    const {value:captured}=await scene.prefab({operation:'capture',name:'Azimuth dial',ids:['dial']});
+    const prefab=JSON.parse(JSON.stringify(captured));
+    expect(prefab).toEqual({schema:'agentscape.prefab',schemaVersion:2,name:'Azimuth dial',members:[
+      {id:'dial',level:'interactive',asset:expect.stringMatching(/^asset:\/\/sha256\/[a-f0-9]{64}$/),
+        transform:pose([0,0,0]),purposes:[purpose]}
+    ]});
+    await scene.addModel({id:'control',asset:prefab.members[0].asset,position:[2,0,-4],purposes:[purpose]});
+    const revision=scene.getRevision();
+    await scene.prefab({operation:'instantiate',prefab,instanceId:'copy',transform:pose([0,0,-4])});
+    expect(scene.getRevision()).toBe(revision+1);
+    prefab.members[0].purposes[0].version='9.9.9';
+    for(let i=0;i<30;i++)scene.step();
+    expect(scene.observeAgents({actorIds:[actor],view:'actor'}).observations[0].observations.map(({id})=>id).sort()).toEqual(targets);
+    expect(actions(scene)).toEqual(targets);
+    expect(actions(scene,({target})=>target==='control')).toEqual(['control']);
+    expect(actions(scene,()=>true,[])).toEqual([]);
+    expect(actions(scene,()=>true,[{...recipes[0],recipe:{...observatoryRecipe,version:'2.0.0'}}])).toEqual([]);
+    await scene.history({operation:'undo'});
+    expect(actions(scene)).toEqual(['control','dial']);
+    await scene.history({operation:'redo'});
+    expect(actions(scene)).toEqual(targets);
+    await scene.setTransform({id:'copy_dial',transform:pose([.25,0,-4])});
+    expect(scene.observe().objects.find(item=>item.id==='dial').transform.position[0]).toBe(-2);
+    const saved=(await scene.save()).value;
+    expect(saved.project.objects.filter(item=>targets.includes(item.id)).map(item=>item.purposes)).toEqual([[purpose],[purpose],[purpose]]);
+    restored=await openScenePackage(JSON.stringify(saved),{assetModule:assets()});
+    expect(actions(restored)).toEqual(targets);
+    expect(restored.inspect('copy_dial',{actor}).purposes).toEqual([purpose]);
+    expect(actions(restored,({target})=>target==='control')).toEqual(['control']);
+  }finally{restored?.close();scene.close();}
+},30000);

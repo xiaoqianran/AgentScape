@@ -255,7 +255,7 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   const options={requestId:a.requestId,expectedRevision:a.expectedRevision};
   return sceneRun(a,'keyframes',{request:a.request,...options},s=>s.host.scene.keyframes(a.request,options),e);
  });
- add('scene_prefab','Capture managed objects as a portable reference-only prefab or instantiate a complete group in one undoable transaction. Fresh instance state; asset dependencies must be available. Instantiate requires requestId. No arbitrary source execution.',{...sceneSession,requestId:z.uuid().optional(),request:z.discriminatedUnion('operation',[capturePrefabSchema,instantiatePrefabSchema.omit({requestId:true})])},(a,e)=>{
+ add('scene_prefab','Capture managed objects as a portable prefab or instantiate a complete group in one undoable transaction. Capture uses v2 only when copying authored purpose references. Fresh instance state; assets must be available. Recipes and permissions come from the destination host. Instantiate requires requestId. No arbitrary source execution.',{...sceneSession,requestId:z.uuid().optional(),request:z.discriminatedUnion('operation',[capturePrefabSchema,instantiatePrefabSchema.omit({requestId:true})])},(a,e)=>{
   if(a.request.operation==='instantiate'&&!a.requestId)throw new Error('REQUEST_ID_REQUIRED');
   if(a.request.operation==='capture'&&a.requestId)throw new Error('PREFAB_CAPTURE_IS_READ_ONLY');
   const request=a.request.operation==='instantiate'?{...a.request,requestId:a.requestId}:a.request;
