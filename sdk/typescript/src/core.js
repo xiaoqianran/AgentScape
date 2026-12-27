@@ -278,9 +278,13 @@ export function attach(scene) {
         cleanups.push(cleanup);
       } };
       function teardown() {
-        contracts.release(contract);
-        controller.abort();
-        const errors = runCleanups(cleanups.splice(0).reverse(), cleanup => synchronous(cleanup()));
+        // Hide capabilities immediately, but retain ownership until cleanup finishes.
+        if (contract) contract.active = false;
+        let errors;
+        try {
+          controller.abort();
+          errors = runCleanups(cleanups.splice(0).reverse(), cleanup => synchronous(cleanup()));
+        } finally { contracts.release(contract); }
         if (errors.length === 1) throw errors[0];
         if (errors.length) throw new AggregateError(errors, 'Plugin cleanup failed');
       }

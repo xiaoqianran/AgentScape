@@ -56,3 +56,18 @@ describe('Core extension contract', () => {
     expect(log).toEqual([true]);
   });
 });
+
+it('keeps dependencies and identity reserved through failing teardown',()=>{
+  const world=attach(new Scene());
+  const off=world.use(plugin('base',{provides:['base']}));
+  const stop=world.use(plugin('device',{requires:{capabilities:['base']},provides:['switch']},()=>()=>{
+    expect(world.hasCapability('switch')).toBe(false);
+    expect(()=>world.use(plugin('device'))).toThrow('PLUGIN_ID_CONFLICT');
+    expect(off).toThrow('PLUGIN_IN_USE');
+    throw Error('cleanup failed');
+  }));
+  expect(stop).toThrow('cleanup failed');
+  expect(off()).toBe(true);
+  world.use(plugin('device',{provides:['switch']}));
+  world.dispose();
+});
