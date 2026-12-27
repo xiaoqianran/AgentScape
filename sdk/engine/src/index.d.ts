@@ -64,7 +64,7 @@ export interface ObjectScene extends NativeSceneHandle {
   update(timestamp: number): void;
   dispose(): void;
 }
-export type { SemanticWorld, SemanticScene, SemanticObject3D, SemanticTarget, SemanticAction, SemanticDefinition, SemanticEntity, SemanticEvent, SemanticPlugin, SemanticPluginScope, ScopedSemanticPlugin } from './core.js';
+export type { SemanticWorld, SemanticScene, SemanticObject3D, SemanticTarget, SemanticAction, SemanticDefinition, SemanticRegistration, SemanticEntity, SemanticEvent, SemanticPlugin, SemanticPluginScope, ScopedSemanticPlugin } from './core.js';
 export type Vec3 = [number, number, number];
 export type NavigationRecoveryProgress={kind:'partial-route-progress';endpointBefore:Vec3;endpointAfter:Vec3;remainingBefore:number;remainingAfter:number;gain:number;minimumGain:number};
 export type Quaternion = [number, number, number, number];
@@ -284,6 +284,57 @@ export interface ThermalRun { elapsedSec:number; frames:number; entities:Thermal
 
 /** Trusted host-owned codec. parse and migrations are pure and synchronous; only durable JSON leaves parse. */
 export interface SceneExtensionCodec { id:string; version:number; parse(state:unknown):unknown; migrate?:Record<number,(state:unknown)=>unknown> }
+
+/** Data-only bounded composition of installed asset/native-physics actions. */
+export type SkillRecipeScalar=string|number|boolean|null;
+export type SkillRecipeArgument=SkillRecipeScalar|readonly SkillRecipeScalar[];
+export interface SkillRecipeStep {
+  readonly slot:string;readonly source:'asset'|'native-physics';readonly name:string;
+  readonly partName?:string;readonly args?:Readonly<Record<string,SkillRecipeArgument>>;
+}
+export interface SkillRecipeDocument {
+  readonly schema:'agentscape.skill-recipe';readonly schemaVersion:1;readonly id:string;readonly version:string;
+  readonly description:string;readonly slots:readonly string[];readonly steps:readonly SkillRecipeStep[];
+}
+export type SkillRecipeCriterion={readonly id:string;readonly description?:string}&(
+  {readonly kind:'world-valid'}|
+  {readonly kind:'object-exists';readonly targetId:string}|
+  {readonly kind:'state-equals';readonly targetId:string;readonly stateKey:string;readonly value:SkillRecipeScalar;readonly source?:string}|
+  {readonly kind:'interaction-verified';readonly targetId:string;readonly capability:string;readonly partName?:string;readonly source?:string}|
+  ({readonly kind:'relation-exists';readonly subject:string;readonly predicate:'ON'|'NEAR'|'INSIDE'|'CONTAINS'|'SUPPORTS';readonly surfaceId?:string}&
+    ({readonly object:string;readonly objectAnyOf?:never}|{readonly object?:never;readonly objectAnyOf:readonly string[]})));
+declare const compiledRecipeBrand:unique symbol;
+/** Opaque, immutable in-process recipe. Compiling data does not authorize execution. */
+export interface CompiledSkillRecipe {
+  readonly [compiledRecipeBrand]:true;readonly recipe:SkillRecipeDocument;readonly criteria:readonly SkillRecipeCriterion[];
+}
+export interface SkillRecipeCheck {id:string;kind:SkillRecipeCriterion['kind'];verified:boolean;reason?:string;[key:string]:unknown}
+export interface SkillRecipeStepResult {
+  jobId:string;target:string;source:SkillRecipeStep['source'];name:string;partName?:string;
+  status:JobRef['status'];verification:'not-requested'|'verified'|'unverified';outcome:{verified:boolean;physicsVerified?:boolean;[key:string]:unknown}|null;
+  evidence:unknown;diagnostics:unknown[];
+}
+export interface SkillRecipeResult {
+  schema:'agentscape.scene-result';schemaVersion:1;operation:'interact';status:'succeeded'|'failed'|'cancelled';
+  mutation:'none'|'committed'|'unknown';
+  value:{recipeId:string;version:string;steps:SkillRecipeStepResult[];checks:SkillRecipeCheck[];reason?:string};
+  verification:{status:'verified'|'unverified';evidence:{steps:SkillRecipeStepResult[];checks:SkillRecipeCheck[]}};
+  outcome:{state:'verified'|'failed';verified:boolean;physicsVerified:boolean};
+  diagnostics:Array<{code:string}>;
+}
+export interface SkillRecipeRunOptions {
+  actor:string;bindings:Readonly<Record<string,string>>;
+  /** Trusted host decision on each target and concrete request; no function is read from recipe data. */
+  authorize:(context:{actor:string;target:string;request:Readonly<Extract<Interaction,{action:'invoke'}>&{actor:string;source:SkillRecipeStep['source'];args:Readonly<Record<string,SkillRecipeArgument>>}>|null})=>boolean;
+  waitJob?:(context:{scene:SceneHandle;job:JobRef;signal?:AbortSignal})=>void|Promise<void>;
+  signal?:AbortSignal;requirePhysics?:boolean;
+}
+export declare function compileSkillRecipe(input:SkillRecipeDocument,trustedCriteria:readonly SkillRecipeCriterion[]):CompiledSkillRecipe;
+/** Trusted host read-only baseline. Bind the same logical slots as the actual run. */
+export declare function inspectSkillRecipeCriteria(scene:SceneHandle,compiled:CompiledSkillRecipe,bindings:Readonly<Record<string,string>>):
+  SceneResult<{schema:'agentscape.world-acceptance';schemaVersion:1;status:'world-incomplete'|'world-accepted';checks:SkillRecipeCheck[];verifiedCount:number;failedCount:number}>;
+/** Runs through existing Scene jobs; caller owns serialization, permission policy and durable effects. */
+export declare function runSkillRecipe(scene:SceneHandle,compiled:CompiledSkillRecipe,options:SkillRecipeRunOptions):Promise<SkillRecipeResult>;
 export interface SceneDisplayHandle {
   refresh():Promise<'published'|'no-signal'>; clear():Promise<'published'|'no-signal'>; status():'published'|'no-signal'; dispose():void;
 }

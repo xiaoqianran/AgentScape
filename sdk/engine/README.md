@@ -523,6 +523,34 @@ is rejected. World archives can replace the world with an explicitly installed
 version through existing staging. Legacy builtin projects and locks are
 unchanged. The lightweight Runtime remains builtin-only by default.
 
+### Trusted host skill recipes
+
+`compileSkillRecipe(recipe, trustedCriteria)`, `inspectSkillRecipeCriteria`
+and `runSkillRecipe` are public, typed Engine functions. Recipes are bounded
+JSON data (asset/native-physics operations and logical entity slots); trusted
+acceptance criteria are separate. Compilation and prefab preflight grant
+nothing. A local host binds current IDs and authorizes each target and
+concrete request:
+
+~~~js
+import { compileSkillRecipe, inspectSkillRecipeCriteria, runSkillRecipe } from 'agentscape3d-engine';
+const compiled = compileSkillRecipe(recipe, trustedCriteria);
+const bindings = { device: 'my-installed-device' };
+const baseline = inspectSkillRecipeCriteria(scene, compiled, bindings);
+const result = await runSkillRecipe(scene, compiled, {
+  actor: 'resident', bindings, authorize: hostGrant, waitJob: pumpExistingScene,
+  requirePhysics: true
+});
+~~~
+
+Use a bounded fixed-step waiter for manually stepped Node worlds; browser
+hosts can join the existing job directly. The waiter is never trusted as
+evidence. The result includes real Scene job IDs, checks, and honest partial
+failure; the host owns serialization, policy and persistence. These are
+trusted local owner-side functions, not a remote role endpoint. No
+credentials, executable callbacks, or grants are loaded from a recipe or save.
+See the [independent two-world author example](https://github.com/xiaoqianran/AgentScape/tree/main/examples/world-author).
+
 ### Reproducible world delivery (`agentscape.lock`)
 
 Storage is injected, not global. Use the same `WorldStorage` over
