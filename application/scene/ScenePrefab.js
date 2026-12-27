@@ -1,3 +1,4 @@
+import {objectPurposes} from '../../modules/world/spec/ObjectPurposes.js';
 import { scenePose } from '../../modules/world/runtime/ObjectTransform.js';
 import {composePrefabTransform} from './PrefabTransform.js';
 import * as z from 'zod/v4';
@@ -8,7 +9,12 @@ import {ref,level,sceneError} from './SceneContracts.js';
 
 export const MAX_PREFAB_MEMBERS=32;
 const member=z.object({id,asset:ref,level,transform}).strict();
-export const prefabSchema=z.object({schema:z.literal('agentscape.prefab'),schemaVersion:z.literal(1),name:z.string().trim().min(1).max(100),members:z.array(member).min(1).max(MAX_PREFAB_MEMBERS)}).strict().refine(value=>new Set(value.members.map(item=>item.id)).size===value.members.length,'Duplicate prefab member ID');
+const members=shape=>z.array(shape).min(1).max(MAX_PREFAB_MEMBERS);
+const document=z.strictObject({schema:z.literal('agentscape.prefab'),name:z.string().trim().min(1).max(100)});
+export const prefabSchema=z.discriminatedUnion('schemaVersion',[
+  document.extend({schemaVersion:z.literal(1),members:members(member)}),
+  document.extend({schemaVersion:z.literal(2),members:members(member.extend({purposes:objectPurposes.optional()}))})
+]).refine(value=>new Set(value.members.map(item=>item.id)).size===value.members.length,'Duplicate prefab member ID');
 const override=z.object({memberId:id,id:id.optional(),transform:transform.optional()}).strict().refine(value=>value.id!==undefined||value.transform!==undefined,'Override must change ID or transform');
 const requestId=z.union([id,z.uuid()]);
 export const capturePrefabSchema=z.object({operation:z.literal('capture'),name:z.string().trim().min(1).max(100),ids:z.array(id).min(1).max(MAX_PREFAB_MEMBERS),origin:vec3.optional()}).strict().refine(value=>new Set(value.ids).size===value.ids.length,'Duplicate selection');
@@ -45,9 +51,12 @@ export function capturePrefab(world,input,resolveAssetId){
     if(resolveAssetId(asset,capability)!==record.assetId)throw sceneError('PREFAB_ASSET_REFERENCE_AMBIGUOUS');
     const pose=currentTransform(record);
     pose.position=pose.position.map((value,i)=>value-pivot[i]);
-    return {id:args.ids[index],asset,level:capability,transform:pose};
+    return {id:args.ids[index],asset,level:capability,transform:pose,
+      ...(record.purposes===undefined?{}:{purposes:record.purposes})};
   });
-  return prefabSchema.parse({schema:'agentscape.prefab',schemaVersion:1,name:args.name,members});
+  // Parsing the bounded declaration clones its data; never capture live state or grants.
+  const schemaVersion=members.some(item=>item.purposes!==undefined)?2:1;
+  return prefabSchema.parse({schema:'agentscape.prefab',schemaVersion,name:args.name,members});
 }
 
 // One instance is a group of independent managed entities, not a second scene graph.
@@ -66,6 +75,6 @@ export function planPrefab(world,args,resolveAssetId){
     const assetId=resolveAssetId(item.asset,item.level),admission=assetAdmission(world.assetModule.getManifest(assetId));
     const local=change?.transform||item.transform;
     const pose=transform.parse(composePrefabTransform(root,local));
-    return {memberId:item.id,id:key,assetId,asset:item.asset,admission,pose};
+    return {memberId:item.id,id:key,assetId,asset:item.asset,admission,pose,purposes:item.purposes};
   });
 }

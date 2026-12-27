@@ -59,8 +59,7 @@ export function PrefabPanel({commands,selectedId,disabled=false}:{commands:any;s
     });
   };
   const download=()=>void run(async()=>{
-    const value=readDocument();
-    if(value?.schema!=='agentscape.prefab'||value.schemaVersion!==1)throw new Error('不是受支持的 Prefab 文档');
+    readDocument();
     const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
     try{const link=document.createElement('a');link.href=url;link.download='agentscape-prefab.json';document.body.append(link);link.click();link.remove();}
     finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}

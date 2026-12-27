@@ -175,7 +175,9 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
           const instances=[];
           for(const item of plan){
             const spawned=await world.commands.spawn(item.assetId,{id:item.id,...item.pose});
-            if(!world.store.has(item.id)||world.store.get(item.id).assetId!==item.assetId||spawned?.status==='asset-rejected')throw sceneError('PREFAB_SPAWN_FAILED');
+            const record=world.store.get(item.id);
+            if(record?.assetId!==item.assetId||spawned?.status==='asset-rejected')throw sceneError('PREFAB_SPAWN_FAILED');
+            if(item.purposes)record.purposes=structuredClone(item.purposes);
             instances.push({memberId:item.memberId,id:item.id,asset:item.asset,admission:item.admission});
           }
           return {schema:'agentscape.prefab-instance',schemaVersion:1,instanceId:args.instanceId,committed:true,instances};

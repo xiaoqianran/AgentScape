@@ -19,10 +19,11 @@ it('captures and instantiates a portable observation station through authenticat
     await Promise.all(clients.map((client,i)=>client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+app.port+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+tokens[i].token}}}))));
     const [alice,bob]=clients,source=await call(alice,'session_create'),target=await call(alice,'session_create');
     const base={worldSessionId:source.worldSessionId},other={worldSessionId:target.worldSessionId};
-    expect((await call(alice,'scene_add_model',{...base,requestId:randomUUID(),model:{id:'station_platform',asset:'builtin://table',position:[3,0,8]}})).error).toBe(false);
+    const purposes=[{need:'curiosity',recipe:'inspect_station',version:'1.2.3'}];
+    expect((await call(alice,'scene_add_model',{...base,requestId:randomUUID(),model:{id:'station_platform',asset:'builtin://table',position:[3,0,8],purposes}})).error).toBe(false);
     const capture={operation:'capture',name:'Observation station',ids:['agent_01','station_platform']};
     const result=await call(alice,'scene_prefab',{...base,request:capture});
-    expect(result).toMatchObject({error:false,status:'succeeded',value:{schema:'agentscape.prefab',members:[{id:'agent_01'},{id:'station_platform'}]}});
+    expect(result).toMatchObject({error:false,status:'succeeded',value:{schema:'agentscape.prefab',schemaVersion:2,members:[{id:'agent_01'},{id:'station_platform',purposes}]}});
     expect((await call(bob,'scene_prefab',{...base,request:capture})).code).toBe('SESSION_NOT_FOUND');
     const revision=(await call(alice,'scene_observe',other)).revision;
     const request={operation:'instantiate',prefab:result.value,instanceId:'expedition',expectedRevision:revision,transform:{position:[-5,0,1]}};
@@ -33,6 +34,7 @@ it('captures and instantiates a portable observation station through authenticat
     expect(await call(alice,'scene_prefab',args)).toEqual(created);
     const ids=created.value.instances.map(instance=>instance.id);
     expect(ids).toEqual(['expedition_agent_01','expedition_station_platform']);
+    expect(await call(alice,'scene_observe',{...other,target:ids[1]})).toMatchObject({purposes});
     expect((await call(alice,'scene_observe',other)).objects.map(o=>o.id)).toEqual(expect.arrayContaining(ids));
     expect((await call(alice,'scene_history',{...other,operation:'undo',requestId:randomUUID(),expectedRevision:revision+1})).error).toBe(false);
     expect((await call(alice,'scene_observe',other)).objects.map(o=>o.id)).not.toEqual(expect.arrayContaining(ids));

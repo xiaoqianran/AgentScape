@@ -98,9 +98,12 @@ const instance = await handle.prefab({
 ```
 Capture is read-only. Instantiate validates the complete plan and uses one
 Runtime history transaction; failures roll back all members. Templates store
-only portable asset references and local transforms, not live physics state.
-Save the JSON independently and ensure the referenced assets are available in
-the destination scene. Instances are independent copies, not linked templates.
+portable asset references and local transforms. Capture emits v1 when there are
+no purposes and v2 when a member declares a purpose (`need`, `recipe`, exact
+`version`); both versions remain readable. The template does not carry live
+physics state, recipe implementations or permissions. Save the JSON separately,
+make its assets available in the destination scene, and let that host supply any
+recipes and grants. Instances are independent copies, not linked templates.
 
 ### Fixed-tick keyframes
 

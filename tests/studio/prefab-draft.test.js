@@ -26,3 +26,11 @@ it('accepts defaults from the actual prefab schema instead of rejecting portable
  const draft=buildPrefabDraft(doc,'station',['0','0','0'],'0','1');
  expect(draft.preview[0].transform).toEqual({position:[0,0,0],quaternion:[0,0,0,1],scale:1});
 });
+
+it('keeps v2 purpose references in the exact instantiate request',()=>{
+ const purposes=[{need:'curiosity',recipe:'inspect_station',version:'1.2.3'}];
+ const doc={...prefab,schemaVersion:2,members:[prefab.members[0],{...prefab.members[1],purposes}]};
+ const {request}=buildPrefabDraft(doc,'station',['0','0','0'],'0','1',{beacon:{id:'custom'}});
+ expect(request.prefab).toEqual(doc);
+ expect(request.overrides).toEqual([{memberId:'beacon',id:'custom'}]);
+});
