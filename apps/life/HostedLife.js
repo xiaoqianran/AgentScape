@@ -28,7 +28,7 @@ export function mountHostedLife(){
   <label>本机地址<input id="host-url" value="http://127.0.0.1:39016" required></label>
   <label>专用令牌<input id="host-token" type="password" required autocomplete="off"></label><button>连接</button></form>
   <button id="host-disconnect" disabled hidden>断开</button><p id="host-status" role="status">未连接</p>
-  <div id="host-role"></div>
+  <div id="host-role"></div><p class="subtle" id="host-return" hidden></p>
   <section id="host-player" hidden>
   <section class="next-step" aria-labelledby="host-next-title">
     <small id="host-current-location">当前位置 · 待读取</small><h2 id="host-next-title">今日下一步</h2><p id="host-next-hint" class="next-hint"></p>
@@ -87,8 +87,8 @@ export function mountHostedLife(){
     $('host-operator').hidden=snapshot?.role!=='operator';
     const economy=snapshot?.economy;
     const unknown=snapshot?.playerRequests?.some(r=>economyActions.has(r.activity)&&r.status!=='verified');
-    const waiting=actionIntent?.url===connection?.url&&actionIntent?.resolved===false;
-    const canAct=enabled&&snapshot?.role==='player'&&economy&&!unknown&&!waiting&&snapshot.playerRequests?.length<256;
+    const waiting=actionIntent?.worldKey===snapshot?.worldKey&&actionIntent?.url===connection?.url&&actionIntent?.resolved===false;
+    const canAct=enabled&&snapshot?.role==='player'&&economy&&!unknown&&!waiting;
     const lamp=economy?.lamp;
     const available={
       'host-coffee':economy?.orderStatus==='pending',
@@ -108,7 +108,6 @@ export function mountHostedLife(){
       :snapshot?.fault?'重启宿主后才能继续。'
       :busy?'宿主正在处理，等待已提交状态。'
       :waiting||unknown?'有请求尚未确认，请核对下方回执；不会自动重发。'
-      :snapshot?.playerRequests?.length>=256?'宿主的请求记录已达上限，无法发起新交易。'
       :({
         'host-coffee':room?.id==='cafe'?'在咖啡店完成制饮、送达和领薪。':'宿主会步行前往咖啡店并完成订单。',
         'host-buy-lamp':room?.id==='shop'?'余额足够，可以购买柜台上的台灯。':'宿主会前往商店购买台灯。',
@@ -122,7 +121,44 @@ export function mountHostedLife(){
     $('host-pause').textContent=(snapshot?.autonomy?.paused?'恢复':'暂停')+(snapshot?.peerState?'两位居民':'居民 A');
     for(const el of $('host-destinations').children)el.disabled=!enabled;
   };
+  // A bookmark never contains credentials, object names, diaries or action payloads.
+  const bookmark='agentscape.life.host.endpoint';
+  try{
+    const saved=localStorage.getItem(bookmark);
+    if(saved)$('host-url').value=endpoint(saved);
+  }catch{/* Storage may be disabled. */}
+  function remember(v){
+    if(!v.worldKey||v.fault||document.hidden)return;
+    const key='agentscape.life.visit.'+v.worldKey+'.'+v.role;
+    const current={minute:v.gameMinute,requests:v.playerVersion};
+    for(const [id,state] of [['A',v.autonomy],['B',v.peerState]]){
+      if(!state)continue;
+      current[id]={verified:state.totals?.verified??0,blocked:state.totals?.blocked??0,practice:state.piano?.sessions??0};
+    }
+    try{
+      const before=JSON.parse(localStorage.getItem(key)??'null');
+      if(!snapshot||stale||snapshot.epoch!==v.epoch||$('host-return').hidden){
+        const lines=[];
+        if(before&&before.minute<=current.minute){
+          for(const id of ['A','B']){
+            const a=current[id],b=before[id];
+            if(!a||!b)continue;
+            const ok=a.verified-b.verified,blocked=a.blocked-b.blocked,n=a.practice-b.practice;
+            if(ok>=0&&blocked>=0&&n>=0&&(ok||blocked))lines.push('居民 '+id+' 完成 '+ok+' 次行动，受阻 '+blocked+' 次，练琴 '+n+' 次');
+          }
+          const requests=current.requests-before.requests;
+          if(requests>0)lines.push('新增 '+requests+' 条玩家请求');
+        }
+        const node=$('host-return');
+        node.textContent='第 '+(Math.floor(v.gameMinute/1440)+1)+' 天 · '+(lines.length?'自上次查看，'+lines.join('。'):'已连接持久街区');
+        node.hidden=false;
+      }
+      if(localStorage.getItem(bookmark)!==connection.url)localStorage.setItem(bookmark,connection.url);
+      if(JSON.stringify(before)!==JSON.stringify(current))localStorage.setItem(key,JSON.stringify(current));
+    }catch{/* Optional bookmark only. */}
+  }
   function show(v){
+    remember(v);
     const changed=snapshot&&snapshot.epoch!==v.epoch;
     const a=v.autonomy,last=a?.history.at(-1);
     practice.update(a,v.epoch);
@@ -140,7 +176,7 @@ export function mountHostedLife(){
     }
     $('host-days').replaceChildren(...lines.map(text=>{const p=document.createElement('p');p.textContent=text;return p;}));
     $('host-luna').textContent=a?['居民 A · '+(a.paused?'已暂停':'自主运行'),'精力 '+a.energy,'愉悦度 '+a.enjoyment,
-      last?names[last.action]+' · '+source[last.source]+(last.status==='blocked'?' · 受阻':''):'等待首次决策',
+      last?(names[last.action]??'使用装置')+' · '+source[last.source]+(last.status==='blocked'?' · 受阻':''):'等待首次决策',
       '余额 '+a.balance,'已领薪 '+a.ledger.filter(r=>r.kind==='wage').length+' 次',
       a.lampInstalled?'台灯已放在家中':a.lampOwned?'台灯待取':'尚未购买台灯',
       '模型请求 '+a.calls+'/24'].join(' ｜ '):'';
@@ -148,7 +184,7 @@ export function mountHostedLife(){
     if(a?.goal)$('host-luna').textContent+=' ｜ '+goalText(a.goal);
     if(v.peerState){
       const b=v.peerState,event=b.history.at(-1);
-      const action=event?.action==='meet_peer'?'与居民 A 会面':names[event?.action];
+      const action=event?.action==='meet_peer'?'与居民 A 会面':names[event?.action]??(event?'使用装置':null);
       const status=['居民 B',b.paused?'暂停':action??'等待决策','精力 '+b.energy,goalText(b.goal),'对 A 好感 '+(b.bond?.affinity??0)];
       const row=document.createElement('div');
       row.textContent=status.filter(Boolean).join(' ｜ ');
@@ -184,7 +220,7 @@ export function mountHostedLife(){
     $('host-lamp-status').textContent=lamp?.ownerId==='life_resident_a'?(lamp.installed?'居民 A 已放在住宅':'已售给居民 A'):lampState==='installed'?'已放在住宅':lampState==='owned'?'已购买':lampState==='for-sale'?'待购买':'—';
     $('host-lamp-proof').textContent=lamp?.installed?'住宅桌面物理支撑已验证。':lamp?.onCounter?'店内柜台物理支撑已验证。':'';
     $('host-buy-lamp').textContent=lamp?'购买台灯（'+lamp.price+'）':'购买台灯';
-    if(v.role==='player'&&actionIntent?.url===connection?.url){
+    if(v.role==='player'&&actionIntent?.worldKey===v.worldKey&&actionIntent?.url===connection?.url){
       const receipt=v.playerRequests?.find(r=>r.id===actionIntent.id);
       actionIntent.resolved=receipt?.status==='verified';
       $('host-intent').textContent='请求 '+actionIntent.id+' · '+(receipt?.status??'未确认；宿主尚无该请求回执')+' · 不自动重发';
@@ -231,6 +267,9 @@ export function mountHostedLife(){
       if(!v||!['player','operator',...residents].includes(v.role)||typeof v.epoch!=='string'||
         !Number.isSafeInteger(v.sequence)||!Number.isSafeInteger(v.gameMinute)||!v.positions||
         !Object.values(v.positions).every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))throw Error('LIFE_INVALID_SNAPSHOT');
+      if(snapshot?.worldKey&&snapshot.worldKey!==v.worldKey){
+        disconnect();$('host-status').textContent='宿主已切换街区，请确认后重新连接。';return;
+      }
       if(snapshot?.epoch===v.epoch&&(v.sequence<snapshot.sequence||v.gameMinute<snapshot.gameMinute))return;
       show(v);
     }catch(e){if(connection===c)failed(e);}
@@ -238,6 +277,7 @@ export function mountHostedLife(){
   }
   function disconnect(){
     practice.close();
+    $('host-return').hidden=true;$('host-return').textContent='';
     connection?.controller.abort();disposeProjection();connection=null;snapshot=null;stale=true;busy=false;
     $('badge').textContent='宿主模式 · 未连接';$('host-status').textContent='已断开，本地模式未启动';
     $('host-freshness').textContent='尚无已验证位置';
@@ -265,7 +305,7 @@ export function mountHostedLife(){
     const body=operation==='walk'?{id,epoch:v.epoch,expectedVersion:v.playerVersion,place}
       :economyActions.has(operation)?{id,epoch:v.epoch,expectedVersion:v.playerVersion}
       :{id,epoch:v.epoch,expectedRevision:v.revision,residentId:$('host-resident').value,activity:$('host-activity').value,dueMinute:v.gameMinute};
-    if(economyActions.has(operation))actionIntent={url:c.url,id,resolved:false};
+    if(economyActions.has(operation))actionIntent={url:c.url,worldKey:v.worldKey,id,resolved:false};
     else if(actionIntent?.resolved)actionIntent=null;
     busy=true;controls();$('host-intent').textContent='请求 '+id+' · 正在等待，不会自动重发';
     try{
@@ -295,6 +335,9 @@ export function mountHostedLife(){
   };
   $('host-schedule').onclick=()=>void write('schedule');
   timer=setInterval(()=>void refresh(),1000);controls();
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&connection){stale=true;controls();void refresh();}
+  });
   addEventListener('pagehide',()=>{clearInterval(timer);timer=null;disconnect();});
   addEventListener('pageshow',()=>{if(timer===null)timer=setInterval(()=>void refresh(),1000);});
 }

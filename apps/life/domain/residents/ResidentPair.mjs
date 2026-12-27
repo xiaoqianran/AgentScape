@@ -30,7 +30,14 @@ export function coordinate(pair, minute) {
     if(resource)reserved.add(resource);
   }
   const choices=[null,null];
-  const first=Math.floor(minute/1440)%2;
+  let first=Math.floor(minute/1440)%2;
+  // Give the less recently served resident priority on a recurring conflict.
+  const resource=proposals[0]?.resource;
+  if(resource&&resource===proposals[1]?.resource){
+    const [a,b]=pair.map(({state})=>state.history.findLast(e=>
+      e.status==='verified'&&resourceOf(e.action)===resource)?.minute??-1);
+    if(a!==b)first=a<b?0:1;
+  }
   for(const index of [first,1-first]){
     const {ready,intent}=pair[index];
     if(!ready)continue;

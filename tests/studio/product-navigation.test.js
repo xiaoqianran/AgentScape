@@ -6,6 +6,7 @@ describe('product workspace',()=>{
   for(const path of ['/imagination','/imagination/','/imagination/index.html'])expect(readProductRoute(new URL(path,'https://local.test'))).toBe('imagination');
   expect(readProductRoute(new URL('https://local.test/#/templates'))).toBe('worlds');
   expect(readProductRoute(new URL('https://local.test/#/unknown'))).toBe('home');
+  expect(LINKS.district).toBe('/apps/life/?mode=host');
   expect(productUrl('imagination')).toBe('/imagination/');
  });
  it('opens real draft types and encodes names',()=>{

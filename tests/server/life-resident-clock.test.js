@@ -83,3 +83,26 @@ it('handles a full bounded calendar in one revision after an offline year',async
     });
   }finally{await rm(directory,{recursive:true,force:true});}
 });
+
+it('archives only verified physical obligations and preserves retry identity across a restart',async()=>{
+  const directory=await mkdtemp(join(tmpdir(),'life-history-')),principal={};
+  const config={directory,principal,worldId:'town',ownerId:'owner',now:()=>1000,pollMs:0,
+    verifiedReceipt:e=>({id:e.id,residentId:e.residentId,status:e.id==='job0'?'verified':'unknown'})};
+  const event=i=>({id:'job'+i,kind:'physical',label:'Shift',dueMinute:0,residentId:'ava'});
+  try{
+    await withResidentClock(config,async api=>{
+      const {epoch}=api.observe(principal);
+      for(let i=0;i<257;i++)await api.schedule(principal,{epoch,expectedRevision:i,event:event(i)});
+      expect(api.observe(principal).events.map(e=>e.id)).toEqual(Array.from({length:256},(_,i)=>'job'+(i+1)));
+    });
+    await withResidentClock(config,async api=>{
+      const before=api.observe(principal),epoch=before.epoch;
+      expect(await api.schedule(principal,{epoch,expectedRevision:0,event:event(0)})).toMatchObject(event(0));
+      await expect(api.schedule(principal,{epoch,expectedRevision:257,event:{...event(0),label:'Changed'}})).rejects.toThrow('LIFE_CLOCK_EVENT_CONFLICT');
+      await expect(api.schedule(principal,{epoch,expectedRevision:257,event:event(257)})).rejects.toThrow('LIFE_CLOCK_EVENT_CAPACITY');
+      expect(api.observe(principal)).toEqual(before);
+    });
+    await rm(join(directory,'shift-history'),{recursive:true});
+    await expect(withResidentClock(config,async()=>{})).rejects.toThrow('LIFE_CLOCK_BAD_CHECKPOINT');
+  }finally{await rm(directory,{recursive:true,force:true});}
+},60000);

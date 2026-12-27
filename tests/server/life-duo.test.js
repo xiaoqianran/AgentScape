@@ -149,3 +149,12 @@ it('starts duo mode through the real host launcher with separately scoped HTTP v
     await rm(directory,{recursive:true,force:true});
   }
 },30000);
+
+it('hands a contested instrument to the less recently served resident within the same day',()=>{
+  const pair=[0,1].map(()=>prepare(null,{music:100},60,'music_hall'));
+  pair[0].state.history=[{action:'practice_piano',minute:0,status:'verified'}];
+  expect(coordinate(pair,60)[1]).toBe('practice_piano');
+  pair[1].state.history=[{action:'practice_piano',minute:60,status:'verified'}];
+  expect(coordinate(pair,60)).not.toContain('practice_piano');
+  expect(coordinate(pair,120)[0]).toBe('practice_piano');
+});

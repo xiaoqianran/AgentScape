@@ -152,3 +152,31 @@ it('keeps player movement pending on hard budget exhaustion and refuses replay a
     await expect(withResidentShiftHost(config,()=>{})).rejects.toThrow('LIFE_SHIFT_MISSING_CHECKPOINT');
   }finally{await rm(directory,{recursive:true,force:true});}
 },30000);
+
+it('rotates verified work at capacity without losing pending shifts or replaying a completed job',async()=>{
+  const {withResidentShiftHost}=await import('../../apps/life/domain/residents/ShiftHost.mjs');
+  const directory=await mkdtemp(join(tmpdir(),'life-shift-history-')),principal={};
+  const open=serve=>withResidentShiftHost({directory,principal,worldId:'town',ownerId:'owner',now:()=>1000,pollMs:1000000},serve);
+  const original={id:'first',residentId:'life_resident_a',dueMinute:0,expectedRevision:0};
+  let key;
+  try{
+    await open(async host=>{
+      const {epoch,worldKey}=host.observe(principal);
+      key=worldKey;
+      await host.schedule(principal,{...original,epoch});
+      await host.wake(principal);
+      expect(host.observe(principal).receipts[0].status).toBe('verified');
+      for(let i=1;i<=256;i++)await host.schedule(principal,{...original,epoch,id:'future'+i,dueMinute:60,expectedRevision:i});
+      expect(host.observe(principal).receipts).toHaveLength(0);
+    });
+    await open(async host=>{
+      const before=host.observe(principal);
+      expect(before.worldKey).toBe(key);
+      expect(before.events).toHaveLength(256);
+      expect(before.events.every(e=>e.status==='scheduled')).toBe(true);
+      await host.schedule(principal,{...original,epoch:before.epoch});
+      await host.wake(principal);
+      expect(host.observe(principal)).toEqual(before);
+    });
+  }finally{await rm(directory,{recursive:true,force:true});}
+},60000);

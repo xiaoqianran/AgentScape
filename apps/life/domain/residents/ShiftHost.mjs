@@ -1,5 +1,6 @@
 // Trusted supervisor only. No public listener, wire-supplied principal, or background frame loop.
 import {setImmediate as yieldTurn} from 'node:timers/promises';
+import {join} from 'node:path';
 import * as z from 'zod/v4';
 import {openScene} from '../../../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../../../application/scene/ScenePackage.js';
@@ -46,7 +47,13 @@ const shopReceipt=z.union(['buy-lamp','place-lamp'].flatMap(activity=>[
     ...(activity==='buy-lamp'?{purchase:purchaseReceipt}:{supportId:z.literal(desk)})})
 ]));
 const playerRequest=z.union([walkReceipt,coffeeReceipt,shopReceipt]);
-const fileShape=z.strictObject({peerState:residentState.optional(),autonomy:residentState.optional(),schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(256).optional()});
+const recentLimit=256,pageSize=128;
+const historyPage=z.strictObject({scope:z.string(),page:z.int().nonnegative(),walks:z.array(walkReceipt).length(pageSize)});
+const installation=z.strictObject({worldKey:z.string(),visitMinute:z.int().nonnegative(),digest:z.string().min(1),id:z.string().min(1)});
+const fileShape=z.strictObject({
+  worldKey:z.uuid().optional(),installation:installation.optional(),
+  playerVersion:z.int().nonnegative().optional(),claimedStudioMinute:z.int().nonnegative().optional(),
+  peerState:residentState.optional(),autonomy:residentState.optional(),schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(recentLimit).optional()});
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const isShift=e=>e.kind==='physical'&&Object.values(labels).includes(e.label)&&residentIds.includes(e.residentId);
 
@@ -109,18 +116,47 @@ export async function withResidentShiftHost(options,serve){
       !Number.isSafeInteger(maxSteps)||maxSteps<1||maxSteps>6000)fail('LIFE_SHIFT_CONFIG');
   const scope=ownerScopeHash(worldId,ownerId);
   const disk=ownerSnapshotFile(directory,{kind:'life-resident-shifts',worldId,actorId:ownerId,maxBytes:1048576});
-  return withResidentClock({...options,pollMs:0},async clock=>{
-    let record=await disk.read();
+  let record;
+  const verifiedReceipt=event=>record.receipts.find(r=>r.id===event.id&&r.status==='verified');
+  return withResidentClock({...options,pollMs:0,verifiedReceipt},async clock=>{
+    record=await disk.read();
+    // Recover the short window after the calendar committed but before the
+    // redundant receipts were removed from the active world snapshot.
+    const activeReceipts=()=>record.receipts.filter(r=>!clock.isArchived(principal,r.id));
+
     if(record===undefined&&clock.restored)fail('LIFE_SHIFT_MISSING_CHECKPOINT');
+    // Only pages referenced by the atomic checkpoint are committed. A crash before
+    // that write leaves an unused page which the next rollover can safely replace.
+    const archive=new Map();
+    const pageFile=page=>ownerSnapshotFile(join(directory,'player-walks',String(page)),
+      {kind:'walks',worldId,actorId:ownerId,maxBytes:1048576});
+    const readPage=async page=>{
+      const data=historyPage.safeParse(await pageFile(page).read());
+      if(!data.success||data.data.scope!==scope||data.data.page!==page||
+          data.data.walks.some(r=>r.status==='started'||(r.status==='verified'&&!near(r.position,destination[r.place]))))
+        fail('LIFE_SHIFT_BAD_CHECKPOINT');
+      return data.data.walks;
+    };
+    const playerVersion=()=>record.playerVersion??record.playerRequests?.length??0;
     if(record!==undefined){
       const events=clock.observe(principal).events.filter(isShift);
-      if(!fileShape.safeParse(record).success||record.scope!==scope||
-          new Set(record.receipts.map(r=>r.id)).size!==record.receipts.length||
+      if(!fileShape.safeParse(record).success||record.scope!==scope)fail('LIFE_SHIFT_BAD_CHECKPOINT');
+      record.receipts=activeReceipts();
+      if(new Set(record.receipts.map(r=>r.id)).size!==record.receipts.length||
           record.receipts.some(r=>!events.some(e=>e.id===r.id&&e.residentId===r.residentId&&
             (r.status!=='verified'||near(r.position,spot(r.residentId,e.label))&&Boolean(r.peer)===(e.label===MEETING)&&
               (!r.peer||r.peer.residentId!==r.residentId&&near(r.peer.position,spot(r.peer.residentId,e.label)))))))
         fail('LIFE_SHIFT_BAD_CHECKPOINT');
       const actions=record.playerRequests??[];
+      const archived=playerVersion()-actions.length;
+      if(archived<0||archived%pageSize)fail('LIFE_SHIFT_BAD_CHECKPOINT');
+      for(let page=0;page<archived/pageSize;page++){
+        for(const r of await readPage(page)){
+          if(archive.has(r.id))fail('LIFE_SHIFT_BAD_CHECKPOINT');
+          archive.set(r.id,page);
+        }
+      }
+      if(actions.some(r=>archive.has(r.id)))fail('LIFE_SHIFT_BAD_CHECKPOINT');
       if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!r.activity&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
     let scene=record?await openScenePackage(record.bundle,{extensionCodecs:[lifeEconomyCodec]}):await openScene({project:createDistrictProject(),extensionCodecs:[lifeEconomyCodec]});
@@ -146,8 +182,7 @@ export async function withResidentShiftHost(options,serve){
     try{
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
       if(migrated&&record?.playerRequests?.some(r=>r.activity))fail('LIFE_CAFE_BAD_CHECKPOINT');
-      // Trusted scene-authoring input only, never re-seed a restored world.
-      if(!existing&&usage)for(const object of enabled.affordances.objects??[]){
+      if(!existing&&usage&&!enabled.affordances.installation)for(const object of enabled.affordances.objects??[]){
         const added=await scene.addModel(object);
         if(added.status!=='succeeded')fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
       }
@@ -174,7 +209,7 @@ export async function withResidentShiftHost(options,serve){
           canPlace:!uncertain&&lamp.ownerId===resident&&lamp.onCounter&&!lamp.installed};
       }
       economyView=await readLifeCafe(scene,economy);
-      if(!record)await persist({schema:'agentscape.life-shifts.v1',scope,bundle:(await scene.save()).value,receipts:[]});
+      if(!record)await persist({worldKey:crypto.randomUUID(),schema:'agentscape.life-shifts.v1',scope,bundle:(await scene.save()).value,receipts:[]});
       else if(record.receipts.some(r=>r.status==='started')||record.playerRequests?.some(r=>r.status==='started')){
         const recover=rows=>rows.map(r=>r.status==='started'?{...r,status:'unknown'}:r);
         await persist({...record,receipts:recover(record.receipts),...(record.playerRequests?{playerRequests:recover(record.playerRequests)}:{})});
@@ -188,6 +223,24 @@ export async function withResidentShiftHost(options,serve){
           Boolean(placed.length)!==(economyView.lamp.installed&&economyView.lamp.ownerId===actorId)||bought.some(r=>r.purchase.requestId!==r.id||
           !economyView.receipts.some(w=>Object.keys(r.purchase).every(key=>w[key]===r.purchase[key]))))fail('LIFE_SHOP_BAD_CHECKPOINT');
       if((migrated||enrolling)&&existing)await persist({...record,bundle:(await scene.save()).value});
+      if(!record.worldKey)await persist({...record,worldKey:crypto.randomUUID()});
+      // An approved studio handoff can add one device to its original district.
+      // Reopening without the trusted catalog leaves the object inert.
+      const handoff=enabled?.affordances?.installation;
+      if(handoff){
+        installation.parse(handoff);
+        const old=record?.installation;
+        if(!existing||handoff.worldKey!==record.worldKey||
+          (old?Object.keys(old).some(k=>old[k]!==handoff[k]):record.claimedStudioMinute!==handoff.visitMinute))
+          fail('LIFE_INSTALLATION_CONFLICT');
+        if(!old){
+          const [object]=enabled.affordances.objects;
+          if(object.id!==handoff.id||record.bundle.project.objects.some(o=>o.id===object.id))fail('LIFE_INSTALLATION_CONFLICT');
+          const added=await scene.addModel(object);
+          if(added.status!=='succeeded')fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
+          await persist({...record,installation:structuredClone(handoff),bundle:(await scene.save()).value});
+        }
+      }
       poses=committedPositions();objects=committedLifeObjects(scene);
       const authorize=(p,write=false)=>{
         if(closed||p!==principal&&(write||!readers.has(p)&&!(playerPrincipal&&p===playerPrincipal)))fail('LIFE_SHIFT_FORBIDDEN');
@@ -217,8 +270,8 @@ export async function withResidentShiftHost(options,serve){
       const observe=p=>{
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
-        if(playerPrincipal&&p===playerPrincipal)return structuredClone({epoch:v.epoch,sequence,gameMinute:v.gameMinute,
-          fault:fault||v.fault,positions:poses,...autonomy(v.gameMinute,false),playerVersion:(record.playerRequests??[]).length,playerRequests:record.playerRequests??[],economy:economyView,objects});
+        if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
+          fault:fault||v.fault,positions:poses,...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
         const complete=record.receipts.filter(r=>r.status==='verified');
         const byId=new Map(events.map(e=>[e.id,e]));
@@ -229,7 +282,7 @@ export async function withResidentShiftHost(options,serve){
           meetings:complete.filter(r=>label(r)===MEETING&&(r.residentId===id||r.peer.residentId===id))
             .map(r=>({id:r.id,peer:r.residentId===id?r.peer.residentId:r.residentId}))
         }]));
-        return structuredClone({epoch:v.epoch,sequence,gameMinute:v.gameMinute,revision:v.revision,fault:fault||v.fault,
+        return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,revision:v.revision,fault:fault||v.fault,
           events:events.filter(e=>allow(e.residentId)),
           receipts:record.receipts.filter(r=>allow(r.residentId)).map(r=>{
             if(p===principal)return r;
@@ -380,14 +433,38 @@ export async function withResidentShiftHost(options,serve){
           await persist({...record,...changes,bundle:(await scene.save()).value});
           poses=updated;wallet=updatedWallet;economyView=cafe;objects=items;
       }
+      async function priorRequest(id){
+        if(!archive.has(id))return record.playerRequests?.find(r=>r.id===id);
+        const row=(await readPage(archive.get(id))).find(r=>r.id===id);
+        if(!row)fail('LIFE_SHIFT_BAD_CHECKPOINT');
+        return row;
+      }
+      async function startRequest(started){
+        let rows=record.playerRequests??[];
+        const version=playerVersion()+1;
+        if(rows.length>=recentLimit){
+          // Keep financial receipts in the checkpoint for reconciliation and the UI.
+          const walks=rows.filter(r=>!r.activity&&r.status!=='started').slice(0,pageSize);
+          if(walks.length!==pageSize)fail('LIFE_PLAYER_CAPACITY');
+          const page=archive.size/pageSize;
+          await pageFile(page).write({scope,page,walks});
+          for(const r of walks)archive.set(r.id,page);
+          rows=rows.filter(r=>!archive.has(r.id));
+        }
+        await persist({...record,playerVersion:version,playerRequests:[...rows,started]});
+      }
+      async function finishRequest(result){
+        await persist({...record,bundle:(await scene.save()).value,
+          playerRequests:[...record.playerRequests.slice(0,-1),result]});
+      }
       function shopAction(p,input,activity){
         if(!playerPrincipal||p!==playerPrincipal||closed)fail('LIFE_PLAYER_FORBIDDEN');
         const {id,epoch,expectedVersion}=z.strictObject({id:z.uuid(),epoch:z.uuid(),expectedVersion:z.int().nonnegative()}).parse(input);
         return enqueue(async()=>{
           if(epoch!==clock.observe(principal).epoch)fail('LIFE_PLAYER_STALE_SESSION');
-          const rows=record.playerRequests??[],previous=rows.find(r=>r.id===id);
+          const rows=record.playerRequests??[],previous=await priorRequest(id);
           if(previous){if(previous.activity!==activity)fail('LIFE_PLAYER_REQUEST_CONFLICT');return structuredClone(previous);}
-          if(rows.length!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
+          if(playerVersion()!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
           if(rows.some(r=>r.activity===activity&&r.status==='unknown'))fail('LIFE_SHOP_REVIEW_REQUIRED');
           const lamp=economyView.lamp;
           if(activity==='buy-lamp'){
@@ -399,29 +476,32 @@ export async function withResidentShiftHost(options,serve){
             if(lamp.installed)fail('LIFE_SHOP_ALREADY_INSTALLED');
             if(!lamp.onCounter)fail('LIFE_SHOP_PLACE_UNAVAILABLE');
           }
-          if(rows.length>=256)fail('LIFE_PLAYER_CAPACITY');
           const started={id,activity,status:'started'};
           try{
-            await persist({...record,playerRequests:[...rows,started]});
+            await startRequest(started);
             const physical=async input=>runJob(scene,scene.interact({actor:actorId,...input}).id,maxSteps);
             const outcome=activity==='buy-lamp'?await buyLifeLamp(scene,economy,physical,id):await placeLifeLamp(scene,economy,physical);
             const result={...started,status:'verified',...outcome},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy),nextObjects=committedLifeObjects(scene);
-            await persist({...record,bundle:(await scene.save()).value,playerRequests:[...rows,result]});
+            await finishRequest(result);
             poses=nextPoses;economyView=nextEconomy;objects=nextObjects;return structuredClone(result);
           }catch(error){fault=true;clearInterval(timer);throw error;}
         });
       }
-      let claimedStudioMinute;
       const api=Object.freeze({observe,
         claimStudioVisit(p){
           if(closed||p!==principal)fail('LIFE_STUDIO_FORBIDDEN');
-          const {autonomy:state,fault,gameMinute}=observe(p);
-          const visit=state?.history.at(-1);
-          if(fault||state?.paused||visit?.action!=='creation_studio'||
-             visit.status!=='verified'||gameMinute>=state.next)fail('LIFE_STUDIO_VISIT_REQUIRED');
-          if(claimedStudioMinute===visit.minute)fail('LIFE_STUDIO_VISIT_USED');
-          claimedStudioMinute=visit.minute;
-          return claimedStudioMinute;
+          return enqueue(async()=>{
+            const {autonomy:state,fault,gameMinute}=observe(p);
+            const visit=state?.history.at(-1);
+            if(fault||state?.paused||visit?.action!=='creation_studio'||
+               visit.status!=='verified'||gameMinute>=state.next)fail('LIFE_STUDIO_VISIT_REQUIRED');
+            if(record.claimedStudioMinute===visit.minute)fail('LIFE_STUDIO_VISIT_USED');
+            // Reserve before contacting the provider, even if its response is lost.
+            const next={...record,claimedStudioMinute:visit.minute};
+            await disk.write(next);
+            record=next;
+            return visit.minute;
+          });
         },
         buyLamp:(p,input)=>shopAction(p,input,'buy-lamp'),
         placeLamp:(p,input)=>shopAction(p,input,'place-lamp'),
@@ -430,17 +510,15 @@ export async function withResidentShiftHost(options,serve){
           const {id,epoch,expectedVersion,place}=z.strictObject({id:z.uuid(),epoch:z.uuid(),expectedVersion:z.int().nonnegative(),place:z.enum(Object.keys(destination))}).parse(input);
           return enqueue(async()=>{
             if(epoch!==clock.observe(principal).epoch)fail('LIFE_PLAYER_STALE_SESSION');
-            const rows=record.playerRequests??[];
-            const previous=rows.find(r=>r.id===id);
+            const previous=await priorRequest(id);
             if(previous){if(previous.activity||previous.place!==place)fail('LIFE_PLAYER_REQUEST_CONFLICT');return structuredClone(previous);}
-            if(rows.length!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
-            if(rows.length>=256)fail('LIFE_PLAYER_CAPACITY');
+            if(playerVersion()!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
             const started={id,place,status:'started'};
             try{
-              await persist({...record,playerRequests:[...rows,started]});
+              await startRequest(started);
               const {jobId,position,steps}=await navigate(scene,actorId,destination[place],maxSteps);
               const result={...started,status:'verified',jobId,position,steps},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy),nextObjects=committedLifeObjects(scene);
-              await persist({...record,bundle:(await scene.save()).value,playerRequests:[...rows,result]});
+              await finishRequest(result);
               poses=nextPoses;economyView=nextEconomy;objects=nextObjects;return structuredClone(result);
             }catch(error){fault=true;clearInterval(timer);throw error;}
           });
@@ -450,15 +528,14 @@ export async function withResidentShiftHost(options,serve){
           const {id,epoch,expectedVersion}=z.strictObject({id:z.uuid(),epoch:z.uuid(),expectedVersion:z.int().nonnegative()}).parse(input);
           return enqueue(async()=>{
             if(epoch!==clock.observe(principal).epoch)fail('LIFE_PLAYER_STALE_SESSION');
-            const rows=record.playerRequests??[],previous=rows.find(r=>r.id===id);
+            const rows=record.playerRequests??[],previous=await priorRequest(id);
             if(previous){if(previous.activity!=='coffee')fail('LIFE_PLAYER_REQUEST_CONFLICT');return structuredClone(previous);}
-            if(rows.length!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
+            if(playerVersion()!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
             if(rows.some(r=>r.activity==='coffee'&&r.status==='unknown'))fail('LIFE_CAFE_REVIEW_REQUIRED');
             if(economyView.orderStatus==='completed')fail('LIFE_CAFE_ALREADY_COMPLETED');
-            if(rows.length>=256)fail('LIFE_PLAYER_CAPACITY');
             const started={id,activity:'coffee',status:'started'};
             try{
-              await persist({...record,playerRequests:[...rows,started]});
+              await startRequest(started);
               const result={...started,status:'verified',...await fulfillLifeCoffee(scene,economy,async input=>{
                 const execute=()=>runJob(scene,scene.interact({actor:actorId,...input}).id,maxSteps);
                 try{await execute();}
@@ -468,7 +545,7 @@ export async function withResidentShiftHost(options,serve){
                   await execute();
                 }
               })},nextPoses=committedPositions(),nextEconomy=await readLifeCafe(scene,economy),nextObjects=committedLifeObjects(scene);
-              await persist({...record,bundle:(await scene.save()).value,playerRequests:[...rows,result]});
+              await finishRequest(result);
               poses=nextPoses;economyView=nextEconomy;objects=nextObjects;return structuredClone(result);
             }catch(error){fault=true;clearInterval(timer);throw error;}
           });
@@ -477,7 +554,15 @@ export async function withResidentShiftHost(options,serve){
           authorize(p,true);
           if(!residentIds.includes(residentId))fail('LIFE_SHIFT_BAD_RESIDENT');
           if(typeof activity!=='string'||!Object.hasOwn(labels,activity))fail('LIFE_SHIFT_BAD_ACTIVITY');
-          return enqueue(()=>clock.schedule(principal,{epoch,expectedRevision,event:{id,residentId,dueMinute,kind:'physical',label:labels[activity]}}));
+          return enqueue(async()=>{
+            const row=await clock.schedule(principal,{epoch,expectedRevision,event:{id,residentId,dueMinute,kind:'physical',label:labels[activity]}});
+            const receipts=activeReceipts();
+            if(receipts.length!==record.receipts.length){
+              try{await persist({...record,receipts});}
+              catch(error){fault=true;clearInterval(timer);throw error;}
+            }
+            return row;
+          });
         },
         pause(p,{epoch,paused}){
           authorize(p,true);

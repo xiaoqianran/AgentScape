@@ -28,7 +28,11 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     const page=await context.newPage();
     page.on('request',r=>{if(/\.(?:glb|gltf|ktx2)(?:\?|$)/i.test(r.url()))assetDownloads.push(r.url());});
     if(seed)await page.addInitScript(()=>localStorage.setItem('agentscape.life.district.v1','preserve-local-checkpoint'));
-    await page.goto('/apps/life/?mode=host');
+    if(checkFirstConnect){
+      await page.goto('/');
+      await page.locator('a[href="/apps/life/?mode=host"]').first().click();
+      await expect(page).toHaveURL(/apps\/life\/\?mode=host/);
+    }else await page.goto('/apps/life/?mode=host');
     await page.locator('#host-url').fill('http://127.0.0.1:'+port);
     const connect=async token=>{
       await page.locator('#host-token').fill(token);
@@ -198,6 +202,8 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     await expect.poll(()=>lost?.status,{timeout:60000}).toBe('verified');
     await expect(player.locator('#host-order-status')).toHaveAttribute('data-state','completed');
     await expect(player.locator('#host-wallet')).toHaveText('12');
+    await expect(player.locator('#host-return')).toBeVisible();
+    expect(await player.evaluate(()=>JSON.stringify(localStorage))).not.toContain(keys.player);
     await expect(player.locator('#host-intent')).toContainText(lost.id);
     await expect(player.locator('#host-intent')).toContainText('verified');
     await expect(second.locator('#host-order-status')).toHaveAttribute('data-state','completed');
@@ -213,9 +219,13 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     const coffeeDuplicate={id:lost.id,epoch:finishedCoffee.epoch,expectedVersion:walked.playerVersion};
     expect(await(await request('coffee','player',coffeeDuplicate)).json()).toEqual(lost);
     await player.locator('#host-disconnect').click();
+    await player.evaluate(key=>{
+      localStorage.setItem('agentscape.life.visit.'+key+'.player',JSON.stringify({minute:0,requests:0}));
+    },finishedCoffee.worldKey);
     await player.locator('#host-token').fill(keys.player);await player.locator('#host-connect button').click();
     await expect(player.locator('#host-intent')).toContainText(lost.id);
     await expect(player.locator('#host-intent')).toContainText('verified');
+    await expect(player.locator('#host-return')).toContainText('新增 2 条玩家请求');
     expect(posts).toBe(1);
     expect((await request('buy-lamp','a',{})).status).toBe(403);
     expect((await request('place-lamp','operator',{})).status).toBe(403);

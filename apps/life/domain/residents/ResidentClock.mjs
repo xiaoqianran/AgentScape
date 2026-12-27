@@ -19,7 +19,7 @@ const validEvent=e=>id(e.id)&&id(e.residentId)&&uint(e.dueMinute)&&
 const eventStatus=(e,minute)=>e.dueMinute>minute?'scheduled':e.kind==='physical'?'awaiting-execution':'due';
 
 export async function withResidentClock({
-  directory,worldId,ownerId,principal,now=Date.now,msPerGameMinute=60000,pollMs=60000,
+  directory,worldId,ownerId,principal,now=Date.now,msPerGameMinute=60000,pollMs=60000,verifiedReceipt,
 },serve){
   if(!id(worldId)||!id(ownerId)||!principal||typeof principal!=='object'||
       typeof serve!=='function'||typeof now!=='function'||!Number.isSafeInteger(msPerGameMinute)||
@@ -33,15 +33,38 @@ export async function withResidentClock({
     const epoch=randomUUID();
     let state=await file.read();
     const restored=state!==undefined;
-    const validRecord=s=>exact(s,['schema','scope','worldId','msPerGameMinute','wallAnchorMs','gameMinute','revision','events'])&&
+    const validRecord=s=>exact(s,[...(Object.hasOwn(s??{},'pages')?['pages']:[]),'schema','scope','worldId','msPerGameMinute','wallAnchorMs','gameMinute','revision','events'])&&
       s.schema===SCHEMA&&s.scope===scope&&s.worldId===worldId&&s.msPerGameMinute===msPerGameMinute&&
-      uint(s.wallAnchorMs)&&uint(s.gameMinute)&&uint(s.revision)&&Array.isArray(s.events)&&
+      (!Object.hasOwn(s,'pages')||uint(s.pages))&&uint(s.wallAnchorMs)&&uint(s.gameMinute)&&uint(s.revision)&&Array.isArray(s.events)&&
       s.events.length<=CAPACITY&&new Set(s.events.map(e=>e?.id)).size===s.events.length&&
       s.events.every(e=>exact(e,[...fields,'status'])&&validEvent(e)&&e.status===eventStatus(e,s.gameMinute));
     if(state===undefined){
       state={schema:SCHEMA,scope,worldId,msPerGameMinute,wallAnchorMs:wall(),gameMinute:0,revision:0,events:[]};
       await file.write(state);
     }else if(!validRecord(state))fail('LIFE_CLOCK_BAD_CHECKPOINT');
+
+    // The clock checkpoint commits a page and the replacement event together.
+    // An interrupted write can leave an unreferenced page, never a missing pending event.
+    const archived=new Map();
+    const pageFile=n=>ownerSnapshotFile(join(directory,'shift-history',String(n)),
+      {kind:'completed',worldId,actorId:ownerId,maxBytes:262144});
+    const readPage=async n=>{
+      const page=await pageFile(n).read();
+      if(page?.scope!==scope||page.index!==n||!Array.isArray(page.rows)||!page.rows.length||page.rows.length>128||
+          page.rows.some(r=>!exact(r,['event','receipt'])||!exact(r.event,[...fields,'status'])||
+            !validEvent(r.event)||r.event.kind!=='physical'||r.event.status!=='awaiting-execution'||
+            r.event.dueMinute>state.gameMinute||r.receipt?.status!=='verified'||
+            r.receipt.id!==r.event.id||r.receipt.residentId!==r.event.residentId))
+        fail('LIFE_CLOCK_BAD_CHECKPOINT');
+      return page.rows;
+    };
+    for(let n=0;n<(state.pages??0);n++){
+      for(const {event} of await readPage(n)){
+        if(archived.has(event.id))fail('LIFE_CLOCK_BAD_CHECKPOINT');
+        archived.set(event.id,n);
+      }
+    }
+    if(state.events.some(e=>archived.has(e.id)))fail('LIFE_CLOCK_BAD_CHECKPOINT');
 
     let closing=false,fault=false,tail=Promise.resolve(),timer;
     const authorize=caller=>{if(closing||caller!==principal)fail('LIFE_CLOCK_FORBIDDEN');};
@@ -73,6 +96,7 @@ export async function withResidentClock({
     await advance();
     const api=Object.freeze({
       restored,
+      isArchived(caller,id){authorize(caller);return archived.has(id);},
       observe(caller){authorize(caller);return {...view(),fault};},
       tick(caller){authorize(caller);return enqueue(async()=>{await advance();return view();});},
       schedule(caller,{epoch:lease,expectedRevision,event}={}){
@@ -82,15 +106,34 @@ export async function withResidentClock({
         const requested=structuredClone(event);
         return enqueue(async()=>{
           // Event ID identifies an obligation, independent of clock revision.
-          const existing=state.events.find(e=>e.id===requested.id);
+          let existing=state.events.find(e=>e.id===requested.id);
+          if(archived.has(requested.id)){
+            existing=(await readPage(archived.get(requested.id))).find(r=>r.event.id===requested.id)?.event;
+            if(!existing)fail('LIFE_CLOCK_BAD_CHECKPOINT');
+          }
           if(existing){
             if(!fields.every(k=>existing[k]===requested[k]))fail('LIFE_CLOCK_EVENT_CONFLICT');
             return structuredClone(existing);
           }
           if(expectedRevision!==state.revision)fail('LIFE_CLOCK_VERSION_CONFLICT');
-          if(state.events.length>=CAPACITY)fail('LIFE_CLOCK_EVENT_CAPACITY');
+          let events=state.events;
+          const rows=[],index=state.pages??0;
+          if(events.length>=CAPACITY){
+            for(const event of events){
+              if(event.kind!=='physical'||event.status!=='awaiting-execution')continue;
+              const receipt=verifiedReceipt?.(event);
+              if(receipt?.status==='verified'&&receipt.id===event.id&&receipt.residentId===event.residentId)
+                rows.push({event,receipt});
+              if(rows.length===128)break;
+            }
+            if(!rows.length)fail('LIFE_CLOCK_EVENT_CAPACITY');
+            await pageFile(index).write({scope,index,rows});
+            const done=new Set(rows.map(r=>r.event.id));
+            events=events.filter(e=>!done.has(e.id));
+          }
           const row={...requested,status:eventStatus(requested,state.gameMinute)};
-          await commit({...state,revision:state.revision+1,events:[...state.events,row]});
+          await commit({...state,revision:state.revision+1,events:[...events,row],...(rows.length?{pages:index+1}:{})});
+          for(const {event} of rows)archived.set(event.id,index);
           return structuredClone(row);
         });
       },

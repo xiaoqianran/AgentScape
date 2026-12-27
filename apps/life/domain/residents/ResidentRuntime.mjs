@@ -15,6 +15,7 @@ export const residentState=z.strictObject({
   profile:profileSchema.optional(),bond:bondSchema.optional(),
   piano:skillSchema.optional(),
   memory:memorySchema(action).optional(),
+  totals:z.strictObject({verified:count,blocked:count}).optional(),
   paused:z.boolean(),energy:count.max(100),enjoyment:count.max(100),next:count,
   calls:count,day:count,history:z.array(z.strictObject({
     minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),use:useEvidence.optional()
@@ -86,7 +87,9 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0){
   if(ok&&goal?.action===action&&goal.days<goal.target&&goal.lastDay!==day)
     state={...state,goal:{...goal,days:goal.days+1,lastDay:day}};
   const event={minute,action,source,status:ok?'verified':'blocked',...(decision.use?{use:decision.use}:{})};
-  return residentState.parse({...state,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta),next:minute+(ok?60:10),
+  const totals={verified:0,blocked:0,...state.totals};
+  totals[event.status]++;
+  return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta),next:minute+(ok?60:10),
     energy:clamp(state.energy-(ok&&!['wait','rest'].includes(action)?(action==='work_cafe'?24:12):0)),
     enjoyment:isUse(action)?state.enjoyment:clamp(state.enjoyment+(ok&&['music_hall','practice_piano','meet_peer','stroll'].includes(action)?15:-3)),
     history:[...state.history.slice(-7),event]});
