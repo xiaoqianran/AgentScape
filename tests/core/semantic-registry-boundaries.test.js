@@ -2,6 +2,24 @@ import { it, expect, vi } from 'vitest';
 import { Scene, Group } from 'three';
 import { attach } from '../../sdk/typescript/src/core.js';
 
+it('binds teardown to the exact registration before reentrant public observers',()=>{
+  const world=attach(new Scene()),object=new Group(),seen=[];
+  let next;
+  world.subscribe(event=>{
+    if(event.type==='entity.unregistered'&&!next){
+      expect(first.isCurrent()).toBe(false);
+      expect(seen).toEqual(['retired']);
+      next=world.register(object,{id:'same',onUnregister:()=>seen.push('new')});
+    }
+  });
+  const first=world.register(object,{id:'same',onUnregister:()=>{seen.push('retired');throw Error('cleanup failed');}});
+  expect(first.isCurrent()).toBe(true);
+  expect(first()).toBe(true);expect(first()).toBe(false);
+  expect(next.isCurrent()).toBe(true);expect(world.getObject('same')).toBe(object);
+  expect(seen).toEqual(['retired']);
+  world.dispose();expect(seen).toEqual(['retired','new']);expect(next.isCurrent()).toBe(false);
+});
+
 it('rejects stale action completion and never emits it for a replacement ID', async () => {
   const world=attach(new Scene()), old=new Group(), replacement=new Group(), events=[];
   let release, signal;

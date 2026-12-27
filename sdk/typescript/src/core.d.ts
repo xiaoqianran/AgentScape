@@ -31,6 +31,8 @@ export interface SemanticDefinition<T extends SemanticObject3D = SemanticObject3
   description?: string;
   properties?: unknown;
   read?: () => unknown;
+  /** Exact registration teardown, before any reentrant public unregistered observer. */
+  onUnregister?: () => void;
   actions?: Record<string, SemanticAction<T>>;
 }
 export interface SemanticEntity {
@@ -76,9 +78,14 @@ export interface ScopedSemanticPlugin {
   readonly manifest?: SemanticPluginManifest;
   install(world: SemanticWorld, options: unknown, scope: SemanticPluginScope): ReturnType<SemanticPlugin['install']>;
 }
+/** Callable teardown; a stale lease cannot unregister a replacement. */
+export interface SemanticRegistration {
+  (): boolean;
+  isCurrent(): boolean;
+}
 export interface SemanticWorld {
   readonly scene: SemanticScene;
-  register<T extends SemanticObject3D>(object: T, definition?: SemanticDefinition<NoInfer<T>>): () => boolean;
+  register<T extends SemanticObject3D>(object: T, definition?: SemanticDefinition<NoInfer<T>>): SemanticRegistration;
   unregister(target: SemanticTarget): boolean;
   registerAction<T extends SemanticObject3D>(target: T, name: string, action: SemanticAction<NoInfer<T>>): () => boolean;
   registerAction(target: SemanticTarget, name: string, action: SemanticAction): () => boolean;

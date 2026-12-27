@@ -257,30 +257,28 @@ export const poweredDisplayPlugin = {
       throw deviceError('DISPLAY_DEVICE_CONFIG');
     for(const {id,mesh,...options} of devices){
       if(!sourceKey(id)||controls.has(id)||!belongsTo(world.scene,mesh))throw deviceError('DISPLAY_DEVICE_CONFIG');
-      let registered=false;
-      const device=createDisplayDevice(mesh,{...options,isCurrent:()=>registered&&!scope.signal.aborted&&
+      let registered=true, control, registration;
+      const device=createDisplayDevice(mesh,{...options,isCurrent:()=>registered&&(!registration||registration.isCurrent())&&!scope.signal.aborted&&
         world.getObject(id)===mesh&&world.getObject(mesh)===mesh&&belongsTo(world.scene,mesh)&&
         (options.isCurrent?.()??true)});
       scope.defer(()=>device.dispose());
-      const unregister=world.register(mesh,{id,type:'screen',read:device.read,
+      const release=()=>{registered=false;if(controls.get(id)===control)controls.delete(id);device.dispose();};
+      registration=world.register(mesh,{id,type:'screen',read:device.read,onUnregister:release,
         actions:{setPower:device.setPower,setSource:device.switchSource}});
-      registered=true;
-      scope.defer(unregister);
+      scope.defer(registration);
+      if(typeof registration.isCurrent!=='function')throw deviceError('DISPLAY_CORE_LIFETIME_REQUIRED');
+      device.read();
       const invoke=async(name,value)=>{
         device.read();
         if(!registered||scope.signal.aborted||world.getObject(id)!==mesh)throw deviceError('DISPLAY_DEVICE_STALE');
         return world.invoke(mesh,name,value,{signal:scope.signal});
       };
-      const control=Object.freeze({
+      control=Object.freeze({
         setPower:on=>invoke('setPower',on),switchSource:sourceId=>invoke('setSource',sourceId),
         read:device.read,refresh:device.refresh,clear:device.clear,revoke:device.revoke
       });
-      const release=()=>{registered=false;if(controls.get(id)===control)controls.delete(id);device.dispose();};
       controls.set(id,control);
       scope.defer(release);
-      scope.defer(world.subscribe(event=>{
-        if(event.type==='entity.unregistered'&&event.id===id)release();
-      }));
     }
   }
 };

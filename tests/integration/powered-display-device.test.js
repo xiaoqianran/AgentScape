@@ -86,6 +86,50 @@ describe('passive powered display device',()=>{
     expect(panel.material).toBe(original);expect(a.dispose).toHaveBeenCalledOnce();
     remove();release();world.dispose();
   });
+  it('retires the original texture before an earlier observer can re-register the exact same id and mesh',async()=>{
+    const scene=new Scene(),world=attach(scene),panel=mesh(),controls=new Map(),a=lease(),old=panel.material;
+    const newPower=vi.fn();let replacement,observedMaterial,registrationState;
+    scene.add(panel);
+    world.subscribe(e=>{
+      if(e.id!=='tv')return;
+      if(e.type==='entity.registered')registrationState=world.inspect('tv')?.state;
+      if(e.type==='entity.unregistered'&&!replacement){
+        observedMaterial=panel.material;
+        replacement=world.register(panel,{id:'tv',actions:{setPower:newPower}});
+      }
+    });
+    const off=world.use(poweredDisplayPlugin,{devices:[{id:'tv',mesh:panel,sources:new Map([['local',source(a)]]),authorize:()=>true,initial:{visible:true}}],controls});
+    const stale=controls.get('tv');
+    expect(registrationState).toEqual({visible:true,sourceId:null,textureReady:false});
+    await stale.switchSource('local');
+    expect(world.unregister('tv')).toBe(true);
+    expect(observedMaterial).toBe(old);expect(panel.material).toBe(old);expect(a.dispose).toHaveBeenCalledOnce();
+    expect(controls.size).toBe(0);await expect(stale.setPower(true)).rejects.toThrow();expect(newPower).not.toHaveBeenCalled();
+    expect(replacement.isCurrent()).toBe(true);off();expect(replacement.isCurrent()).toBe(true);
+    replacement();world.dispose();
+  });
+  it('does not publish a display control invalidated during its own registration callback',()=>{
+    const scene=new Scene(),world=attach(scene),panel=mesh(),old=panel.material,controls=new Map(),a=lease();
+    scene.add(panel);let once=false,replacement;
+    world.subscribe(e=>{
+      if(e.type==='entity.registered'&&e.id==='tv'&&!once){
+        once=true;world.unregister('tv');replacement=world.register(panel,{id:'tv',actions:{setPower:()=>42}});
+      }
+    });
+    expect(()=>world.use(poweredDisplayPlugin,{devices:[{id:'tv',mesh:panel,sources:new Map([['local',source(a)]]),authorize:()=>true}],controls})).toThrow();
+    expect(controls.size).toBe(0);expect(panel.material).toBe(old);expect(replacement.isCurrent()).toBe(true);
+    expect(world.hasCapability('display.device')).toBe(false);replacement();world.dispose();
+  });
+  it('fails closed with an older Core registration contract',()=>{
+    const scene=new Scene(),world=attach(scene),panel=mesh(),old=panel.material,controls=new Map(),a=lease();scene.add(panel);
+    const register=world.register;
+    world.register=(object,{onUnregister,...definition})=>{
+      const release=register(object,definition);return ()=>release();
+    };
+    expect(()=>world.use(poweredDisplayPlugin,{devices:[{id:'tv',mesh:panel,sources:new Map([['local',source(a)]]),authorize:()=>true}],controls})).toThrow('DISPLAY_CORE_LIFETIME_REQUIRED');
+    expect(world.list()).toEqual([]);expect(panel.material).toBe(old);expect(controls.size).toBe(0);
+    expect(world.hasCapability('display.device')).toBe(false);world.dispose();
+  });
   it('detaches low-level texture and aborts pending connection on disconnect without releasing host material',async()=>{
     const panel=mesh(),original=panel.material,a=lease(),late=lease(),wait=deferred();
     const display=createDisplay(panel);await display.connect(source(a));

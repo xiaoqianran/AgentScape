@@ -66,7 +66,7 @@ query.dispose()
 
 若宿主使用 Core 语义层，可选安装一次 `poweredDisplayPlugin`，传入设备数组
 与宿主管理的 control Map。卸载或注销对应实体会撤销旧控件；即使重新注册
-同名同一个 Mesh 也不能复用旧控件。参见 [独立双设备验收](../../examples/powered-displays/README.md)。
+同名同一个 Mesh 也不能复用旧控件。该插件需要提供 `registration.isCurrent()` 和 `onUnregister` 精确生命周期的新 Core；不支持的旧 Core 直接拒绝安装。参见 [独立双设备验收](../../examples/powered-displays/README.md)。
 没有新渲染器、后台定时器、云端模型或默认工作区。保存仍只支持
 `displayStateCodec` 的可见性配置，不保存源授权、像素或会话。
 

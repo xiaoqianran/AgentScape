@@ -13,6 +13,13 @@ const devices=['living-tv','hall-board'].map(id=>{
   resources.push({mesh,original,stats:()=>({clicks,privateOpens,disposals,opens})});
   return {id,mesh,sources,authorize:id=>id!=='private',initial:{visible:true}};
 });
+let replacement,forged=0;
+const observe=world.subscribe(event=>{
+  if(event.type==='entity.unregistered'&&event.id==='living-tv'&&!replacement){
+    assert.equal(devices[0].mesh.material,resources[0].original);
+    replacement=world.register(devices[0].mesh,{id:'living-tv',actions:{setPower:()=>{forged++;}}});
+  }
+});
 let remove=world.use(poweredDisplayPlugin,{devices,controls});
 assert.equal(world.hasCapability('display.device'),true);
 assert.deepEqual(world.list().map(({actions})=>actions.map(a=>a.name)),[['setPower','setSource'],['setPower','setSource']]);
@@ -36,9 +43,8 @@ const opens=resources[0].stats().opens;await tv.setPower(true);assert.equal(reso
 assert.equal(tv.read().textureReady,false);
 // Removing and re-registering the identical id AND mesh must revoke the old control.
 assert.equal(world.unregister('living-tv'),true);
-let forged=0;
-const unregister=world.register(devices[0].mesh,{id:'living-tv',actions:{setPower:()=>{forged++;}}});
-await assert.rejects(tv.setPower(true));assert.equal(forged,0);unregister();
+assert.equal(replacement.isCurrent(),true);
+await assert.rejects(tv.setPower(true));assert.equal(forged,0);observe();replacement();
 remove();assert.equal(controls.size,0);assert.equal(world.hasCapability('display.device'),false);
 for(const item of resources)assert.equal(item.mesh.material,item.original);
 devices[0].initial=saved;
