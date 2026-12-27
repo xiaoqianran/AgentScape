@@ -298,6 +298,7 @@ export function SceneExplorerView({
                 {style && !style.startsWith('builtin://') ? <option value={style}>自定义风格</option> : null}
                 <option value="builtin://realistic">Realistic</option>
                 <option value="builtin://toon">Toon</option>
+                <option value="builtin://ink">黑白钢笔画 / Ink</option>
                 <option value="builtin://low-poly">Low Poly</option>
               </select>
               {styleMessage ? <span role="status">{styleMessage}</span> : null}
