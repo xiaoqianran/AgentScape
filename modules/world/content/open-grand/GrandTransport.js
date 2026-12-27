@@ -14,13 +14,13 @@ async function createVoice(context,destination,stereoDestination) {
   const [[module,parameters]]=await Promise.all([resources,modules.get(context)]);
   const node=new AudioWorkletNode(context,'agentscape-lune-physical',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{module,parameters,value:concertSettings}});
   const gain=context.createGain();node.connect(gain);gain.connect(destination);let route=destination;
-  let peak=0,worker,pending,serial=0,onClock=()=>{};
+  let peak=0,worker,pending,timer,serial=0,onClock=()=>{};
   try{await new Promise((yes,no)=>{
     const timer=setTimeout(()=>no(Error('Open Grand 初始化超时')),12000);
     node.onprocessorerror=()=>{clearTimeout(timer);no(Error('Open Grand 音频线程异常'));};
     node.port.onmessage=({data})=>{if(data.kind==='ready'){clearTimeout(timer);yes();}if(data.kind==='signal')peak=data.peak;if(data.kind==='anchor'||data.kind==='paused')onClock(data);};
   });}catch(e){node.disconnect();gain.disconnect();node.port.close();throw e;}
-  function cancel(){serial++;pending?.(null);pending=null;worker?.terminate();worker=null;}
+  function cancel(){serial++;clearTimeout(timer);pending?.(null);pending=null;worker?.terminate();worker=null;}
   function preroll(events,start){
     cancel();
     if(!start||typeof Worker!=='function')return Promise.resolve(null);
@@ -29,8 +29,8 @@ async function createVoice(context,destination,stereoDestination) {
       pending=resolve;
       try{
         worker=new Worker(new URL('./SeekWorker.js',import.meta.url),{type:'module'});
-        const finish=state=>{if(id!==serial)return;pending=null;worker?.terminate();worker=null;resolve(state);};
-        worker.onerror=()=>finish(null);
+        const finish=state=>{if(id!==serial)return;clearTimeout(timer);pending=null;worker?.terminate();worker=null;resolve(state);};
+        worker.onerror=worker.onmessageerror=()=>finish(null);timer=setTimeout(()=>finish(null),4000);
         worker.onmessage=({data})=>{if(data.id===id)finish(data.state??null);};
         worker.postMessage({kind:'init',module,parameters,rate:context.sampleRate});
         worker.postMessage({id,events,start,value:concertSettings});
