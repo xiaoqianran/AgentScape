@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { describe, expect, it, vi } from 'vitest';
 import { ObjectStore } from '../../modules/world/runtime/ObjectStore.js';
 import { WorldValidator } from '../../modules/world/verification/WorldValidator.js';
+import { SceneGraph } from '../../modules/world/runtime/graph/SceneGraph.js';
 import { SpatialSystem } from '../../modules/world/runtime/systems/SpatialSystem.js';
 
 function boxObject(size, position = [0,0,0]) {
@@ -127,6 +128,39 @@ describe('SpatialSystem', () => {
     store.add('cup',{id:'cup',assetId:'cup',object:cup,manifest:{actions:[]}});
     const spatial=new SpatialSystem({store});
     expect(spatial.supportGeometry('cup','table',{surfaceId:'top'})).toMatchObject({supported:false,aboveSurface:false,withinX:true,withinZ:true,evidence:'spatial-geometry'});
+  });
+
+  it.each([Math.PI/2,Math.PI/4])('uses the rotated local support footprint and free-space grid (%s rad)',yaw=>{
+    const store=new ObjectStore();
+    const table=boxObject([2.4,.2,1],[0,1,0]);table.rotation.y=yaw;
+    const world=(x,z)=>[x*Math.cos(yaw)+z*Math.sin(yaw),1.2,-x*Math.sin(yaw)+z*Math.cos(yaw)];
+    const cup=boxObject([.2,.2,.2],world(.9,0));
+    const blocker=boxObject([.7,.2,.7],[0,1.2,0]);
+    store.add('table',{object:table,manifest:{surfaces:[{id:'top',localPosition:[0,.1,0],size:[2.4,1]}]}});
+    store.add('cup',{object:cup,manifest:{}});store.add('blocker',{object:blocker,manifest:{}});
+    const spatial=new SpatialSystem({store}),graph=new SceneGraph({store,spatial});
+    const supported=()=>spatial.supportGeometry('cup','table',{surfaceId:'top'}).supported;
+    expect(supported()).toBe(true);graph.update();
+    expect(graph.list({subject:'cup',predicate:'ON',object:'table'})).toHaveLength(1);
+    // This point is outside the rotated rectangle, even when inside its world AABB.
+    cup.position.fromArray(world(0,.75));graph.invalidate('cup');graph.update();
+    if(yaw===Math.PI/4){
+      const a=spatial.getBounds('cup'),b=spatial.getBounds('table');
+      expect([0,2].every(i=>a.min[i]>b.min[i]&&a.max[i]<b.max[i])).toBe(true);
+    }
+    expect(supported()).toBe(false);expect(graph.list({subject:'cup',predicate:'ON',object:'table'})).toHaveLength(0);
+    // Block the center: the free-space grid must follow the rotated long axis.
+    const before=cup.position.toArray(),point=spatial.findFreeSpace('cup','table',{clearance:.03,grid:5});
+    expect(point).not.toBeNull();expect(cup.position.toArray()).toEqual(before);
+    cup.position.copy(point);expect(supported()).toBe(true);
+    expect(spatial.overlappingIds('cup',{ignore:['table']})).not.toContain('blocker');
+    table.rotation.y=0;cup.position.fromArray([0,1.2,.85]);graph.invalidate('table');graph.invalidate('cup');graph.update();
+    expect(graph.list({subject:'cup',predicate:'ON',object:'table'})).toHaveLength(0);
+    table.rotation.y=Math.PI/2;graph.invalidate('table');graph.update();
+    expect(graph.list({subject:'cup',predicate:'ON',object:'table'})).toHaveLength(1);
+    table.rotation.x=.2;graph.invalidate('table');graph.update();
+    expect(spatial.getSupportSurface('table','top')).toBeNull();
+    expect(graph.list({subject:'cup',predicate:'ON',object:'table'})).toHaveLength(0);
   });
 
 });

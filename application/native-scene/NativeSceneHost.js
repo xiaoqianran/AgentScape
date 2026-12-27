@@ -7,6 +7,7 @@ import * as z from 'zod/v4';
 import { assetPhysicsSchema, canonicalAssetJson } from '../../modules/asset/model/AssetInputContracts.js';
 import { createWorldRuntime, registerSceneRuntimeSkills } from '../createWorldRuntime.js';
 import { portalDefinitions } from '../../modules/world/runtime/WorldPortalSystem.js';
+import { isUprightSupportRotation } from '../../modules/world/runtime/spatial/SpatialValues.js';
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { clearInteractionEvidenceForTarget } from '../../modules/world/verification/InteractionEvidence.js';
 import { IncrementalSha256 } from '../../modules/artifact/IncrementalSha256.js';
@@ -172,7 +173,7 @@ export async function attachNativeScene({
           throw fail('NATIVE_HOST_MUTATION_DURING_ACTION');
         }
         if (fixedMoved && (entry.parts.size ||
-            (component.hasSurfaces && 1-Math.abs(rotationBuffer.w)>1e-6)))
+            (component.hasSurfaces && !isUprightSupportRotation(rotationBuffer.toArray()))))
           reason = 'NATIVE_FIXED_TRANSFORM_REQUIRES_REBIND';
         if (reason) {
           removeComponent(component,{preserveObject:true});
@@ -310,7 +311,7 @@ export async function attachNativeScene({
             matrix.elements.some((value, index) => Math.abs(value - reconstructed.elements[index]) > 1e-6)) {
           throw fail('NATIVE_PHYSICS_SCALE_UNSUPPORTED');
         }
-        if(surfaces.length&&1-Math.abs(rotation.w)>1e-6)throw fail('NATIVE_SURFACE_ROTATION_UNSUPPORTED');
+        if(surfaces.length&&!isUprightSupportRotation(rotation.toArray()))throw fail('NATIVE_SURFACE_ROTATION_UNSUPPORTED');
         physicsSpec = parsed.data;
         if(articulated)articulation=parseNativeArticulation(object,parts,nativePhysicsSchema);
         nativeEditables.assertPhysicsCompatible(object,physicsSpec.body);

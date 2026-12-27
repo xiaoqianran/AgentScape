@@ -35,16 +35,6 @@ export class WorldSpatialQueries extends SpatialQueries {
   }
   // No visual meshes exist here, so the physical broad phase cannot disprove a visual overlap.
   visualOverlapDisproved(){return false;}
-  getSupportSurface(targetId,surfaceId){
-    const r=this.interactionRecord(targetId);if(!r)return null;
-    if(r.source==='native'){
-      const q=this.physics.getRotation(targetId);
-      if(this.physics.manipulationBody(targetId)?.body!=='fixed'||!q||1-Math.abs(q[3])>1e-6)return null;
-    }
-    const s=surfaceId?r.manifest.surfaces?.find(x=>x.id===surfaceId):r.manifest.surfaces?.[0];
-    if(!s)return null;const t=worldPoseOf(r.object);
-    return {targetId,id:s.id,center:point(transformed(t,s.localPosition)),size:[s.size[0]*Math.abs(t.scale[0]),s.size[1]*Math.abs(t.scale[2])]};
-  }
   getReceptacle(targetId,receptacleId){
     const r=this.store.get(targetId),defs=r.manifest.receptacles??[],d=receptacleId?defs.find(x=>x.id===receptacleId):defs[0];
     if(!d)return null;const t=worldPoseOf(r.object),min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];

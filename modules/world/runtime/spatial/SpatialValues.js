@@ -1,7 +1,38 @@
-import {boundsBox} from '../ObjectTransform.js';
+import {boundsBox,addScaledVector,rotateVector,normalizeVector} from '../ObjectTransform.js';
 export const xyz = p => Array.isArray(p) ? p : [p.x,p.y,p.z];
 export const point = ([x,y,z]) => ({x,y,z});
 export const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2;
+
+// A manifest surface is a local horizontal rectangle, not a world-aligned box.
+// Only upright (yaw) supports are admitted; a tilt needs a different settling
+// model. The two axes are X/Z components of the authored local X and Z axes.
+export const isUprightSupportRotation=q=>q?.length===4&&q.every(Number.isFinite)&&
+  Math.abs(Math.hypot(...q)-1)<1e-4&&Math.hypot(q[0],q[2])<=1e-6;
+export function supportSurfaceFromPose(targetId,surface,{position,quaternion,scale},makePoint=point){
+  if(!isUprightSupportRotation(quaternion))return null;
+  const [,y,,w]=quaternion,n=y*y+w*w,c=(w*w-y*y)/n,s=2*y*w/n;
+  const center=addScaledVector(position,rotateVector(surface.localPosition.map((v,i)=>v*scale[i]),normalizeVector(quaternion)));
+  const [width,depth]=surface.size??[1,1];
+  return {targetId,id:surface.id,center:makePoint(center),size:[width*Math.abs(scale[0]),depth*Math.abs(scale[2])],axes:[[c,-s],[s,c]]};
+}
+const worldAxes=[[1,0],[0,1]];
+// Project a conservative world AABB footprint into the authored support frame.
+export function supportLocalHalfSize(surface,halfX,halfZ){
+  return (surface.axes??worldAxes).map(([x,z])=>Math.abs(x)*halfX+Math.abs(z)*halfZ);
+}
+export function supportLocalOffset(surface,x,z){
+  return (surface.axes??worldAxes).map(([u,v])=>x*u+z*v);
+}
+export function supportWorldOffset(surface,x,z){
+  const [u,v]=surface.axes??worldAxes;
+  return [u[0]*x+v[0]*z,u[1]*x+v[1]*z];
+}
+// Broad phase only; this envelope cannot certify a point is on the surface.
+export function supportWorldHalfSize(surface,margin=0){
+  const [u,v]=surface.axes??worldAxes;
+  const x=surface.size[0]/2+margin,z=surface.size[1]/2+margin;
+  return [Math.abs(u[0])*x+Math.abs(v[0])*z,Math.abs(u[1])*x+Math.abs(v[1])*z];
+}
 const axes=['x','y','z'];
 export const containsBox=(a,b)=>axes.every(k=>a.min[k]<=b.min[k]&&a.max[k]>=b.max[k]);
 export const expanded=(b,n)=>boundsBox(xyz(b.min).map(v=>v-n),xyz(b.max).map(v=>v+n));

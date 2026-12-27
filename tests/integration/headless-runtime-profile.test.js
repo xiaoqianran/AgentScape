@@ -34,6 +34,22 @@ describe('headless world profile', () => {
         assertRestoredObjects(restored.snapshot().objects,snapshot.objects);
         const route=await restored.navigation.findPath([-3,0,-3],[3,0,-3]);
         assert.equal(route.reachable,true);assert.ok(restored.navigation.lastBuild.nativeColliderCount>=2);
+        // The long X axis is now world Z; actual settled contact is outside the
+        // former world-aligned depth. Preserve rotation, scale and relations.
+        await world.spawn('table',{id:'rotated_table',position:[3,0,0],quaternion:[0,Math.SQRT1_2,0,Math.SQRT1_2],scale:1.25});
+        await world.spawn('cup',{id:'supported_cup',position:[3,1.85,-1.05]});
+        for(let i=0;i<180;i++)world.simulation.step();
+        const goal={subject:'supported_cup',predicate:'ON',object:'rotated_table'};
+        const actual=world.physics.getPosition('supported_cup');
+        assert.ok(actual[1]>1.3&&actual[2]<-.95,JSON.stringify(actual));
+        assert.equal(world.spatial.supportGeometry('supported_cup','rotated_table',{surfaceId:'top'}).supported,true);
+        world.sceneGraph.update();assert.equal(world.sceneGraph.list(goal).length,1);
+        const contacts=world.physics.articulationContacts('supported_cup','$root');
+        assert.ok(contacts.some(c=>c.target.objectId==='rotated_table'&&c.normal[1]<-.7));
+        const rotated=world.snapshot();await restored.restore(rotated);
+        assertRestoredObjects(restored.snapshot().objects,rotated.objects);
+        restored.sceneGraph.update();assert.equal(restored.sceneGraph.list(goal).length,1);
+        console.log(JSON.stringify({rotatedSupport:actual,scale:1.25,contacts:contacts.length}));
       } finally {restored.dispose();world.dispose()}
       assertNoThreeImports();
     `]);

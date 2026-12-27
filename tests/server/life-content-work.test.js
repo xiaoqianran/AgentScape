@@ -14,17 +14,17 @@ import {resolveWorkContent,initializeLifeCafe,fulfillLifeCoffee,readLifeCafe} fr
 
 const worker='life_resident_a',station='north_repair_workbench',target='repair_dispatch_shelf';
 const binding={schemaVersion:1,stationId:station,pointId:'assembly',customerId:'cafe_guest',deliveryIds:[target],
-  recipe:{productId:'repaired_lamp',assetId:'desk_lamp',inputs:[{itemId:'lamp_kit',quantity:1}],durationTicks:0,outputOffset:[0,1.12,.28]},
+  recipe:{productId:'repaired_lamp',assetId:'desk_lamp',inputs:[{itemId:'lamp_kit',quantity:1}],durationTicks:0,outputOffset:[0,1.12,.46]},
   stock:[{itemId:'lamp_kit',quantity:2,capacity:2}],wage:16,orderPrefix:'repair'};
 const box=(id,size,position,color)=>({id,geometry:{type:'box',size},position,material:{color}});
 function workbench(){
   const parts=[
-    box('Worktop',[1.3,.16,1.3],[0,1,0],'#4a6669'),
+    box('Worktop',[1.62,.16,.9],[0,1,0],'#4a6669'),
     box('Base',[.9,.9,.72],[-.08,.45,0],'#6d5960'),
-    box('Backstop',[1.3,.32,.08],[0,1.2,-.6],'#998b6b')
+    box('Backstop',[1.62,.32,.08],[0,1.2,-.4],'#998b6b')
   ];
   return {schema:'agentscape.asset-recipe',schemaVersion:1,id:'repairBench',
-    parts,capabilities:{level:'physical',surfaces:[{id:'top',localPosition:[0,1.08,0],size:[1.2,1.2]}],physics:{body:'fixed',colliders:parts.map(p=>({shape:'box',halfExtents:p.geometry.size.map(v=>v/2),translation:p.position}))}}};
+    parts,capabilities:{level:'physical',surfaces:[{id:'top',localPosition:[0,1.08,0],size:[1.5,.75]}],physics:{body:'fixed',colliders:parts.map(p=>({shape:'box',halfExtents:p.geometry.size.map(v=>v/2),translation:p.position}))}}};
 }
 const grant=({actor,target,productId})=>actor===worker&&target===station&&productId===binding.recipe.productId;
 const workContent=(authorize=grant,block=false)=>({binding,authorize,objects:[

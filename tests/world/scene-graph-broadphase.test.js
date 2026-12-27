@@ -42,11 +42,15 @@ describe('SceneGraph broad-phase',()=>{
   it('preserves support on an offset surface outside its parent mesh',()=>{
     const store=new ObjectStore();
     insert(store,'support',[0,0.5,0],{size:[0.2,0.2,0.2],surfaces:[
-      {id:'external_top',localPosition:[8,0.1,0],size:[2,2]}
+      {id:'external_top',localPosition:[8,0.1,0],size:[2.4,1]}
     ]});
     insert(store,'item',[8,0.75,0],{size:[0.2,0.2,0.2]});
     const graph=new SceneGraph({store,spatial:new SpatialSystem({store})});
     graph.update();
+    expect(graph.list({subject:'item',predicate:'ON',object:'support'})).toHaveLength(1);
+    store.get('support').object.rotation.y=Math.PI/2;graph.invalidate('support');graph.update();
+    expect(graph.list({subject:'item',predicate:'ON',object:'support'})).toHaveLength(0);
+    store.get('item').object.position.set(0,.75,-8.9);graph.invalidate('item');graph.update();
     expect(graph.list({subject:'item',predicate:'ON',object:'support'})).toHaveLength(1);
   });
 });

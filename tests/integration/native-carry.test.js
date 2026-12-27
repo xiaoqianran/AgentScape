@@ -4,10 +4,11 @@ import {describe,it,expect,vi} from 'vitest';
 import {attachNativeScene} from '../../application/native-scene/NativeSceneHost.js';
 
 const box=(x,y,z)=>new THREE.Mesh(new THREE.BoxGeometry(x,y,z),new THREE.MeshBasicMaterial());
-async function fixture({scanned=false,mass=1,carryable=true,blocked=false,fakeSurface=false,managedSupport=false,wrongSupport=false}={}){
+async function fixture({scanned=false,mass=1,carryable=true,blocked=false,fakeSurface=false,managedSupport=false,wrongSupport=false,supportYaw=0}={}){
   const root=new THREE.Scene(),ground=box(20,.2,20);ground.position.y=-.1;root.add(ground);
   const object=box(.26,.26,.26);object.position.set(.72,.13,0);root.add(object);
-  const support=box(1.1,.8,1.1);support.position.set(3.1,.4,0);root.add(support);
+  const [width,depth]=supportYaw?[1.62,.9]:[1.1,1.1];
+  const support=box(width,.8,depth);support.position.set(3.1,.4,0);support.rotation.y=supportYaw;root.add(support);
   if(blocked)support.position.z=2.5;
   if(wrongSupport){support.position.z=2;object.position.set(3.1,1.4,0);}
   const host=await attachNativeScene({scene:root,camera:new THREE.PerspectiveCamera(),renderer:{render(){},extensions:{has:()=>false}},autoStart:false,walkableMesh:ground});
@@ -27,7 +28,7 @@ async function fixture({scanned=false,mass=1,carryable=true,blocked=false,fakeSu
     await host.scene.addModel({id:'support',asset:'builtin://table',position:[3.1,0,0]});
   }else{
     host.scene.native.bindComponent({id:'support',object:support,physics:{body:'fixed',colliders:'mesh-bounds'},
-      surfaces:[{id:'top',localPosition:[0,fakeSurface?.85:.4,wrongSupport?-2:0],size:[1.1,1.1]}]});
+      surfaces:[{id:'top',localPosition:[0,fakeSurface?.85:.4,wrongSupport?-2:0],size:[width,depth]}]});
   }
   if(wrongSupport){const actual=box(1.1,.8,1.1);actual.position.set(3.1,.4,0);root.add(actual);
     host.scene.native.bindComponent({id:'other_support',object:actual,physics:{body:'fixed',colliders:'mesh-bounds'}});}
@@ -114,6 +115,25 @@ describe('native carry reuses the existing anchor, locomotion and placement sett
       const again=await finish(scene,invoke(scene,'pickup'));
       expect(again,JSON.stringify(again)).toMatchObject({status:'succeeded',result:{value:{status:'held',supportIds:['support']}}});
       expect(onSupport(scene).verified).toBe(false);
+    }finally{host.close();}
+  });
+  it.each([Math.PI/2,Math.PI/4])('admits upright rectangular native supports and verifies actual placed contact (%s rad)',async supportYaw=>{
+    const host=await fixture({supportYaw});const {scene,world,support}=host;
+    try{
+      expect((await finish(scene,invoke(scene,'pickup'))).status).toBe('succeeded');
+      const placed=await finish(scene,invoke(scene,'place','support',{surfaceId:'top'}));
+      expect(placed,JSON.stringify(placed)).toMatchObject({status:'succeeded',result:{value:{status:'placed',settled:true,supportVerified:true,physicsVerified:true,support:{contactVerified:true}}}});
+      expect(onSupport(scene)).toMatchObject({verified:true,source:'physics-support',evidenceKind:'solver-contact+spatial-geometry'});
+      expect(placed.result.value.support.contacts.some(c=>c.target.objectId==='support'&&c.normal[1]<-.7)).toBe(true);
+      const nextYaw=supportYaw===Math.PI/2?Math.PI/4:Math.PI/2;
+      support.rotation.y=nextYaw;scene.step();
+      expect(world.physics.entries.has('support')).toBe(true);
+      expect(world.physics.getRotation('support')[1]).toBeCloseTo(Math.sin(nextYaw/2),5);
+      // A tilted plane must not be interpreted as a horizontal support.
+      support.rotation.x=.25;scene.step();
+      expect(world.physics.entries.has('support')).toBe(false);
+      expect(onSupport(scene).verified).toBe(false);
+      console.log('native-oriented-support',JSON.stringify({yaw:supportYaw,contacts:placed.result.value.support.contacts.length}));
     }finally{host.close();}
   });
   it('uses the same placement executor with a managed support',async()=>{

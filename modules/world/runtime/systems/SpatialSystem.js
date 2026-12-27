@@ -100,28 +100,11 @@ export class SpatialSystem extends SpatialQueries {
     if (!left || !right || left.length * right.length > 16384) return false;
     return !left.some(a => right.some(b => boxesOverlap(a,b)));
   }
-  getSupportSurface(targetId, surfaceId, snapshot = null) {
-    const native=this.nativeRecord(targetId);
-    if(native){
-      if(this.physics.manipulationBody(targetId).body!=='fixed')return null;
-      const rotation=this.physics.getRotation(targetId),position=this.physics.getPosition(targetId);
-      if(!rotation||!position||1-Math.abs(rotation[3])>1e-6)return null;
-      const surface=surfaceId?native.manifest.surfaces.find(item=>item.id===surfaceId):native.manifest.surfaces[0];
-      return surface?{targetId,id:surface.id,center:new THREE.Vector3(...position).add(new THREE.Vector3(...surface.localPosition)),size:[...surface.size]}:null;
-    }
-    const record = this.store.get(targetId);
-    if (!snapshot?.has(targetId)) record.object.updateWorldMatrix(true, true);
-    const surface = surfaceId
-      ? record.manifest.surfaces?.find((item) => item.id === surfaceId)
-      : record.manifest.surfaces?.[0];
-    if (!surface) return null;
-
-    const local = new THREE.Vector3(...surface.localPosition);
-    const center = local.clone().applyMatrix4(record.object.matrixWorld);
-    const size = surface.size || [1, 1];
-    const scaleX = Math.abs(record.object.scale.x || 1);
-    const scaleZ = Math.abs(record.object.scale.z || 1);
-    return { targetId, id: surface.id, center, size: [size[0] * scaleX, size[1] * scaleZ] };
+  supportPose(record,targetId,snapshot){
+    if(!snapshot?.has(targetId))record.object.updateWorldMatrix(true,true);
+    const position=new THREE.Vector3(),quaternion=new THREE.Quaternion(),scale=new THREE.Vector3();
+    record.object.matrixWorld.decompose(position,quaternion,scale);
+    return {position:position.toArray(),quaternion:quaternion.toArray(),scale:scale.toArray()};
   }
   getReceptacle(targetId, receptacleId = null, snapshot = null) {
     const record = this.store.get(targetId);
