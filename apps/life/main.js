@@ -90,7 +90,7 @@ async function refresh() {
     }
     const inMusic=locationId==='music_hall';
     musicControls?.refresh(inMusic);
-    hallCamera?.setActive(inMusic);
+    hallCamera?.setActive(inMusic);music?.setFocused(inMusic);$('music-detail').disabled=busy;
     $('workshop-tools').hidden=locationId!=='creation_studio';
     playerHoldingLamp=scene.observe({limit:50}).objects.find(x=>x.id==='shop_lamp')?.state?.heldBy===actorId;
     const economyView=economy?.status();
@@ -196,7 +196,13 @@ async function start() {
   scene=await AgentScape.open({canvas:'#viewport',rendererMode:'webgl2',autoStart:true,
     extensionCodecs:[studioMeetingCodec,...(economyModule?[economyModule.lifeEconomyCodec]:[])],
     ...(checkpoint?{bundle:checkpoint.bundle}:{project:createDistrictProject()})});
-  hallCamera=createMusicHallCamera(scene,checkpoint?.locationId==='music_hall'?checkpoint.districtCamera:null);
+  hallCamera=createMusicHallCamera(scene,checkpoint?.locationId==='music_hall'?checkpoint.districtCamera:null,level=>{
+    const detail=$('music-detail');
+    detail.dataset.effective=level;
+    detail.title=level==='high'?'当前为原版精细琴体':level==='loading'?'正在载入原版琴体':'当前为轻量琴体';
+    if(detail.value==='auto')detail.options[0].textContent=level==='high'?'自动（精细）':level==='loading'?'自动（载入中）':'自动（轻量）';
+  });
+  $('music-detail').onchange=event=>hallCamera.setQuality(event.target.value);
   if(globalThis.lifeCloudShift===true)(await import('./domain/residents/CloudSeat.js')).installCloudSeat(scene,residentIds[0],status);
   if(checkpoint){
     locationId=checkpoint.locationId;
@@ -218,6 +224,9 @@ async function start() {
   }
   musicControls=mountMusicHallControls({music,run,status,canInteract:()=>ready()&&!busy&&!closed&&!suspended});
   for(const [id,label,position] of destinations)document.querySelector('[data-place='+id+']').onclick=()=>run(async()=>{
+    if(locationId==='music_hall'&&id!=='music_hall'){
+      hallCamera?.setActive(false);music?.setFocused(false);
+    }
     status('正在步行前往'+label+'…');
     await interact({action:'navigate',position});
     locationId=id;renderResidentPoses();status('已到达'+label);
@@ -274,7 +283,7 @@ addEventListener('pagehide',event=>{
   residentBridge=null;
   if(!event.persisted){
     closed=true;clearInterval(residentTimer);stopMeeting?.();
-    const finish=()=>{workshop?.dispose();music?.dispose();if(scene?.getLifecycleState()!=='executing')scene?.close();};
+    const finish=()=>{hallCamera?.setActive(false);workshop?.dispose();music?.dispose();if(scene?.getLifecycleState()!=='executing')scene?.close();};
     if(bridge)void bridge.stop().catch(()=>{}).finally(finish);
     else finish();
   }else if(bridge)void bridge.stop().catch(()=>{});

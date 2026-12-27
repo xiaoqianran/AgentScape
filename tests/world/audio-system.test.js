@@ -175,7 +175,7 @@ it('owns the optional instrument output and releases it exactly once on world or
  for(const close of ['world','emitter','explicit']){
   const entities=new EntityCapabilityRegistry();entities.register({id:'piano',object:new THREE.Group()});
   const audio=new AudioSystem({entities,...createAudioFixture()});audio.registerEmitter('piano');
-  const cleaned=vi.fn(),binding=audio.attachInstrumentOutput('piano',cleaned);expect(binding.input).toBeTruthy();
+  const cleaned=vi.fn(),binding=audio.attachInstrumentOutput('piano',cleaned);expect(binding.input).toBeTruthy();expect(binding.stereoInput).not.toBe(binding.input);expect(binding.stereoInput).toBe(audio.bus("sfx"));
   if(close==='emitter')audio.unregisterEmitter('piano');if(close==='explicit')binding.release();
   audio.dispose();binding.release();expect(cleaned).toHaveBeenCalledOnce();
  }

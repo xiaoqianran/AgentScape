@@ -1,54 +1,61 @@
-// Browser-only adapter to Open Grand's MIT Lune Physical WebAssembly ABI.
-// Only this audio thread owns the solver. Events are applied at sample boundaries.
+import {makeEngine} from './Performance.js';
+import {KEY,HIT,UP} from './upstream/audio/sequence.mjs';
+import {approach} from './upstream/action/action.mjs';
+
 class LuneProcessor extends AudioWorkletProcessor {
-  constructor({processorOptions:{module,parameters}}) {
+  constructor({processorOptions:{module,parameters,value}}) {
     super();
-    const w=this.w=new WebAssembly.Instance(module,{env:Math}).exports;
-    if(parameters.byteLength!==w.parameterBytes())throw Error('Open Grand parameter size mismatch');
-    new Uint8Array(w.memory.buffer,w.params(),parameters.byteLength).set(new Uint8Array(parameters));
-    w.init(sampleRate);w.space(0); // Dry piano; spatialization belongs to AgentScape.
-    this.samples=new Float32Array(w.memory.buffer);
-    this.events=[];this.i=0;this.live=false;this.closed=false;
+    const e=this.engine=makeEngine(module,parameters,sampleRate,value);
+    this.running=false;this.closed=false;this.pauseLeft=undefined;this.report=false;
     this.port.onmessage=({data})=>{
       if(data.kind==='dispose'){this.closed=true;return;}
-      if(data.kind==='stop'){this.w.reset();this.events=[];this.i=0;this.live=false;return;}
-      if(data.kind==='release'){this.events=this.events.slice(this.i).filter(e=>e[2]!==data.midi);this.i=0;w.event(2,data.midi,0);return;}
+      if(data.kind==='stop'){e.clear(true,this.pauseLeft);this.pauseLeft=undefined;this.running=false;this.when=0;return;}
+      if(data.kind==='pause'){
+        this.pauseLeft=this.running?e.fade:0;
+        return;
+      }
+      if(data.kind==='release'){
+        e.live=e.live.filter(q=>q[2]!==data.midi);
+        e.send([[0,UP,data.midi,0]]);this.pauseLeft=undefined;this.running=true;return;
+      }
       if(data.kind==='strike'){
-        if(!this.live){this.frame=currentFrame;this.events=[];this.i=0;}
-        const t=Math.max(0,data.startAt-this.frame/sampleRate);
-        this.events=this.events.slice(this.i).concat([[t,1,data.midi,data.velocity],[t+data.duration,2,data.midi,0]]).sort((a,b)=>a[0]-b[0]);
-        this.i=0;this.live=true;this.report=true;return;
+        const p=approach(data.velocity),t=Math.max(0,data.startAt-currentTime);
+        e.send([[Math.max(0,t-p.delay+p.pickup),KEY,data.midi,0],[t,HIT,data.midi,p.speed],[t+data.duration,UP,data.midi,0]]);
+        this.pauseLeft=undefined;this.running=true;this.report=true;return;
       }
       if(data.kind==='play'){
-        this.w.reset();this.w.space(0);
-        this.events=data.events;this.i=0;this.frame=Math.round(data.origin*sampleRate);
-        this.live=true;this.report=true;
+        if(data.resume){e.fadeIn=e.fade-(this.pauseLeft??e.fade);}
+        else{e.scheduleFrom(data.events,data.start,data.state);e.apply(data.value);}
+        this.id=data.id;this.pauseLeft=undefined;this.when=data.origin;this.running=true;this.report=true;
+        this.port.postMessage({kind:'anchor',id:data.id,pos:e.clock/sampleRate,context:Math.max(currentTime,this.when)});
       }
     };
     this.port.postMessage({kind:'ready'});
   }
   process(_,outputs) {
     if(this.closed)return false;
-    if(!this.live)return true;
-    const [l,r]=outputs[0];let off=0,peak=0;
-    while(off<l.length) {
-      const frame=currentFrame+off;
-      if(frame<this.frame){off+=Math.min(l.length-off,this.frame-frame);continue;}
-      while(this.i<this.events.length&&this.frame+Math.round(this.events[this.i][0]*sampleRate)<=frame){
-        const e=this.events[this.i++];this.w.event(e[1],e[2],e[3]);
+    const e=this.engine;
+    if(!this.running&&e.cross>=e.fade)return true;
+    const [l,r]=outputs[0];
+    const skip=Math.max(0,Math.round(((this.when||0)-currentTime)*sampleRate));
+    if(skip>=l.length)return true;
+    this.when=0;
+    e.render(l,r,skip,l.length-skip);
+    if(this.pauseLeft!==undefined){
+      for(let i=skip;i<l.length;i++){
+        const t=this.pauseLeft/e.fade,w=t*t*(3-2*t);
+        l[i]*=w;r[i]*=w;if(this.pauseLeft)this.pauseLeft--;
       }
-      const next=this.i<this.events.length?this.frame+Math.round(this.events[this.i][0]*sampleRate):Infinity;
-      const size=Math.min(128,l.length-off,next-frame);
-      const pos=this.w.render(size)>>>2;
-      for(let j=0;j<size;j++){
-        const a=this.samples[pos+2*j],b=this.samples[pos+2*j+1],p=Math.max(Math.abs(a),Math.abs(b));
-        const g=p>.90?(.90+(p-.90)/Math.hypot(1,(p-.90)/.085))/p:1;
-        l[off+j]=g*a;r[off+j]=g*b;peak=Math.max(peak,p);
+      if(!this.pauseLeft&&this.running){
+        this.running=false;
+        this.port.postMessage({kind:'paused',id:this.id,pos:e.clock/sampleRate});
       }
-      off+=size;
     }
-    if(this.report&&peak>.00001){this.report=false;this.port.postMessage({kind:'signal',peak});}
-    if(this.i===this.events.length&&!this.w.ringing())this.live=false;
+    if(this.report){
+      let peak=0;for(let i=skip;i<l.length;i++)peak=Math.max(peak,Math.abs(l[i]),Math.abs(r[i]));
+      if(peak>.00001){this.report=false;this.port.postMessage({kind:'signal',peak});}
+    }
+    if(e.index>=e.schedule.length&&!e.live.length&&e.quiet())this.running=false;
     return true;
   }
 }

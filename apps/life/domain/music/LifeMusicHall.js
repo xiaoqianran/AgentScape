@@ -16,7 +16,7 @@ export function mountLifeMusicHall(scene,{actorId,id=pianoId,motionOnly=false}={
   if(typeof actorId!=='string'||!actorId)throw fail('MUSIC_ACTOR_REQUIRED');
   const physical=scene.inspectPhysics({id});
   if(physical.source!=='solver'||physical.bodyType!=='fixed'||physical.colliderCount<1)throw fail('MUSIC_PIANO_PHYSICS_REQUIRED');
-  let piano, audioLease, removeStep, enabling, scoreRevision=0, closed=false;
+  let piano, audioLease, removeStep, enabling, scoreRevision=0, closed=false,focused=false;
   const read=()=>{
     const state=piano?.read()??{revision:0,audioMode:'unavailable',audioLabel:'请启用空间音频',pack:null,lastPress:null,keys:[]};
     return {...state,scoreRevision,performance:!motionOnly&&state.audioMode!=='unavailable'?piano.scorePlayer().read():null};
@@ -74,7 +74,7 @@ export function mountLifeMusicHall(scene,{actorId,id=pianoId,motionOnly=false}={
       try{
         if(closed)throw fail('MUSIC_CLOSED');
         next=createRehearsalPiano(THREE,{id,object:lease.object});
-        await next.bindAudio(lease.audio,lease.listener);
+        await next.bindAudio(lease.audio,lease.listener);next.scorePlayer().route(focused);
         if(closed)throw fail('MUSIC_CLOSED');
         removeStep=scene.subscribeSimulationStep(dt=>next.update(dt));
         audioLease=lease;
@@ -126,5 +126,5 @@ export function mountLifeMusicHall(scene,{actorId,id=pianoId,motionOnly=false}={
     removeStep?.();
     piano?.dispose();audioLease?.release();
   }
-  return {enableAudio,pressKey,loadScore,playScore,control,read,loadSamplePack,dispose};
+  return {setFocused(value){focused=Boolean(value);piano?.scorePlayer().route(focused);},enableAudio,pressKey,loadScore,playScore,control,read,loadSamplePack,dispose};
 }

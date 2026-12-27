@@ -51,6 +51,7 @@ function decorate(THREE, object, id) {
     mesh(new THREE.CylinderGeometry(.052,.034,.61,12),lacquer,x,.36,z);
     mesh(new THREE.CylinderGeometry(.045,.045,.04,12),brass,x,.04,z);
   }
+  const proxyBody=[...object.children];
   const pedals=new Map([[67,-.095],[66,0],[64,.095]].map(([cc,x])=>{
     const pedal=box(.037,.028,.125,brass,x,.071,.36);
     pedal.name=id+':pedal:'+cc;
@@ -95,8 +96,34 @@ function decorate(THREE, object, id) {
     pivot.add(tip);
     keys.set(midi,{id:pivot.name,pivot,tip,black,rest:pivot.position.y});
   }
+  let detail=null,detailLoading=null,disposed=false;
+  const proxyKeys=[...keys.values()].flatMap(k=>k.pivot.children.filter(o=>o.isMesh));
+  async function setDetail(active){
+    if(!active||disposed){
+      detailLoading?.controller.abort();detailLoading=null;
+      if(detail){detail.dispose();detail=null;}
+      for(const o of [...proxyBody,...proxyKeys])o.visible=true;
+      return;
+    }
+    if(detail||detailLoading)return detailLoading?.promise;
+    const controller=new AbortController();
+    const promise=(async()=>{
+      const {makeGrandDetail}=await import('./open-grand/GrandDetail.js');
+      controller.signal.throwIfAborted();
+      const result=await makeGrandDetail(keys,controller.signal);
+      if(controller.signal.aborted||disposed){result.dispose();return;}
+      detail=result;
+      object.add(detail.group);
+      for(const [pivot,o] of detail.keyMeshes)pivot.add(o);
+      for(const o of [...proxyBody,...proxyKeys])o.visible=false;
+    })();
+    detailLoading={controller,promise};
+    try{await promise;}catch(error){if(!controller.signal.aborted)throw error;}
+    finally{if(detailLoading?.controller===controller)detailLoading=null;}
+  }
   object.updateMatrixWorld(true);
-  return {keys,benchTop,seatAnchor,pedals,setHammer,disposeGeometry() {
+  return {keys,benchTop,seatAnchor,pedals,setHammer,setDetail,disposeGeometry() {
+    disposed=true;detailLoading?.controller.abort();detailLoading=null;detail?.dispose();detail=null;
     hammers.dispose();
     for (const geometry of geometries) geometry.dispose();
     for (const finish of materials) finish.dispose();

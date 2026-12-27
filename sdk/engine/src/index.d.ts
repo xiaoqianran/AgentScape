@@ -384,7 +384,7 @@ export interface NativeSampleZone {
 export type AudioBus = 'music' | 'ambience' | 'sfx' | 'voice';
 export interface NativeSoundSlot { play(options?:{at?:number;fade?:number}):void; fadeOut(at:number,duration:number):void; pause():void; stop():void }
 export interface NativeAudioRuntime {
-  attachInstrumentOutput(entityId:string,onClose:()=>void):{input:AudioNode;release():void};
+  attachInstrumentOutput(entityId:string,onClose:()=>void):{input:AudioNode;stereoInput:AudioNode;release():void};
   createSampleInstrument(entityId:string, bytes:ArrayBuffer, options?:{rootMidi?:number}):Promise<NativeAudioInstrument>;
   createSampleBankInstrument(entityId:string, zones:ReadonlyArray<NativeSampleZone>):NativeSampleBankInstrument;
   createMusicDirector(states:Record<string,NativeSoundSlot>, options?:{bpm?:number;fade?:number}):{transition(name:string):void;stop():void};
