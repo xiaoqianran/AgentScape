@@ -7,10 +7,11 @@ const active = new WeakMap();
 const reject = (res,status,code) => res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'}).end(JSON.stringify({error:code}));
 
 // A transport for the existing cursor contract, not a second source of world state.
-export async function handleRevisionStream(req,res,authorize,manager) {
+export async function handleRevisionStream(req,res,authorize,manager,shutdownSignal) {
   if (req.url !== '/world-events') return false;
   if (req.method !== 'POST') { reject(res,405,'METHOD_NOT_ALLOWED'); return true; }
   const {owner,body} = await authorize(req,{bodyLimit:2048});
+  if (shutdownSignal?.aborted) { reject(res,503,'SESSION_CLOSED'); return true; }
   if (req.headers['x-agentscape-project'] !== undefined) { reject(res,403,'FORBIDDEN'); return true; }
   const parsed = request.safeParse(body);
   if (!parsed.success) { reject(res,400,'INVALID_ARGUMENTS'); return true; }
@@ -60,6 +61,7 @@ export async function handleRevisionStream(req,res,authorize,manager) {
     clearInterval(heartbeat);
     unsubscribe(); offFault();
     host.shutdown.signal.removeEventListener('abort',hostClosed);
+    shutdownSignal?.removeEventListener('abort',hostClosed);
     res.off('drain',drain);
     res.off('close',cleanup);
     active.set(world,active.get(world)-1);
@@ -71,6 +73,7 @@ export async function handleRevisionStream(req,res,authorize,manager) {
     else res.end(JSON.stringify({error:code})+'\n');
   }
   host.shutdown.signal.addEventListener('abort',hostClosed,{once:true});
+  shutdownSignal?.addEventListener('abort',hostClosed,{once:true});
   res.once('close',cleanup);
   res.on('drain',drain);
   res.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store, no-transform','x-accel-buffering':'no'});
