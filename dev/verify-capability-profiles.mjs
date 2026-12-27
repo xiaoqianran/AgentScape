@@ -44,7 +44,7 @@ try{
       for(const pkg of packages)assert.equal(names.includes(pkg),selected.includes(id),pkg);
     for(const pkg of ['agentscape3d-engine','agentscape3d-studio','@modelcontextprotocol/server','@dimforge/rapier3d-compat','@recast-navigation/core','vite','react'])
       assert(!names.includes(pkg),pkg);
-    assert.equal(names.filter(name=>name==='three').length,1,'single Three.js host');
+    assert.equal(names.filter(name=>name==='three').length,selected.some(id=>id==='gaussian'||id==='asset-compiler')?1:0,'only visual capabilities install a single Three.js host');
     for(const id of ['jolt','gaussian','asset-compiler']){
       const name=dependencies[id][0];
       if(!selected.includes(id))run(cwd,'--input-type=module','-e',

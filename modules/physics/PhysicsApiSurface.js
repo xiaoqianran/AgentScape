@@ -100,6 +100,8 @@ export const PHYSICS_API_EXCLUDED = Object.freeze({
   dispose:'Lab host lifecycle',
   step:'Lab host owns the fixed-step loop via workbench.step',
   bindPoseSink:'Host callback for world pose synchronization, not a serializable physics operation',
+  poseChanged:'Native scene host compares incoming transforms with solver writeback',
+  articulationSweepBounds:'Runtime-owned swept collider bounds for articulation verification and obstacle selection',
   writeback:'Runtime internal, invoked by step()',
   updateCollisionEvents:'Runtime internal, invoked by step()',
   updateSolverTiers:'Runtime internal active-body solver tier update, invoked by step()',

@@ -33,6 +33,7 @@
     "@recast-navigation/core": "^0.44.0",
     "@recast-navigation/generators": "^0.44.0",
     "ajv": "8.20.0",
+    "quickhull3d": "3.1.2",
     "three-mesh-bvh": "^0.9.18",
     "zod": "4.6.7"
   },

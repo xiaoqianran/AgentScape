@@ -54,20 +54,27 @@ describe('SDK dependency boundaries',()=>{
   });
 
   it('keeps a single runtime asset construction owner, including aliased constructors',()=>{
-    const owner='modules/asset/RuntimeAssets.js';
-    const valid="import {AssetRegistry} from './registry/AssetRegistry.js'; import {AssetLoader as Loader} from './loading/AssetLoader.js'; export const make=()=>[new AssetRegistry(),new Loader()];";
+    const registryOwner='modules/asset/RuntimeAssetRegistry.js';
+    const loaderOwner='modules/asset/RuntimeAssets.js';
+    const registry="import {AssetRegistry as Registry} from './registry/AssetRegistry.js'; export const make=createLoader=>({registry:new Registry(),loader:createLoader()});";
+    const loader="import {AssetLoader as Loader} from './loading/AssetLoader.js'; import {make} from './RuntimeAssetRegistry.js'; export const create=()=>make(()=>new Loader());";
     fixture({'docs/architecture/target-architecture.md':'fixture',
       'application/generation/GenerationOrchestrator.js':'export {}',
-      [owner]:valid,
-      'modules/asset/AssetModule.js':"import {make} from './RuntimeAssets.js'; export const create=()=>make();"
+      [registryOwner]:registry,
+      [loaderOwner]:loader,
+      'modules/asset/AssetModule.js':"import {create} from './RuntimeAssets.js'; export const run=()=>create();"
     },dir=>{
       expect(validateDomainBoundaries(dir).failures).toEqual([]);
-      writeFileSync(join(dir,owner),valid+'export const extra=()=>new Loader();');
-      writeFileSync(join(dir,'modules/asset/AssetModule.js'),"import {AssetRegistry as Registry} from './registry/AssetRegistry.js'; export const create=()=>new Registry();");
+      writeFileSync(join(dir,registryOwner),registry+'export const duplicate=()=>new Registry();');
+      writeFileSync(join(dir,loaderOwner),loader+'export const extra=()=>new Loader();');
+      writeFileSync(join(dir,'modules/asset/AssetModule.js'),"import {AssetRegistry as Registry} from './registry/AssetRegistry.js'; import {AssetLoader as Loader} from './loading/AssetLoader.js'; export const create=()=>[new Registry(),new Loader()];");
       const hits=validateDomainBoundaries(dir).failures;
-      expect(hits).toContain('Asset loader ownership violation: '+owner+' must construct exactly one AssetLoader (found 2)');
-      expect(hits).toContain('Asset registry ownership violation: modules/asset/AssetModule.js constructs AssetRegistry outside RuntimeAssets');
-      expect(hits).toContain('Asset construction boundary violation: modules/asset/AssetModule.js imports modules/asset/registry/AssetRegistry.js outside RuntimeAssets');
+      expect(hits).toContain('Asset registry ownership violation: '+registryOwner+' must construct exactly one AssetRegistry (found 2)');
+      expect(hits).toContain('Asset loader ownership violation: '+loaderOwner+' must construct exactly one AssetLoader (found 2)');
+      expect(hits).toContain('Asset registry ownership violation: modules/asset/AssetModule.js constructs AssetRegistry outside '+registryOwner);
+      expect(hits).toContain('Asset loader ownership violation: modules/asset/AssetModule.js constructs AssetLoader outside '+loaderOwner);
+      expect(hits).toContain('Asset construction boundary violation: modules/asset/AssetModule.js imports modules/asset/registry/AssetRegistry.js outside '+registryOwner);
+      expect(hits).toContain('Asset construction boundary violation: modules/asset/AssetModule.js imports modules/asset/loading/AssetLoader.js outside '+loaderOwner);
     });
   });
 });

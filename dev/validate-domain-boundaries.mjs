@@ -365,15 +365,15 @@ if (!fs.existsSync(expectedOrchestrator)) failures.push("Cross-domain generation
 for (const file of productJs) {
   const name = relative(file);
   const source = fs.readFileSync(file, "utf8");
-  // RuntimeAssets is the sole construction factory. AssetModule delegates to
-  // it, retaining production/storage ownership and the same registry/loader.
+  // RuntimeAssetRegistry owns the shared registry for both hosts. RuntimeAssets
+  // alone constructs the visual AssetLoader; headless injects its own loader.
   imports(file);
   const assetOwners={AssetRegistry:'modules/asset/RuntimeAssetRegistry.js',AssetLoader:'modules/asset/RuntimeAssets.js'};
   for (const [kind,count] of Object.entries(assetConstructors.get(file))) {
     const runtimeOwner=name===assetOwners[kind];
     const label = kind==='AssetRegistry' ? 'Asset registry' : 'Asset loader';
     if (runtimeOwner && count!==1) failures.push(label+' ownership violation: '+name+' must construct exactly one '+kind+' (found '+count+')');
-    if (!runtimeOwner && count) failures.push(label+' ownership violation: '+name+' constructs '+kind+' outside RuntimeAssets');
+    if (!runtimeOwner && count) failures.push(label+' ownership violation: '+name+' constructs '+kind+' outside '+assetOwners[kind]);
   }
 
   if (name !== "modules/artifact/ArtifactModule.js") {
@@ -384,7 +384,7 @@ for (const file of productJs) {
     const target = resolveImport(file, specifier);
     const owner = target==='modules/asset/registry/AssetRegistry.js' ? assetOwners.AssetRegistry : target==='modules/asset/loading/AssetLoader.js' ? assetOwners.AssetLoader : null;
     if (owner && name!==owner) {
-      failures.push('Asset construction boundary violation: '+name+' imports '+target+' outside RuntimeAssets');
+      failures.push('Asset construction boundary violation: '+name+' imports '+target+' outside '+owner);
     }
     if (target === "modules/asset/production/AssetProductionPipeline.js" && name !== "modules/asset/AssetModule.js") {
       failures.push(`Asset production boundary violation: ${name} imports AssetProductionPipeline outside AssetModule`);
