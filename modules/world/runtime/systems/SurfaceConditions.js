@@ -26,25 +26,37 @@ export function attachSurfaceConditions(world, surfaces) {
   };
 }
 
-// One switched resistive load per thermal node. Keep unrelated base heat intact.
-export function bindHeater(thermal, id, { watts, nodeId } = {}) {
+// One switched resistive load per exact thermal node. Keep unrelated base heat intact.
+const heaterNodes=new WeakSet();
+export function bindHeater(thermal, id, { watts, nodeId='root' } = {}) {
   if (!Number.isFinite(watts) || watts <= 0) throw new RangeError('Invalid heater watts');
-  const read = () => thermal.readState(id, nodeId)?.heatPowerW;
+  // Use the exact registered node incarnation, not just an ID and a coincidental
+  // equal heatPowerW on a replacement asset.
+  const entry=thermal.entries.get(id),node=entry?.nodes.get(nodeId);
+  const current=()=>Boolean(node&&thermal.entries.get(id)===entry&&entry.nodes.get(nodeId)===node);
+  const read = () => current()?thermal.readState(id,nodeId)?.heatPowerW:undefined;
   const base = read();
-  if (!Number.isFinite(base)) throw new Error('Missing thermal node');
+  if (!Number.isFinite(base)||!Number.isFinite(base+watts)||Math.abs(base+watts)>1e9) throw new Error('Missing or invalid thermal node');
+  if(heaterNodes.has(node))throw new Error('Thermal node already has a heater binding');
+  heaterNodes.add(node);
   let powered = false, disposed = false;
+  function readPowered(){
+    if(disposed||!current())throw new Error('Heater binding is stale');
+    if(read()!==base+(powered?watts:0))throw new Error('Thermal power changed externally');
+    return powered;
+  }
   function setPowered(enabled) {
-    if (disposed || typeof enabled !== 'boolean') throw new Error('Invalid heater command');
-    if (powered === enabled) return;
-    if (read() !== base + (powered ? watts : 0)) throw new Error('Thermal power changed externally');
+    if (typeof enabled !== 'boolean') throw new Error('Invalid heater command');
+    if (readPowered() === enabled) return;
     thermal.setHeatPower(id, base + (enabled ? watts : 0), { nodeId });
     powered = enabled;
   }
   return {
-    setPowered,
+    setPowered,readPowered,
     dispose() {
-      if (!disposed && powered && read() === base + watts) setPowered(false);
-      disposed = true;
+      if(disposed)return;
+      try {if(powered&&read()===base+watts)setPowered(false);}
+      finally {disposed=true;heaterNodes.delete(node);}
     }
   };
 }

@@ -349,6 +349,8 @@ export interface ScenePianoKeyProof {
 /** Trusted host binding for an existing fixed grand piano. Uses the scene simulation clock; motion only. */
 export declare function mountScenePianoKeys(scene:SceneHandle,options:{id:string;actorId:string;label?:string}):ScenePianoKeysHandle;
 export declare function mountSceneLampSwitch(scene:SceneHandle,options:{id:string;actorId:string;label?:string}):{read():{on:boolean;lightIntensity:number;emissiveIntensity:number};dispose():void};
+/** Trusted local binding, not an actor grant. Unbind power loads before disposing the heater. */
+export declare function mountSceneHeater(scene:SceneHandle,options:{id:string;watts:number;nodeId?:string}):{readPowered():boolean;setPowered(on:boolean):void;dispose():void};
 
 export interface SceneHandle {
   /** Local presentation only: authored environment display, no raw object access or MCP operation. */

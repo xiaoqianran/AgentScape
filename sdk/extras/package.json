@@ -10,6 +10,7 @@
     "./particles": "./particles.js",
     "./scope": "./scope.js",
     "./display": "./display.js",
+    "./power": "./power.js",
     "./workspace": "./workspace.js"
   },
   "files": [

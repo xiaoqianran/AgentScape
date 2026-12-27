@@ -129,6 +129,17 @@ an executable action, collision clearance or verified completion. Prepare any
 missing assets using the existing import/attachment path; instantiate always
 revalidates the plan against the current scene.
 
+### Optional trusted heater binding
+
+`mountSceneHeater(scene,{id,watts,nodeId?})` is a local host adapter to the
+existing thermal node, not an actor grant or a new solver. It preserves that
+node's base heat and controls only its additional switched load. A stale
+same-ID replacement rejects old bindings. Compose it with the optional
+`agentscape3d-extras/power` bus and existing passive display; the host drives
+fixed-step accounting and explicitly quiesces the bus before saving the scene.
+Reopen creates fresh grants/bindings. Dispose bus loads before the heater/scene.
+See the [independent powered-loads author example](../../examples/powered-loads/README.md).
+
 ### Fixed-tick keyframes
 
 ```js
