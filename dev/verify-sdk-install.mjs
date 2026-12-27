@@ -106,6 +106,12 @@ void checkPublicCapabilities;
   execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'--strict','--skipLibCheck','--noEmit',
     '--target','ES2022','--module','NodeNext','contract-types.mts'],{cwd:acoustics,stdio:'inherit'});
   execFileSync(process.execPath,['author.mjs'],{cwd:acoustics,stdio:'inherit'});
+  const planters=join(consumer,'planter-ecology');mkdirSync(planters);
+  for(const name of ['author.mjs','proof.mjs','contract-types.mts'])
+    writeFileSync(join(planters,name),readFileSync(join(root,'examples/planter-ecology',name)));
+  execFileSync(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'--strict','--skipLibCheck','--noEmit',
+    '--target','ES2022','--module','NodeNext','contract-types.mts'],{cwd:planters,stdio:'inherit'});
+  execFileSync(process.execPath,['author.mjs'],{cwd:planters,stdio:'inherit'});
   // Build the real emitted starter as a third-party Vite app (no repository module resolution).
   const starter = join(consumer, 'first-world');
   execFileSync(process.execPath, [join(consumer,'node_modules/agentscape3d-engine/cli.mjs'),'starter',starter]);

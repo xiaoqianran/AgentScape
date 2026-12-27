@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {managedHostWorld} from './ManagedHostBindings.js';
-import {resolveObjectInteractionPoint,readTransform} from '../../modules/world/runtime/ObjectTransform.js';
+import {readTransform} from '../../modules/world/runtime/ObjectTransform.js';
+import {surfaceExposureSchema,readSurfaceExposure} from './SceneExposure.js';
 import {attachSurfaceConditions} from '../../modules/world/runtime/systems/SurfaceConditions.js';
 import {attachContactAcoustics} from '../../modules/world/runtime/systems/ContactAcoustics.js';
 
@@ -9,12 +10,7 @@ const id=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 const assetId=z.string().min(1).max(256);
 const unit=z.number().min(0).max(1);
 const material=z.enum(['metal','glass','stone','wood','plastic','rubber','fabric','unknown']);
-const probe=z.tuple(Array.from({length:3},()=>z.number().min(-100).max(100)));
-const exposure=z.discriminatedUnion('type',[
-  z.object({type:z.literal('authored'),exposed:z.boolean()}).strict(),
-  z.object({type:z.literal('vertical-probe'),localPosition:probe}).strict()
-]);
-const surface=z.object({id,exposure,material:material.default('unknown'),wetness:unit.default(0)}).strict();
+const surface=z.object({id,exposure:surfaceExposureSchema,material:material.default('unknown'),wetness:unit.default(0)}).strict();
 const source=z.object({id,material:material.optional(),rollingRadius:z.number().min(0).max(10).default(0)}).strict();
 const unique=list=>new Set(list.map(row=>row.id)).size===list.length;
 const ordered=list=>list.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
@@ -40,7 +36,6 @@ export const surfaceAcousticsStateCodec=Object.freeze({id:'agentscape.surface-ac
 
 // One opt-in host composition per managed world. No new world/entity registry.
 const mounted=new WeakSet();
-const rainHeight=20;
 export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSound}={}){
   const world=managedHostWorld(scene);
   world.assertWritable();
@@ -85,14 +80,7 @@ export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSo
     if(!active(key))return null;
     const rule=surfaceById.get(key)?.exposure;
     if(!rule)return null;
-    if(rule.type==='authored')return rule.exposed;
-    if(!supports('scene-query'))return null;
-    const pose=resolveObjectInteractionPoint(records.get(key),physics,key,{position:rule.localPosition,forward:[0,1,0]});
-    if(!pose)return null;
-    const [x,y,z]=pose.position;
-    // One vertical point sample against external solver colliders; no weather
-    // volume, wind-driven rain, roofing material or whole-object inference.
-    return !physics.raycast([x,y+.005,z],[x,y+.005+rainHeight,z],{excludeId:key});
+    return readSurfaceExposure(records.get(key),physics,key,rule);
   };
   function check(){if(closed||world.disposed||scene.getLifecycleState()==='closed')fail('SURFACE_ACOUSTICS_CLOSED');}
   function dispose(){
