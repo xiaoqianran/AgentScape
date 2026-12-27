@@ -36,10 +36,11 @@ function splitKeyboard(g,keys,m){
     const o=mesh(g,m);o.name='open-grand:key:'+midi;return [keys.get(midi).pivot,o];
   });
 }
-export async function makeGrandDetail(keys){
-  const response=await fetch(url);
+export async function makeGrandDetail(keys,signal){
+  const response=await fetch(url,{signal});
   if(!response.ok)throw Error('Open Grand model unavailable');
   const [buffer]=await Promise.all([new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),MeshoptDecoder.ready]);
+  signal?.throwIfAborted();
   const geometries=decodeMeshes(new Uint8Array(buffer),false,parts);
   const group=new T.Group();group.name='open-grand:original-detail';group.matrix.copy(transform);group.matrixAutoUpdate=false;
   const finishes=[material(.19,.18),material(.52,.03),material(.36,.65),material(.36,.03)];

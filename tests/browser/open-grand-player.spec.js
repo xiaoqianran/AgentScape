@@ -10,7 +10,7 @@ const diagnostic=Buffer.from(writeMidi({header:{format:0,numTracks:1,ticksPerBea
   {deltaTime:100,type:'noteOff',channel:0,noteNumber:73,velocity:0},
   {deltaTime:150,type:'noteOn',channel:0,noteNumber:108,velocity:60},
   {deltaTime:350,type:'noteOff',channel:0,noteNumber:108,velocity:0},
-  {deltaTime:500,type:'controller',channel:0,controllerType:64,value:0},
+  {deltaTime:5000,type:'controller',channel:0,controllerType:64,value:0},
   {deltaTime:0,type:'endOfTrack'}
 ]]}));
 test('Life imports a local score and starts one verified automatic performance through the real spatial worklet',async({page})=>{
@@ -23,7 +23,12 @@ test('Life imports a local score and starts one verified automatic performance t
   expect(requests.filter(x=>/\/grand[-.].*bin$/i.test(x))).toEqual([]);
   await page.getByRole('button',{name:'音乐厅',exact:true}).click();
   await expect(page.locator('#music-tools')).toBeVisible({timeout:90000});
-  await expect.poll(()=>requests.some(x=>/\/grand[-.].*bin$/i.test(x)),{timeout:15000}).toBe(true);
+  // This browser uses SwiftShader. Auto must choose the coherent inexpensive
+  // piano, with no original packed model request or navigation penalty.
+  const detail=page.locator('#music-detail');
+  await expect(detail).toHaveValue('auto');
+  await expect(detail).toHaveAttribute('data-effective','low');
+  expect(requests.some(x=>/\/grand[-.].*bin$/i.test(x))).toBe(false);
   await page.locator('#music-audio').click();
   await expect(status).toContainText('Open Grand',{timeout:30000});
   await page.locator('#music-file').setInputFiles({name:'diagnostic.mid',mimeType:'audio/midi',buffer:diagnostic});
@@ -61,13 +66,17 @@ test('Life imports a local score and starts one verified automatic performance t
   const pausedAt=Number(await page.locator('#music-seek').inputValue());
   await page.locator('#music-play').click();
   await expect(page.locator('#music-time')).toHaveAttribute('data-playing','true');
-  await expect.poll(async()=>Number(await page.locator('#music-seek').inputValue())).toBeGreaterThanOrEqual(pausedAt);
+  await expect.poll(async()=>Number(await page.locator('#music-seek').inputValue())).toBeGreaterThan(pausedAt+.10);
   await page.locator('#music-pause').click();
   await expect(page.locator('#music-time')).toHaveAttribute('data-playing','false');
+  const resumedAt=Number(await page.locator('#music-seek').inputValue());
+  expect(resumedAt).toBeGreaterThan(pausedAt);expect(resumedAt).toBeLessThan(Number(await page.locator('#music-seek').getAttribute('max')));
   await page.locator('#music-speed').selectOption('1.5');
   await page.locator('#music-seek').fill('2.3');
   await page.locator('#music-volume').fill('.35');
   await expect(page.locator('#music-time')).toContainText('0:02');
+  const end=Number(await page.locator('#music-seek').getAttribute('max'));
+  await page.locator('#music-seek').fill(String(end-2.3));
   await page.locator('#music-play').click();await expect(page.locator('#music-time')).toHaveAttribute('data-playing','true');
   await expect(page.locator('#music-time')).toHaveAttribute('data-playing','false',{timeout:20000});
   await page.locator('#music-file').setInputFiles({name:'broken.mid',mimeType:'audio/midi',buffer:Buffer.from([1,2,3])});

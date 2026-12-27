@@ -22,3 +22,22 @@ it('loads only the original focused detail, preserves key identities and restore
     expect([...piano.keys.values()].every(k=>k.pivot.children.filter(o=>o.isMesh&&o.visible).length===1)).toBe(true);
   }finally{piano.disposeGeometry();vi.unstubAllGlobals();}
 },20000);
+
+it('aborts a pending high-detail request at departure with the physical proxy still installed',async()=>{
+  let signal;
+  const fetch=vi.fn(async(_url,options)=>new Promise((_resolve,reject)=>{
+    signal=options.signal;
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  }));
+  vi.stubGlobal('fetch',fetch);
+  const piano=createGrandPianoGeometry(THREE,{id:'departure'});
+  try{
+    const loading=piano.setDetail(true);
+    await vi.waitFor(()=>expect(fetch).toHaveBeenCalled());
+    await piano.setDetail(false);
+    await loading;
+    expect(signal.aborted).toBe(true);
+    expect(piano.object.getObjectByName('open-grand:original-detail')).toBeUndefined();
+    expect([...piano.keys.values()].every(k=>k.pivot.children.filter(o=>o.isMesh&&o.visible).length===1)).toBe(true);
+  }finally{piano.disposeGeometry();vi.unstubAllGlobals();}
+});

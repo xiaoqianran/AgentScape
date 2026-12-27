@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {Object3D} from 'three';
 import {bindManagedHost} from '../../application/scene/ManagedHostBindings.js';
-import {createMusicHallCamera} from '../../apps/life/domain/music/MusicHallCamera.js';
+import {createMusicHallCamera,automaticPianoDetail} from '../../apps/life/domain/music/MusicHallCamera.js';
 
 const wide = {position:[1,23,31],target:[0,0,0]};
 const manual = {position:[-15,3,0],target:[-14,1,-1]};
@@ -45,5 +45,15 @@ describe('local music hall camera', () => {
     const {camera,rig} = stage(wide,{position:[NaN,1,2],target:[0,0,0]});
     camera.setActive(true); camera.setActive(false);
     expect(rig.cameraState()).toEqual(wide);
+  });
+});
+
+describe('automatic piano quality',()=>{
+  const renderer=name=>({backend:{gl:{getExtension:()=>({UNMASKED_RENDERER_WEBGL:1}),getParameter:()=>name}}});
+  it('selects hardware only from the actual initialized renderer, not browser branding',()=>{
+    expect(automaticPianoDetail(renderer('ANGLE (NVIDIA, NVIDIA GeForce RTX 4060)'))).toBe(true);
+    for(const name of ['ANGLE (Google, Vulkan SwiftShader Device)','llvmpipe (LLVM 20)','Microsoft Basic Render Driver','Google Inc.',''])expect(automaticPianoDetail(renderer(name)),name).toBe(false);
+    expect(automaticPianoDetail(null)).toBe(false);
+    expect(automaticPianoDetail({backend:{gl:{getExtension:()=>null}}})).toBe(false);
   });
 });

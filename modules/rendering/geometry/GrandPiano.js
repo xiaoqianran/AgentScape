@@ -96,30 +96,34 @@ function decorate(THREE, object, id) {
     pivot.add(tip);
     keys.set(midi,{id:pivot.name,pivot,tip,black,rest:pivot.position.y});
   }
-  let detail=null,detailLoading=null,detailWanted=false,disposed=false;
+  let detail=null,detailLoading=null,disposed=false;
   const proxyKeys=[...keys.values()].flatMap(k=>k.pivot.children.filter(o=>o.isMesh));
   async function setDetail(active){
-    detailWanted=Boolean(active)&&!disposed;
-    if(!detailWanted){
+    if(!active||disposed){
+      detailLoading?.controller.abort();detailLoading=null;
       if(detail){detail.dispose();detail=null;}
       for(const o of [...proxyBody,...proxyKeys])o.visible=true;
       return;
     }
-    if(detail||detailLoading)return detailLoading;
-    detailLoading=(async()=>{
+    if(detail||detailLoading)return detailLoading?.promise;
+    const controller=new AbortController();
+    const promise=(async()=>{
       const {makeGrandDetail}=await import('./open-grand/GrandDetail.js');
-      const result=await makeGrandDetail(keys);
-      if(!detailWanted||disposed){result.dispose();return;}
+      controller.signal.throwIfAborted();
+      const result=await makeGrandDetail(keys,controller.signal);
+      if(controller.signal.aborted||disposed){result.dispose();return;}
       detail=result;
       object.add(detail.group);
       for(const [pivot,o] of detail.keyMeshes)pivot.add(o);
       for(const o of [...proxyBody,...proxyKeys])o.visible=false;
     })();
-    try{await detailLoading;}finally{detailLoading=null;}
+    detailLoading={controller,promise};
+    try{await promise;}catch(error){if(!controller.signal.aborted)throw error;}
+    finally{if(detailLoading?.controller===controller)detailLoading=null;}
   }
   object.updateMatrixWorld(true);
   return {keys,benchTop,seatAnchor,pedals,setHammer,setDetail,disposeGeometry() {
-    disposed=true;detailWanted=false;detail?.dispose();detail=null;
+    disposed=true;detailLoading?.controller.abort();detailLoading=null;detail?.dispose();detail=null;
     hammers.dispose();
     for (const geometry of geometries) geometry.dispose();
     for (const finish of materials) finish.dispose();

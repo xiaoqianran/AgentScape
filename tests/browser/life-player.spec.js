@@ -93,7 +93,14 @@ test('Life fulfils a real cafe order, pays once and buys a lamp that survives re
   await expect(status).toContainText('声音已启用',{timeout:30000});
   await page.locator('[data-midi="60"]').click();
   await expect(status).toContainText('琴键已演奏：C4',{timeout:90000});
+  // Real high-detail inspection before departure; the expensive model
+  // must be released before physics/navigation starts, even when explicitly selected.
+  const detail=page.locator('#music-detail');
+  await expect(detail).toHaveAttribute('data-effective','low');
+  await detail.selectOption('high');
+  await expect(detail).toHaveAttribute('data-effective','high',{timeout:30000});
   await arrive('创作工作室',[14,0,.7]);
+  await expect(detail).toHaveAttribute('data-effective','low');
   await expect(page.locator('#music-tools')).toBeHidden();
   await expect(page.locator('#workshop-tools')).toBeVisible();
   await expect(page.locator('#workshop-status')).toHaveAttribute('data-workshop-state','unavailable');
