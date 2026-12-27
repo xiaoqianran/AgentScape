@@ -95,6 +95,8 @@ export const PHYSICS_API_EXCLUDED = Object.freeze({
   restoreArticulationPose:'SceneSerializer-owned pose restoration requires matching scene lifetime',
   manipulationBody:'InteractionSystem-owned solver body and collider metadata for capability checks',
   manipulationBounds:'Solver-space bounds for registered root colliders used by interaction and placement',
+  poseChanged:'NativeSceneHost internal pose detection against the last solver-synchronized transform',
+  articulationSweepBounds:'ArticulationRuntime internal swept-collider bounds used for interaction preconditions',
   constructor:'Lab host lifecycle',
   init:'Lab host lifecycle (backend + world creation)',
   dispose:'Lab host lifecycle',
