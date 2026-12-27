@@ -130,7 +130,7 @@ export interface PresentationShadow {mapSize?:512|1024|2048|4096;bias?:number;no
 export type PresentationLight = {name?:string;color?:string;intensity:number;position:Vec3;castShadow?:boolean} & (
   {type:'directional';target:Vec3;shadow?:PresentationShadow & {extent?:number}} | {type:'point';distance?:number;shadow?:Omit<PresentationShadow,'mapSize'> & {mapSize?:512|1024}} |
   {type:'spot';target:Vec3;distance?:number;angle?:number;penumbra?:number;shadow?:PresentationShadow});
-export interface ScenePresentation {camera?:PresentationCamera|null;lights?:PresentationLight[];environment?:{preset:'interior'|'courtyard'|'street'|'none';intensity?:number;background?:boolean}|null}
+export interface ScenePresentation {cloudPreset?:'cloud-lab-cumulus';camera?:PresentationCamera|null;lights?:PresentationLight[];environment?:{preset:'interior'|'courtyard'|'street'|'none';intensity?:number;background?:boolean}|null}
 export type Edit = { type: 'add'; model: Omit<ModelInput, 'asset'> & { asset: string } } | { type: 'setTransform'; id: string; transform: Transform } | { type: 'remove'; id: string } | { type: 'replaceAsset'; id: string; asset: string; level?: CapabilityLevel } | {type:'setPresentation';presentation:ScenePresentation};
 export type PhysicalInteraction = { action: 'push' | 'drag'; actor: string; target: string; args: { direction: Vec3; distance: number; maxForce?: number } }
   | { action: 'rotate'; actor: string; target: string; args: { axis: Vec3; angle: number; maxTorque?: number } }
@@ -184,6 +184,7 @@ export interface ManagedSceneProject {
   schemaVersion:1;
   name:string;
   environment:{type:'builtin';id:BuiltinProjectEnvironmentId};
+  presentation?:{cloudPreset:'cloud-lab-cumulus'};
   style?:string;
   objects:Array<{id:string;asset:string;purposes?:ObjectPurpose[];level:'visual'|'physical'|'interactive';transform:{position:Vec3;quaternion:[number,number,number,number];scale:number}}>;
 }
@@ -290,7 +291,7 @@ export interface SceneHandle {
   inspect(target: string, options?: { actor?: string }): ObjectAffordances | ProjectEntityObservation;
   /** Object-only page in live insertion order. Restart after mutations; no global graph work. */
   observe(options: { actor?: string; offset?: number; limit: number }): { schema: 'agentscape.scene-object-page'; schemaVersion: 1; revision: number; total: number; offset: number; nextOffset: number | null; objects: Array<{ id: string; type: string; asset: string; position: Vec3; state: Record<string, unknown>; transform: Transform; physicsRegistered: boolean }> };
-  observe(options?: { actor?: string }): { schema: string; schemaVersion: 1; revision: number; actors: ReturnType<SceneHandle['actors']>; portals:PortalLink[]; style: Record<string, unknown> | null; presentation:ScenePresentation|null; affordances: AffordanceListing; project: { total: number; entities: ProjectEntityObservation[] }; objects: Array<{ id: string; type: string; asset: string; position: Vec3; state: Record<string, unknown>; transform: Transform; physicsRegistered: boolean }>; relations: unknown[] };
+  observe(options?: { actor?: string }): { schema: string; schemaVersion: 1; revision: number; actors: ReturnType<SceneHandle['actors']>; portals:PortalLink[]; style: Record<string, unknown> | null; presentation:ScenePresentation|null; cloudDisplay?:'active'|'pending'|'default-sky'|'not-rendered'; affordances: AffordanceListing; project: { total: number; entities: ProjectEntityObservation[] }; objects: Array<{ id: string; type: string; asset: string; position: Vec3; state: Record<string, unknown>; transform: Transform; physicsRegistered: boolean }>; relations: unknown[] };
   addModel(input: ModelInput, options?:{signal?:AbortSignal;renderOnly?:boolean}): Promise<SceneResult>;
   setTransform(input: { id: string; transform: Transform }): Promise<SceneResult>;
   remove(input: { id: string }): Promise<SceneResult>;

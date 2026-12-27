@@ -54,6 +54,7 @@ test('Studio shares saved camera, lights and HDRI with MCP, switches views and d
     await menu.getByRole('button',{name:'添加灯光'}).click();
     await menu.getByLabel('新增灯光类型').selectOption('spot');
     await menu.getByRole('button',{name:'添加灯光'}).click();
+    await menu.getByLabel('云层预设').selectOption('cloud-lab-cumulus');
     await menu.getByLabel('HDRI 环境预设').selectOption('interior');
     await menu.getByLabel('环境光强度').fill('1.4');
     await menu.getByRole('button',{name:'应用场景表现'}).click();
@@ -61,7 +62,7 @@ test('Studio shares saved camera, lights and HDRI with MCP, switches views and d
     const observe=()=>call('scene_observe');
     const result=await observe();
     const saved=result.presentation??result.value?.presentation;
-    expect(saved).toMatchObject({camera:{name:'Test Shot',position:[5,4,5],target:[0,1,0],fov:42},lights:[{type:'directional',intensity:3,castShadow:true},{type:'point'},{type:'spot'}],environment:{preset:'interior',intensity:1.4}});
+    expect(saved).toMatchObject({cloudPreset:'cloud-lab-cumulus',camera:{name:'Test Shot',position:[5,4,5],target:[0,1,0],fov:42},lights:[{type:'directional',intensity:3,castShadow:true},{type:'point'},{type:'spot'}],environment:{preset:'interior',intensity:1.4}});
     await menu.getByRole('button',{name:'创作相机',exact:true}).click();
     await expect(page.locator('.creative-view-shield')).toBeVisible();
     await menu.locator(':scope > summary').click();
