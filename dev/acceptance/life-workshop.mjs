@@ -10,6 +10,7 @@ import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client
 import {startServer} from '../../apps/mcp-server/main.mjs';
 import {withLifeWorkshop} from '../../apps/life/domain/workshop/LifeWorkshop.mjs';
 import {ArtifactBrowserFailure} from '../../apps/agent-host/AgentArtifactPreview.mjs';
+import {openWorkspaceRenderer} from '../../services/workspace-providers/local-browser.mjs';
 import {bindLifeWorkshopPage} from '../../apps/life/domain/workshop/WorkshopPage.mjs';
 import {preview} from 'vite';
 import {setTimeout as wait} from 'node:timers/promises';
@@ -23,7 +24,7 @@ if(lifeUrl&&(lifeUrl.protocol!=='http:'||lifeUrl.hostname!=='127.0.0.1'||!lifeUr
   throw Error('Trusted loopback Life URL required');
 const evidence=resolve(argument('--evidence-dir')??'.tmp/life-workshop-evidence');
 const directory=await mkdtemp(join(tmpdir(),'life-workshop-'));
-let browser,server,web,page,notify,screenBaseline=0,publishedPixels=0,clearedPixels=0,expiredPixels=0;const clients=[],notices=[],children=new Set(),heartbeats=[];
+let browser,workspaceBrowser,workspaceLease,server,web,page,notify,screenBaseline=0,publishedPixels=0,clearedPixels=0,expiredPixels=0;const clients=[],notices=[],children=new Set(),heartbeats=[];
 const token=randomBytes(32).toString('hex'),owner='life-owner',worldId='life-district';
 let current;
 const client=async(token,path)=>{
@@ -77,6 +78,10 @@ try{
   const browserOptions=process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:
     existsSync(chromium.executablePath())?{}:process.env.CI?{}:{channel:'chrome'};
   browser=await chromium.launch({...browserOptions,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  // Use the same separate workstation renderer as the actual Life host.
+  workspaceLease=await openWorkspaceRenderer(browser,{launchOptions:browserOptions});
+  workspaceBrowser=workspaceLease.browser;
+  assert.notEqual(workspaceBrowser,browser);
   server=await startServer({port:0,root:join(directory,'mcp'),dataRoot:join(directory,'assets'),
     tokens:[{identity:owner,token}],registerActorExtensions:(s,role)=>current?.registerActor(s,role)});
   const o=await client(token,'/mcp');
@@ -95,7 +100,7 @@ try{
     await tools[0].execute('create',{action:'write',path:'gallery.html',
       content:'<style>body {background-color:#294865;color:white;padding:28px;}</style><main><h1>晨光街区 · 周末画展</h1><p>工作室的公共展览邀请函</p></main>'});
   }};
-  await withLifeWorkshop({directory,browser,...pair,onDisplay:async v=>{notices.push(v);await notify?.(v);}},async workshop=>{
+  await withLifeWorkshop({directory,browser,workspaceBrowser,...pair,onDisplay:async v=>{notices.push(v);await notify?.(v);}},async workshop=>{
     current=workshop;
     if(withPage){
       if(!lifeUrl)web=await preview({root:resolve('.'),configFile:false,build:{outDir:'dist'},preview:{host:'127.0.0.1',port:0},logLevel:'error'});
@@ -167,8 +172,9 @@ try{
     current=undefined;
   });
   assert.equal(browser.contexts().length,0);
+  assert.equal(workspaceBrowser.contexts().length,0);
   pair=await createRoles();
-  await withLifeWorkshop({directory,browser,...pair},async workshop=>{
+  await withLifeWorkshop({directory,browser,workspaceBrowser,...pair},async workshop=>{
     assert.match(await workshop.author.read(),/Private second draft/);
     await assert.rejects(workshop.frame(),/FORBIDDEN/);
     assert.equal((await workshop.author.verify(reviewId)).verified,true);
@@ -177,9 +183,13 @@ try{
     assert.equal(await hash(await workshop.frame()),published.frameHash);
   });
   assert.equal(browser.contexts().length,0);
-  console.log(JSON.stringify({worldId,chromium:browser.version(),publishedVersion:published.version,frameHash:published.frameHash,
+  assert.equal(workspaceBrowser.contexts().length,0);
+  const chromiumVersion=browser.version(),browserContexts=browser.contexts().length+workspaceBrowser.contexts().length;
+  await workspaceLease.close();await browser.close();
+  assert.equal(workspaceBrowser.isConnected(),false);assert.equal(browser.isConnected(),false);
+  console.log(JSON.stringify({worldId,chromium:chromiumVersion,publishedVersion:published.version,frameHash:published.frameHash,
     privateDraftHashDifferent:privateHash!==published.frameHash,reviewVerified:true,restoredDraft:true,restoredPublicationExplicitGrant:true,
-    reviewerNoDraft:true,roleScopeDenied:true,lifePage:withPage,screenBaseline,publishedPixels,clearedPixels,expiredPixels,screenMaskPixels:mask.length,privateChanged,clearedChanged,expiredChanged,browserContexts:browser.contexts().length}));
+    reviewerNoDraft:true,roleScopeDenied:true,lifePage:withPage,screenBaseline,publishedPixels,clearedPixels,expiredPixels,screenMaskPixels:mask.length,privateChanged,clearedChanged,expiredChanged,browserContexts,workspaceRendererIsolated:true,browserProcessesClosed:true}));
 }catch(error){
   if(error instanceof ArtifactBrowserFailure)
     console.error('Workspace browser failure:',JSON.stringify(error.diagnostic));
@@ -188,5 +198,5 @@ try{
   for(const timer of heartbeats)clearInterval(timer);
   for(const child of children)child.kill();
   for(const c of clients.reverse())await c.close().catch(()=>{});
-  await browser?.close();await server?.close();await web?.close();await rm(directory,{force:true,recursive:true});
+  try{await workspaceLease?.close();}finally{try{await browser?.close();}finally{await server?.close();await web?.close();await rm(directory,{force:true,recursive:true});}}
 }
