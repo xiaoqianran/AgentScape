@@ -376,6 +376,36 @@ export declare function mountSceneSurfaceAcoustics(scene:SceneHandle,options:{su
   sources?:SurfaceAcousticsSource[];snapshot?:SurfaceAcousticsSnapshot;onSound?:(event:Readonly<SurfaceAcousticsEvent>)=>void}):SurfaceAcousticsHandle;
 export declare const surfaceAcousticsStateCodec:{readonly id:'agentscape.surface-acoustics';readonly version:1;parse(value:unknown):SurfaceAcousticsSnapshot};
 
+export interface PlanterModel {rainMmPerHour:number;evaporationMmPerHour:number;transpirationMmPerHour:number}
+export interface PlanterIrrigation {valveId:string;partName:string;flowLps:number}
+export interface PlanterBed {
+  id:string;exposure:SurfaceExposure;areaM2:number;capacityL:number;initialWaterL?:number;
+  initialGrowth?:number;initialHealth?:number;growthSeconds?:number;stressSeconds?:number;
+  lightTransmission?:number;optimumC?:number;toleranceC?:number;irrigation?:PlanterIrrigation|null;
+}
+export interface PlanterTank {id:string;capacityL:number;initialWaterL:number}
+export interface PlanterWaterLedger {rainL:number;irrigationL:number;evaporationL:number;transpirationL:number;overflowL:number}
+export interface PlanterBedState extends Omit<Required<PlanterBed>,'irrigation'> {
+  assetId:string;irrigation:(PlanterIrrigation&{valveAssetId:string;closedCoordinate:number;openCoordinate:number})|null;
+  waterL:number;growth:number;health:number;ageTicks:number;ledger:PlanterWaterLedger;
+}
+export interface PlanterTankState extends PlanterTank {assetId:string;waterL:number}
+export interface PlanterSnapshot {
+  schema:'agentscape.planters';schemaVersion:1;fixedDt:number;model:PlanterModel;tank:PlanterTankState|null;beds:PlanterBedState[];
+}
+export type PlanterBindingStatus='active'|'inactive'|'retired';
+export interface PlanterBedReading extends PlanterBedState {
+  status:PlanterBindingStatus;sampleAvailable:boolean;exposed:boolean|null;temperatureC:number|null;valveFraction:number|null;irrigationEnabled:boolean;
+}
+export interface PlanterHandle {
+  read():{fault:string|null;tank:(PlanterTankState&{status:PlanterBindingStatus;available:boolean})|null;beds:PlanterBedReading[]};
+  setIrrigationEnabled(id:string,enabled:boolean):void;
+  quiesce():void;snapshot():PlanterSnapshot;dispose():void;
+}
+/** Trusted local optional water balance and gameplay growth. Fresh host irrigation approval is separate from physical valve actions. */
+export declare function mountScenePlanters(scene:SceneHandle,options:{beds:PlanterBed[];tank?:PlanterTank|null;model?:Partial<PlanterModel>;snapshot?:PlanterSnapshot}):PlanterHandle;
+export declare const planterStateCodec:{readonly id:'agentscape.planters';readonly version:1;parse(value:unknown):PlanterSnapshot};
+
 export interface SceneHandle {
   /** Local presentation only: authored environment display, no raw object access or MCP operation. */
   attachDisplay(options:{id:string;width:number;height:number;capture:(signal:AbortSignal)=>Promise<Blob>}):SceneDisplayHandle;

@@ -627,6 +627,18 @@ show thermal drying, cover detection, wet versus dry impacts, actor occlusion
 and exact source retirement. No Core dependency, renderer or audio waveform
 is introduced.
 
+## Optional planter water and growth
+
+`mountScenePlanters(scene, config)` is a bounded host composition for physical
+beds, canonical weather, existing thermal temperature, one-point shelter
+queries and a finite optional irrigation tank driven by actual valve joints.
+`planterStateCodec` preserves declarative config, litres ledger, age, health
+and growth; reopen never re-arms irrigation. The
+[independent planter author](https://github.com/xiaoqianran/AgentScape/tree/main/examples/planter-ecology)
+uses two layouts and verified existing actor jobs for the gate. This is
+gameplay state, not a fluid or botanical solver; no new actor grants or
+mandatory services.
+
 ## Diagnostic source maps
 
 The local SDK build writes hidden source maps beside the bundles. Published npm tarballs omit the maps; the release CI stores them separately in the same-commit `npm-source-maps-<SHA>` Actions artifact (retained under the workflow policy). Build locally to debug any older revision. No runtime module or public export is removed.
