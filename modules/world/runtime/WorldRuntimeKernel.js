@@ -174,12 +174,7 @@ export class WorldRuntimeKernel extends WorldState {
     this.thermal = new ThermalSystem({physics:this.physics,
       isActive:id=>this.store.has(id) && this.store.get(id).active!==false});
     this.timeline = new WorldTimeline(this);
-    this.events.on('timeline.environment-state',({state,tick})=>{
-      this.environment?.applyTimelineEnvironment?.(state,tick);
-      this.presentation.cloudWeather?.apply(state,tick);
-    });
-    this.events.on('simulation.restored',({tick,previousTick})=>this.timeline.rebase(tick-previousTick));
-    this.events.on('simulation.reset',()=>this.timeline.reset());
+    this.timeline.bindSession();
     const replayOptions = replay && typeof replay === 'object' ? replay : {};
     this.journal = replay ? new ReplayJournal({ ...replayOptions,
       runtime: { ...(replayOptions.runtime || {}),

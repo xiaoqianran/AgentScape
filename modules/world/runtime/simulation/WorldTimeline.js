@@ -24,6 +24,16 @@ export class WorldTimeline {
     this.reset(false);
   }
 
+  bindSession() {
+    const world=this.world;
+    world.events.on('timeline.environment-state',({state,tick})=>{
+      world.environment?.applyTimelineEnvironment?.(state,tick);
+      world.presentation.cloudWeather?.apply(state,tick);
+    });
+    world.events.on('simulation.restored',({tick,previousTick})=>this.rebase(tick-previousTick));
+    world.events.on('simulation.reset',()=>this.reset());
+  }
+
   reset(notify=true) {
     this.keyframes.reset();
     this.cues = [];

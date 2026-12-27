@@ -246,3 +246,17 @@ it('checks a single live actor target without enumerating the world or native re
   expect(check('native')).toMatchObject({visible:false,reason:'TARGET_NOT_FOUND'});
   expect(snapshot).not.toHaveBeenCalled();expect(listed).not.toHaveBeenCalled();
 });
+
+it('limits ambient and touch evidence to public conditions and the held object',()=>{
+  const {runtime,perception}=fixture();
+  runtime.timeline={environment:{weather:'rain',daylight:.8,temperatureC:18,cloudSeed:123}};
+  runtime.thermal={readState:vi.fn(()=>({temperatureK:310.15,internalEnergyJ:900}))};
+  const observe=()=>perception.observe('agent_a',{view:'actor'});
+  expect(observe().touch).toBeUndefined();
+  expect(runtime.thermal.readState).not.toHaveBeenCalled();
+  runtime.interactions={heldByAgent:()=> 'visible'};
+  const report=observe();
+  expect(report.ambient).toEqual({weather:'rain',daylight:.8,temperatureC:18});
+  expect(report.touch).toEqual({heldTemperatureC:37});
+  expect(runtime.thermal.readState).toHaveBeenCalledWith('visible');
+});

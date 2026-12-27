@@ -115,18 +115,23 @@ export class ActorRoleRegistry {
       role.visible.set(item.id,{...item,actionHints});
       role.memory.delete(item.id);
       if(item.id!==report.heldObject)role.memory.set(item.id,{id:item.id,label:item.label,type:item.type,
-        lastSeenPosition:item.position,lastSeenTick:report.tick});
+        lastSeenPosition:[...item.position],lastSeenTick:report.tick});
     }
     while(role.memory.size>MEMORY_LIMIT)role.memory.delete(role.memory.keys().next().value);
     // Actor-specific history is rebuilt from this grant's own observations, never owner or other grant memory.
     const lastSeen=[...role.memory.values()].reverse().filter(item=>!role.visible.has(item.id))
       .map(item=>({...item,ageTicks:Math.max(0,report.tick-item.lastSeenTick),locationStatus:'unconfirmed'}));
-    return {actorId:report.actorId,view:'actor',status:report.status,tick:report.tick,origin:report.origin,eye:report.eye,
+    return structuredClone({actorId:report.actorId,view:'actor',status:report.status,tick:report.tick,origin:report.origin,eye:report.eye,
       forward:report.forward,heldObject:report.heldObject,fieldOfView:report.fieldOfView,radius:report.radius,
+      ...(!role.navigationOnly && report.ambient && typeof report.ambient.weather==='string' && Number.isFinite(report.ambient.daylight)
+        ?{ambient:{weather:report.ambient.weather,daylight:report.ambient.daylight,
+          ...(Number.isFinite(report.ambient.temperatureC)?{temperatureC:report.ambient.temperatureC}:{})}}:{}),
+      ...(!role.navigationOnly && report.heldObject && Number.isFinite(report.touch?.heldTemperatureC)
+        ?{touch:{heldTemperatureC:report.touch.heldTemperatureC}}:{}),
       ...(report.motionPhase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
       observations:[...role.visible.values()].map(item=>({...item,actionHints:item.actionHints.map(h=>h.roleCapability===RESIDENT_ARTICULATION
         ?{source:h.source,name:h.name,partName:h.partName,roleCapability:h.roleCapability}
-        :h.roleCapability===RESIDENT_DEVICE?publicResidentDeviceHint(h):h)})),lastSeen,sounds:report.sounds??[],...(role.selfActions.length?{selfActions:role.selfActions}:{})};
+        :h.roleCapability===RESIDENT_DEVICE?publicResidentDeviceHint(h):h)})),lastSeen,sounds:report.sounds??[],...(role.selfActions.length?{selfActions:role.selfActions}:{})});
   }
   async interact(role,requestId,interaction){
     this.assert(role);

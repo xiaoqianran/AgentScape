@@ -101,13 +101,20 @@ export class WorldPerception {
     const lastSeen=[...memory.values()].reverse().filter(item=>!current.has(item.id)).map(item=>({
       ...item,lastSeenPosition:[...item.lastSeenPosition],ageTicks:Math.max(0,tick-item.lastSeenTick),locationStatus:'unconfirmed'
     }));
+    // Only expose public weather and the temperature of an object in hand.
+    // No contact partner IDs, private state or environment generation seeds.
+    const environment=this.runtime.timeline?.environment;
+    const ambient=environment?{weather:environment.weather,daylight:environment.daylight,
+      ...(Number.isFinite(environment.temperatureC)?{temperatureC:environment.temperatureC}:{})}:null;
+    const kelvin=heldObject?this.runtime.thermal?.readState?.(heldObject)?.temperatureK:null;
+    const touch=Number.isFinite(kelvin)?{heldTemperatureC:round(kelvin-273.15)}:null;
     const sounds=this.runtime.timeline?.observeActorSounds?.(base.actorId,pose)||[];
     if(sounds.length)this.runtime.events?.emit?.('perception.sound',{actorId:base.actorId,tick,sounds:structuredClone(sounds)},{isolateListeners:true});
     const selfActions=this.runtime.projectCapabilities?.actorSelfActions?.(base.actorId)||[];
     return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec([pose.forward.x,pose.forward.y,pose.forward.z]),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
       heldObject,...(this.runtime.locomotion?.status?.(base.actorId)?.phase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
-      observations,lastSeen,sounds,...(selfActions.length?{selfActions}:{})};
+      ...(ambient?{ambient}:{}),...(touch?{touch}:{}),observations,lastSeen,sounds,...(selfActions.length?{selfActions}:{})};
   }
 
   actorPose(actorId,options,query=null){

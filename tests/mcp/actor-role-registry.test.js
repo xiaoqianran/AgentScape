@@ -131,3 +131,16 @@ describe('server-issued actor roles',()=>{
     expect(await f.roles.job(role,started.id,'job')).toEqual({id:started.id,status:'failed',verification:'unverified'});
   });
 });
+
+it('keeps returned observations detached from role authority and recall',async()=>{
+  const f=fixture(),role=f.roles.authenticate(f.grant().token);
+  const seen=await f.roles.observe(role);
+  seen.observations[0].position[0]=9;
+  seen.observations[0].actionHints[0].name='forged';
+  expect(role.visible.get('known').actionHints[0].name).toBe('pickup');
+  f.report([],2);
+  const next=await f.roles.observe(role);
+  expect(next.lastSeen[0].lastSeenPosition).toEqual([1,0,1]);
+  next.lastSeen[0].lastSeenPosition[0]=7;
+  expect((await f.roles.observe(role)).lastSeen[0].lastSeenPosition).toEqual([1,0,1]);
+});
