@@ -412,19 +412,35 @@ export class RapierPhysicsBackend extends PhysicsBackend {
     });
     return pairs.map((pair)=>({...pair,other:world.getCollider(pair.otherKey)}));
   }
-  penetrations(world,source) {
+  penetrations(world,source,{includeUnknown=false,predicate=null}={}) {
     const sourceSnapshot=this.colliderSnapshot(source);
     const sourceBody=sourceSnapshot?.parent;
-    if(!sourceSnapshot) return [];
+    if(!sourceSnapshot) return includeUnknown?[{other:null,distance:null}]:[];
     const hits=[];
+    const convex=new Set([RAPIER.ShapeType.Cuboid,RAPIER.ShapeType.Cylinder,RAPIER.ShapeType.Capsule,RAPIER.ShapeType.ConvexPolyhedron]);
+    const mesh=RAPIER.ShapeType.TriMesh;
     this.intersectionsWithShape(world,sourceSnapshot.position,sourceSnapshot.rotation,sourceSnapshot.shapeRef,(other)=>{
-      const otherBody=this.colliderParent(other);
-      if(!otherBody || this.bodyKey(otherBody)===this.bodyKey(sourceBody)) return true;
       const contact=source.contactCollider(other,0);
-      if(contact && contact.distance<0) hits.push({otherKey:this.colliderKey(other),distance:contact.distance});
+      if(contact && Number.isFinite(contact.distance) && contact.distance<0) hits.push({otherKey:this.colliderKey(other),distance:contact.distance});
+      else if(includeUnknown && (!contact || !Number.isFinite(contact.distance))) hits.push({otherKey:this.colliderKey(other),distance:null});
       return true;
-    },{excludeCollider:source});
+    },{excludeCollider:source,predicate:other=>{
+      const otherBody=this.colliderParent(other);
+      if(!otherBody || this.bodyKey(otherBody)===this.bodyKey(sourceBody) || (predicate&&!predicate(other))) return false;
+      if(includeUnknown){
+        const a=sourceSnapshot.shapeRef.type,b=other.shape.type;
+        // Rapier can report no hit for unimplemented shape pairs. Never turn
+        // that into a verified clear layout (e.g. two concave triangle meshes).
+        if(!(convex.has(a)&&(convex.has(b)||b===mesh)||a===mesh&&convex.has(b))){
+          hits.push({otherKey:this.colliderKey(other),distance:null}); return false;
+        }
+      }
+      return true;
+    }});
     return hits.map((hit)=>({...hit,other:world.getCollider(hit.otherKey)}));
+  }
+  layoutPenetrationEvidence(world,source,predicate) {
+    return this.penetrations(world,source,{includeUnknown:true,predicate});
   }
   shapesIntersect(leftShape,leftPosition,leftRotation,rightShape,rightPosition,rightRotation) {
     return leftShape.intersectsShape(v3(leftPosition),q4(leftRotation),rightShape,v3(rightPosition),q4(rightRotation));

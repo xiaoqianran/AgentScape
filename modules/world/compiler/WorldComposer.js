@@ -102,7 +102,9 @@ export function composeWorldLayout(requests,{getManifest,poseClear,layout,cleara
     const footprint=manifestFootprint(manifest);
     if (!footprint.checked) return {status:'rejected',reason:footprint.reason,placements,issues:[...issues,{id:request.id || null,assetId,reason:footprint.reason}]};
     if (footprint.coverage==='root-only') { provisional=true; issues.push({id:request.id || null,assetId,reason:'ARTICULATED_LAYOUT_ROOT_ONLY'}); }
-    const groundPositionY=groundY-footprint.minY+.01;
+    // Auto-grounding uses the model origin as the lower anchor when its
+    // simplified collision hull omits legs/base (e.g. a seat collider).
+    const groundPositionY=groundY-Math.min(0,footprint.minY)+.01;
     const test=(position)=>{
       const verdict=checkPosition(manifest,footprint,position,{layout:normalized,reserved,poseClear,clearance});
       return verdict.clear?{ok:true,circle:verdict.circle,physics:verdict.physics}:{ok:false,reason:verdict.reason,blockedBy:verdict.blockedBy || []};
@@ -110,8 +112,8 @@ export function composeWorldLayout(requests,{getManifest,poseClear,layout,cleara
 
     let position=request.position ? [...request.position] : null;
     let mode='explicit';
-    const explicitGroundY=groundY-footprint.minY;
-    if(position && Math.abs(position[1]-explicitGroundY)<=.03) {
+    const explicitGroundY=groundY-Math.min(0,footprint.minY);
+    if(position && footprint.minY<=0 && Math.abs(position[1]-explicitGroundY)<=.03) {
       position[1]=Number(groundPositionY.toFixed(4));
       mode='explicit-grounded';
     }

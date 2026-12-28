@@ -54,6 +54,7 @@ export function evaluateWorldAcceptance(runtime,graph,{unresolvedMutations=undef
     if(check.kind==='visual-layout')return evaluateVisualLayout(runtime,check,readValidation());
     if(check.kind==='world-valid'){
       const validation=readValidation();
+      if(validation?.physics?.status==='not-verified')return {id:check.id,kind:check.kind,verified:false,reason:'PHYSICAL_LAYOUT_NOT_VERIFIED',evidence:structuredClone(validation)};
       return validation?.ok===true ? {id:check.id,kind:check.kind,verified:true,evidence:{validation:structuredClone(validation)}} : {id:check.id,kind:check.kind,verified:false,reason:'WORLD_VALIDATION_FAILED',evidence:validation?structuredClone(validation):null};
     }
     if(check.kind==='object-exists'){

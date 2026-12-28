@@ -206,10 +206,12 @@ it('disproves empty space in visual groups without suppressing mesh intersection
  expect(spatial.overlapPairs()).toEqual([['frame','center']]);
  expect(validate().hard).toEqual([]);
  object.position.x=2;
- expect(validate().hard).toEqual(expect.arrayContaining([expect.objectContaining({code:'P_OVERLAP'})]));
+ expect(validate().advisory).toEqual(expect.arrayContaining([expect.objectContaining({code:'V_OVERLAP'})]));
  object.position.x=0;
  store.get('center').manifest.capabilityLevel='physical';
- expect(validate().hard).toEqual(expect.arrayContaining([expect.objectContaining({code:'P_OVERLAP'})]));
+ expect(validate().hard).toEqual([]);
+ expect(validate().physics.status).toBe('not-verified');
+ expect(validate().advisory).toEqual(expect.arrayContaining([expect.objectContaining({code:'P_NOT_VERIFIED',object:'center'})]));
  store.get('center').manifest.capabilityLevel='visual';
  group.add(new THREE.InstancedMesh(new THREE.BoxGeometry(.5,1,1),new THREE.MeshBasicMaterial(),1));
  expect(spatial.visualOverlapDisproved('frame','center')).toBe(false);

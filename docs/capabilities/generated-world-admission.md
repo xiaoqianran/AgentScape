@@ -65,6 +65,8 @@ world-rejected    → failed / rollback
 
 Rejected candidate world 恢复之前 Scene/authority；部分成功的 spawn 不会变成 committed truth。
 
+Validation 的 `ok` 表示没有确定的 hard finding，不等于物理已验收。兼容原 schema 的 `physics.status` 分为 `verified`、`not-verified`、`not-required`。视觉包围盒重叠仅为 `V_OVERLAP` advisory；已载入 collider 的窄相检测超过 5 mm 容差才产生 `P_OVERLAP` 或 `P_ENVIRONMENT_OVERLAP`。不支持的 shape pair 为未知；要求 collision 的对应实体、`world-valid` 及 opt-in skill trials 不允许把未知当作验证成功。纯视觉可保存且可用 visual-layout 声明承认有意构图。世界不存在统一的 Y=0 禁区，自动贴地仅由当前环境 placement profile 指定。自动分离须先复验当前物理穿透；环境穿透需作者或专用布局逻辑处理，不把物品盲目抬至 Y=0。
+
 ## Canonical placement
 
 WorldIR 支持 Runtime-owned deterministic placement。用户没有要求精确坐标时，Planner 应省略 position，由 Runtime 使用 Asset footprint、Environment bounds 与 Physics preflight 决定位置。

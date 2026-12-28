@@ -1,3 +1,4 @@
+import { physicalLayoutEvidence } from '../../modules/world/verification/PhysicalLayoutEvidence.js';
 import * as z from 'zod/v4';
 import { assetDigest, canonicalAssetJson } from '../../modules/asset/model/AssetInputContracts.js';
 import { sceneAgentModelSchema, openScene } from '../scene/SceneFacade.js';
@@ -218,32 +219,12 @@ export async function proposeSkillCandidate({
 // solver contact events. Five millimetres matches articulation verification.
 // Same-object assembly and motion are still checked by the existing joints.
 function verifyPhysicalLayout(physics,names){
-  if(!physics.world||!physics.backend.hasCapability('collision'))throw fail('SKILL_TRIAL_LAYOUT_UNAVAILABLE');
-  const depthTolerance=.005,layout=[],seen=new Set();
-  physics.backend.syncSceneQueries(physics.world);
-  objects: for(const [live,authored] of names){
-    const entry=physics.entries.get(live);
-    if(!entry?.body)throw fail('SKILL_TRIAL_LAYOUT_UNAVAILABLE');
-    for(const [sourcePart,body] of [['$root',entry.body],...[...entry.parts].map(([name,part])=>[name,part.body])]){
-      for(const collider of physics.backend.colliders(body)){
-        for(const hit of physics.backend.penetrations(physics.world,collider)){
-          const target=physics.provenanceOfCollider(hit.other);
-          if(target?.kind==='object'&&target.objectId===live)continue;
-          const depth=-hit.distance;
-          if(!Number.isFinite(depth))throw fail('SKILL_TRIAL_LAYOUT_UNAVAILABLE');
-          if(depth<=depthTolerance)continue;
-          const other=target?.kind==='object'?names.get(target.objectId):target?.kind==='environment'?'$environment':'$unknown';
-          if(!other)throw fail('SKILL_TRIAL_LAYOUT_UNAVAILABLE');
-          const key=[authored,other].sort().join('|');
-          if(seen.has(key))continue;
-          seen.add(key);
-          layout.push({object:authored,other,sourcePart,targetPart:target?.partName??null,depthM:depth,toleranceM:depthTolerance});
-          if(layout.length>=8)break objects;
-        }
-      }
-    }
+  const evidence=physicalLayoutEvidence(physics,names.keys());
+  if(evidence.status==='not-verified')throw fail('SKILL_TRIAL_LAYOUT_UNAVAILABLE');
+  if(evidence.penetrations.length){
+    const layout=evidence.penetrations.slice(0,8).map(hit=>({...hit,object:names.get(hit.object),other:hit.other==='$environment'?hit.other:names.get(hit.other) || '$unknown'}));
+    throw Object.assign(fail('SKILL_TRIAL_LAYOUT_PENETRATION'),{layout});
   }
-  if(layout.length)throw Object.assign(fail('SKILL_TRIAL_LAYOUT_PENETRATION'),{layout});
 }
 
 export function createIsolatedSkillTrialFactory({ allowedEnvironments, allowedBuiltins = [], maxSteps = 2400,

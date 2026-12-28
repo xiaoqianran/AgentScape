@@ -1,4 +1,5 @@
 import { assertFindingRevision, compileValidationFindings, normalizeFinding } from './Finding.js';
+import { physicalLayoutEvidence } from './PhysicalLayoutEvidence.js';
 
 export class RepairEngine {
   constructor(runtime) { this.runtime = runtime; }
@@ -21,22 +22,26 @@ export class RepairEngine {
         ignored.push({ findingId:finding.id, code:finding.code, reason:'MOVE_UNSUPPORTED' });
         continue;
       }
+      // Legacy below-zero reports do not establish a floor or its height.
       if (finding.repair.strategy === 'lift_to_ground') {
-        const record = this.runtime.store.get(objectId);
-        const bounds = this.runtime.spatial.getBounds(objectId);
-        const p = record.object.position.toArray();
-        p[1] += -bounds.min[1] + 0.01;
-        this.runtime.interactions.move(objectId, p,{silent});
-        applied.push({ findingId:finding.id,code: finding.code, object: objectId, action: 'lift_to_ground' });
+        ignored.push({findingId:finding.id,code:finding.code,reason:'GROUND_GEOMETRY_REQUIRED'});
         continue;
       }
       if (finding.repair.strategy === 'separate_overlap') {
+        const checked=()=>physicalLayoutEvidence(this.runtime.physics,[objectId],{ignorePair:(a,b)=>
+          this.runtime.interactions.heldByAgent?.(a)===b || this.runtime.interactions.heldByAgent?.(b)===a});
+        const current=checked();
+        if(current.status!=='verified'||!current.penetrations.some(hit=>finding.affectedObjects.includes(hit.other))){
+          ignored.push({findingId:finding.id,code:finding.code,reason:'PENETRATION_NOT_VERIFIED'});
+          continue;
+        }
         const record = this.runtime.store.get(objectId);
         const p = record.object.position.toArray();
         let solved = false;
         for (const [dx, dz] of [[0.25,0],[-0.25,0],[0,0.25],[0,-0.25],[0.5,0],[0,0.5]]) {
           this.runtime.interactions.move(objectId, [p[0]+dx, p[1], p[2]+dz],{silent});
-          if (!this.runtime.spatial.overlappingIds(objectId, { margin: 0.015 }).length) { solved = true; break; }
+          const result=checked();
+          if(result.status==='verified'&&!result.penetrations.length){ solved=true;break; }
         }
         if (solved) applied.push({ findingId:finding.id,code: finding.code, object: objectId, action: 'separate_overlap' });
         else { this.runtime.interactions.move(objectId, p,{silent}); ignored.push({findingId:finding.id,code:finding.code,reason:'REPAIR_SEARCH_EXHAUSTED'}); }

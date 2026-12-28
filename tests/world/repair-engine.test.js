@@ -37,18 +37,19 @@ describe('RepairEngine', () => {
       {code:'G_BELOW_GROUND',object:'agent'},
       {code:'P_OVERLAP',object:'agent',other:'table'}
     ] });
-    expect(runtime.interactions.move).toHaveBeenCalledTimes(1);
-    expect(result.applied[0].object).toBe('table');
-    expect(result.ignored[0].reason).toBe('MOVE_UNSUPPORTED');
+    expect(runtime.interactions.move).not.toHaveBeenCalled();
+    expect(result.applied).toEqual([]);
+    expect(result.ignored.map(item=>item.reason)).toEqual(['MOVE_UNSUPPORTED','PENETRATION_NOT_VERIFIED']);
   });
 
-  it('lifts below-ground objects and accepts non-regressing repairs', async () => {
+  it('does not lift objects to an assumed ground plane from legacy reports', async () => {
     const runtime = belowGroundRuntime();
     const engine = new RepairEngine(runtime);
     const result = await engine.repair({ counts:{hard:1,advisory:0}, hard:[{ code:'G_BELOW_GROUND', object:'a' }] });
     expect(result.accepted).toBe(true);
-    expect(result.applied[0].action).toBe('lift_to_ground');
-    expect(runtime.interactions.move).toHaveBeenCalledWith('a',expect.any(Array),{silent:false});
+    expect(result.applied).toEqual([]);
+    expect(result.ignored[0].reason).toBe('GROUND_GEOMETRY_REQUIRED');
+    expect(runtime.interactions.move).not.toHaveBeenCalled();
   });
 
   it('restores the snapshot if hard findings increase', async () => {
@@ -104,5 +105,6 @@ it('propagates silent candidate repair mutations without changing repair semanti
   const engine=new RepairEngine(runtime);
   const result=await engine.repair({counts:{hard:1,advisory:0},hard:[{code:'G_BELOW_GROUND',object:'a'}]},{silent:true});
   expect(result.accepted).toBe(true);
-  expect(runtime.interactions.move).toHaveBeenCalledWith('a',expect.any(Array),{silent:true});
+  expect(runtime.interactions.move).not.toHaveBeenCalled();
+  expect(result.ignored[0].reason).toBe('GROUND_GEOMETRY_REQUIRED');
 });

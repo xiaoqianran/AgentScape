@@ -39,6 +39,14 @@ describe('evaluateWorldAdmission', () => {
     expect(result.layout).not.toBe(layoutAdmission);
   });
 
+  it('rejects explicit collision requirements without layout evidence, but permits provisional drafts',()=>{
+    const validation={counts:{hard:0,advisory:1},physics:{status:'not-verified',unknown:[{object:'crate',other:null}]}};
+    expect(evaluateWorldAdmission({validation}).status).toBe('provisional');
+    expect(evaluateWorldAdmission({validation,physicsAdmission:{status:'ready',requirements:[{entityId:'crate',requiredCapabilities:['collision']}]}})).toMatchObject({
+      status:'rejected',reasons:['VALIDATION_ADVISORY:1','PHYSICAL_LAYOUT_NOT_VERIFIED']
+    });
+  });
+
   it('returns ready when no authoritative stage rejects or remains provisional', () => {
     expect(evaluateWorldAdmission({validation:{counts:{hard:0,advisory:0}}})).toEqual({
       status:'ready',reasons:[],validation:{hard:0,advisory:0}

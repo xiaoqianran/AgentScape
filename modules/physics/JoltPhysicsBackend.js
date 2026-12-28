@@ -822,13 +822,24 @@ export class JoltPhysicsBackend extends PhysicsBackend {
     }));
   }
 
-  penetrations(world,source){
+  penetrations(world,source,{includeUnknown=false,predicate=null}={}){
     const pose=this.colliderSnapshot(source);
-    return this._allShapeHits(world,source,[pose.position.x,pose.position.y,pose.position.z],pose.rotation)
-      .filter((hit)=>hit.collider && hit.collider.body.key!==source.body.key && hit.penetrationDepth>0)
-      .map((hit)=>({other:hit.collider,distance:-hit.penetrationDepth}));
+    const eligible=other=>other && other.body.key!==source.body.key && (!predicate || predicate(other));
+    const raw=this._allShapeHits(world,source,[pose.position.x,pose.position.y,pose.position.z],pose.rotation);
+    const hits=raw.filter(hit=>eligible(hit.collider) && hit.penetrationDepth>0)
+      .map(hit=>({other:hit.collider,distance:-hit.penetrationDepth}));
+    if(includeUnknown){
+      if(raw.some(hit=>!hit.collider || (eligible(hit.collider)&&!Number.isFinite(hit.penetrationDepth))))hits.push({other:null,distance:null});
+      for(const other of world.colliders.values()){
+        if(eligible(other) && source.spec.shape==='trimesh' && other.spec.shape==='trimesh') hits.push({other,distance:null});
+      }
+    }
+    return hits;
   }
 
+  layoutPenetrationEvidence(world,source,predicate) {
+    return this.penetrations(world,source,{includeUnknown:true,predicate});
+  }
   shapesIntersect(leftShape,leftPosition,leftRotation,rightShape,rightPosition,rightRotation){
     const Jolt=this.Jolt;
     const transformed=new Jolt.TransformedShape();

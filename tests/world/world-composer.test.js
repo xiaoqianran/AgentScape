@@ -24,6 +24,17 @@ describe('WorldComposer',()=>{
     expect(first.placements.every((p)=>p.mode==='auto')).toBe(true);
   });
 
+  it('keeps auto placement on the declared floor when the root hull omits the base, without moving authored heights',()=>{
+    const manifest={physics:{colliders:[{shape:'box',halfExtents:[.3,.1,.3],translation:[0,.77,0]}]}};
+    const options={getManifest:()=>manifest,poseClear:()=>({checked:true,clear:true}),layout:{bounds:{min:[-3,-3],max:[3,3]},groundY:-2}};
+    const auto=composeWorldLayout([{id:'chair',assetRef:{assetId:'chair'}}],options);
+    expect(auto.placements[0]).toMatchObject({position:[0,-1.99,0],mode:'auto'});
+    for(const y of [-2,-3,5]){
+      const exact=composeWorldLayout([{id:'chair',assetRef:{assetId:'chair'},position:[0,y,0]}],options);
+      expect(exact.placements[0]).toMatchObject({position:[0,y,0],mode:'explicit'});
+    }
+  });
+
   it('skips Physics-blocked candidates and rejects an explicitly blocked pose',()=>{
     const manifest=box('a');
     const poseClear=vi.fn((_m,p)=>Math.abs(p[0])<.1 && Math.abs(p[2])<.1

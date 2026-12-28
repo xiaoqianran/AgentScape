@@ -45,7 +45,10 @@ export function evaluateVisualLayout(runtime,check,validation){
   }
   for(const finding of validation.advisory){
     const d=floating.get(finding.object);
-    if(finding.code==='G_FLOATING'&&d&&visual(d.object)){
+    const overlap=overlaps.get(pairKey(finding.object,finding.other));
+    if(finding.code==='V_OVERLAP'&&overlap&&visual(overlap.object)&&visual(overlap.other)){
+      acknowledged.push({finding,declaration:overlap});overlaps.delete(pairKey(finding.object,finding.other));
+    }else if(finding.code==='G_FLOATING'&&d&&visual(d.object)){
       acknowledged.push({finding,declaration:d});floating.delete(finding.object);
     }else unexpectedAdvisory.push(finding);
   }
