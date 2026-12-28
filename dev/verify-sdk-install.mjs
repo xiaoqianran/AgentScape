@@ -25,7 +25,9 @@ try {
   };
   const packed = packOne('sdk/typescript', 'agentscape3d');
   const enginePacked = packOne('sdk/engine', 'agentscape3d-engine');
-  execFileSync(process.execPath, ['sdk/runtime/build.mjs'], { cwd: root, stdio: 'inherit' });
+  for (const family of [[], ['rapier'], ['jolt'], ['recast']]) {
+    execFileSync(process.execPath, ['sdk/runtime/build.mjs', ...family], { cwd: root, stdio: 'inherit' });
+  }
   const runtimePacked = packOne('sdk/runtime', 'agentscape3d-runtime');
   const extrasPacked = packOne('sdk/extras', 'agentscape3d-extras');
   const studioPacked = packOne('sdk/studio', 'agentscape3d-studio');

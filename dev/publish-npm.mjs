@@ -12,7 +12,11 @@ const destination = resolve(root, '.tmp-npm-release');
 const eligible = [
   ['sdk/typescript', 'agentscape3d'],
   ['sdk/engine', 'agentscape3d-engine'],
-  ['sdk/studio', 'agentscape3d-studio']
+  ['sdk/studio', 'agentscape3d-studio'],
+  ['sdk/runtime', 'agentscape3d-runtime'],
+  ['sdk/providers/rapier', 'agentscape3d-physics-rapier'],
+  ['sdk/providers/jolt', 'agentscape3d-physics-jolt'],
+  ['sdk/providers/recast', 'agentscape3d-navigation-recast']
 ].map(([folder, name]) => {
   const directory = resolve(root, folder);
   const manifest = JSON.parse(readFileSync(resolve(directory, 'package.json'), 'utf8'));
@@ -65,9 +69,14 @@ if (mode === 'plan') {
     packages: eligible, event: process.env.GITHUB_EVENT_NAME, ref, before: process.env.PREVIOUS_SHA,
     requested: tagVersion ?? process.env.REQUESTED_VERSION,
     target: tagVersion ? 'all' : process.env.REQUESTED_PACKAGE || 'all',
-    readPrevious: (sha, p) => JSON.parse(execFileSync('git',
+    readPrevious: (sha, p) => {
+      const prior = JSON.parse(execFileSync('git',
       ['show', sha + ':' + p.directory.slice(root.length + 1).replaceAll('\\', '/') + '/package.json'],
-      { cwd: root, encoding: 'utf8' })).version
+      { cwd: root, encoding: 'utf8' }));
+      if (prior.name !== p.name) throw new Error('Release history has a different package name: ' + p.name);
+      // Bootstrap only the previous, explicitly private development sentinel.
+      return prior.private === true && prior.version === '0.0.0-development' ? '0.0.0' : prior.version;
+    }
   });
   const keys = selected.map(p => p.name + '@' + p.version);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
@@ -85,6 +94,13 @@ if (mode === 'plan') {
     const result = JSON.parse(npm(['pack', '--ignore-scripts', '--json', '--pack-destination', destination], p.directory));
     const packed = Array.isArray(result) ? result[0] : result[p.name];
     if (!packed || packed.name !== p.name || packed.version !== p.version || !existsSync(tarball(p))) throw new Error('Unexpected tarball: ' + p.name);
+    // npm pack can succeed without a dist directory; refuse incomplete public entry points.
+    const manifest = JSON.parse(readFileSync(resolve(p.directory, 'package.json'), 'utf8'));
+    const files = new Set(packed.files.map(item => item.path));
+    const entries = value => typeof value === 'string' ? [value] : Object.values(value ?? {}).flatMap(entries);
+    for (const entry of [...entries(manifest.exports), ...entries(manifest.bin), ...entries(manifest.types)]) {
+      if (!files.has(entry.replace(/^\.\//, ''))) throw new Error(p.name + ' missing packed entry: ' + entry);
+    }
     console.log('Packed:', packed.filename, packed.integrity);
   }
 } else if (mode === 'verify-artifacts') {

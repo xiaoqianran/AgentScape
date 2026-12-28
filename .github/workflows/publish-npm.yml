@@ -11,13 +11,15 @@ on:
         description: 'Use all only for a coordinated release at one version'
         type: choice
         default: all
-        options: [all, agentscape3d, agentscape3d-engine, agentscape3d-studio]
+        options: [all, agentscape3d, agentscape3d-engine, agentscape3d-studio, agentscape3d-runtime, agentscape3d-physics-rapier, agentscape3d-physics-jolt, agentscape3d-navigation-recast]
   push:
     branches: [main]
     paths:
       - 'sdk/typescript/package.json'
       - 'sdk/engine/package.json'
       - 'sdk/studio/package.json'
+      - 'sdk/runtime/package.json'
+      - 'sdk/providers/*/package.json'
       - '.github/workflows/publish-npm.yml'
     tags:
       - 'npm-v*'
@@ -87,7 +89,9 @@ jobs:
       - if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         run: npm run sdk:verify
       - if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
-        run: npm run sdk:verify:boundaries
+        run: |
+          npm run sdk:verify:boundaries
+          npm --prefix sdk/runtime run verify
       - name: Pack verified SDKs
         if: steps.release.outputs.should_publish == 'true' && steps.reuse.outputs.artifact_id == ''
         run: node dev/publish-npm.mjs pack

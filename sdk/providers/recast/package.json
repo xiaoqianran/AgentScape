@@ -1,7 +1,6 @@
 {
   "name": "agentscape3d-navigation-recast",
-  "version": "0.0.0-development",
-  "private": true,
+  "version": "1.3.0",
   "type": "module",
   "description": "Optional recast provider for AgentScape Runtime",
   "license": "MIT",
@@ -26,6 +25,19 @@
     "quickhull3d": "3.1.2"
   },
   "peerDependencies": {
-    "agentscape3d-runtime": "0.0.0-development"
+    "agentscape3d-runtime": "1.3.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaoqianran/AgentScape.git",
+    "directory": "sdk/providers/recast"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "tag": "latest"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }
