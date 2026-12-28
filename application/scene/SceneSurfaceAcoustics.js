@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {managedHostWorld} from './ManagedHostBindings.js';
-import {readTransform} from '../../modules/world/runtime/ObjectTransform.js';
+import {resolveObjectInteractionPoint,readTransform} from '../../modules/world/runtime/ObjectTransform.js';
 import {surfaceExposureSchema,readSurfaceExposure} from './SceneExposure.js';
 import {attachSurfaceConditions} from '../../modules/world/runtime/systems/SurfaceConditions.js';
 import {attachContactAcoustics} from '../../modules/world/runtime/systems/ContactAcoustics.js';
@@ -39,7 +39,12 @@ const mounted=new WeakMap();
 // Internal trusted observation used by resident conditions. Resolve the actual
 // currently mounted world, never a caller-supplied sensor or saved value.
 export function readSceneSurfaceWetness(scene,id){
-  try{return mounted.get(managedHostWorld(scene))?.(id)??null;}catch{return null;}
+  try{return mounted.get(managedHostWorld(scene))?.read(id)??null;}catch{return null;}
+}
+// Explicit near-field line-of-sight moisture reading (not tactile physics or
+// global state). ACL and recipe grants are checked by the trusted Life caller.
+export function observeSceneSurfaceWetness(scene,actor,id){
+  try{return mounted.get(managedHostWorld(scene))?.observe(actor,id)??null;}catch{return null;}
 }
 export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSound}={}){
   const world=managedHostWorld(scene);
@@ -119,11 +124,29 @@ export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSo
   }catch(error){dispose();throw error;}
   // Missing, inactive, retired or currently unsampleable surfaces cannot
   // satisfy an availability condition, even when their old stored wetness is zero.
-  mounted.set(world,key=>{
+  const read=key=>{
     check();if(!surfaceById.has(key)||!active(key)||typeof readExposure(key)!=='boolean')return null;
     const value=conditions.wetnessOf({objectId:key});
     return Number.isFinite(value)&&value>=0&&value<=1?value:null;
-  });
+  };
+  mounted.set(world,{read,observe(actor,key){
+    check();
+    if(!active(key))return null;
+    const rule=surfaceById.get(key)?.exposure;
+    if(rule?.type!=='vertical-probe')return null;
+    const report=scene.observeAgents({actorIds:[actor],view:'actor'}).observations?.[0];
+    if(report?.actorId!==actor||report.view!=='actor'||report.status!=='observed'||
+       !report.observations?.some(o=>o.id===key&&o.visibility==='visible'))return null;
+    const sample=resolveObjectInteractionPoint(records.get(key),physics,key,{position:rule.localPosition,forward:[0,1,0]});
+    const eye=report.eye,point=sample?.position;
+    if(!eye||!point||!supports('scene-query'))return null;
+    const distance=Math.hypot(...point.map((n,i)=>n-eye[i]));
+    if(!Number.isFinite(distance)||distance<.01||distance>1.5)return null;
+    const hit=physics.raycast(eye,point,{excludeId:actor});
+    if(hit&&hit.id!==key)return null;
+    const wetness=read(key);
+    return wetness===null?null:{wetness,tick:report.tick};
+  }});
   const moisture=()=>new Map(conditions.snapshot().map(row=>[row.id,row.wetness]));
   return Object.freeze({
     read(){

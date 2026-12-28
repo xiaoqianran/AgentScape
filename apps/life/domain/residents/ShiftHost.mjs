@@ -13,6 +13,7 @@ import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
 import {legacyInstallation,installationCollection,planInstallations,installedDeviceGuard,installApprovedDevice} from './ResidentInstallations.mjs';
 import {workAction} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
+import {residentPolicyHistory,residentPolicyMemory} from './ResidentPerception.mjs';
 import {createResidentSensing,surfaceAcousticsStateCodec} from './ResidentSensing.mjs';
 import {isResidentScreenReader} from '../workshop/ResidentScreenReader.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
@@ -286,18 +287,20 @@ export async function withResidentShiftHost(options,serve){
         tail=work.catch(()=>{});return work;
       };
       const locationOf=(who=resident)=>Object.keys(stops).find(id=>near(poses[who],stops[id])||near(poses[who],side[id])||(duo&&id==='home'&&near(poses[who],peerHome)))??'street';
-      const autonomy=(minute,privateView)=>{
+      const autonomy=(minute,privateView,ownerDiagnostics=false)=>{
         if(!enabled)return {};
         const state=record.autonomy??initial();
         const {memory,profile,bond,goal,...visible}=state;
         if(!privateView&&visible.history.some(e=>isUse(e.action)))visible.history=visible.history.map(e=>isUse(e.action)?{minute:e.minute,source:e.source,status:e.status,action:'object-use'}:e);
+        if(privateView&&!ownerDiagnostics)visible.history=residentPolicyHistory(visible.history);
         let details={};
         if(privateView){
           const at=state.paused?(state.history.at(-1)?.minute??0):minute;
           const finance=finances(Math.floor(at/1440));
           const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance,{requireRestProof:!!restConfig}).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
-          details={memory:residentMemoryView(memory,memoryScope(resident)),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
+          const scoped=residentMemoryView(memory,memoryScope(resident));
+          details={memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
         return {autonomy:{...visible,lesson:lesson(state.piano),...details,balance:wallet.balance,
           ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
@@ -324,8 +327,12 @@ export async function withResidentShiftHost(options,serve){
             if(p===principal)return r;
             const {peer,...own}=r;return own;
           }),
-          ...(allow(resident)?autonomy(v.gameMinute,true):{}),
-          ...(duo&&allow(residentIds[1])?{peerState:{...peer,...(peer.memory?{memory:residentMemoryView(peer.memory,memoryScope(residentIds[1]))}:{}),paused:record.autonomy?.paused??false}}:{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
+          ...(allow(resident)?autonomy(v.gameMinute,true,p===principal):{}),
+          ...(duo&&allow(residentIds[1])?{peerState:{...peer,
+            ...(p===principal?{}:{history:residentPolicyHistory(peer.history)}),
+            ...(peer.memory?{memory:p===principal?residentMemoryView(peer.memory,memoryScope(residentIds[1])):
+              residentPolicyMemory(residentMemoryView(peer.memory,memoryScope(residentIds[1])))}:{}),
+            paused:record.autonomy?.paused??false}}:{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
       };
       async function wake(){
         const before=clock.observe(principal).revision;

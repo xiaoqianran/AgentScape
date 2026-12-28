@@ -1,5 +1,6 @@
 import {behavior,profileSchema,bondSchema} from './ResidentPlanner.mjs';
 import {rankActions} from './ResidentUtility.mjs';
+import {residentPolicyHistory} from './ResidentPerception.mjs';
 import {skillSchema,lesson} from '../music/Practice.mjs';
 import {dailyPlan,memorySchema,stageMemory,useKey,useEvidence,isUse} from './ResidentMemory.mjs';
 import * as z from 'zod/v4';
@@ -53,7 +54,7 @@ export function plan(state,minute,location,finance,profile){
   const {day,calls,actions,recent}=opportunities(state,minute,location,finance,profile);
   const {allowed,preferred,agenda,carried,avoid,memory}=dailyPlan(state,minute,finance,actions);
   // Free time: prefer neglected destinations over cycling through the first few IDs.
-  const view={day,piano:lesson(state.piano),agenda,preferred,carried,avoid,memory,minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,history:state.history,actions:allowed};
+  const view={day,piano:lesson(state.piano),agenda,preferred,carried,avoid,memory,minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,history:residentPolicyHistory(state.history),actions:allowed};
   if(profile){
     const route=behavior(view,profile,state.bond,state.goal);
     return {day,calls,choice:route[0],agenda:route,view:{...view,agenda:route,preferred:route[0]}};
