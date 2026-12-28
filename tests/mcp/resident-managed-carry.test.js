@@ -79,6 +79,15 @@ it('uses opt-in asset carry on unrelated physical bodies and explicitly declared
     const legacy=await grant([]);expect(hints(await observe(),'sample')).toEqual([]);
     expect(await act(role,pickup)).toMatchObject({isError:true,code:'ROLE_TARGET_UNAVAILABLE'});await revoke(legacy);
     let g=await grant(['asset-carry']);let o=await observe();
+    const {tools}=await role.listTools();
+    expect(tools.find(t=>t.name==='scene_interact').description).toMatch(/pickup and place attempt their own approach/i);
+    // The navmesh projects this elevated request to the floor; no verified arrival.
+    const above=await act(role,{action:'navigate',position:[o.origin[0],o.origin[1]+.75,o.origin[2]]});
+    expect(above.isError).toBe(false);
+    const projected=await finish(above);
+    expect(projected.result.value).toMatchObject({status:'projected',targetReached:false,reason:'REQUESTED_TARGET_NOT_REACHED'});
+    expect(await ok(role,'scene_job',{jobId:above.id})).toEqual({isError:false,id:above.id,status:'failed',verification:'unverified',reason:'REQUESTED_TARGET_NOT_REACHED'});
+    o=await observe();
     expect(hints(o,'sample')).toEqual([{name:'pickup',source:'asset',roleCapability:'asset-carry'}]);
     expect(hints(o,'other'),JSON.stringify(o)).toHaveLength(1);expect(hints(o,'rack')[0].surfaceIds).toEqual(['deck']);
     expect(hints(o,'bare')).toEqual([]);expect(o).not.toHaveProperty('touch');

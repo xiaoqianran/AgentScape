@@ -121,6 +121,28 @@ describe('server-issued actor roles',()=>{
     const commands=f.bridge.call.mock.calls.filter(c=>c[2]==='actorRoleInteract').map(c=>c[3].interaction);
     expect(commands).toEqual(['sit','stand'].map(name=>({action:'invoke',actor:'a',target:'known',name,source:'project',args:{}})));
   });
+  it('projects only terminal movement refusals on the initiating grant and movement job',async()=>{
+    const f=fixture(),role=f.roles.authenticate(f.grant().token),other=f.roles.authenticate(f.grant('b').token);
+    const move={action:'navigate',position:[1,0,1]},chain={action:'navigate_route',positions:[[0,0,0],[1,0,1]]};
+    const receipt=(id,reason,status='failed',verification='unverified')=>({id,status,result:{verification:{status:verification},value:{reason,
+      hits:[{id:'unseen'}],carry:{clearance:{blocker:'private'}},projectedTarget:[8,7,6]}}});
+    for(const [input,reason] of [[move,'REQUESTED_TARGET_NOT_REACHED'],[chain,'CARRIED_OBJECT_BLOCKED'],[move,'PHYSICS_BLOCKED']]){
+      await f.roles.observe(role);
+      const {id}=await f.roles.interact(role,randomUUID(),input);
+      f.bridge.call.mockResolvedValueOnce(receipt(id,reason));
+      expect(await f.roles.job(role,id,'job')).toEqual({id,status:'failed',verification:'unverified',reason});
+      await expect(f.roles.job(other,id,'job')).rejects.toThrow('ROLE_JOB_UNAVAILABLE');
+      for(const response of [receipt(id,reason,'cancelled'),receipt(id,reason,'succeeded','verified'),receipt(id,'UNRECOGNIZED')]){
+        f.bridge.call.mockResolvedValueOnce(response);
+        expect(await f.roles.job(role,id,'job')).not.toHaveProperty('reason');
+      }
+    }
+    f.report([{...object,actionHints:[{source:'project',name:'sit',actorAccess:'visible'}]}],2);
+    await f.roles.observe(role);
+    const {id}=await f.roles.interact(role,randomUUID(),{action:'sit',target:'known'});
+    f.bridge.call.mockResolvedValueOnce(receipt(id,'PHYSICS_BLOCKED'));
+    expect(await f.roles.job(role,id,'job')).toEqual({id,status:'failed',verification:'unverified'});
+  });
   it('returns only role-local safe route counts and failure codes',async()=>{
     const f=fixture(),role=f.roles.authenticate(f.grant().token);
     await f.roles.observe(role);

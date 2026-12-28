@@ -33,7 +33,10 @@ const isRoleSeatHint=h=>h.source==='project'&&h.actorAccess==='visible'&&h.name=
 const jobId=z.string().regex(/^job_[a-f0-9-]+$/);
 const MAX_GRANTS=32,MAX_ACTIONS=128,MEMORY_LIMIT=64;
 const safeReasons=new Set(['PASSAGE_OCCUPIED','PASSAGE_WAIT_POSE_REQUIRED','PASSAGE_UNCLAIMED','ROUTE_TIMEOUT','ROUTE_LEG_FAILED','ACTION_CANCELLED','STALL','HANDS_FULL','LINE_OF_SIGHT_BLOCKED','OUT_OF_RANGE','APPROACH_FAILED']);
-const jobSummary=(job,family=null)=>{
+const navigationRefusals=new Set(['REQUESTED_TARGET_NOT_REACHED','CARRIED_OBJECT_BLOCKED','PHYSICS_BLOCKED']);
+const jobSummary=(job,family,navigation)=>{
+  // Derived from the admitted command, never from a project's returned reason.
+  const refusedNavigation=navigation&&job.status==='failed'&&job.result?.verification?.status==='unverified';
   const value=job.result?.value;
   const count=Number.isSafeInteger(value?.requestedLegs)&&value.requestedLegs>=2&&value.requestedLegs<=8&&
     Number.isSafeInteger(value.completedLegs)&&value.completedLegs>=0&&value.completedLegs<=value.requestedLegs;
@@ -46,7 +49,7 @@ const jobSummary=(job,family=null)=>{
     ...(family===RESIDENT_DEVICE&&job.result?{physicsVerified:false,
       ...(job.status==='succeeded'&&job.result.verification?.status==='verified'&&isDeviceEvidenceKind(value?.evidence?.kind)?{evidenceKind:value.evidence.kind}:{})}:{}),
     ...(count?{requestedLegs:value.requestedLegs,completedLegs:value.completedLegs}:{}),
-    ...(safeReasons.has(value?.reason)?{reason:value.reason}:{}),
+    ...(safeReasons.has(value?.reason)||(refusedNavigation&&navigationRefusals.has(value?.reason))?{reason:value.reason}:{}),
     ...(typeof job.cancellationRequested==='boolean'?{cancellationRequested:job.cancellationRequested}:{})};
 };
 
@@ -157,7 +160,8 @@ export class ActorRoleRegistry {
   async interact(role,requestId,interaction){
     this.assert(role);
     const parsed=roleIntent(role).parse(interaction),fingerprint=JSON.stringify(parsed);
-    if(role.navigationOnly&&!['navigate','navigate_route'].includes(parsed.action))throw fail('ROLE_ACTION_FORBIDDEN');
+    const navigation=parsed.action==='navigate'||parsed.action==='navigate_route';
+    if(role.navigationOnly&&!navigation)throw fail('ROLE_ACTION_FORBIDDEN');
     const previous=role.requests.get(requestId);
     if(previous){
       if(previous.fingerprint!==fingerprint)throw fail('IDEMPOTENCY_CONFLICT');
@@ -167,7 +171,7 @@ export class ActorRoleRegistry {
     if(role.actionCount+cost>MAX_ACTIONS)throw fail('ROLE_ACTION_LIMIT');
     if(role.tick===null||this.now()-role.observedAt>60_000)throw fail('ROLE_OBSERVE_FIRST');
     let command,admission,family=null;
-    if(['navigate','navigate_route'].includes(parsed.action))command={...parsed,actor:role.actorId};
+    if(navigation)command={...parsed,actor:role.actorId};
     else if(parsed.action==='invoke'&&Object.hasOwn(parsed,'partName')){
       const hint=role.visible.get(parsed.target)?.actionHints?.find(h=>h.roleCapability===RESIDENT_ARTICULATION&&h.source==='asset'&&h.name===parsed.name&&h.partName===parsed.partName);
       if(!hint)throw fail('ROLE_TARGET_UNAVAILABLE');
@@ -201,8 +205,8 @@ export class ActorRoleRegistry {
     const promise=sent.then(job=>{
       this.assert(role);
       if(!jobId.safeParse(job?.id).success)throw fail('ROLE_JOB_UNAVAILABLE');
-      role.jobs.set(job.id,{family,requestId});
-      return jobSummary(job,family);
+      role.jobs.set(job.id,{family,requestId,navigation});
+      return jobSummary(job,family,navigation);
     });
     role.requests.set(requestId,{fingerprint,promise});
     return promise;
@@ -211,9 +215,9 @@ export class ActorRoleRegistry {
     this.assert(role);
     if(!role.jobs.has(id))throw fail('ROLE_JOB_UNAVAILABLE');
     const job=await this.call(role,method,{jobId:id});
-    const {family,requestId}=role.jobs.get(id);
+    const {family,requestId,navigation}=role.jobs.get(id);
     if(family===RESIDENT_CARRY&&job.status!=='running')role.carryJobs.delete(requestId);
-    return jobSummary(job,family);
+    return jobSummary(job,family,navigation);
   }
 }
 
@@ -230,7 +234,7 @@ export function registerActorTools(server,registry,role){
     }
   });
   add('scene_perception','Observe only your assigned actor. Returns current visible targets, sounds and your grant-local unconfirmed memory.',z.object({}).strict(),()=>registry.observe(role));
-  add('scene_interact',role.navigationOnly?'Observe first and walk only your assigned resident (navigate or navigate_route). Poll your own job.':'Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Observe before each new action; poll your own job before continuing.'+(canCarry(role)?' Pickup and place also work on visible admitted assets that advertise these actions; use their named support surfaces.':'')+(canArticulate(role)?' Invoke visible granted asset articulations using exactly target, name, partName and empty args.':'')+(canDevice(role)?' Invoke a visible available trusted device using target, name, and exactly its observed parameter schema (no partName).':''),z.object({requestId:z.uuid(),interaction:role.navigationOnly?navigationIntent:roleIntent(role)}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
-  add('scene_job','Read your own job status and verification (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
+  add('scene_interact',role.navigationOnly?'Observe first and walk only your assigned resident (navigate or navigate_route). Poll your own job.':'Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Pickup and place attempt their own approach; you do not need to navigate to the target coordinates first. Visibility does not guarantee reach or success. Observe before each new action; poll your own job before continuing.'+(canCarry(role)?' Pickup and place also work on visible admitted assets that advertise these actions; use their named support surfaces.':'')+(canArticulate(role)?' Invoke visible granted asset articulations using exactly target, name, partName and empty args.':'')+(canDevice(role)?' Invoke a visible available trusted device using target, name, and exactly its observed parameter schema (no partName).':''),z.object({requestId:z.uuid(),interaction:role.navigationOnly?navigationIntent:roleIntent(role)}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
+  add('scene_job','Read your own job status, verification and available failure reason (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
   add('scene_cancel','Cancel your own job.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'cancel'));
 }
