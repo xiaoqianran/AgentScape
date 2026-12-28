@@ -38,7 +38,7 @@ if (command === 'mcp') {
     'package.json': JSON.stringify({
       name: 'my-agentscape-world', private: true, type: 'module',
       scripts: { dev: 'vite', build: 'vite build', preview: 'vite preview' },
-      dependencies: { 'agentscape3d-engine': pkg.version, three: '^0.187.0' },
+      dependencies: { 'agentscape3d-engine': pkg.version, three: '^0.188.0' },
       devDependencies: { vite: '^8.2.2' }
     }, null, 2),
     'index.html': await readFile(new URL('./starter/index.html', import.meta.url), 'utf8'),

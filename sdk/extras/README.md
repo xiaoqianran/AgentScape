@@ -2,7 +2,7 @@
 
 独立 ESM 扩展。仓库根目录执行 npm ci 会生成离线模块和隔离版粒子着色器。若安装时禁用了脚本或修改过扩展源码，运行 npm run libraries:build。使用 npm pack ./sdk/extras 生成本地安装包。尚未发布到 npm。
 
-宿主提供 three 0.187.x。按需安装 meshline 3.3.1（轨迹）、three-mesh-bvh 0.9.18（查询）。粒子运行时代码已随包提供，TypeScript 工程还需 three.quarks 0.18.0 的类型。所有模块均由宿主驱动，时间单位为秒。
+宿主提供 three 0.187.x 或 0.188.x。按需安装 meshline 3.3.1（轨迹）、three-mesh-bvh 0.9.18（查询）。粒子运行时代码已随包提供，TypeScript 工程还需 three.quarks 0.18.0 的类型。所有模块均由宿主驱动，时间单位为秒。
 
 ~~~js
 import { createScope } from 'agentscape3d-extras/scope'

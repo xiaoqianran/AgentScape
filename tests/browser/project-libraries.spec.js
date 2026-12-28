@@ -165,7 +165,7 @@ test('camera, effects, controls, state, AI, asset loaders and offline decoder in
   await page.waitForFunction(()=>window.codeProjectDemo);
   const source=`
     import CameraControls from 'camera-controls';
-    import { EffectComposer, RenderPass } from 'postprocessing';
+    ${process.env.AGENTSCAPE_TEST_THREE_PROFILE==='r187'?"import { EffectComposer, RenderPass } from 'postprocessing';":"import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'; import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';"}
     import CustomShaderMaterial from 'three-custom-shader-material/vanilla';
     import { Pane } from 'tweakpane';
     import { Vehicle } from 'yuka';
@@ -199,7 +199,7 @@ test('camera, effects, controls, state, AI, asset loaders and offline decoder in
       const asset=await gltf.parseAsync('{"asset":{"version":"2.0"},"scenes":[{}],"scene":0}','');
       return {scene,camera,renderer,render(){composer.render();},update({dt}){controls.update(dt)},
         setup({scene:api}){api.registerEntity({id:'probe',read:()=>({
-          status:actor.getSnapshot().value,x:vehicle.position.x,loaded:asset.scene instanceof THREE.Object3D
+          status:actor.getSnapshot().value,x:vehicle.position.x,loaded:asset.scene instanceof THREE.Object3D,revision:THREE.REVISION
         })})}};
     }`;
   const result=await page.evaluate(async source=>{
@@ -210,7 +210,7 @@ test('camera, effects, controls, state, AI, asset loaders and offline decoder in
     demo.session.close();
     return state;
   },source);
-  expect(result).toMatchObject({loaded:true,status:'ready'});
+  expect(result).toMatchObject({loaded:true,status:'ready',revision:process.env.AGENTSCAPE_TEST_THREE_PROFILE==='r187'?'187':'188'});
   expect(result.x).toBeGreaterThan(0);
   await expect(page.locator('#world canvas')).toHaveCount(0);
 });
@@ -275,4 +275,23 @@ test('offline extras draw, expose live actions, and reopen from embedded modules
   expect(state.angle).toBeCloseTo(saved.state.angle);
   await expect(page.locator('#world canvas')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('legacy HTML runs a single r187 namespace and real postprocessing inside its sandbox',async({page})=>{
+  await page.goto('/examples/code-project/');
+  await page.waitForFunction(()=>window.codeProjectDemo);
+  const source=`<output id="result"></output><script type="module">
+    import * as THREE from 'three';
+    import {EffectComposer,RenderPass} from 'postprocessing';
+    const renderer=new THREE.WebGLRenderer();
+    renderer.setSize(64,64);document.body.appendChild(renderer.domElement);
+    const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+    const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
+    composer.render();
+    document.querySelector('#result').textContent=THREE.REVISION+':'+(composer.getRenderer()===renderer);
+  </script>`;
+  await page.evaluate(source=>window.codeProjectDemo.open({schema:'agentscape.code-project',schemaVersion:1,id:'legacy_page',name:'legacy_page',entry:'index.html',source}).then(()=>true),source);
+  const frame=page.frameLocator('iframe[title="legacy_page"]');
+  await expect(frame.locator('#result')).toHaveText('187:true');
+  await expect(frame.locator('canvas')).toBeVisible();
 });

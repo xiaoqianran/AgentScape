@@ -27,10 +27,13 @@ html,body{margin:0;height:100%;background:#0e1223;overflow:hidden}
 <script type="module">
 import * as THREE from 'three';
 import { createProject } from './world.js';
+import { createProjectRendering } from '../../application/native-scene/ProjectRendering.js';
+const lifetime = new AbortController();
+const rendering=createProjectRendering(lifetime.signal);
 const host = document.querySelector('#world');
 const status = document.querySelector('#status');
 try {
-  const project = await createProject({ THREE, container: host });
+  const project = await createProject({ THREE, container: host, rendering:rendering.api });
   let last = performance.now();
   let stopped = false;
   const frame = (now) => {
@@ -43,8 +46,9 @@ try {
   };
   requestAnimationFrame(frame);
   status.remove();
-  window.addEventListener('pagehide', () => { stopped = true; project.dispose?.(); }, { once: true });
+  window.addEventListener('pagehide', () => { stopped = true; project.dispose?.(); lifetime.abort(); rendering.dispose(); }, { once: true });
 } catch (error) {
+  lifetime.abort();rendering.dispose();
   console.error(error);
   status.textContent = '场景加载失败：' + error.message;
 }

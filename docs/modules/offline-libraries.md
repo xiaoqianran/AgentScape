@@ -8,10 +8,23 @@
 
 已有 Three.js 工程可直接在原构建环境安装[独立包](../../sdk/extras/README.md)。原生入口适配器对直接命名导入的四个顶层工厂调用登记清理，包括导入别名。更复杂的所有权关系交给原工程管理。保留原宿主时不要求创建 WorldRuntime、切换应用框架或改用 Studio 的渲染器。
 
+## 渲染版本兼容
+
+默认 Three.js r188。普通 native JS 工程始终与宿主共享唯一 Three 实例。旧 postprocessing 6.39.6 的上游 peer 范围尚不包含 r188，因此目录明确标注仅 r187；不会在 r188 宿主下注入它。要运行旧 native 项目，可从本源码启动 `npm run dev -- --mode three-r187 --port 5175`，或让外部 Engine SDK 宿主使用 r187。保存项目的旧模块快照校验保持不变。独立 HTML 工程若导入内置 postprocessing，可在同一个 opaque iframe 中自动选用整套 r187 Three 和对应 addons；带自定义 Three import map 的工程不自动混装版本。两种宿主各自只有一份活的 Three namespace，世界运行时共享同一份源码。
+
+构建时从独立的 `dev/three-r187/package-lock.json` 正常安装两项旧依赖并生成惰性快照；它不改变主 npm 依赖树，也不采用 --force/--legacy-peer-deps。新代码优先使用宿主 rendering 服务或 Three 官方 API。
+
+### r188 升级验收（PC2，RTX 4060，Chrome）
+
+- 稳定默认宿主严格安装，无 peer 冲突；原 43 个 r187 库快照逐一 hash 比较无变化。惰性库源文件总量约 9.12 → 16.07 MB，运行时只加载所需 profile，两个版本不共享活的 Three 对象。
+- Manhattan 将 SSAO 转为共享 GTAO、Bloom、FXAA，原 vignette/defocus film 算法迁至 TSL；原光束 UV 公式转为透明纹理。WebGPU 与强制无 WebGPU 的 WebGL2 fallback 均实际出图，原 SSAO 与 GTAO 并非逐像素等价。
+- GPU：owned MRT 释放后剩余对象 0；dynamic Gaussian 4096 splats 6 次移动与静态参考无像素差、storage 258280 → 0；分页和层次 Gaussian 的失败重试与清零通过；Meshlet 8 种视图/遮挡/尺寸变化相对于原始绘制均 0 像素差、索引完全相同。新上游 revision 不自动放开内部 API。
+- Packed Core/Extras r187 和 r188 均严格单实例安装。独立 Runtime 的无 Three 空目录安装通过。旧 r187 Native composer 与 r188 Native 官方 composer 及 HTML 的独立 r187 composer 另有浏览器回归。
+
 ## 发现与导入
 
 - Engine SDK 的 listProjectLibraries()、Studio 工程读取结果的 libraries 和 Studio 离线模块列表共用同一份目录。AI 通过现有 readStudioProject 或 studio_project 的 read 操作取得 specifier、version、hash。
-- 可使用静态导入和字符串字面量动态导入。只执行被工程请求的模块，动态导入的源码在预检阶段一并准备。使用当前宿主的 three。脚本中未声明的副作用仍由作者负责。工程执行沿用原有信任策略。
+- 可使用静态导入和字符串字面量动态导入。目录还提供 available（当前 native 宿主是否支持）和必要时 requiresThree。只执行被工程请求的模块，动态导入的源码在预检阶段一并准备。使用当前宿主的 three。脚本中未声明的副作用仍由作者负责。工程执行沿用原有信任策略。
 - 独立入口共 4 个，分别是 agentscape3d-extras 下的 scope、trail、spatial、particles。CodeProject 工厂和 setup 均提供 onDispose。清理回调同步执行，按逆序调用，一个失败仍继续其余清理。初始化失败保留最初异常。不要重复登记已由 rendering 服务拥有的对象。
 - 第三方入口共 12 个，分别为 meshline、three-mesh-bvh、three.quarks、@tweenjs/tween.js、camera-controls、postprocessing、three-custom-shader-material/vanilla、tweakpane、yuka、xstate、@pixiv/three-vrm 和 @pixiv/three-vrm-animation。
 - 18 个 Three.js addons 覆盖控件、GLTF、Draco、KTX2、RGBE、Meshopt、IK、动画片段、贴花、几何工具、八叉树、胶囊体、水和天空等。精确路径以[构建清单](../../dev/build-project-libraries.mjs)和 Studio 搜索为准。KTX2 与 Draco 随对应入口带有默认解码资源。外部模型引用的纹理、环境图等仍须自行提供。

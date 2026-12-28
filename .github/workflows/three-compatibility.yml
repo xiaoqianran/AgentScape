@@ -4,6 +4,14 @@ on:
     paths:
       - 'sdk/typescript/**'
       - 'sdk/extras/**'
+      - 'sdk/engine/**'
+      - 'modules/rendering/**'
+      - 'application/native-scene/**'
+      - 'dev/three-r187/**'
+      - 'dev/build-project-libraries.mjs'
+      - 'vite.config.js'
+      - 'playwright.config.js'
+      - 'tests/browser/project-libraries.spec.js'
       - 'package*.json'
       - 'dev/build-sdk.mjs'
       - 'dev/verify-core-plugin.mjs'
@@ -21,8 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Latest may be outside the supported peer range; only probe it on schedule/manual runs.
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && '["minimum","stable"]' || '["minimum","stable","latest"]') }}
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && '["minimum","stable"]' || '["minimum","stable","latest","next"]') }}
+    continue-on-error: ${{ matrix.lane == 'latest' || matrix.lane == 'next' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,3 +41,20 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm --prefix sdk/typescript run verify:plugin -- "${{ matrix.lane }}"
+
+  legacy-native-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      AGENTSCAPE_TEST_THREE_PROFILE: r187
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/browser/project-libraries.spec.js -g 'camera, effects, controls'

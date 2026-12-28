@@ -1,12 +1,14 @@
-import { libraries } from './library-cache/index.js';
+import { libraries as currentLibraries, legacyLibraries } from './library-cache/index.js';
+import {REVISION} from 'three';
 import satisfies from 'semver/functions/satisfies.js';
 
+const libraries=REVISION==='187'?legacyLibraries:currentLibraries;
 export function listProjectLibraries() {
-  return Object.entries(libraries).map(([specifier,{version,hash}])=>({specifier,version,hash}));
+  return Object.entries(legacyLibraries).map(([specifier,legacy])=>{const lib=libraries[specifier]||legacy;return {specifier,version:lib.version,hash:lib.hash,available:Object.hasOwn(libraries,specifier),...(Object.hasOwn(libraries,specifier)?{}:{requiresThree:'0.187.x'})};});
 }
 
 const canonical = name => name?.replace(/^three\/examples\/jsm\//,'three/addons/');
-export const isProjectLibrary = name => Object.hasOwn(libraries,canonical(name));
+export const isProjectLibrary = name => Object.hasOwn(legacyLibraries,canonical(name));
 
 const fail = (code, name) => Object.assign(new Error(code+': '+name), {code});
 const snapshotPath = name => 'agentscape-libs/'+name.replace(/[^a-z0-9-]/gi,'_')+'.js';
@@ -21,6 +23,7 @@ export function projectLibraryResolver(files, resources, snapshots) {
     name=canonical(name);
     if (resolved.has(name)) return resolved.get(name);
     const lib = libraries[name], path = snapshotPath(name);
+    if(!lib)throw fail('PROJECT_LIBRARY_REQUIRES_THREE',name+' requires the r187 host profile; active r'+REVISION);
     manifestData ??= JSON.parse(files['package.json'] ?? '{}');
     lockData ??= JSON.parse(files['package-lock.json'] ?? '{}');
     const pkg = name.split('/').slice(0,name.startsWith('@')?2:1).join('/');

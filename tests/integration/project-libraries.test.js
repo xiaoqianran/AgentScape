@@ -22,7 +22,11 @@ it('loads every catalogued library as real ESM without scheduling frames or chan
   try {
     const catalogue=listProjectLibraries();
     expect(catalogue.length).toBeGreaterThanOrEqual(34);
-    for (const {specifier} of catalogue) {
+    for (const {specifier,available} of catalogue) {
+      if(!available){
+        await expect(evaluate(project("import * as lib from '"+specifier+"'"))).rejects.toThrow("PROJECT_LIBRARY_REQUIRES_THREE");
+        continue;
+      }
       const mod=await evaluate(project("import * as lib from '"+specifier+"'; export async function createProject(){return [lib,await import('"+specifier+"')]}"));
       try {
         const [namespace,lazy]=await mod.createProject({THREE});

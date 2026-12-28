@@ -1,4 +1,5 @@
 import {pageDependencies} from './PageDependencies.js';
+import {REVISION} from 'three';
 import {isProjectLibrary} from '../../../application/native-scene/ProjectLibraries.js';
 import {projectFileEntries} from '../../../application/native-scene/CodeProjectModules.js';
 
@@ -26,6 +27,7 @@ export function projectCompatibility(project){
     if(/https?:\/\//.test(text))issues.push(path+' 含外部网址，请检查离线可用性');
     for(const [,name] of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)){
       modules.add(name);
+      if(name==='postprocessing'&&!html&&REVISION!=='187')issues.push(path+' 使用 r187 专属库 postprocessing；请用 npm run dev -- --mode three-r187 --port 5175 打开完整兼容宿主。');
       if(html||/^[./]|^\w+:/.test(name))continue;
       if(replacement(name)!==name)repairable=true;
       else if(!core.has(name)&&!isProjectLibrary(name))issues.push(path+' 未收录模块 '+name);

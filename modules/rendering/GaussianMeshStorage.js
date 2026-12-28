@@ -1,11 +1,11 @@
-import {REVISION} from 'three';
+import {hasVerifiedThreeBridge} from './ThreeCompatibility.js';
 import {gaussianRowFields} from './GaussianSpatialIndex.js';
 
 // Narrow compatibility bridge for pinned Three r187 and GSMesh 0.0.3.
 // GSMesh does not expose its internal storage attributes/disposal yet.
 // Only touch attributes whose typed arrays or compute bindings we own.
 export function supportsGaussianStorage(renderer){
-  return REVISION==='187'&&renderer?.backend?.isWebGPUBackend===true&&
+  return hasVerifiedThreeBridge('gaussianStorage')&&renderer?.backend?.isWebGPUBackend===true&&
     renderer?._attributes?._tracked instanceof Set&&typeof renderer?._pipelines?.has==='function'&&
     typeof renderer?._nodes?.getForCompute==='function';
 }

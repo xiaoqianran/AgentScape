@@ -4,21 +4,32 @@ import { dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { rolldown } from 'rolldown';
+import { execFileSync } from 'node:child_process';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'application/native-scene/library-cache');
 await mkdir(out,{recursive:true});
+const legacyRoot=resolve(root,'dev/three-r187');
+// The legacy vendor is installed under its own strict, locked peer tree.
+// Cache generation never imports this tree into the active host.
+if(!process.env.npm_execpath)throw Error('Run npm run libraries:build to prepare the offline catalogue');
+execFileSync(process.execPath,[process.env.npm_execpath,'ci','--prefix',legacyRoot,'--strict-peer-deps','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit'});
 // A sandboxed page cannot read the parent's Three namespace. Load only the
 // requested builds and share one core through the page import map.
 const pageBuilds=[];
+for(const profile of ['current','r187']){
+const pageEntries=[];
+const threeRoot=profile==='r187'?resolve(legacyRoot,'node_modules/three'):resolve(root,'node_modules/three');
 for(const [specifier,build] of Object.entries({'three':'module','three/tsl':'tsl','three/webgpu':'webgpu','agentscape/three-core':'core'})){
-  const text=(await readFile(resolve(root,'node_modules/three/build/three.'+build+'.js'),'utf8'))
+  const text=(await readFile(resolve(threeRoot,'build/three.'+build+'.js'),'utf8'))
     .replaceAll("from './three.core.js'","from 'agentscape/three-core'")
     .replaceAll("from './three.tsl.js'","from 'three/tsl'");
-  await writeFile(resolve(out,'page-'+build+'.js'),'export default '+JSON.stringify(text)+';\n');
-  pageBuilds.push(JSON.stringify(specifier)+':()=>import("./page-'+build+'.js").then(m=>m.default)');
+  await writeFile(resolve(out,'page-'+profile+'-'+build+'.js'),'export default '+JSON.stringify(text)+';\n');
+  pageEntries.push(JSON.stringify(specifier)+':()=>import("./page-'+profile+'-'+build+'.js").then(m=>m.default)');
 }
-await writeFile(resolve(out,'pages.js'),'export const pageBuilds={'+pageBuilds.join(',')+'};\n');
+pageBuilds.push(JSON.stringify(profile)+':{'+pageEntries.join(',')+'}');
+}
+await writeFile(resolve(out,'pages.js'),'export const pageProfiles={'+pageBuilds.join(',')+'};\n');
 const extras = ['scope','trail','spatial','particles'];
 const vendors = ['meshline','three-mesh-bvh','three.quarks','@tweenjs/tween.js','camera-controls',
   'postprocessing','three-custom-shader-material/vanilla','tweakpane','yuka','xstate',
@@ -32,6 +43,7 @@ const addons = ['controls/OrbitControls','controls/TransformControls','loaders/G
   'postprocessing/RenderPass','postprocessing/UnrealBloomPass','postprocessing/OutputPass',
   'postprocessing/ShaderPass','postprocessing/FilmPass','shaders/FXAAShader','controls/MapControls'];
 const catalogue = [];
+const legacyCatalogue = [];
 // data: modules have no relative base URL. Keep the loader's normal overrides,
 // but make the stock Draco/Basis binaries work when disconnected.
 async function embedDecoders(source, input) {
@@ -69,14 +81,16 @@ async function notice(dir) {
   throw Error('Missing license in '+dir);
 }
 for (const name of [...extras.map(id=>'agentscape3d-extras/'+id), ...vendors,
-    ...addons.map(id=>'three/addons/'+id+'.js')]) {
+    ...addons.map(id=>'three/addons/'+id+'.js'), ...addons.map(id=>'legacy:three/addons/'+id+'.js')]) {
+  const legacy=name.startsWith('legacy:')||name==='postprocessing';
+  const specifier=name.replace(/^legacy:/,'');
   const local = name.startsWith('agentscape3d-extras/');
-  const pkg = name.split('/').slice(0,name.startsWith('@')?2:1).join('/');
-  const dir = resolve(root,local?'sdk/extras':'node_modules/'+pkg);
+  const pkg = specifier.split('/').slice(0,specifier.startsWith('@')?2:1).join('/');
+  const dir = resolve(root,local?'sdk/extras':(legacy?'dev/three-r187/':'')+'node_modules/'+pkg);
   const {version,module} = await json(resolve(dir,'package.json'));
   const decoder = /\/(DRACO|KTX2)Loader\.js$/.test(name);
   const input = local ? resolve(dir,name.split('/')[1]+'.js') :
-    (module && name===pkg ? resolve(dir,module) : fileURLToPath(import.meta.resolve(name)));
+    (module && specifier===pkg ? resolve(dir,module) : legacy?resolve(dir,specifier.replace(/^three\/addons\//,'examples/jsm/')):fileURLToPath(import.meta.resolve(name)));
   const bundle = await rolldown({cwd:root,input,platform:'browser',
     plugins:[{name:'local-quarks-shaders',
       resolveId(id) {
@@ -101,13 +115,13 @@ for (const name of [...extras.map(id=>'agentscape3d-extras/'+id), ...vendors,
     }
     if(name.includes('/meshopt_decoder.')) license+='\n'+(await readFile(input,'utf8')).split('\n').slice(0,2).join('\n');
     if (name==='three.quarks') license+='\n'+await notice(resolve(root,'node_modules/quarks.core'));
-    const source = '// '+name+'@'+version+'\n'+license.split(/\r?\n/).map(s=>'// '+s).join('\n')+'\n'+output[0].code;
+    const source = '// '+specifier+'@'+version+'\n'+license.split(/\r?\n/).map(s=>'// '+s).join('\n')+'\n'+output[0].code;
     const hash = createHash('sha256').update(source).digest('hex');
     if(name==='three.quarks') await writeFile(resolve(root,'sdk/extras/quarks.js'),source+'\n');
     const file = name.replace(/[^a-z0-9-]/gi,'_')+'.js';
     await writeFile(resolve(out,file),'export default '+JSON.stringify(source)+';\n');
-    catalogue.push(JSON.stringify(name)+': {version:'+JSON.stringify(version)+',hash:"'+hash+'",load:()=>import("./'+file+'").then(m=>m.default)}');
+    (legacy?legacyCatalogue:catalogue).push(JSON.stringify(specifier)+': {version:'+JSON.stringify(version)+',hash:"'+hash+'",load:()=>import("./'+file+'").then(m=>m.default)}');
   } finally { await bundle.close(); }
 }
-await writeFile(resolve(out,'index.js'),'export const libraries = {\n'+catalogue.join(',\n')+'\n};\n');
+await writeFile(resolve(out,'index.js'),'export const libraries = {\n'+catalogue.join(',\n')+'\n};\nexport const legacyLibraries={...libraries,\n'+legacyCatalogue.join(',\n')+'\n};\n');
 console.log('Prepared '+catalogue.length+' offline project libraries');

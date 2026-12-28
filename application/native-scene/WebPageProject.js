@@ -1,7 +1,7 @@
 import {instrumentPageModule} from './WebPageSource.js';
 import {installPageObserver,pageSceneBridge} from './WebPageSceneBridge.js';
-import {pageBuilds} from './library-cache/pages.js';
-import {libraries} from './library-cache/index.js';
+import {pageProfiles} from './library-cache/pages.js';
+import {libraries as currentLibraries,legacyLibraries} from './library-cache/index.js';
 import { init, parse } from 'es-module-lexer';
 
 // Keep the original document and its import map in an opaque, script-only frame.
@@ -35,7 +35,7 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
       text=await instrumentPageModule(text,path,offset,bindings);
     if (path.endsWith('.ts')) text=(await import('sucrase')).transform(text,{transforms:['typescript']}).code;
     for (const token of [...parse(text)[0]].reverse()) {
-      if(token.n?.startsWith('three/')||token.n==='three')requested.add(token.n);
+      if(token.n?.startsWith('three/')||token.n==='three'||token.n==='postprocessing')requested.add(token.n);
       if(!token.n || !/^(?:\.\.?\/|\/)/.test(token.n))continue;
       const dep=local(path,token.n);
       if(!dep) throw Error('HTML_MODULE_NOT_FOUND: '+token.n);
@@ -68,6 +68,11 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
     const path=local(project.entry,url);
     if(path&&files[path])imports[name]=data('text/javascript',await moduleText(path,files[path]));
   }
+  // HTML pages can run a complete legacy profile independently of their native mirror.
+  const legacy=requested.has('postprocessing');
+  if(legacy&&Object.keys(imports).some(name=>(name==='three'||name.startsWith('three/'))&&!/^(?:\.\.\/build\/three\.\w+\.js|\.\/jsm\/)$/.test(imports[name])))throw Error('HTML_LEGACY_PROFILE_CONFLICT: postprocessing requires the complete built-in r187 Three profile');
+  const pageBuilds=pageProfiles[legacy?'r187':'current'];
+  const libraries=legacy?legacyLibraries:currentLibraries;
   for(const name of requested){
     // Explicit remote pins and custom providers take priority over built-ins.
     const prefix=Object.keys(imports).filter(p=>p.endsWith('/')&&name.startsWith(p)).sort((a,b)=>b.length-a.length)[0];
