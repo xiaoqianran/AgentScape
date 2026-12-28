@@ -222,8 +222,8 @@ export function CodeProjectEditor({ controller, commandHost, visual = false, chi
       },'示例已创建，点击运行代码世界')}>新建轨迹与粒子示例</button>
       <input type="search" aria-label="筛选离线模块" placeholder="搜索模块路径" value={moduleQuery} onChange={e=>setModuleQuery(e.target.value)}/>
       <div style={{maxHeight:200,overflow:'auto'}}>
-        {libraries.filter(({specifier})=>specifier.toLowerCase().includes(moduleQuery.trim().toLowerCase())).map(({specifier,version})=>
-          <div key={specifier}><code style={{overflowWrap:'anywhere',userSelect:'all'}}>{specifier}</code> <small>{version}</small></div>)}
+        {libraries.filter(({specifier})=>specifier.toLowerCase().includes(moduleQuery.trim().toLowerCase())).map(({specifier,version,available})=>
+          <div key={specifier}><code style={{overflowWrap:'anywhere',userSelect:'all'}}>{specifier}</code> <small>{version}{available===false?' · 仅 r187 宿主':''}</small></div>)}
       </div>
     </details>
     {!project ? <div className="code-project-empty"><StudioIcon name="cube" size={28}/><strong>开始创作</strong><p>新建项目后即可修改模板并运行，或打开已保存的世界继续编辑。</p><small>代码在当前浏览器直接执行。请留意陌生来源的作品。</small></div> : null}

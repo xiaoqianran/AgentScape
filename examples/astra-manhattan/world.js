@@ -5,14 +5,9 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
 // main.ts
 import * as THREE8 from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { uv,screenSize,smoothstep,vec2,vec3,vec4,dot,mix } from "three/tsl";
+import { PMREMGenerator } from "three/webgpu";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { Pass } from "three/addons/postprocessing/Pass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 
 // architecture.ts
 import * as THREE3 from "three";
@@ -737,23 +732,20 @@ function createAtmosphere(parent, camera, ticks) {
     const end = new THREE4.Vector3(3 + i * 4, 0.5, -6.5 - i * 2);
     const center = start.clone().add(end).multiplyScalar(0.5);
     const axis = start.clone().sub(end).normalize();
-    const material = new THREE4.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      side: THREE4.DoubleSide,
-      blending: THREE4.AdditiveBlending,
-      uniforms: { uOpacity: { value: 0.023 }, uColor: { value: new THREE4.Color("#ffcf87") } },
-      vertexShader: `varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec2 vUv;
-        uniform float uOpacity;
-        uniform vec3 uColor;
-        void main() {
-          float beam = pow(sin(vUv.x * 3.14159265), 3.0);
-          float fade = smoothstep(0.0, 0.28, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
-          gl_FragColor = vec4(uColor, beam * fade * uOpacity);
-        }`
+    // A texture expresses the same UV-only beam on both rendering backends.
+    const beamTexture = canvasTexture(128, 128, (ctx,w,h) => {
+      const image = ctx.createImageData(w,h);
+      const smooth = (a,b,x) => { const v=Math.max(0,Math.min(1,(x-a)/(b-a)));return v*v*(3-2*v); };
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const v=1-y/(h-1),u=x/(w-1),i=(y*w+x)*4;
+        image.data[i]=image.data[i+1]=image.data[i+2]=255;
+        image.data[i+3]=Math.round(255*Math.pow(Math.sin(u*Math.PI),3)*smooth(0,.28,v)*(1-smooth(.6,1,v)));
+      }
+      ctx.putImageData(image,0,0);
+    });
+    const material = new THREE4.MeshBasicMaterial({
+      map:beamTexture, color:"#ffcf87", opacity:.023, transparent:true, depthWrite:false,
+      depthTest:true,side:THREE4.DoubleSide,blending:THREE4.AdditiveBlending
     });
     const ray = new THREE4.Mesh(new THREE4.PlaneGeometry(2.1 + i * 0.8, start.distanceTo(end)), material);
     ray.position.copy(center);
@@ -768,7 +760,7 @@ function createAtmosphere(parent, camera, ticks) {
       normal.crossVectors(right, axis).normalize();
       ray.quaternion.setFromRotationMatrix(basis.makeBasis(right, axis, normal));
       ray.position.x = center.x + Math.sin(time * 0.063 + i) * 0.48;
-      material.uniforms.uOpacity.value = 0.022 + Math.sin(time * 0.14 + i) * 6e-3;
+      material.opacity = 0.022 + Math.sin(time * 0.14 + i) * 6e-3;
     });
   }
 }
@@ -1340,55 +1332,25 @@ function createVehicles(parent, m, ticks) {
 }
 
 // main.ts
-var AtmosphereVisibilityPass = class extends Pass {
-  constructor(objects, show) {
-    super();
-    __publicField(this, "objects");
-    __publicField(this, "show");
-    this.objects = objects;
-    this.show = show;
-    this.needsSwap = false;
-  }
-  render() {
-    this.objects.forEach((object) => {
-      object.visible = this.show;
-    });
-  }
-};
-var filmShader = {
-  uniforms: { tDiffuse: { value: null }, resolution: { value: new THREE8.Vector2(1, 1) } },
-  vertexShader: `varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }`,
-  fragmentShader: `uniform sampler2D tDiffuse;
-    uniform vec2 resolution;
-    varying vec2 vUv;
-    void main() {
-      vec3 color = texture2D(tDiffuse, vUv).rgb;
-      float defocus = smoothstep(0.33, 0.55, abs(vUv.y - 0.54));
-      vec2 pixel = vec2(1.25) / resolution;
-      vec3 soft = texture2D(tDiffuse, vUv + pixel).rgb;
-      soft += texture2D(tDiffuse, vUv - pixel).rgb;
-      soft += texture2D(tDiffuse, vUv + vec2(pixel.x, -pixel.y)).rgb;
-      soft += texture2D(tDiffuse, vUv + vec2(-pixel.x, pixel.y)).rgb;
-      color = mix(color, soft * 0.25, defocus * 0.52);
-      float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
-      color += vec3(-0.009, 0.001, 0.012) * (1.0 - smoothstep(0.1, 0.52, luminance));
-      vec2 p = (vUv - 0.5) * vec2(1.0, 0.85);
-      float vignette = 1.0 - dot(p, p) * 0.24;
-      gl_FragColor = vec4(color * vignette, 1.0);
-    }`
-};
-function createProject({ THREE: T, container }) {
+function filmEffect(input){
+  const v=uv(),pixel=vec2(1.25).div(screenSize);
+  const defocus=smoothstep(.33,.55,v.y.sub(.54).abs());
+  const soft=input.sample(v.add(pixel)).rgb.add(input.sample(v.sub(pixel)).rgb)
+    .add(input.sample(v.add(vec2(pixel.x,pixel.y.negate()))).rgb)
+    .add(input.sample(v.add(vec2(pixel.x.negate(),pixel.y))).rgb).mul(.25);
+  const color=mix(input.sample(v).rgb,soft,defocus.mul(.52));
+  const luma=dot(color,vec3(.2126,.7152,.0722));
+  const p=v.sub(.5).mul(vec2(1,.85));
+  return vec4(color.add(vec3(-.009,.001,.012).mul(smoothstep(.1,.52,luma).oneMinus())).mul(dot(p,p).mul(.24).oneMinus()),1);
+}
+async function createProject({ THREE: T, container, rendering }) {
   const three = T || THREE8;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const mobile = window.innerWidth < 760;
   const scene = new three.Scene();
   scene.background = new three.Color("#afb5ad");
   scene.fog = new three.Fog("#afb5ad", 85, 175);
-  const renderer = new three.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+  const {renderer}=await rendering.createRenderer({mode:"auto",antialias:true,alpha:false});
   let pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.8);
   renderer.setPixelRatio(pixelRatio);
   renderer.domElement.style.display = "block";
@@ -1399,7 +1361,7 @@ function createProject({ THREE: T, container }) {
   renderer.domElement.setAttribute("aria-label", "Interactive Manhattan street-corner diorama at dawn. Drag to orbit, scroll to zoom, right-drag to pan. Double-click to reset.");
   container.appendChild(renderer.domElement);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = three.PCFSoftShadowMap;
+  renderer.shadowMap.type = three.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.localClippingEnabled = true;
@@ -1427,7 +1389,7 @@ function createProject({ THREE: T, container }) {
   controls.listenToKeyEvents(renderer.domElement);
   controls.update();
   controls.saveState();
-  const pmrem = new three.PMREMGenerator(renderer);
+  const pmrem = new PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const environment = pmrem.fromScene(room, 0.06);
   scene.environment = environment.texture;
@@ -1470,28 +1432,11 @@ function createProject({ THREE: T, container }) {
   createAtmosphere(worldRoot, camera, ticks);
   batchStatic(worldRoot);
   ticks.forEach((tick) => tick(0, 0));
-  const target = new three.WebGLRenderTarget(1, 1, { type: three.HalfFloatType, samples: Math.min(mobile ? 2 : 4, renderer.capabilities.maxSamples) });
-  const composer = new EffectComposer(renderer, target);
-  composer.setPixelRatio(pixelRatio);
-  composer.addPass(new RenderPass(scene, camera));
-  const transparentObjects = [];
-  worldRoot.traverse((object) => {
-    if (object instanceof three.Sprite || object instanceof three.Mesh && !Array.isArray(object.material) && object.material.transparent) transparentObjects.push(object);
-  });
-  composer.addPass(new AtmosphereVisibilityPass(transparentObjects, false));
-  const ao = new SSAOPass(scene, camera, 1, 1, mobile ? 12 : 24);
-  ao.kernelRadius = 0.55;
-  ao.minDistance = 25e-5;
-  ao.maxDistance = 0.04;
-  ao.ssaoMaterial.defines.PERSPECTIVE_CAMERA = 0;
-  ao.depthRenderMaterial.defines.PERSPECTIVE_CAMERA = 0;
-  composer.addPass(ao);
-  composer.addPass(new AtmosphereVisibilityPass(transparentObjects, true));
-  const bloom = new UnrealBloomPass(new three.Vector2(1, 1), 0.17, 0.45, 1.28);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  const film = new ShaderPass(filmShader);
-  composer.addPass(film);
+  const postFx=await rendering.createPostFx({renderer,scene,camera,allowWebGL:true,outputEffect:filmEffect,options:{
+    ao:{enabled:true,resolutionScale:mobile?.5:1,radius:.55,scale:1.1,samples:mobile?12:24},
+    bloom:{enabled:true,strength:.17,radius:.45,threshold:1.28},
+    antialias:'fxaa'
+  }});
   let disposed = false;
   let frame = 0;
   let elapsed = 0;
@@ -1508,8 +1453,7 @@ function createProject({ THREE: T, container }) {
     camera.bottom = -viewHeight / 2;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
-    composer.setSize(width, height);
-    film.uniforms.resolution.value.set(width * pixelRatio, height * pixelRatio);
+
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
@@ -1538,20 +1482,19 @@ function createProject({ THREE: T, container }) {
     ticks.forEach((tick) => tick(elapsed, reducedMotion ? 0 : lastDt));
     sunlight.intensity = 4 + Math.sin(elapsed * 0.095) * 0.055;
     if (frame % 4 === 0) renderer.shadowMap.needsUpdate = true;
-    ao.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(camera.projectionMatrix);
-    ao.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(camera.projectionMatrixInverse);
+
     frame++;
     if (frame > 160 && lastDt > 0.043) slowFrames++;
     if (slowFrames > 90 && pixelRatio > 1) {
       pixelRatio = Math.max(1, pixelRatio - 0.25);
       renderer.setPixelRatio(pixelRatio);
-      composer.setPixelRatio(pixelRatio);
+
       resize();
       slowFrames = 0;
     }
   };
   const render = () => {
-    if (!disposed) composer.render(lastDt);
+    if (!disposed&&!postFx.render()) renderer.render(scene,camera);
   };
   const dispose = () => {
     if (disposed) return;
@@ -1578,11 +1521,10 @@ function createProject({ THREE: T, container }) {
     geometries.forEach((geometry) => geometry.dispose());
     disposableMaterials.forEach((material) => material.dispose());
     textures.forEach((texture) => texture.dispose());
-    composer.passes.forEach((pass) => pass.dispose());
-    composer.dispose();
+    // Project rendering service owns the post-processing graph.
     environment.dispose();
     sunlight.shadow.dispose();
-    renderer.dispose();
+    // Renderer ownership is handled by the project rendering service.
     renderer.domElement.remove();
   };
   return { scene, camera, renderer, update, render, dispose };

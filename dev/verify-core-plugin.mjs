@@ -8,7 +8,7 @@ import { minVersion, satisfies, valid } from 'semver';
 const root = resolve(import.meta.dirname, '..');
 const matrix = process.argv[2] !== undefined;
 const lane = process.argv[2] ?? 'stable';
-if (!['minimum', 'stable', 'latest'].includes(lane)) throw Error('Unknown Three.js lane: ' + lane);
+if (!['minimum', 'stable', 'latest', 'next'].includes(lane)) throw Error('Unknown Three.js lane: ' + lane);
 const local = 'http://127.0.0.1:9', registry = 'https://registry.npmjs.org';
 const tmp = mkdtempSync(join(tmpdir(), 'agentscape-extension-test-'));
 const npm = (args, cwd, source = local) => execFileSync(process.execPath, [process.env.npm_execpath, '--no-update-notifier', '--registry=' + source, ...args], {
@@ -20,12 +20,12 @@ try {
   const current = json(join(root, 'package-lock.json')).packages['node_modules/three'].version;
   const ranges = [core, extras].map(p => json(join(p, 'package.json')).peerDependencies.three);
   const minimum = minVersion(ranges[0])?.version;
-  const version = lane === 'latest' ? JSON.parse(npm(['view', 'three@latest', 'version', '--json', '--prefer-online'], tmp, registry))
+  const version = ['latest','next'].includes(lane) ? JSON.parse(npm(['view', 'three@'+lane, 'version', '--json', '--prefer-online'], tmp, registry))
     : lane === 'minimum' ? minimum : current;
   assert.equal(valid(version), version, 'Could not resolve an exact Three.js version');
   assert.ok(version);
   const supported = ranges.every(range => satisfies(version, range));
-  if (lane !== 'latest') assert(supported, 'Locked/minimum version must satisfy all declared peer ranges');
+  assert(supported, 'Three '+version+' lies outside the verified peer range; compatibility probe blocked');
   assert.equal(json(join(root, 'node_modules/three/package.json')).version, current, 'Run npm ci before checking the matrix');
 
   execFileSync(process.execPath, [join(root, 'dev/build-sdk.mjs'), '--core'], { stdio: 'inherit' });
@@ -44,7 +44,7 @@ try {
   mkdirSync(consumer);
   writeFileSync(join(consumer, 'package.json'), '{"name":"clean-core-plugin-consumer","private":true,"type":"module"}');
   // A future upstream revision is a compatibility probe, not a supported peer.
-  npm(['install', '--offline', '--cache', join(tmp, 'cache'), ...(supported ? ['--strict-peer-deps'] : ['--legacy-peer-deps']),
+  npm(['install', '--offline', '--cache', join(tmp, 'cache'), '--strict-peer-deps',
     '--ignore-scripts', '--no-audit', '--no-fund', ...files.map(f => join(tmp, f.filename))], consumer);
   const tree = json(join(consumer, 'package-lock.json'));
   assert.deepEqual(Object.keys(tree.packages).sort(), ['', ...files.map(p => 'node_modules/' + p.name).sort()]);

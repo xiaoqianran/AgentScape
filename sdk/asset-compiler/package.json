@@ -35,6 +35,6 @@
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "three": "0.187.0"
+    "three": "0.188.0"
   }
 }

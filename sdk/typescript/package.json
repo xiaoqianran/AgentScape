@@ -38,7 +38,7 @@
     "verify:plugin": "node ../../dev/verify-core-plugin.mjs"
   },
   "peerDependencies": {
-    "three": "^0.187.0"
+    "three": "^0.187.0 || ^0.188.0"
   },
   "publishConfig": {
     "access": "public",

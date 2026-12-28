@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {hasVerifiedThreeBridge} from './ThreeCompatibility.js';
 import { Fn, If, Loop, instanceIndex, localId, storage, uint, workgroupId } from 'three/tsl';
 import { AttributeType } from 'three/src/renderers/common/Constants.js';
 
@@ -9,7 +10,7 @@ const BLOCK=64,MIN_CLUSTERS=16;
 // bridge here, and keep the multi-indirect path on unsupported backends.
 export function canCompactMeshletIndices(renderer,indexCount,clusterCount){
   const limits=renderer?.backend?.device?.limits,usage=globalThis.GPUBufferUsage;
-  return Boolean(THREE.REVISION==='187'&&renderer?.backend?.isWebGPUBackend&&
+  return Boolean(hasVerifiedThreeBridge('meshletCompaction')&&renderer?.backend?.isWebGPUBackend&&
     typeof renderer._attributes?.update==='function'&&typeof renderer.backend.get==='function'&&
     usage?.INDEX&&usage?.STORAGE&&limits&&clusterCount>=MIN_CLUSTERS&&
     clusterCount<=limits.maxComputeWorkgroupsPerDimension&&

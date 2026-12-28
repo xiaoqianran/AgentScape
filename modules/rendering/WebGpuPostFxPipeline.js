@@ -82,7 +82,7 @@ export function supportsWebGpuPostFx(renderer) {
 }
 
 export class WebGpuPostFxPipeline {
-  constructor({ renderer, scene, camera, options = {}, deferBuild = false } = {}) {
+  constructor({ renderer, scene, camera, options = {}, deferBuild = false, allowWebGL = false, outputEffect = null } = {}) {
     if (!renderer) throw new TypeError('WebGpuPostFxPipeline requires a renderer');
     if (!scene) throw new TypeError('WebGpuPostFxPipeline requires a scene');
     if (!camera) throw new TypeError('WebGpuPostFxPipeline requires a camera');
@@ -96,7 +96,8 @@ export class WebGpuPostFxPipeline {
     this.camera = camera.clone(false);
     this.options = normalizeWebGpuPostFxOptions(options);
     if(this.options.gi.enabled&&!camera.isPerspectiveCamera&&options.antialias==null&&options.fxaa==null)this.options.antialias='smaa';
-    this.enabled = supportsWebGpuPostFx(renderer);
+    this.outputEffect=outputEffect;
+    this.enabled = supportsWebGpuPostFx(renderer) || (allowWebGL && renderer.backend?.isWebGLBackend === true);
     this.pipeline = null;
     this.scenePass = null;
     this.aoNode = null;
@@ -214,6 +215,12 @@ export class WebGpuPostFxPipeline {
       this.antialiasNode = fxaa(this.antialiasInput);
       composite = this.antialiasNode;
     }
+    if(this.outputEffect){
+      const output=pipeline.outputColorTransform?renderOutput(composite):composite;
+      pipeline.outputColorTransform=false;
+      this.outputEffectInput=convertToTexture(output,null,null,{depthBuffer:false});
+      composite=this.outputEffect(this.outputEffectInput);
+    }
     pipeline.outputNode = composite;
 
     this.scenePass = scenePass;
@@ -314,7 +321,7 @@ export class WebGpuPostFxPipeline {
   diagnostics() {
     return Object.freeze({
       enabled: this.enabled,
-      backend: this.enabled ? 'webgpu' : 'unsupported',
+      backend: this.enabled ? (this.renderer.backend?.isWebGLBackend===true?'webgl2':'webgpu') : 'unsupported',
       effects: [
         this.options.ao.enabled&&this.giStatus!=='active' ? 'gtao' : null,
         this.giNode ? 'ssgi' : null,
@@ -333,6 +340,7 @@ export class WebGpuPostFxPipeline {
   }
 
   disposeGraph() {
+    this.outputEffectInput?.dispose();this.outputEffectInput=null;
     this.clouds?.dispose();this.clouds=null;
     this.temporalView=null;this.temporalFrames=0;
     this.rayNode?.dispose();this.rayNode=null;this.rayTint=null;

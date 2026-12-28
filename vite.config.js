@@ -148,8 +148,18 @@ export default defineConfig(({ mode, command }) => {
   const devPort = Number(env.AGENTSCAPE_DEV_PORT) || 5174;
   const exampleRoot = fromRoot("./");
   const examples = discoverExampleWorlds(exampleRoot);
+  const legacy = mode === "three-r187";
+  const legacyRoot=fromRoot("./dev/three-r187/node_modules/three/");
+  const legacyAliases=legacy?[
+    {find:/^three$/,replacement:legacyRoot+"build/three.module.js"},
+    {find:/^three\/webgpu$/,replacement:legacyRoot+"build/three.webgpu.js"},
+    {find:/^three\/tsl$/,replacement:legacyRoot+"build/three.tsl.js"},
+    {find:/^three\/addons\//,replacement:legacyRoot+"examples/jsm/"},
+    {find:/^three\//,replacement:legacyRoot}
+  ]:[];
   return {
     base: "/",
+    ...(legacy?{cacheDir:"node_modules/.vite-r187"}:{}),
     // Scanning all build inputs blocks React on every example and Studio.
     // Keep the graph stable when Studio opens (late optimization can invalidate
     // in-flight imports). Add new CommonJS browser dependencies here.
@@ -164,7 +174,7 @@ export default defineConfig(({ mode, command }) => {
     } : undefined,
     // Use the official external-WASM Recast entry in browser builds. Node
     // tests and SDKs continue using the published compatibility entry.
-    resolve: { alias: command === "build" ? [{find:/^@recast-navigation\/wasm$/,replacement:"@recast-navigation/wasm/wasm"}] : [] },
+    resolve: { alias: [...legacyAliases,...(command === "build" ? [{find:/^@recast-navigation\/wasm$/,replacement:"@recast-navigation/wasm/wasm"}] : [])] },
     plugins: [exampleWorldPlugin({root:exampleRoot,worlds:examples}), nativeScenePlugin({ projectRoots: ['examples/native-scene/project'] }), react(), splitRapierWasm(), playerAssetCompatibilityPlugin(), observatoryRoutePlugin(), capabilityDevPlugin(), localAgentGatewayPlugin(env), worldRepositoryPlugin(env)],
     test: {
       include: ["tests/**/*.test.js"],

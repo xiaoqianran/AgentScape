@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 const testPort=Number(process.env.AGENTSCAPE_TEST_PORT||4178);
 if(!Number.isInteger(testPort)||testPort<1024||testPort>65535)throw new Error('AGENTSCAPE_TEST_PORT_INVALID');
+const profile=process.env.AGENTSCAPE_TEST_THREE_PROFILE==='r187'?' --mode three-r187':'';
 const testRoot='.tmp/playwright-session-'+process.pid;
 
 export default defineConfig({
@@ -24,7 +25,7 @@ export default defineConfig({
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }
   },
   webServer: {
-    command: `npm run build -- --outDir ${testRoot}/dist && npm run preview -- --outDir ${testRoot}/dist --host 127.0.0.1 --port ${testPort} --strictPort`,
+    command: `npm run build -- --outDir ${testRoot}/dist${profile} && npm run preview -- --outDir ${testRoot}/dist --host 127.0.0.1 --port ${testPort} --strictPort`,
     url: 'http://127.0.0.1:'+testPort,
     reuseExistingServer: false,
     timeout: 120_000,
