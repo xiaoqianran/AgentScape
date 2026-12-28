@@ -1,6 +1,7 @@
 // The district describes consequences. The ranking algorithm knows neither
 // resident identities nor a daily itinerary. Unannotated places remain usable.
 import {useResource} from './ResidentAffordances.mjs';
+import {explorationNovelty} from './ResidentUtility.mjs';
 import {actionEffects as effects} from '../../districtActivities.js';
 
 export const resourceOf=action=>useResource(action)??effects[action]?.resource;
@@ -20,7 +21,7 @@ export function evaluate(state, actions, minute, finance) {
     const reasons={
       interest:interest*(1-state.enjoyment/150),
       recovery:(effect.recovery??0)*Math.max(0,60-state.energy)/25,
-      novelty:state.profile.curiosity/(2+completed),
+      novelty:explorationNovelty(state.profile.curiosity,completed),
       experience:12*(completed-failed)/(2+completed+failed),
       familiarity:effect.mutual?(state.bond?.affinity??0)/10:0,
       saturation:-12*visits,

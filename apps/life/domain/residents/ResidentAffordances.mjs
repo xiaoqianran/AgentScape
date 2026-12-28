@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import {profileSchema} from './ResidentPlanner.mjs';
+import {explorationNovelty} from './ResidentUtility.mjs';
 import {readSceneSurfaceWetness,observeSceneSurfaceWetness} from '../../../../application/scene/SceneSurfaceAcoustics.js';
 import {describePerceivedPurpose} from './ResidentPerception.mjs';
 import {compileSkillRecipe,runSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
@@ -96,8 +97,14 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       const last=lastUseEpisode(state,entry.action,minute,scope);
       const cooldown=last&&(last.status==='blocked'?60:180);
       if(!Number.isFinite(value)||value<=0||(last&&minute-last.minute<cooldown))return [];
+      const pressureScore=Math.min(100,value),distanceCost=Math.min(10,entry.distance)/10;
+      // The paired resident ranks district interests with an exploration bonus.
+      // An unseen, visible object for the same interest uses that same scale;
+      // an in-reach object costs no separate approach. A receipt ends novelty.
+      const novelInterest=needLevel===pressure&&!last&&state.profile&&Object.hasOwn(state.profile,entry.need);
       return [{action:entry.action,need:entry.need,approach:entry.approach,
-        score:Math.min(100,value)-Math.min(10,entry.distance)/10,resource:useResource(entry.action),
+        score:pressureScore-distanceCost,resource:useResource(entry.action),
+        ...(novelInterest?{pairScore:pressureScore+explorationNovelty(state.profile.curiosity,0)-(entry.approach?distanceCost:0)}:{}),
         ...(conditions.has(entry.action)?{knowledge:last?.use?.reason==='OBJECT_PURPOSE_OBSERVED_WET'
           ?{status:'historical',value:'wet',minute:last.minute}:{status:'unknown'}}:{}),
         ...(last?{experience:{minute:last.minute,status:last.status}}:{})}];
@@ -124,7 +131,8 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
         perceived(scene,actor).some(item=>item.id===target&&Number.isFinite(item.distance)&&item.distance>=0)&&conditionAvailable(scene,action,target)}:{})});
     if(result.status==='succeeded'){
       const use={verified:true,jobs:result.value.steps.map(s=>s.jobId)};
-      stageResidentEffect(use,{policy:effects.get(compiled.recipe.id+'@'+compiled.recipe.version),result,scene,actor,target,action,scope,
+      const key=compiled.recipe.id+'@'+compiled.recipe.version;
+      stageResidentEffect(use,{policy:effects.get(target+':'+key)??effects.get(key),result,scene,actor,target,action,scope,
         authorized:()=>allowed(actor,target)&&result.value.steps.every((step,i)=>allowed(actor,target,{
           action:'invoke',actor,target,source:step.source,name:step.name,...(step.partName?{partName:step.partName}:{}),
           args:compiled.recipe.steps[i].args
@@ -142,7 +150,8 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
 export function withResidentOffers(intent,offers){
   if(!offers.length)return intent;
   if(intent.ranked){
-    const ranked=[...intent.ranked,...offers].sort((a,b)=>b.score-a.score);
+    const ranked=[...intent.ranked,...offers.map(o=>({...o,score:o.pairScore??o.score}))].sort((a,b)=>
+      b.score-a.score||Number(b.pairScore!==undefined&&b.approach===false)-Number(a.pairScore!==undefined&&a.approach===false));
     return {...intent,ranked,choice:ranked[0].action,agenda:[ranked[0].action]};
   }
   const {view}=intent;

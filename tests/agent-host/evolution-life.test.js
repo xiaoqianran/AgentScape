@@ -3,7 +3,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {withResidentShiftHost} from '../../apps/life/domain/residents/ShiftHost.mjs';
-import {approveLifeInstrument,createLifeStudioCreator} from '../../apps/agent-host/LifeStudioCreator.js';
+import {approveLifeInstrument,approveLifeObject,createLifeStudioCreator} from '../../apps/agent-host/LifeStudioCreator.js';
 import {observatoryCandidate, observatoryCriteria, observatoryCases} from '../../examples/evolution/observatoryInstrument.mjs';
 
 // The original wide dial would overlap the jamb and the resident at the
@@ -45,6 +45,7 @@ it('requires approval before handing an isolated studio design to B and respects
         authorize:()=>true,allowUse:({actor})=>permitted&&actor==='life_resident_b'};
       await expect(approveLifeInstrument(structuredClone(result.report),approval)).rejects.toThrow('LIFE_INSTRUMENT_INVALID');
       await expect(approveLifeInstrument(result.report,{...approval,authorize:()=>false})).rejects.toThrow('SKILL_TRIAL_APPROVAL_DENIED');
+      await expect(approveLifeObject(result.report,approval)).rejects.toThrow('LIFE_CREATION_PURPOSE_MISMATCH');
       instrument=await approveLifeInstrument(result.report,approval);
       await expect(propose(brief)).rejects.toThrow('LIFE_STUDIO_VISIT_USED');
     });

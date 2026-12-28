@@ -1,3 +1,5 @@
+export const explorationNovelty=(curiosity,completed)=>curiosity/(2+completed);
+
 // Rank only actions already admitted by the planner. Stable ties retain planner order.
 export function rankActions(view,utility) {
   const {actions, energy, enjoyment, history, memory, carried, day} = view;
