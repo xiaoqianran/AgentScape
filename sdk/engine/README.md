@@ -616,6 +616,8 @@ Engine implicitly. The destination world remains unchanged if preparation fails.
 
 ## Optional surface weather and contact hearing
 
+For a local owner, the optional `mountSceneProvenance(scene, { limit: 512 })` records selected world evidence and exposes a detached `explain({ subject: 'receiver' })` result. It is not a resident permission, complete replay, or causal proof. See [World provenance](../../docs/modules/world-provenance.md).
+
 `mountSceneSurfaceAcoustics(scene, config)` composes canonical timeline weather,
 surface moisture, existing thermal state and real contact/hearing queries on
 explicitly bound physical objects. Local upward shelter probes are bounded

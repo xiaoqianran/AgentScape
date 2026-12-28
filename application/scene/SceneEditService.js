@@ -1,4 +1,5 @@
 import { commitPose, scenePose } from '../../modules/world/runtime/ObjectTransform.js';
+import {worldProvenanceEpoch,identifyWorldEvidenceSubject,recordWorldEvidence} from '../../modules/world/runtime/WorldProvenance.js';
 import {commerceCommandSchema,commerceMutation,commerceStatus} from '../../modules/commerce/CommerceSystem.js';
 import { createRequestWindow } from './RequestWindow.js';
 import { notifyObserver } from '../../foundation/notifyObserver.js';
@@ -74,6 +75,8 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
       assertEditable(op.id); const key = resolveAssetId(op.asset, op.level);
       return result(op.type, await world.commands.replaceAsset(op.id, key, batch), { id: op.id, admission: assetAdmission(world.assetModule.getManifest(key)) });
     }
+    const provenanceEpoch=worldProvenanceEpoch(world),beforeRevision=getRevision(),targetId=op.model?.id||op.id;
+    const prior=provenanceEpoch&&targetId?identifyWorldEvidenceSubject(world,targetId):null;
     const value = await world.mutate(`scene:${op.type}`, async () => {
       if(op.type==='setPresentation')return world.presentation.replace(op.presentation);
       if (op.type === 'add') {
@@ -82,6 +85,10 @@ export function createSceneEditService(world, { exclusive, assertOpen, assertIdl
       assertEditable(op.id);
       return op.type === 'remove' ? world.commands.remove(op.id) : world.commands.transform(op.id, op.transform, { source: 'scene-api' });
     }, {}, {batch,transformOnly:op.type === 'setTransform'});
+    if(provenanceEpoch&&provenanceEpoch===worldProvenanceEpoch(world)&&targetId&&getRevision()>beforeRevision){
+      const subject=identifyWorldEvidenceSubject(world,targetId)??prior;
+      if(subject)recordWorldEvidence(world,{kind:'scene.edit-committed',subject,evidence:{operation:op.type,beforeRevision,afterRevision:getRevision()}});
+    }
     return result(op.type, value, { id: op.model?.id || op.id, admission: value?.admission || null });
   };
   const editor = {

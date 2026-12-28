@@ -379,6 +379,22 @@ export declare function mountSceneSurfaceAcoustics(scene:SceneHandle,options:{su
   sources?:SurfaceAcousticsSource[];snapshot?:SurfaceAcousticsSnapshot;onSound?:(event:Readonly<SurfaceAcousticsEvent>)=>void}):SurfaceAcousticsHandle;
 export declare const surfaceAcousticsStateCodec:{readonly id:'agentscape.surface-acoustics';readonly version:1;parse(value:unknown):SurfaceAcousticsSnapshot};
 
+export interface WorldEvidenceRef {epoch:string;seq:number}
+export interface WorldEvidenceSubject {epoch:string;id:string;incarnation:number}
+export interface WorldEvidenceEntry extends WorldEvidenceRef {
+  kind:string;subject:WorldEvidenceSubject;related:WorldEvidenceSubject[];tick:number;revision:number;
+  parents:WorldEvidenceRef[];evidence:unknown;
+}
+export interface SceneProvenanceHandle {
+  explain(query:{subject:string;incarnation?:number;limit?:number}):{
+    epoch:string;scope:'recorded-evidence-only';closed:boolean;target:WorldEvidenceSubject|null;
+    entries:WorldEvidenceEntry[];missing:WorldEvidenceRef[];dropped:number;gaps:number;truncated:boolean;latestTick:number|null
+  };
+  dispose():void;
+}
+/** Optional local owner diagnostic. Does not grant actor access or restore authority. */
+export declare function mountSceneProvenance(scene:SceneHandle,options?:{limit?:number}):SceneProvenanceHandle;
+
 export interface PlanterModel {rainMmPerHour:number;evaporationMmPerHour:number;transpirationMmPerHour:number}
 export interface PlanterIrrigation {valveId:string;partName:string;flowLps:number}
 export interface PlanterBed {
