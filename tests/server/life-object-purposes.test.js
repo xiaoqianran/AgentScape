@@ -9,6 +9,7 @@ import {assertUseEpisodeScope} from '../../apps/life/domain/residents/ResidentMe
 import {withResidentShiftHost} from '../../apps/life/domain/residents/ShiftHost.mjs';
 import {initial,advance,residentState} from '../../apps/life/domain/residents/ResidentRuntime.mjs';
 import {residentAffordances} from '../../apps/life/domain/residents/ResidentAffordances.mjs';
+import {bindManagedHost} from '../../application/scene/ManagedHostBindings.js';
 import {ownerSnapshotFile} from '../../apps/agent-host/OwnerSnapshotFile.mjs';
 import {openScenePackage as openPackage} from '../../application/scene/ScenePackage.js';
 import {lifeEconomyCodec} from '../../apps/life/domain/economy/LifeEconomy.js';
@@ -109,12 +110,15 @@ it('second resident discovers a different rotary mechanism and executes two veri
 },30000);
 
 it('never inspects a denied object or executes a forged/stale selection',async()=>{
-  let inspected=0,dispatch=0,permission=false;
-  const scene={observeAgents:()=>({observations:[{actorId:actor,view:'actor',status:'observed',observations:[{id:'box',distance:1}]}]}),
+  let inspected=0,described=0,dispatch=0,permission=false;
+  const scene={observeAgents:()=>({observations:[{actorId:actor,view:'actor',status:'observed',observations:[{id:'box',distance:1,visibility:'visible'}]}]}),
     inspect:()=>{inspected++;return {purposes:[purpose],capabilities:[{source:'asset',name:'open',partName:'guide',executor:'interaction',available:true}]};},
-    interact(){dispatch++;throw Error('unexpected');}};
+    getLifecycleState:()=> 'ready',interact(){dispatch++;throw Error('unexpected');}};
+  bindManagedHost(scene,{events:{on:()=>()=>{}},store:{has:()=>true,get:()=>{described++;return {
+    purposes:[purpose],manifest:{id:'box',actions:['open'],parts:{guide:{actions:['open'],targets:{open:.5}}}}
+  };}}});
   const service=residentAffordances({recipes:[{recipe,criteria}],authorize:()=>permission,needLevel:()=>90});
-  expect(service.rank(scene,actor,initial(),0)).toEqual([]);expect(inspected).toBe(0);
+  expect(service.rank(scene,actor,initial(),0)).toEqual([]);expect(inspected).toBe(0);expect(described).toBe(0);
   permission=true;expect(service.rank(scene,actor,{...initial(),energy:25},0)).toEqual([]);
   expect(service.rank(scene,actor,initial(),0)[0].action).toBe(action('box'));
   expect((await service.execute(scene,actor,action('other'))).verified).toBe(false);
@@ -126,7 +130,7 @@ it('never inspects a denied object or executes a forged/stale selection',async()
     expect(service.rank(wrong,actor,initial(),0)).toEqual([]);
     expect((await service.execute(wrong,actor,action('box'))).verified).toBe(false);
   }
-  expect(inspected).toBe(before);
+  expect(inspected).toBe(before);expect(inspected).toBe(0);
   expect(dispatch).toBe(0);
 });
 it('bounds dynamic memory independently of the number of objects; legacy keys and strict history survive',()=>{

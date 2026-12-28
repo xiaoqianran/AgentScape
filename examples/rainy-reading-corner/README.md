@@ -46,8 +46,7 @@ remote callable, arbitrary model callback, or authority to inspect a different
 object. Invalid thresholds, extra fields, absent catalogue recipe versions and duplicate conditions reject.
 Missing, inactive, retired or unsampleable mounts fail closed. An unchanged
 target ID recreated in the same scene cannot inherit the retired sample.
-Visibility, actual capability, need/profile, cooldown and actor/step permission
-remain independent; no condition on a recipe means previous behavior. Each
+Visibility, static capability description, need/profile, cooldown and actor/step permission remain independent. A hidden live condition cannot change a planner's candidate list; exact capability and condition checks remain at execution. Each
 conditioned step requires a fresh actor-view observation of that exact target
 and current broad target grant as well as its concrete request permission.
 A previous selection or concrete grant alone cannot sample a now-hidden or
@@ -68,11 +67,13 @@ can set this callback. Existing callers that omit it do not change.
 - Two real, separately reachable stool approach positions are about 5.8 m
   apart. This is a composition of physical seats and approach anchors,
   not a new sitting controller.
-- When both recipes require <=0.2 moisture, the same rain changes the curious
-  reader's candidate from one to none; its actual rule decision is wait.
-  The sheltered social reader has a remaining recipe and independently runs
-  a real solver-verified marker lift to about 0.384 m. Removing the marker's
-  declared condition restores ordinary discovery even when wet.
+- When both recipes require <=0.2 moisture, the same rain leaves the curious
+  reader's candidate unchanged until it attempts the action: the hidden condition
+  then blocks use without dispatching a job. The sheltered social reader independently
+  runs a real solver-verified marker lift to about 0.384 m. The host can explicitly
+  sample a visible configured point within 1.5 m; it exposes only wet/dry/unknown,
+  not numeric server state or authorization. A previous observed wet result is history,
+  never a live condition or permission.
 - A previously selected exposed action is refused without a job or change to
   the canonical world snapshot. Revoked and unknown conditions have distinct
   permission/availability denial paths. Lack of an appropriate interest also
