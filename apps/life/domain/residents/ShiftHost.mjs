@@ -9,6 +9,7 @@ import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectT
 import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPracticeBinding} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
 import {residentState,initial,plan,choose,advance,reservePolicyTransport,defaultPolicyTimeoutMs,validPolicyTimeout} from './ResidentRuntime.mjs';
+import {residentCommitments,checkCommitmentScope} from './ResidentCommitments.mjs';
 import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
 import {legacyInstallation,installationCollection,planInstallations,installedDeviceGuard,installApprovedDevice} from './ResidentInstallations.mjs';
 import {workAction} from '../../districtActivities.js';
@@ -153,6 +154,7 @@ export async function withResidentShiftHost(options,serve){
       const events=clock.observe(principal).events.filter(isShift);
       if(!fileShape.safeParse(record).success||record.scope!==scope)fail('LIFE_SHIFT_BAD_CHECKPOINT');
       const gameMinute=clock.observe(principal).gameMinute;
+      for(const [index,state] of [record.autonomy,record.peerState].entries())checkCommitmentScope(state,{worldKey:record.worldKey,actorId:residentIds[index],gameMinute});
       assertUseEpisodeScope(record.autonomy,{worldKey:record.worldKey,actorId:residentIds[0],gameMinute});
       assertUseEpisodeScope(record.peerState,{worldKey:record.worldKey,actorId:residentIds[1],gameMinute});
       record.receipts=activeReceipts();
@@ -181,12 +183,17 @@ export async function withResidentShiftHost(options,serve){
     // scene or writing a different checkpoint.
     const installationPlan=await planInstallations(record,catalog,clock.observe(principal).gameMinute);
     let allowInstalled,scene,installedRows=installationPlan.rows;
-    const usage=catalog?residentAffordances({...catalog,authorize:typeof catalog.authorize==='function'?
-      query=>allowInstalled(query.target)&&catalog.authorize(query)===true:catalog.authorize}):null;
+    const grant=catalog&&typeof catalog.authorize==='function'?query=>allowInstalled(query.target)&&catalog.authorize(query)===true:catalog?.authorize;
+    const usage=catalog?residentAffordances({...catalog,authorize:grant}):null;
+    const goals=residentCommitments(enabled?.commitments,catalog?.recipes??[]);
     const sceneOptions={extensionCodecs:[lifeEconomyCodec,surfaceAcousticsStateCodec],hasPurposeRecipe:usage?.hasRecipe};
     scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
     const memoryScope=actorId=>({worldKey:record.worldKey,actorId,gameMinute:clock.observe(principal).gameMinute});
-    const addOffers=(intent,actor,state,minute)=>usage?withResidentOffers(intent,usage.rank(scene,actor,state,minute,memoryScope(actor))):intent;
+    const addOffers=(intent,actor,state,minute)=>{
+      if(!usage)return intent;
+      const offers=usage.rank(scene,actor,state,minute,memoryScope(actor));
+      return withResidentOffers(intent,goals?goals.prefer(offers,state,minute):offers);
+    };
     const duo=enabled?.policy==='duo';
     const localPlan=duo||enabled?.policy==='goap';
     const policy=localPlan?undefined:enabled?.policy;
@@ -290,7 +297,7 @@ export async function withResidentShiftHost(options,serve){
       const autonomy=(minute,privateView,ownerDiagnostics=false)=>{
         if(!enabled)return {};
         const state=record.autonomy??initial();
-        const {memory,profile,bond,goal,...visible}=state;
+        const {memory,profile,bond,goal,commitments,...visible}=state;
         if(!privateView&&visible.history.some(e=>isUse(e.action)))visible.history=visible.history.map(e=>isUse(e.action)?{minute:e.minute,source:e.source,status:e.status,action:'object-use'}:e);
         if(privateView&&!ownerDiagnostics)visible.history=residentPolicyHistory(visible.history);
         let details={};
@@ -300,7 +307,7 @@ export async function withResidentShiftHost(options,serve){
           const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance,{requireRestProof:!!restConfig}).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
           const scoped=residentMemoryView(memory,memoryScope(resident));
-          details={memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
+          details={...(commitments?{commitments}:{}),memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
         return {autonomy:{...visible,lesson:lesson(state.piano),...details,balance:wallet.balance,
           ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
@@ -439,9 +446,14 @@ export async function withResidentShiftHost(options,serve){
           }
           if(side[a]&&occupied(target,resident)&&!occupied(side[a],resident))target=side[a];
           let ok=true;
-          let piano=state.piano;
+          let piano=state.piano,goalResult;
           if(isUse(a)){
-            const use=await usage.execute(scene,resident,a,({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true}),memoryScope(resident));
+            const monitor=goals?.begin(scene,resident,a,grant,memoryScope(resident));
+            let use;
+            try{
+              use=await usage.execute(scene,resident,a,({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true}),memoryScope(resident));
+              goalResult=monitor?.finish(use);
+            }finally{monitor?.dispose();}
             decision={...decision,use};ok=use.verified;
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
@@ -509,7 +521,8 @@ export async function withResidentShiftHost(options,serve){
             }
           }
           const updatedWallet=residentWallet().status();
-          const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene});
+          const commitments=goals?.settle(state,goalResult,memoryScope(resident));
+          const next=advance({...state,...(commitments?{commitments}:{}),...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene});
           // Align the next successful decision with the shared hour after short retries.
           if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
             next.next=minute+60-minute%60;
