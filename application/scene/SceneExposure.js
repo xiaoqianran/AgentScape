@@ -25,3 +25,19 @@ export function readSurfaceExposureEvidence(record,physics,id,rule){
 export function readSurfaceExposure(record,physics,id,rule){
   return readSurfaceExposureEvidence(record,physics,id,rule)?.exposed??null;
 }
+
+// Geometry only. Caller owns the current record and actor grant; a reading is never an action receipt.
+export function nearProbeTick(scene,actor,record,physics,id,rule){
+  if(rule?.type!=='vertical-probe')return null;
+  const report=scene.observeAgents({actorIds:[actor],view:'actor'}).observations?.[0];
+  if(report?.actorId!==actor||report.view!=='actor'||report.status!=='observed'||
+     !report.observations?.some(o=>o.id===id&&o.visibility==='visible'))return null;
+  const sample=resolveObjectInteractionPoint(record,physics,id,{position:rule.localPosition,forward:[0,1,0]});
+  const eye=report.eye,point=sample?.position;
+  if(!eye||!point||!supportsPhysicalExposure(physics))return null;
+  const distance=Math.hypot(...point.map((n,i)=>n-eye[i]));
+  if(!Number.isFinite(distance)||distance<.01||distance>1.5)return null;
+  const hit=physics.raycast(eye,point,{excludeId:actor});
+  if(hit&&hit.id!==id)return null;
+  return report.tick;
+}

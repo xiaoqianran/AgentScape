@@ -315,6 +315,26 @@ in the same host after remounting. Run:
 
     npm exec -- vitest run tests/server/life-environment-sensing.test.js
 
+### Explicit local, near-field decisions
+
+A custom Life host can mount an existing planter and bind its same-target
+purpose to `{target, recipe, version, kind: 'planter-water', maxWaterL}`.
+`residentAffordances(...).actOnObservation(scene, actor, state, minute, waitJob, scope)`
+ranks normally, then explicitly probes authorized candidate conditions in order.
+It executes the first candidate with a usable reading for every bound condition,
+or returns `null`. Returned `{action, use}` reports the actual recipe outcome;
+selection alone is not a physical receipt. Ordinary rank, model transport,
+Hosted Life defaults and save formats do not change.
+
+A planter with a live vertical probe exposes only the targeted modeled soil
+water (litres), not the tank inventory or valve state. Actor view plus a clear
+ray to the sample point at ≤1.5 m is required. Zero is a measurement;
+unmounted, hidden, out-of-range or replaced is unknown. This is not a camera
+inferring soil moisture. A sync reading's tick is descriptive, not a lease:
+the local policy rechecks the condition on use. An async public-screen caption
+instead retains its separate grant, visibility and deadline checks until final
+transport. Neither past observations nor captions prove a physical job.
+
 ## Optional supported rest
 
 A trusted owner may opt into physical rest by providing
@@ -389,3 +409,9 @@ experience. With no policy configured, ordinary verified use retains its
 legacy energy cost and unchanged enjoyment. Resource conservation,
 cross-object transactions, and real-world side effects are not part of this
 feature.
+
+### Resident commitments (opt-in)
+
+A trusted operator may supply `autonomy.commitments` alongside the existing affordance catalogue. Example definition: `{id:'level_optics', recipeSha256, requiredCheck:'raised', min:0.40, max:0.60, days:2}`. The digest covers the existing approved recipe **and its criteria**. The checked part is selected by that recipe, not by an object ID or a model-authored predicate. The first implementation accepts only a direct single-slot, single-step, physically verified articulated action. Units are the joint's native coordinate (metres or radians). There is no new engine ABI, action privilege, model call, or automatic reward.
+
+An unfinished commitment increases the rank of currently perceived and authorized matching offers; it cannot bypass rest, cooldowns or resource arbitration. Only selecting and attempting an offer writes a resident commitment. Progress is at most one newly achieved day per definition per game day. The baseline comes from the visible target; the endpoint must be the same resident's new settled physical job on the same target and part. Holding a prior pose, a blocked job, a lost grant or a replaced entity earns no progress. The owner and resident can see their own scoped summary, not a replayable receipt. Old saves and the original optional three-day piano/social goal are unchanged. A process killed before atomic checkpoint replacement leaves the last committed world and summary; on reopen it replans from today’s offers, not an unfinished command. This is not an offline autonomous simulator or arbitrary sensor-causality evaluator.

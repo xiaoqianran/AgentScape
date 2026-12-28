@@ -70,6 +70,7 @@ it('does not allow a revoked pickup to resume navigation or release a new reserv
   store.add('target',target);
   const agents=new WorldAgentSystem({store,ready:true});
   const system=Object.create(InteractionSystem.prototype);
+  system.store=store;
   system.agentCoordinator=agents;
   system.manipulationEpoch=0;
   system.assertAgentCarryable=()=>target;

@@ -1,11 +1,12 @@
 import * as z from 'zod/v4';
 import { assetAdmission } from '../../../asset/model/admission.js';
 import { compileInteractionContract } from './InteractionContract.js';
+import { RESIDENT_CARRY } from './ResidentCarryAccess.js';
 import { RESIDENT_DEVICE } from './ResidentDeviceAccess.js';
 
 // One reviewed policy family. No arbitrary runtime/project code is callable.
 export const RESIDENT_ARTICULATION = 'asset-articulation';
-export const residentCapabilityGrants = z.array(z.enum([RESIDENT_ARTICULATION,RESIDENT_DEVICE])).max(2)
+export const residentCapabilityGrants = z.array(z.enum([RESIDENT_ARTICULATION,RESIDENT_DEVICE,RESIDENT_CARRY])).max(3)
   .refine(values=>new Set(values).size===values.length,'Duplicate role capability');
 const target = z.string().min(1).max(256);
 const partName = z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);

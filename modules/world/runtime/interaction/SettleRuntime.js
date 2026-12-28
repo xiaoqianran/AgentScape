@@ -13,15 +13,15 @@ export class SettleRuntime {
     this.tasks = new Map();
   }
 
-  wait(objectId, { kind='place', targetId=null, surfaceId=null, actorId=null, partName=null, action=null, timeout=4, stableDuration=.35, linearSpeed=.04, angularSpeed=.12 } = {}) {
+  wait(objectId, { kind='place', targetId=null, surfaceId=null, actorId=null, partName=null, action=null, requireSupportContact=false, timeout=4, stableDuration=.35, linearSpeed=.04, angularSpeed=.12 } = {}) {
     if (this.tasks.has(objectId)) throw Errors.placeUnavailable(actorId || 'runtime', targetId || objectId, 'SETTLE_ALREADY_ACTIVE', { objectId });
     const nativeObject=this.spatial.nativeRecord?.(objectId)?.object||null;
     const nativeSupport=targetId?this.spatial.nativeRecord?.(targetId)?.object||null:null;
-    return new Promise((resolve) => this.tasks.set(objectId, { kind, objectId, targetId, surfaceId, actorId, partName, action, timeout, stableDuration, linearSpeed, angularSpeed, elapsed:0, stable:0, resolve,nativeObject,nativeSupport }));
+    return new Promise((resolve) => this.tasks.set(objectId, { kind, objectId, targetId, surfaceId, actorId, partName, action, requireSupportContact, timeout, stableDuration, linearSpeed, angularSpeed, elapsed:0, stable:0, resolve,nativeObject,nativeSupport }));
   }
 
-  waitForPlacement(objectId, targetId, surfaceId, { timeout = 4, stableDuration = 0.35, linearSpeed = 0.04, angularSpeed = 0.12 } = {}) {
-    return this.wait(objectId,{kind:'place',targetId,surfaceId,timeout,stableDuration,linearSpeed,angularSpeed});
+  waitForPlacement(objectId, targetId, surfaceId, { requireSupportContact=false, timeout = 4, stableDuration = 0.35, linearSpeed = 0.04, angularSpeed = 0.12 } = {}) {
+    return this.wait(objectId,{kind:'place',targetId,surfaceId,requireSupportContact,timeout,stableDuration,linearSpeed,angularSpeed});
   }
 
   waitForRecoveryCleanup(actorId, objectId, targetId, partName, action, options = {}) {
@@ -34,7 +34,7 @@ export class SettleRuntime {
       return {status:'place-failed',reason:'OBJECT_REMOVED',supportVerified:false,settled:false,elapsed:Number(task.elapsed.toFixed(3)),motion};
     const support=this.spatial.supportGeometry(task.objectId,task.targetId,{surfaceId:task.surfaceId});
     const native=Boolean(task.nativeObject||task.nativeSupport);
-    if(native){
+    if(native||task.requireSupportContact){
       const contacts=nativeSupportContacts(this.physics,task.objectId,task.targetId);
       support.geometrySupported=support.supported;
       support.supported=support.supported&&contacts.length>0;

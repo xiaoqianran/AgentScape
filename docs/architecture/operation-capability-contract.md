@@ -1,6 +1,8 @@
 # World operations and resident capabilities
 
-Status: owner-operation vertical slice and two resident capability families, additive to world operation wire v1. No new runtime,
+**Resident managed carry (opt-in).** A Studio owner can grant `asset-carry` to one actor. The existing `pickup`, `navigate`/`navigate_route`, and `place` intents then admit visible, physically eligible managed loads and explicitly named fixed supports. No owner command, private state, or new action is delegated. A picked-up object is anchored, not a force-verified grasp; placement needs settling and live solver contact with the named support. Only a held item with a thermal profile reports its temperature through `touch.heldTemperatureC`; an absent reading means unknown, not zero. Reopening requires a new grant and a new observation.
+
+Status: owner-operation vertical slice and scoped resident capability families, additive to world operation wire v1. No new runtime,
 message bus, physics engine, tool registry, or resident programming authority.
 
 ## Boundary

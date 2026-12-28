@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {managedHostWorld} from './ManagedHostBindings.js';
-import {resolveObjectInteractionPoint,readTransform} from '../../modules/world/runtime/ObjectTransform.js';
-import {surfaceExposureSchema,readSurfaceExposureEvidence} from './SceneExposure.js';
+import {readTransform} from '../../modules/world/runtime/ObjectTransform.js';
+import {surfaceExposureSchema,readSurfaceExposureEvidence,nearProbeTick} from './SceneExposure.js';
 import {attachSurfaceConditions} from '../../modules/world/runtime/systems/SurfaceConditions.js';
 import {attachContactAcoustics} from '../../modules/world/runtime/systems/ContactAcoustics.js';
 
@@ -133,20 +133,10 @@ export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSo
   mounted.set(world,{read,observe(actor,key){
     check();
     if(!active(key))return null;
-    const rule=surfaceById.get(key)?.exposure;
-    if(rule?.type!=='vertical-probe')return null;
-    const report=scene.observeAgents({actorIds:[actor],view:'actor'}).observations?.[0];
-    if(report?.actorId!==actor||report.view!=='actor'||report.status!=='observed'||
-       !report.observations?.some(o=>o.id===key&&o.visibility==='visible'))return null;
-    const sample=resolveObjectInteractionPoint(records.get(key),physics,key,{position:rule.localPosition,forward:[0,1,0]});
-    const eye=report.eye,point=sample?.position;
-    if(!eye||!point||!supports('scene-query'))return null;
-    const distance=Math.hypot(...point.map((n,i)=>n-eye[i]));
-    if(!Number.isFinite(distance)||distance<.01||distance>1.5)return null;
-    const hit=physics.raycast(eye,point,{excludeId:actor});
-    if(hit&&hit.id!==key)return null;
+    const tick=nearProbeTick(scene,actor,records.get(key),physics,key,surfaceById.get(key)?.exposure);
+    if(tick==null)return null;
     const wetness=read(key);
-    return wetness===null?null:{wetness,tick:report.tick};
+    return wetness===null?null:{wetness,tick};
   }});
   const moisture=()=>new Map(conditions.snapshot().map(row=>[row.id,row.wetness]));
   return Object.freeze({

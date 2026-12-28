@@ -1,3 +1,4 @@
+import {commitmentsSchema} from './ResidentCommitments.mjs';
 import {behavior,profileSchema,bondSchema} from './ResidentPlanner.mjs';
 import {rankActions} from './ResidentUtility.mjs';
 import {residentPolicyHistory} from './ResidentPerception.mjs';
@@ -21,7 +22,7 @@ export {trades};
 const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest']),useKey]);
 export const residentState=z.strictObject({
   goal:z.strictObject({action:z.enum(['practice_piano','meet_peer']),days:count.max(3),target:z.literal(3),lastDay:count.optional()}).optional(),
-  profile:profileSchema.optional(),bond:bondSchema.optional(),
+  commitments:commitmentsSchema.optional(),profile:profileSchema.optional(),bond:bondSchema.optional(),
   piano:skillSchema.optional(),
   memory:memorySchema(action).optional(),
   totals:z.strictObject({verified:count,blocked:count}).optional(),

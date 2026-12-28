@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {managedHostWorld} from './ManagedHostBindings.js';
 import {worldPoseOf} from '../../modules/world/runtime/ObjectTransform.js';
 import {ROOT_PART} from '../../modules/asset/model/parts.js';
-import {surfaceExposureSchema,readSurfaceExposure,supportsPhysicalExposure} from './SceneExposure.js';
+import {surfaceExposureSchema,readSurfaceExposure,supportsPhysicalExposure,nearProbeTick} from './SceneExposure.js';
 import {advancePlanterWater,emptyPlantLedger,MAX_PLANTER_LEDGER_L} from '../../modules/world/runtime/systems/PlanterWater.js';
 
 const fail=code=>{throw Object.assign(new Error(code),{code});};
@@ -87,7 +87,11 @@ export const planterStateCodec=Object.freeze({id:'agentscape.planters',version:1
 const descriptor=s=>JSON.stringify({fixedDt:s.fixedDt,model:s.model,
   tank:s.tank&&(({waterL,...row})=>row)(s.tank),
   beds:s.beds.map(({waterL,growth,health,ageTicks,ledger,...row})=>row)});
-const mounted=new WeakSet();
+const mounted=new WeakMap();
+// Only the requested current bed, not the owner inventory. Life owns the grant.
+export function observeScenePlanterWater(scene,actor,id){
+  try{return mounted.get(managedHostWorld(scene))?.(actor,id)??null;}catch{return null;}
+}
 const clamp=value=>Math.max(0,Math.min(1,value));
 
 // Actual solver incarnations, not just a store record or display transform.
@@ -199,7 +203,7 @@ export function mountScenePlanters(scene,{beds,tank,model,snapshot}={}){
     if(Math.abs(joint.coordinate-valve.closedCoordinate)<=Math.min(Math.abs(span)*.1,joint.tolerance))return 0;
     return clamp((joint.coordinate-valve.closedCoordinate)/span);
   }
-  function sample(bed,env){
+  function bedClimate(bed,env){
     if(!active(bed.id))return null;
     const record=records.get(bed.id);
     const exposed=readSurfaceExposure(record,physics,bed.id,bed.exposure);
@@ -207,9 +211,14 @@ export function mountScenePlanters(scene,{beds,tank,model,snapshot}={}){
     const needsThermal=Boolean(record.manifest?.simulation||world.thermal?.has(bed.id));
     const temperatureC=needsThermal?world.thermal?.readState(bed.id)?.temperatureK-273.15:env.temperatureC??20;
     if(!Number.isFinite(temperatureC))return null;
+    return {exposed,temperatureC};
+  }
+  function sample(bed,env){
+    const climate=bedClimate(bed,env);
+    if(!climate)return null;
     const measuredValve=valveFraction(bed),tankReady=Boolean(bed.irrigation&&tankAvailable());
     if(measuredValve===null||!tankReady)armed.delete(bed.id);
-    return {exposed,temperatureC,measuredValve,tankReady,daylight:env.daylight,humidity:env.humidity??.5,
+    return {...climate,measuredValve,tankReady,daylight:env.daylight,humidity:env.humidity??.5,
       wind:Math.hypot(...(env.wind??[0,0,0])),
       rain:['rain','storm'].includes(env.weather)?env.precipitation??1:0,
       irrigationFraction:armed.has(bed.id)&&tankReady?measuredValve??0:0};
@@ -228,7 +237,15 @@ export function mountScenePlanters(scene,{beds,tank,model,snapshot}={}){
     if(closed)return;
     closed=true;armed.clear();for(const stop of stops)stop();mounted.delete(world);
   }
-  mounted.add(world);
+  mounted.set(world,(actor,id)=>{
+    check();
+    if(fault||!active(id))return null;
+    const bed=state.beds.find(row=>row.id===id);
+    if(!bed)return null;
+    const tick=nearProbeTick(scene,actor,records.get(id),physics,id,bed.exposure);
+    if(tick==null||!bedClimate(bed,world.timeline.environmentState()))return null;
+    return {waterL:bed.waterL,tick};
+  });
   try{
     stops.push(world.simulation.subscribeStep(dt=>{
       if(fault||closed)return;

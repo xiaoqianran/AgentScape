@@ -472,7 +472,7 @@ export class InteractionSystem {
     const ownership=this.approachOwnership(actorId,{owner,signal,reservation});
     const native=this.entities?.get(targetId)?.source==='native';
     const identity=this.entities?.get(targetId);
-    const valid=()=>ownership.valid()&&(!native||nativePhysicalTarget(this.entities,this.physics,targetId)===identity);
+    const valid=()=>ownership.valid()&&(native?nativePhysicalTarget(this.entities,this.physics,targetId)===identity:this.store.has(targetId)&&this.store.get(targetId)===target);
     const cancelled=()=>({status:'pickup-blocked',reason:'ACTION_CANCELLED_OR_TARGET_REMOVED',actorId,targetId,held:false});
     if(!valid())return cancelled();
     const plan=await this.findPickupPlan(actorId,targetId,{maxDistance});
@@ -571,7 +571,7 @@ export class InteractionSystem {
     finally{if(!options.reservation)reservation?.release?.();}
   }
 
-  async performApproachAndPlace(actorId, targetId, { surfaceId = null, speed, clearance = 0.03, expectedHeldId=null, owner=null, signal } = {},reservation=null,blockedPose=null) {
+  async performApproachAndPlace(actorId, targetId, { surfaceId = null, speed, clearance = 0.03, expectedHeldId=null, owner=null, signal, requireSupportContact=false } = {},reservation=null,blockedPose=null) {
     const heldId = this.heldByAgent(actorId);
     if (!heldId) return {
       status:'place-blocked', reason:'NOT_HOLDING_OBJECT', actorId,targetId,heldId:null,
@@ -585,8 +585,9 @@ export class InteractionSystem {
 
     const ownership=this.approachOwnership(actorId,{owner,signal,reservation});
     const heldIdentity=this.entities?.get(heldId),supportIdentity=this.entities?.get(targetId);
+    const supportRecord=this.store.has(targetId)?this.store.get(targetId):null;
     const heldRecord=this.store.has(heldId)?this.store.get(heldId):null;
-    const current=()=>ownership.valid()&&(!heldRecord||(this.store.has(heldId)&&this.store.get(heldId)===heldRecord))&&
+    const current=()=>ownership.valid()&&(!supportRecord||(this.store.has(targetId)&&this.store.get(targetId)===supportRecord))&&(!heldRecord||(this.store.has(heldId)&&this.store.get(heldId)===heldRecord))&&
       (heldIdentity?.source!=='native'||nativePhysicalTarget(this.entities,this.physics,heldId)===heldIdentity)&&
       (supportIdentity?.source!=='native'||nativePhysicalTarget(this.entities,this.physics,targetId)===supportIdentity);
     const valid=()=>current()&&this.heldByAgent(actorId)===heldId;
@@ -632,7 +633,7 @@ export class InteractionSystem {
       const from=this.physics.getPosition(actorId);
       if(from){
         const alternate=await this.performApproachAndPlace(actorId,targetId,
-          {surfaceId,speed,clearance,expectedHeldId:heldId,owner,signal},reservation,[...from]);
+          {surfaceId,speed,clearance,expectedHeldId:heldId,owner,signal,requireSupportContact},reservation,[...from]);
         if(alternate)return {...alternate,previousAttempt:{reason:reorientation.reason,pose}};
         if(!valid())return cancelled();
       }
@@ -651,7 +652,7 @@ export class InteractionSystem {
 
     const selectedSurface = this.spatial.getSupportSurface(targetId,surfaceId)?.id || surfaceId;
     this.releaseHeld(heldId,'PLACE_RELEASE');
-    const settled = await this.waitForPlacementSettle(heldId,targetId,selectedSurface);
+    const settled = await this.waitForPlacementSettle(heldId,targetId,selectedSurface,{requireSupportContact});
     if(!current())return cancelled();
     this.notifyObjectTransform(heldId, 'interaction.place');
     return {

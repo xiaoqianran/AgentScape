@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { recipeSchema } from './AssetInputContracts.js';
+import { recipeSchema, placementSurfaces } from './AssetInputContracts.js';
 import { simulationProfileSchema, thermalProperties } from '../../../foundation/simulation/SimulationProfile.js';
 
 // Declarative, bounded source of truth for user-authored mechanical assets.
@@ -43,10 +43,21 @@ export const mechanicalDraftSchema = z.object({
   components:z.array(component).min(1).max(64),
   motions:z.array(motion).max(12),
   body:z.enum(['fixed','dynamic']).optional(),
+  surfaces:placementSurfaces.optional(),
   simulation:simulationProfileSchema.optional()
 }).strict().superRefine((draft,ctx)=>{
   const components=new Map(draft.components.map(node=>[node.id,node]));
   if(components.size!==draft.components.length)ctx.addIssue({code:'custom',message:'Component names must be unique'});
+  const surfaces=draft.surfaces||[];
+  if(new Set(surfaces.map(s=>s.id)).size!==surfaces.length)ctx.addIssue({code:'custom',path:['surfaces'],message:'Duplicate surface ID'});
+  for(const [index,s] of surfaces.entries()){
+    // Explicit fixed supports only. Visual or moving geometry is not a support.
+    const [x,y,z]=s.localPosition,tol=1e-6;
+    if(draft.body==='dynamic'||!draft.components.some(n=>n.collision&&!n.parent&&n.shape==='box'&&
+      Math.abs(y-n.position[1]-n.size[1]/2)<=tol&&Math.abs(x-n.position[0])+s.size[0]/2<=n.size[0]/2+tol&&
+      Math.abs(z-n.position[2])+s.size[1]/2<=n.size[2]/2+tol))
+      ctx.addIssue({code:'custom',path:['surfaces',index],message:'Support must fit a declared fixed root box top face'});
+  }
   const ids=new Set();
   const nodes=new Set();
   if(draft.motions.length && draft.body==='dynamic') ctx.addIssue({code:'custom',message:'Articulated drafts require a fixed root body'});
@@ -126,6 +137,7 @@ export function mechanicalDraftToManifest(input) {
     capabilityLevel:draft.motions.length?'interactive':'physical',
     actions:draft.motions.length?['open','close']:['move'],
     requiredNodes:draft.motions.map(m=>m.node),
+    ...(draft.surfaces?.length?{surfaces:draft.surfaces}:{}),
     physics:{body:draft.body || 'fixed',mass:draft.motions.length ? 1
       : draft.simulation ? thermalProperties(draft.simulation).massKg : 1,
       friction:.6,colliders:rootColliders},

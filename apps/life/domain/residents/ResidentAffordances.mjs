@@ -2,6 +2,8 @@ import * as z from 'zod/v4';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {explorationNovelty} from './ResidentUtility.mjs';
 import {readSceneSurfaceWetness,observeSceneSurfaceWetness} from '../../../../application/scene/SceneSurfaceAcoustics.js';
+import {observeScenePlanterWater} from '../../../../application/scene/ScenePlanters.js';
+import {managedHostWorld} from '../../../../application/scene/ManagedHostBindings.js';
 import {describePerceivedPurpose,currentPurposeIncarnation} from './ResidentPerception.mjs';
 import {RESIDENT_ARTICULATION} from '../../../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 import {compileSkillRecipe,runSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
@@ -17,8 +19,11 @@ const defaultProfile=profileSchema.parse({});
 const key=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 // Trusted host configuration only, attached to a concrete target/recipe.
 // No authored callback, remote reference or cross-object sensor is accepted.
-const availabilitySchema=z.array(z.strictObject({target:key,recipe:key,
-  version:z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/),kind:z.literal('surface-wetness'),maxWetness:z.number().finite().min(0).max(1)})).max(128);
+const binding={target:key,recipe:key,version:z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/)};
+const availabilitySchema=z.array(z.discriminatedUnion('kind',[
+  z.strictObject({...binding,kind:z.literal('surface-wetness'),maxWetness:z.number().finite().min(0).max(1)}),
+  z.strictObject({...binding,kind:z.literal('planter-water'),maxWaterL:z.number().finite().min(0).max(10000)})
+])).max(128);
 const pressure=(state,need)=>{
   if(need==='energy'||need==='enjoyment')return 100-state[need];
   const profile=state.profile??defaultProfile;
@@ -47,9 +52,10 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     conditions.set(action,condition);
   }
   const baseAction=(target,compiled)=>'use:'+target+':'+compiled.recipe.id+'@'+compiled.recipe.version;
-  const conditionAvailable=(scene,action,target)=>{
+  const conditionAvailable=(scene,actor,action,target)=>{
     const condition=conditions.get(action);
     if(!condition)return true;
+    if(condition.kind==='planter-water')return sampleCondition(scene,actor,condition).value==='low';
     const wetness=readSceneSurfaceWetness(scene,target);
     return wetness!==null&&wetness<=condition.maxWetness;
   };
@@ -108,6 +114,10 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
   }
   const conditionsFor=entry=>entry.members.map(m=>conditions.get(baseAction(m.target,entry.compiled))).filter(Boolean);
   const sampleCondition=(scene,actor,condition)=>{
+    if(condition.kind==='planter-water'){
+      const sample=observeScenePlanterWater(scene,actor,condition.target);
+      return sample?{status:'observed',value:sample.waterL<=condition.maxWaterL?'low':'above-limit',tick:sample.tick}:{status:'unknown'};
+    }
     const sample=observeSceneSurfaceWetness(scene,actor,condition.target);
     return sample?{status:'observed',value:sample.wetness>condition.maxWetness?'wet':'dry',tick:sample.tick}:{status:'unknown'};
   };
@@ -118,12 +128,15 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     return list.length===1?sampleCondition(scene,actor,list[0]):{status:'unknown'};
   }
   function rank(scene,actor,state,minute,clock){
+    return rankedEntries(scene,actor,state,minute,clock);
+  }
+  function rankedEntries(scene,actor,state,minute,clock,entries){
     const scope=clock?{...clock,actorId:actor}:undefined;
     let byActor=offers.get(scene);
     if(!byActor)offers.set(scene,byActor=new Map());
     const leases=new Map();byActor.set(actor,leases);
     if(state.energy<=25)return []; // The base planner requires recovery; plugins cannot override it.
-    return discover(scene,actor).flatMap(entry=>{
+    return (entries??discover(scene,actor)).flatMap(entry=>{
       const value=needLevel(state,entry.need);
       // A blocked retry cools down on the resident's own committed experience.
       const last=lastUseEpisode(state,entry.action,minute,scope);
@@ -134,12 +147,13 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       // An unseen, visible object for the same interest uses that same scale;
       // an in-reach object costs no separate approach. A receipt ends novelty.
       const novelInterest=needLevel===pressure&&!last&&state.profile&&Object.hasOwn(state.profile,entry.need);
+      const scopedConditions=conditionsFor(entry);
       if(entry.members.length>1)leases.set(entry.action,entry.members.map(m=>m.item.incarnation));
       return [{action:entry.action,need:entry.need,approach:entry.approach,
         score:pressureScore-distanceCost,resource:useResource(entry.action),
         ...(novelInterest?{pairScore:pressureScore+explorationNovelty(state.profile.curiosity,0)-(entry.approach?distanceCost:0)}:{}),
-        ...(conditionsFor(entry).length?{knowledge:last?.use?.reason==='OBJECT_PURPOSE_OBSERVED_WET'
-          ?{status:'historical',value:'wet',minute:last.minute}:{status:'unknown'}}:{}),
+        ...(scopedConditions.length?{knowledge:last?.use?.reason==='OBJECT_PURPOSE_OBSERVED_WET'
+          &&scopedConditions.some(c=>c.kind==='surface-wetness')?{status:'historical',value:'wet',minute:last.minute}:{status:'unknown'}}:{}),
         ...(last?{experience:{minute:last.minute,status:last.status}}:{})}];
     }).sort((a,b)=>b.score-a.score||(a.action<b.action?-1:a.action>b.action?1:0));
   }
@@ -153,13 +167,16 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       available?.delete(action);
       if(!lease||!members.every((m,i)=>m.item.incarnation===lease[i]))return denied('OBJECT_PURPOSE_UNAVAILABLE');
     }
+    const conditionsList=conditionsFor(selected);
+    const guarded=conditionsList.length>0;
+    const actorRecord=guarded?managedHostWorld(scene).store.get(actor):null;
     const permitted=req=>{
       if(req.actor!==actor||!memberById.has(req.target)||!allowed(actor,req.target)||!allowed(actor,req.target,req.request))return false;
-      if(!multi)return true;
-      try{return currentPurposeIncarnation(scene,req.target,memberById.get(req.target).item.incarnation);}catch{return false;}
+      if(!multi&&!guarded)return true;
+      try{return (!guarded||currentPurposeIncarnation(scene,actor,actorRecord))&&
+        currentPurposeIncarnation(scene,req.target,memberById.get(req.target).item.incarnation);}catch{return false;}
     };
-    const conditionsList=conditionsFor(selected);
-    for(const condition of conditionsList)if(!conditionAvailable(scene,baseAction(condition.target,compiled),condition.target)){
+    for(const condition of conditionsList)if(!conditionAvailable(scene,actor,baseAction(condition.target,compiled),condition.target)){
       // Only a proximal sample distinguishes a wet object from unavailable sensor.
       const observation=sampleCondition(scene,actor,condition);
       return denied(observation.status==='observed'&&observation.value==='wet'
@@ -178,21 +195,37 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       }}:{}),
       ...(conditionsList.length?{checkAvailability:req=>req.actor===actor&&memberById.has(req.target)&&allowed(actor,req.target)&&
         perceived(scene,actor).some(item=>item.id===req.target&&Number.isFinite(item.distance)&&item.distance>=0)&&
-        conditionAvailable(scene,baseAction(req.target,compiled),req.target)}:{})});
+        conditionAvailable(scene,actor,baseAction(req.target,compiled),req.target)}:{})});
     if(result.status==='succeeded'){
       const use={verified:true,jobs:result.value.steps.map(s=>s.jobId)};
       const key=compiled.recipe.id+'@'+compiled.recipe.version;
       const authorized=()=>members.every(member=>permitted({actor,target:member.target,request:null}))&&result.value.steps.every((step,i)=>permitted({actor,target:step.target,request:{
         action:'invoke',actor,target:step.target,source:step.source,name:step.name,...(step.partName?{partName:step.partName}:{}),args:compiled.recipe.steps[i].args
       }}));
-      if(multi&&!authorized())return denied('OBJECT_PURPOSE_UNAVAILABLE');
+      if((multi||guarded)&&!authorized())return denied('OBJECT_PURPOSE_UNAVAILABLE');
       stageResidentEffect(use,{policy:effects.get(target+':'+key)??effects.get(key),result,scene,actor,target,action,scope,authorized});
       return use;
     }
     const reason=result.value.steps.at(-1)?.evidence?.reason;
     return {...denied(result.value.reason),...(/^[A-Z][A-Z0-9_]{0,100}$/.test(reason??'')?{stepReason:reason}:{})};
   }
-  return {rank,execute,observeCondition,hasRecipe:reference=>catalog.has(ref(reference))};
+  // A local opt-in policy, not a sensor pass in rank() or a model transport.
+  // Re-discover the candidate bindings and read only authorized targets now.
+  // A missing reading is not a zero and a stored hint cannot enable execution.
+  async function actOnObservation(scene,actor,state,minute,waitJob,scope){
+    const entries=state.energy<=25?[]:discover(scene,actor),visible=new Map(entries.map(e=>[e.action,e]));
+    const ranked=rankedEntries(scene,actor,state,minute,scope,entries);
+    for(const {action} of ranked){
+      const entry=visible.get(action),list=entry?conditionsFor(entry):[];
+      if(!list.length||!list.every(c=>{
+        const obs=sampleCondition(scene,actor,c);
+        return obs.status==='observed'&&(obs.value==='dry'||obs.value==='low');
+      }))continue;
+      return {action,use:await execute(scene,actor,action,waitJob,scope)};
+    }
+    return null;
+  }
+  return {rank,execute,observeCondition,actOnObservation,hasRecipe:reference=>catalog.has(ref(reference))};
 }
 
 // Both single and paired planners consume the same scored candidates. Existing

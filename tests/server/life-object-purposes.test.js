@@ -34,14 +34,15 @@ function apparatus(id){
     motions:[{id:'guide',node:'Guide',type:'prismatic',axis:[0,1,0],limits:[0,.6],open:.5,mass:1,stiffness:600,damping:30}]}};
 }
 const action=id=>'use:'+id+':raise_sight@1.0.0';
+const travelStop={id:'fixed_travel_stop',position:[-12.05,.99,2.4],asset:{schema:'agentscape.asset-recipe',schemaVersion:1,id:'lab_stop',parts:[{id:'stop',geometry:{type:'box',size:[.5,.12,.42]}}],capabilities:{level:'physical',physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[.25,.06,.21]}]}}}};
 async function fixture(id,blocked,test,extra={}){
   installHeadlessAssetIO();
   const directory=await mkdtemp(join(tmpdir(),'resident-purpose-'));
-  const plugin=extra.plugin??{recipes:[{recipe,criteria}],objects:[apparatus(id),...(blocked?[{id:'fixed_travel_stop',position:[-12.05,.99,2.4],asset:{schema:'agentscape.asset-recipe',schemaVersion:1,id:'lab_stop',parts:[{id:'stop',geometry:{type:'box',size:[.5,.12,.42]}}],capabilities:{level:'physical',physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[.25,.06,.21]}]}}}}]:[])],authorize:({actor:a,target})=>a===actor&&target===id};
+  const plugin=extra.plugin??{recipes:[{recipe,criteria}],objects:[apparatus(id),...(blocked?[travelStop]:[])],authorize:({actor:a,target})=>a===actor&&target===id};
   if(extra.effects)plugin.effectPolicies=[effectFor()];
   const disk=ownerSnapshotFile(directory,{kind:'life-resident-shifts',worldId:'test',actorId:'owner',maxBytes:1048576});
   const open=serve=>withResidentShiftHost({worldId:'test',ownerId:'owner',directory,principal:p,playerPrincipal:player,grants:new Map([[b,'life_resident_b']]),
-    now:()=>1700000000000,pollMs:999999,autonomy:{policy:extra.policy??'goap',profile:{curiosity:100},peerProfile:{curiosity:0,music:0,sociability:0},affordances:plugin}},serve);
+    now:extra.now??(()=>1700000000000),pollMs:999999,autonomy:{commitments:extra.commitments,policy:extra.policy??'goap',profile:{curiosity:100},peerProfile:{curiosity:0,music:0,sociability:0},affordances:plugin}},serve);
   try{await test(open,disk);}finally{await rm(directory,{recursive:true,force:true});}
 }
 it.each([['legacy_bench',false],['lumen_bench',true],['prism_table',true]])('ordinary resident autonomously uses %s (effects=%s), survives reopen without replay',async(id,effects)=>{
@@ -287,5 +288,113 @@ it.each(['settle','revoke','wrong-actor','wrong-world','wrong-revision','wrong-t
       const replayed=advance(initial(),0,historical,true,[],0,scope);
       expect(replayed.enjoyment).toBe(45);expect(replayed.history[0].use.effect).toBeUndefined();
     }finally{scene.close();}
+  });
+},30000);
+
+it('claims two content-defined physical objectives from offers and retains only fresh progress across a day and reopen',async()=>{
+  const a='goal_riser',bId='goal_wheel',rw={...recipe,id:'align_rotor',steps:[{...recipe.steps[0],partName:'wheel'}]};
+  const cw=[{...criteria[0],id:'aligned',partName:'wheel'}];
+  const goal=(id,r,c,min,max)=>({id,recipeSha256:recipeIdentity(compileSkillRecipe(r,c)).sha256,requiredCheck:c[0].id,min,max,days:2});
+  const commitments=[goal('level_optics',recipe,criteria,.40,.60),goal('align_filter',rw,cw,.65,1.2)];
+  const wheel={schema:'agentscape.mechanical-draft',schemaVersion:1,name:'Filter wheel',type:'filter_wheel',
+    components:[{id:'Mount',shape:'box',position:[0,.25,0],size:[.7,.5,.55],color:'#333333'},
+      {id:'Axle',shape:'group',position:[0,.86,0],size:[1,1,1],color:'#334499',collision:false},
+      {id:'Wheel',parent:'Axle',shape:'box',position:[.18,0,0],size:[.56,.13,.15],color:'#ddaa55'}],
+    motions:[{id:'wheel',node:'Axle',type:'revolute',axis:[0,1,0],limits:[0,1.2],open:1,mass:1,stiffness:160,damping:20}]};
+  const plugin={objects:[apparatus(a),{id:bId,position:[-10.55,0,2.45],asset:wheel,purposes:[{...purpose,recipe:rw.id}]}],
+    recipes:[{recipe,criteria},{recipe:rw,criteria:cw}],authorize:q=>q.actor===actor&&[a,bId].includes(q.target)};
+  let minute=0,first,other,prior;
+  await fixture(a,false,async(open,disk)=>{
+    await open(async h=>{
+      await h.wake(p);
+      const st=h.observe(p).autonomy;
+      expect(st.commitments,JSON.stringify(st.history)).toMatchObject({actorId:actor,entries:[{days:1,status:'achieved'}]});
+      first=st.commitments.entries[0].id;prior=st.commitments.entries[0].job;
+      expect(st.history[0].use.jobs).toContain(prior);
+      expect(h.observe(player).autonomy).not.toHaveProperty('commitments');
+      expect(h.observe(b)).not.toHaveProperty('autonomy');
+      minute=60;await h.wake(p);
+      const mid=h.observe(p).autonomy;
+      expect(mid.commitments.entries,JSON.stringify(mid.history)).toHaveLength(2);
+      other=mid.commitments.entries.at(-1);expect(other.id).not.toBe(first);expect(other).toMatchObject({days:1,status:'achieved'});
+      expect(other.job).not.toBe(prior);
+    });
+    await open(async h=>{
+      expect(h.observe(p).autonomy.commitments.entries.find(e=>e.id===first).job).toBe(prior);
+      minute=1440;await h.wake(p);
+      const st=h.observe(p).autonomy;
+      expect(st.commitments.entries,JSON.stringify(st.history)).toHaveLength(2);
+      expect(st.commitments.entries.at(-1)).toMatchObject({minute:1440,days:1,status:'already-satisfied'});
+      expect(st.commitments.entries.map(e=>e.job).sort()).toEqual([prior,other.job].sort());
+    });
+    expect((await disk.read()).autonomy.commitments.entries).toHaveLength(2);
+  },{plugin,commitments,now:()=>1700000000000+minute*60000});
+},60000);
+
+
+it('replans a blocked commitment across restart/day using another permitted instrument, without rewarding the failed job',async()=>{
+  const id='jammed',spare='replacement_rail';let minute=0;
+  const def={id:'calibrate_rail',recipeSha256:effectFor().recipeSha256,requiredCheck:'raised',min:.4,max:.6,days:2};
+  const plugin={recipes:[{recipe,criteria}],objects:[apparatus(id),travelStop,{...apparatus(spare),position:[-12.25,0,-.25]}],
+    authorize:q=>q.actor===actor&&q.target===(minute===0?id:spare)};
+  await fixture(id,true,async open=>{
+    await open(async h=>{
+      await h.wake(p);const st=h.observe(p).autonomy;
+      expect(st.history.at(-1)).toMatchObject({action:action(id),status:'blocked'});expect(st.enjoyment).toBe(45);
+      expect(st.commitments.entries).toMatchObject([{id:def.id,days:0,status:'blocked'}]);
+      expect(st.commitments.entries[0]).not.toHaveProperty('job');
+      await h.pause(p,{paused:true,epoch:h.observe(p).epoch});
+    });
+    minute=1440;
+    await open(async h=>{
+      await h.wake(p);expect(h.observe(p).autonomy.history).toHaveLength(1);
+      await h.pause(p,{paused:false,epoch:h.observe(p).epoch});await h.wake(p);
+      const st=h.observe(p).autonomy,e=st.history.at(-1);
+      expect(e,JSON.stringify(st.commitments)).toMatchObject({minute,action:action(spare),status:'verified'});
+      expect(st.commitments.entries).toMatchObject([{id:def.id,days:1,lastDay:1,status:'achieved',job:e.use.jobs[0]}]);
+      expect(st.enjoyment).toBe(45); // physical progress is not a reward policy
+    });
+  },{plugin,commitments:[def],now:()=>1700000000000+minute*60000});
+},60000);
+it('does not admit arbitrary goals from a purpose, a stale recipe, an unverified part or a replayed outcome',async()=>{
+  const {residentCommitments,checkCommitmentScope}=await import('../../apps/life/domain/residents/ResidentCommitments.mjs');
+  const def={id:'calibrate_rail',recipeSha256:effectFor().recipeSha256,requiredCheck:'raised',min:.4,max:.6,days:2};
+  const recipes=[{recipe,criteria}],scope={worldKey:crypto.randomUUID(),actorId:actor,gameMinute:0};
+  for(const bad of [{...def,recipeSha256:'0'.repeat(64)},{...def,requiredCheck:'declared_by_object'},{...def,callback:'run'}])
+    expect(()=>residentCommitments([bad],recipes)).toThrow();
+  const goals=residentCommitments([def],recipes);
+  expect(goals.settle(initial(),{d:def,status:'achieved',job:crypto.randomUUID()},scope)).toBeUndefined();
+  const state={commitments:{...scope,entries:[{minute:1}]}};
+  expect(()=>checkCommitmentScope(state,scope)).toThrow('LIFE_COMMITMENT_SCOPE_MISMATCH');
+  expect(()=>checkCommitmentScope(state,{...scope,actorId:'different',gameMinute:2})).toThrow('LIFE_COMMITMENT_SCOPE_MISMATCH');
+  expect(()=>checkCommitmentScope(state,{...scope,worldKey:crypto.randomUUID(),gameMinute:2})).toThrow('LIFE_COMMITMENT_SCOPE_MISMATCH');
+});
+
+it.each(['revoke','replace','control'])('credits only a fresh bound physical job at settlement: %s',async change=>{
+  const id='test_sight',scope={worldKey:crypto.randomUUID(),actorId:actor,gameMinute:0};
+  const {residentCommitments}=await import('../../apps/life/domain/residents/ResidentCommitments.mjs');
+  const recipes=[{recipe,criteria}],def={id:'level_optics',recipeSha256:effectFor().recipeSha256,requiredCheck:'raised',min:.4,max:.6,days:2};
+  const goals=residentCommitments([def],recipes);
+  await fixture(id,false,async(open,disk)=>{
+    await open(async()=>{});
+    const s=await openScenePackage((await disk.read()).bundle);
+    let granted=true;const grant=q=>granted&&q.target===id&&q.actor===actor;
+    const catalog=residentAffordances({recipes,authorize:grant,needLevel:()=>95});
+    try{
+      const selected=catalog.rank(s,actor,initial(),0)[0];expect(selected.action).toBe(action(id));
+      const monitor=goals.begin(s,actor,selected.action,grant,scope);
+      try{
+        const use=await catalog.execute(s,actor,selected.action,async({job})=>{
+          for(let i=0;i<3600&&s.getJob(job.id).status==='running';i++){s.step();if(i%12===0)await yieldTurn();else await Promise.resolve();}
+        },scope);
+        expect(use.verified).toBe(true);
+        const ticket=monitor.finish(use);
+        if(change==='revoke')granted=false;
+        if(change==='replace'){await s.remove({id});await s.addModel(apparatus(id));}
+        const [e]=goals.settle(initial(),ticket,scope).entries;
+        expect(e).toMatchObject({days:change==='control'?1:0,status:change==='control'?'achieved':'unknown'});
+        expect(goals.settle(initial(),ticket,scope)).toBeUndefined();
+      }finally{monitor.dispose();}
+    }finally{s.close();}
   });
 },30000);

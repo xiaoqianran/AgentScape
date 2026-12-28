@@ -1,5 +1,12 @@
 import {compileSkillRecipe,inspectSkillRecipeCriteria,runSkillRecipe,
-  type SceneHandle,type SkillRecipeDocument,type SkillRecipeCriterion,type SkillRecipeResult} from 'agentscape3d-engine';
+  type MechanicalDraft,type SceneHandle,type SkillRecipeDocument,type SkillRecipeCriterion,type SkillRecipeResult} from 'agentscape3d-engine';
+const ledge:NonNullable<MechanicalDraft['surfaces']>[number]={id:'top',localPosition:[0,.1,0],size:[1,1]};
+const support={schema:'agentscape.mechanical-draft',schemaVersion:1,name:'Fixed ledge',type:'ledge',body:'fixed',
+  components:[{id:'base',parent:null,shape:'box',position:[0,0,0],size:[1,.2,1],color:'#abcdef',collision:true}],
+  motions:[],surfaces:[ledge]} satisfies MechanicalDraft;
+// @ts-expect-error A support size is a plane's two dimensions.
+const bad:typeof ledge={...ledge,size:[1,1,1]};
+void [support,bad];
 declare const scene:SceneHandle;
 const recipe:SkillRecipeDocument={schema:'agentscape.skill-recipe',schemaVersion:1,id:'open_window',version:'1.0.0',description:'Open the shade',
   slots:['device'],steps:[{slot:'device',source:'asset',name:'open',partName:'shade'}]};

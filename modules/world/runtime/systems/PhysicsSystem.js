@@ -645,6 +645,16 @@ export class PhysicsSystem {
     return {checked:true,clear:true,blockedBy:[],coverage:Object.keys(manifest.parts || {}).length?'root-only':'full-root'};
   }
 
+  // Do not resolve an overlap using a stale body or an incompletely registered compound.
+  hasPlacementColliders(id,record) {
+    const entry=this.entries.get(id);
+    if(!record || record.active===false || !entry?.body || entry.root!==record.object)return false;
+    const complete=(body,spec)=>body && this.backend.colliders(body).length===(spec?.colliders?.length??0);
+    if(!entry.rootSpec.colliders?.length || !complete(entry.body,entry.rootSpec))return false;
+    return Object.entries(record.manifest.parts??{}).every(([name,part])=>
+      !part.physics||!part.joint||complete(entry.parts.get(name)?.body,part.physics));
+  }
+
   checkBodyPose(id, targetPosition, targetRotation = null, {excludeIds = []} = {}) {
     return this.#checkCarryGeometry(id,targetPosition,targetRotation,excludeIds,false);
   }
@@ -657,20 +667,29 @@ export class PhysicsSystem {
   // Sweeps and destination overlaps share exactly the same supported shapes,
   // transforms and exclusions; keep the sweep-before-overlap precedence.
   #checkCarryGeometry(id,targetPosition,targetRotation,excludeIds,sweep) {
-    if (!this.backend.hasCapability('collision')) return {clear:false,code:'PHYSICS_CAPABILITY_UNAVAILABLE',capability:'collision'};
+    for(const capability of ['collision','scene-query'])if(!this.backend.hasCapability(capability))
+      return {clear:false,code:'PHYSICS_CAPABILITY_UNAVAILABLE',capability};
     const entry=this.entries.get(id);
-    if (!entry || entry.parts.size) return {clear:false,code:'CARRY_BODY_UNSUPPORTED'};
+    if (!entry?.body || entry.parts.size) return {clear:false,code:'CARRY_BODY_UNSUPPORTED'};
+    const colliders=this.backend.colliders(entry.body);
+    if(!colliders.length || colliders.length!==entry.rootSpec.colliders?.length)return {clear:false,code:'CARRY_COLLIDER_UNAVAILABLE'};
     const {rotation}=this.backend.bodyPose(entry.body);
     const nextRotation=targetRotation || rotation;
     const targetBody=targetPosition,excluded=new Set([id,...excludeIds]);
     const filter=this.#colliderFilterExcluding(excluded);
     this.backend.syncSceneQueries(this.world);
-    for(const [i,collider] of this.backend.colliders(entry.body).entries()) {
-      const snapshot=this.backend.colliderSnapshot(collider),spec=entry.rootSpec.colliders?.[i] || {};
-      if (!['box','cylinder','capsule'].includes(spec.shape))
+    for(const [i,collider] of colliders.entries()) {
+      const snapshot=this.backend.colliderSnapshot(collider),spec=entry.rootSpec.colliders[i];
+      if (!snapshot?.shapeRef || !['box','cylinder','capsule'].includes(spec.shape))
         return {clear:false,code:'CARRY_COLLIDER_UNSUPPORTED',collider:i,shape:spec.shape || null};
       const targetCenter=addScaledVector(targetBody,rotateVector(spec.translation || [0,0,0],nextRotation));
-      const options={excludeCollider:collider,excludeBody:entry.body,predicate:filter};
+      const source=this.colliderRuntime.get(this.backend.colliderKey(collider));
+      if(!source || source.sensor)return {clear:false,code:'CARRY_COLLIDER_UNAVAILABLE',collider:i};
+      const options={excludeCollider:collider,excludeBody:entry.body,predicate:other=>{
+        if(filter&&!filter(other))return false;
+        const target=this.colliderRuntime.get(this.backend.colliderKey(other));
+        return !target || (!target.sensor && this._collisionPairAllowed(source,target));
+      }};
       if(sweep) {
         const delta=subtractVector(targetCenter,array3(snapshot.position));
         if(dotVector(delta,delta)<=1e-12)continue;
@@ -828,9 +847,11 @@ export class PhysicsSystem {
   }
 
   /** Solver-space bounds for registered native or managed root colliders. */
-  manipulationBounds(id,partName=ROOT_PART) {
+  manipulationBounds(id,partName=ROOT_PART,{syncSceneQueries=false}={}) {
     const entry=this.entries.get(id),body=partName===ROOT_PART?entry?.body:entry?.parts.get(partName)?.body;
     if(!entry)return null;
+    // A held pose can be written between ticks; bounds and root need the same solver snapshot.
+    if(body&&syncSceneQueries&&this.backend.hasCapability('scene-query'))this.backend.syncSceneQueries(this.world);
     const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
     if(!body) {
       const part=partName===ROOT_PART?null:entry.parts.get(partName);

@@ -53,7 +53,7 @@ function reserveJob(scene,id){
 }
 const uuid=z.uuid();
 const jobPattern=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-function usable(job,actor,target,name,partName){
+export function verifiedPhysicalJob(job,actor,target,name,partName){
   const evidence=job?.result?.verification?.evidence;
   return jobPattern.test(job?.id??'')&&job.status==='succeeded'&&job.result.verification.status==='verified'&&
     job.result.outcome?.verified===true&&job.result.outcome.physicsVerified===true&&
@@ -74,7 +74,7 @@ export function stageResidentEffect(use,{policy,result,scene,actor,target,action
     if(check?.kind!=='interaction-verified'||check.verified!==true||check.targetId!==target||
       !step||step.target!==target||sourceFor(step.source)!==check.evidence.source||
       step.name.toUpperCase()!==check.expected||step.partName!==check.evidence.partName||
-      !use.jobs.includes(step.jobId)||!usable(scene.getJob(step.jobId),actor,target,check.expected,step.partName))return;
+      !use.jobs.includes(step.jobId)||!verifiedPhysicalJob(scene.getJob(step.jobId),actor,target,check.expected,step.partName))return;
     const {revision,tick}=scene.inspectPhysics({id:target});
     if(!Number.isSafeInteger(revision)||revision<0||!Number.isSafeInteger(tick)||tick<0||!reserveJob(scene,step.jobId))return;
     Object.freeze(use.jobs);Object.freeze(use);
@@ -92,7 +92,7 @@ export function settleResidentEffect(use,{action,scope,minute,before}){
       minute!==ticket.minute||scope.gameMinute!==minute||action!==ticket.action||
       !ticket.authorized()||ticket.scene.getRevision()!==ticket.revision||
       ticket.scene.inspectPhysics({id:ticket.target}).tick!==ticket.tick||
-      !usable(ticket.scene.getJob(ticket.jobId),ticket.actor,ticket.target,ticket.name,ticket.partName))return;
+      !verifiedPhysicalJob(ticket.scene.getJob(ticket.jobId),ticket.actor,ticket.target,ticket.name,ticket.partName))return;
     const {policy}=ticket,after=Math.min(100,before+policy.enjoymentDelta);
     return {kind:'resident-game-rule',policyId:policy.policyId,policySha256:policy.policySha256,
       recipeSha256:policy.recipeSha256,requiredCheck:policy.requiredCheck,jobId:ticket.jobId,

@@ -28,6 +28,17 @@ it('mechanical authoring rejects invalid parts and joint limits',()=>{
   expect(mechanicalDraftSchema.safeParse(draft).success).toBe(false);
 });
 
+it('requires mechanical supports to name an explicit, real fixed collider top surface',()=>{
+  const draft=industrialCabinetDraft(),s={id:'upper',localPosition:[0,2.13,0],size:[1.84,.73]};
+  const accepts=(surfaces,overrides={})=>mechanicalDraftSchema.safeParse({...draft,surfaces,...overrides}).success;
+  expect(accepts([s])).toBe(true);
+  expect(accepts([s,s])).toBe(false);
+  expect(accepts([{...s,localPosition:[0,2.18,0]}])).toBe(false);
+  expect(accepts([{...s,size:[1.9,.73]}])).toBe(false);
+  expect(accepts([s],{components:draft.components.map(n=>n.id==='Roof'?{...n,collision:false}:n)})).toBe(false);
+  expect(accepts([s],{motions:[],components:draft.components.filter(n=>n.id==='Roof'),body:'dynamic'})).toBe(false);
+});
+
 it('creates a multi-joint machine through GLB compiler and isolated physics verification',async()=>{
   installHeadlessAssetIO();
   const session=createSession(null,{assetModule:createAssetModule({gltfLoader:createHeadlessGLTFLoader()}),environmentFactory:()=>createBlankWorld({id:'mechanical-asset-test'})});
