@@ -37,6 +37,7 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
   }
   let records=new Map(),placements=new Map(),ready=false,busy=false,closed=false;
   const live=new Map(); // object capabilities only in memory, never in the snapshot
+  const captions=new WeakMap(); // exact trusted proof, not its serializable fields
   const owner=p=>{if(closed || p!==principal || !host.owns(principal,actorId))fail('PUBLICATION_FORBIDDEN');};
   async function operation(p,fn,restoring=false) {
     owner(p);if(busy)fail('PUBLICATION_BUSY');busy=true;
@@ -124,7 +125,12 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
       // Pin the exact verified frame; never reopen/render its stored source.
       const bytes=await blocks.read(record.frame);
       if(active(displayPrincipal)!==g||records.get(g.version)!==record||!png(bytes))fail('PUBLICATION_FORBIDDEN');
-      return {displayId:g.displayId,version:g.version,frameHash:record.frame.hash,text:record.publicText};
+      const proof=Object.freeze({displayId:g.displayId,version:g.version,frameHash:record.frame.hash,text:record.publicText});
+      captions.set(proof,()=>active(displayPrincipal)===g&&records.get(g.version)===record);
+      return proof;
+    },
+    isCaptionCurrent(proof){
+      try{return captions.get(proof)?.()===true;}catch{return false;}
     },
     restore:p=>operation(p,async()=>{
       ready=false;live.clear();records.clear();placements.clear();

@@ -83,10 +83,16 @@ export function reservePolicyTransport(policy){
     if(policyFlights.get(policy)===lease)policyFlights.delete(policy);
   };
   const lease=Object.freeze({
-    start(view,signal){
+    start(view,signal,screenObservations){
       if(started||finished)throw Error('LIFE_POLICY_LEASE_INVALID');
       started=true;
-      const task=Promise.resolve().then(()=>{signal.throwIfAborted();return policy(view,signal);});
+      const task=Promise.resolve().then(()=>{
+        signal.throwIfAborted();
+        // Project once, synchronously in the last delivery turn. A revoke
+        // after the local proof read must not leak a detached caption.
+        if(screenObservations)view.screenObservations=screenObservations();
+        return policy(view,signal);
+      });
       task.then(finish,finish); // Consume late rejection; never release on timeout alone.
       return task;
     },
@@ -95,7 +101,7 @@ export function reservePolicyTransport(policy){
   policyFlights.set(policy,lease);
   return lease;
 }
-export async function choose(plan,policy,signal,{timeoutMs=defaultPolicyTimeoutMs,reservation}={}){
+export async function choose(plan,policy,signal,{timeoutMs=defaultPolicyTimeoutMs,reservation,screenObservations}={}){
   const {choice,view,calls}=plan;
   if(!validPolicyTimeout(timeoutMs))throw Error('LIFE_POLICY_TIMEOUT_INVALID');
   if(signal?.aborted)return null;
@@ -114,7 +120,7 @@ export async function choose(plan,policy,signal,{timeoutMs=defaultPolicyTimeoutM
     if(signal?.aborted){stop();return null;}
     // Keep history and approved choices host-owned. Race the actual transport
     // even when the callback never observes its abort signal.
-    const value=await Promise.race([lease.start(structuredClone(view),request.signal),stopped]);
+    const value=await Promise.race([lease.start(structuredClone(view),request.signal,screenObservations),stopped]);
     if(signal?.aborted)return null;
     const action=value?.actionId;
     if(!request.signal.aborted&&value&&Object.keys(value).length===1&&view.actions.includes(action))

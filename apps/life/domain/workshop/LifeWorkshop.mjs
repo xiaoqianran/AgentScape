@@ -34,7 +34,7 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
     const creative=bindAgentCreativeTool(host,scope),draft=bindAgentArtifactFile(host,scope);
     const reviewCreative=bindAgentCreativeTool(host,{actorId:reviewerRole.actorId,principal:reviewerPrincipal});
     let publication,timer,unregisterReader,readGrant=null,busy=false,closed=false,active=Promise.resolve();
-    const abort=new AbortController();
+    const abort=new AbortController(),captions=new WeakMap();
     const author=()=>{if(closed||!roles.active(authorRole))fail('LIFE_WORKSHOP_FORBIDDEN');};
     const reviewer=()=>{if(closed||!roles.active(reviewerRole))fail('LIFE_WORKSHOP_FORBIDDEN');};
     const notify=active=>Promise.resolve(onDisplay(active)).catch(()=>{});
@@ -128,7 +128,11 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
           signal?.throwIfAborted();
           if(!allowed())fail('LIFE_WORKSHOP_FORBIDDEN');
           if(!sight.visible())fail('LIFE_SCREEN_NOT_VISIBLE');
+          captions.set(proof,()=>!signal?.aborted&&allowed()&&sight.visible()&&publication.isCaptionCurrent(proof));
           return proof;
+        },
+        isScreenCurrent(proof){
+          try{return captions.get(proof)?.()===true;}catch{return false;}
         },
         registerActor(server,role){
           if(role===authorRole){author();registerHomeAuthorTools(server,pair.author);return true;}

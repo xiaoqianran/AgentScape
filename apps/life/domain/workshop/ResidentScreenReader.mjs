@@ -18,6 +18,7 @@ export function createResidentScreenReader({roles,readerRoles}={}){
   }
   const {owner,worldId}=first;
   let scene=null,workshop=null,generation=0;
+  const observations=new WeakMap();
   const matchesScope=scope=>scope?.ownerId===owner&&scope?.worldId===worldId;
   const reader=Object.freeze({
     matchesScope,
@@ -48,11 +49,19 @@ export function createResidentScreenReader({roles,readerRoles}={}){
         const proof=await Promise.race([source.readScreen(role,{signal:guard}),elapsed]);
         if(!proof||guard.aborted||epoch!==generation||scene!==current||workshop!==source||!isWorkshopScreenReader(source)||role.actorId!==actorId||!roles.active(role))return [];
         if(proof.displayId!==workshopDisplayId)throw fail();
-        return [residentScreenObservation(proof)];
+        const result=Object.freeze([residentScreenObservation(proof)]);
+        observations.set(result,()=>!guard.aborted&&epoch===generation&&scene===current&&workshop===source&&
+          isWorkshopScreenReader(source)&&role.actorId===actorId&&roles.active(role)&&source.isScreenCurrent(proof));
+        return result;
       }catch(error){
         if(guard.aborted||denied.has(error?.code)||epoch!==generation)return [];
         throw error;
       }finally{guard.removeEventListener('abort',stop);}
+    },
+    // Last synchronous delivery turn only: a detached or forged array cannot
+    // carry observations after revocation, scene changes, or an expired slot.
+    current(result){
+      try{return observations.get(result)?.()===true?result:[];}catch{return [];}
     }
   });
   readers.add(reader);return reader;

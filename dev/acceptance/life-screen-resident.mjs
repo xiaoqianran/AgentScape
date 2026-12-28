@@ -26,7 +26,7 @@ const directory=await mkdtemp(join(tmpdir(),'life-screen-host-'));
 const worldId='hosted-caption-town',ownerId='screen-owner',principal={},playerPrincipal={};
 const [actor,author]=residentIds,caption='Workshop exhibition opens at noon',privateDraft='Unpublished private alternate text';
 const expected={kind:'published-screen-text',displayId:'creation_studio_display',text:caption};
-let browser,server,bridge,session,timer,reader,workshopProof;
+let browser,server,bridge,session,timer,reader,workshopProof,revokedBeforeTransport=false;
 const requests=[],faults=[];
 const apiKey=randomBytes(24).toString('hex');
 const anchor=Date.now();let minute=0;
@@ -111,16 +111,35 @@ try{
       await authored.setTransform({id:actor,transform:{position:[14,0,.7],quaternion:[0,0,0,1]}});
       await readDisk.write({...saved,bundle:(await authored.save()).value});
     }finally{authored.close();}
-    await open(policy,async host=>{
+    let raceProof;
+    await open((view,signal)=>{
+      if(raceProof)revokedBeforeTransport=reader.current(raceProof).length===0;
+      return policy(view,signal);
+    },async host=>{
       // Previous publication's actor/scene grant can never resurrect after open.
       assert.deepEqual(await reader.read(actor),[]);
-      await authorize();assert.deepEqual(await reader.read(actor),[expected]);
+      await authorize();const valid=await reader.read(actor);assert.deepEqual(valid,[expected]);
+      assert.deepEqual(reader.current(valid),[expected]);assert.deepEqual(reader.current([...valid]),[]);
+      await authorize();assert.deepEqual(reader.current(valid),[]); // same version, different grant incarnation
       assert.deepEqual(await reader.read(author),[]);
       await workshop.author.save('<h2>'+privateDraft+'</h2>');
       await workshop.author.preview();assert.equal(await hash(await workshop.frame()),workshopProof.frameHash);
       const after=await check(host,2,[expected]);assert.equal(after.fault,false);
-      await workshop.author.revoke();assert.deepEqual(await reader.read(actor),[]);
-      await check(host,3,[]);
+      // Inject a real revoke after the local read's last role check, but before
+      // the queued policy callback. The world, role registry, grant, CAS frame
+      // and HTTP transport are real; only this deterministic timing is injected.
+      raceProof=await reader.read(actor);assert.deepEqual(raceProof,[expected]);
+      const originalActive=roles.active.bind(roles);let checks=0,revocation;
+      roles.active=role=>{
+        const active=originalActive(role);
+        if(role===readerRole&&++checks===4)queueMicrotask(()=>{revocation=workshop.author.revoke();});
+        return active;
+      };
+      try{await check(host,3,[]);}
+      finally{roles.active=originalActive;await revocation;}
+      assert.ok(revocation,'the real pre-transport revocation must occur');
+      assert.equal(revokedBeforeTransport,true);
+      assert.deepEqual(await reader.read(actor),[]);
     });
     reader.attach(null);
     assert.equal(reader.screenScene(),null);
@@ -133,7 +152,8 @@ try{
     assert.deepEqual(faults,[]);
   });
   assert.equal(browser.contexts().length,0);
-  console.log(JSON.stringify({worldId,modelRequests:requests.length,observations:requests.map(v=>v.screenObservations??[]),
+  assert.equal(revokedBeforeTransport,true);
+  console.log(JSON.stringify({worldId,modelRequests:requests.length,observations:requests.map(v=>v.screenObservations??[]),revokedBeforeTransport,
     exactPublicFrame:true,privateDraftExcluded:true,hostRestartRequiresGrant:true,notPersisted:true,defaultDisabled:true,contexts:browser.contexts().length}));
 }finally{
   reader?.attach(null);clearInterval(timer);

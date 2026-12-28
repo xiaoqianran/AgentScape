@@ -48,13 +48,17 @@ resident model. A new host must explicitly grant access again. This is an
 optional trusted host adapter, not automatic registration in Hosted Life.
 
 For an embedded Hosted Life host, construct createResidentScreenReader with
-its actual authenticated registry and exact reader roles. Give its screenScene`nresolver to withLifeWorkshop, attach the live workshop only during its serve
+its actual authenticated registry and exact reader roles. Give its screenScene
+resolver to withLifeWorkshop, attach the live workshop only during its serve
 callback, and pass the branded service as screenReader to
 withResidentShiftHost (or the trusted Node startLifeHttpHost composition).
 The host rebinds on real scene recovery, detaches on close, and only reads at
 a reserved model decision, outside the world mutation queue with a one-second
-local deadline. The model receives only screenObservations, and these are not
-recorded in resident memory or checkpoints. Defaults start no workspace or
+local deadline. The exact opaque proof and its role, grant, scene and physical
+visibility are synchronously rechecked immediately before the policy callback;
+revoked or stale observations are omitted without a second CAS read or model
+call. Data legitimately sent before revocation cannot be recalled. The model
+receives only screenObservations, never recorded in memory or checkpoints. Defaults start no workspace or
 renderer, accept no wire callback, and send no screen field. See
 dev/acceptance/life-screen-resident.mjs for the actual embedded host and
 loopback model-transport acceptance.

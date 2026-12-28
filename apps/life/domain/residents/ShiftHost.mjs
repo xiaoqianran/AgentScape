@@ -386,6 +386,7 @@ export async function withResidentShiftHost(options,serve){
           });
           if(!snapshot||closed||snapshot.signal.aborted)return;
           const {signal,intent,state,minute,reservation}=snapshot;
+          let screenObservations;
           if(reservation&&screenReader){
             // No additional world mutation or model slot. The branded local
             // reader owns a bounded deadline and rechecks the live grant.
@@ -393,9 +394,9 @@ export async function withResidentShiftHost(options,serve){
             try{observations=await screenReader.read(resident,{signal});}
             catch{console.warn('Life public screen observation unavailable');}
             if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
-            intent.view={...intent.view,screenObservations:observations};
+            screenObservations=()=>screenReader.current(observations);
           }
-          const decision=await choose(intent,policy,signal,{timeoutMs:policyTimeoutMs,reservation});
+          const decision=await choose(intent,policy,signal,{timeoutMs:policyTimeoutMs,reservation,screenObservations});
           if(!decision||closed||signal.aborted)return;
           await enqueue(async()=>{
             if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
