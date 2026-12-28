@@ -220,10 +220,11 @@ export async function importSourceZip(input) {
   if(!(input instanceof Uint8Array)&&(!Number.isSafeInteger(input.size)||input.size<0||input.size>maxBytes))throw fail('CODE_PROJECT_LIMIT');
   const bytes=input instanceof Uint8Array?input:new Uint8Array(await input.arrayBuffer());
   if(bytes.length>maxBytes)throw fail('CODE_PROJECT_LIMIT');
-  const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+  const {unzipSync,FlateErrorCode}=await import('three/addons/libs/fflate.module.js');
   // Check ZIP central-directory sizes before allocating output buffers.
   const declared=new Map();const seen=new Set();let total=0,count=0;
-  const archive=unzipSync(bytes,{filter:({name,originalSize})=>{
+  let archive;
+  try { archive=unzipSync(bytes,{filter:({name,originalSize})=>{
     if(++count>maxEntries)throw fail('PROJECT_FILE_COUNT_LIMIT');
     const directory=name.endsWith('/');
     const path=directory?name.slice(0,-1):name;
@@ -235,7 +236,11 @@ export async function importSourceZip(input) {
     if(directory||excluded(path))return false;
     declared.set(path,originalSize);
     return true;
-  }});
+  }}); } catch(error) {
+    // r188 checks local/central ZIP metadata consistency before the size filter.
+    if(error?.code===FlateErrorCode.InvalidZipData) throw fail('PROJECT_ARCHIVE_INVALID');
+    throw error;
+  }
   const entries=Object.entries(archive).map(([path,data])=>{
     if(declared.get(path)!==data.length)throw fail('PROJECT_FILE_SIZE_INVALID',path);
     return {path,file:{size:data.length,text:async()=>new TextDecoder('utf-8',{fatal:true}).decode(data),arrayBuffer:async()=>data}};

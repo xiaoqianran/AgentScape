@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { REVISION } from 'three';
 import { unzipSync, strFromU8 } from 'three/addons/libs/fflate.module.js';
 import { importSourceFolder, importSourceZip, exportSourceFolder, sourceImportOperations } from '../../apps/studio/code-project/SourceFolder.js';
 import { openCodeProject } from '../../application/native-scene/CodeProject.js';
@@ -76,7 +77,15 @@ describe('source archive and resource admission',()=>{
     const zip=zipSync({'main.js':strToU8(main)});
     const view=new DataView(zip.buffer,zip.byteOffset,zip.byteLength);
     for(let i=0;i<zip.length-46;i++)if(view.getUint32(i,true)===0x02014b50){view.setUint32(i+24,256*1024*1024+1,true);break;}
-    await expect(importSourceZip(zip)).rejects.toThrow('CODE_PROJECT_LIMIT');
+    // The inconsistent archive is rejected by r188's stricter ZIP parser.
+    // Legacy r187 can reject inside the unchanged size filter instead.
+    await expect(importSourceZip(zip)).rejects.toThrow(REVISION==='187'?'CODE_PROJECT_LIMIT':'PROJECT_ARCHIVE_INVALID');
+  });
+  it('rejects an oversized source before reading any bytes and rejects an invalid archive',async()=>{
+    let read=false;
+    await expect(importSourceZip({size:256*1024*1024+1,arrayBuffer(){read=true;throw Error('must not read')}})).rejects.toThrow('CODE_PROJECT_LIMIT');
+    expect(read).toBe(false);
+    await expect(importSourceZip(new Uint8Array([1,2,3,4]))).rejects.toThrow('PROJECT_ARCHIVE_INVALID');
   });
   it('supports legacy embedded resources and wrapper directories',async()=>{
     const {zipSync,strToU8}=await import('three/addons/libs/fflate.module.js');
