@@ -14,7 +14,7 @@ const cases=[{id:'approach_north',actorPosition:[0,0,0]},{id:'approach_offset',o
 const contract=[
   'Create a themed exhibit from scratch on builtin blank-world (floor and light only).',
   'Choose the world name and 3–6 original spatially separated models; EVERY asset must be a mechanical-draft, no builtin props.',
-  'Use model.position in metres (not transform), y=0, centres at least 1m apart, |x|,|z|<=8.',
+  'Use model.position in metres (not transform), y=0, leave real collider clearance and accessible paths, |x|,|z|<=8.',
   'Exactly one interactive model id=device. A visitor at [0,0,0] faces +Z: leave the mechanism visible and approachable from there. No central aisle or fixed placement is required. Choose its single joint, shape, motion, colours and construction.',
   'Add a small stable plinth, a root-level pivot group, and a collision-enabled moving child above (with clearance from) the plinth. Vertical slide or rotation.',
   'Recipe: slots=["device"], two steps source=asset: open then close on the same partName, equal to your motion id. Add purposes=[{need:"curiosity",recipe:<your recipe id>,version:"1.0.0"}] only to device.',
@@ -28,15 +28,13 @@ function checkExhibit({world,recipe}){
   const fail=()=>{throw failure('WORLD_EXHIBIT_CONTRACT');};
   if(world.environment.id!==environment||world.models.length<3||world.models.length>6||
     recipe.slots.join(',')!=='device'||recipe.steps.map(s=>s.name).join(',')!=='open,close')fail();
-  const positions=[];
   for(const m of world.models){
     const p=m.position,a=m.asset,active=m.id==='device';
     if(!p||p[1]!==0||Math.abs(p[0])>8||Math.abs(p[2])>8)throw failure('WORLD_EXHIBIT_OFF_FLOOR');
     if(a?.schema==='agentscape.mechanical-draft'&&a.components.some(c=>c.size.some(v=>v>6)||c.position.some(v=>Math.abs(v)>4)))throw failure('WORLD_EXHIBIT_LOCAL_EXTENTS');
     if(m.id===actorId||m.transform||m.interactionPoints||
-      positions.some(q=>Math.hypot(q[0]-p[0],q[2]-p[2])<1)||a?.schema!=='agentscape.mechanical-draft'||
+      a?.schema!=='agentscape.mechanical-draft'||
       a.components.length>8||a.motions.length!==(active?1:0)||a.body==='dynamic')fail();
-    positions.push(p);
     if(active){
       const purpose=m.purposes?.[0];
       if(m.purposes?.length!==1||purpose.need!=='curiosity'||purpose.recipe!==recipe.id||purpose.version!==recipe.version||
@@ -70,7 +68,8 @@ export async function canonicalizeExhibit(json,audit){
 export async function proposeWorldFromBrief(brief,options,{signal}={}){
   if(typeof brief!=='string'||!brief.trim()||brief.length>600)throw failure('WORLD_BRIEF_INVALID');
   const normalization=[];
-  const create=createEvolutionCreator({...options,authoringInstructions:contract,adaptProposal:data=>canonicalizeExhibit(data,normalization)}),isolated=createIsolatedSkillTrialFactory({allowedEnvironments:[environment]});
+  const create=createEvolutionCreator({...options,authoringInstructions:contract,adaptProposal:data=>canonicalizeExhibit(data,normalization)}),
+    isolated=createIsolatedSkillTrialFactory({allowedEnvironments:[environment],verifyLayout:true,actorQuaternion:[0,1,0,0]});
   const result=await create({trigger:{kind:'user-request',id:'world_exhibit',summary:brief},
     capabilities:[{source:'asset',name:'open'},{source:'asset',name:'close'}],criteria,cases,signal,
     openTrial:args=>{checkExhibit(args.candidate);return isolated(args);}});

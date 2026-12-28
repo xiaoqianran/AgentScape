@@ -72,7 +72,8 @@ async function exhibit(){
 
 async function processWorld(){
   const {proposeProcessWorld}=await import('./ProcessBlueprint.mjs');
-  const report=await proposeProcessWorld(brief,{proposal,configuration:options.configuration,onCandidate:data=>write('candidate-raw.json',data)});
+  const report=await proposeProcessWorld(brief,{proposal,configuration:options.configuration,onCandidate:data=>write('candidate-raw.json',data),
+    onRound:round=>write('round-'+String(round.round).padStart(2,'0')+'.json',round)});
   if(report.spec)await write('blueprint.json',report.spec);
   await write('trial-report.json',{...report,model:origin==='llm'?modelId:null});
   console.log(JSON.stringify({status:report.status,reason:report.reason,usage:report.usage,model:origin==='llm'?modelId:null}));

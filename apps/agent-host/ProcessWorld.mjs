@@ -15,16 +15,18 @@ const actor='visitor',codecs=[powerBusStateCodec,planterStateCodec],watts=1000;
 const fail=code=>{throw Error(code);};
 const defaults=Object.freeze({bedC:22,soilL:.4});
 const validNumber=x=>typeof x==='number'&&Number.isFinite(x);
-async function waitJob({scene,job,beforeStep,maxSteps=2400,budgeted=false}){
+async function waitJob({scene,job,beforeStep,maxSteps=2400,budgeted=false,signal}){
   for(let t=0;t<maxSteps;t++){
     if(scene.getJob(job.id).status!=='running')return;
+    if(signal?.aborted)break;
     beforeStep?.();scene.step();if(t%12===0)await yieldTurn();else await Promise.resolve();
   }
   if(scene.getJob(job.id).status==='running')scene.cancelJob(job.id);
-  await scene.waitJob(job.id);if(!budgeted)fail('PROCESS_JOB_TIMEOUT');
+  await scene.waitJob(job.id);signal?.throwIfAborted();if(!budgeted)fail('PROCESS_JOB_TIMEOUT');
 }
 
-export async function openProcessWorld(report,{expectedDigest,authorize,allowUse,initialWaterL=2,supplyOn=true,thresholds=defaults}={}){
+export async function openProcessWorld(report,{expectedDigest,authorize,allowUse,initialWaterL=2,supplyOn=true,thresholds=defaults,signal}={}){
+  signal?.throwIfAborted();
   if(typeof allowUse!=='function'||!validNumber(initialWaterL)||initialWaterL<0||initialWaterL>4||typeof supplyOn!=='boolean')fail('PROCESS_HOST_CONFIG');
   if(!thresholds||!validNumber(thresholds.bedC)||thresholds.bedC<0||thresholds.bedC>60||!validNumber(thresholds.soilL)||thresholds.soilL<0||thresholds.soilL>1)fail('PROCESS_GOAL_INVALID');
   const {bedC,soilL}=thresholds,checks=[{id:'warm',metric:'bedC',min:bedC},{id:'wet',metric:'soilL',min:soilL}];
@@ -111,7 +113,7 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
         if(maintenance)maintenance.budget--;
         sweep();
       };
-      const pump=args=>waitJob({...args,beforeStep:beforeMaintenanceStep,maxSteps:remaining(),budgeted:!!maintenance});
+      const pump=args=>waitJob({...args,beforeStep:beforeMaintenanceStep,maxSteps:remaining(),budgeted:!!maintenance,signal:signal??args.signal});
       const see=()=>catalog.rank(scene,actor,{energy:85,enjoyment:30,history:[],pressure:pressure()},0);
       const select=()=>see().filter(o=>!latched.has(o.resource.slice(7)));
       async function operate(action){
@@ -143,6 +145,7 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
       async function act(seen=new Map()){
         const trace=[],tried=new Set(),visited=new Set();let scanned=false;
         for(let round=0;round<6&&remaining()>0;round++){
+          signal?.throwIfAborted();
           if(maintenance?.unavailable)break;
           const perception=scene.observeAgents({actorIds:[actor],view:'actor'}).observations[0];
           const offers=select().filter(o=>!tried.has(o.action));
@@ -190,6 +193,7 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
       }
       async function solve(){
         const trace=await act();
+        signal?.throwIfAborted();
         step(240);return {goal:goal.verify(),read:read(),trace};
       }
       async function maintain({windows=3,ticks=900,band={bedC:[bedC,Math.min(60,bedC+2)],soilL:[soilL,Math.min(1,soilL+.2)]}}={}){
@@ -258,9 +262,11 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
   };
   try{
     for(const m of world.models){
+      signal?.throwIfAborted();
       const result=await host.addModel({...m,id:live.get(m.id)});
       if(result.status!=='succeeded'||result.admission?.status!=='ready')fail('PROCESS_PLACEMENT_FAILED');
     }
+    signal?.throwIfAborted();
     return mounted(host,allowUse);
   }catch(error){if(host.getLifecycleState()!=='closed')host.close();throw error;}
 }

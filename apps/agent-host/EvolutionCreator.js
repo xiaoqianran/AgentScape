@@ -1,5 +1,6 @@
 import { proposeSkillCandidate } from '../../application/skills/SkillRecipeTrials.js';
 import { requestJsonProposal } from './TaskModelClient.js';
+import { assetDigest } from '../../modules/asset/model/AssetInputContracts.js';
 
 const fail = code => Object.assign(new Error(code), {code});
 const code = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(value) ? value : null;
@@ -37,6 +38,77 @@ const feedbackOf = report => ({
   reasons:[...new Set([report.reason,...(report.trials??[]).filter(t=>!t.passed).map(t=>t.reason)].map(code).filter(Boolean))].slice(0,8)
 });
 
+// A call owns only its proposal; a trusted evaluation adapter owns trials.
+// The actual previous assistant response is part of the next request, rather
+// than a fresh prompt with inferred/reconstructed candidate data.
+export async function runProposalRounds({input,systemPrompt,provider,configuration,request,
+  maxAttempts=2,maxTokens=2200,timeoutMs=55000,maxElapsedMs=175000,signal,
+  evaluate,describeFeedback=feedbackOf,onRound,onCandidate,onUsage}){
+  if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>3||
+    !Number.isInteger(maxTokens)||maxTokens<1||maxTokens>8192||
+    !Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>60000||
+    !Number.isInteger(maxElapsedMs)||maxElapsedMs<1000||maxElapsedMs>180000||
+    Boolean(provider)===Boolean(configuration)||typeof evaluate!=='function')
+    throw fail('EVOLUTION_BUDGET_INVALID');
+  const deadline=AbortSignal.timeout(maxElapsedMs),sessionSignal=signal?AbortSignal.any([signal,deadline]):deadline;
+  const continuation=[],attempts=[];
+  let calls=0,measuredCalls=0,totalTokens=0,feedback=null,report=null;
+  const modelUsage=total=>{totalTokens+=total;measuredCalls++;onUsage?.(total);};
+  for(let round=1;round<=maxAttempts&&!sessionSignal.aborted;round++){
+    const started=Date.now();
+    let messages=null,completion=null,candidate=null,proposalError=null,called=false;
+    const propose=async(callSignal=sessionSignal)=>{
+      if(called)throw fail('EVOLUTION_DUPLICATE_CALL');
+      called=true;
+      const localSignal=callSignal===sessionSignal?callSignal:AbortSignal.any([callSignal,sessionSignal]);
+      try{
+        if(provider)calls++;
+        const data=provider?await provider.propose({...input,feedback:structuredClone(feedback),signal:localSignal}):
+          await requestJsonProposal({...input,feedback:null},{configuration,request,signal:localSignal,timeoutMs,maxTokens,
+            systemPrompt,continuation,onUsage:modelUsage,onMessages:value=>{messages=value;calls++;},onCompletion:value=>{completion=value;}});
+        // Hosted model output has already been parsed as JSON. Preserve the
+        // old provider validation boundary unless the caller requests an audit.
+        if(configuration||onCandidate||onRound){
+          candidate=structuredClone(data);
+          await onCandidate?.(structuredClone(candidate),round);
+        }
+        return data;
+      }catch(error){
+        proposalError=code(error.message)||'TASK_COMPILER_MODEL_FAILED';
+        throw error;
+      }
+    };
+    report=await evaluate({propose,signal:sessionSignal,round});
+    const recoverable=completion?.content!==null&&completion?.content!==undefined&&
+      ['TASK_COMPILER_RESPONSE_INVALID','TASK_COMPILER_OUTPUT_TRUNCATED'].includes(proposalError);
+    if(recoverable&&report.status==='provider-failed')
+      report={...report,status:'rejected',reason:proposalError};
+    feedback=describeFeedback(report);
+    let raw=completion?.content??null;
+    if(raw===null&&candidate!==null){
+      try{raw=JSON.stringify(candidate)??null;}catch{candidate=null;}
+    }
+    const attempt={...feedback,candidateDigest:report.candidateDigest??null,reportDigest:report.digest??null,
+      rawDigest:raw===null?null:await assetDigest(new TextEncoder().encode(raw))};
+    attempts.push(attempt);
+    // Audit only model messages and bounded content, never provider headers or
+    // arbitrary upstream error bodies. This is a private owner-side callback.
+    if(onRound){
+      await onRound({round,...attempt,elapsedMs:Date.now()-started,messages,completion,candidate,
+        proposalError});
+    }
+    if(report.status!=='rejected'||sessionSignal.aborted||round===maxAttempts)break;
+    if(configuration){
+      if(typeof completion?.content!=='string')break;
+      continuation.push({role:'assistant',content:completion.content},
+        {role:'user',content:JSON.stringify({instruction:'Revise your previous complete JSON proposal using these diagnostics. Return a complete replacement JSON; do not change the verification rules or claim success.',feedback})});
+    }
+  }
+  const status=sessionSignal.aborted?'cancelled':report?.status??'cancelled';
+  return {status,attempts,usage:{calls,maxAttempts,measuredCalls,totalTokens:measuredCalls?totalTokens:null,
+    maxOutputTokensPerCall:configuration?maxTokens:null},report:sessionSignal.aborted?null:report};
+}
+
 /**
  * Optional, explicitly invoked Node Agent Host entrypoint. It reuses the task
  * model client and the existing candidate/trial gate; no new worker, timer,
@@ -45,7 +117,8 @@ const feedbackOf = report => ({
  */
 export function createEvolutionCreator({
   provider, configuration, request, providerId='evolution-model',
-  maxAttempts=2, maxTokens=4096, timeoutMs=20_000, onUsage, authoringInstructions='', adaptProposal
+  maxAttempts=2, maxTokens=4096, timeoutMs=20_000, onUsage, authoringInstructions='', adaptProposal,
+  onRound,onCandidate,maxElapsedMs
 } = {}) {
   if (typeof authoringInstructions!=='string'||authoringInstructions.length>3000||Boolean(provider)===Boolean(configuration) ||
       !Number.isInteger(maxAttempts) || maxAttempts<1 || maxAttempts>3 ||
@@ -59,42 +132,15 @@ export function createEvolutionCreator({
     const {problem,source} = problemOf(trigger);
     const plan = structuredClone({capabilities,criteria,cases});
     active=true;
-    let calls=0, totalTokens=0, measuredCalls=0, report=null, feedback=null;
-    const attempts=[];
-    const modelUsage = total => {
-      totalTokens+=total;
-      measuredCalls++;
-      onUsage?.(total);
-    };
     try {
-      for (let round=0;round<maxAttempts && !signal?.aborted;round++) {
-        const proposalProvider = {
-          kind:provider?.kind ?? 'llm',id:provider?.id ?? providerId,
-          propose:({problem,capabilities,signal})=>{
-            calls++;
-            // Only bounded reason codes leave a failed trial; held-out layouts,
-            // acceptance criteria, files and live Scene references do not.
-            const input={problem,capabilities,trigger:{kind:source.kind,...(source.reason?{reason:source.reason}:{})},feedback:structuredClone(feedback)};
-            return provider
-              ? provider.propose({...input,signal})
-              : requestJsonProposal(input,{configuration,request,signal,timeoutMs,
-                maxTokens,systemPrompt:[CREATOR_PROMPT,authoringInstructions].filter(Boolean).join('\n'),onUsage:modelUsage});
-          }
-        };
-        report=await proposeSkillCandidate({problem,...plan,provider:proposalProvider,openTrial,timeoutMs,signal,adaptProposal});
-        feedback=feedbackOf(report);
-        attempts.push({...feedback,candidateDigest:report.candidateDigest??null,reportDigest:report.digest??null});
-        if (report.status!=='rejected') break;
-      }
-      return {
-        status:signal?.aborted?'cancelled':report?.status??'cancelled',
-        source:{...source,problemId:problem.id},attempts,
-        usage:{calls,maxAttempts,measuredCalls,totalTokens:measuredCalls?totalTokens:null,
-          maxOutputTokensPerCall:configuration?maxTokens:null},
-        // Preserve the original report identity: only separate, trusted
-        // approveSkillRecipeTrials with an exact digest can admit it.
-        report:signal?.aborted?null:report
-      };
+      const result=await runProposalRounds({input:{problem,capabilities:plan.capabilities,
+        trigger:{kind:source.kind,...(source.reason?{reason:source.reason}:{})}},
+        systemPrompt:[CREATOR_PROMPT,authoringInstructions].filter(Boolean).join('\n'),
+        provider,configuration,request,maxAttempts,maxTokens,timeoutMs,maxElapsedMs,signal,onUsage,onRound,onCandidate,
+        evaluate:({propose,signal})=>proposeSkillCandidate({problem,...plan,
+          provider:{kind:provider?.kind??'llm',id:provider?.id??providerId,propose:({signal})=>propose(signal)},
+          openTrial,timeoutMs,signal,adaptProposal})});
+      return {...result,source:{...source,problemId:problem.id}};
     } finally { active=false; }
   };
 }
