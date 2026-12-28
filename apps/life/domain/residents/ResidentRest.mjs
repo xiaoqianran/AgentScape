@@ -129,4 +129,3 @@ export async function performResidentRest(scene,{actorId,waitJob,mode='sit',id,s
     return denied(error.code||'REST_FAILED',jobs);
   }finally{if(!retired)mount?.dispose();}
 }
-
