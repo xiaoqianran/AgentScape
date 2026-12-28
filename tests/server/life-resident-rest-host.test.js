@@ -8,6 +8,10 @@ import {residentIds} from '../../apps/life/district.js';
 import {actionEffects} from '../../apps/life/districtActivities.js';
 import {advance,initial} from '../../apps/life/domain/residents/ResidentRuntime.mjs';
 import {prepare} from '../../apps/life/domain/residents/ResidentPair.mjs';
+import {ownerSnapshotFile} from '../../apps/agent-host/OwnerSnapshotFile.mjs';
+import {openScenePackage} from '../../application/scene/ScenePackage.js';
+import {lifeEconomyCodec} from '../../apps/life/domain/economy/LifeEconomy.js';
+import {installHeadlessAssetIO} from '../../apps/mcp-server/HeadlessAssetIO.js';
 
 const chooseRest=async view=>({actionId:view.actions.includes('rest')?'rest':view.actions.includes('home')?'home':view.actions[0]});
 for(const mode of ['sit','lie','denied'])it('authenticated Life resident selects '+mode+' rest using only explicit grants',async()=>{
@@ -88,3 +92,71 @@ it('does not credit legacy timer-only rest or recreate missing supports on an ex
     });
   }finally{await rm(directory,{recursive:true,force:true});}
 },60000);
+
+
+// Both optional supports must compose with the ordinary district's actual
+// commerce route and the stationary player, not require an empty test room.
+it.each(['sit','lie'])('keeps both supports usable and the home carrying route clear (%s)',async mode=>{
+  installHeadlessAssetIO();
+  const directory=await mkdtemp(join(tmpdir(),'life-rest-composed-')),principal={};
+  const worldId='composed-town',ownerId='owner',definitions=residentRestFixtures();
+  let minute=0,action,prior;
+  const options={directory,principal,worldId,ownerId,now:()=>1700000000000+minute*60000,pollMs:999999,
+    autonomy:{policy:view=>({actionId:action}),rest:{definitions,authorize:({actorId,targetId,mode:requested})=>
+      actorId===residentIds[0]&&definitions.some(d=>d.id===targetId&&d.mode===requested)}}};
+  const route=mode==='sit'?[[0,'home'],[60,'rest']]:
+    [[0,'work_cafe'],[60,'buy_lamp'],[1440,'place_lamp'],[1500,'home'],[1560,'rest']];
+  try{
+    for(const [at,next] of route){
+      minute=at;action=next;
+      await withResidentShiftHost(options,async host=>{
+        const before=host.observe(principal).autonomy;
+        if(prior){
+          expect(before.history).toEqual(prior.history);
+          expect(before.balance).toBe(prior.balance);
+          expect(before.energy).toBe(prior.energy);
+        }
+        await host.wake(principal);prior=host.observe(principal).autonomy;
+        const event=prior.history.at(-1);
+        expect(event).toMatchObject({minute:at,action:next,status:'verified'});
+        if(next==='rest'){
+          expect(event.rest).toMatchObject({mode,targetId:mode==='sit'?'rest_seat':'rest_bed',
+            entry:mode==='sit'?'seated':'lying',exit:'standing',physicsVerified:false,loadBearingVerified:false});
+          expect(event.rest.jobs).toHaveLength(3);
+          expect(event.rest.points).toHaveLength(mode==='sit'?3:6);
+          expect(prior.energy).toBe(Math.min(100,before.energy+40));
+        }
+      });
+    }
+    const disk=ownerSnapshotFile(directory,{kind:'life-resident-shifts',worldId,actorId:ownerId,maxBytes:1048576});
+    const saved=await disk.read(),scene=await openScenePackage(saved.bundle,{extensionCodecs:[lifeEconomyCodec]});
+    try{
+      expect(saved.autonomy.history).toEqual(prior.history);
+      for(const definition of definitions){
+        const actual=scene.inspectPhysics({id:definition.id}).position;
+        actual.forEach((value,index)=>expect(value).toBeCloseTo(definition.position[index],5));
+      }
+      if(mode==='lie'){
+        expect(prior).toMatchObject({lampOwned:true,lampInstalled:true,balance:4});
+        expect(prior.ledger.map(r=>({kind:r.kind,amount:r.amount}))).toEqual([{kind:'wage',amount:12},{kind:'purchase',amount:8}]);
+        expect(scene.verify([{id:'lamp',kind:'relation-exists',subject:'shop_lamp',predicate:'ON',object:'home_desk'}]).verification.status).toBe('verified');
+      }
+    }finally{scene.close();}
+  }finally{await rm(directory,{recursive:true,force:true});}
+},60000);
+
+it('does not relocate a previously authored support when the example layout changes',async()=>{
+  installHeadlessAssetIO();
+  const directory=await mkdtemp(join(tmpdir(),'life-rest-authored-')),principal={};
+  const worldId='authored-town',ownerId='owner',definitions=residentRestFixtures(),old=[-5.95,0,.9];
+  const original=structuredClone(definitions);original.find(d=>d.mode==='sit').position=old;
+  const open=defs=>withResidentShiftHost({directory,principal,worldId,ownerId,now:()=>1700000000000,pollMs:999999,
+    autonomy:{rest:{definitions:defs,authorize:()=>true}}},()=>{});
+  try{
+    await open(original);await open(definitions);
+    const disk=ownerSnapshotFile(directory,{kind:'life-resident-shifts',worldId,actorId:ownerId,maxBytes:1048576});
+    const scene=await openScenePackage((await disk.read()).bundle,{extensionCodecs:[lifeEconomyCodec]});
+    try{scene.inspectPhysics({id:'rest_seat'}).position.forEach((value,index)=>expect(value).toBeCloseTo(old[index],5));}
+    finally{scene.close();}
+  }finally{await rm(directory,{recursive:true,force:true});}
+},30000);
