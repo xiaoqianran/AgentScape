@@ -270,3 +270,41 @@ Supply the returned catalogue as `autonomy.affordances` when reopening the distr
 Existing devices do not require a surviving in-process approval to reopen. A trusted host may supply an ordinary recipe catalogue and live authorize policy matching each saved target/version; v2 devices also require the exact normalized recipe/criteria hash and saved resource/definition hashes, independently of an asset ID string. A structurally valid rehashed package containing a different resource under the old ID cannot authorize that device. These are local consistency checks against the trusted installation row, not a signature against an owner rewriting the entire checkpoint. Legacy rows can bind only their saved actual asset and enjoyment purpose with a matching current trusted recipe; they do not acquire an invented historical content hash. Each trusted scene open or committed rollback binds the exact current entity record, not a future record sharing its ID. A live removal and same-ID/same-asset reconstruction cannot recover that binding. Restoring the saved exact device in a new trusted scene is a fresh bind. Absent, removed, replaced or revoked devices are unavailable independently of the other devices. The save contains no permission callback, installation grant, provider credential or executable code. A copied report/catalogue or one from another world cannot authorize installation. There is no public HTTP approval operation.
 
 `tests/agent-host/evolution-life-collection.test.js` proves two actual visits and two independently approved instruments in each of two separately saved districts, reopening the installations, independently scoped physical jobs by B, legacy extension, duplicate and cross-world rejection, idempotence, and real blocked placement without a changed checkpoint. These are synthetic creator proposals with actual isolated physics trials, not claims of model authorship or autonomous learning.
+
+## Optional physical environment sensing in Hosted Life
+
+A trusted local host can supply `autonomy.surfaceAcoustics: {surfaces, sources?}`
+using the existing `mountSceneSurfaceAcoustics` configuration, together with
+`autonomy.affordances.availability` same-target wetness limits. The host mounts
+the actual district after its objects are installed, and registers the existing
+versioned surface codec. It does not add a second weather model. Authored
+weather still comes from the world's existing environment timeline; the local
+HTTP transport gains no weather-edit or private sensor endpoint.
+
+Every saved physical action checkpoints the current mounted wetness with the
+same owner scene bundle as the committed physical result. Closing/reopening or
+rolling back to the previously committed bundle disposes the old mount and
+binds fresh exact managed instances against the saved configuration. Saved
+state does not authorize a recipe or make a hidden object visible. Existing
+actor perception and both target- and step-grant checks remain independent.
+The host must continue supplying a matching surface configuration; an invalid
+or mismatched configuration rejects rather than silently substituting data.
+Without the optional config, old/ordinary Life has no sensing mount or new
+extension data. A previously saved extension remains inert; its last modeled
+value is preserved but cannot satisfy a live condition until explicitly
+mounted again. There is no wall-clock weather catch-up: moisture changes only
+on actual fixed simulation steps, not while the host is idle or offline.
+
+The real authority-checked Hosted test authors rain in the owner's closed
+world via the existing timeline API, then reopens the actual ShiftHost. The
+exposed spectrum bench reaches 0.393469 moisture after 600 steps while the
+physical awning keeps the other at zero. Only the sheltered bench remains
+eligible; the resident completes its real guide articulation, and the next
+canonical save contains the increased exposed moisture (about 0.4674 in the
+observed run). A real local Hosted HTTP restart sees the same history without
+new grants or replayed jobs. Removing the sensor config and withdrawing live
+permissions both prevent sensor-conditioned work. Another actual scene rolls
+back a blocked action and then performs a different allowed physical recipe
+in the same host after remounting. Run:
+
+    npm exec -- vitest run tests/server/life-environment-sensing.test.js
