@@ -434,7 +434,7 @@ export async function withResidentShiftHost(options,serve){
           let ok=true;
           let piano=state.piano;
           if(isUse(a)){
-            const use=await usage.execute(scene,resident,a,({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true}));
+            const use=await usage.execute(scene,resident,a,({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true}),memoryScope(resident));
             decision={...decision,use};ok=use.verified;
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
@@ -502,7 +502,7 @@ export async function withResidentShiftHost(options,serve){
             }
           }
           const updatedWallet=residentWallet().status();
-          const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,memoryScope(resident));
+          const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene});
           // Align the next successful decision with the shared hour after short retries.
           if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
             next.next=minute+60-minute%60;

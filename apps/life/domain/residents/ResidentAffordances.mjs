@@ -2,6 +2,7 @@ import * as z from 'zod/v4';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {readSceneSurfaceWetness} from '../../../../application/scene/SceneSurfaceAcoustics.js';
 import {compileSkillRecipe,runSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
+import {compileResidentEffects,stageResidentEffect} from './ResidentEffects.mjs';
 
 import {isUse,lastUseEpisode} from './ResidentMemory.mjs';
 export {useKey,useEvidence,isUse} from './ResidentMemory.mjs';
@@ -24,7 +25,7 @@ const pressure=(state,need)=>{
 
 // The trusted host admits exact recipe versions and grants access per resident.
 // Object metadata is just a reference. No registry of furniture types or editor actions.
-export function residentAffordances({recipes,authorize,needLevel=pressure,availability=[]}){
+export function residentAffordances({recipes,authorize,needLevel=pressure,availability=[],effectPolicies=[]}){
   if(typeof authorize!=='function'||typeof needLevel!=='function'||!Array.isArray(recipes)||recipes.length>128)
     throw Error('INVALID_RESIDENT_CATALOG');
   const catalog=new Map();
@@ -34,6 +35,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       throw Error('INVALID_RESIDENT_RECIPE');
     catalog.set(id,c);
   }
+  const effects=compileResidentEffects(catalog,effectPolicies);
   const conditions=new Map(),parsed=availabilitySchema.safeParse(availability);
   if(!parsed.success)throw Error('INVALID_RESIDENT_AVAILABILITY');
   for(const condition of parsed.data){
@@ -97,7 +99,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
         ...(last?{experience:{minute:last.minute,status:last.status}}:{})}];
     }).sort((a,b)=>b.score-a.score||(a.action<b.action?-1:a.action>b.action?1:0));
   }
-  async function execute(scene,actor,action,waitJob){
+  async function execute(scene,actor,action,waitJob,scope){
     const selected=discover(scene,actor).find(c=>c.action===action);
     if(!selected)return denied('OBJECT_PURPOSE_UNAVAILABLE');
     if(!selected.conditionAvailable)return denied('OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
@@ -110,7 +112,15 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       // and broad permission before touching the actual mounted sensor.
       ...(conditioned?{checkAvailability:req=>req.actor===actor&&req.target===target&&allowed(actor,target)&&
         perceived(scene,actor).some(item=>item.id===target&&Number.isFinite(item.distance)&&item.distance>=0)&&conditionAvailable(scene,action,target)}:{})});
-    if(result.status==='succeeded')return {verified:true,jobs:result.value.steps.map(s=>s.jobId)};
+    if(result.status==='succeeded'){
+      const use={verified:true,jobs:result.value.steps.map(s=>s.jobId)};
+      stageResidentEffect(use,{policy:effects.get(compiled.recipe.id+'@'+compiled.recipe.version),result,scene,actor,target,action,scope,
+        authorized:()=>allowed(actor,target)&&result.value.steps.every((step,i)=>allowed(actor,target,{
+          action:'invoke',actor,target,source:step.source,name:step.name,...(step.partName?{partName:step.partName}:{}),
+          args:compiled.recipe.steps[i].args
+        }))});
+      return use;
+    }
     const reason=result.value.steps.at(-1)?.evidence?.reason;
     return {...denied(result.value.reason),...(/^[A-Z][A-Z0-9_]{0,100}$/.test(reason??'')?{stepReason:reason}:{})};
   }

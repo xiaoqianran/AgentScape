@@ -2,6 +2,10 @@ import {expect,it} from 'vitest';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {setImmediate as yieldTurn} from 'node:timers/promises';
+import {compileSkillRecipe} from '../../application/skills/SkillRecipe.js';
+import {recipeIdentity} from '../../apps/life/domain/residents/ResidentInstallations.mjs';
+import {assertUseEpisodeScope} from '../../apps/life/domain/residents/ResidentMemory.mjs';
 import {withResidentShiftHost} from '../../apps/life/domain/residents/ShiftHost.mjs';
 import {initial,advance,residentState} from '../../apps/life/domain/residents/ResidentRuntime.mjs';
 import {residentAffordances} from '../../apps/life/domain/residents/ResidentAffordances.mjs';
@@ -17,6 +21,8 @@ const recipe={schema:'agentscape.skill-recipe',schemaVersion:1,id:purpose.recipe
   description:'Raise the measurement sled until its guide reaches the calibration mark.',
   slots:['device'],steps:[{slot:'device',source:'asset',name:'open',partName:'guide'}]};
 const criteria=[{id:'raised',kind:'interaction-verified',targetId:'device',capability:'OPEN',partName:'guide',source:'physical-articulation'}];
+const effectFor=(r=recipe,c=criteria)=>({recipe:r.id,version:r.version,recipeSha256:recipeIdentity(compileSkillRecipe(r,c)).sha256,
+  policyId:'calibration_v1',requiredCheck:c[0].id,enjoymentDelta:8});
 function apparatus(id){
   const box=(id,position,size,parent=null)=>({id,position,size,parent,shape:'box',color:'#665533'});
   return {id,position:[-12.05,0,2.4],purposes:[purpose],asset:{
@@ -31,18 +37,22 @@ async function fixture(id,blocked,test,extra={}){
   installHeadlessAssetIO();
   const directory=await mkdtemp(join(tmpdir(),'resident-purpose-'));
   const plugin=extra.plugin??{recipes:[{recipe,criteria}],objects:[apparatus(id),...(blocked?[{id:'fixed_travel_stop',position:[-12.05,.99,2.4],asset:{schema:'agentscape.asset-recipe',schemaVersion:1,id:'lab_stop',parts:[{id:'stop',geometry:{type:'box',size:[.5,.12,.42]}}],capabilities:{level:'physical',physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[.25,.06,.21]}]}}}}]:[])],authorize:({actor:a,target})=>a===actor&&target===id};
+  if(extra.effects)plugin.effectPolicies=[effectFor()];
   const disk=ownerSnapshotFile(directory,{kind:'life-resident-shifts',worldId:'test',actorId:'owner',maxBytes:1048576});
   const open=serve=>withResidentShiftHost({worldId:'test',ownerId:'owner',directory,principal:p,playerPrincipal:player,grants:new Map([[b,'life_resident_b']]),
     now:()=>1700000000000,pollMs:999999,autonomy:{policy:extra.policy??'goap',profile:{curiosity:100},peerProfile:{curiosity:0,music:0,sociability:0},affordances:plugin}},serve);
   try{await test(open,disk);}finally{await rm(directory,{recursive:true,force:true});}
 }
-it.each(['lumen_bench','prism_table'])('ordinary resident autonomously discovers and uses %s, survives reopen without replay',async(id)=>{
+it.each([['legacy_bench',false],['lumen_bench',true],['prism_table',true]])('ordinary resident autonomously uses %s (effects=%s), survives reopen without replay',async(id,effects)=>{
   await fixture(id,false,async(open,disk)=>{
     let event;
     await open(async host=>{
       await host.wake(p);
       event=host.observe(p).autonomy.history.at(-1);
       expect(event).toMatchObject({action:action(id),source:'rule',status:'verified',use:{verified:true,jobs:[expect.any(String)]}});
+      expect(host.observe(p).autonomy).toMatchObject({energy:73,enjoyment:effects?53:45});
+      if(effects)expect(event.use.effect).toMatchObject({kind:'resident-game-rule',policyId:'calibration_v1',requested:8,before:45,after:53,actual:8,jobId:event.use.jobs[0]});
+      else expect(event.use.effect).toBeUndefined();
       expect(host.observe(b).autonomy).toBeUndefined();
       expect(JSON.stringify(host.observe(player).autonomy)).not.toContain(id);
     });
@@ -54,8 +64,8 @@ it.each(['lumen_bench','prism_table'])('ordinary resident autonomously discovers
       expect(item.purposes).toEqual([purpose]);
       expect(item.actions.find(a=>a.partName==='guide'&&a.action==='open').state.coordinate).toBeGreaterThan(.4);
     }finally{scene.close();}
-    await open(async host=>{await host.wake(p);expect(host.observe(p).autonomy.history).toEqual([event]);});
-  });
+    await open(async host=>{await host.wake(p);expect(host.observe(p).autonomy.history).toEqual([event]);expect(host.observe(p).autonomy.enjoyment).toBe(effects?53:45);});
+  },{effects});
 },30000);
 
 it('a physical stop on the same guide records a blocked attempt, never a successful use',async()=>{
@@ -64,11 +74,13 @@ it('a physical stop on the same guide records a blocked attempt, never a success
     await open(async host=>{
       await host.wake(p);
       expect(host.observe(p).autonomy.history.at(-1)).toMatchObject({action:action(id),status:'blocked',use:{verified:false,reason:'SKILL_RECIPE_STEP_UNVERIFIED',stepReason:expect.any(String)}});
+      expect(host.observe(p).autonomy).toMatchObject({energy:85,enjoyment:45});
+      expect(host.observe(p).autonomy.history.at(-1).use.effect).toBeUndefined();
     });
     const scene=await openScenePackage((await disk.read()).bundle);
     try{expect(scene.inspect(id,{actor}).actions.find(a=>a.partName==='guide'&&a.action==='open').state.coordinate).toBeLessThan(.2);}
     finally{scene.close();}
-  });
+  },{effects:true});
 },30000);
 
 it('second resident discovers a different rotary mechanism and executes two verified jobs in duo mode',async()=>{
@@ -79,14 +91,18 @@ it('second resident discovers a different rotary mechanism and executes two veri
       {id:'Wheel',parent:'Axle',shape:'box',position:[.18,0,0],size:[.56,.13,.15],color:'#ddaa55'}],
     motions:[{id:'wheel',node:'Axle',type:'revolute',axis:[0,1,0],limits:[0,1.2],open:1,mass:1,stiffness:160,damping:20}]};
   const r={...recipe,id:'cycle_colour',steps:['open','close'].map(name=>({slot:'device',source:'asset',name,partName:'wheel'}))};
+  const c=[{...criteria[0],id:'aligned',partName:'wheel',capability:'CLOSE'}];
   const plugin={objects:[{id,asset:wheel,position:[12,0,2.63],purposes:[{need:'enjoyment',recipe:r.id,version:r.version}]}],
-    recipes:[{recipe:r,criteria:[{...criteria[0],id:'aligned',partName:'wheel',capability:'CLOSE'}]}],
+    recipes:[{recipe:r,criteria:c}],effectPolicies:[effectFor(r,c)],
     authorize:({actor,target})=>actor===peer&&target===id};
   await fixture(id,false,async open=>open(async host=>{
     await host.wake(p);
     const event=host.observe(b).peerState.history.at(-1);
     expect(event,JSON.stringify(event)).toMatchObject({action:'use:colour_viewer:cycle_colour@1.0.0',status:'verified'});
     expect(new Set(event.use.jobs).size).toBe(2);
+    expect(event.use.effect).toMatchObject({actual:8,jobId:event.use.jobs[1]});
+    expect(host.observe(b).peerState.enjoyment).toBe(53);
+    expect(host.observe(p).autonomy.history.at(-1).use?.effect).toBeUndefined();
     expect(host.observe(p).autonomy.history.at(-1).action).not.toBe(event.action);
     expect(JSON.stringify(host.observe(player))).not.toContain('cycle_colour');
   }),{plugin,policy:'duo'});
@@ -121,3 +137,58 @@ it('bounds dynamic memory independently of the number of objects; legacy keys an
   expect(state.memory.milestones[action('item0')]).toBeUndefined();
   expect(residentState.safeParse({...state,history:[{minute:0,action:'use:anything',source:'rule',status:'verified'}]}).success).toBe(false);
 });
+
+it('does not admit a benefit policy for an unapproved digest, unverified check or out-of-range amount',()=>{
+  const base={recipes:[{recipe,criteria}],authorize:()=>true};
+  for(const override of [{recipeSha256:'0'.repeat(64)},{requiredCheck:'unknown'},{enjoymentDelta:21},{effect:{energy:100}}])
+    expect(()=>residentAffordances({...base,effectPolicies:[{...effectFor(),...override}]})).toThrow('INVALID_RESIDENT_EFFECT_POLICY');
+  expect(()=>residentAffordances({...base,effectPolicies:[effectFor(),effectFor()]})).toThrow('INVALID_RESIDENT_EFFECT_POLICY');
+});
+
+it.each(['settle','revoke','wrong-actor','wrong-world','wrong-revision','wrong-tick'])('fresh verified use only grants a bounded one-shot effect: %s',async mode=>{
+  const id='ticket_bench';
+  await fixture(id,false,async(open,disk)=>{
+    await open(async()=>{});
+    const saved=await disk.read(),scene=await openScenePackage(saved.bundle);
+    try{
+      const scope={actorId:actor,worldKey:saved.worldKey,gameMinute:0,scene};
+      let permitted=true;
+      const service=residentAffordances({recipes:[{recipe,criteria}],effectPolicies:[effectFor()],authorize:()=>permitted});
+      const use=await service.execute(scene,actor,action(id),async({job})=>{
+        let done=false;
+        scene.waitJob(job.id).then(()=>done=true,()=>done=true);
+        for(let i=0;i<6000&&!done;i++){scene.step();if(i%12===0)await yieldTurn();else await Promise.resolve();}
+        expect(done).toBe(true);
+      },scope);
+      expect(use.verified).toBe(true);
+      if(mode==='revoke')permitted=false;
+      if(mode==='wrong-revision'){
+        const revision=scene.getRevision();
+        await scene.setTransform({id,transform:{position:[-12.05,0,2.5]}});
+        expect(scene.getRevision()).toBeGreaterThan(revision);
+      }
+      if(mode==='wrong-tick'){
+        const tick=scene.inspectPhysics({id}).tick;scene.step();
+        expect(scene.inspectPhysics({id}).tick).toBeGreaterThan(tick);
+      }
+      const actualScope=mode==='wrong-actor'?{...scope,actorId:'life_resident_b'}:
+        mode==='wrong-world'?{...scope,worldKey:crypto.randomUUID()}:scope;
+      const decision={action:action(id),source:'rule',use};
+      const state=advance({...initial(),enjoyment:98},0,decision,true,[],0,actualScope);
+      expect(state.enjoyment).toBe(mode==='settle'?100:98);
+      if(mode==='settle'){
+        expect(state.history[0].use.effect).toMatchObject({requested:8,actual:2,before:98,after:100});
+        const corrupted=structuredClone(state);
+        corrupted.history[0].use.effect.policyId='altered';
+        expect(()=>assertUseEpisodeScope(corrupted,scope)).toThrow('LIFE_MEMORY_HISTORY_MISMATCH');
+      }else expect(state.history[0].use.effect).toBeUndefined();
+      permitted=true;
+      // A runtime ticket is one-shot, even if the previous attempt failed scope checks.
+      expect(advance(initial(),0,decision,true,[],0,scope).enjoyment).toBe(45);
+      // Serializable receipt is historical data, not a fresh runtime ticket.
+      const historical={...decision,use:state.history[0].use};
+      const replayed=advance(initial(),0,historical,true,[],0,scope);
+      expect(replayed.enjoyment).toBe(45);expect(replayed.history[0].use.effect).toBeUndefined();
+    }finally{scene.close();}
+  });
+},30000);
