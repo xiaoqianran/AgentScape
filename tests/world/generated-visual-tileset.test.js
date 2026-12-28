@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
 import {describe,it,expect,vi} from 'vitest';
 import {normalizeVisualTileset} from '../../modules/world/generated/VisualTileset.js';
+import {readVisualChunkBytes} from '../../modules/world/generated/VisualChunkSource.js';
 import {selectTileCut} from '../../modules/world/generated/VisualTileCut.js';
 import {loadGeneratedWorld} from '../../modules/world/generated/GeneratedWorldLoader.js';
 
@@ -58,12 +59,79 @@ describe('explicit local 3D Tiles',()=>{
     expect(selectTileCut(tree,{...options,camera:close,position:close.position}).map(n=>n.id)).toEqual(['tile.0','tile.1']);
     expect(selectTileCut(tree,{...options,maxTiles:1,camera:close,position:close.position}).map(n=>n.id)).toEqual(['tile']);
   });
-  it('preserves the published parent until every child first draw, coarsens atomically and keeps physics unchanged',async()=>{
-    const doc=fixture(),json=enc(doc),requests=[];
+  it('rejects invalid pack manifests before scheduling',()=>{
+    const doc=fixture(),digest='a'.repeat(64);
+    doc.extras={agentscapePackedGLB:{version:1,uri:digest+'.pack',sha256:digest,byteLength:3*data.length,etag:'"p1"'}};
+    doc.root.content.extras.packedOffset=0;
+    expect(normalize(doc).tiles[0].source.packed).toMatchObject({offset:0,sha256:digest});
+    for(const mutate of [
+      d=>d.extras.agentscapePackedGLB.version=2,
+      d=>d.extras.agentscapePackedGLB.etag='W/"p1"',
+      d=>d.extras.agentscapePackedGLB.uri='https://foreign.invalid/'+digest+'.pack',
+      d=>d.root.content.extras.packedOffset=-1,
+      d=>d.root.content.extras.packedOffset=3*data.length,
+      d=>delete d.root.content.extras.sha256,
+      d=>delete d.extras
+    ]){const bad=structuredClone(doc);mutate(bad);expect(()=>normalize(bad)).toThrow();}
+  });
+  it('coalesces adjacent admitted pages, rejects malformed range and falls back only to verified individual GLB',async()=>{
+    const pack=Buffer.concat([Buffer.from(data),Buffer.from(data)]),digest=createHash('sha256').update(pack).digest('hex');
+    let mode='good',logs=[],release;
+    const server=createServer((req,res)=>{
+      logs.push({url:req.url,range:req.headers.range});
+      if(req.url.endsWith('.glb')){res.end(mode==='bothBad'?Buffer.alloc(data.length):data);return;}
+      const [a,b]=(req.headers.range?.match(/\d+/g)??[]).map(Number);
+      const payload=pack.subarray(a,b+1);
+      const headers={'Content-Range':mode==='offset'?'bytes 0-0/'+pack.length:'bytes '+a+'-'+b+'/'+pack.length,ETag:mode==='etag'?'"v2"':'"v1"'};
+      if(mode==='encoding')headers['Content-Encoding']='gzip';
+      res.writeHead(mode==='ignored'?200:206,headers);
+      if(mode==='delay'){res.flushHeaders();release=()=>res.end(payload);return;}
+      res.end(mode==='truncated'?payload.subarray(0,payload.length-1):['hash','bothBad'].includes(mode)?Buffer.alloc(payload.length):mode==='ignored'?pack:payload);
+    });
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const origin='http://127.0.0.1:'+server.address().port;
+    const source=i=>({url:origin+'/'+i+'.glb',bytes:data.length,sha256:hash,packed:{version:1,url:origin+'/'+digest+'.pack',sha256:digest,byteLength:pack.length,offset:i*data.length,etag:'"v1"'}});
+    try{
+      const results=await Promise.all([readVisualChunkBytes(source(0)),readVisualChunkBytes(source(1))]);
+      expect(results).toEqual([data,data]);expect(logs).toEqual([{url:'/'+digest+'.pack',range:'bytes=0-'+(pack.length-1)}]);
+      for(const problem of ['ignored','offset','etag','encoding','truncated','hash']){
+        mode=problem;logs=[];
+        expect(await readVisualChunkBytes(source(0))).toEqual(data);
+        expect(logs.map(x=>x.url)).toEqual(['/'+digest+'.pack','/0.glb']);
+      }
+      mode='bothBad';logs=[];await expect(readVisualChunkBytes(source(0))).rejects.toThrow('VISUAL_CHUNK_HASH_MISMATCH');
+      mode='good';logs=[];const bad=source(0);bad.packed.offset=1;
+      await Promise.all([readVisualChunkBytes(bad),readVisualChunkBytes(source(1))]);
+      expect(logs.filter(x=>x.range)).toHaveLength(2); // overlap is not adjacency
+      mode='delay';logs=[];
+      const first=new AbortController(),second=new AbortController();
+      const a=expect(readVisualChunkBytes(source(0),{signal:first.signal})).rejects.toThrow();
+      const b=readVisualChunkBytes(source(1),{signal:second.signal});
+      await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
+      first.abort();release();await a;expect(await b).toEqual(data);
+      expect(logs).toHaveLength(1);
+      mode='delay';release=null;logs=[];
+      const both=new AbortController(),c=expect(readVisualChunkBytes(source(0),{signal:both.signal})).rejects.toThrow();
+      await vi.waitFor(()=>expect(release).toBeTypeOf('function'));both.abort();await c;expect(logs).toHaveLength(1);
+    }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+  },15000);
+  it.each([false,true])('preserves the published parent until every child first draw, coarsens atomically and keeps physics unchanged (packed=%s)',async(packed)=>{
+    const doc=fixture(),pack=Buffer.concat([Buffer.from(data),Buffer.from(data),Buffer.from(data)]),digest=createHash('sha256').update(pack).digest('hex');
+    if(packed){
+      doc.extras={agentscapePackedGLB:{version:1,uri:digest+'.pack',sha256:digest,byteLength:pack.length,etag:'"v1"'}};
+      doc.root.content.extras.packedOffset=0;doc.root.children[0].content.extras.packedOffset=data.length;doc.root.children[1].content.extras.packedOffset=2*data.length;
+    }
+    const json=enc(doc),requests=[];
     let failEast=false;
     const server=createServer((req,res)=>{
       requests.push(req.url);
       if(req.url==='/tileset.json'){res.end(json);return;}
+      if(req.url.endsWith('.pack')){
+        const [a,b]=(req.headers.range?.match(/\d+/g)??[]).map(Number);
+        if(failEast&&b>=2*data.length){res.writeHead(503);res.end();return;}
+        res.writeHead(206,{'Content-Range':'bytes '+a+'-'+b+'/'+pack.length,ETag:'"v1"'});
+        res.end(pack.subarray(a,b+1));return;
+      }
       if(failEast&&req.url==='/east.glb'){res.writeHead(503);res.end();return;}
       res.end(data);
     });
