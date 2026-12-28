@@ -190,7 +190,7 @@ export type Interaction = {action:'portal';actor:string;portalId:string} | { act
   | { action: 'write'; actor: string; target: string; args: { text: string } };
 export type BuiltinProjectEnvironmentId =
   | 'valley-common' | 'cloudland-workshop' | 'grand-urban-block' | 'magic-cabin' | 'suzhou-garden' | 'tide-harbor' | 'woodland-workshop' | 'yuanmingyuan-western-mansions'
-  | 'monument-hall' | 'ruined-courtyard' | 'mistwood-sanctuary' | 'alien-frontier' | 'industrial-cabinet-lab' | 'life-district';
+  | 'blank-world' | 'monument-hall' | 'ruined-courtyard' | 'mistwood-sanctuary' | 'alien-frontier' | 'industrial-cabinet-lab' | 'life-district';
 export interface EnvironmentProviderReference {plugin:string;version:number;sha256:string}
 export type ProjectEnvironmentProvider={type:'provider';id:string;version:number;sha256:string};
 export declare class EnvironmentPlugins {

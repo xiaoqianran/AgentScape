@@ -1,6 +1,5 @@
 import { createAssetModule } from '../../modules/asset/AssetModule.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
-import { createBlankWorld } from '../../modules/world/content/blankWorld.js';
 import { EnvironmentPlugins } from './WorldDocument.js';
 import { prepareWorld as prepare, importWorld as restore } from './WorldPreparation.js';
 import { checkCancelled, worldStorageError } from './WorldStorage.js';
@@ -8,7 +7,7 @@ import { BUILTIN_ENVIRONMENT_IDS, findProjectEnvironment } from '../../modules/w
 export { exportWorld } from './WorldPreparation.js';
 
 export function builtinEnvironmentPlugins() {
-  const plugins = new EnvironmentPlugins().register('blank-world',{create:()=>createBlankWorld()});
+  const plugins = new EnvironmentPlugins();
   for (const id of BUILTIN_ENVIRONMENT_IDS) {
     const environment = findProjectEnvironment(id);
     plugins.register(id, {

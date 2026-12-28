@@ -71,8 +71,10 @@ export const ENVIRONMENTS = Object.freeze([
 ]);
 
 const byId=new Map(ENVIRONMENTS.map((value)=>[value.id,value]));
-// Saved v1 projects address their original environment even after it leaves the Studio catalog.
+// Project-only environments: a blank authoring surface and retained historic worlds.
+// These do not populate the curated Studio home screen.
 const legacyProjectEnvironments = /** @type {const} */ ([
+  { id:'blank-world', load:()=>import('./blankWorld.js').then(m=>m.createBlankWorld) },
   { id:'life-district', load:()=>import('./lifeDistrict.js').then(m=>m.createLifeDistrict) },
   { id:'monument-hall', load:()=>import('./monumentHall.js').then(m=>m.createMonumentHall) },
   { id:'ruined-courtyard', load:()=>import('./ruinedCourtyard.js').then(m=>m.createRuinedCourtyard) },

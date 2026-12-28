@@ -52,7 +52,7 @@ describe('single Scene application service', () => {
       expect(()=>scene.interact({action:'activate',actor:'fake',target:'switch_1'})).toThrow('ACTOR_NOT_AGENT');
     } finally {scene.close();world.dispose();}
   });
-  it.each(['industrial-cabinet-lab','suzhou-garden'])('uses catalog environment %s without silently opening Monument Hall', async id => {
+  it.each(['blank-world','industrial-cabinet-lab','suzhou-garden'])('uses catalog environment %s without silently opening Monument Hall', async id => {
     const scene=await openScene({project:{...project,environment:{type:'builtin',id}}});
     try {
       expect(scene.snapshot().metadata.environment).toBe(id);
@@ -64,7 +64,7 @@ describe('single Scene application service', () => {
       .rejects.toMatchObject({code:'ENVIRONMENT_REQUIRES_BROWSER'});
     await expect(openScene({project:{...project,environment:{type:'builtin',id:'does-not-exist'}}}))
       .rejects.toMatchObject({code:'INVALID_DOCUMENT'});
-    for(const removedId of ['blank-world','house-world','house-door-world']){
+    for(const removedId of ['house-world','house-door-world']){
       await expect(openScene({project:{...project,environment:{type:'builtin',id:removedId}}}))
         .rejects.toMatchObject({code:'INVALID_DOCUMENT'});
     }
