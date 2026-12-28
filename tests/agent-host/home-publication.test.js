@@ -54,3 +54,38 @@ it('revoking then regranting during an in-flight read rejects its original deliv
     expect((await x.pub.frame(x.a)).size).toBe(pixel.length);x.pub.close();
   }finally{unblock();vi.restoreAllMocks();await rm(dir,{force:true,recursive:true});}
 });
+
+it('explicit caption stays bound to its immutable frame and live grant, including restore',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'home-publication-caption-'));
+  let release,reading;const started=new Promise(r=>reading=r),gate=new Promise(r=>release=r);
+  try{
+    const x=await fixture(dir),plain=await x.emit(1);
+    const caption=await x.pub.publish(x.p,{path:'document1.html',publicText:'fixed'});
+    expect(caption.version).not.toBe(plain.version);
+    expect(caption.frameHash).toBe(plain.frameHash);
+    const grant=version=>x.pub.grant(x.p,{displayId:x.displayId,version,expiresAt:Date.now()+60000});
+    await grant(plain.version);
+    await expect(x.pub.readCaption(x.a,plain.version)).rejects.toMatchObject({code:'PUBLICATION_FORBIDDEN'});
+    await grant(caption.version);
+    await expect(x.pub.readCaption({},caption.version)).rejects.toMatchObject({code:'PUBLICATION_FORBIDDEN'});
+    await expect(x.pub.readCaption(x.a,plain.version)).rejects.toMatchObject({code:'PUBLICATION_FORBIDDEN'});
+    const proof={displayId:x.displayId,version:caption.version,frameHash:caption.frameHash,text:'fixed'};
+    const original=await x.pub.readCaption(x.a,caption.version);
+    expect(original).toEqual(proof);
+    expect(x.pub.isCaptionCurrent(original)).toBe(true);
+    expect(x.pub.isCaptionCurrent({...original})).toBe(false);
+    const read=WorldStorage.prototype.read;
+    vi.spyOn(WorldStorage.prototype,'read').mockImplementationOnce(async function(...args){reading();await gate;return read.call(this,...args);});
+    const pending=x.pub.readCaption(x.a,caption.version);pending.catch(()=>{});await started;
+    await x.pub.revoke(x.p,x.displayId);await grant(caption.version);release();
+    await expect(pending).rejects.toMatchObject({code:'PUBLICATION_FORBIDDEN'});
+    expect(x.pub.isCaptionCurrent(original)).toBe(false);
+    const renewed=await x.pub.readCaption(x.a,caption.version);
+    expect(renewed).toEqual(proof);expect(x.pub.isCaptionCurrent(renewed)).toBe(true);
+    await x.pub.restore(x.p);
+    expect(x.pub.isCaptionCurrent(renewed)).toBe(false);
+    await expect(x.pub.readCaption(x.a,caption.version)).rejects.toMatchObject({code:'PUBLICATION_FORBIDDEN'});
+    await grant(caption.version);expect(await x.pub.readCaption(x.a,caption.version)).toEqual(proof);
+    x.pub.close();await expect(x.pub.readCaption(x.a,caption.version)).rejects.toMatchObject({code:'PUBLICATION_FORBIDDEN'});
+  }finally{release();vi.restoreAllMocks();await rm(dir,{force:true,recursive:true});}
+});

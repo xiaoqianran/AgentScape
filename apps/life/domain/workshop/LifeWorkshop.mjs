@@ -11,15 +11,16 @@ import {registerHomeAuthorTools,registerHomeReviewerTools} from '../../../agent-
 import {ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
 import {withWorldFileLock} from '../../../shared/node/WorldFileLock.js';
 import {withWorkspaceRenderer} from '../../../../services/workspace-providers/local-browser.mjs';
+import {bindScreenSight,registerWorkshopScreenReader} from './LifeScreenObservation.mjs';
 
 export const workshopPlaceId='creation_studio',workshopDisplayId='creation_studio_display';
 const reviewDisplayId='creation_studio_review',path='gallery.html';
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 
-export async function withLifeWorkshop({directory,browser,workspaceBrowser,workspaceBrowserOptions={executablePath:process.env.CHROMIUM_PATH||undefined},roles,authorRole,reviewerRole,onDisplay=()=>{}},serve){
+export async function withLifeWorkshop({directory,browser,workspaceBrowser,workspaceBrowserOptions={executablePath:process.env.CHROMIUM_PATH||undefined},roles,authorRole,reviewerRole,screenScene,onDisplay=()=>{}},serve){
   if(!roles?.active(authorRole)||!roles.active(reviewerRole)||authorRole.actorId===reviewerRole.actorId||
       authorRole.owner!==reviewerRole.owner||authorRole.worldId!==reviewerRole.worldId||
-      authorRole.worldSessionId!==reviewerRole.worldSessionId||typeof serve!=='function'||typeof onDisplay!=='function')
+      authorRole.worldSessionId!==reviewerRole.worldSessionId||typeof serve!=='function'||typeof onDisplay!=='function'||(screenScene!==undefined&&typeof screenScene!=='function'))
     fail('LIFE_WORKSHOP_FORBIDDEN');
   const {worldId,actorId}=authorRole;
   const root=join(directory,'life-workshop-'+ownerScopeHash(authorRole.owner,worldId));
@@ -32,8 +33,8 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
       {actorId:reviewerRole.actorId,principal:reviewerPrincipal}],creative:true,ttlMs:3600000});
     const creative=bindAgentCreativeTool(host,scope),draft=bindAgentArtifactFile(host,scope);
     const reviewCreative=bindAgentCreativeTool(host,{actorId:reviewerRole.actorId,principal:reviewerPrincipal});
-    let publication,timer,busy=false,closed=false,active=Promise.resolve();
-    const abort=new AbortController();
+    let publication,timer,unregisterReader,readGrant=null,busy=false,closed=false,active=Promise.resolve();
+    const abort=new AbortController(),captions=new WeakMap();
     const author=()=>{if(closed||!roles.active(authorRole))fail('LIFE_WORKSHOP_FORBIDDEN');};
     const reviewer=()=>{if(closed||!roles.active(reviewerRole))fail('LIFE_WORKSHOP_FORBIDDEN');};
     const notify=active=>Promise.resolve(onDisplay(active)).catch(()=>{});
@@ -41,12 +42,14 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
     function expiry(ms){
       clearTimeout(timer);
       const check=()=>{
-        if(closed||!roles.active(authorRole)||Date.now()>=ms){void notify(false);return;}
+        if(closed||!roles.active(authorRole)||Date.now()>=ms){readGrant=null;void notify(false);return;}
         timer=setTimeout(check,Math.min(1000,ms-Date.now()));timer.unref();
       };
       check();
     }
     const ttl=ms=>{if(!Number.isSafeInteger(ms)||ms<1||ms>86400000)fail('LIFE_WORKSHOP_BAD_TTL');return Date.now()+ms;};
+    const readerLive=role=>!!role&&typeof role==='object'&&roles.active(role)&&role.owner===authorRole.owner&&
+      role.worldId===worldId&&role.worldSessionId===authorRole.worldSessionId;
     const call=(action,rest={})=>creative.execute({action,...rest});
     const open=()=>call('open');
     async function source(){const {paths}=await call('list');return paths.includes(path)?(await call('read',{path})).content:'';}
@@ -83,13 +86,22 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
               AbortSignal.any([abort.signal,AbortSignal.timeout(60000)]));await open();const page=await source();if(!page)fail('LIFE_WORKSHOP_EMPTY_DRAFT');return page;});
           },
           async preview(){return guarded(async()=>{await open();await call('preview',{path});const frame=await call('frame');author();return frame;});},
-          publish(){return guarded(async()=>{await open();author();return publication.publish(ownerPrincipal,{path});});},
-          async authorize(version,grantMs=60000){return guarded(async()=>{
+          publish({publicText}={}){return guarded(async()=>{await open();author();return publication.publish(ownerPrincipal,{path,publicText});});},
+          async authorize(version,grantMs=60000,{readers=[]}={}){return guarded(async()=>{
+            if(!Array.isArray(readers)||readers.length>32||new Set(readers).size!==readers.length||
+                readers.some(role=>!readerLive(role))||(!screenScene&&readers.length))fail('LIFE_WORKSHOP_FORBIDDEN');
+            // Exact scene/actor/surface incarnations are part of the read grant.
+            // A same-ID replacement or a reopened scene must be authorized anew.
+            const scene=readers.length?screenScene():null;
+            const bindings=new Map(readers.map(role=>[role,{actorId:role.actorId,sight:bindScreenSight(scene,role.actorId,workshopDisplayId)}]));
+            const current=()=>!readers.length||(screenScene()===scene&&readers.every(role=>readerLive(role)&&bindings.get(role)?.actorId===role.actorId&&bindings.get(role)?.sight?.isCurrent()));
+            if(!current())fail('LIFE_WORKSHOP_FORBIDDEN');
+            readGrant=null;
             const expiresAt=ttl(grantMs);const r=await publication.grant(ownerPrincipal,{version,displayId:workshopDisplayId,expiresAt});
-            try{author();}catch(error){await publication.revoke(ownerPrincipal,workshopDisplayId);await notify(false);throw error;}
-            expiry(expiresAt);await notify(true);return r;
+            try{author();if(!current())fail('LIFE_WORKSHOP_FORBIDDEN');}catch(error){await publication.revoke(ownerPrincipal,workshopDisplayId);await notify(false);throw error;}
+            readGrant={version,scene,bindings};expiry(expiresAt);await notify(true);return r;
           });},
-          async revoke(){return guarded(async()=>{try{return await publication.revoke(ownerPrincipal,workshopDisplayId);}
+          async revoke(){return guarded(async()=>{readGrant=null;try{return await publication.revoke(ownerPrincipal,workshopDisplayId);}
             finally{clearTimeout(timer);await notify(false);}});},
           async offerReview(id,version,grantMs=60000){return guarded(async()=>{
             reviewer();await publication.grant(ownerPrincipal,{version,displayId:reviewDisplayId,expiresAt:ttl(grantMs)});
@@ -105,15 +117,33 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
           author();if(!grantExpiry(viewerPrincipal))fail('LIFE_WORKSHOP_FORBIDDEN');
           const frame=await publication.frame(viewerPrincipal);author();return frame;
         },
+        async readScreen(role,{signal}={}){
+          const grant=readGrant;
+          const binding=grant?.bindings.get(role),sight=binding?.sight;
+          const allowed=()=>!closed&&grant&&readGrant===grant&&binding?.actorId===role?.actorId&&sight?.isCurrent()&&
+            screenScene()===grant.scene&&roles.active(authorRole)&&readerLive(role);
+          signal?.throwIfAborted();if(!allowed())fail('LIFE_WORKSHOP_FORBIDDEN');
+          if(!sight.visible())fail('LIFE_SCREEN_NOT_VISIBLE');
+          const proof=await publication.readCaption(viewerPrincipal,grant.version);
+          signal?.throwIfAborted();
+          if(!allowed())fail('LIFE_WORKSHOP_FORBIDDEN');
+          if(!sight.visible())fail('LIFE_SCREEN_NOT_VISIBLE');
+          captions.set(proof,()=>!signal?.aborted&&allowed()&&sight.visible()&&publication.isCaptionCurrent(proof));
+          return proof;
+        },
+        isScreenCurrent(proof){
+          try{return captions.get(proof)?.()===true;}catch{return false;}
+        },
         registerActor(server,role){
           if(role===authorRole){author();registerHomeAuthorTools(server,pair.author);return true;}
           if(role===reviewerRole){reviewer();registerHomeReviewerTools(server,pair.reviewer);return true;}
           return false;
         },
       });
+      unregisterReader=registerWorkshopScreenReader(api);
       return await serve(api);
     }finally{
-      closed=true;abort.abort();clearTimeout(timer);await active;await notify(false);publication?.close();await host.close();
+      closed=true;unregisterReader?.();readGrant=null;abort.abort();clearTimeout(timer);await active;await notify(false);publication?.close();await host.close();
     }
   }));
 }

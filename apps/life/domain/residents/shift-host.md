@@ -82,6 +82,50 @@ The committed state includes economy.lamp (ownerId, price, onCounter, installed)
 
 The real process regressions lose the purchase reply after successful commit, then recover the same receipt and balance 4. They kill the placement process either after fsync of a candidate containing actual ON(shop_lamp, home_desk) but immediately before atomic rename, or after commit before the HTTP reply. The former restores the prior counter pose, balance 4, and an unknown placement which cannot be blindly retried; the latter restores the same verified home support and same purchase ledger. Neither path charges twice or reexecutes an ambiguous placement.
 
+## Bounded optional resident policy
+
+A trusted embedded host may set `autonomy: {policy, policyTimeoutMs: 25000}`
+(or use the existing default rule/utility/goap/duo modes without a callback).
+The callback has a 25-second wall-clock decision deadline by default, bounded
+to 1–60000 ms when explicitly configured. The host sends a detached planning
+view and accepts only one available action ID. A failed connection, malformed
+reply or timeout may select the current plan's local fallback; pause, close,
+or stale world/clock revision **discards** the old decision instead.
+A normal admitted physical job still runs through the original serialized
+world and receipt path.
+
+Timer and manual wakes independently service the clock and at most one due
+physical obligation, even while the optional model is waiting. A manual
+wake that admits a new decision waits for its bounded result; a second wake
+during model I/O services the obligation lane without joining that model wait.
+The timer never holds its pending bit across model I/O. No missed simulation frames, already committed physical jobs, or retired
+suggestions replay after a host restart. Current
+committed-sequence and calendar-revision checks still run before execution;
+crossing a game-minute boundary can discard a stale prompt. At the normal
+time scale (60 real seconds per game minute) an ordinary bounded response can
+complete between revisions; highly accelerated clocks should use a rule
+policy or accept this conservative invalidation.
+
+Before dispatch, the host reserves one actual in-process transport slot
+and one durable daily model-call budget (24 per day). A cancelled reserved
+attempt is not refunded. If a noncooperative callback ignores cancellation,
+its unresolved underlying promise retains that one slot for the configured
+callback identity, including a same-process host reopen. Further fresh
+decisions can use local fallback without starting or charging another
+transport. Late success or rejection cannot commit the retired proposal and
+releases the slot only when the actual promise settles. This is a bounded
+waiting/concurrency guarantee for promise-returning callbacks, not preemption
+of arbitrary synchronous JavaScript or a guarantee that an external provider
+stops processing after a network abort or process exit.
+
+Real regressions in `tests/server/life-policy-lifecycle.test.js` exercise
+separate timer-only and manual-only physical home-break arrivals during a
+nonresponsive policy, pause/close/reopen, repeated fallback without duplicate
+transport/wage/purchase receipts, late rejected and valid old replies, an actual
+24-call cancellation budget and next-day recovery, a calendar-only stale
+revision, and a delayed healthy choice that physically navigates to Studio.
+No paid external model is used.
+
 ## Content-bound resident work
 
 `districtActivities.js` owns the default district's work effects, availability,
@@ -226,3 +270,74 @@ Supply the returned catalogue as `autonomy.affordances` when reopening the distr
 Existing devices do not require a surviving in-process approval to reopen. A trusted host may supply an ordinary recipe catalogue and live authorize policy matching each saved target/version; v2 devices also require the exact normalized recipe/criteria hash and saved resource/definition hashes, independently of an asset ID string. A structurally valid rehashed package containing a different resource under the old ID cannot authorize that device. These are local consistency checks against the trusted installation row, not a signature against an owner rewriting the entire checkpoint. Legacy rows can bind only their saved actual asset and enjoyment purpose with a matching current trusted recipe; they do not acquire an invented historical content hash. Each trusted scene open or committed rollback binds the exact current entity record, not a future record sharing its ID. A live removal and same-ID/same-asset reconstruction cannot recover that binding. Restoring the saved exact device in a new trusted scene is a fresh bind. Absent, removed, replaced or revoked devices are unavailable independently of the other devices. The save contains no permission callback, installation grant, provider credential or executable code. A copied report/catalogue or one from another world cannot authorize installation. There is no public HTTP approval operation.
 
 `tests/agent-host/evolution-life-collection.test.js` proves two actual visits and two independently approved instruments in each of two separately saved districts, reopening the installations, independently scoped physical jobs by B, legacy extension, duplicate and cross-world rejection, idempotence, and real blocked placement without a changed checkpoint. These are synthetic creator proposals with actual isolated physics trials, not claims of model authorship or autonomous learning.
+
+## Optional physical environment sensing in Hosted Life
+
+A trusted local host can supply `autonomy.surfaceAcoustics: {surfaces, sources?}`
+using the existing `mountSceneSurfaceAcoustics` configuration, together with
+`autonomy.affordances.availability` same-target wetness limits. The host mounts
+the actual district after its objects are installed, and registers the existing
+versioned surface codec. It does not add a second weather model. Authored
+weather still comes from the world's existing environment timeline; the local
+HTTP transport gains no weather-edit or private sensor endpoint.
+
+Every saved physical action checkpoints the current mounted wetness with the
+same owner scene bundle as the committed physical result. Closing/reopening or
+rolling back to the previously committed bundle disposes the old mount and
+binds fresh exact managed instances against the saved configuration. Saved
+state does not authorize a recipe or make a hidden object visible. Existing
+actor perception and both target- and step-grant checks remain independent.
+The host must continue supplying a matching surface configuration; an invalid
+or mismatched configuration rejects rather than silently substituting data.
+Without the optional config, old/ordinary Life has no sensing mount or new
+extension data. A previously saved extension remains inert; its last modeled
+value is preserved but cannot satisfy a live condition until explicitly
+mounted again. There is no wall-clock weather catch-up: moisture changes only
+on actual fixed simulation steps, not while the host is idle or offline.
+
+The real authority-checked Hosted test authors rain in the owner's closed
+world via the existing timeline API, then reopens the actual ShiftHost. The
+exposed spectrum bench reaches 0.393469 moisture after 600 steps while the
+physical awning keeps the other at zero. Only the sheltered bench remains
+eligible; the resident completes its real guide articulation, and the next
+canonical save contains the increased exposed moisture (about 0.4674 in the
+observed run). A real local Hosted HTTP restart sees the same history without
+new grants or replayed jobs. Removing the sensor config and withdrawing live
+permissions both prevent sensor-conditioned work. Another actual scene rolls
+back a blocked action and then performs a different allowed physical recipe
+in the same host after remounting. Run:
+
+    npm exec -- vitest run tests/server/life-environment-sensing.test.js
+
+## Optional supported rest
+
+A trusted owner may opt into physical rest by providing
+`autonomy.rest: { definitions, authorize }`. Each definition contains the
+approved declarative asset recipe, placement, mode (`sit` or `lie`) and
+local support slot; `residentRestFixtures()` in ResidentRest.mjs supplies
+optional example objects. The actor-specific authorize callback is consulted
+before inspecting/selecting a known support. These are **not** new default
+district assets or general remote grants. The service is loaded only when
+configured. Existing worlds bind only already provisioned matching assets;
+author them via the owner's content creation path. Opening a saved world never
+reinstalls a missing fixture. A live same-ID replacement invalidates the
+host's exact record binding, including a replacement with identical colliders.
+
+An optional rest decision physically navigates to the slot, invokes the
+existing seated or bounded lying controller, checks support during a short
+fixed-step dwell, then verifies the standing exit. A valid recorded
+`history[].rest` contains the target, mode, all three verified job IDs and
+measured support points for the actual entry, plus explicit standing exit.
+A blocked approach, support loss or blocked exit earns no rest receipt or
+recovery credit; the host rolls back to its prior committed scene. Successful
+physical rest adds recovery exactly once in the same atomic state commit,
+independent of the legacy home waypoint. Reopening or disabling physical rest
+cannot credit that history again. Legacy
+no-proof rest history does not yield physical recovery when opted in.
+
+The actor's locomotion body remains an upright kinematic capsule at the
+approach stance. The visual rig is aligned to the real support and major body
+segments are clearance-probed; raycasts verify actual support beneath the
+torso/hips/head/feet. This is **not** a load-bearing articulated humanoid or a
+force/impulse contact claim. A successful episode ends standing, and no
+indefinite pose or private actuator callback is serialized.

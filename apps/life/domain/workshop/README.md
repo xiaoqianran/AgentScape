@@ -22,3 +22,43 @@ The reviewer process is a deterministic visual policy, not an LLM; it evaluates 
 ## Integrated acceptance evidence (PC2)
 
 With the actual five-place Life production page, the test uses public OrbitControls to pan/zoom toward the real screen and keeps the same camera through the checks. Far-view fog changes the output color of the PNG (so comparing only source RGB is not reliable). Close-up fallback dominant RGB (23,45,38), published poster RGB (18,61,100); independent source PNG reviewer verifies the original blue palette. In the fixed browser test, 6155 actual canvas pixels in the room region acquire the blue poster. The private draft edit changes 0 of those pixels; explicit revoke and expiration each change 0 relative to fallback. The browser has zero contexts after cleanup. The production browser spec passed on PC2 in 17.3 seconds (25.8 seconds including the standard build). No screenshot-only status substitution.
+
+### Optional resident-readable caption (trusted host only)
+
+A host may supply `screenScene: () => currentManagedScene` and explicitly publish
+`author.publish({publicText:'visible caption'})`. The same isolated Chromium
+static render must contain that exact text in a visible viewport text range
+with non-transparent, contrasting text and unobstructed hit samples before
+the PNG is captured. This is an owner-approved publication caption, not OCR,
+unrestricted DOM inspection, or a claim that every glyph is recognizable.
+The immutable version binds the caption and its frame hash; old publications
+without a caption remain valid but cannot be read as text.
+
+`author.authorize(version, ttlMs, {readers: [exactAuthenticatedRole]})` opts in
+specific live resident roles from the same owner/world/session. By default
+there are no readers and no public text. `readScreen(role,{signal})` checks
+the exact managed actor and authored front surface, reading distance, view
+angle and real physics occlusion before and after the asynchronous
+publication read, with all grant/scene/role identities rechecked. Revoking,
+expiring, closing, or replacing the environment invalidates access.
+`residentScreenObservation(proof)` yields only display identity and bounded
+public caption, untrusted data rather than instructions or a success receipt.
+No draft, source, screenshot, credential or publication hash is sent to a
+resident model. A new host must explicitly grant access again. This is an
+optional trusted host adapter, not automatic registration in Hosted Life.
+
+For an embedded Hosted Life host, construct createResidentScreenReader with
+its actual authenticated registry and exact reader roles. Give its screenScene
+resolver to withLifeWorkshop, attach the live workshop only during its serve
+callback, and pass the branded service as screenReader to
+withResidentShiftHost (or the trusted Node startLifeHttpHost composition).
+The host rebinds on real scene recovery, detaches on close, and only reads at
+a reserved model decision, outside the world mutation queue with a one-second
+local deadline. The exact opaque proof and its role, grant, scene and physical
+visibility are synchronously rechecked immediately before the policy callback;
+revoked or stale observations are omitted without a second CAS read or model
+call. Data legitimately sent before revocation cannot be recalled. The model
+receives only screenObservations, never recorded in memory or checkpoints. Defaults start no workspace or
+renderer, accept no wire callback, and send no screen field. See
+dev/acceptance/life-screen-resident.mjs for the actual embedded host and
+loopback model-transport acceptance.

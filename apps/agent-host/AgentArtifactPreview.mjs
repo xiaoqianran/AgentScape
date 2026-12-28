@@ -68,6 +68,38 @@ function render({html,css}) {
     return {text:document.body.innerText.slice(0,4096)};
   } catch {return null;}
 }
+// Owner-approved caption, not OCR or a dump of potentially hidden DOM. Require
+// one exact rendered text range, readable contrast, viewport and top hit checks.
+function visibleCaption(text) {
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const color=value=>{
+    const parts=value.match(/[\d.]+/g)?.map(Number);
+    return parts?.length>=3?{rgb:parts.slice(0,3),alpha:parts[3]??1}:null;
+  };
+  const luminance=rgb=>rgb.map(v=>{const x=v/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;})
+    .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+  for(let node;node=walker.nextNode();){
+    const at=node.data.indexOf(text),el=node.parentElement;
+    if(at<0||!el||el.closest('style,title'))continue;
+    const style=getComputedStyle(el),fg=color(style.color);
+    if(!fg||fg.alpha!==1||parseFloat(style.fontSize)<12||style.visibility!=='visible')continue;
+    let bg=null,hidden=false;
+    for(let current=el;current;current=current.parentElement){
+      const cs=getComputedStyle(current);
+      if(cs.display==='none'||cs.visibility!=='visible'||Number(cs.opacity)<1){hidden=true;break;}
+      const c=color(cs.backgroundColor);
+      if(!bg&&c?.alpha>0){if(c.alpha!==1){hidden=true;break;}bg=c.rgb;}
+    }
+    if(hidden)continue;
+    const a=luminance(fg.rgb),b=luminance(bg??[255,255,255]);
+    if((Math.max(a,b)+.05)/(Math.min(a,b)+.05)<3)continue;
+    const range=document.createRange();range.setStart(node,at);range.setEnd(node,at+text.length);
+    const rects=[...range.getClientRects()];
+    if(rects.length&&rects.every(r=>r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&
+      [.1,.5,.9].every(x=>[.1,.5,.9].every(y=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)===el))))return true;
+  }
+  return false;
+}
 export function artifactPreview(desk) {
   let page;
   const current=async(p,html,css)=>{
@@ -100,10 +132,15 @@ export function artifactPreview(desk) {
     },
     frame:()=>image(page),
     // A publish cannot change the author's currently displayed private preview.
-    async capture(html,css) {
+    async capture(html,css,publicText) {
       const temporary=await newPage();
       let failure;
-      try{await setup(temporary);await current(temporary,html,css);return await image(temporary);}
+      try{
+        await setup(temporary);await current(temporary,html,css);
+        if(publicText!==undefined&&!await browserStage('render',()=>temporary.evaluate(visibleCaption,publicText)))
+          throw Object.assign(new Error('ARTIFACT_PUBLIC_TEXT_NOT_VISIBLE'),{code:'ARTIFACT_PUBLIC_TEXT_NOT_VISIBLE'});
+        return await image(temporary);
+      }
       catch(error){failure=error;throw error;}
       finally{await cleanup(temporary,failure);}
     },

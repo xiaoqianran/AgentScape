@@ -8,11 +8,13 @@ import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapsho
 import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectTransform.js';
 import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPracticeBinding} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
-import {residentState,initial,plan,choose,advance} from './ResidentRuntime.mjs';
+import {residentState,initial,plan,choose,advance,reservePolicyTransport,defaultPolicyTimeoutMs,validPolicyTimeout} from './ResidentRuntime.mjs';
 import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
 import {legacyInstallation,installationCollection,planInstallations,installedDeviceGuard,installApprovedDevice} from './ResidentInstallations.mjs';
 import {workAction} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
+import {createResidentSensing,surfaceAcousticsStateCodec} from './ResidentSensing.mjs';
+import {isResidentScreenReader} from '../workshop/ResidentScreenReader.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
@@ -112,12 +114,16 @@ async function arrive(scene,event,maxSteps){
 // Grants are authenticated, in-process, read-only object identities; never put them in a save.
 export async function withResidentShiftHost(options,serve){
   const {principal,directory,worldId,ownerId,grants=new Map(),playerPrincipal=null,pollMs=60000,maxSteps=6000}=options;
+  const policyTimeoutMs=options.autonomy?.policyTimeoutMs??defaultPolicyTimeoutMs;
+  const screenReader=options.screenReader;
+  if(screenReader!==undefined&&(!isResidentScreenReader(screenReader)||!screenReader.matchesScope({worldId,ownerId})))
+    fail('LIFE_SCREEN_READER_CONFIG');
   const readers=new Map(grants);
   const workContent=resolveWorkContent(options.workContent),work=workContent.binding;
   if(playerPrincipal!==null&&(typeof playerPrincipal!=='object'||playerPrincipal===principal||readers.has(playerPrincipal))||
       [...readers].some(([key,id])=>key===principal||!key||typeof key!=='object'||!residentIds.includes(id))||
       !Number.isSafeInteger(pollMs)||pollMs<1||pollMs>2147483647||
-      !Number.isSafeInteger(maxSteps)||maxSteps<1||maxSteps>6000)fail('LIFE_SHIFT_CONFIG');
+      !Number.isSafeInteger(maxSteps)||maxSteps<1||maxSteps>6000||!validPolicyTimeout(policyTimeoutMs))fail('LIFE_SHIFT_CONFIG');
   const scope=ownerScopeHash(worldId,ownerId);
   const disk=ownerSnapshotFile(directory,{kind:'life-resident-shifts',worldId,actorId:ownerId,maxBytes:1048576});
   let record;
@@ -167,13 +173,16 @@ export async function withResidentShiftHost(options,serve){
       if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!r.activity&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
     const enabled=options.autonomy, resident=residentIds[0],catalog=enabled?.affordances;
+    const sensing=createResidentSensing(enabled?.surfaceAcoustics);
+    const restService=enabled?.rest==null?null:await import('./ResidentRest.mjs');
+    const restConfig=restService?.validateRestConfiguration(enabled.rest);let restDefinitions=[];
     // Preflight the exact approval and world/visit identity before opening a
     // scene or writing a different checkpoint.
     const installationPlan=await planInstallations(record,catalog,clock.observe(principal).gameMinute);
     let allowInstalled,scene,installedRows=installationPlan.rows;
     const usage=catalog?residentAffordances({...catalog,authorize:typeof catalog.authorize==='function'?
       query=>allowInstalled(query.target)&&catalog.authorize(query)===true:catalog.authorize}):null;
-    const sceneOptions={extensionCodecs:[lifeEconomyCodec],hasPurposeRecipe:usage?.hasRecipe};
+    const sceneOptions={extensionCodecs:[lifeEconomyCodec,surfaceAcousticsStateCodec],hasPurposeRecipe:usage?.hasRecipe};
     scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
     const memoryScope=actorId=>({worldKey:record.worldKey,actorId,gameMinute:clock.observe(principal).gameMinute});
     const addOffers=(intent,actor,state,minute)=>usage?withResidentOffers(intent,usage.rank(scene,actor,state,minute,memoryScope(actor))):intent;
@@ -189,12 +198,15 @@ export async function withResidentShiftHost(options,serve){
     const peerHome=[-5.55,0,.7];
     const occupied=(point,actor)=>Object.entries(poses).some(([id,p])=>id!==actor&&Math.hypot(p[0]-point[0],p[2]-point[2])<1.05);
     let controller;
-    let tail=Promise.resolve(),closed=false,fault=false,timer,sequence=0;
-    const persist=async next=>{await disk.write(next);record=next;sequence++;};
+    let tail=Promise.resolve(),closed=false,fault=false,timer,sequence=0,running,servicing;
+    const persist=async next=>{await disk.write(next);record=next;sequence++;controller?.abort();};
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
     let poses,economyView,objects,workAvailable=false;
     const rebindInstalled=()=>{allowInstalled=installedDeviceGuard(scene,installedRows,record,catalog);};
-    const restoreCommitted=async()=>{scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();};
+    let screenBound=false;
+    const bindScreen=()=>{if(screenReader&&!closed){screenReader.bind(scene,{worldId,ownerId});screenBound=true;}};
+    const unbindScreen=()=>{if(screenBound){screenReader.bind(null);screenBound=false;}};
+    const restoreCommitted=async()=>{unbindScreen();scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();sensing.bind(scene);if(restConfig)restDefinitions=await restService.ensureResidentRestFixtures(scene,restConfig.definitions,{create:false});bindScreen();};
     try{
       rebindInstalled();
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
@@ -203,6 +215,7 @@ export async function withResidentShiftHost(options,serve){
         const added=await scene.addModel(object);
         if(added.status!=='succeeded')fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
       }
+      if(restConfig)restDefinitions=await restService.ensureResidentRestFixtures(scene,restConfig.definitions,{create:!existing});
       if(!existing)for(const object of workContent.objects){
         const added=await scene.addModel(object);
         if(added.status!=='succeeded')fail('LIFE_WORK_OBJECT_REJECTED');
@@ -234,7 +247,8 @@ export async function withResidentShiftHost(options,serve){
           canPlace:!uncertain&&lamp.ownerId===resident&&lamp.onCounter&&!lamp.installed};
       }
       economyView=await readCafe();
-      if(!record)await persist({worldKey:crypto.randomUUID(),schema:'agentscape.life-shifts.v1',scope,bundle:(await scene.save()).value,receipts:[]});
+      const sensingAdded=!installationPlan.pending&&sensing.bind(scene);
+      if(!record)await persist({worldKey:crypto.randomUUID(),schema:'agentscape.life-shifts.v1',scope,bundle:await sensing.save(scene),receipts:[]});
       else if(record.receipts.some(r=>r.status==='started')||record.playerRequests?.some(r=>r.status==='started')){
         const recover=rows=>rows.map(r=>r.status==='started'?{...r,status:'unknown'}:r);
         await persist({...record,receipts:recover(record.receipts),...(record.playerRequests?{playerRequests:recover(record.playerRequests)}:{})});
@@ -247,7 +261,7 @@ export async function withResidentShiftHost(options,serve){
       if(bought.length>1||placed.length>1||Boolean(bought.length)!==(economyView.lamp.ownerId===actorId)||
           Boolean(placed.length)!==(economyView.lamp.installed&&economyView.lamp.ownerId===actorId)||bought.some(r=>r.purchase.requestId!==r.id||
           !economyView.receipts.some(w=>Object.keys(r.purchase).every(key=>w[key]===r.purchase[key]))))fail('LIFE_SHOP_BAD_CHECKPOINT');
-      if((migrated||enrolling)&&existing&&!installationPlan.pending)await persist({...record,bundle:(await scene.save()).value});
+      if((migrated||enrolling||sensingAdded)&&existing&&!installationPlan.pending)await persist({...record,bundle:await sensing.save(scene)});
       if(!record.worldKey)await persist({...record,worldKey:crypto.randomUUID()});
       // One fresh approved visit may extend the bounded collection. All
       // prior installations remain independent, including when their current
@@ -257,11 +271,12 @@ export async function withResidentShiftHost(options,serve){
         const {installation,...previous}=record;
         const installations=[...installationPlan.rows,row];
         // Check the next guard before publishing either new content or index.
-        const next={...previous,installations,bundle};
+        sensing.bind(scene);
+        const next={...previous,installations,bundle:sensing.enabled?await sensing.save(scene):bundle};
         const guard=installedDeviceGuard(scene,installations,next,catalog);
         await persist(next);installedRows=installations;allowInstalled=guard;
       }
-      poses=committedPositions();objects=committedLifeObjects(scene);
+      poses=committedPositions();objects=committedLifeObjects(scene);bindScreen();
       const authorize=(p,write=false)=>{
         if(closed||p!==principal&&(write||!readers.has(p)&&!(playerPrincipal&&p===playerPrincipal)))fail('LIFE_SHIFT_FORBIDDEN');
       };
@@ -280,7 +295,7 @@ export async function withResidentShiftHost(options,serve){
         if(privateView){
           const at=state.paused?(state.history.at(-1)?.minute??0):minute;
           const finance=finances(Math.floor(at/1440));
-          const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance).intent
+          const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance,{requireRestProof:!!restConfig}).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
           details={memory:residentMemoryView(memory,memoryScope(resident)),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
@@ -313,26 +328,27 @@ export async function withResidentShiftHost(options,serve){
           ...(duo&&allow(residentIds[1])?{peerState:{...peer,...(peer.memory?{memory:residentMemoryView(peer.memory,memoryScope(residentIds[1]))}:{}),paused:record.autonomy?.paused??false}}:{}),activity,positions:Object.fromEntries(Object.entries(poses).filter(([id])=>allow(id))),...(p===principal?{objects}:{})});
       };
       async function wake(){
+        const before=clock.observe(principal).revision;
         const v=await clock.tick(principal);
+        if(v.revision!==before)controller?.abort();
         const event=v.events.find(e=>isShift(e)&&e.status==='awaiting-execution'&&!record.receipts.some(r=>r.id===e.id));
         if(!event)return;
         const started={id:event.id,residentId:event.residentId,status:'started'};
         try{
           await persist({...record,receipts:[...record.receipts,started]});
           const result=await arrive(scene,event,maxSteps),nextPoses=committedPositions(),nextEconomy=await readCafe(),nextObjects=committedLifeObjects(scene);
-          await persist({...record,bundle:(await scene.save()).value,receipts:[...record.receipts.slice(0,-1),result]});
+          await persist({...record,bundle:await sensing.save(scene),receipts:[...record.receipts.slice(0,-1),result]});
           poses=nextPoses;economyView=nextEconomy;objects=nextObjects;
         }catch(error){fault=true;clearInterval(timer);throw error;}
       }
       // Only the host can issue a move. Never await model I/O in the world queue.
       async function cycle(){
         if(duo)return enqueue(async()=>{
-          await wake();
           if(closed||record.autonomy?.paused)return;
           const minute=clock.observe(principal).gameMinute;
           const pair=[
-            prepare(record.autonomy,enabled.profile,minute,locationOf(),finances(Math.floor(minute/1440))),
-            prepare(record.peerState,enabled.peerProfile,minute,locationOf(residentIds[1]))
+            prepare(record.autonomy,enabled.profile,minute,locationOf(),finances(Math.floor(minute/1440)),{requireRestProof:!!restConfig}),
+            prepare(record.peerState,enabled.peerProfile,minute,locationOf(residentIds[1]),undefined,{requireRestProof:!!restConfig})
           ];
           if(usage)for(const [i,entry] of pair.entries())if(entry.ready)entry.intent=addOffers(entry.intent,residentIds[i],entry.state,minute);
           const choices=coordinate(pair,minute);
@@ -345,35 +361,55 @@ export async function withResidentShiftHost(options,serve){
             if(action==='meet_peer')break;
           }
         });
-        const snapshot=await enqueue(async()=>{
-          await wake();
-          if(!enabled||closed)return;
-          let state=record.autonomy??initial();
-          const {gameMinute:minute,revision}=clock.observe(principal);
-          if(state.paused||minute<state.next)return;
-          const location=locationOf();
-          if(localPlan)state={...state,profile:profileFor(state)};
-          const last=state.history.at(-1);
-          if(last?.action==='rest'&&last.status==='verified'&&location==='home')
-            state={...state,energy:Math.min(100,state.energy+40)};
-          const intent=addOffers(plan(state,minute,location,finances(Math.floor(minute/1440)),profileFor(state)),resident,state,minute);
-          // Reserve before sending so stale, cancelled and interrupted requests count too.
-          if(typeof policy==='function'&&intent.view.actions.length>1&&intent.calls<24){
-            await persist({...record,autonomy:{...(record.autonomy??initial()),day:intent.day,calls:intent.calls+1}});
+        let snapshot;
+        try{
+          snapshot=await enqueue(async()=>{
+            if(!enabled||closed)return;
+            let state=record.autonomy??initial();
+            const {gameMinute:minute,revision}=clock.observe(principal);
+            if(state.paused||minute<state.next)return;
+            const location=locationOf();
+            if(localPlan)state={...state,profile:profileFor(state)};
+            const last=state.history.at(-1);
+            if(!restConfig&&last?.action==='rest'&&last.status==='verified'&&!last.rest&&location==='home')
+              state={...state,energy:Math.min(100,state.energy+40)};
+            const intent=addOffers(plan(state,minute,location,finances(Math.floor(minute/1440)),profileFor(state)),resident,state,minute);
+            // Reserve both a transport slot and durable budget before sending.
+            // A busy noncooperative flight gets a local fallback, not another charge.
+            const reservation=intent.view.actions.length>1&&intent.calls<24?reservePolicyTransport(policy):null;
+            intent.committedCalls=intent.calls+Number(Boolean(reservation));
+            try{
+              if(reservation)await persist({...record,autonomy:{...(record.autonomy??initial()),day:intent.day,calls:intent.committedCalls}});
+              controller=new AbortController();
+              return {state,intent,sequence,revision,minute,controller,reservation,signal:controller.signal};
+            }catch(error){reservation?.release();throw error;}
+          });
+          if(!snapshot||closed||snapshot.signal.aborted)return;
+          const {signal,intent,state,minute,reservation}=snapshot;
+          let screenObservations;
+          if(reservation&&screenReader){
+            // No additional world mutation or model slot. The branded local
+            // reader owns a bounded deadline and rechecks the live grant.
+            let observations=[];
+            try{observations=await screenReader.read(resident,{signal});}
+            catch{console.warn('Life public screen observation unavailable');}
+            if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
+            screenObservations=()=>screenReader.current(observations);
           }
-          controller=new AbortController();
-          return {state,intent,sequence,revision,minute,signal:controller.signal};
-        });
-        if(!snapshot||closed||snapshot.signal.aborted)return;
-        const {signal,intent,state,minute}=snapshot;
-        const decision=await choose(intent,policy,signal);
-        if(closed||signal.aborted)return;
-        await enqueue(async()=>{
-          if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
-          // Do not persist an unchosen rule suggestion as an unfinished utility goal.
-          const selected=policy==='utility'&&intent.utility?{...intent,agenda:intent.utility.agenda}:intent;
-          await perform(resident,state,selected,minute,decision);
-        });
+          const decision=await choose(intent,policy,signal,{timeoutMs:policyTimeoutMs,reservation,screenObservations});
+          if(!decision||closed||signal.aborted)return;
+          await enqueue(async()=>{
+            if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
+            // Past this boundary the admitted physical job owns its own lifecycle.
+            controller=null;
+            // Do not persist an unchosen rule suggestion as an unfinished utility goal.
+            const selected=policy==='utility'&&intent.utility?{...intent,agenda:intent.utility.agenda}:intent;
+            await perform(resident,state,selected,minute,decision);
+          });
+        }finally{
+          snapshot?.reservation?.release();
+          if(controller===snapshot?.controller)controller=null;
+        }
       }
 
       const tradeHandlers={
@@ -402,6 +438,18 @@ export async function withResidentShiftHost(options,serve){
             decision={...decision,use};ok=use.verified;
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
+              await restoreCommitted();
+              economy=createLifeEconomy(scene,{actorId});
+            }
+          }else if(a==='rest'&&restConfig){
+            const selected=restService.selectResidentRest(scene,resident,restDefinitions,restConfig,state.energy);
+            const result=selected?await restService.performResidentRest(scene,{actorId:resident,...selected,
+              waitJob:({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true})}):{verified:false};
+            ok=result.verified===true;
+            if(ok)decision={...decision,rest:restService.restHistoryEvidence(selected,result)};
+            else{
+              // A failed transfer/exit may leave transient pose/movement leases.
+              // Roll back to the last committed standing world, never save or credit it.
               await restoreCommitted();
               economy=createLifeEconomy(scene,{actorId});
             }
@@ -454,7 +502,7 @@ export async function withResidentShiftHost(options,serve){
             }
           }
           const updatedWallet=residentWallet().status();
-          const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.calls+Number(decision.source!=='rule')},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,memoryScope(resident));
+          const next=advance({...state,...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,memoryScope(resident));
           // Align the next successful decision with the shared hour after short retries.
           if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
             next.next=minute+60-minute%60;
@@ -464,7 +512,7 @@ export async function withResidentShiftHost(options,serve){
           if(partner){
             changes.peerState=advance({...partner.state,day:intent.day,calls:0},minute,decision,ok,partner.intent.agenda,0,memoryScope(residentIds[1]));
           }
-          await persist({...record,...changes,bundle:(await scene.save()).value});
+          await persist({...record,...changes,bundle:await sensing.save(scene)});
           poses=updated;wallet=updatedWallet;economyView=cafe;objects=items;
       }
       async function priorRequest(id){
@@ -488,7 +536,7 @@ export async function withResidentShiftHost(options,serve){
         await persist({...record,playerVersion:version,playerRequests:[...rows,started]});
       }
       async function finishRequest(result){
-        await persist({...record,bundle:(await scene.save()).value,
+        await persist({...record,bundle:await sensing.save(scene),
           playerRequests:[...record.playerRequests.slice(0,-1),result]});
       }
       function shopAction(p,input,activity){
@@ -589,7 +637,9 @@ export async function withResidentShiftHost(options,serve){
           if(!residentIds.includes(residentId))fail('LIFE_SHIFT_BAD_RESIDENT');
           if(typeof activity!=='string'||!Object.hasOwn(labels,activity))fail('LIFE_SHIFT_BAD_ACTIVITY');
           return enqueue(async()=>{
+            const before=clock.observe(principal).revision;
             const row=await clock.schedule(principal,{epoch,expectedRevision,event:{id,residentId,dueMinute,kind:'physical',label:labels[activity]}});
+            if(clock.observe(principal).revision!==before)controller?.abort();
             const receipts=activeReceipts();
             if(receipts.length!==record.receipts.length){
               try{await persist({...record,receipts});}
@@ -609,16 +659,27 @@ export async function withResidentShiftHost(options,serve){
         },
         wake(p){authorize(p,true);return tick();}
       });
-      // One bounded wake per interval; never replay missed frames, AI calls or world effects.
-      let pending=false,running;
-      function tick(){
-        if(!running)running=cycle().catch(error=>{fault=true;clearInterval(timer);throw error;}).finally(()=>{running=null;});
-        return running;
+      // Each wake services the authoritative clock/one due physical obligation.
+      // The optional decision flight never holds that lane or the timer pending bit.
+      let pending=false;
+      const onFault=error=>{fault=true;clearInterval(timer);throw error;};
+      function tick(waitDecision=true){
+        const prior=running;
+        if(!servicing)servicing=enqueue(wake).catch(onFault).finally(()=>{servicing=null;});
+        return servicing.then(()=>{
+          if(closed||fault||!enabled)return;
+          // A second wake during model I/O services obligations without waiting
+          // for or duplicating that decision. Ordinary rule callers may join.
+          if(prior||running)return waitDecision&&typeof policy!=='function'?running??prior:undefined;
+          running=cycle().catch(onFault).finally(()=>{running=null;});
+          running.catch(()=>{}); // Also observe background failure.
+          return waitDecision?running:undefined;
+        });
       }
       timer=setInterval(()=>{if(pending||fault)return;pending=true;
-        tick().catch(()=>{fault=true;clearInterval(timer);}).finally(()=>{pending=false;});
+        tick(false).catch(()=>{fault=true;clearInterval(timer);}).finally(()=>{pending=false;});
       },pollMs);
       return await serve(api);
-    }finally{closed=true;controller?.abort();clearInterval(timer);await tail;scene.close();}
+    }finally{closed=true;unbindScreen();controller?.abort();clearInterval(timer);await tail;await running?.catch(()=>{});scene.close();}
   });
 }

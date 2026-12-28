@@ -2,11 +2,11 @@ import {initial,opportunities} from './ResidentRuntime.mjs';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {evaluate,resourceOf} from './ResidentChoices.mjs';
 
-export function prepare(saved, profile, minute, location, finance) {
+export function prepare(saved, profile, minute, location, finance,{requireRestProof=false}={}) {
   const previous=saved??initial();
   const traits=previous.profile??profileSchema.parse(profile??{});
   const last=previous.history.at(-1);
-  const energy=last?.action==='rest'&&last.status==='verified'&&location==='home'
+  const energy=!requireRestProof&&last?.action==='rest'&&last.status==='verified'&&!last.rest&&location==='home'
     ? Math.min(100,previous.energy+40):previous.energy;
   const state={...previous,profile:traits,energy};
   const {day,calls,actions}=opportunities(state,minute,location,finance,traits);

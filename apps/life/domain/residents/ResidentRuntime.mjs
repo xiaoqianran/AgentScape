@@ -7,6 +7,13 @@ import {destinations} from '../../district.js';
 import {trades,tradeOpportunities,actionEffects} from '../../districtActivities.js';
 
 const count=z.int().nonnegative();
+const restPoint=z.strictObject({bone:z.string().max(32),point:z.tuple([z.number().finite(),z.number().finite(),z.number().finite()]),
+  supportHit:z.tuple([z.number().finite(),z.number().finite(),z.number().finite()]),supportId:z.string().min(1).max(256).nullable()});
+const restEvidence=z.strictObject({targetId:z.string().min(1).max(128),mode:z.enum(['sit','lie']),
+  jobs:z.array(z.string().regex(/^job_[0-9a-f-]+$/)).length(3),entry:z.enum(['seated','lying']),exit:z.literal('standing'),
+  kind:z.literal('kinematic-supported-posture'),physicsVerified:z.literal(false),loadBearingVerified:z.literal(false),points:z.array(restPoint).min(3).max(6)
+}).refine(r=>r.entry===(r.mode==='sit'?'seated':'lying')&&new Set(r.jobs).size===3&&r.points.some(p=>p.bone==='hips'&&p.supportId===r.targetId)&&
+  (r.mode!=='lie'||r.points.length===6&&r.points.every(p=>p.supportId===r.targetId)));
 const places=destinations.map(([id])=>id);
 export {trades};
 const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest']),useKey]);
@@ -18,8 +25,8 @@ export const residentState=z.strictObject({
   totals:z.strictObject({verified:count,blocked:count}).optional(),
   paused:z.boolean(),energy:count.max(100),enjoyment:count.max(100),next:count,
   calls:count,day:count,history:z.array(z.strictObject({
-    minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),use:useEvidence.optional()
-  }).refine(e=>isUse(e.action)?!!e.use&&e.use.verified===(e.status==='verified'):e.use===undefined)).max(8)
+    minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),use:useEvidence.optional(),rest:restEvidence.optional()
+  }).refine(e=>isUse(e.action)?!!e.use&&e.use.verified===(e.status==='verified'):e.use===undefined).refine(e=>e.rest===undefined||e.action==='rest'&&e.status==='verified')).max(8)
 });
 export const initial=()=>({paused:false,energy:85,enjoyment:45,next:0,calls:0,day:0,history:[]});
 export function opportunities(state,minute,location,finance,profile){
@@ -61,18 +68,68 @@ export function plan(state,minute,location,finance,profile){
   }
   return {day,calls,choice,agenda,view};
 }
-export async function choose(plan,policy,signal){
+export const defaultPolicyTimeoutMs=25000;
+export const validPolicyTimeout=ms=>Number.isSafeInteger(ms)&&ms>=1&&ms<=60000;
+
+// A stopped wait is not proof that the callback's actual transport stopped.
+// Reserve one flight per configured callback (including same-process reopen),
+// and retain it until the underlying promise settles, even after cancellation.
+const policyFlights=new WeakMap();
+export function reservePolicyTransport(policy){
+  if(typeof policy!=='function'||policyFlights.has(policy))return null;
+  let started=false,finished=false;
+  const finish=()=>{
+    if(finished)return;finished=true;
+    if(policyFlights.get(policy)===lease)policyFlights.delete(policy);
+  };
+  const lease=Object.freeze({
+    start(view,signal,screenObservations){
+      if(started||finished)throw Error('LIFE_POLICY_LEASE_INVALID');
+      started=true;
+      const task=Promise.resolve().then(()=>{
+        signal.throwIfAborted();
+        // Project once, synchronously in the last delivery turn. A revoke
+        // after the local proof read must not leak a detached caption.
+        if(screenObservations)view.screenObservations=screenObservations();
+        return policy(view,signal);
+      });
+      task.then(finish,finish); // Consume late rejection; never release on timeout alone.
+      return task;
+    },
+    release(){if(!started)finish();}
+  });
+  policyFlights.set(policy,lease);
+  return lease;
+}
+export async function choose(plan,policy,signal,{timeoutMs=defaultPolicyTimeoutMs,reservation,screenObservations}={}){
   const {choice,view,calls}=plan;
+  if(!validPolicyTimeout(timeoutMs))throw Error('LIFE_POLICY_TIMEOUT_INVALID');
+  if(signal?.aborted)return null;
   if(policy==='utility')return {action:rankActions(view,plan.utility)[0].action,source:'rule'};
   if(!policy||view.actions.length===1||calls>=24)return {action:choice,source:'rule'};
+  const lease=reservation===undefined?reservePolicyTransport(policy):reservation;
+  const fallback={action:choice,source:'fallback'};
+  if(!lease)return fallback; // A previous noncooperative flight still owns the slot.
+  const request=new AbortController();
+  let interrupt;
+  const stopped=new Promise(resolve=>{interrupt=resolve;});
+  const stop=()=>{interrupt();request.abort();};
+  signal?.addEventListener('abort',stop,{once:true});
+  const timer=setTimeout(stop,timeoutMs);
   try{
-    // Keep the resident's history, memory and approved choices host-owned.
-    const value=await policy(structuredClone(view),signal);
+    if(signal?.aborted){stop();return null;}
+    // Keep history and approved choices host-owned. Race the actual transport
+    // even when the callback never observes its abort signal.
+    const value=await Promise.race([lease.start(structuredClone(view),request.signal,screenObservations),stopped]);
+    if(signal?.aborted)return null;
     const action=value?.actionId;
-    if(value&&Object.keys(value).length===1&&view.actions.includes(action))
+    if(!request.signal.aborted&&value&&Object.keys(value).length===1&&view.actions.includes(action))
       return {action,source:'model'};
   }catch{/* Transport failure never grants a new action. */}
-  return {action:choice,source:'fallback'};
+  finally{
+    clearTimeout(timer);signal?.removeEventListener('abort',stop);lease.release();
+  }
+  return signal?.aborted?null:fallback;
 }
 export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const {action,source}=decision;
@@ -84,11 +141,11 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const goal=state.goal;
   if(ok&&goal?.action===action&&goal.days<goal.target&&goal.lastDay!==day)
     state={...state,goal:{...goal,days:goal.days+1,lastDay:day}};
-  const event={minute,action,source,status:ok?'verified':'blocked',...(decision.use?{use:decision.use}:{})};
+  const event={minute,action,source,status:ok?'verified':'blocked',...(decision.use?{use:decision.use}:{}),...(ok&&decision.rest?{rest:decision.rest}:{})};
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
   return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),
-    energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)),
+    energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)+(event.rest?actionEffects.rest.recovery:0)),
     enjoyment:isUse(action)?state.enjoyment:clamp(state.enjoyment+(ok?(actionEffects[action]?.enjoyment??-3):-3)),
     history:[...state.history.slice(-7),event]});
 }

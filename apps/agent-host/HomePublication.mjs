@@ -4,7 +4,7 @@ import {opendir,unlink} from 'node:fs/promises';
 import {WorldStorage} from '../../application/scene/WorldStorage.js';
 import {WorldDiskStorage} from '../shared/node/WorldDiskStorage.js';
 import {ownerScopeHash,ownerSnapshotFile} from './OwnerSnapshotFile.mjs';
-import {unpackArtifactSnapshot} from './AgentArtifacts.mjs';
+import {unpackArtifactSnapshot,validPublicText} from './AgentArtifacts.mjs';
 
 const KIND='home-publication', limit=32;
 const fail=code=>{throw Object.assign(new Error(code),{code});};
@@ -37,6 +37,7 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
   }
   let records=new Map(),placements=new Map(),ready=false,busy=false,closed=false;
   const live=new Map(); // object capabilities only in memory, never in the snapshot
+  const captions=new WeakMap(); // exact trusted proof, not its serializable fields
   const owner=p=>{if(closed || p!==principal || !host.owns(principal,actorId))fail('PUBLICATION_FORBIDDEN');};
   async function operation(p,fn,restoring=false) {
     owner(p);if(busy)fail('PUBLICATION_BUSY');busy=true;
@@ -59,26 +60,29 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
   async function verified(root) {
     if(!exact(root,['kind','hash','bytes']) || root.kind!==KIND)fail('PUBLICATION_BAD_SNAPSHOT');
     const {data,refs}=await blocks.node(root);
-    if(!exact(data,['worldId','actorId','files']) || data.worldId!==worldId || data.actorId!==actorId ||
+    const hasCaption=Object.hasOwn(data??{},'publicText');
+    if(!exact(data,['worldId','actorId','files',...(hasCaption?['publicText']:[])]) ||
+      (hasCaption&&!validPublicText(data.publicText)) || data.worldId!==worldId || data.actorId!==actorId ||
       !Array.isArray(data.files) || data.files.length<1 || data.files.length>2 ||
       !data.files[0]?.path?.endsWith('.html') || (data.files.length===2 && !data.files[1]?.path?.endsWith('.css')) ||
       refs.length!==1 || !exact(refs[0],['hash','bytes']))fail('PUBLICATION_BAD_SNAPSHOT');
     unpackArtifactSnapshot({version:1,files:data.files});
     if(!png(await blocks.read(refs[0])))fail('PUBLICATION_BAD_FRAME');
-    return {root,frame:refs[0]};
+    return {root,frame:refs[0],publicText:data.publicText};
   }
   return Object.freeze({
-    publish:(p,{path,stylePath})=>operation(p,async()=>{
-      const {files,frame}=await host.dispatch(p,{actorId,action:'artifact.capture',path,stylePath});
+    publish:(p,{path,stylePath,publicText})=>operation(p,async()=>{
+      if(publicText!==undefined&&!validPublicText(publicText))fail('PUBLICATION_BAD_PUBLIC_TEXT');
+      const {files,frame}=await host.dispatch(p,{actorId,action:'artifact.capture',path,stylePath,...(publicText===undefined?{}:{publicText})});
       if(frame?.type!=='image/png'||frame.size>1048576)fail('PUBLICATION_BAD_FRAME');
       const bytes=new Uint8Array(await frame.arrayBuffer());if(!png(bytes))fail('PUBLICATION_BAD_FRAME');
       const image=describe(bytes);
-      const node=Buffer.from(JSON.stringify({kind:KIND,data:{worldId,actorId,files},refs:[image]}));
+      const node=Buffer.from(JSON.stringify({kind:KIND,data:{worldId,actorId,files,...(publicText===undefined?{}:{publicText})},refs:[image]}));
       const root={...describe(node),kind:KIND};
       if(!records.has(root.hash)) {
         if(records.size>=limit)fail('PUBLICATION_LIMIT');
         await sweep(records);await blocks.put(bytes,{expectedHash:image.hash});await blocks.put(node,{expectedHash:root.hash});
-        const next=new Map(records).set(root.hash,{root,frame:image});
+        const next=new Map(records).set(root.hash,{root,frame:image,publicText});
         owner(p);await save(next,placements);records=next;
       }
       return {version:root.hash,frameHash:image.hash};
@@ -114,6 +118,19 @@ export async function createHomePublication(host,{directory,worldId,actorId,prin
       const bytes=await blocks.read(records.get(g.version).frame);
       if(active(displayPrincipal)!==g || !png(bytes))fail('PUBLICATION_FORBIDDEN');
       return new Blob([bytes],{type:'image/png'});
+    },
+    async readCaption(displayPrincipal,expectedVersion) {
+      const g=active(displayPrincipal),record=records.get(g.version);
+      if(g.version!==expectedVersion||!validPublicText(record.publicText))fail('PUBLICATION_FORBIDDEN');
+      // Pin the exact verified frame; never reopen/render its stored source.
+      const bytes=await blocks.read(record.frame);
+      if(active(displayPrincipal)!==g||records.get(g.version)!==record||!png(bytes))fail('PUBLICATION_FORBIDDEN');
+      const proof=Object.freeze({displayId:g.displayId,version:g.version,frameHash:record.frame.hash,text:record.publicText});
+      captions.set(proof,()=>active(displayPrincipal)===g&&records.get(g.version)===record);
+      return proof;
+    },
+    isCaptionCurrent(proof){
+      try{return captions.get(proof)?.()===true;}catch{return false;}
     },
     restore:p=>operation(p,async()=>{
       ready=false;live.clear();records.clear();placements.clear();
