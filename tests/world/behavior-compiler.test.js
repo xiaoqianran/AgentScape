@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { compileBehaviorGraph, compileInteractionIntent, executeBehaviorCommand, verifyBehaviorCommand } from '../../modules/world/runtime/behavior/BehaviorCompiler.js';
+import { compileBehaviorGraph, compileInteractionIntent, recompileBehaviorCommand, executeBehaviorCommand, verifyBehaviorCommand } from '../../modules/world/runtime/behavior/BehaviorCompiler.js';
 
 describe('BehaviorCompiler',()=>{
   it('compiles World IR interaction intent into a typed runtime command',()=>{
@@ -35,7 +35,35 @@ describe('BehaviorCompiler',()=>{
     await executeBehaviorCommand(runtime,command); expect(runtime.applyStateTransition).toHaveBeenCalledWith('light_01','enabled',true,{source:'behavior-command',commandId:'interaction:toggle-light'});
   });
 
-  it('rejects unsupported capabilities before Runtime execution',()=>{ expect(()=>compileInteractionIntent({id:'grab',targetId:'box',capability:'GRAB'})).toThrow(/Unsupported interaction capability/); });
+  it('retains all five compatibility commands through serialized round-trip and rebuilds trusted proof fields',()=>{
+    for(const intent of [
+      {id:'open',actorId:'a',targetId:'door',capability:'OPEN'},
+      {id:'close',actorId:'a',targetId:'door',capability:'CLOSE'},
+      {id:'pickup',actorId:'a',targetId:'cup',capability:'PICKUP'},
+      {id:'place',actorId:'a',supportId:'table',capability:'PLACE'},
+      {id:'switch',targetId:'light',capability:'SWITCH',stateKey:'enabled',value:false}
+    ]){
+      const command=compileInteractionIntent(intent,{worldRevisionId:'rev'});
+      const data=JSON.parse(JSON.stringify(command));
+      data.preconditions=[];data.effect={kind:'forged-effect'};data.verifierTarget={type:'forged-verifier'};
+      expect(recompileBehaviorCommand(data)).toEqual(command);
+    }
+  });
+  it('compiles a new named action as data, requires a host for execution, and preserves the qualified request',async()=>{
+    const intent={id:'adjust',actorId:'a',targetId:'valve',capability:'rotateJoint',name:'rotateJoint',source:'asset',partName:'handle',args:{part:'handle',target:.3}};
+    const command=compileInteractionIntent(intent,{worldRevisionId:'rev'});
+    expect(()=>recompileBehaviorCommand({...command,schemaVersion:2})).toThrow('Unsupported RuntimeCommand');
+    expect(verifyBehaviorCommand(command,{status:'succeeded',verification:{status:'verified'}}))
+      .toMatchObject({verified:false,reason:'SCENE_JOB_VERIFICATION_REQUIRED'});
+    expect(recompileBehaviorCommand(JSON.parse(JSON.stringify(command)))).toEqual(command);
+    expect(()=>executeBehaviorCommand({currentWorldRevision:{revision:{id:'rev'}}},command)).toThrow('requires the host Scene executor');
+    expect(()=>executeBehaviorCommand({currentWorldRevision:{revision:{id:'rev-2'}}},command,{invokeRegistered:()=>{throw Error('must not run');}})).toThrow('another world revision');
+    const invokeRegistered=vi.fn(async()=>({status:'failed'}));
+    const result=await executeBehaviorCommand({currentWorldRevision:{revision:{id:'rev'}}},command,{invokeRegistered});
+    expect(result.status).toBe('failed');
+    expect(invokeRegistered).toHaveBeenCalledWith({action:'invoke',target:'valve',actor:'a',name:'rotateJoint',source:'asset',partName:'handle',args:{part:'handle',target:.3}});
+    for(const args of [{target:Infinity},{target:()=>1}])expect(()=>compileInteractionIntent({...intent,args})).toThrow(/JSON data/);
+  });
   it('compiles a deterministic graph and rejects duplicate command ids',()=>{ expect(compileBehaviorGraph([{id:'a',targetId:'door',capability:'open'},{id:'b',targetId:'door',capability:'close'}]).commands).toHaveLength(2); expect(()=>compileBehaviorGraph([{id:'a',targetId:'door',capability:'open'},{id:'a',targetId:'door',capability:'open'}])).toThrow(/Duplicate runtime command/); });
   it('verifies only a completed, settled result for the compiled command',()=>{
     const command=compileInteractionIntent({id:'open-door',targetId:'cabinet_01',capability:'open'});

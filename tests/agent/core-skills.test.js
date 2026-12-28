@@ -306,6 +306,19 @@ describe('core skills', () => {
     expect(registry.definitions().find((item)=>item.name==='findInteractionPose').parameters.properties.maxDistance).toBeUndefined();
   });
 
+  it('executes compiled PLACE and SWITCH through the legacy skill with preserved fields', async()=>{
+    const r=runtime();
+    const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder});
+    const {compileInteractionIntent}=await import('../../modules/world/runtime/behavior/BehaviorCompiler.js');
+    const place=compileInteractionIntent({id:'place',actorId:'agent_01',supportId:'table_01',capability:'PLACE'});
+    const placed=await registry.invoke('executeBehaviorCommand',{command:JSON.parse(JSON.stringify(place))},{profile:'builder',actor:'agent_01'});
+    expect(placed).toMatchObject({success:true,result:{behaviorCommand:{supportId:'table_01',targetId:'table_01'}}});
+    r.applyStateTransition=vi.fn((id,stateKey,value)=>({status:'state-transition-applied',targetId:id,stateKey,value}));
+    const toggle=compileInteractionIntent({id:'switch',targetId:'light',capability:'SWITCH',stateKey:'enabled',value:false});
+    const switched=await registry.invoke('executeBehaviorCommand',{command:JSON.parse(JSON.stringify(toggle))});
+    expect(switched).toMatchObject({success:true,result:{behaviorCommand:{stateKey:'enabled',value:false}}});
+  });
+
   it('exposes Agent carry ownership without presenting kinematic attachment as grasp verification', async () => {
     const r=runtime();
     const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder});

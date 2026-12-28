@@ -118,6 +118,63 @@ it.each(['prismatic','revolute'])('controls an unlabelled %s joint using limits 
   } finally {scene.close();world.dispose();}
 });
 
+it('executes a new named asset action through the compiled-command Skill and the same verified Scene job',async()=>{
+  const {scene,world}=await setup();
+  try{
+    await scene.remove({id:'new_crate'});
+    const name='deployCanopy',target='canopy_fixture',partName='rail',actor='actor';
+    const manifest={id:target,type:'prop',source:{kind:'builtin'},actions:[name,'stowCanopy'],
+      physics:{body:'fixed',colliders:[{shape:'box',halfExtents:[.1,.1,.1],translation:[0,-.4,0]}]},
+      parts:{[partName]:{node:'Rail',actions:[name,'stowCanopy'],targets:{[name]:.3,stowCanopy:0},
+        physics:{body:'dynamic',mass:1,colliders:[{shape:'box',halfExtents:[.2,.1,.2]}]},
+        joint:{type:'prismatic',axis:[0,0,1],limits:[0,.5],parentAnchor:[0,0,0],childAnchor:[0,0,0],motor:{stiffness:80,damping:12}}}}};
+    await addFixture(world,scene,manifest,()=>{
+      const root=new THREE.Group(),rail=new THREE.Mesh(new THREE.BoxGeometry(.4,.2,.4),new THREE.MeshStandardMaterial());
+      rail.name='Rail';root.add(rail);return root;
+    },[.85,.8,0]);
+    const {compileInteractionIntent}=await import('../../modules/world/runtime/behavior/BehaviorCompiler.js');
+    const base={id:'deploy',actorId:actor,targetId:target,capability:name,name,partName,args:{}};
+    const cmd=compileInteractionIntent({...base,source:'asset'});
+    expect(scene.inspect(target,{actor}).capabilities).toEqual(expect.arrayContaining([expect.objectContaining({name,source:'asset',partName})]));
+    const run=async(command,profile='builder')=>{
+      let result;
+      const pending=world.skills.invoke('executeBehaviorCommand',{command},{profile,actor}).then(value=>{result=value;});
+      for(let frame=0;frame<2500&&!result;frame++){
+        scene.step();if(frame%12===0)await yieldToEventLoop();else await Promise.resolve();
+      }
+      expect(result).toBeDefined();await pending;return result;
+    };
+    expect(await run(cmd,'viewer')).toMatchObject({success:false,error:{code:'forbidden'}});
+    expect(()=>scene.interactActor({action:'invoke',actor,target,name,source:'asset',partName,args:{}})).toThrow('ACTION_UNSUPPORTED');
+    expect(await run(compileInteractionIntent({...base,capability:'nonexistent',name:'nonexistent',source:'asset'}))).toMatchObject({success:false,error:{code:'ACTION_UNSUPPORTED'}});
+    const state=scene.registerStateMachine({id:target,attachTo:'runtime',initialState:{mode:'idle'},
+      transitions:[{name,effects:[{field:'mode',op:'set',value:'logical'}]}]});
+    // Without source or part both providers advertise the same name.
+    const ambiguous=compileInteractionIntent({id:'ambiguous',actorId:actor,targetId:target,capability:name,name});
+    expect(await run(ambiguous)).toMatchObject({success:false,error:{code:'ACTION_SOURCE_REQUIRED'}});
+    const invalid=compileInteractionIntent({...base,source:'asset',args:{unknown:true}});
+    expect(await run(invalid)).toMatchObject({success:false,error:{code:'ACTION_ARGUMENTS_UNSUPPORTED'}});
+    expect(world.physics.getArticulationState(target,partName).coordinate).toBeCloseTo(0,1);
+    const result=await run(JSON.parse(JSON.stringify(cmd)));
+    expect(result,JSON.stringify(result)).toMatchObject({success:true,result:{status:'succeeded',verification:{status:'verified'},
+      outcome:{physicsVerified:true},value:{targetReached:true,settled:true,evidenceKind:'joint-motor'}}});
+    console.log('COMPILED_REGISTERED_ACTION',name,world.physics.getArticulationState(target,partName).coordinate);
+    expect(world.physics.getArticulationState(target,partName).coordinate).toBeCloseTo(.3,1);
+    const criteria=[{id:'proof',kind:'interaction-verified',targetId:target,capability:name,source:'asset',partName}];
+    expect(scene.verify(criteria).verification.status).toBe('verified');
+    expect(scene.verify([{...criteria[0],source:'project'}]).verification.status).toBe('unverified');
+    const stow=compileInteractionIntent({...base,id:'stow',capability:'stowCanopy',name:'stowCanopy',source:'asset'});
+    expect(await run(stow)).toMatchObject({success:true,result:{status:'succeeded',verification:{status:'verified'}}});
+    await scene.addModel({id:'rail_stop',asset:boxRecipe(1,'fixed'),position:[.85,.6,.45]});
+    const blocked=await run(cmd);
+    expect(blocked,JSON.stringify(blocked)).toMatchObject({success:true,result:{status:'failed',verification:{status:'unverified'}}});
+    console.log('COMPILED_REGISTERED_BLOCKED',blocked.result.value?.reason,world.physics.getArticulationState(target,partName).coordinate);
+    expect(world.physics.getArticulationState(target,partName).coordinate).toBeLessThan(.25);
+    expect(scene.verify(criteria).verification.status).toBe('unverified');
+    expect(state).toBeTruthy();
+  }finally{scene.close();world.dispose();}
+},30000);
+
 it('cancels an active force task without teleporting or continuing to apply forces', async () => {
   const {scene,world} = await setup();
   try {

@@ -41,6 +41,10 @@
 
 参考的源码边界（非依赖）：[Godot 的导航结束与抵达目标](https://github.com/godotengine/godot/blob/49a5bc7b616bd04689a2c89e89bda41f50241464/scene/3d/navigation_agent_3d.cpp#L797-L819)；[Bevy 动态场景与已注册类型](https://github.com/bevyengine/bevy/blob/383b3510455c431f34cf3f2c6e3c2d40eddce744/crates/bevy_scene/src/dynamic_scene.rs#L75-L123)；[Babylon.js 必需 glTF 扩展的启用检查](https://github.com/BabylonJS/Babylon.js/blob/acf3f57f05cb06322ee1ee08bf6a63d30985ae24/packages/dev/loaders/src/glTF/2.0/glTFLoader.ts#L559-L580)；[OGRE 查询结果的包围体精度](https://github.com/OGRECave/ogre/blob/1316cf2cb8a1f9284aecc9225e5c775a168a491e/OgreMain/include/OgreSceneQuery.h#L378-L389)。
 
+### 已注册行为的兼容迁移
+
+`WorldIR.interactions` 仍兼容原五类命令；新名称可携带 `name`（原始注册名）、`source`、`partName` 和有限 JSON `args`。编译仅生成意图命令，旧命令重新编译时保留支撑对象与状态转换参数，不采信序列化的 effect/verifier。声明式世界的预准入目前能检查已解析 asset manifest 的关节合约；未知提供者输出诊断，读取草稿无需安装提供者。已有 owner Skill 通过同一授权的 `interactScene` 交给 live Scene resolver/Job 执行；真实 Job 及原账本是新式命令唯一验收来源，不复制假造证明。受限居民仍走既有 ActorRoleRegistry 与逐次观察/授权协议；这次不新增居民可执行的能力族，也不赋予居民 owner Skill 权限。
+
 ## 首轮候选试验与批准接口
 
 `proposeSkillCandidate` 是宿主的按需触发入口：输入已授权的问题摘要和最多 24 种候选动作能力，一次调用可替换 provider（明确标记 synthetic／rule／llm），超时或失败不重试。提议必须是受大小限制的 `agentscape.skill-candidate` JSON：技能配方和一个声明式世界草稿（已有环境的版本化入口、有限实体、机械草稿／AssetRecipe／资产引用）。不接受代码、目录、站外链接、权限或验收结论。默认隔离工厂只接受宿主允许的内置环境与内置引用及安全的内联数据；未知或外部哈希引用不会自动下载、导入或激活。

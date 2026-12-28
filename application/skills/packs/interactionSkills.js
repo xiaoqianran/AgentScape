@@ -1,11 +1,11 @@
-import { compileInteractionIntent, executeBehaviorCommand, verifyBehaviorCommand } from '../../../modules/world/runtime/behavior/BehaviorCompiler.js';
+import { compileInteractionIntent, recompileBehaviorCommand, executeBehaviorCommand, verifyBehaviorCommand } from '../../../modules/world/runtime/behavior/BehaviorCompiler.js';
 import { recordInteractionEvidence } from '../../../modules/world/verification/InteractionEvidence.js';
 import { meta, string } from '../skillPrimitives.js';
 
 const recordBehaviorEvidence = (runtime, command, result, source) => {
   const verification=verifyBehaviorCommand(command,result);
   const targetId=command.capability==='PLACE' ? command.supportId : command.targetId;
-  recordInteractionEvidence(runtime,{targetId,capability:command.capability,verified:verification.verified===true,source,commandId:command.commandId,result});
+  recordInteractionEvidence(runtime,{targetId,capability:command.capability,verified:verification.verified===true,source,partName:result?.partName,commandId:command.commandId,result});
   return verification;
 };
 
@@ -29,11 +29,28 @@ export function registerInteractionSkills(add,runtime) {
     recordBehaviorEvidence(runtime,command,result,'approachAndInteract');
     return result;
   });
-  add('executeBehaviorCommand', { ...meta('执行由 BehaviorCompiler 编译出的 typed RuntimeCommand。当前纵向切片只允许 OPEN/CLOSE interaction；命令必须包含 actorId/targetId，并且最终结果仍需 action-completed + targetReached + settled 才算验证完成。', ['world.write','spatial.read','physics.read'], ['command'], { command:{type:'object'} }), batchable:false, mutates:true }, async (a) => {
-    const command=compileInteractionIntent(a.command?.source ? { id:a.command.source.interactionId, actorId:a.command.actorId, targetId:a.command.targetId, capability:a.command.capability } : a.command?.intent || a.command, { worldRevisionId:a.command?.source?.worldRevisionId });
-    const result=await executeBehaviorCommand(runtime,command);
-    const verification=recordBehaviorEvidence(runtime,command,result,'executeBehaviorCommand');
-    return {...result,behaviorCommand:command,verification};
+  add('executeBehaviorCommand', { ...meta('执行 typed RuntimeCommand：宿主从意图重编命令，不采信传入的验收字段。旧 OPEN/CLOSE/PICKUP/PLACE/SWITCH 保持原语义。其它已发现能力指定精确 name/source/partName 和 args，由相同 Scene Job 执行与验收。', ['world.write','spatial.read','physics.read'], ['command'], { command:{type:'object'} }), batchable:false, mutates:true,manualMutation:true }, async (a,{registry,context}) => {
+    const command=recompileBehaviorCommand(a.command);
+    if(command.invocation){
+      const result=await executeBehaviorCommand(runtime,command,{invokeRegistered:async interaction=>{
+        // Reuse the existing owner Skill authorization, cancellation and Job.
+        // Restricted actor MCP roles do not expose either owner Skill.
+        if(!registry.get('interactScene'))throw Object.assign(new Error('Scene executor unavailable'),{code:'BEHAVIOR_EXECUTOR_UNAVAILABLE'});
+        const response=await registry.invoke('interactScene',{interaction},context);
+        if(!response.success)throw Object.assign(new Error(response.error.message),{code:response.error.code});
+        return response.result;
+      }});
+      // Scene owns proof. Do not create a duplicate receipt with a different source.
+      return {...result,behaviorCommand:command};
+    }
+    const run=async()=>{
+      const result=await executeBehaviorCommand(runtime,command);
+      const verification=recordBehaviorEvidence(runtime,command,result,'executeBehaviorCommand');
+      return {...result,behaviorCommand:command,verification};
+    };
+    return !context.skipHistory&&runtime.mutate
+      ? runtime.mutate('skill:executeBehaviorCommand',run,{source:context.actor||'agent',skill:'executeBehaviorCommand',input:a})
+      : run();
   });
   add('getArticulationStatus', meta('读取 articulated object 的 live joint 状态：当前 coordinate、requestedAction、verifiedAction，以及 moving/completed/failed/unverified observer 结果。STALL 若当前 physics backend 提供 contact evidence，会附 blockerCandidates；它表示失败时正在接触，不证明唯一因果。不会把 motor request 当成完成。', ['world.read','physics.read'], ['id'], { id:string, partName:string }), (a) => queries.articulationStatus(a.id,a.partName));
   add('approachAndPickup', { ...meta('具身 pickup：若 actorId/targetId 已知，应直接调用本工具，不要先调用 listObjects/findInteractionPose/navigateTo。Agent 先走到固定 1.5m 交互位并复核当前 physics scene-query LOS，再对对象到 hold anchor 做 shape-sweep；成功后记录 heldBy 并以 kinematic anchor 携带。不是 grasp force verification。', ['world.write','spatial.read','physics.read'], ['actorId','targetId'], { actorId:string, targetId:string, speed:{type:'number',exclusiveMinimum:0,maximum:8} }), batchable:false, mutates:true }, async (a) => {
