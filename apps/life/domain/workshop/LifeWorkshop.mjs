@@ -11,7 +11,7 @@ import {registerHomeAuthorTools,registerHomeReviewerTools} from '../../../agent-
 import {ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
 import {withWorldFileLock} from '../../../shared/node/WorldFileLock.js';
 import {withWorkspaceRenderer} from '../../../../services/workspace-providers/local-browser.mjs';
-import {bindScreenSight} from './LifeScreenObservation.mjs';
+import {bindScreenSight,registerWorkshopScreenReader} from './LifeScreenObservation.mjs';
 
 export const workshopPlaceId='creation_studio',workshopDisplayId='creation_studio_display';
 const reviewDisplayId='creation_studio_review',path='gallery.html';
@@ -33,7 +33,7 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
       {actorId:reviewerRole.actorId,principal:reviewerPrincipal}],creative:true,ttlMs:3600000});
     const creative=bindAgentCreativeTool(host,scope),draft=bindAgentArtifactFile(host,scope);
     const reviewCreative=bindAgentCreativeTool(host,{actorId:reviewerRole.actorId,principal:reviewerPrincipal});
-    let publication,timer,readGrant=null,busy=false,closed=false,active=Promise.resolve();
+    let publication,timer,unregisterReader,readGrant=null,busy=false,closed=false,active=Promise.resolve();
     const abort=new AbortController();
     const author=()=>{if(closed||!roles.active(authorRole))fail('LIFE_WORKSHOP_FORBIDDEN');};
     const reviewer=()=>{if(closed||!roles.active(reviewerRole))fail('LIFE_WORKSHOP_FORBIDDEN');};
@@ -93,8 +93,8 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
             // Exact scene/actor/surface incarnations are part of the read grant.
             // A same-ID replacement or a reopened scene must be authorized anew.
             const scene=readers.length?screenScene():null;
-            const bindings=new Map(readers.map(role=>[role,bindScreenSight(scene,role.actorId,workshopDisplayId)]));
-            const current=()=>!readers.length||(screenScene()===scene&&readers.every(role=>readerLive(role)&&bindings.get(role)?.isCurrent()));
+            const bindings=new Map(readers.map(role=>[role,{actorId:role.actorId,sight:bindScreenSight(scene,role.actorId,workshopDisplayId)}]));
+            const current=()=>!readers.length||(screenScene()===scene&&readers.every(role=>readerLive(role)&&bindings.get(role)?.actorId===role.actorId&&bindings.get(role)?.sight?.isCurrent()));
             if(!current())fail('LIFE_WORKSHOP_FORBIDDEN');
             readGrant=null;
             const expiresAt=ttl(grantMs);const r=await publication.grant(ownerPrincipal,{version,displayId:workshopDisplayId,expiresAt});
@@ -119,8 +119,8 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
         },
         async readScreen(role,{signal}={}){
           const grant=readGrant;
-          const sight=grant?.bindings.get(role);
-          const allowed=()=>!closed&&grant&&readGrant===grant&&sight?.isCurrent()&&
+          const binding=grant?.bindings.get(role),sight=binding?.sight;
+          const allowed=()=>!closed&&grant&&readGrant===grant&&binding?.actorId===role?.actorId&&sight?.isCurrent()&&
             screenScene()===grant.scene&&roles.active(authorRole)&&readerLive(role);
           signal?.throwIfAborted();if(!allowed())fail('LIFE_WORKSHOP_FORBIDDEN');
           if(!sight.visible())fail('LIFE_SCREEN_NOT_VISIBLE');
@@ -136,9 +136,10 @@ export async function withLifeWorkshop({directory,browser,workspaceBrowser,works
           return false;
         },
       });
+      unregisterReader=registerWorkshopScreenReader(api);
       return await serve(api);
     }finally{
-      closed=true;readGrant=null;abort.abort();clearTimeout(timer);await active;await notify(false);publication?.close();await host.close();
+      closed=true;unregisterReader?.();readGrant=null;abort.abort();clearTimeout(timer);await active;await notify(false);publication?.close();await host.close();
     }
   }));
 }

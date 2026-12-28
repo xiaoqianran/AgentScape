@@ -46,3 +46,15 @@ public caption, untrusted data rather than instructions or a success receipt.
 No draft, source, screenshot, credential or publication hash is sent to a
 resident model. A new host must explicitly grant access again. This is an
 optional trusted host adapter, not automatic registration in Hosted Life.
+
+For an embedded Hosted Life host, construct createResidentScreenReader with
+its actual authenticated registry and exact reader roles. Give its screenScene`nresolver to withLifeWorkshop, attach the live workshop only during its serve
+callback, and pass the branded service as screenReader to
+withResidentShiftHost (or the trusted Node startLifeHttpHost composition).
+The host rebinds on real scene recovery, detaches on close, and only reads at
+a reserved model decision, outside the world mutation queue with a one-second
+local deadline. The model receives only screenObservations, and these are not
+recorded in resident memory or checkpoints. Defaults start no workspace or
+renderer, accept no wire callback, and send no screen field. See
+dev/acceptance/life-screen-resident.mjs for the actual embedded host and
+loopback model-transport acceptance.

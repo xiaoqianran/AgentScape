@@ -14,6 +14,7 @@ import {legacyInstallation,installationCollection,planInstallations,installedDev
 import {workAction} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
 import {createResidentSensing,surfaceAcousticsStateCodec} from './ResidentSensing.mjs';
+import {isResidentScreenReader} from '../workshop/ResidentScreenReader.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
@@ -114,6 +115,9 @@ async function arrive(scene,event,maxSteps){
 export async function withResidentShiftHost(options,serve){
   const {principal,directory,worldId,ownerId,grants=new Map(),playerPrincipal=null,pollMs=60000,maxSteps=6000}=options;
   const policyTimeoutMs=options.autonomy?.policyTimeoutMs??defaultPolicyTimeoutMs;
+  const screenReader=options.screenReader;
+  if(screenReader!==undefined&&(!isResidentScreenReader(screenReader)||!screenReader.matchesScope({worldId,ownerId})))
+    fail('LIFE_SCREEN_READER_CONFIG');
   const readers=new Map(grants);
   const workContent=resolveWorkContent(options.workContent),work=workContent.binding;
   if(playerPrincipal!==null&&(typeof playerPrincipal!=='object'||playerPrincipal===principal||readers.has(playerPrincipal))||
@@ -199,7 +203,10 @@ export async function withResidentShiftHost(options,serve){
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
     let poses,economyView,objects,workAvailable=false;
     const rebindInstalled=()=>{allowInstalled=installedDeviceGuard(scene,installedRows,record,catalog);};
-    const restoreCommitted=async()=>{scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();sensing.bind(scene);if(restConfig)restDefinitions=await restService.ensureResidentRestFixtures(scene,restConfig.definitions,{create:false});};
+    let screenBound=false;
+    const bindScreen=()=>{if(screenReader&&!closed){screenReader.bind(scene,{worldId,ownerId});screenBound=true;}};
+    const unbindScreen=()=>{if(screenBound){screenReader.bind(null);screenBound=false;}};
+    const restoreCommitted=async()=>{unbindScreen();scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();sensing.bind(scene);if(restConfig)restDefinitions=await restService.ensureResidentRestFixtures(scene,restConfig.definitions,{create:false});bindScreen();};
     try{
       rebindInstalled();
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
@@ -269,7 +276,7 @@ export async function withResidentShiftHost(options,serve){
         const guard=installedDeviceGuard(scene,installations,next,catalog);
         await persist(next);installedRows=installations;allowInstalled=guard;
       }
-      poses=committedPositions();objects=committedLifeObjects(scene);
+      poses=committedPositions();objects=committedLifeObjects(scene);bindScreen();
       const authorize=(p,write=false)=>{
         if(closed||p!==principal&&(write||!readers.has(p)&&!(playerPrincipal&&p===playerPrincipal)))fail('LIFE_SHIFT_FORBIDDEN');
       };
@@ -379,6 +386,15 @@ export async function withResidentShiftHost(options,serve){
           });
           if(!snapshot||closed||snapshot.signal.aborted)return;
           const {signal,intent,state,minute,reservation}=snapshot;
+          if(reservation&&screenReader){
+            // No additional world mutation or model slot. The branded local
+            // reader owns a bounded deadline and rechecks the live grant.
+            let observations=[];
+            try{observations=await screenReader.read(resident,{signal});}
+            catch{console.warn('Life public screen observation unavailable');}
+            if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
+            intent.view={...intent.view,screenObservations:observations};
+          }
           const decision=await choose(intent,policy,signal,{timeoutMs:policyTimeoutMs,reservation});
           if(!decision||closed||signal.aborted)return;
           await enqueue(async()=>{
@@ -663,6 +679,6 @@ export async function withResidentShiftHost(options,serve){
         tick(false).catch(()=>{fault=true;clearInterval(timer);}).finally(()=>{pending=false;});
       },pollMs);
       return await serve(api);
-    }finally{closed=true;controller?.abort();clearInterval(timer);await tail;await running?.catch(()=>{});scene.close();}
+    }finally{closed=true;unbindScreen();controller?.abort();clearInterval(timer);await tail;await running?.catch(()=>{});scene.close();}
   });
 }

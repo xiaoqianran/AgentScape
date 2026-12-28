@@ -4,6 +4,12 @@ import {managedHostWorld} from '../../../../application/scene/ManagedHostBinding
 import {validPublicText} from '../../../agent-host/AgentArtifacts.mjs';
 
 const settings={view:'actor',radius:4.5,horizontalFov:120,verticalFov:90};
+// Local composition identity, not a role token, SDK export or serialized grant.
+const workshopReaders=new WeakSet();
+export const isWorkshopScreenReader=api=>workshopReaders.has(api);
+export function registerWorkshopScreenReader(api){
+  workshopReaders.add(api);return ()=>workshopReaders.delete(api);
+}
 export function bindScreenSight(scene,actorId,displayId){
   let world;
   try {world=managedHostWorld(scene);}catch{return null;}
@@ -23,7 +29,7 @@ export function bindScreenSight(scene,actorId,displayId){
   };
   const visible=()=>{
     try {
-      if(!isCurrent()||mesh.material?.visible!==true)return false;
+      if(!isCurrent()||scene.getLifecycleState()!=='ready'||mesh.material?.visible!==true)return false;
       for(let parent=mesh;parent;parent=parent.parent)if(!parent.visible)return false;
       const perception=world.agents?.perception,pose=perception?.actorPose(actorId,settings);
       if(pose?.status!=='observed')return false;
