@@ -3,8 +3,10 @@ const fail = code => {throw Object.assign(new Error(code), {code});};
 export const artifactKeys = {
   'artifact.list':[], 'artifact.read':['path'], 'artifact.write':['path','content'],
   'artifact.delete':['path'], 'artifact.preview':['path','stylePath'], 'artifact.frame':[],
-  'artifact.capture':['path','stylePath'], 'artifact.export':[], 'artifact.import':['snapshot'],
+  'artifact.capture':['path','stylePath','publicText'], 'artifact.export':[], 'artifact.import':['snapshot'],
 };
+export const validPublicText=text=>typeof text==='string'&&text.length>0&&text.length<=512&&text===text.trim()&&
+  Buffer.byteLength(text)<=2048&&!/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text);
 function filePath(s) {
   if (typeof s !== 'string' || s.length > 96 || !/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:html|css|md|txt|json)$/.test(s))
     fail('ARTIFACT_BAD_PATH');
@@ -54,7 +56,8 @@ export function createArtifacts() {
         if(action==='artifact.capture') {
           const files=[{path,content:html}];
           if(command.stylePath!==undefined)files.push({path:command.stylePath,content:style});
-          return {files,frame:await entry.resource.controls.capture(html,style)};
+          if(command.publicText!==undefined&&!validPublicText(command.publicText))fail('ARTIFACT_BAD_PUBLIC_TEXT');
+          return {files,frame:await entry.resource.controls.capture(html,style,...(command.publicText===undefined?[]:[command.publicText]))};
         }
         const text=await entry.resource.controls.preview(html,style);
         entry.previewReady=true;
