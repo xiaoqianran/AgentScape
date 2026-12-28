@@ -15,9 +15,10 @@ const fixture=(id,mode,position,width,depth,height)=>({id,mode,position,
     parts:[{id:'support',position:[0,height-(mode==='sit'?.035:height/2),0],geometry:{type:'box',size:[width,mode==='sit'?.07:height,depth]}}],
     capabilities:{level:'physical',physics:{body:'fixed',mass:1,friction:.5,colliders:[collider([width,mode==='sit'?.07:height,depth],[0,height-(mode==='sit'?.035:height/2),0])]}}}
 });
-// Example opt-in content only. No implicit changes to the district or builtin lock.
+// Example opt-in content only. Keep the home entrance clear of carrying routes.
+// Existing scenes retain their authored fixture transforms; this is not a migration.
 export const residentRestFixtures=()=>[
-  fixture('rest_seat','sit',[-5.95,0,.90],.68,.30,.29),
+  fixture('rest_seat','sit',[-4.85,0,1.15],.68,.30,.29),
   fixture('rest_bed','lie',[-8.75,0,-.20],.70,1.35,.34)
 ];
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);

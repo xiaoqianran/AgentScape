@@ -319,9 +319,11 @@ optional example objects. The actor-specific authorize callback is consulted
 before inspecting/selecting a known support. These are **not** new default
 district assets or general remote grants. The service is loaded only when
 configured. Existing worlds bind only already provisioned matching assets;
-author them via the owner's content creation path. Opening a saved world never
-reinstalls a missing fixture. A live same-ID replacement invalidates the
-host's exact record binding, including a replacement with identical colliders.
+author them via the owner's content creation path. The example seat leaves
+clearance for the home's carrying route in new scenes. Opening a saved world
+never reinstalls a missing fixture or relocates an authored support. A live
+same-ID replacement invalidates the host's exact record binding, including a
+replacement with identical colliders.
 
 An optional rest decision physically navigates to the slot, invokes the
 existing seated or bounded lying controller, checks support during a short
