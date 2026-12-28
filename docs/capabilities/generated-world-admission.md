@@ -71,6 +71,8 @@ Validation 的 `ok` 表示没有确定的 hard finding，不等于物理已验�
 
 WorldIR 支持 Runtime-owned deterministic placement。用户没有要求精确坐标时，Planner 应省略 position，由 Runtime 使用 Asset footprint、Environment bounds 与 Physics preflight 决定位置。
 
+WorldIR v1 的 `entities[].transform` 支持可选 `position`、单位四元数 `quaternion:[x,y,z,w]`、正的均匀倍率 `scale:0.05..20`。与 Scene Project/Transform Patch 共用输入合同，省略 position 保持自动布局；旋转与倍率同时进入 footprint、真实 Physics preflight 和 spawn。保存/重开恢复实际 pose/collider。机械关节资产仍不可非单位缩放：当前倍率实现仅缩放根 collider 与质量，关节锚点、部件、自身碰撞和驱动没有完整对应缩放合同。非均匀比例及不支持的实际形状不冒充物理能力。Revision edit `set-transform` 在现有 finding 授权范围内合并字段，走完整 canonical rebuild；旧 `set-position` 快路径只在 position-only 世界启用。
+
 Canonical relation input 包括：
 
 ```text

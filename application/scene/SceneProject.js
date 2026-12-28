@@ -7,19 +7,8 @@ import {objectPurposes} from '../../modules/world/spec/ObjectPurposes.js';
 import { BUILTIN_ENVIRONMENT_IDS } from '../../modules/world/content/environments.js';
 
 export const sceneObjectIdSchema = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/);
-export const sceneVector3Schema = z.tuple([z.number().finite().min(-10000).max(10000), z.number().finite().min(-10000).max(10000), z.number().finite().min(-10000).max(10000)]);
-const quaternionSchema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])
-  .refine(value => Math.abs(Math.hypot(...value) - 1) < 0.0001, 'Quaternion must be normalized');
-const scaleSchema = z.number().finite().min(0.05).max(20);
-/** @returns {z.output<typeof sceneVector3Schema>} */
-const origin = () => [0, 0, 0];
-/** @returns {z.output<typeof quaternionSchema>} */
-const identityQuaternion = () => [0, 0, 0, 1];
-export const sceneTransformSchema = z.object({
-  position: sceneVector3Schema.default(origin),
-  quaternion: quaternionSchema.default(identityQuaternion),
-  scale: scaleSchema.default(1)
-}).strict();
+import {sceneVector3Schema,sceneTransformSchema} from '../../modules/world/spec/SceneTransform.js';
+export {sceneVector3Schema,sceneTransformSchema};
 const builtinAssetSchema = z.string().regex(/^builtin:\/\/[a-zA-Z][a-zA-Z0-9_-]{0,63}$/);
 // Portable package paths only. No URL decoding, drive paths, ADS or traversal.
 export const sceneResourcePathSchema = z.string().max(240).refine(value => {
@@ -35,7 +24,7 @@ const sceneObjectSchema = z.object({
   purposes: objectPurposes.optional(),
   interactionPoints: objectInteractionPoints.optional(),
   level: z.enum(['visual', 'physical', 'interactive']),
-  transform: sceneTransformSchema.default(() => ({ position: origin(), quaternion: identityQuaternion(), scale: 1 }))
+  transform: sceneTransformSchema.default(() => sceneTransformSchema.parse({}))
 }).strict();
 export const sceneProjectSchema = z.object({
   schema: z.literal('agentscape.scene-project'),

@@ -1,4 +1,4 @@
-import {boundsBox,addScaledVector,rotateVector,normalizeVector} from '../ObjectTransform.js';
+import {boundsBox,addScaledVector,rotateVector,normalizeVector,inverseQuaternion,subtractVector} from '../ObjectTransform.js';
 export const xyz = p => Array.isArray(p) ? p : [p.x,p.y,p.z];
 export const point = ([x,y,z]) => ({x,y,z});
 export const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2;
@@ -35,6 +35,18 @@ export function supportWorldHalfSize(surface,margin=0){
 }
 const axes=['x','y','z'];
 export const containsBox=(a,b)=>axes.every(k=>a.min[k]<=b.min[k]&&a.max[k]>=b.max[k]);
+// Conservatively prove the entire subject world AABB lies in the authored
+// receptacle, not merely inside its rotated world envelope.
+export function containsInReceptacle(box,definition,pose,tolerance=0){
+  if(!pose.scale.every(s=>Number.isFinite(s)&&s>0))return false;
+  const inverse=inverseQuaternion(pose.quaternion);
+  for(let mask=0;mask<8;mask++){
+    const vertex=axes.map((axis,i)=>box[(mask>>i)&1?'max':'min'][axis]);
+    const relative=rotateVector(subtractVector(vertex,pose.position),inverse);
+    if(relative.some((v,i)=>Math.abs(v/pose.scale[i]-definition.localPosition[i])>definition.size[i]/2+tolerance/pose.scale[i]))return false;
+  }
+  return true;
+}
 export const expanded=(b,n)=>boundsBox(xyz(b.min).map(v=>v-n),xyz(b.max).map(v=>v+n));
 export const unionBox=(a,b)=>boundsBox(axes.map(k=>Math.min(a.min[k],b.min[k])),axes.map(k=>Math.max(a.max[k],b.max[k])));
 export function entryFromBounds(id,min,max) {

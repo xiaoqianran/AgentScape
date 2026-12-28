@@ -1,5 +1,6 @@
 import { normalizeWorldSpec } from './WorldSpec.js';
 import { normalizeInteractionInvocation } from '../runtime/behavior/BehaviorCompiler.js';
+import { sceneTransformFields, sceneTransformPartialSchema } from './SceneTransform.js';
 
 export const WORLD_IR_SCHEMA = 'agentscape.world-ir';
 export const WORLD_IR_VERSION = 1;
@@ -13,7 +14,7 @@ const GENERATION_KEYS=new Set(['provider','generate']);
 const PHYSICS_POLICY_KEYS=new Set(['fallbackPolicy']);
 const ENTITY_KEYS=new Set(['id','asset','transform','physicsRequirement','capabilityIntent','initialState']);
 const ASSET_KEYS=new Set(['assetId','query','prompt','type','generate','provider']);
-const TRANSFORM_KEYS=new Set(['position']);
+const TRANSFORM_KEYS=new Set(Object.keys(sceneTransformFields.shape));
 const PHYSICS_REQUIREMENT_KEYS=new Set(['bodyClass','requiredCapabilities','executionMode','qualityPolicy']);
 const PHYSICS_QUALITY_KEYS=new Set(['deterministicRequired','realtimeRequired','fallbackPolicy']);
 const SPATIAL_KEYS=new Set(['relations','constraints','accessLayout']);
@@ -30,7 +31,6 @@ const RESERVED_INITIAL_STATE_KEYS=new Set(['heldBy','navigation','parts','partTa
 const plainObject=(value)=>Boolean(value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype);
 const assertObject=(value,label)=>{if(!plainObject(value)) throw new TypeError(`${label} must be an object`); return value;};
 const assertKnownKeys=(value,allowed,label)=>{for(const key of Object.keys(value||{})) if(!allowed.has(key)) throw new TypeError(`${label} unknown field: ${key}`);};
-const finiteVec3=(value)=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite)?value.map(Number):null;
 const uniqueStrings=(value,label,{upper=false}={})=>{if(value==null) return []; if(!Array.isArray(value)) throw new TypeError(`${label} must be an array`); const result=[]; for(const item of value){const text=clean(item); if(!text) throw new TypeError(`${label} requires non-empty strings`); const normalized=upper?text.toUpperCase():text; if(!result.includes(normalized)) result.push(normalized);} return result;};
 const assertJsonValue=(value,label)=>{if(value===null||typeof value==='string'||typeof value==='boolean') return; if(typeof value==='number'){if(!Number.isFinite(value)) throw new TypeError(`${label} numbers must be finite`); return;} if(Array.isArray(value)){value.forEach((item,index)=>assertJsonValue(item,`${label}[${index}]`)); return;} if(plainObject(value)){for(const [key,item] of Object.entries(value)) assertJsonValue(item,`${label}.${key}`); return;} throw new TypeError(`${label} must be JSON-serializable`);};
 const normalizeInitialState=(value,label)=>{
@@ -162,12 +162,17 @@ export function normalizeWorldIR(input={}){
     const assetId=clean(asset.assetId)||null,type=clean(asset.type)||null,prompt=clean(asset.prompt)||null,query=clean(asset.query)||prompt||type||assetId;
     if(!query) throw new TypeError(`${label} asset requires assetId, query, prompt, or type`);
     const transform=assertObject(entity.transform||{},`${label} transform`); assertKnownKeys(transform,TRANSFORM_KEYS,`${label} transform`);
-    const position=transform.position==null?null:finiteVec3(transform.position); if(transform.position!=null&&!position) throw new TypeError(`${label} transform position requires finite [3]`);
+    const authored={...transform}; if(authored.position===null)delete authored.position;
+    const parsedTransform=sceneTransformPartialSchema.safeParse(authored);
+    if(!parsedTransform.success){
+      const issue=parsedTransform.error.issues[0],error=new TypeError(`${label} transform.${issue.path.join('.')}: ${issue.message}`);
+      error.code='WORLD_IR_TRANSFORM_INVALID';error.path=`entities.${index}.transform.${issue.path.join('.')}`;throw error;
+    }
     const physicsRequirement=normalizePhysicsRequirement(entity.physicsRequirement,`${label} physicsRequirement`);
     const capabilityIntent=uniqueStrings(entity.capabilityIntent,`${label} capabilityIntent`,{upper:true});
     const initialState=normalizeInitialState(entity.initialState,`${label} initialState`);
     const provider=clean(asset.provider)||defaultProvider;
-    return {...(id?{id}:{}),asset:{...(assetId?{assetId}:{}),query,...(type?{type}:{}),...(prompt?{prompt}:{}),generate:asset.generate==null?defaultGenerate:asset.generate===true,...(provider?{provider}:{})},transform:{...(position?{position}:{})},...(physicsRequirement&&Object.keys(physicsRequirement).length?{physicsRequirement}:{}),capabilityIntent,initialState};
+    return {...(id?{id}:{}),asset:{...(assetId?{assetId}:{}),query,...(type?{type}:{}),...(prompt?{prompt}:{}),generate:asset.generate==null?defaultGenerate:asset.generate===true,...(provider?{provider}:{})},transform:parsedTransform.data,...(physicsRequirement&&Object.keys(physicsRequirement).length?{physicsRequirement}:{}),capabilityIntent,initialState};
   });
   const spatial=assertObject(input.spatial||{},'WorldIR spatial'); assertKnownKeys(spatial,SPATIAL_KEYS,'WorldIR spatial');
   if(!Array.isArray(spatial.relations||[])) throw new TypeError('WorldIR spatial relations must be an array'); if(!Array.isArray(spatial.constraints||[])) throw new TypeError('WorldIR spatial constraints must be an array');

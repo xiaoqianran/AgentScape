@@ -177,6 +177,12 @@ it('uses declared receptacle volume for containment instead of treating the whol
   expect(spatial.containmentGeometry('item','cabinet',{receptacleId:'interior'})).toMatchObject({inside:true,receptacleId:'interior',mode:'receptacle',evidence:'spatial-geometry'});
   item.position.set(.9,.5,0); item.updateMatrixWorld(true);
   expect(spatial.containmentGeometry('item','cabinet',{receptacleId:'interior'})).toMatchObject({inside:false,reason:'OUTSIDE_RECEPTACLE',evidence:'spatial-geometry'});
+  cabinet.rotation.y=Math.PI/4;cabinet.updateMatrixWorld(true);
+  item.position.set(.8,1,.8);item.updateMatrixWorld(true);
+  // This corner lies inside the rotated receptacle AABB but outside its true volume.
+  expect(spatial.containmentGeometry('item','cabinet',{receptacleId:'interior'})).toMatchObject({inside:false,reason:'OUTSIDE_RECEPTACLE'});
+  item.position.set(0,1,0);item.updateMatrixWorld(true);
+  expect(spatial.containmentGeometry('item','cabinet',{receptacleId:'interior'}).inside).toBe(true);
 });
 
 it('searches receptacle placement candidates without mutating the object',()=>{

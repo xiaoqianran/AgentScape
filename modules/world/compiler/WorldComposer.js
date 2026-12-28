@@ -1,6 +1,22 @@
 import { assetIdFromRef } from '../../asset/model/AssetRef.js';
+import {rotateVector,multiplyQuaternion,normalizeVector,physicsManifestForUniformScale} from '../runtime/ObjectTransform.js';
+import {includeCollider} from '../runtime/ColliderBounds.js';
 
-const rootColliderExtent = (spec) => {
+const identity=[0,0,0,1],xyz=([x,y,z])=>({x,y,z});
+const rootColliderExtent = (spec,quaternion) => {
+  // For tilted/rotated hulls use the same conservative bounds as live physics.
+  // Keep the legacy unrotated radius exactly for existing layouts.
+  const rotated=q=>q&&Math.hypot(q[0],q[1],q[2])>1e-10;
+  if(rotated(quaternion)||rotated(spec.rotation)){
+    const root=normalizeVector(quaternion||identity);
+    const rotation=normalizeVector(multiplyQuaternion(root,spec.rotation||identity));
+    const {x,y,z}=xyz(rotation),q={x,y,z,w:rotation[3]};
+    const position=rotateVector(spec.translation||[0,0,0],root);
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    const shape={...spec,kind:spec.shape,...(spec.halfExtents?{halfExtents:xyz(spec.halfExtents)}:{})};
+    if(!includeCollider(min,max,shape,xyz(position),q))return null;
+    return {radius:Math.hypot(Math.max(Math.abs(min[0]),Math.abs(max[0])),Math.max(Math.abs(min[2]),Math.abs(max[2]))),minY:min[1]};
+  }
   const t=spec.translation || [0,0,0];
   if (spec.shape==='box' && spec.halfExtents?.length===3) {
     const [hx,hy,hz]=spec.halfExtents;
@@ -23,12 +39,12 @@ const rootColliderExtent = (spec) => {
   return null;
 };
 
-export function manifestFootprint(manifest) {
+export function manifestFootprint(manifest,quaternion) {
   const colliders=manifest?.physics?.colliders || [];
   if (!colliders.length) return {checked:false,reason:'ROOT_COLLIDER_UNAVAILABLE'};
   let radius=.01,minY=Infinity;
   for(const collider of colliders) {
-    const extent=rootColliderExtent(collider);
+    const extent=rootColliderExtent(collider,quaternion);
     if (!extent) return {checked:false,reason:'ROOT_COLLIDER_UNSUPPORTED',shape:collider.shape || null};
     radius=Math.max(radius,extent.radius);
     minY=Math.min(minY,extent.minY);
@@ -61,30 +77,30 @@ const normalizeLayout=(layout)=>{
   return {checked:true,minX,minZ,maxX,maxZ,groundY:layout.groundY,margin:Number.isFinite(layout.margin)?Math.max(0,layout.margin):.5};
 };
 
-const checkPosition=(manifest,footprint,position,{layout,reserved=[],poseClear,clearance=.35}={})=>{
+const checkPosition=(manifest,footprint,position,{layout,reserved=[],poseClear,clearance=.35,quaternion}={})=>{
   const circle={x:position[0],z:position[2],radius:footprint.radius};
   if(circle.x-footprint.radius<layout.minX+layout.margin || circle.x+footprint.radius>layout.maxX-layout.margin || circle.z-footprint.radius<layout.minZ+layout.margin || circle.z+footprint.radius>layout.maxZ-layout.margin) return {checked:true,clear:false,reason:'OUTSIDE_LAYOUT_BOUNDS',circle};
   if(reserved.some((other)=>circlesOverlap(circle,other,clearance))) return {checked:true,clear:false,reason:'BATCH_FOOTPRINT_OVERLAP',circle};
-  const physics=poseClear?.(manifest,position);
+  const physics=quaternion?poseClear?.(manifest,position,{quaternion}):poseClear?.(manifest,position);
   if(!physics?.checked) return {checked:false,clear:false,reason:physics?.reason || 'LAYOUT_PHYSICS_UNAVAILABLE',circle,physics};
   if(!physics.clear) return {checked:true,clear:false,reason:'WORLD_POSE_BLOCKED',blockedBy:physics.blockedBy || [],circle,physics};
   return {checked:true,clear:true,circle,physics};
 };
 
-export function preflightWorldPosition(manifest,position,{layout,poseClear,occupied=[],clearance=.35}={}){
+export function preflightWorldPosition(manifest,position,{layout,poseClear,occupied=[],clearance=.35,quaternion}={}){
   const normalized=normalizeLayout(layout);
   if(!normalized.checked) return normalized;
   if(!Array.isArray(position) || position.length!==3 || !position.every(Number.isFinite)) return {checked:false,reason:'WORLD_POSITION_INVALID'};
-  const footprint=manifestFootprint(manifest);
+  const footprint=manifestFootprint(manifest,quaternion);
   if(!footprint.checked) return footprint;
   const reserved=[];
   for(const item of occupied){
     if(!item?.manifest || !Array.isArray(item.position) || item.position.length!==3) return {checked:false,reason:'OCCUPIED_POSITION_INVALID'};
-    const other=manifestFootprint(item.manifest);
+    const other=manifestFootprint(item.manifest,item.quaternion);
     if(!other.checked) return {checked:false,reason:other.reason,occupiedId:item.id || null};
     reserved.push({x:item.position[0],z:item.position[2],radius:other.radius});
   }
-  const verdict=checkPosition(manifest,footprint,position,{layout:normalized,reserved,poseClear,clearance});
+  const verdict=checkPosition(manifest,footprint,position,{layout:normalized,reserved,poseClear,clearance,quaternion});
   return {...verdict,coverage:footprint.coverage,status:verdict.clear?(footprint.coverage==='root-only'?'provisional':'ready'):'rejected'};
 }
 
@@ -98,15 +114,15 @@ export function composeWorldLayout(requests,{getManifest,poseClear,layout,cleara
   for(const request of requests) {
     const assetId=assetIdFromRef(request.assetRef);
     if (!assetId) continue;
-    const manifest=getManifest(assetId);
-    const footprint=manifestFootprint(manifest);
+    const manifest=getManifest(assetId,request);
+    const footprint=manifestFootprint(manifest,request.quaternion);
     if (!footprint.checked) return {status:'rejected',reason:footprint.reason,placements,issues:[...issues,{id:request.id || null,assetId,reason:footprint.reason}]};
     if (footprint.coverage==='root-only') { provisional=true; issues.push({id:request.id || null,assetId,reason:'ARTICULATED_LAYOUT_ROOT_ONLY'}); }
     // Auto-grounding uses the model origin as the lower anchor when its
     // simplified collision hull omits legs/base (e.g. a seat collider).
     const groundPositionY=groundY-Math.min(0,footprint.minY)+.01;
     const test=(position)=>{
-      const verdict=checkPosition(manifest,footprint,position,{layout:normalized,reserved,poseClear,clearance});
+      const verdict=checkPosition(manifest,footprint,position,{layout:normalized,reserved,poseClear,clearance,quaternion:request.quaternion});
       return verdict.clear?{ok:true,circle:verdict.circle,physics:verdict.physics}:{ok:false,reason:verdict.reason,blockedBy:verdict.blockedBy || []};
     };
 
@@ -136,8 +152,8 @@ export function composeWorldLayout(requests,{getManifest,poseClear,layout,cleara
 }
 
 
-export function composeNearPlacement(subjectManifest,targetManifest,targetPosition,{subjectY=0,distance=null,poseClear,clearance=.35}={}) {
-  const subject=manifestFootprint(subjectManifest),target=manifestFootprint(targetManifest);
+export function composeNearPlacement(subjectManifest,targetManifest,targetPosition,{subjectY=0,distance=null,poseClear,clearance=.35,subjectQuaternion,targetQuaternion}={}) {
+  const subject=manifestFootprint(subjectManifest,subjectQuaternion),target=manifestFootprint(targetManifest,targetQuaternion);
   if (!subject.checked) return {checked:false,reason:subject.reason,source:'subject-footprint'};
   if (!target.checked) return {checked:false,reason:target.reason,source:'target-footprint'};
   const minimum=subject.radius+target.radius+clearance;
@@ -148,7 +164,7 @@ export function composeNearPlacement(subjectManifest,targetManifest,targetPositi
   const candidates=[[x+spacing,subjectY,z],[x-spacing,subjectY,z],[x,subjectY,z+spacing],[x,subjectY,z-spacing]];
   const blocked=[];
   for (const position of candidates) {
-    const result=poseClear(subjectManifest,position);
+    const result=subjectQuaternion?poseClear(subjectManifest,position,{quaternion:subjectQuaternion}):poseClear(subjectManifest,position);
     if (result?.checked && result.clear) return {
       checked:true,position:position.map((v)=>Number(v.toFixed(4))),distance:Number(spacing.toFixed(4)),
       mode:distance == null?'runtime-derived':'explicit',coverage:subject.coverage
@@ -163,10 +179,10 @@ const observedCenter=(observation)=>{
   return Array.isArray(point)&&point.length===3&&point.every(Number.isFinite) ? [...point] : null;
 };
 
-export function composeObservedNearPlacement(subjectManifest,observation,{layout,poseClear,distance=null,clearance=.35,maxDistance=3,occupied=[]}={}){
+export function composeObservedNearPlacement(subjectManifest,observation,{layout,poseClear,distance=null,clearance=.35,maxDistance=3,occupied=[],quaternion}={}){
   const normalized=normalizeLayout(layout);
   if(!normalized.checked) return {checked:false,reason:normalized.reason};
-  const footprint=manifestFootprint(subjectManifest);
+  const footprint=manifestFootprint(subjectManifest,quaternion);
   if(!footprint.checked) return {checked:false,reason:footprint.reason,source:'subject-footprint'};
   const center=observedCenter(observation);
   if(!center) return {checked:false,reason:'OBSERVATION_LOCALIZATION_UNAVAILABLE'};
@@ -174,7 +190,7 @@ export function composeObservedNearPlacement(subjectManifest,observation,{layout
   const reserved=[];
   for(const item of occupied){
     if(!item?.manifest || !Array.isArray(item.position) || item.position.length!==3) return {checked:false,reason:'OCCUPIED_POSITION_INVALID'};
-    const other=manifestFootprint(item.manifest);
+    const other=manifestFootprint(item.manifest,item.quaternion);
     if(!other.checked) return {checked:false,reason:other.reason,occupiedId:item.id || null};
     reserved.push({x:item.position[0],z:item.position[2],radius:other.radius});
   }
@@ -189,7 +205,7 @@ export function composeObservedNearPlacement(subjectManifest,observation,{layout
   for(let radius=startDistance;radius<=limit+1e-9;radius+=.35){
     for(const [dx,dz] of directions){
       const position=[Number((center[0]+dx*radius).toFixed(4)),Number(groundY.toFixed(4)),Number((center[2]+dz*radius).toFixed(4))];
-      const bounds=checkPosition(subjectManifest,footprint,position,{layout:normalized,reserved,poseClear,clearance});
+      const bounds=checkPosition(subjectManifest,footprint,position,{layout:normalized,reserved,poseClear,clearance,quaternion});
       if(bounds.checked&&bounds.clear) return {
         checked:true,status:footprint.coverage==='root-only'?'provisional':'ready',position,
         distance:Number(Math.hypot(position[0]-center[0],position[2]-center[2]).toFixed(4)),
@@ -220,8 +236,8 @@ export function composeAccessLayout(requests,{getManifest,poseClear,layout,acces
   if(halfU>32||halfV>32)return rejected("ACCESS_LAYOUT_BOUNDS_LIMIT");
   const halfAisle=access.aisleWidth/2;
   const items=requests.map(request=>{
-    const assetId=assetIdFromRef(request.assetRef),manifest=getManifest(assetId);
-    return {request,assetId,manifest,footprint:manifestFootprint(manifest)};
+    const assetId=assetIdFromRef(request.assetRef),manifest=getManifest(assetId,request);
+    return {request,assetId,manifest,footprint:manifestFootprint(manifest,request.quaternion)};
   });
   const invalid=items.find(item=>!item.footprint.checked);
   if(invalid)return rejected(invalid.footprint.reason,invalid.request.id);
@@ -267,14 +283,14 @@ export function composeAccessLayout(requests,{getManifest,poseClear,layout,acces
       if(++attempts>maxChecks){limit=true;return false;}
       const [u,v]=local(position);
       if(item!==actor&&Math.abs(u)-r<halfAisle-.000001)continue;
-      const check=checkPosition(item.manifest,item.footprint,position,{layout:bounds,reserved,poseClear,clearance});
+      const check=checkPosition(item.manifest,item.footprint,position,{layout:bounds,reserved,poseClear,clearance,quaternion:item.request.quaternion});
       if(!check.clear)continue;
       const clashesApproach=approaches.some(approach=>circlesOverlap(check.circle,approach.circle,.05));
       if(clashesApproach)continue;
       let approach=null;
       if(side){
         const ap=world(u-side*(r+actorRadius+.1),v,y);
-        const verdict=checkPosition(actor.manifest,actor.footprint,ap,{layout:bounds,reserved,poseClear,clearance:.05});
+        const verdict=checkPosition(actor.manifest,actor.footprint,ap,{layout:bounds,reserved,poseClear,clearance:.05,quaternion:actor.request.quaternion});
         if(!verdict.clear||circlesOverlap(verdict.circle,check.circle,.05))continue;
         approach={entityId:id,position:ap,circle:verdict.circle};
       }
@@ -316,19 +332,22 @@ export async function verifyAccessLayout(runtime,report){
   // Query actual body geometry along the straight reserved lane, including
   // lateral margins. Recast alone cannot prove physics clearance, and the
   // finite samples are not a continuous collision sweep.
-  const manifest=runtime.store.get(access.actorId).manifest;
+  const record=runtime.store.get(access.actorId);
+  const manifest=record.physicsScale===undefined?record.manifest:physicsManifestForUniformScale(record.manifest,record.physicsScale);
+  const quaternion=runtime.physics.getRotation?.(access.actorId);
+  const queryOptions={excludeIds:[access.actorId],...(quaternion?{quaternion}:{})};
   const cross=access.aisleWidth/2-access.actorRadius-.02;
   const count=Math.ceil(Math.hypot(...access.exit.map((v,i)=>v-access.entry[i]))/.25);
   let samples=0;
   for(let i=0;i<=count;i++)for(const offset of [-cross,0,cross]){
     const position=access.entry.map((v,axis)=>v+(access.exit[axis]-v)*i/Math.max(1,count));
     position[coord]+=offset;
-    const verdict=runtime.physics.checkManifestPose(manifest,position,{excludeIds:[access.actorId]});
+    const verdict=runtime.physics.checkManifestPose(manifest,position,queryOptions);
     samples++;
     if(!verdict.checked||!verdict.clear)return fail('ACCESS_PHYSICS_BLOCKED',access.actorId,[{position,samples,blockedBy:verdict.blockedBy||[]}]);
   }
   for(const target of [{entityId:null,position:access.exit},...access.approaches]){
-    const verdict=runtime.physics.checkManifestPose(manifest,target.position,{excludeIds:[access.actorId]});
+    const verdict=runtime.physics.checkManifestPose(manifest,target.position,queryOptions);
     if(!verdict.checked||!verdict.clear)return fail('ACCESS_APPROACH_BLOCKED',target.entityId,checks);
     const route=await runtime.navigation.findPath(start,target.position,{maxSnapDistance:.2,endTolerance:.2});
     const path=route.path||[],end=path.at(-1);

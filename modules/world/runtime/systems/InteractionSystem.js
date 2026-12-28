@@ -1,5 +1,5 @@
 import {xyz} from '../spatial/SpatialValues.js';
-import { writeLocalPose,commitPose, addScaledVector, axisQuaternion, distanceVector, dotVector, inverseQuaternion, multiplyQuaternion, normalizeVector, quaternionAngle, subtractVector } from '../ObjectTransform.js';
+import { physicsManifestForUniformScale, writeLocalPose,commitPose, addScaledVector, axisQuaternion, distanceVector, dotVector, inverseQuaternion, multiplyQuaternion, normalizeVector, quaternionAngle, subtractVector } from '../ObjectTransform.js';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 import { Errors } from '../../errors.js';
 import { compileInteractionContract } from '../interaction/InteractionContract.js';
@@ -253,9 +253,11 @@ export class InteractionSystem {
     const record=this.store.get(id);
     const target=this.store.get(targetId);
     if (!target.manifest.receptacles?.length) return {status:'inside-blocked',reason:'TARGET_HAS_NO_RECEPTACLE',id,targetId,receptacleId};
+    const manifest=record.physicsScale===undefined?record.manifest:physicsManifestForUniformScale(record.manifest,record.physicsScale);
+    const quaternion=this.physics.getRotation?.(id);
     const position=this.spatial.findFreeSpaceInside(id,targetId,{
       receptacleId,clearance,ignore:[],
-      poseClear:(candidate)=>this.physics.checkManifestPose(record.manifest,candidate,{excludeIds:[id]})
+      poseClear:(candidate)=>this.physics.checkManifestPose(manifest,candidate,{excludeIds:[id],...(quaternion?{quaternion}:{})})
     });
     if (!position) return {status:'inside-blocked',reason:'NO_FREE_RECEPTACLE_SPACE',id,targetId,receptacleId};
     writeLocalPose(record.object,{position:xyz(position)});

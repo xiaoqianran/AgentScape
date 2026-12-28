@@ -1,7 +1,7 @@
 import { nativeCarryRecord } from '../interaction/NativePhysicalTarget.js';
 import { SpatialCenterQuery } from '../spatial/SpatialCenterQuery.js';
 import { worldPoseOf } from '../ObjectTransform.js';
-import { boxesOverlap,containsBox,expanded,entryFromBounds,xyz,distance2,supportLocalHalfSize,supportLocalOffset,supportWorldOffset,supportSurfaceFromPose } from '../spatial/SpatialValues.js';
+import { boxesOverlap,containsBox,containsInReceptacle,expanded,entryFromBounds,xyz,distance2,supportLocalHalfSize,supportLocalOffset,supportWorldOffset,supportSurfaceFromPose } from '../spatial/SpatialValues.js';
 export class SpatialQueries {
   constructor({ store, entities=null, physics=null, centerIndexFactory=null }) {
     this.centerIndexFactory=centerIndexFactory;
@@ -156,7 +156,7 @@ export class SpatialQueries {
       if (!candidates.length) return { inside: false, reason: 'RECEPTACLE_MISSING', receptacleId, evidence: 'spatial-geometry' };
       for (const definition of candidates) {
         const receptacle = this.getReceptacle(targetId, definition.id, localSnapshot);
-        if (containsBox(expanded(receptacle.box,tolerance),subject.box)) return {
+        if (receptacle && containsInReceptacle(subject.box,definition,this.supportPose(record,targetId,localSnapshot),tolerance)) return {
           inside: true,
           subjectId,
           targetId,
