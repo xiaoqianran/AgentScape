@@ -277,7 +277,7 @@ export class SpatialQueries {
     const surface = this.getSupportSurface(targetId, surfaceId, snapshot);
     if (!surface) return null;
 
-    const actual=physical?this.physics.manipulationBounds(objectId):null;
+    const actual=physical?this.physics.manipulationBounds(objectId,undefined,{syncSceneQueries:true}):null;
     if(physical&&!actual)return null;
     const entry = actual?this.boundsEntry(objectId,actual):snapshot.get(objectId);
     if(!entry||entry.bounds?.geometryAvailable===false)return null;

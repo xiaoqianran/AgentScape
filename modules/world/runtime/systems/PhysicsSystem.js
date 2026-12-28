@@ -847,9 +847,11 @@ export class PhysicsSystem {
   }
 
   /** Solver-space bounds for registered native or managed root colliders. */
-  manipulationBounds(id,partName=ROOT_PART) {
+  manipulationBounds(id,partName=ROOT_PART,{syncSceneQueries=false}={}) {
     const entry=this.entries.get(id),body=partName===ROOT_PART?entry?.body:entry?.parts.get(partName)?.body;
     if(!entry)return null;
+    // A held pose can be written between ticks; bounds and root need the same solver snapshot.
+    if(body&&syncSceneQueries&&this.backend.hasCapability('scene-query'))this.backend.syncSceneQueries(this.world);
     const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
     if(!body) {
       const part=partName===ROOT_PART?null:entry.parts.get(partName);

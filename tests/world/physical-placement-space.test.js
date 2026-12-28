@@ -71,6 +71,16 @@ describe.each([['Rapier',createRapierPhysicsSystem],['Jolt',createJoltPhysicsSys
       expect(physics.getPosition('load')[2]).toBe(5);
     });
   });
+  it('uses a fresh solver footprint immediately after moving an attached body, before the next step',async()=>{
+    await use(({physics,top,free})=>{
+      top('surface',0,0);
+      expect(physics.setHeld('load',true)).toBe(true);
+      expect(physics.setHeldPose('load',[0,.25,5])).toBe(true);
+      const point=free('surface');
+      expect(point?.toArray()).toEqual([0,expect.closeTo(.53,4),0]);
+      expect(physics.getPosition('load')).toEqual([0,.25,5]);
+    });
+  });
   it('cannot verify unregistered supports, unresolved obstacles, empty colliders or a provider without scene query',async()=>{
     await use(({add,top,store,physics,free})=>{
       top('surface',0,0);
