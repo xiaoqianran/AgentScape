@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>光与水工坊 · 温床实验台</title><style>
+:root{color-scheme:dark;font:15px/1.55 system-ui,sans-serif;background:#151c22;color:#e7eae5}body{margin:0}main{max-width:1060px;margin:auto;padding:32px 20px}h1{margin:.15em 0;font-size:clamp(28px,5vw,43px)}h2{margin:0 0 12px;font-size:18px}p,small,dt{color:#b6c2bd}
+#view{height:clamp(230px,40vw,440px);background:#13191e}section{padding:18px;background:#202a2d;border:1px solid #3a4647;border-radius:8px}article{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}dl{display:grid;grid-template-columns:1fr auto;gap:3px 12px;margin:0}dd{font-variant-numeric:tabular-nums;margin:0}fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;color:inherit;background:#304144;border:1px solid #71817e;padding:7px 12px;border-radius:5px;cursor:pointer}button:focus-visible{outline:2px solid #e9cb8e}button:disabled{opacity:.55}output{display:block;margin-top:12px}@media(max-width:680px){article{grid-template-columns:1fr}main{padding-top:52px}}
+</style></head><body><main><small>AGENTSCAPE / 世界实验</small><h1>温床实验台</h1>
+<p>先接通加热，再开闸并允许供水。推进模拟时间，比较同一张种植床的温度、水箱余量与蒸发。</p>
+<div id="view" aria-label="温室场景"></div><article><section><h2>工坊控制</h2>
+<fieldset disabled><button id="heat">接通加热</button><button id="gate">打开闸门</button><button id="water">允许灌溉</button>
+<button id="step">推进 1 秒</button><button id="save">暂存并停供</button><button id="restore" disabled>重开暂存</button></fieldset>
+<output id="status" role="status">正在载入工坊…</output><p>手动步进；角色开关闸门也消耗模拟时间。暂存仅在本页有效，重开不恢复加热或供水授权。</p></section>
+<section><h2>实测读数</h2><dl id="meters"></dl></section></article></main>
+<script type="module">
+import source from './world.js?raw';
+import metadata from './world.example.json';
+import {openWorkshopProcess} from './process.mjs';
+const el=id=>document.getElementById(id), group=document.querySelector('fieldset');
+const options={container:el('view')};
+let room,saved,busy=false;
+const meters=[['bedC','床温','°C',2],['deliveredW','加热功率','W',0],['energyJ','累计供热','J',0],['openFraction','实测阀开度','%',1,100],
+ ['tankL','水箱余量','L',4],['soilL','土壤储水','L',4],['irrigationL','累计灌溉','L',4],['evaporationL','累计蒸发','L',4],['overflowL','累计溢流','L',4]];
+function show(note){const r=room.read();el('meters').replaceChildren(...meters.flatMap(([key,label,unit,digits,mult=1])=>{
+ const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.id='value-'+key;
+ dd.textContent=(r[key]*mult).toFixed(digits)+' '+unit;return [dt,dd];}));
+ el('heat').textContent=r.deliveredW>0?'切断加热':'接通加热';el('gate').textContent=r.openFraction>.5?'关闭闸门':'打开闸门';
+ el('water').textContent=r.irrigationArmed?'停止灌溉':'允许灌溉';el('restore').disabled=!saved;el('status').textContent=note;}
+const actions={heat:()=>{const on=room.read().deliveredW===0;room.supply(on);room.armHeat(on);},
+ gate:()=>room.gate(room.read().openFraction<=.5),water:()=>room.armWater(!room.read().irrigationArmed),step:()=>room.step(),
+ save:async()=>{saved=await room.save();},restore:async()=>{const old=room;room=await openWorkshopProcess(saved,options);old.close();room.render();}};
+group.addEventListener('click',async event=>{const id=event.target.id;if(busy||!Object.hasOwn(actions,id))return;
+ busy=true;group.disabled=true;try{await actions[id]();show('已完成：'+({heat:'切换供热',water:'切换供水许可',gate:'实测关节到位',step:'推进 1 秒',save:'已暂存并停供',restore:'已重开，请重新授权'}[id]));}
+ catch(e){el('status').textContent='操作未完成：'+e.message;}finally{busy=false;group.disabled=false;}});
+try{room=await openWorkshopProcess({schema:'agentscape.code-project',schemaVersion:1,id:metadata.id,name:metadata.name,
+ entry:'world.js',source,resources:{}},options);room.render();show('就绪：尚未供热或供水');group.disabled=false;}
+catch(e){el('status').textContent='加载失败：'+e.message;}
+</script></body></html>
