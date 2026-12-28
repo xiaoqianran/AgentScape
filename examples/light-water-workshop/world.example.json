@@ -1,0 +1,7 @@
+{
+  "slug": "light-water-workshop",
+  "id": "world_f3c26dca702b449db483a8e270fabd20",
+  "name": "光与水工坊 · Light & Water",
+  "description": "温室里的实体灌溉闸门与可操作照明；复用物理动作和统一交互目录。",
+  "entry": "world.js"
+}
