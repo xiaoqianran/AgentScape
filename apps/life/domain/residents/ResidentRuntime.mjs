@@ -7,6 +7,13 @@ import {destinations} from '../../district.js';
 import {trades,tradeOpportunities,actionEffects} from '../../districtActivities.js';
 
 const count=z.int().nonnegative();
+const restPoint=z.strictObject({bone:z.string().max(32),point:z.tuple([z.number().finite(),z.number().finite(),z.number().finite()]),
+  supportHit:z.tuple([z.number().finite(),z.number().finite(),z.number().finite()]),supportId:z.string().min(1).max(256).nullable()});
+const restEvidence=z.strictObject({targetId:z.string().min(1).max(128),mode:z.enum(['sit','lie']),
+  jobs:z.array(z.string().regex(/^job_[0-9a-f-]+$/)).length(3),entry:z.enum(['seated','lying']),exit:z.literal('standing'),
+  kind:z.literal('kinematic-supported-posture'),physicsVerified:z.literal(false),loadBearingVerified:z.literal(false),points:z.array(restPoint).min(3).max(6)
+}).refine(r=>r.entry===(r.mode==='sit'?'seated':'lying')&&new Set(r.jobs).size===3&&r.points.some(p=>p.bone==='hips'&&p.supportId===r.targetId)&&
+  (r.mode!=='lie'||r.points.length===6&&r.points.every(p=>p.supportId===r.targetId)));
 const places=destinations.map(([id])=>id);
 export {trades};
 const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest']),useKey]);
@@ -18,8 +25,8 @@ export const residentState=z.strictObject({
   totals:z.strictObject({verified:count,blocked:count}).optional(),
   paused:z.boolean(),energy:count.max(100),enjoyment:count.max(100),next:count,
   calls:count,day:count,history:z.array(z.strictObject({
-    minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),use:useEvidence.optional()
-  }).refine(e=>isUse(e.action)?!!e.use&&e.use.verified===(e.status==='verified'):e.use===undefined)).max(8)
+    minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),use:useEvidence.optional(),rest:restEvidence.optional()
+  }).refine(e=>isUse(e.action)?!!e.use&&e.use.verified===(e.status==='verified'):e.use===undefined).refine(e=>e.rest===undefined||e.action==='rest'&&e.status==='verified')).max(8)
 });
 export const initial=()=>({paused:false,energy:85,enjoyment:45,next:0,calls:0,day:0,history:[]});
 export function opportunities(state,minute,location,finance,profile){
@@ -128,7 +135,7 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const goal=state.goal;
   if(ok&&goal?.action===action&&goal.days<goal.target&&goal.lastDay!==day)
     state={...state,goal:{...goal,days:goal.days+1,lastDay:day}};
-  const event={minute,action,source,status:ok?'verified':'blocked',...(decision.use?{use:decision.use}:{})};
+  const event={minute,action,source,status:ok?'verified':'blocked',...(decision.use?{use:decision.use}:{}),...(ok&&decision.rest?{rest:decision.rest}:{})};
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
   return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),

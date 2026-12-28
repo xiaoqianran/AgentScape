@@ -170,6 +170,8 @@ export async function withResidentShiftHost(options,serve){
     }
     const enabled=options.autonomy, resident=residentIds[0],catalog=enabled?.affordances;
     const sensing=createResidentSensing(enabled?.surfaceAcoustics);
+    const restService=enabled?.rest==null?null:await import('./ResidentRest.mjs');
+    const restConfig=restService?.validateRestConfiguration(enabled.rest);let restDefinitions=[];
     // Preflight the exact approval and world/visit identity before opening a
     // scene or writing a different checkpoint.
     const installationPlan=await planInstallations(record,catalog,clock.observe(principal).gameMinute);
@@ -197,7 +199,7 @@ export async function withResidentShiftHost(options,serve){
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
     let poses,economyView,objects,workAvailable=false;
     const rebindInstalled=()=>{allowInstalled=installedDeviceGuard(scene,installedRows,record,catalog);};
-    const restoreCommitted=async()=>{scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();sensing.bind(scene);};
+    const restoreCommitted=async()=>{scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();sensing.bind(scene);if(restConfig)restDefinitions=await restService.ensureResidentRestFixtures(scene,restConfig.definitions,{create:false});};
     try{
       rebindInstalled();
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
@@ -206,6 +208,7 @@ export async function withResidentShiftHost(options,serve){
         const added=await scene.addModel(object);
         if(added.status!=='succeeded')fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
       }
+      if(restConfig)restDefinitions=await restService.ensureResidentRestFixtures(scene,restConfig.definitions,{create:!existing});
       if(!existing)for(const object of workContent.objects){
         const added=await scene.addModel(object);
         if(added.status!=='succeeded')fail('LIFE_WORK_OBJECT_REJECTED');
@@ -285,7 +288,7 @@ export async function withResidentShiftHost(options,serve){
         if(privateView){
           const at=state.paused?(state.history.at(-1)?.minute??0):minute;
           const finance=finances(Math.floor(at/1440));
-          const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance).intent
+          const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance,{requireRestProof:!!restConfig}).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
           details={memory:residentMemoryView(memory,memoryScope(resident)),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
@@ -337,8 +340,8 @@ export async function withResidentShiftHost(options,serve){
           if(closed||record.autonomy?.paused)return;
           const minute=clock.observe(principal).gameMinute;
           const pair=[
-            prepare(record.autonomy,enabled.profile,minute,locationOf(),finances(Math.floor(minute/1440))),
-            prepare(record.peerState,enabled.peerProfile,minute,locationOf(residentIds[1]))
+            prepare(record.autonomy,enabled.profile,minute,locationOf(),finances(Math.floor(minute/1440)),{requireRestProof:!!restConfig}),
+            prepare(record.peerState,enabled.peerProfile,minute,locationOf(residentIds[1]),undefined,{requireRestProof:!!restConfig})
           ];
           if(usage)for(const [i,entry] of pair.entries())if(entry.ready)entry.intent=addOffers(entry.intent,residentIds[i],entry.state,minute);
           const choices=coordinate(pair,minute);
@@ -361,7 +364,7 @@ export async function withResidentShiftHost(options,serve){
             const location=locationOf();
             if(localPlan)state={...state,profile:profileFor(state)};
             const last=state.history.at(-1);
-            if(last?.action==='rest'&&last.status==='verified'&&location==='home')
+            if(last?.action==='rest'&&last.status==='verified'&&location==='home'&&(!restConfig||last.rest))
               state={...state,energy:Math.min(100,state.energy+40)};
             const intent=addOffers(plan(state,minute,location,finances(Math.floor(minute/1440)),profileFor(state)),resident,state,minute);
             // Reserve both a transport slot and durable budget before sending.
@@ -418,6 +421,18 @@ export async function withResidentShiftHost(options,serve){
             decision={...decision,use};ok=use.verified;
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
+              await restoreCommitted();
+              economy=createLifeEconomy(scene,{actorId});
+            }
+          }else if(a==='rest'&&restConfig){
+            const selected=restService.selectResidentRest(scene,resident,restDefinitions,restConfig,state.energy);
+            const result=selected?await restService.performResidentRest(scene,{actorId:resident,...selected,
+              waitJob:({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true})}):{verified:false};
+            ok=result.verified===true;
+            if(ok)decision={...decision,rest:restService.restHistoryEvidence(selected,result)};
+            else{
+              // A failed transfer/exit may leave transient pose/movement leases.
+              // Roll back to the last committed standing world, never save or credit it.
               await restoreCommitted();
               economy=createLifeEconomy(scene,{actorId});
             }

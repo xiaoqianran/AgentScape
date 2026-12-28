@@ -308,3 +308,33 @@ back a blocked action and then performs a different allowed physical recipe
 in the same host after remounting. Run:
 
     npm exec -- vitest run tests/server/life-environment-sensing.test.js
+
+## Optional supported rest
+
+A trusted owner may opt into physical rest by providing
+`autonomy.rest: { definitions, authorize }`. Each definition contains the
+approved declarative asset recipe, placement, mode (`sit` or `lie`) and
+local support slot; `residentRestFixtures()` in ResidentRest.mjs supplies
+optional example objects. The actor-specific authorize callback is consulted
+before inspecting/selecting a known support. These are **not** new default
+district assets or general remote grants. The service is loaded only when
+configured. Existing worlds bind only already provisioned matching assets;
+author them via the owner's content creation path. Opening a saved world never
+reinstalls a missing fixture. A live same-ID replacement invalidates the
+host's exact record binding, including a replacement with identical colliders.
+
+An optional rest decision physically navigates to the slot, invokes the
+existing seated or bounded lying controller, checks support during a short
+fixed-step dwell, then verifies the standing exit. A valid recorded
+`history[].rest` contains the target, mode, all three verified job IDs and
+measured support points for the actual entry, plus explicit standing exit.
+A blocked approach, support loss or blocked exit earns no rest receipt or
+recovery credit; the host rolls back to its prior committed scene. Legacy
+no-proof rest history does not yield physical recovery when opted in.
+
+The actor's locomotion body remains an upright kinematic capsule at the
+approach stance. The visual rig is aligned to the real support and major body
+segments are clearance-probed; raycasts verify actual support beneath the
+torso/hips/head/feet. This is **not** a load-bearing articulated humanoid or a
+force/impulse contact claim. A successful episode ends standing, and no
+indefinite pose or private actuator callback is serialized.
