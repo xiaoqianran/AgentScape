@@ -6,12 +6,23 @@ import {installationDigest,recipeIdentity} from './ResidentInstallations.mjs';
 const key=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 const hash=z.string().regex(/^[a-f0-9]{64}$/);
 const approvedPolicies=new WeakSet();
-const policies=z.array(z.strictObject({
-  recipe:key,version:z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/),
-  recipeSha256:hash,policyId:key,requiredCheck:z.string().min(1).max(80),
+const effectTerms=z.strictObject({
+  policyId:key,requiredCheck:z.string().min(1).max(80),
   enjoymentDelta:z.int().min(1).max(20)
+});
+const policies=z.array(effectTerms.extend({
+  target:key.optional(),recipe:key,version:z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/),recipeSha256:hash
 })).max(128);
 const fail=()=>Object.assign(Error('INVALID_RESIDENT_EFFECT_POLICY'),{code:'INVALID_RESIDENT_EFFECT_POLICY'});
+// Only owner-supplied terms may be bound; identities come from the approval.
+export function bindInstallationEffect({id,recipe},terms,compiled){
+  const checked=effectTerms.safeParse(terms);if(!checked.success)throw fail();
+  const policy={...checked.data,target:id,recipe:recipe.id,version:recipe.version,recipeSha256:recipe.sha256};
+  // Reject a nonexistent/insufficient physical check at approval, not later
+  // while opening a district. Reopening independently validates its live policy.
+  compileResidentEffects(new Map([[recipe.id+'@'+recipe.version,compiled]]),[policy]);
+  return policy;
+}
 const sourceFor=source=>source==='asset'?'physical-articulation':source;
 export function compileResidentEffects(catalog,input=[]){
   const map=new Map(),ids=new Set(),parsed=policies.safeParse(input);
@@ -19,13 +30,14 @@ export function compileResidentEffects(catalog,input=[]){
   for(const policy of parsed.data){
     const ref=policy.recipe+'@'+policy.version,compiled=catalog.get(ref);
     const check=compiled?.criteria.find(c=>c.id===policy.requiredCheck);
-    if(!compiled||recipeIdentity(compiled).sha256!==policy.recipeSha256||ids.has(policy.policyId)||map.has(ref)||
+    const binding=policy.target?policy.target+':'+ref:ref;
+    if(!compiled||recipeIdentity(compiled).sha256!==policy.recipeSha256||ids.has(policy.policyId)||map.has(binding)||
       check?.kind!=='interaction-verified'||!['physical-articulation','native-physics'].includes(sourceFor(check.source))||
       !compiled.recipe.steps.some(s=>sourceFor(s.source)===sourceFor(check.source)&&s.name.toUpperCase()===check.capability&&
         (!check.partName||!s.partName||s.partName===check.partName)))throw fail();
     ids.add(policy.policyId);
     const admitted=Object.freeze({...policy,policySha256:installationDigest(policy)});
-    approvedPolicies.add(admitted);map.set(ref,admitted);
+    approvedPolicies.add(admitted);map.set(binding,admitted);
   }
   return map;
 }
@@ -52,7 +64,7 @@ function usable(job,actor,target,name,partName){
 // This is called only with the direct result of runSkillRecipe, never with a
 // historical receipt. The exact fresh physical job must still be live.
 export function stageResidentEffect(use,{policy,result,scene,actor,target,action,scope,authorized}){
-  if(!approvedPolicies.has(policy)||!scope||scope.actorId!==actor||!uuid.safeParse(scope.worldKey).success||
+  if(!approvedPolicies.has(policy)||policy.target&&policy.target!==target||!scope||scope.actorId!==actor||!uuid.safeParse(scope.worldKey).success||
     !Number.isSafeInteger(scope.gameMinute)||scope.gameMinute<0)return;
   try{
     if(!use.verified||result.status!=='succeeded'||result.verification?.status!=='verified'||

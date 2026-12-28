@@ -5,6 +5,7 @@ import {compileSkillRecipe} from '../../../../application/skills/SkillRecipe.js'
 import {managedHostWorld} from '../../../../application/scene/ManagedHostBindings.js';
 import {assetAdmission} from '../../../../modules/asset/model/admission.js';
 import {portableAssetDefinition} from '../../../../modules/asset/model/AssetInputContracts.js';
+import {purposeKey} from '../../../../modules/world/spec/ObjectPurposes.js';
 
 const fail=code=>Object.assign(new Error(code),{code});
 const id=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
@@ -17,7 +18,7 @@ export const installationLimit=8;
 // Read old single-row saves without pretending they had the new proof fields.
 export const legacyInstallation=z.strictObject({worldKey:z.string(),visitMinute:minute,digest:z.string().min(1),id:z.string().min(1)});
 export const installationApproval=z.strictObject({schemaVersion:z.literal(2),worldKey:z.uuid(),visitMinute:minute,
-  digest:hash,id,draftSha256:hash,recipe:recipeRef,position});
+  digest:hash,id,draftSha256:hash,recipe:recipeRef,position,need:purposeKey.optional()});
 const installed=installationApproval.extend({assetId:z.string().regex(/^asset_[a-f0-9]{64}$/),
   resourceSha256:hash,definitionSha256:hash});
 export const installationCollection=z.array(z.union([installed,legacyInstallation])).max(installationLimit);
@@ -25,7 +26,9 @@ export const installationDigest=value=>createHash('sha256').update(canonicalJson
 export const recipeIdentity=({recipe,criteria})=>({id:recipe.id,version:recipe.version,sha256:installationDigest({recipe,criteria})});
 const same=(a,b)=>canonicalJson(a)===canonicalJson(b);
 const ref=r=>r.id+'@'+r.version;
-const purposeOf=r=>({need:'enjoyment',recipe:r.recipe.id,version:r.recipe.version});
+// Earlier approvals had one fixed purpose. New drafts carry their own hint;
+// neither the hint nor its saved copy grants permission or an effect.
+export const installationPurpose=r=>({need:r.need??'enjoyment',recipe:r.recipe.id,version:r.recipe.version});
 
 export function readInstallations(record,gameMinute){
   if(!record)return [];
@@ -56,8 +59,8 @@ function sameApproval(row,approval,record){
   // object purpose/position. A removed device is an inert tombstone, not a
   // fresh approval; never reinstall it or let it block other installations.
   const object=savedObject(record,row.id);
-  return ['worldKey','visitMinute','digest','id'].every(k=>row[k]===approval[k])&&(!object||
-    same(object.purposes,[purposeOf(approval)])&&Math.hypot(...object.transform.position.map((v,i)=>v-approval.position[i]))<1e-4);
+  return !approval.need&&['worldKey','visitMinute','digest','id'].every(k=>row[k]===approval[k])&&(!object||
+    same(object.purposes,[installationPurpose(approval)])&&Math.hypot(...object.transform.position.map((v,i)=>v-approval.position[i]))<1e-4);
 }
 
 // A copied/serialized handoff is never an installation grant. The author
@@ -94,7 +97,7 @@ export function installedDeviceGuard(scene,rows,record,catalog){
   const entityOf=id=>world.store.has(id)?world.store.get(id):null;
   for(const row of rows){
     const object=savedObject(record,row.id);
-    const purpose=row.schemaVersion===2?purposeOf(row):object?.purposes?.length===1&&object.purposes[0].need==='enjoyment'?object.purposes[0]:null;
+    const purpose=row.schemaVersion===2?installationPurpose(row):object?.purposes?.length===1&&object.purposes[0].need==='enjoyment'?object.purposes[0]:null;
     const assetId=row.schemaVersion===2?row.assetId:object?.assetId;
     const entity=entityOf(row.id),descriptor=record?.bundle.assets?.find(a=>a.id===assetId);
     // The enclosing package already validates the actual bytes against this
@@ -130,13 +133,13 @@ export function installedDeviceGuard(scene,rows,record,catalog){
 export async function installApprovedDevice(scene,entry){
   const {approval,object}=entry;
   if(object.id!==approval.id||!same(object.position,approval.position)||
-    !same(object.purposes,[purposeOf(approval)])||installationDigest(object.asset)!==approval.draftSha256||
+    !same(object.purposes,[installationPurpose(approval)])||installationDigest(object.asset)!==approval.draftSha256||
     !same(recipeIdentity(entry.recipe),approval.recipe))throw fail('LIFE_INSTALLATION_PROOF_REQUIRED');
   const added=await scene.addModel(object);
   if(added.status!=='succeeded')throw fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
   const world=managedHostWorld(scene),physics=world.physics,record=world.store.get(approval.id),body=physics.entries.get(approval.id);
   if(!record||!body?.body||!physics.solverEnabled||!physics.backend.hasCapability('collision')||
-    assetAdmission(record.manifest).layers.runtime.status!=='ready'||!same(record.purposes,[purposeOf(approval)]))
+    assetAdmission(record.manifest).layers.runtime.status!=='ready'||!same(record.purposes,[installationPurpose(approval)]))
     throw fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
   const backend=physics.backend,colliders=[body.body,...[...body.parts.values()].map(p=>p.body)].flatMap(b=>backend.colliders(b));
   if(!colliders.length)throw fail('LIFE_INSTALLATION_PLACEMENT_BLOCKED');

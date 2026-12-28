@@ -1,6 +1,7 @@
 import {createEvolutionCreator} from './EvolutionCreator.js';
 import {approveSkillRecipeTrials,createIsolatedSkillTrialFactory} from '../../application/skills/SkillRecipeTrials.js';
-import {installationApproval,installationDigest,installationLimit,recipeIdentity} from '../life/domain/residents/ResidentInstallations.mjs';
+import {installationApproval,installationDigest,installationLimit,installationPurpose,recipeIdentity} from '../life/domain/residents/ResidentInstallations.mjs';
+import {bindInstallationEffect} from '../life/domain/residents/ResidentEffects.mjs';
 
 // Only a trusted Node caller supplies the brief and independent acceptance plan.
 // A visit grants one attempt sequence across host restarts, never publication rights.
@@ -22,28 +23,37 @@ export function createLifeStudioCreator(options, {allowedEnvironments, capabilit
 
 // Trusted host adapter. Approval and runtime access are separate decisions.
 // The target world supplies placement and recipient policy, never the proposal.
-export async function approveLifeInstrument(report,{expectedDigest,authorize,allowUse,id,position}){
+export const approveLifeObject=(report,options)=>approveObject(report,options,false);
+// Compatibility for pre-purpose instrument proposals; new callers must declare
+// the intended use inside the candidate that underwent independent trials.
+export const approveLifeInstrument=(report,options)=>approveObject(report,options,true);
+async function approveObject(report,{expectedDigest,authorize,allowUse,id,position,effect},legacy){
   const visit=visits.get(report);
   if(!visit||typeof allowUse!=='function'||typeof id!=='string'||!(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/).test(id)||
     !Array.isArray(position)||position.length!==3||!position.every(Number.isFinite))
-    throw Error('LIFE_INSTRUMENT_INVALID');
+    throw Error(legacy?'LIFE_INSTRUMENT_INVALID':'LIFE_CREATION_INVALID');
   const placement=[...position];
   const {recipe,criteria}=structuredClone(await approveSkillRecipeTrials(report,{expectedDigest,authorize}));
   const models=report.candidate.world.models;
   if(recipe.slots.length!==1||models.length!==1||models[0].id!==recipe.slots[0]||
-      models[0].asset?.schema!=='agentscape.mechanical-draft')throw Error('LIFE_INSTRUMENT_UNSUPPORTED');
+      models[0].asset?.schema!=='agentscape.mechanical-draft')throw Error(legacy?'LIFE_INSTRUMENT_UNSUPPORTED':'LIFE_CREATION_UNSUPPORTED');
   const asset=structuredClone(models[0].asset);
+  const purposes=models[0].purposes;
+  if((!purposes&&!legacy)||(purposes&&(purposes.length!==1||purposes[0].recipe!==recipe.id||purposes[0].version!==recipe.version)))
+    throw Error('LIFE_CREATION_PURPOSE_MISMATCH');
+  const need=purposes?.[0].need;
   const approval=installationApproval.parse({schemaVersion:2,...visit,digest:report.digest,id,
-    draftSha256:installationDigest(asset),recipe:recipeIdentity({recipe,criteria}),position:placement});
-  const object={id,asset,position:placement,
-    purposes:[{need:'enjoyment',recipe:recipe.id,version:recipe.version}]};
-  return makeCatalogue([freeze({approval,object,recipe:{recipe,criteria},allowUse})],true);
+    draftSha256:installationDigest(asset),recipe:recipeIdentity({recipe,criteria}),position:placement,...(need?{need}:{})});
+  const object={id,asset,position:placement,purposes:[installationPurpose(approval)]};
+  const effectPolicy=effect===undefined?undefined:bindInstallationEffect(approval,effect,{recipe,criteria});
+  return makeCatalogue([freeze({approval,object,recipe:{recipe,criteria},allowUse,effectPolicy})],true);
 }
 
 // Trusted host composition only. Each input is an actual, original approved
 // adapter (or a previously composed catalogue), not its serializable fields.
 // A recipe implementation is shared only at the same exact content/version.
-export function composeLifeInstrumentCatalog(adapters){
+export const composeLifeInstrumentCatalog=composeLifeObjectCatalog;
+export function composeLifeObjectCatalog(adapters){
   if(!Array.isArray(adapters)||!adapters.length||adapters.length>installationLimit)
     throw Error('LIFE_INSTALLATION_LIMIT');
   return makeCatalogue(adapters.flatMap(readApprovedLifeCatalogue));
@@ -76,6 +86,7 @@ function makeCatalogue(entries,single=false){
   const catalogue=freeze({
     ...(single?{installation:entries[0].approval}:{installations:entries.map(e=>e.approval)}),
     objects:entries.map(e=>e.object),recipes,
+    effectPolicies:entries.flatMap(e=>e.effectPolicy?[e.effectPolicy]:[]),
     authorize:query=>recipients.get(query.target)?.allowUse(query)===true
   });
   approved.set(catalogue,Object.freeze([...entries]));

@@ -69,6 +69,18 @@ it.each([['legacy_bench',false],['lumen_bench',true],['prism_table',true]])('ord
   },{effects});
 },30000);
 
+it('a successful use cannot spend the policy of a different target with the identical recipe',async()=>{
+  const id='spare_bench',other='owned_bench';
+  const plugin={objects:[apparatus(id),{...apparatus(other),position:[12,0,2.63]}],recipes:[{recipe,criteria}],
+    effectPolicies:[{...effectFor(),target:other}],authorize:q=>q.actor===actor&&q.target===id};
+  await fixture(id,false,async open=>open(async host=>{
+    await host.wake(p);
+    const state=host.observe(p).autonomy,event=state.history.at(-1);
+    expect(event).toMatchObject({action:action(id),status:'verified',use:{jobs:[expect.any(String)]}});
+    expect(event.use.effect).toBeUndefined();expect(state.enjoyment).toBe(45);
+  }),{plugin});
+},30000);
+
 it('a physical stop on the same guide records a blocked attempt, never a successful use',async()=>{
   const id='blocked_bench';
   await fixture(id,true,async(open,disk)=>{

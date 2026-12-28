@@ -118,6 +118,16 @@ drop         -> release + settle observed
 recovery     -> release + action sweep/contact clear
 ```
 
+## 有证据的短程协作搬运
+
+现有 `carryTogether` Skill 在同一个动态物体上施加有界搬运冲量。它不按物品名称匹配。双人从相对站位开始，一个人仍可搬运轻物件。
+
+- `actorId`、`targetId`、`dx`、`dz` 必填；`partnerId` 可选。水平直线位移 0.05–4 m。调用方负责先走到有效站位。
+- 可选 `supportId` 指定目标附近的固定物体。短程搬运不自动升高以越过高台；落地高度与起点相差必须小于 9 cm。最终要求该固定物体根碰撞体的朝下接触。省略时保留原有按位移和落稳验收的语义；只有本次观察到支撑接触才报告 `supportVerified:true`。
+- 开始时绑定动态物体的局部握点；搬运期间每 0.1 个模拟秒最多对每位搬运者补查一条射线，卸载前再查一次。遮挡、超出触达或物体失效不算成功。这是手部位置代理的几何证据，不是手指受力、连续接触或抓握，`graspVerified` 始终为 `false`。
+- 放下并落稳后只查询本物体的接触。Rapier 报 `solver-contact`、Jolt 报 `geometric-contact`，不要将两者都称为求解器冲量证明。指定目标后，即使在其他支撑上静止，也返回 `SUPPORT_NOT_REACHED`；失败不自动倒退已发生的物理运动。
+- 成功沿用 WorldAcceptance 的历史回执：`{kind:'interaction-verified', targetId, capability:'CARRY', source:'body-carry'}`。回执不是实时支撑状态。没有新增外部 MCP 或居民权限。
+
 ## Freeze rule
 
 保持当前边界：
