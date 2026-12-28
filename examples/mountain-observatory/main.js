@@ -6,6 +6,7 @@ import {createObservatoryVisuals} from './visuals.js';
 
 const $=id=>document.getElementById(id);
 const stage=$('stage'), query=new URLSearchParams(location.search);
+const fixedClock=query.get('clock')==='fixed',fixedDt=1/60,maxSubSteps=12;
 const status=(message,state='ready')=>{$('status').textContent=message;$('status').dataset.state=state;};
 const condition=(value,code)=>{if(!value)throw Error(code);};
 const zone=x=>x< -12?'west':x>12?'east':'bridge';
@@ -34,22 +35,51 @@ function sceneIdentity(s){
 function snapshot(s=session,label='sample'){
   if(!s)return null;
   return {label,tick:s.host.world.simulation.tick,position:position(s),actorStable:sceneIdentity(s),backend:s.backend,adapter:s.adapter,
-    physical:s.model.read(),visual:s.visuals.read(),render:{calls:s.renderer.info.render.drawCalls??s.renderer.info.render.calls??null,
-      triangles:s.renderer.info.render.triangles??null,textures:s.renderer.info.memory?.textures??null}};
+    physical:s.model.read(),visual:s.visuals.read(),render:s.lastRender};
 }
 function updateReport(){
   $('report').textContent=JSON.stringify(session?snapshot(session):lastClosed,null,2);
 }
-function draw(s){
+function draw(s,{betweenFrames=false}={}){
   const p=position(s); if(!p)return;
   s.visuals.update(p);
   const after=position(s);
   condition(sceneIdentity(s)&&after&&p.every((v,i)=>v===after[i]),'PRESENTATION_CHANGED_PHYSICAL_ACTOR');
+  // Advancing the fixed clock still updates residency every batch. Full
+  // presentation is needed at region transitions and settled milestones,
+  // not at every intermediate sample on a software-rasterized browser.
+  if(betweenFrames)return;
   const [x,y,z]=p;
   s.camera.position.set(x-8,y+5.0,z+10);
   s.camera.lookAt(x+4,y+1.3,z);
+  const info=s.renderer.info;
+  if(fixedClock)info.reset();
   s.renderer.render(s.scene,s.camera);
+  // Three resets its frame counters on the next RAF even when we don't
+  // draw. Keep the actual completed draw's counters for later reads.
+  s.lastRender={calls:info.render.drawCalls??info.render.calls??null,triangles:info.render.triangles??null,
+    textures:info.memory?.textures??null,frames:(s.lastRender?.frames??0)+1};
   if(s.lastReport==null||performance.now()-s.lastReport>250){s.lastReport=performance.now();updateReport();}
+}
+function step(s){
+  s.host.scene.step();
+  if(busy)sample(s);
+}
+function present(s,continuous){
+  const p=position(s),region=p&&zone(p[0]),changed=region&&region!==lastZone;
+  draw(s,{betweenFrames:!continuous&&!changed});
+  if(changed){
+    lastZone=region;if(busy)snapshots.push(snapshot(s,'enter-'+region));
+  }
+}
+function failFrame(s,error){s.failed=true;lastError=error.message;status(error.message,'error');controls();}
+function stepFixedFrame(){
+  const s=session;
+  if(!s||!busy||closing||s.failed)return;
+  try{
+    for(let i=0;i<maxSubSteps;i++)step(s);
+    present(s,false);
+  }catch(error){failFrame(s,error);}
 }
 function loop(s,time){
   if(session!==s||closing||s.failed)return;
@@ -58,17 +88,12 @@ function loop(s,time){
     s.previous=time;
     s.accumulator=Math.min(.20,s.accumulator+elapsed*Number($('speed').value));
     let steps=0;
-    while(s.accumulator>=1/60&&steps<12){
-      s.host.scene.step();s.accumulator-=1/60;steps++;
-      if(busy)sample(s);
+    while(s.accumulator>=fixedDt&&steps<maxSubSteps){
+      step(s);s.accumulator-=fixedDt;steps++;
     }
-    draw(s);
-    const p=position(s);
-    if(p&&zone(p[0])!==lastZone){
-      lastZone=zone(p[0]);if(busy)snapshots.push(snapshot(s,'enter-'+lastZone));
-    }
+    present(s,true);
     s.raf=requestAnimationFrame(t=>loop(s,t));
-  }catch(error){s.failed=true;lastError=error.message;status(error.message,'error');controls();}
+  }catch(error){failFrame(s,error);}
 }
 async function settle(s,label){
   const p=position(s);condition(p,'OBSERVATORY_ACTOR_UNAVAILABLE');
@@ -91,7 +116,7 @@ async function settle(s,label){
 async function action(s,interaction){
   const started=s.host.scene.interact({actor:s.model.actorId,...interaction});
   let terminal;
-  // Runtime steps continue through the animation loop; wall-clock timeout only guards a hung job.
+  // Runtime steps continue through the chosen clock; wall-clock timeout only guards a hung job.
   let timeout;
   try{ terminal=await Promise.race([s.host.scene.waitJob(started.id),new Promise((_,reject)=>{
     timeout=setTimeout(()=>{s.host.scene.cancelJob(started.id);reject(Error('OBSERVATORY_JOB_TIMEOUT'));},60000);})]);}
@@ -181,11 +206,12 @@ async function openWorld(){
     visuals=await createObservatoryVisuals({scene,renderer});
     const info=renderer.backend.device?.adapterInfo,gl=renderer.backend.gl,debug=gl?.getExtension('WEBGL_debug_renderer_info');
     const adapter=info?{vendor:info.vendor,architecture:info.architecture,fallback:info.isFallbackAdapter??null}:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):null;
-    const s={scene,camera,renderer,model,host,visuals,backend:created.info.backend,adapter,generation:++generation,actorObject:host.world.store.get(model.actorId).object,previous:null,accumulator:0};
+    const s={scene,camera,renderer,model,host,visuals,backend:created.info.backend,adapter,generation:++generation,actorObject:host.world.store.get(model.actorId).object,previous:null,accumulator:0,lastRender:null};
     const resize=()=>{const w=stage.clientWidth,h=stage.clientHeight;if(w&&h){camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}};
     s.resize=new ResizeObserver(resize);s.resize.observe(stage);resize();
     session=s;$('backend').textContent=created.info.backend;
-    await settle(s,'open');s.raf=requestAnimationFrame(t=>loop(s,t));
+    await settle(s,'open');
+    if(!fixedClock)s.raf=requestAnimationFrame(t=>loop(s,t));
     status('观测站已就绪。','ready');
   }catch(error){
     lastError=error.message;status(lastError,'error');
@@ -197,6 +223,7 @@ $('mission').onclick=()=>travel('east',true);$('return').onclick=()=>travel('wes
 $('blocked').onchange=event=>{try{session?.model.setBlocked(event.target.checked);}catch(error){lastError=error.message;status(lastError,'error');}};
 $('close').onclick=()=>closeWorld().then(()=>status('世界已关闭，资源归属已释放。','done')).catch(error=>{lastError=error.message;status(lastError,'error');});
 $('open').onclick=openWorld;
-window.mountainObservatory=Object.freeze({read:()=>structuredClone({open:Boolean(session),busy,generation,lastError,result,live:snapshot(),lastClosed})});
+window.mountainObservatory=Object.freeze({read:()=>structuredClone({open:Boolean(session),busy,generation,lastError,result,live:snapshot(),lastClosed}),
+  ...(fixedClock?{stepFixedFrame}:{})});
 window.addEventListener('pagehide',event=>{if(!event.persisted)void closeWorld().catch(()=>{});});
 controls();void openWorld();
