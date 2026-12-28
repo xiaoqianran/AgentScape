@@ -1,4 +1,4 @@
-// Runs in Actions before npm ci. Only the three explicitly public SDKs are eligible.
+// Runs in Actions before npm ci. Only the explicitly public SDKs are eligible.
 const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(alpha|beta|rc)\.(?:0|[1-9]\d*))?$/;
 export function releaseTag(version) {
   const match = typeof version === 'string' && versionPattern.exec(version);

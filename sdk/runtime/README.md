@@ -1,10 +1,9 @@
-# AgentScape Runtime (unpublished preview)
+# AgentScape Runtime
 
 Run a world without a renderer, server or compiler. This uses the same world mutation,
 history, snapshot, simulation clock and resource lifecycle as Engine. It is not a second engine.
 
-Build and pack in the source checkout: `npm pack ./sdk/runtime`. Install the resulting
-tarball in your application. Neither Three.js nor a DOM is required. **This package is private; it is not on npm.**
+Install with `npm install agentscape3d-runtime@1.3.0`. Neither Three.js nor a DOM is required.
 
 ```js
 import { createHeadlessWorld } from 'agentscape3d-runtime';
@@ -25,11 +24,8 @@ try {
 The default transform backend tracks poses. It does **not** solve gravity, contacts
 or collisions. Navigation is disabled and valid route requests return
 `NAVIGATION_PROVIDER_REQUIRED`. To enable either feature, explicitly install the
-corresponding **local provider tarball**, then select its factory. Pack each
-required provider in the same checkout, for example:
-`npm pack ./sdk/providers/rapier`. Install the Runtime and provider tarballs
-together with npm. These are unpublished previews: both ends currently pin the
-exact compatible preview version. No broad compatibility range is implied.
+corresponding provider, for example `npm install agentscape3d-physics-rapier@1.3.0`,
+then select its factory. Match Runtime and provider versions; both ends pin the tested version.
 
 | Feature | Provider package | Pass to createHeadlessWorld |
 | --- | --- | --- |
@@ -41,7 +37,7 @@ Import the factory from its provider package. Each adapter declares its own nati
 libraries as direct dependencies. The default installation gets none of them. The scene host reads physical asset manifests and stores data poses. Studio and native mesh views retain their Three.js host.
 The old private preview subpaths `agentscape3d-runtime/rapier`, `/jolt`, and
 `/recast` forward to the *same* installed factories: applications upgrading from
-the vendor-only preview must add the matching provider tarball. The public full
+the vendor-only preview must add the matching provider package. The public full
 Engine package and its default Rapier/Recast behavior are unchanged.
 
 Rapier accepts triangle mesh colliders; Jolt's current adapter supports boxes,
