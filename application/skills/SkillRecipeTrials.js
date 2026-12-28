@@ -172,7 +172,7 @@ export async function approveSkillRecipeTrials(report, { expectedDigest, authori
 
 /** A bounded problem trigger; at most one proposal call and no automatic approval or retry. */
 export async function proposeSkillCandidate({
-  problem, capabilities, provider, criteria, cases, openTrial, timeoutMs = 15_000, signal
+  problem, capabilities, provider, criteria, cases, openTrial, timeoutMs = 15_000, signal, adaptProposal
 }) {
   const task = freeze(problemSchema.parse(problem));
   const options = freeze(z.array(capabilitySchema).min(1).max(24).parse(capabilities));
@@ -201,7 +201,8 @@ export async function proposeSkillCandidate({
       signal?.aborted ? 'SKILL_PROPOSAL_CANCELLED' : deadline.aborted ? 'SKILL_PROPOSAL_TIMEOUT' : 'SKILL_PROPOSAL_FAILED');
   } finally { if (stop) callSignal.removeEventListener('abort', stop); }
   try {
-    const { compiled, candidate: checked } = compileCandidate(candidate, checkPlan.criteria);
+    const input=adaptProposal ? await adaptProposal(boundedJson(candidate)) : candidate;
+    const { compiled, candidate: checked } = compileCandidate(input, checkPlan.criteria);
     const allowed = new Set(options.map(item => canonicalAssetJson([item.source, item.name])));
     if (!compiled.recipe.steps.every(step => allowed.has(canonicalAssetJson([step.source, step.name]))))
       return failed('rejected', 'SKILL_PROPOSAL_CAPABILITY_DENIED');

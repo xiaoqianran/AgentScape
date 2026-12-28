@@ -45,9 +45,9 @@ const feedbackOf = report => ({
  */
 export function createEvolutionCreator({
   provider, configuration, request, providerId='evolution-model',
-  maxAttempts=2, maxTokens=4096, timeoutMs=20_000, onUsage
+  maxAttempts=2, maxTokens=4096, timeoutMs=20_000, onUsage, authoringInstructions='', adaptProposal
 } = {}) {
-  if (Boolean(provider)===Boolean(configuration) ||
+  if (typeof authoringInstructions!=='string'||authoringInstructions.length>3000||Boolean(provider)===Boolean(configuration) ||
       !Number.isInteger(maxAttempts) || maxAttempts<1 || maxAttempts>3 ||
       !Number.isInteger(maxTokens) || maxTokens<256 || maxTokens>8192 ||
       !Number.isInteger(timeoutMs) || timeoutMs<1000 || timeoutMs>60_000 ||
@@ -78,10 +78,10 @@ export function createEvolutionCreator({
             return provider
               ? provider.propose({...input,signal})
               : requestJsonProposal(input,{configuration,request,signal,timeoutMs,
-                maxTokens,systemPrompt:CREATOR_PROMPT,onUsage:modelUsage});
+                maxTokens,systemPrompt:[CREATOR_PROMPT,authoringInstructions].filter(Boolean).join('\n'),onUsage:modelUsage});
           }
         };
-        report=await proposeSkillCandidate({problem,...plan,provider:proposalProvider,openTrial,timeoutMs,signal});
+        report=await proposeSkillCandidate({problem,...plan,provider:proposalProvider,openTrial,timeoutMs,signal,adaptProposal});
         feedback=feedbackOf(report);
         attempts.push({...feedback,candidateDigest:report.candidateDigest??null,reportDigest:report.digest??null});
         if (report.status!=='rejected') break;

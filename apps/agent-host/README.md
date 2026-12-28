@@ -189,6 +189,23 @@ node_modules/.bin/dsh.cmd --profile sdk-minimal --patch apps/agent-host/dsh-rest
 
 
 
+## 从一句话创建可运行的交互展区
+
+此入口从 24 米见方的空地（只有地面与照明）开始。模型负责设计世界名、3–6 件机械草稿、部件几何和布局，其中一件有可运动的关节、用途及二步配方。第一版只受理“参观者发现并操作一个机构，再让它复位”的展区；不是任意脚本、地形生成、多任务生活或对主观美术质量的认证。
+
+在仓库根目录用当前项目的 Node、已安装的依赖，以及已配置的 OpenAI-compatible 模型运行：
+
+```sh
+node --env-file=.env.local apps/agent-host/create-world.mjs "设计一间极地邮站：居民能升降投递旗，周围有包裹秤和路标。" polar-review
+node apps/agent-host/create-world.mjs "复核同一份邮站候选" polar-release --proposal polar-review/candidate.json --approve
+```
+
+第一条只提案和试验，读取本地 `AGENTSCAPE_TEST_LLM_BASE_URL`、`AGENTSCAPE_TEST_LLM_API_KEY`、`AGENTSCAPE_TEST_LLM_MODEL`；只发一次请求，55 秒超时，最多 3000 **输出** token。审阅 `trial-report.json` 后，可按第二条对已生成候选重新验收，不再请求模型。若事先授权且想一条命令构建，可直接给第一条加 `--approve`。输出目录必须是新目录；不会覆盖已有项目。
+
+候选只含数据，不能定义验收条件或执行代码。唯一允许的格式归一化是折叠没有变换、碰撞或关节的空根组，记录前后摘要；不会替作者改尺寸、坐标、电机或物理容差。宿主在两个不同布局的隔离 Runtime 实测，全部通过才可批准；复开新场景后，第三个角色根据自己的视野、兴趣与新授权选择行为。**不是按目标必须摆在镜头正中判定**；看不见、走不到、关节阻挡、没有权限都不能交付成功作品。普通物理行为和检查始终由引擎执行，模型不给自己发成功回执。
+
+成功输出 `world.json`（可打开的初始世界）、`world-after-use.json`（体验后存档）及 `resident-evidence.json`（真实动作 Job）。运行 `npm run dev` 后进入 `/apps/starter/` →「打开存档」选择 `world.json`（Starter 限 256 KiB，左侧拿杯课程不适用于新场景）；较大的包可用 SDK 的 `AgentScape.open({bundle,canvas})`。世界包只保存内容，不授予其他宿主运行配方的权限。`--proposal` 的结果标作本地重放，而不是一次新的在线生成；自动化测试使用明确标记的 synthetic fixture。
+
 ## 按需世界创造 Agent（Evolution Creator）
 
 `createEvolutionCreator`（`apps/agent-host/EvolutionCreator.js`）是现有 Node Agent Host 的可选可信入口。它复用 TaskModelClient 和能力候选的隔离验收，不增加 Agent 框架、常驻进程或运行依赖。

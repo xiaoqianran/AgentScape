@@ -6,6 +6,17 @@ const status = document.querySelector('#status');
 const buttons = [...document.querySelectorAll('button:not(#expand)')];
 const assetPicker = document.querySelector('#asset');
 const maxUploadBytes = 256 * 1024;
+let lessonActive = true;
+const intro = document.querySelector('.intro p');
+const lessonIntro = intro.textContent;
+function describeScene(p) {
+  // A saved/restored tutorial keeps the lesson. Imported worlds may contain no cup or desk.
+  lessonActive = p?.environment?.id === 'woodland-workshop' &&
+    project.objects.filter(o=>['helper','mug','desk'].includes(o.id)).every(o=>p.objects.some(m=>m.id===o.id && m.asset==='builtin://'+o.asset));
+  document.querySelector('#lesson-controls').hidden = !lessonActive;
+  document.querySelector('#world-name').textContent = p?.name===project.name && lessonActive ? '林间工坊' : p?.name || '已导入的世界';
+  intro.textContent = lessonActive ? lessonIntro : '这是你导入的独立世界。可以查看场景、添加物体或下载存档。';
+}
 const setBusy = value => {
   buttons.forEach(button => { button.disabled = value; });
   assetPicker.disabled = value;
@@ -93,6 +104,7 @@ async function replaceScene(source) {
   const next = await AgentScape.open({ ...source, canvas: '#viewport', autoStart: false });
   try { scene.close(); } catch (error) { next.close(); throw error; }
   scene = next;
+  describeScene(source.project || source.bundle.project);
   selectedId = null;
   completed.clear();
   updateProgress();
@@ -155,7 +167,7 @@ try {
     if (file.size > maxUploadBytes) throw explain('存档超过 256 KiB，请在 Studio 中打开较大的项目包。');
     try { await replaceScene({bundle:JSON.parse(await file.text())}); }
     catch (cause) { throw Object.assign(explain('无法打开存档，请选择有效的世界 JSON 文件。'),{cause}); }
-    return '已恢复 ' + scene.observe().objects.length + ' 个物体。练习进度已重置。';
+    return '已恢复 ' + scene.observe().objects.length + (lessonActive ? ' 个物体。练习进度已重置。' : ' 个物体。');
   });
 } catch (error) {
   report('启动失败，请检查浏览器是否支持 WebGL 2，然后刷新页面。','error');
