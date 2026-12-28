@@ -5,6 +5,8 @@ import {sceneActorRouteSchema} from '../../application/scene/SceneContracts.js';
 import {RESIDENT_ARTICULATION,residentCapabilityGrants,residentArticulationIntent,residentArticulationHint} from '../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 import {RESIDENT_DEVICE,residentDeviceIntent,residentDeviceHint,residentDevicePolicy,publicResidentDeviceHint,isDeviceEvidenceKind} from '../../modules/world/runtime/interaction/ResidentDeviceAccess.js';
 
+import {RESIDENT_CARRY} from '../../modules/world/runtime/interaction/ResidentCarryAccess.js';
+
 const fail=code=>Object.assign(new Error(code),{code});
 const hash=token=>createHash('sha256').update(token).digest('hex');
 const target=z.string().min(1).max(256);
@@ -21,6 +23,7 @@ const intent=z.discriminatedUnion('action',[
   z.object({action:z.literal('place'),target,surfaceId:z.string().min(1).max(100)}).strict()
 ]);
 const canArticulate=role=>role.capabilities.includes(RESIDENT_ARTICULATION);
+const canCarry=role=>role.capabilities.includes(RESIDENT_CARRY);
 const canDevice=role=>role.capabilities.includes(RESIDENT_DEVICE);
 const articulationIntent=z.discriminatedUnion('action',[...intent.options,residentArticulationIntent]);
 const deviceIntent=z.discriminatedUnion('action',[...intent.options,residentDeviceIntent]);
@@ -37,6 +40,9 @@ const jobSummary=(job,family=null)=>{
   return {id:job.id,status:job.status,
     ...(job.result?{verification:job.result.verification?.status==='verified'?'verified':'unverified'}:{}),
     ...(family===RESIDENT_ARTICULATION&&job.result?{physicsVerified:job.status==='succeeded'&&job.result.verification?.status==='verified'&&job.result.outcome?.physicsVerified===true&&value?.evidenceKind==='joint-motor'}:{}),
+    ...(family===RESIDENT_CARRY&&job.result?{
+      physicsVerified:job.status==='succeeded'&&job.result.verification?.status==='verified'&&job.result.outcome?.physicsVerified===true&&value?.evidenceKind==='solver-contact+spatial-geometry',
+      ...(job.status==='succeeded'&&job.result.verification?.status==='verified'&&['kinematic-anchor','solver-contact+spatial-geometry'].includes(value?.evidenceKind)?{evidenceKind:value.evidenceKind}:{})}:{}),
     ...(family===RESIDENT_DEVICE&&job.result?{physicsVerified:false,
       ...(job.status==='succeeded'&&job.result.verification?.status==='verified'&&isDeviceEvidenceKind(value?.evidence?.kind)?{evidenceKind:value.evidence.kind}:{})}:{}),
     ...(count?{requestedLegs:value.requestedLegs,completedLegs:value.completedLegs}:{}),
@@ -54,7 +60,15 @@ export class ActorRoleRegistry {
       session.worldId===role.worldId && (session.generation??0)===role.generation &&
       this.now()-session.lastSeen<=this.bridge.heartbeatMs;
   }
-  prune(){for(const [key,role] of this.grants)if(!this.active(role))this.grants.delete(key);}
+  // Only pending managed actions need draining. Never send cancellation into a replacement world.
+  cancelCarry(role){
+    const current=()=>{const s=this.bridge.sessions.get(role.worldSessionId);return s===role.session&&s.connected&&s.owner===role.owner&&
+      s.runtimeId===role.runtimeId&&s.worldId===role.worldId&&(s.generation??0)===role.generation;};
+    const pending=[...role.carryJobs.values()];role.carryJobs.clear();
+    return Promise.all(pending.map(p=>p.catch(()=>null).then(job=>current()&&job?.status==='running'&&jobId.safeParse(job.id).success
+      ?this.bridge.call(role.owner,role.worldSessionId,'cancel',{jobId:job.id},{requestId:randomUUID()}):null)));
+  }
+  prune(){for(const [key,role] of this.grants)if(!this.active(role)){this.grants.delete(key);clearTimeout(role.lease);void this.cancelCarry(role).catch(()=>{});}}
   grant(owner,{worldSessionId,actorId,ttlSeconds,capabilities=[]}){
     capabilities=residentCapabilityGrants.parse(capabilities);
     this.prune();
@@ -67,14 +81,17 @@ export class ActorRoleRegistry {
     const token=randomBytes(32).toString('hex'),digest=hash(token);
     const role={identity:randomUUID(),digest,owner,actorId,worldSessionId,session,
       runtimeId:session.runtimeId,worldId:session.worldId,generation:session.generation??0,navigationOnly:Boolean(session.navigationActors),
-      capabilities:Object.freeze(capabilities),expiresAt:this.now()+ttlSeconds*1000,visible:new Map(),selfActions:[],memory:new Map(),jobs:new Map(),requests:new Map(),actionCount:0,tick:null,observedAt:0};
+      capabilities:Object.freeze(capabilities),expiresAt:this.now()+ttlSeconds*1000,visible:new Map(),selfActions:[],memory:new Map(),jobs:new Map(),carryJobs:new Map(),requests:new Map(),actionCount:0,tick:null,observedAt:0};
     this.grants.set(digest,role);
+    if(canCarry(role)){role.lease=setTimeout(()=>this.prune(),ttlSeconds*1000);role.lease.unref?.();}
     return {grantId:role.identity,actorId,worldSessionId,token,endpoint:'/actor-mcp',expiresAt:role.expiresAt};
   }
   revoke(owner,grantId){
     this.prune();
     for(const [key,role] of this.grants)if(role.identity===grantId&&role.owner===owner){
-      this.grants.delete(key);return {revoked:true};
+      this.grants.delete(key);clearTimeout(role.lease);
+      if(role.carryJobs.size)return this.cancelCarry(role).then(()=>({revoked:true}));
+      return {revoked:true};
     }
     return {revoked:false};
   }
@@ -97,11 +114,14 @@ export class ActorRoleRegistry {
     if(role.tick!==null&&report.tick<role.tick)role.memory.clear();
     role.tick=report.tick;role.observedAt=this.now();role.visible.clear();
     role.selfActions=(role.navigationOnly?[]:report.selfActions??[]).filter(h=>h.name==='stand'&&h.source==='project'&&target.safeParse(h.target).success).map(h=>({name:h.name,source:h.source,target:h.target}));
+    role.heldCarryBinding=canCarry(role)&&Number.isSafeInteger(report.heldCarryBinding)?report.heldCarryBinding:null;
     if(report.heldObject)role.memory.delete(report.heldObject);
     for(const item of report.observations){
       if(item.visibility!=='visible')continue;
       const actionHints=(role.navigationOnly?[]:item.actionHints??[]).flatMap(h=>{
         if((h.source==='native-physics'&&['pickup','place'].includes(h.name))||isRoleSeatHint(h))return [h];
+        if(canCarry(role)&&h.source==='asset'&&h.roleCapability===RESIDENT_CARRY&&Number.isSafeInteger(h.binding)&&
+          (h.name==='pickup'||h.name==='place'&&Array.isArray(h.surfaceIds)))return [h];
         if(canArticulate(role)){
           const parsed=residentArticulationHint.safeParse(h);
           if(parsed.success)return [parsed.data];
@@ -131,6 +151,7 @@ export class ActorRoleRegistry {
       ...(report.motionPhase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
       observations:[...role.visible.values()].map(item=>({...item,actionHints:item.actionHints.map(h=>h.roleCapability===RESIDENT_ARTICULATION
         ?{source:h.source,name:h.name,partName:h.partName,roleCapability:h.roleCapability}
+        :h.roleCapability===RESIDENT_CARRY?{name:h.name,source:h.source,roleCapability:RESIDENT_CARRY,...(h.surfaceIds?{surfaceIds:h.surfaceIds}:{})}
         :h.roleCapability===RESIDENT_DEVICE?publicResidentDeviceHint(h):h)})),lastSeen,sounds:report.sounds??[],...(role.selfActions.length?{selfActions:role.selfActions}:{})});
   }
   async interact(role,requestId,interaction){
@@ -162,16 +183,26 @@ export class ActorRoleRegistry {
       command={...parsed,source:'project',actor:role.actorId};
       admission={capabilities:role.capabilities,expectedDeviceBinding:hint.bindingId};family=RESIDENT_DEVICE;
     }else{
-      const hint=parsed.action==='stand'?role.selfActions.find(h=>h.target===parsed.target):role.visible.get(parsed.target)?.actionHints?.find(h=>h.name===parsed.action&&(parsed.action==='sit'?isRoleSeatHint(h):h.source==='native-physics'));
+      const hint=parsed.action==='stand'?role.selfActions.find(h=>h.target===parsed.target):role.visible.get(parsed.target)?.actionHints?.find(h=>h.name===parsed.action&&(parsed.action==='sit'?isRoleSeatHint(h):h.source==='native-physics'||h.roleCapability===RESIDENT_CARRY));
       if(!hint||(parsed.action==='place'&&!hint.surfaceIds?.includes(parsed.surfaceId)))throw fail('ROLE_TARGET_UNAVAILABLE');
-      command={action:'invoke',actor:role.actorId,target:parsed.target,name:parsed.action,source:hint.source,
+      if(hint.roleCapability===RESIDENT_CARRY){
+        command={...parsed,actor:role.actorId};family=RESIDENT_CARRY;
+        admission={capabilities:role.capabilities,expectedCarryTarget:hint.binding};
+      }else command={action:'invoke',actor:role.actorId,target:parsed.target,name:parsed.action,source:hint.source,
         args:parsed.action==='place'?{surfaceId:parsed.surfaceId}:{}};
     }
-    role.visible.clear();role.selfActions=[];role.observedAt=-Infinity;role.actionCount+=cost;
+    if(role.heldCarryBinding&&['navigate','navigate_route','place'].includes(parsed.action)){
+      family=RESIDENT_CARRY;admission={...admission,capabilities:role.capabilities,expectedCarryHeld:role.heldCarryBinding};
+    }
+    role.visible.clear();role.heldCarryBinding=null;role.selfActions=[];role.observedAt=-Infinity;role.actionCount+=cost;
     // Internal receipt id is unrelated to any other role's or owner's supplied id.
-    const promise=this.call(role,'actorRoleInteract',{interaction:command,...(admission?{admission}:{})},randomUUID()).then(job=>{
+    const sent=this.bridge.call(role.owner,role.worldSessionId,'actorRoleInteract',{interaction:command,...(admission?{admission}:{})},{requestId:randomUUID()});
+    if(family===RESIDENT_CARRY)role.carryJobs.set(requestId,sent);
+    const promise=sent.then(job=>{
+      this.assert(role);
       if(!jobId.safeParse(job?.id).success)throw fail('ROLE_JOB_UNAVAILABLE');
-      role.jobs.set(job.id,family);return jobSummary(job,family);
+      role.jobs.set(job.id,{family,requestId});
+      return jobSummary(job,family);
     });
     role.requests.set(requestId,{fingerprint,promise});
     return promise;
@@ -179,7 +210,10 @@ export class ActorRoleRegistry {
   async job(role,id,method){
     this.assert(role);
     if(!role.jobs.has(id))throw fail('ROLE_JOB_UNAVAILABLE');
-    return jobSummary(await this.call(role,method,{jobId:id}),role.jobs.get(id));
+    const job=await this.call(role,method,{jobId:id});
+    const {family,requestId}=role.jobs.get(id);
+    if(family===RESIDENT_CARRY&&job.status!=='running')role.carryJobs.delete(requestId);
+    return jobSummary(job,family);
   }
 }
 
@@ -196,7 +230,7 @@ export function registerActorTools(server,registry,role){
     }
   });
   add('scene_perception','Observe only your assigned actor. Returns current visible targets, sounds and your grant-local unconfirmed memory.',z.object({}).strict(),()=>registry.observe(role));
-  add('scene_interact',role.navigationOnly?'Observe first and walk only your assigned resident (navigate or navigate_route). Poll your own job.':'Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Observe before each new action; poll your own job before continuing.'+(canArticulate(role)?' Invoke visible granted asset articulations using exactly target, name, partName and empty args.':'')+(canDevice(role)?' Invoke a visible available trusted device using target, name, and exactly its observed parameter schema (no partName).':''),z.object({requestId:z.uuid(),interaction:role.navigationOnly?navigationIntent:roleIntent(role)}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
+  add('scene_interact',role.navigationOnly?'Observe first and walk only your assigned resident (navigate or navigate_route). Poll your own job.':'Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Observe before each new action; poll your own job before continuing.'+(canCarry(role)?' Pickup and place also work on visible admitted assets that advertise these actions; use their named support surfaces.':'')+(canArticulate(role)?' Invoke visible granted asset articulations using exactly target, name, partName and empty args.':'')+(canDevice(role)?' Invoke a visible available trusted device using target, name, and exactly its observed parameter schema (no partName).':''),z.object({requestId:z.uuid(),interaction:role.navigationOnly?navigationIntent:roleIntent(role)}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
   add('scene_job','Read your own job status and verification (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
   add('scene_cancel','Cancel your own job.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'cancel'));
 }

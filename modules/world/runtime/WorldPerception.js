@@ -3,6 +3,8 @@ import { actorEyeHeight } from './interaction/ActorGeometry.js';
 import { nativePhysicalTarget } from './interaction/NativePhysicalTarget.js';
 import { residentArticulationHints } from './interaction/ResidentArticulationAccess.js';
 
+import {carryBinding,residentCarryHints} from './interaction/ResidentCarryAccess.js';
+
 const MEMORY_LIMIT=64;
 
 const DEFAULTS=Object.freeze({radius:12,horizontalFov:120,verticalFov:90,maxResults:32,includeOccluded:false,view:"diagnostic"});
@@ -76,6 +78,7 @@ export class WorldPerception {
     }else for(const action of record.manifest?.actions||[]){
       if(typeof action==='string')hints.push({name:action,source:'asset'});
     }
+    if(!native)hints.push(...residentCarryHints(this.runtime,actorId,id,record));
     if(!native)hints.push(...residentArticulationHints(record).filter(h=>this.runtime.physics?.getArticulationState?.(id,h.partName)));
     hints.push(...(this.runtime.projectCapabilities?.actorActionHints?.(id,actorId)||[]));
     return {id,label,type,position,distance,bearingDegrees,elevationDegrees,visibility,actionHints:hints};
@@ -113,7 +116,7 @@ export class WorldPerception {
     const selfActions=this.runtime.projectCapabilities?.actorSelfActions?.(base.actorId)||[];
     return {...base,view:'actor',tick,origin:roundVec(pose.position),eye:roundVec(pose.eye),forward:roundVec([pose.forward.x,pose.forward.y,pose.forward.z]),
       fieldOfView:{horizontalDegrees:settings.horizontalFov,verticalDegrees:settings.verticalFov},radius:settings.radius,
-      heldObject,...(this.runtime.locomotion?.status?.(base.actorId)?.phase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
+      heldObject,...(heldObject&&this.runtime.store.has(heldObject)?{heldCarryBinding:carryBinding(this.runtime.store.get(heldObject))}:{}),...(this.runtime.locomotion?.status?.(base.actorId)?.phase==='waiting-passage'?{motionPhase:'waiting-passage'}:{}),
       ...(ambient?{ambient}:{}),...(touch?{touch}:{}),observations,lastSeen,sounds,...(selfActions.length?{selfActions}:{})};
   }
 

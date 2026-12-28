@@ -49,6 +49,7 @@ export const interactionReviewSchema = z.object({
   }).strict()).max(32).default([])
 }).strict().refine(value=>new Set(value.parts.map(part=>part.id)).size===value.parts.length && new Set(value.parts.map(part=>part.node)).size===value.parts.length,'Duplicate part id or node');
 export const glbInputSchema = z.object({kind:z.literal('glb'),bytes:z.instanceof(Uint8Array),name:z.string().min(1).max(128).optional(),urdfBytes:z.instanceof(Uint8Array).optional(),review:interactionReviewSchema.optional()}).strict();
+export const placementSurfaces=z.array(z.object({id,localPosition:vector,size:z.tuple([size,size])}).strict()).max(16);
 export const recipeSchema = z.object({
   schema: z.literal('agentscape.asset-recipe'), schemaVersion: z.literal(1),
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]*(\/[A-Za-z][A-Za-z0-9_-]*)?$/).max(100),
@@ -71,7 +72,7 @@ export const recipeSchema = z.object({
   }).strict()).min(1).max(64),
   capabilities: z.object({ level: z.enum(['visual', 'physical', 'interactive']), physics: assetPhysicsSchema.optional(),
     actions: z.array(z.enum(['move', 'pickup', 'place'])).max(3).default([]),
-    surfaces: z.array(z.object({ id, localPosition: vector, size: z.tuple([size, size]) }).strict()).max(16).default([])
+    surfaces: placementSurfaces.default([])
   }).strict().default(() => ({ level: 'visual', actions: [], surfaces: [] }))
 }).strict().superRefine((recipe, ctx) => {
   const issue = message => ctx.addIssue({ code: 'custom', message });

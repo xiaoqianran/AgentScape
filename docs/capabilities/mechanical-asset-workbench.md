@@ -1,5 +1,7 @@
 # 机械资产创建工作台 v1
 
+A MechanicalDraft can declare a placement surface with `surfaces: [{id, localPosition: [x,y,z], size: [width,depth]}]` in local metres. The rectangle must lie on a fixed root box collider's top face. Omit the property when the object is not a support; merely looking flat is never a declaration. A surface describes a candidate placement, not a successful solver contact.
+
 工作台将可编辑几何节点、明确的物理碰撞代理和运动关节编译为独立的 GLB 资产。使用原有 AssetCompiler、Manifest 和 ArticulationVerifier，不运行用户提交的 JavaScript，也不伪造物理验证结果。
 
 ## 在 Studio 中使用
