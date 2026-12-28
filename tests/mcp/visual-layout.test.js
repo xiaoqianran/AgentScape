@@ -6,7 +6,7 @@ import path from 'node:path';
 import { Client,StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { startServer } from '../../apps/mcp-server/main.mjs';
 
-it('verifies declared visual assembly contacts via real MCP without changing strict world validation',async()=>{
+it('verifies declared visual assembly contacts via real MCP without treating advisory bounds as physics',async()=>{
  const root=await mkdtemp(path.join(tmpdir(),'mcp-visual-layout-')),token=randomBytes(32).toString('hex');
  const app=await startServer({root,dataRoot:path.join(root,'assets'),port:0,tokens:[{identity:'a',token}]});
  const client=new Client({name:'visual-layout',version:'1'});
@@ -21,9 +21,9 @@ it('verifies declared visual assembly contacts via real MCP without changing str
   const layout={id:'layout',kind:'visual-layout',expectedOverlaps:[{object:'wheel',other:'axle',reason:'Visual assembly joint'}]};
   const strict={id:'strict',kind:'world-valid'};
   const check=(await call('scene_verify',{...session,criteria:[layout,strict]})).value;
-  expect(check.status).toBe('world-incomplete');
-  expect(check.checks[0]).toMatchObject({verified:true,evidence:{scope:'visual-layout-only',acknowledged:[{finding:{code:'P_OVERLAP'}}]}});
-  expect(check.checks[1]).toMatchObject({verified:false,reason:'WORLD_VALIDATION_FAILED'});
+  expect(check.status).toBe('world-accepted');
+  expect(check.checks[0]).toMatchObject({verified:true,evidence:{scope:'visual-layout-only',acknowledged:[{finding:{code:'V_OVERLAP'}}]}});
+  expect(check.checks[1]).toMatchObject({verified:true,evidence:{validation:{physics:{status:'not-required'}}}});
   const file=(await call('scene_save',{...session,format:'world-file'})).value;
   const b={worldSessionId:(await call('session_create')).worldSessionId};
   await call('scene_import',{...b,requestId:randomUUID(),fileId:file.fileId});

@@ -127,6 +127,22 @@ export class InteractionApproach {
     return actual&&point&&distanceVector(actual,point.position)<=POINT_TOLERANCE?point:null;
   }
 
+  // Recast polygon elevations describe rasterized walkability, not the
+  // physical body root. Resolve the standable pose with a bounded live query.
+  groundedPosition(actorId, snapped, ignoreIds) {
+    const current=this.physics.getPosition(actorId);
+    const bounds=this.physics.manipulationBounds?.(actorId);
+    if(!current || !Number.isFinite(bounds?.min?.[1]) || !this.physics.raycast)return null;
+    const bottom=bounds.min[1]-current[1];
+    // Local step/endpoint range, not the broad navigation snap radius.
+    const span=Math.max(this.navigation.config?.maxClimb??0,this.navigation.config?.endTolerance??.3);
+    if(!Number.isFinite(span)||span<=0)return null;
+    const [x,y,z]=snapped;
+    const support=this.physics.raycast([x,y+span,z],[x,y-span,z],{excludeId:actorId,excludeIds:ignoreIds});
+    if(!support?.point?.every(Number.isFinite)||!(support.distance>1e-6))return null;
+    return [x,support.point[1]-bottom,z];
+  }
+
   async findInteractionPose(actorId, targetId, { maxDistance = DEFAULT_INTERACTION_DISTANCE, clearance = 0.12, action = null, partName = null, ignoreIds = [], standOff = 0, stanceBounds = null, candidateFilter = null, aimPoint = null, aimPart = null, allowClearEndpoint = false } = {}) {
     if (!this.navigation) throw Errors.interactionUnavailable(actorId, targetId, 'NAVIGATION_UNAVAILABLE');
     const current = this.physics.getPosition(actorId);
@@ -143,7 +159,8 @@ export class InteractionApproach {
         const currentPose=distanceVector(current,point.position)<=POINT_TOLERANCE;
         const route=currentPose?null:await this.navigation.findPath(current,point.position);
         if(!currentPose&&(!route?.reachable||!route.end?.snapped))continue;
-        const position=currentPose?current:route.end.snapped;
+        const position=currentPose?current:this.groundedPosition(actorId,route.end.snapped,ignoreIds);
+        if(!position)continue;
         if(distanceVector(position,point.position)>POINT_TOLERANCE||!clearOfSweep(position)||(candidateFilter&&!candidateFilter(position)))continue;
         const status=this.interactionStatusAt(actorId,targetId,position,{maxDistance,ignoreIds,aimPoint,aimPart,allowClearEndpoint});
         if(status.interactable)valid.push({status:currentPose?'current-pose':'approach-pose',position:[...position],routeCost:route?.cost??0,distance:status.distance,lineOfSight:status.lineOfSight,point:{id:point.id,forward:point.forward},...(sweep?{actionSweep:{checked:true,clear:true,partName:sweep.partName}}:{})});
@@ -174,7 +191,8 @@ export class InteractionApproach {
       for (const candidate of candidatesAt(height)) {
         const route = await this.navigation.findPath(current, candidate);
         if (!route.reachable || !route.end?.snapped) continue;
-        const position = route.end.snapped;
+        const position = this.groundedPosition(actorId,route.end.snapped,ignoreIds);
+        if(!position)continue;
         const status = this.interactionStatusAt(actorId, targetId, position, { maxDistance, ignoreIds, aimPoint, aimPart, allowClearEndpoint });
         if (!status.interactable || !clearOfSweep(position) || (candidateFilter && !candidateFilter(position))) continue;
         valid.push({ status:'approach-pose', position, routeCost:route.cost, distance:status.distance, waypointCount:route.path.length, lineOfSight:status.lineOfSight, ...(sweep ? { actionSweep:{checked:true,clear:true,partName:sweep.partName} } : {}) });

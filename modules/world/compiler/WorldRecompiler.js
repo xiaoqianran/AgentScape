@@ -56,6 +56,9 @@ const vec3Equal=(a,b,tolerance=1e-6)=>Array.isArray(a)&&Array.isArray(b)&&a.leng
 
 const canIncrementPosition=(runtime,baseWorldIR,nextIR,impact)=>{
   if(impact.mode!=='incremental-position' || impact.affectedEntityIds.length!==1) return false;
+  // The full compiler applies scaled and rotated footprints to every entity.
+  // The legacy position-only fast path cannot claim that coverage.
+  if(nextIR.entities.some(entity=>entity.transform?.quaternion||entity.transform?.scale!==undefined))return false;
   if(runtime.currentWorldRevision?.revision?.id!==baseWorldIR.revision?.id) return false;
   if(!runtime.store?.get || typeof runtime.assetModule?.getManifest!=='function' || !runtime.physics?.checkManifestPose || !runtime.physics?.setPosition || !runtime.validator?.run) return false;
   const id=impact.affectedEntityIds[0];

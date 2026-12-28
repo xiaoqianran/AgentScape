@@ -1,0 +1,23 @@
+import {test,expect} from '@playwright/test';
+test('optional vegetation visibly responds to weather, and disabling survives preview reopen',async({page})=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('/examples/vegetation-garden/?renderer=webgl-legacy');
+  const canvas=page.locator('#view canvas'),status=page.getByRole('status');
+  await expect(status).toContainText('553 株可见');
+  await expect(status).toContainText('湿度 9%');
+  const dry=await canvas.screenshot();
+  await page.getByRole('button',{name:'雨后',exact:true}).click();
+  await expect(status).toContainText('湿度 96%');
+  expect((await canvas.screenshot()).equals(dry)).toBe(false);
+  await page.getByRole('button',{name:'植被',exact:true}).click();
+  await expect(status).toContainText('0 株可见');
+  await page.getByRole('button',{name:'暂存',exact:true}).click();
+  await page.getByRole('button',{name:'干燥',exact:true}).click();
+  await page.getByRole('button',{name:'重开暂存',exact:true}).click();
+  await expect(status).toContainText('0 株可见');
+  await expect(status).toContainText('湿度 96%');
+  await page.getByRole('button',{name:'植被',exact:true}).click();
+  await expect(status).toContainText('553 株可见');
+  expect(errors).toEqual([]);
+});

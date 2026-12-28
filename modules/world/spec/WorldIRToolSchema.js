@@ -1,6 +1,9 @@
+import {MAX_SCENE_COORDINATE,MIN_UNIFORM_SCALE,MAX_UNIFORM_SCALE} from './SceneTransform.js';
 const text={type:'string',minLength:1};
 const scalar={anyOf:[{type:'string'},{type:'number'},{type:'boolean'},{type:'null'}]};
-const vec3={type:'array',items:{type:'number'},minItems:3,maxItems:3};
+const vec3={type:'array',items:{type:'number',minimum:-MAX_SCENE_COORDINATE,maximum:MAX_SCENE_COORDINATE},minItems:3,maxItems:3};
+const quaternion={type:'array',items:{type:'number'},minItems:4,maxItems:4,description:'Normalized quaternion [x,y,z,w], length 1'};
+const scale={type:'number',minimum:MIN_UNIFORM_SCALE,maximum:MAX_UNIFORM_SCALE,description:'Uniform object scale'};
 const strict=(properties,required=[])=>({type:'object',additionalProperties:false,properties,required});
 
 const asset=strict({
@@ -17,9 +20,10 @@ const physicsRequirement=strict({
   })
 });
 
+export const WORLD_TRANSFORM_TOOL_SCHEMA=strict({position:vec3,quaternion,scale});
 const entity=strict({
   id:text,asset,
-  transform:strict({position:vec3}),
+  transform:WORLD_TRANSFORM_TOOL_SCHEMA,
   physicsRequirement,
   capabilityIntent:{type:'array',items:text,uniqueItems:true},
   initialState:{type:'object',additionalProperties:scalar}
@@ -42,7 +46,12 @@ const interactionCommon={id:text,actorId:text,targetId:text,supportId:text,descr
 const interaction={oneOf:[
   strict({...interactionCommon,capability:{type:'string',enum:['OPEN','CLOSE','PICKUP']}},['id','targetId','capability']),
   strict({...interactionCommon,capability:{type:'string',enum:['PLACE']}},['id','supportId','capability']),
-  strict({...interactionCommon,capability:{type:'string',enum:['SWITCH']},stateKey:text,value:scalar},['id','targetId','capability','stateKey','value'])
+  strict({...interactionCommon,capability:{type:'string',enum:['SWITCH']},stateKey:text,value:scalar},['id','targetId','capability','stateKey','value']),
+  // Qualified names select the existing registered-capability path. Argument
+  // schemas are provider-owned; the canonical compiler checks bounded JSON.
+  strict({id:text,actorId:text,targetId:text,description:{type:'string'},capability:text,
+    name:{type:'string',minLength:1,maxLength:256},source:{type:'string',minLength:1,maxLength:256},
+    partName:{type:'string',minLength:1,maxLength:100},args:{type:'object'}},['id','targetId','capability','name'])
 ]};
 
 const ruleCondition={oneOf:[

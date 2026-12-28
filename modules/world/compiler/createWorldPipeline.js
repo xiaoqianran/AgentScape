@@ -13,6 +13,7 @@ import { assetIdFromRef, createAssetRef } from '../../asset/model/AssetRef.js';
 import { evaluateWorldAdmission } from './WorldAdmission.js';
 import { commitWorldAuthority } from '../runtime/WorldAuthority.js';
 import { resolveObservedEntity } from '../runtime/ObservedEntity.js';
+import { physicsManifestForUniformScale } from '../runtime/ObjectTransform.js';
 
 const executionAdmissionRejected=(state)=>[
   state.reports.assetAdmission,
@@ -144,12 +145,26 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
     const observationRelations=relations.filter((relation)=>relation.anchor?.kind==='observation');
     const anchoredSubjects=new Set(observationRelations.map((relation)=>relation.subject));
     const regularAssets=assets.filter((item)=>!anchoredSubjects.has(item.id));
+    // Prepare the same collider scale used by spawn, once per resolved entity.
+    const prepared=new Map();
+    for(const item of assets){
+      const assetId=assetIdFromRef(item.assetRef);
+      if(!assetId)continue;
+      const manifest=runtime.assetModule.getManifest(assetId);
+      try{
+        prepared.set(item,item.scale===undefined?manifest:physicsManifestForUniformScale(manifest,item.scale));
+      }catch(error){
+        if(!error.code)throw error;
+        state.reports.layoutAdmission={status:'rejected',reason:error.code,placements:[],issues:[{id:item.id||null,assetId,reason:error.code}],observationAnchors:[]};
+        return state;
+      }
+    }
     const access=state.artifacts.worldIR?.spatial?.accessLayout;
     const compose=access?composeAccessLayout:composeWorldLayout;
     const base=compose(regularAssets,{
       ...(access?{access}:{}),
-      getManifest:(assetId)=>runtime.assetModule.getManifest(assetId),
-      poseClear:(manifest,position)=>runtime.physics.checkManifestPose(manifest,position),
+      getManifest:(assetId,item)=>prepared.get(item) || runtime.assetModule.getManifest(assetId),
+      poseClear:(manifest,position,options)=>options?runtime.physics.checkManifestPose(manifest,position,options):runtime.physics.checkManifestPose(manifest,position),
       layout:runtime.environment?.layout
     });
     if(base.status==='rejected'){
@@ -161,7 +176,7 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
     for(const placement of placements){
       const asset=assets.find((item)=>item.id===placement.id);
       const assetId=assetIdFromRef(asset?.assetRef);
-      if(assetId) occupied.push({id:placement.id,manifest:runtime.assetModule.getManifest(assetId),position:[...placement.position]});
+      if(assetId) occupied.push({id:placement.id,manifest:prepared.get(asset),position:[...placement.position],quaternion:asset.quaternion});
     }
     let provisional=base.status==='provisional';
     for(const relation of observationRelations){
@@ -174,11 +189,11 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
         state.reports.layoutAdmission={status:'rejected',reason,placements,issues:[...issues,issue],observationAnchors};
         return state;
       }
-      const manifest=runtime.assetModule.getManifest(assetId);
+      const manifest=prepared.get(asset);
       const result=composeObservedNearPlacement(manifest,resolution.entity,{
         layout:runtime.environment?.layout,
-        poseClear:(candidate,position)=>runtime.physics.checkManifestPose(candidate,position),
-        distance:relation.distance,
+        poseClear:(candidate,position,options)=>options?runtime.physics.checkManifestPose(candidate,position,options):runtime.physics.checkManifestPose(candidate,position),
+        quaternion:asset.quaternion,distance:relation.distance,
         occupied
       });
       if(!result.checked){
@@ -193,7 +208,7 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
         anchor:{kind:'observation',selector:structuredClone(relation.anchor),observedEntityId:resolution.entity.id,observationId:resolution.entity.observationId || null}
       };
       placements.push(placement);
-      occupied.push({id:relation.subject,manifest,position:[...result.position]});
+      occupied.push({id:relation.subject,manifest,position:[...result.position],quaternion:asset.quaternion});
       observationAnchors.push({
         subject:relation.subject,selector:structuredClone(relation.anchor),status:'resolved',
         observedEntityId:resolution.entity.id,observationId:resolution.entity.observationId || null,label:resolution.entity.label,
@@ -244,7 +259,8 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
     for (const request of state.artifacts.assets || []) {
       const assetId=assetIdFromRef(request.assetRef);
       if (!assetId) continue;
-      const options={position:request.position || [0,0,0],id:request.id};
+      const options={position:request.position || [0,0,0],id:request.id,
+        ...(request.quaternion?{quaternion:request.quaternion}:{}),...(request.scale!==undefined?{scale:request.scale}:{})};
       if(request.initialState && Object.keys(request.initialState).length) options.initialState=structuredClone(request.initialState);
       const id = await runtime.spawn(assetId, options);
       spawned.push(id);
@@ -290,9 +306,14 @@ const createPipeline=(runtime,compileInput,resolveAsset)=>{
       if (relation.predicate === 'NEAR') {
         const subject=runtime.store.get(relation.subject),target=runtime.store.get(relation.object);
         const targetPosition=target.object.position.toArray();
-        const result=composeNearPlacement(subject.manifest,target.manifest,targetPosition,{
+        const subjectRequest=state.artifacts.assets.find(item=>item.id===relation.subject);
+        const targetRequest=state.artifacts.assets.find(item=>item.id===relation.object);
+        const subjectManifest=subjectRequest?.scale===undefined?subject.manifest:physicsManifestForUniformScale(subject.manifest,subjectRequest.scale);
+        const targetManifest=targetRequest?.scale===undefined?target.manifest:physicsManifestForUniformScale(target.manifest,targetRequest.scale);
+        const result=composeNearPlacement(subjectManifest,targetManifest,targetPosition,{
           subjectY:subject.object.position.y,distance:relation.distance,
-          poseClear:(manifest,position)=>runtime.physics.checkManifestPose(manifest,position,{excludeIds:[relation.subject]})
+          subjectQuaternion:subjectRequest?.quaternion,targetQuaternion:targetRequest?.quaternion,
+          poseClear:(manifest,position,options)=>runtime.physics.checkManifestPose(manifest,position,{excludeIds:[relation.subject],...options})
         });
         if (!result.checked) {
           issues.push({...relation,reason:result.reason,details:result});

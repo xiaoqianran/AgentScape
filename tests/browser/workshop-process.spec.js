@@ -1,0 +1,26 @@
+import {test,expect} from '@playwright/test';
+test('the workshop preview measures heat and gravity flow, saves and reopens disarmed',async({page})=>{
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/examples/');
+  const card=page.locator('[data-code-world="light-water-workshop"]');
+  await card.getByRole('link',{name:'独立体验'}).click();
+  const status=page.getByRole('status');
+  await expect(status).toContainText('就绪',{timeout:60000});
+  await expect(page.locator('#view canvas')).toBeVisible();
+  await page.getByRole('button',{name:'接通加热'}).click();
+  await page.getByRole('button',{name:'推进 1 秒'}).click();
+  await expect(page.locator('#value-energyJ')).toHaveText('1000 J');
+  await page.getByRole('button',{name:'打开闸门'}).click();
+  await expect(status).toContainText('实测关节到位');
+  await page.getByRole('button',{name:'允许灌溉'}).click();
+  await page.getByRole('button',{name:'推进 1 秒'}).click();
+  await expect(page.locator('#value-irrigationL')).not.toHaveText('0.0000 L');
+  await page.getByRole('button',{name:'暂存并停供'}).click();
+  await expect(status).toContainText('已暂存并停供');
+  const tank=await page.locator('#value-tankL').innerText(),joules=await page.locator('#value-energyJ').innerText();
+  await page.getByRole('button',{name:'重开暂存'}).click();
+  await expect(status).toContainText('请重新授权');
+  await page.getByRole('button',{name:'推进 1 秒'}).click();
+  await expect(page.locator('#value-energyJ')).toHaveText(joules);await expect(page.locator('#value-tankL')).toHaveText(tank);
+  expect(errors).toEqual([]);
+});

@@ -206,6 +206,22 @@ node apps/agent-host/create-world.mjs "复核同一份邮站候选" polar-releas
 
 成功输出 `world.json`（可打开的初始世界）、`world-after-use.json`（体验后存档）及 `resident-evidence.json`（真实动作 Job）。运行 `npm run dev` 后进入 `/apps/starter/` →「打开存档」选择 `world.json`（Starter 限 256 KiB，左侧拿杯课程不适用于新场景）；较大的包可用 SDK 的 `AgentScape.open({bundle,canvas})`。世界包只保存内容，不授予其他宿主运行配方的权限。`--proposal` 的结果标作本地重放，而不是一次新的在线生成；自动化测试使用明确标记的 synthetic fixture。
 
+### 同一入口：用两个独立设备完成一个实测目标
+
+`--process` 启用可选的水热工艺宿主。只想体验时不需要模型、API 密钥或 GPU：
+
+```sh
+node apps/agent-host/create-world.mjs "修复间" dew-review --process --proposal examples/evolution/dew-workshop.json --approve
+```
+
+在 Starter 的「打开存档」选择 `dew-review/world.json` 可看实际布局与几何。Starter 只负责打开世界，**不加载工艺控制权限**。同目录 `resident-evidence.json` 可看实际选择顺序、作业、基线和目标后的温度／水量；`process-checkpoint.json` 是带状态的宿主检查点，并非可独立授予权限的安装包。
+
+换成在线作者时使用已有 `--env-file=.env.local`，去掉 `--proposal`，第一次也去掉 `--approve`。同一个有限会话最多 3 次请求、每次 55 秒、最多 2200 输出 token，整轮限时 175 秒，成功即停；修复请求携带原始 assistant 输出与具体字段、引用、真实碰撞深度或动作失败诊断，不是丢掉上轮候选重新抽样。传输失败不自动反复调用。先看仅供本地主人审阅的 `round-01.json` 等逐轮证据（输入消息、原始输出、摘要、用量、错误，含不能解析的输出）、`candidate-raw.json` 和 `trial-report.json`；通过后可用 `--proposal .../candidate-raw.json --approve` 离线重新试验和批准。非法声明或试验未通过时不会创建正式世界；未计量的用量不是零。
+
+**谁能决定什么？** 作者提供 4–8 个部件的名字、颜色、形状、基座尺寸和布局，以及哪两个控制件给同一物体供热、供水、从哪个储罐取水。中文等自然语言引用使用精确符号映射为内部安全 ID，不改坐标或尺寸，不猜测缺失引用。宿主用现有机械草稿、可信电表／热模型／种植床和两组隔离布局检验每个控制件；不再要求固定中心间距，而以实际 Rapier collider 窄相穿透检测拒绝大于 5mm 的跨物体/地面穿透，正常接触允许，装配内部由既有关节试验负责。居民根据当前目标缺口，仅从自己实际看见的用途里选；它可以走回以前看见的位置，但必须重新感知并产生新的真实物理回执，才会启动相应效果。批准前另有一个使用临时试验权限的独立居民综合试验，用宿主读数检查温度与水量，而不是听模型宣称成功。默认是 22°C 且 0.4 L，可由可信调用方设置 `thresholds: {bedC, soilL}`。试验世界关闭，不留正式权限；完成仍仅 awaiting-approval，须另行批准。
+
+**边界：** 这是一种受限的两输入资源工艺，不是通用电路或任意新物理模型。两种控制件都编译成物理滑杆（名称、颜色不使滑杆成为真实旋钮）。目标读数是宿主向居民提供的工艺仪表，不代表角色有全知传感器。给已批准宿主的 `session.save()/reopen(bundle,newPolicy)` 可恢复进度，最新 8 个已知检查点需要新的使用策略；新进程不可仅凭旧 JSON 继承使用权。居民目前是按目标缺口和距离选择的确定性策略，不冒称第二个外部 LLM。
+
 ## 按需世界创造 Agent（Evolution Creator）
 
 `createEvolutionCreator`（`apps/agent-host/EvolutionCreator.js`）是现有 Node Agent Host 的可选可信入口。它复用 TaskModelClient 和能力候选的隔离验收，不增加 Agent 框架、常驻进程或运行依赖。
@@ -218,6 +234,6 @@ node examples/evolution/create-observatory.mjs
 
 显式配置 `AGENTSCAPE_EVOLUTION_BASE_URL`、`AGENTSCAPE_EVOLUTION_API_KEY`、`AGENTSCAPE_EVOLUTION_MODEL` 后，`node examples/evolution/create-observatory.mjs --llm` 才通过现有模型客户端发送最多两次请求。真实上游调用可能收费；示例不自动配置模型，也不从日常对话或居民运行中启动。宿主可将 `maxAttempts` 设为 1–3；每次传给上游的 `max_tokens` 是请求的生成 token 上限，不是保证的总账单上限。仅在上游报告 usage 时记录实测 token，不假报未计量部分。
 
-触发可以是可信宿主接收的用户任务，也可以是现有 SceneFacade 中真实终态失败 Job（按 jobId 只读查证）。候选未通关时有限次反馈失败原因代码；独立判卷条件、持出布局以及正在运行的 Scene 不发送给模型。通过也只返回 awaiting-approval，必须另由有权主体在同一进程使用真实报告身份/摘要批准；CLI 输出 JSON 是审计证据、不能重启后直接充当批准。正式世界不会自动载入试验实体、代码、技能或数据。
+触发可以是可信宿主接收的用户任务，也可以是现有 SceneFacade 中真实终态失败 Job（按 jobId 只读查证）。候选未通关时有限次反馈失败原因，沿用同一会话的实际前序 assistant 响应；独立判卷条件、持出布局坐标以及正在运行的 Scene 不发送给模型。通过也只返回 awaiting-approval，必须另由有权主体在同一进程使用真实报告身份/摘要批准；CLI 输出 JSON 是审计证据、不能重启后直接充当批准。正式世界不会自动载入试验实体、代码、技能或数据。
 
 这是可信宿主调用入口，未来可由既有 Agent Host adapter、授权任务或事件触发器使用；尚未将普通 Life 居民调度更改为自动执行所有新技能，也没有自动定时与跨任务预算。下一阶段应在现有宿主统一调度中接入，不能把 CLI 的 fixture、模拟 HTTP transport 或真实物理实验冒称为真实 LLM 已经自主发明。

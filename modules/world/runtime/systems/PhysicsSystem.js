@@ -14,47 +14,7 @@ const upright = (q) => {
   return upY > 0.999 && Math.abs(upX) < 0.02 && Math.abs(upZ) < 0.02;
 };
 const yaw = (q) => Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
-const boxAabbHalfExtents = (half, q) => {
-  const xx = 1 - 2 * (q.y * q.y + q.z * q.z), xy = 2 * (q.x * q.y - q.z * q.w), xz = 2 * (q.x * q.z + q.y * q.w);
-  const yx = 2 * (q.x * q.y + q.z * q.w), yy = 1 - 2 * (q.x * q.x + q.z * q.z), yz = 2 * (q.y * q.z - q.x * q.w);
-  const zx = 2 * (q.x * q.z - q.y * q.w), zy = 2 * (q.y * q.z + q.x * q.w), zz = 1 - 2 * (q.x * q.x + q.y * q.y);
-  return [
-    Math.abs(xx) * half.x + Math.abs(xy) * half.y + Math.abs(xz) * half.z,
-    Math.abs(yx) * half.x + Math.abs(yy) * half.y + Math.abs(yz) * half.z,
-    Math.abs(zx) * half.x + Math.abs(zy) * half.y + Math.abs(zz) * half.z
-  ];
-};
-const cylinderAabbHalfExtents = (radius, halfHeight, q) => {
-  const axis = [2 * (q.x * q.y - q.z * q.w), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z + q.x * q.w)];
-  return axis.map((component) => radius * Math.sqrt(Math.max(0, 1 - component * component)) + halfHeight * Math.abs(component));
-};
-const capsuleAabbHalfExtents = (radius, halfHeight, q) => {
-  const axis = [2 * (q.x * q.y - q.z * q.w), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z + q.x * q.w)];
-  return axis.map((component) => radius + halfHeight * Math.abs(component));
-};
-const convexAabb = (vertices, position, rotation) => {
-  const q=[rotation.x,rotation.y,rotation.z,rotation.w];
-  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
-  for(let i=0;i<vertices.length;i+=3){
-    const v=addScaledVector(position,rotateVector([vertices[i],vertices[i+1],vertices[i+2]],q));
-    for(let j=0;j<3;j++){ min[j]=Math.min(min[j],v[j]);max[j]=Math.max(max[j],v[j]); }
-  }
-  return {position:min.map((v,i)=>(v+max[i])*.5),halfExtents:max.map((v,i)=>(v-min[i])*.5)};
-};
-
-function includeCollider(min,max,shape,position,rotation) {
-      let half,center=array3(position);
-      if(shape.kind==='box')half=boxAabbHalfExtents(shape.halfExtents,rotation);
-      else if(shape.kind==='cylinder')half=cylinderAabbHalfExtents(shape.radius,shape.halfHeight,rotation);
-      else if(shape.kind==='capsule')half=capsuleAabbHalfExtents(shape.radius,shape.halfHeight,rotation);
-      else if(shape.kind==='convexHull'&&shape.vertices?.length){
-        const box=convexAabb(shape.vertices,center,rotation);
-        center=box.position;half=box.halfExtents;
-      }else return false;
-      if(![...center,...half].every(Number.isFinite))return false;
-      for(let i=0;i<3;i++){min[i]=Math.min(min[i],center[i]-half[i]);max[i]=Math.max(max[i],center[i]+half[i]);}
-  return true;
-}
+import {boxAabbHalfExtents,cylinderAabbHalfExtents,capsuleAabbHalfExtents,convexAabb,includeCollider} from '../ColliderBounds.js';
 const navigationObstacleDescriptor=(objectId,partName,i,{shape,position,rotation})=>{
   const id=`${objectId}:${partName}:${i}`;
   if(shape.kind==='box') {
@@ -507,6 +467,9 @@ export class PhysicsSystem {
       this.backend.translateBody(body,delta,{clearLinearVelocity:true,wake:true});
     }
     entry.lastPosition=[...position];
+    // Authored teleports must expose current collider poses immediately to
+    // headless spatial queries, even without a subsequent simulation step.
+    if(this.backend.hasCapability('collision'))this.backend.syncSceneQueries(this.world);
   }
 
   canFreeze(id) {
@@ -572,6 +535,7 @@ export class PhysicsSystem {
       const pose=worldPoseOf(part.node);
       this.backend.setBodyPose(part.body,{position:pose.position,rotation:pose.quaternion});
     }
+    if(this.backend.hasCapability('collision'))this.backend.syncSceneQueries(this.world);
   }
 
   endTransform(id) {

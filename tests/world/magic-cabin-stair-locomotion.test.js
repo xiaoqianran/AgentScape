@@ -83,7 +83,7 @@ describe('magic cabin real KCC locomotion upstairs', () => {
             new Promise((resolve) => setTimeout(() => resolve({ status: 'TEST_TIMEOUT', position: object.position.toArray() }), 1000))
           ]);
 
-      expect(result.status).toBe('arrived');
+      expect(result.status, JSON.stringify(result)).toBe('arrived');
       expect(object.position.y).toBeGreaterThan(3.0);
       expect(object.position.y).toBeLessThan(3.3);
     } finally {

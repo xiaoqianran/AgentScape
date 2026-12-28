@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest';
 import { admitWorldBehavior,compileWorldBehaviorBundle } from '../../modules/world/compiler/WorldBehaviorCompiler.js';
-import { normalizeWorldIR } from '../../modules/world/spec/WorldIR.js';
+import { normalizeWorldIR, serializeWorldIR, parseWorldIR } from '../../modules/world/spec/WorldIR.js';
 
 const ir=()=>normalizeWorldIR({
   schema:'agentscape.world-ir',schemaVersion:1,revision:{id:'rev-b'},provenance:{source:'planner'},intent:{name:'Behavior Lab'},
@@ -22,6 +22,19 @@ describe('WorldBehaviorCompiler',()=>{
     expect(bundle).toMatchObject({schema:'agentscape.world-behavior-bundle',schemaVersion:1,worldRevisionId:'rev-b'});
     expect(bundle.behaviorGraph.commands.map((x)=>x.capability)).toEqual(['OPEN','PICKUP','PLACE','SWITCH']);
     expect(bundle.ruleGraph.rules[0]).toMatchObject({id:'r1',effect:{kind:'set-state',targetId:'light',stateKey:'enabled',value:true}});
+  });
+  it('preserves a qualified arbitrary action in saved IR and checks trusted manifest admission',()=>{
+    const input=ir();
+    input.interactions=[{id:'deploy',targetId:'door',actorId:'worker',capability:'DEPLOY_CANOPY',name:'deploy_canopy',source:'asset',partName:'panel',args:{}}];
+    const world=parseWorldIR(serializeWorldIR(input));
+    expect(world.interactions).toEqual(input.interactions);
+    const bundle=compileWorldBehaviorBundle(world);
+    const manifest={id:'canopy',actions:['deploy_canopy'],parts:{panel:{actions:['deploy_canopy'],targets:{deploy_canopy:.5}}}};
+    const options={resolvedAssets:[{id:'door',assetRef:{assetId:'canopy'}}],getManifest:()=>manifest};
+    expect(admitWorldBehavior(bundle,options)).toMatchObject({status:'ready'});
+    expect(admitWorldBehavior(bundle,{...options,getManifest:()=>({actions:['deploy_canopy']})})).toMatchObject({status:'rejected',issues:[{code:'BEHAVIOR_CAPABILITY_UNSUPPORTED'}]});
+    const uninstalled=compileWorldBehaviorBundle({...world,interactions:[{...world.interactions[0],source:'future-plugin'}]});
+    expect(admitWorldBehavior(uninstalled,options)).toMatchObject({status:'rejected',issues:[{code:'BEHAVIOR_PROVIDER_UNAVAILABLE'}]});
   });
   it('rejects interaction/rule references outside World IR entities before Runtime mutation',()=>{
     const bad=ir(); bad.interactions[0].targetId='missing';

@@ -38,7 +38,7 @@ function boundingBox(volume,m){
   if([...bounds.min,...bounds.max].some(v=>!Number.isFinite(v)||Math.abs(v)>LOCAL_LIMIT))fail('TILESET_LOCAL_COORDINATES_REQUIRED');
   return bounds;
 }
-function contentSource(content,baseUrl,requireIntegrity,maxInputBytes){
+function contentSource(content,baseUrl,requireIntegrity,maxInputBytes,packed){
   if(!content||typeof content.uri!=='string'||!content.uri||content.extensions||content.boundingVolume||content.url)
     fail('TILESET_CONTENT_UNSUPPORTED');
   let url;
@@ -48,6 +48,10 @@ function contentSource(content,baseUrl,requireIntegrity,maxInputBytes){
   // Optional AgentScape integrity metadata in standard glTF/3D Tiles extras.
   const extras=content.extras??{};
   const source={url:url.href,format:'glb',...(extras.bytes!=null?{bytes:extras.bytes}:{}),...(extras.sha256!=null?{sha256:extras.sha256}:{})};
+  if(extras.packedOffset!=null){
+    if(!packed)fail('VISUAL_PACK_INVALID');
+    source.packed={...packed,offset:extras.packedOffset};
+  }
   validateVisualSource(source,{requireIntegrity,maxInputBytes});
   return source;
 }
@@ -61,6 +65,14 @@ export function normalizeVisualTileset(document,{baseUrl,requireIntegrity=false,
     fail('TILESET_PROFILE_UNSUPPORTED');
   // 3D Tiles local Cartesian coordinates are z-up and geometric error is
   // measured in meters. The base collision artifact has its own units.
+  let packed=null;
+  const pack=document.extras?.agentscapePackedGLB;
+  if(pack!=null){
+    let url;try{url=new URL(pack.uri,baseUrl);}catch{fail('VISUAL_PACK_INVALID');}
+    if(typeof pack.uri!=='string'||url.origin!==new URL(baseUrl).origin)fail('VISUAL_PACK_INVALID');
+    packed={version:pack.version,url:url.href,sha256:pack.sha256,byteLength:pack.byteLength,etag:pack.etag};
+    validateVisualSource({url:url.href,bytes:1,sha256:pack.sha256,packed:{...packed,offset:0}},{maxInputBytes});
+  }
   const world=generatedWorldTransformMatrix('z-up',1);
   const gltfUp=new THREE.Matrix4().makeRotationX(Math.PI/2);
   const tiles=[],nodes=[],seen=new WeakSet();
@@ -77,7 +89,7 @@ export function normalizeVisualTileset(document,{baseUrl,requireIntegrity=false,
     const matrix=runtime.clone().multiply(gltfUp).toArray();
     const error=tile.geometricError*scaleBound(runtime);
     if(!Number.isFinite(error)||error>LOCAL_LIMIT)fail('TILESET_GEOMETRIC_ERROR_INVALID');
-    const source=contentSource(tile.content,baseUrl,requireIntegrity,maxInputBytes);
+    const source=contentSource(tile.content,baseUrl,requireIntegrity,maxInputBytes,packed);
     const children=tile.children??[];
     if(!Array.isArray(children)||children.length>MAX_CHILDREN||children.length&&tile.geometricError===0)fail('TILESET_HIERARCHY_INVALID');
     const node={id,error,children:[]};nodes.push(node);

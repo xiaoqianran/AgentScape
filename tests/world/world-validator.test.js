@@ -15,29 +15,21 @@ function runtime({ below = false, collision = false } = {}) {
 }
 
 describe('WorldValidator', () => {
-  it('checks the built-in Agent capsule even when the animated mesh extends below its feet', () => {
-    const r = runtime({below:true});
-    const agent = {manifest:{id:'agent',source:{kind:'builtin'}},object:{position:{y:0}}};
-    r.store = {get:id => id === 'a' ? agent : undefined};
-    const validator = new WorldValidator(r);
-    expect(validator.run().hard).toEqual([]);
-    agent.object.position.y = -0.3;
-    expect(validator.run().hard).toMatchObject([{code:'G_BELOW_GROUND',measure:-0.3}]);
+  it('does not reject negative elevations or infer ground and penetration from visual bounds', () => {
+    const report=new WorldValidator(runtime({below:true,collision:true})).run();
+    expect(report.ok).toBe(true);
+    expect(report.hard).toEqual([]);
+    expect(report.advisory).toMatchObject([{code:'V_OVERLAP',object:'a',other:'b'}]);
+    expect(report.physics.status).toBe('not-required');
   });
-
-  it('reports below-ground and overlap findings as hard failures', () => {
-    const report = new WorldValidator(runtime({ below: true, collision: true })).run();
-    expect(report.ok).toBe(false);
-    expect(report.hard.map((x) => x.code)).toEqual(expect.arrayContaining(['G_BELOW_GROUND', 'P_OVERLAP']));
-    expect(report.findings).toEqual(expect.arrayContaining([expect.objectContaining({schema:'agentscape.finding',code:'G_BELOW_GROUND',repair:{eligible:true,strategy:'lift_to_ground'}})]));
-  });
-
-
-  it('binds candidate findings to an explicit revision without changing committed Runtime authority', () => {
-    const r=runtime({below:true});
+  it('does not certify a physical world without a solver; keeps revision-bound diagnostics',()=>{
+    const r=runtime({below:true,collision:true});
+    r.store={get:()=>({manifest:{capabilityLevel:'physical'}})};
     r.currentWorldRevision={revision:{id:'rev-old'},provenance:{source:'existing'}};
     const report=new WorldValidator(r).run({worldRevisionId:'rev-candidate'});
-    expect(report.findings.find((finding)=>finding.code==='G_BELOW_GROUND')).toMatchObject({worldRevisionId:'rev-candidate'});
+    expect(report.ok).toBe(true);
+    expect(report.physics.status).toBe('not-verified');
+    expect(report.findings.find(f=>f.code==='P_NOT_VERIFIED')).toMatchObject({worldRevisionId:'rev-candidate',severity:'advisory',repair:{eligible:false}});
     expect(r.currentWorldRevision.revision.id).toBe('rev-old');
   });
 
@@ -55,18 +47,16 @@ describe('WorldValidator', () => {
 
     r.interactions.heldByAgent=()=>null;
     const ordinaryOverlap=new WorldValidator(r).run();
-    expect(ordinaryOverlap.hard).toEqual(expect.arrayContaining([expect.objectContaining({code:'P_OVERLAP',object:'a',other:'b'})]));
+    expect(ordinaryOverlap.advisory).toEqual(expect.arrayContaining([expect.objectContaining({code:'V_OVERLAP',object:'a',other:'b'})]));
   });
 
-  it('uses physical penetration evidence to distinguish legal containment from a container-wall collision', () => {
+  it('keeps containment uncertainty explicit with no solver',()=>{
     const r=runtime({collision:true});
     r.sceneGraph.list=()=>[{subject:'a',predicate:'INSIDE',object:'b'}];
-    r.store={has:()=>true,get:(id)=>({id,manifest:{physics:{colliders:[{shape:'box',halfExtents:[.1,.1,.1]}]}}})};
-    r.physics={getPosition:()=>[0,0,0],checkManifestPose:()=>({checked:true,clear:true,blockedBy:[]})};
-    expect(new WorldValidator(r).run().hard.some((item)=>item.code==='P_OVERLAP')).toBe(false);
-
-    r.physics.checkManifestPose=()=>({checked:true,clear:false,blockedBy:['object:b:$root']});
-    expect(new WorldValidator(r).run().hard).toEqual(expect.arrayContaining([expect.objectContaining({code:'P_OVERLAP',object:'a',other:'b'})]));
+    r.store={get:()=>({manifest:{capabilityLevel:'physical'}})};
+    const report=new WorldValidator(r).run();
+    expect(report.hard).toEqual([]);
+    expect(report.physics.status).toBe('not-verified');
   });
 
   it('does not report an Agent-held floating object as unsupported', () => {

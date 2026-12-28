@@ -29,6 +29,11 @@ it('discovers and executes a data-composed skill through the existing registry a
     await scene.addModel({id:'receiver_station',asset:mast,position:[0,0,2]}).catch(e=>{throw Error(JSON.stringify(e.details));});
     await scene.addModel({id:'another_receiver',asset:mast,position:[3,0,2]});
     for(let i=0;i<20;i++)scene.step();
+    const pose=await world.interactions.findInteractionPose('observer','receiver_station',{action:'open',partName:'extension'});
+    expect(pose?.status).toBe('approach-pose');
+    const approachRoute=await world.navigation.findPath(world.physics.getPosition('observer'),pose.position);
+    expect(approachRoute.end.snapped[1]-pose.position[1]).toBeGreaterThan(.18);
+    expect(pose.position[1]).toBeCloseTo(0,2);
     const compiled=compileSkillRecipe({schema:'agentscape.skill-recipe',schemaVersion:1,
       id:'calibrate_receiver',version:'1.0.0',description:'Extend the signal measurement mast',
       slots:['instrument'],steps:[
@@ -48,6 +53,7 @@ it('discovers and executes a data-composed skill through the existing registry a
     const response=await world.skills.invoke('calibrate_receiver',{bindings:{instrument:'receiver_station'}},{profile:'builder'});
     expect(response.success,JSON.stringify(response)).toBe(true);
     expect(response.result,JSON.stringify(response.result.value.steps.map(s=>({name:s.name,status:s.status,diagnostics:s.diagnostics,coordinate:s.evidence?.coordinate})))).toMatchObject({status:'succeeded',outcome:{verified:true,physicsVerified:true}});
+    expect(world.store.get('observer').state.navigation).toMatchObject({status:'arrived',targetReached:true,projectedReached:false});
     expect(response.result.value.steps.map(s=>[s.name,s.verification,s.outcome.physicsVerified])).toEqual([
       ['open','verified',true]
     ]);

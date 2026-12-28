@@ -42,6 +42,15 @@ describe('WorldIR',()=>{
     });
     expect(ir.entities[0].physicsRequirement).toEqual({bodyClass:'transform',executionMode:'render-only'});
   });
+  it('does not serialize a non-finite state scalar as null',()=>{
+    const ir=normalizeWorldIR({schema:WORLD_IR_SCHEMA,schemaVersion:1,revision:{id:'finite'},provenance:{source:'fixture'},
+      entities:[{id:'box',asset:{assetId:'crate'}}]});
+    for(const value of [Infinity,NaN]){
+      expect(()=>serializeWorldIR({...ir,entities:[{...ir.entities[0],initialState:{value}}]})).toThrow();
+      expect(()=>serializeWorldIR({...ir,interactions:[{id:'switch',capability:'SWITCH',targetId:'box',stateKey:'value',value}]})).toThrow();
+      expect(()=>serializeWorldIR({...ir,acceptance:[{id:'check',kind:'state-equals',targetId:'box',stateKey:'value',value}]})).toThrow();
+    }
+  });
   it('rejects malformed identities and unknown fields',()=>{
     expect(()=>normalizeWorldIR({schema:WORLD_IR_SCHEMA,schemaVersion:1,revision:{id:'same',parentId:'same'},provenance:{source:'planner'}})).toThrow(/parentId/);
     expect(()=>normalizeWorldIR({schema:WORLD_IR_SCHEMA,schemaVersion:1,revision:{id:'r1'},provenance:{source:'planner'},unexpected:true})).toThrow('WorldIR unknown field: unexpected');

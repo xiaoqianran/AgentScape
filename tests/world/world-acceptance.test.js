@@ -9,6 +9,20 @@ describe('WorldAcceptance',()=>{
     validator:{run:()=>({ok:true,counts:{hard:0}})}
   };
 
+  it('parses an empty plan but cannot certify it, including replay of a pre-fix success',()=>{
+    const graph=compileWorldAcceptance([]);
+    expect(graph.checks).toEqual([]);
+    const expected={status:'world-incomplete',verifiedCount:0,failedCount:1,
+      checks:[{id:'acceptance-criteria',kind:'evidence',verified:false,reason:'ACCEPTANCE_CRITERIA_EMPTY'}]};
+    expect(evaluateWorldAcceptance(runtime,graph)).toMatchObject(expected);
+    const historical=buildAcceptanceEvidenceBundle(graph,{status:'world-accepted',verifiedCount:0,failedCount:0,checks:[]},{worldRevisionId:'rev-test'});
+    const stored=JSON.stringify(historical);
+    const replay=replayAcceptanceEvidence(runtime,historical);
+    expect(replay).toMatchObject({...expected,replay:{status:'replayed',previousStatus:'world-accepted',changedCriteria:['acceptance-criteria']},
+      acceptanceBundle:{criteria:[],findings:[{code:'A_ACCEPTANCE_CRITERIA_EMPTY'}]}});
+    expect(JSON.stringify(historical)).toBe(stored);
+  });
+
   it('compiles explicit world-level criteria',()=>expect(compileWorldAcceptance([
     {id:'valid',kind:'world-valid'},
     {id:'light-on',kind:'state-equals',targetId:'light',stateKey:'enabled',value:true},

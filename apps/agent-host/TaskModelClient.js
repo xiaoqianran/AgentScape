@@ -34,7 +34,8 @@ function parseModelText(text) {
 export function requestTaskProposal(prompt,options){
   return requestJsonProposal({request:prompt},{...options,systemPrompt:PROMPT});
 }
-export async function requestJsonProposal(input,{configuration,signal,request=fetch,timeoutMs,systemPrompt,maxTokens=2048,onUsage}) {
+export async function requestJsonProposal(input,{configuration,signal,request=fetch,timeoutMs,systemPrompt,maxTokens=2048,onUsage,
+  continuation=[],onMessages,onCompletion}) {
   const controller=new AbortController();
   const abort=()=>controller.abort();
   const deadline=Math.min(60000,Math.max(1000,Number(timeoutMs)||15000));
@@ -47,11 +48,21 @@ export async function requestJsonProposal(input,{configuration,signal,request=fe
     if(!['http:','https:'].includes(url.protocol))throw new Error('TASK_COMPILER_URL_INVALID');
     const model=configuration.taskCompilerModelId || configuration.modelId;
     const direct=/nemotron-3\.5/i.test(model) || configuration.taskCompilerDisableThinking===true || configuration.taskCompilerDisableThinking==='1';
+    const messages=[{role:'system',content:systemPrompt},{role:'user',content:JSON.stringify(input)},...continuation];
+    if(continuation.some((message,index)=>message?.role!==(index%2?'user':'assistant')||typeof message.content!=='string')||
+      continuation.length%2||((continuation.length||onMessages||onCompletion)&&
+      new TextEncoder().encode(JSON.stringify(messages)).length>32768))
+      throw new Error('TASK_COMPILER_CONTEXT_LIMIT');
+    const containsCredential=value=>typeof value==='string'&&typeof configuration.apiKey==='string'&&
+      configuration.apiKey.length>=8&&value.includes(configuration.apiKey);
+    if((onMessages||onCompletion)&&containsCredential(JSON.stringify(messages)))
+      throw new Error('TASK_COMPILER_INPUT_CREDENTIAL');
+    onMessages?.(structuredClone(messages));
     const response=await request(url.toString(),{
       method:'POST',signal:controller.signal,
       headers:{authorization:'Bearer '+configuration.apiKey,'content-type':'application/json'},
       body:JSON.stringify({model,max_tokens:maxTokens,...(configuration.jsonOutput?{response_format:{type:"json_object"}}:{}),...(direct?{chat_template_kwargs:{enable_thinking:false}}:{}),
-        messages:[{role:'system',content:systemPrompt},{role:'user',content:JSON.stringify(input)}]})
+        messages})
     });
     if(!response.ok)throw new Error('TASK_COMPILER_UPSTREAM_FAILED');
     const raw=await response.text();
@@ -60,10 +71,17 @@ export async function requestJsonProposal(input,{configuration,signal,request=fe
     const total=payload?.usage?.total_tokens;
     if(Number.isSafeInteger(total)&&total>=0)onUsage?.(total);
     const completion=payload?.choices?.[0];
+    const content=completion?.message?.content;
+    const redacted=(onMessages||onCompletion)&&containsCredential(content);
+    onCompletion?.({content:!redacted&&typeof content==='string'&&content.length<=32768?content:null,
+      ...(redacted?{contentRedacted:true}:{}),
+      finishReason:typeof completion?.finish_reason==='string'?completion.finish_reason.slice(0,40):null,
+      totalTokens:Number.isSafeInteger(total)&&total>=0?total:null});
+    if(redacted)throw new Error('TASK_COMPILER_RESPONSE_CREDENTIAL');
     if(completion?.finish_reason==='length')throw new Error('TASK_COMPILER_OUTPUT_TRUNCATED');
     if(completion?.message?.tool_calls?.length||completion?.finish_reason==='tool_calls')throw new Error('TASK_COMPILER_UNEXPECTED_TOOL_CALL');
-    const content=completion?.message?.content;
-    return parseModelText(content);
+    try{return parseModelText(content);}
+    catch{throw new Error('TASK_COMPILER_RESPONSE_INVALID');}
   }finally{
     clearTimeout(timer);signal?.removeEventListener('abort',abort);
   }

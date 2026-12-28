@@ -1,4 +1,4 @@
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import * as THREE from 'three';
@@ -49,7 +49,21 @@ async function tile(name,size,depth,x,z,parentX=0,parentZ=0){
   return result;
 }
 const root=await tile('tile',96,0,0,0);
-const bytes=new TextEncoder().encode(JSON.stringify({asset:{version:'1.1'},geometricError:12,root},null,2)+'\n');
+const tileset={asset:{version:'1.1'},geometricError:12,root};
+if(process.argv.includes('--packed')){
+  // Breadth-first placement makes sibling cuts adjacent. Ordinary tile files
+  // remain present for portable viewers and hosts without Range/ETag support.
+  const queue=[root],parts=[];let byteLength=0;
+  while(queue.length){
+    const tile=queue.shift(),part=await readFile(resolve(output,tile.content.uri));
+    tile.content.extras.packedOffset=byteLength;parts.push(part);byteLength+=part.length;
+    queue.push(...tile.children??[]);
+  }
+  const blob=Buffer.concat(parts),sha256=sha(blob),uri=sha256+'.pack';
+  await writeFile(resolve(output,uri),blob);
+  tileset.extras={agentscapePackedGLB:{version:1,uri,sha256,byteLength,etag:'"'+sha256+'"'}};
+}
+const bytes=new TextEncoder().encode(JSON.stringify(tileset,null,2)+'\n');
 await writeFile(resolve(output,'tileset.json'),bytes);
 const manifest={schemaVersion:1,id:'visual-tileset-fixture',artifacts:{
   environment:{path:'tile.glb'},collision:{path:'tile.glb'},

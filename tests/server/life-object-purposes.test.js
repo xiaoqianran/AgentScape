@@ -145,6 +145,87 @@ it('never inspects a denied object or executes a forged/stale selection',async()
   expect(inspected).toBe(before);expect(inspected).toBe(0);
   expect(dispatch).toBe(0);
 });
+it.each([1,2])('chooses and verifies all distinct members of a visible multi-object recipe (layout %s)',async(side)=>{
+  installHeadlessAssetIO();
+  const {openScene}=await import('../../application/scene/SceneFacade.js');
+  const {coordinate}=await import('../../apps/life/domain/residents/ResidentPair.mjs');
+  const r={...recipe,id:'survey_pair',slots:['primary','secondary'],steps:[
+    {slot:'primary',source:'asset',name:'open',partName:'guide'},
+    {slot:'secondary',source:'asset',name:'open',partName:'guide'}]};
+  const c=r.slots.map(slot=>({id:slot+'_raised',kind:'interaction-verified',targetId:slot,capability:'OPEN',partName:'guide',source:'physical-articulation'}));
+  const first='bench_front',second='bench_back',decoy='bench_decoy';
+  const member=(id,position,slot,group)=>({...apparatus(id),position,purposes:[{...purpose,recipe:r.id,slot,group}]});
+  const models=[member(first,side===1?[-.85,0,.9]:[-1.10,0,.5],'primary','layout'),
+    member(second,side===1?[.85,0,-.3]:[.60,0,-.7],'secondary','layout'),
+    member(decoy,[2.8,0,-1.2],'secondary','decoy'),
+    {...member('other_front',[2.6,0,.5],'primary','other'),purposes:[{...purpose,recipe:r.id,slot:'primary',group:'other',need:'enjoyment'}]},
+    member('other_back',[3.6,0,-.5],'secondary','other')];
+  const scene=await openScene({project:{schema:'agentscape.scene-project',schemaVersion:1,name:'Survey',
+    environment:{type:'builtin',id:'monument-hall'},objects:[{id:actor,asset:'builtin://agent',level:'physical',transform:{position:[0,0,4]}}]}});
+  try{
+    for(const m of models)await scene.addModel(m);
+    for(let tick=0;tick<30;tick++)scene.step();
+    const grants=new Set([first,second,'other_front','other_back']),service=residentAffordances({recipes:[{recipe:r,criteria:c}],authorize:q=>q.actor===actor&&grants.has(q.target),needLevel:(_s,need)=>need==='curiosity'?95:20});
+    const candidate=()=>service.rank(scene,actor,initial(),0);
+    const action=candidate()[0]?.action;
+    expect(action).toBe('use:'+first+':'+r.id+'@'+r.version+':'+second);
+    expect(candidate().map(row=>row.action)).toEqual([action,'use:other_front:survey_pair@1.0.0:other_back']);
+    // The same individual privilege cannot execute a fabricated binding or
+    // substitute a member with an identical action from a different group.
+    expect((await service.execute(scene,actor,action.replace(second,decoy))).verified).toBe(false);
+    const poses=()=>[first,second].map(id=>scene.inspect(id).actions.find(a=>a.action==='open'&&a.partName==='guide').state.coordinate);
+    const waitJob=async({scene:active=scene,job})=>{
+      let done=false;active.waitJob(job.id).then(()=>done=true,()=>done=true);
+      for(let i=0;i<6000&&!done;i++){active.step();if(i%12===0)await yieldTurn();else await Promise.resolve();}
+      expect(done).toBe(true);
+    };
+    // Revoke member B between discovery and execution: nothing moves.
+    grants.delete(second);
+    expect((await service.execute(scene,actor,action,waitJob)).verified).toBe(false);
+    expect(poses().every(v=>Math.abs(v)<.05)).toBe(true);
+    grants.add(second);candidate();
+    // Remove/recreate the same ID and metadata: a saved offer must not
+    // authorize the replacement's incarnation.
+    await scene.remove({id:second});await scene.addModel(models[1]);
+    expect((await service.execute(scene,actor,action,waitJob)).verified).toBe(false);
+    expect(poses().every(v=>Math.abs(v)<.05)).toBe(true);
+    // Keep a detached fresh fixture for the midway-revocation trial.
+    const beforeUse=(await scene.save()).value;
+    const ranked=candidate(),selected=ranked[0];
+    expect(selected.action).toBe(action);
+    const pair=[
+      {ready:true,state:{history:[]},intent:{ranked:[selected]}},
+      {ready:true,state:{history:[]},intent:{ranked:[{action:'use:'+second+':another@1.0.0',resource:'object:'+second},{action:'rest'}]}}
+    ];
+    expect(coordinate(pair,0)).toEqual([action,'rest']);
+    const use=await service.execute(scene,actor,selected.action,waitJob);
+    expect(use,JSON.stringify({use,poses:poses()})).toMatchObject({verified:true,jobs:[expect.any(String),expect.any(String)]});
+    console.log('MULTISLOT_COORDINATES',side,JSON.stringify(poses()));
+    expect(new Set(use.jobs).size).toBe(2);
+    expect(poses().every(v=>v>.4)).toBe(true);
+    expect((await service.execute(scene,actor,action,waitJob)).verified).toBe(false);
+    const scope={scene,actorId:actor,gameMinute:0,worldKey:crypto.randomUUID()};
+    const state=advance(initial(),0,{action,source:'rule',use},true,[],0,scope);
+    const stored=residentState.parse(JSON.parse(JSON.stringify(state)));
+    assertUseEpisodeScope(stored,scope);
+    expect(stored.memory.useEpisodes.events[0]).toMatchObject({action,status:'verified',use:{jobs:use.jobs}});
+    const saved=(await scene.save()).value;
+    expect(saved.project.objects.filter(o=>[first,second].includes(o.id)).map(o=>o.purposes[0].slot)).toEqual(['primary','secondary']);
+    const reopened=await openPackage(saved);
+    try{
+      expect(()=>reopened.getJob(use.jobs[0])).toThrow();
+      expect((await service.execute(reopened,actor,action,waitJob)).verified).toBe(false);
+    }finally{reopened.close();}
+    const interruptedScene=await openPackage(beforeUse);
+    try{
+      expect(service.rank(interruptedScene,actor,initial(),0)[0]?.action).toBe(action);
+      const interrupted=await service.execute(interruptedScene,actor,action,async arg=>{await waitJob(arg);grants.delete(second);});
+      expect(interrupted.verified).toBe(false);
+      const positions=[first,second].map(id=>interruptedScene.inspect(id).actions.find(a=>a.action==='open'&&a.partName==='guide').state.coordinate);
+      expect(positions[0]).toBeGreaterThan(.4);expect(Math.abs(positions[1])).toBeLessThan(.05);
+    }finally{interruptedScene.close();grants.add(second);}
+  }finally{scene.close();}
+},30000);
 it('bounds dynamic memory independently of the number of objects; legacy keys and strict history survive',()=>{
   let state=advance(initial(),0,{action:'home',source:'rule'},true);
   for(let i=0;i<75;i++)state=advance(state,i+1,{action:action('item'+i),source:'rule',use:{verified:true,jobs:['verified-job']}},true);

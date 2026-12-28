@@ -112,11 +112,12 @@ const verifiedJob = (job, requirePhysics) => job.status === 'succeeded' &&
  * never trusted as evidence. Jobs always come from SceneFacade.
  */
 export async function runSkillRecipe(scene, compiled, {
-  actor, bindings:input, authorize, checkAvailability, waitJob, signal, requirePhysics = false
+  actor, bindings:input, authorize, checkAvailability, waitJob, signal, requirePhysics = false, actorCapabilities
 } = {}) {
   assertCompiled(compiled);
   entity.parse(actor);
   if (typeof authorize !== 'function') throw fail('SKILL_RECIPE_AUTHORIZATION_REQUIRED');
+  if (actorCapabilities !== undefined && typeof actorCapabilities !== 'function') throw fail('SKILL_RECIPE_INVALID_RESOLVER');
   if (checkAvailability !== undefined && typeof checkAvailability !== 'function') throw fail('SKILL_RECIPE_INVALID_AVAILABILITY');
   const { recipe, criteria } = compiled, bindings = bind(compiled, input);
   const steps = [];
@@ -145,7 +146,8 @@ export async function runSkillRecipe(scene, compiled, {
     if (!permitted(target, request)) return report('failed','SKILL_RECIPE_FORBIDDEN');
     let job;
     try {
-      const capabilities = scene.inspect(target,{actor}).capabilities.filter(c =>
+      const visible = actorCapabilities ? actorCapabilities({actor,target,request}) : scene.inspect(target,{actor}).capabilities;
+      const capabilities = visible.filter(c =>
         c.source===s.source && c.name===s.name && (s.partName===undefined || c.partName===s.partName));
       if (capabilities.length !== 1) return report('failed','SKILL_RECIPE_CAPABILITY_UNAVAILABLE');
       if (capabilities[0].partName && !request.partName) {
@@ -164,7 +166,10 @@ export async function runSkillRecipe(scene, compiled, {
         } catch { return report('failed','SKILL_RECIPE_CONDITION_UNAVAILABLE'); }
       }
       attempted = true;
-      job = scene.interact(request);
+      // Trusted host may resolve an actor-scoped admission, never substitute
+      // an executor or a job receipt. Both paths create a new live Scene Job.
+      if(actorCapabilities&&!capabilities[0].admission)return report('failed','SKILL_RECIPE_FORBIDDEN');
+      job=actorCapabilities ? scene.interactActor(request,capabilities[0].admission) : scene.interact(request);
     } catch (error) {
       return report('failed',error.code || 'SKILL_RECIPE_ADMISSION_FAILED');
     }

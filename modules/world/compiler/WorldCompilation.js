@@ -111,11 +111,15 @@ const executionEntities = (worldIR) => worldIR.entities.map((entity) => ({
   ...(entity.id ? { id:entity.id } : {}),
   ...(entity.asset.assetId ? { assetRef:createAssetRef(entity.asset.assetId) } : {}),
   ...(entity.transform.position ? { position:[...entity.transform.position] } : {}),
+  ...(entity.transform.quaternion ? {quaternion:[...entity.transform.quaternion]} : {}),
+  ...(entity.transform.scale!==undefined ? {scale:entity.transform.scale} : {}),
   ...(entity.capabilityIntent.length ? { capabilityIntent:[...entity.capabilityIntent] } : {}),
   ...(hasState(entity) ? { initialState:clone(entity.initialState) } : {})
 }));
 
 const compatibilityWorldSpec = (worldIR) => {
+  if(worldIR.entities.some(entity=>entity.transform.quaternion||entity.transform.scale!==undefined))
+    throw Object.assign(new TypeError('Legacy WorldSpec cannot represent quaternion or scale'),{code:'WORLD_IR_COMPATIBILITY_UNSUPPORTED'});
   if(worldIR.spatial.accessLayout) throw Object.assign(new TypeError("Legacy WorldSpec cannot represent access layout"),{code:"WORLD_IR_COMPATIBILITY_UNSUPPORTED"});
   const anchored=worldIR.spatial.relations.find((relation)=>relation.anchor);
   if(anchored){

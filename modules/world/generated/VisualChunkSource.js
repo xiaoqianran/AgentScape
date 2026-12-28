@@ -1,4 +1,5 @@
 import { assertEmbeddedGLB } from '../../../foundation/EmbeddedGLB.js';
+import { readPackedVisualRange,validatePackedVisualRange } from './PackedVisualRange.js';
 
 export const VISUAL_INPUT_LIMIT=32*1024*1024;
 const error=code=>Object.assign(new Error(code),{code});
@@ -10,6 +11,10 @@ export function validateVisualSource(source,{requireIntegrity=false,maxInputByte
   if(source.byteLength!=null&&source.bytes!=null&&source.byteLength!==source.bytes)throw error('VISUAL_CHUNK_LENGTH_MISMATCH');
   if(source.sha256!=null&&!/^[a-f0-9]{64}$/.test(source.sha256))throw error('VISUAL_CHUNK_HASH_INVALID');
   if(requireIntegrity&&(size==null||source.sha256==null))throw error('VISUAL_CHUNK_INTEGRITY_REQUIRED');
+  if(source.packed!=null){
+    if(source.data||typeof source.url!=='string')throw error('VISUAL_PACK_INVALID');
+    validatePackedVisualRange(source.packed,size,source.sha256);
+  }
   return {size,sha256:source.sha256};
 }
 
@@ -23,6 +28,17 @@ export async function readVisualChunkBytes(source,{signal,maxInputBytes=VISUAL_I
   const combined=signal?AbortSignal.any([signal,deadline]):deadline;
   combined.throwIfAborted();
   const limit=size??maxInputBytes;
+  if(source.packed){
+    try{
+      const bytes=await readPackedVisualRange(source.packed,size,combined);
+      await verifyVisualBytes(bytes,size,sha256,combined);
+      return bytes;
+    }catch(error){
+      combined.throwIfAborted();
+      // A server without correct Range/ETag/CORS support must not force the
+      // whole pack into memory. Preserve the portable per-tile GLB path.
+    }
+  }
   let bytes;
   if(source.data){
     if(!(source.data instanceof Uint8Array)||source.data.byteLength>limit)throw error('VISUAL_CHUNK_INPUT_LIMIT');
@@ -77,13 +93,17 @@ export async function readVisualChunkBytes(source,{signal,maxInputBytes=VISUAL_I
       reader?.releaseLock();
     }
   }
+  await verifyVisualBytes(bytes,size,sha256,combined);
+  return bytes;
+}
+
+async function verifyVisualBytes(bytes,size,sha256,combined){
   if(!bytes.byteLength||size!=null&&bytes.byteLength!==size)throw error('VISUAL_CHUNK_LENGTH_MISMATCH');
   if(sha256){
     const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
     if(actual!==sha256)throw error('VISUAL_CHUNK_HASH_MISMATCH');
   }
   combined.throwIfAborted();
-  return bytes;
 }
 
 const components={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16};

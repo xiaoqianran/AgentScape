@@ -116,8 +116,8 @@ export function slerpQuaternion(from,to,t) {
 }
 
 const SCALE_EPSILON = 1e-6;
-export const MIN_UNIFORM_SCALE = 0.05;
-export const MAX_UNIFORM_SCALE = 20;
+import {MIN_UNIFORM_SCALE,MAX_UNIFORM_SCALE} from '../spec/SceneTransform.js';
+export {MIN_UNIFORM_SCALE,MAX_UNIFORM_SCALE};
 
 const scaled = (values, factor) => Array.isArray(values) ? values.map((value) => value * factor) : values;
 

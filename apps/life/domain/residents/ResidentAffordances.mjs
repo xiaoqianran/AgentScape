@@ -2,13 +2,15 @@ import * as z from 'zod/v4';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {explorationNovelty} from './ResidentUtility.mjs';
 import {readSceneSurfaceWetness,observeSceneSurfaceWetness} from '../../../../application/scene/SceneSurfaceAcoustics.js';
-import {describePerceivedPurpose} from './ResidentPerception.mjs';
+import {describePerceivedPurpose,currentPurposeIncarnation} from './ResidentPerception.mjs';
+import {RESIDENT_ARTICULATION} from '../../../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 import {compileSkillRecipe,runSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
 import {compileResidentEffects,stageResidentEffect} from './ResidentEffects.mjs';
 
-import {isUse,lastUseEpisode} from './ResidentMemory.mjs';
+import {isUse,useKey,lastUseEpisode} from './ResidentMemory.mjs';
 export {useKey,useEvidence,isUse} from './ResidentMemory.mjs';
-export const useResource=action=>isUse(action)?'object:'+action.split(':')[1]:undefined;
+export const useResources=action=>isUse(action)?[action.split(':')[1],...action.split(':').slice(3)].map(id=>'object:'+id):[];
+export const useResource=action=>useResources(action)[0];
 const ref=p=>p.recipe+'@'+p.version;
 const denied=reason=>({verified:false,reason});
 const defaultProfile=profileSchema.parse({});
@@ -32,7 +34,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
   const catalog=new Map();
   for(const {recipe,criteria} of recipes){
     const c=compileSkillRecipe(recipe,criteria),id=c.recipe.id+'@'+c.recipe.version;
-    if(catalog.has(id)||c.recipe.slots.length!==1||!c.criteria.some(check=>check.kind==='interaction-verified'))
+    if(catalog.has(id)||!c.criteria.some(check=>check.kind==='interaction-verified'))
       throw Error('INVALID_RESIDENT_RECIPE');
     catalog.set(id,c);
   }
@@ -44,6 +46,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     if(!catalog.has(ref(condition))||conditions.has(action))throw Error('INVALID_RESIDENT_AVAILABILITY');
     conditions.set(action,condition);
   }
+  const baseAction=(target,compiled)=>'use:'+target+':'+compiled.recipe.id+'@'+compiled.recipe.version;
   const conditionAvailable=(scene,action,target)=>{
     const condition=conditions.get(action);
     if(!condition)return true;
@@ -56,8 +59,28 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     if(perception?.actorId!==actor||perception.view!=='actor'||perception.status!=='observed')return [];
     return perception.observations??[];
   }
+  // Group hints select candidate bindings, not grants. Use only the current
+  // actor-visible, already-authorized descriptions; never enumerate owner state.
+  const offers=new WeakMap();
   function discover(scene,actor){
-    const out=[];
+    const out=[], groups=new Map();
+    const supports=(entry,compiled,slot,multi)=>compiled.recipe.steps.filter(s=>s.slot===slot).every(s=>{
+      const caps=(multi?entry.item.roleHints:entry.item.capabilities).filter(c=>c.source===s.source&&c.name===s.name&&
+        (s.partName===undefined||s.partName===c.partName));
+      if(caps.length!==1)return false;
+      const request={action:'invoke',actor,target:entry.target,source:s.source,name:s.name,
+        ...(s.partName||caps[0].partName?{partName:s.partName||caps[0].partName}:{}),args:s.args};
+      return (!multi||Object.keys(s.args).length===0)&&allowed(actor,entry.target,request);
+    });
+    const offer=(compiled,members)=>{
+      const slots=compiled.recipe.slots,primary=members[0],targets=members.map(m=>m.target);
+      if(new Set(targets).size!==targets.length)return;
+      const bindings=Object.fromEntries(slots.map((slot,i)=>[slot,targets[i]]));
+      const distance=Math.max(...members.map(m=>m.distance));
+      const action=baseAction(primary.target,compiled)+(targets.length>1?':'+targets.slice(1).join(':'):'');
+      if(!useKey.safeParse(action).success)return;
+      out.push({action,target:primary.target,need:primary.p.need,approach:distance>1.5,distance,compiled,bindings,members});
+    };
     for(const observation of perceived(scene,actor)){
       const {id:target,distance}=observation;
       if(observation.visibility!=='visible'||!Number.isFinite(distance)||distance<0)continue;
@@ -65,31 +88,40 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       const item=describePerceivedPurpose(scene,observation);
       for(const p of item?.purposes??[]){
         const compiled=catalog.get(ref(p));if(!compiled)continue;
-        const bindings={[compiled.recipe.slots[0]]:target};
-        const admitted=compiled.recipe.steps.every(s=>{
-          const caps=item.capabilities.filter(c=>c.source===s.source&&c.name===s.name&&
-            (s.partName===undefined||s.partName===c.partName));
-          if(caps.length!==1)return false;
-          const request={action:'invoke',actor,target,source:s.source,name:s.name,
-            ...(s.partName||caps[0].partName?{partName:s.partName||caps[0].partName}:{}),args:s.args};
-          return allowed(actor,target,request);
-        });
-        if(admitted)out.push({action:'use:'+target+':'+ref(p),target,need:p.need,
-          // Distance is observed; reachability is not a planning-time oracle.
-          approach:distance>1.5,distance,compiled,bindings});
+        const slots=compiled.recipe.slots,multi=slots.length>1,slot=p.slot??(!multi?slots[0]:null);
+        if(!slots.includes(slot)||(multi&&!p.group))continue;
+        const entry={target,distance,item,p};
+        if(!supports(entry,compiled,slot,multi))continue;
+        if(!multi){offer(compiled,[entry]);continue;}
+        const groupKey=ref(p)+':'+p.group;
+        if(!groups.has(groupKey))groups.set(groupKey,{compiled,slots:new Map()});
+        const group=groups.get(groupKey).slots;
+        if(!group.has(slot))group.set(slot,[]);
+        group.get(slot).push(entry);
       }
+    }
+    for(const {compiled,slots} of groups.values()){
+      const ordered=compiled.recipe.slots.map(slot=>slots.get(slot));
+      if(ordered.every(list=>list?.length===1))offer(compiled,ordered.map(list=>list[0]));
     }
     return out;
   }
-  // Explicit, bounded observation; never executed during discovery or ranking.
-  function observeCondition(scene,actor,action){
-    const condition=conditions.get(action);
-    if(!condition||!discover(scene,actor).some(entry=>entry.action===action))return {status:'unknown'};
+  const conditionsFor=entry=>entry.members.map(m=>conditions.get(baseAction(m.target,entry.compiled))).filter(Boolean);
+  const sampleCondition=(scene,actor,condition)=>{
     const sample=observeSceneSurfaceWetness(scene,actor,condition.target);
     return sample?{status:'observed',value:sample.wetness>condition.maxWetness?'wet':'dry',tick:sample.tick}:{status:'unknown'};
+  };
+  // Explicit, bounded observation; never executed during discovery or ranking.
+  function observeCondition(scene,actor,action){
+    const entry=discover(scene,actor).find(e=>e.action===action);
+    const list=entry?conditionsFor(entry):[];
+    return list.length===1?sampleCondition(scene,actor,list[0]):{status:'unknown'};
   }
   function rank(scene,actor,state,minute,clock){
     const scope=clock?{...clock,actorId:actor}:undefined;
+    let byActor=offers.get(scene);
+    if(!byActor)offers.set(scene,byActor=new Map());
+    const leases=new Map();byActor.set(actor,leases);
     if(state.energy<=25)return []; // The base planner requires recovery; plugins cannot override it.
     return discover(scene,actor).flatMap(entry=>{
       const value=needLevel(state,entry.need);
@@ -102,10 +134,11 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       // An unseen, visible object for the same interest uses that same scale;
       // an in-reach object costs no separate approach. A receipt ends novelty.
       const novelInterest=needLevel===pressure&&!last&&state.profile&&Object.hasOwn(state.profile,entry.need);
+      if(entry.members.length>1)leases.set(entry.action,entry.members.map(m=>m.item.incarnation));
       return [{action:entry.action,need:entry.need,approach:entry.approach,
         score:pressureScore-distanceCost,resource:useResource(entry.action),
         ...(novelInterest?{pairScore:pressureScore+explorationNovelty(state.profile.curiosity,0)-(entry.approach?distanceCost:0)}:{}),
-        ...(conditions.has(entry.action)?{knowledge:last?.use?.reason==='OBJECT_PURPOSE_OBSERVED_WET'
+        ...(conditionsFor(entry).length?{knowledge:last?.use?.reason==='OBJECT_PURPOSE_OBSERVED_WET'
           ?{status:'historical',value:'wet',minute:last.minute}:{status:'unknown'}}:{}),
         ...(last?{experience:{minute:last.minute,status:last.status}}:{})}];
     }).sort((a,b)=>b.score-a.score||(a.action<b.action?-1:a.action>b.action?1:0));
@@ -113,30 +146,47 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
   async function execute(scene,actor,action,waitJob,scope){
     const selected=discover(scene,actor).find(c=>c.action===action);
     if(!selected)return denied('OBJECT_PURPOSE_UNAVAILABLE');
-    const {target,compiled,bindings}=selected,conditioned=conditions.has(action);
-    if(conditioned&&!conditionAvailable(scene,action,target)){
-      // A failed remote attempt cannot expose the numeric condition or distinguish
-      // a disabled sensor from a wet object. Only a proximal sample can.
-      const observation=observeCondition(scene,actor,action);
+    const {target,compiled,bindings,members}=selected,multi=members.length>1;
+    const memberById=new Map(members.map(m=>[m.target,m]));
+    if(multi){
+      const available=offers.get(scene)?.get(actor),lease=available?.get(action);
+      available?.delete(action);
+      if(!lease||!members.every((m,i)=>m.item.incarnation===lease[i]))return denied('OBJECT_PURPOSE_UNAVAILABLE');
+    }
+    const permitted=req=>{
+      if(req.actor!==actor||!memberById.has(req.target)||!allowed(actor,req.target)||!allowed(actor,req.target,req.request))return false;
+      if(!multi)return true;
+      try{return currentPurposeIncarnation(scene,req.target,memberById.get(req.target).item.incarnation);}catch{return false;}
+    };
+    const conditionsList=conditionsFor(selected);
+    for(const condition of conditionsList)if(!conditionAvailable(scene,baseAction(condition.target,compiled),condition.target)){
+      // Only a proximal sample distinguishes a wet object from unavailable sensor.
+      const observation=sampleCondition(scene,actor,condition);
       return denied(observation.status==='observed'&&observation.value==='wet'
         ?'OBJECT_PURPOSE_OBSERVED_WET':'OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
     }
     const result=await runSkillRecipe(scene,compiled,{actor,bindings,waitJob,requirePhysics:true,
-      authorize:req=>req.actor===actor&&req.target===target&&
-        allowed(actor,target)&&allowed(actor,target,req.request),
-      // A previous observation or coarse grant cannot reveal a now-hidden
-      // surface's state between steps. Require fresh actor-view membership
-      // and broad permission before touching the actual mounted sensor.
-      ...(conditioned?{checkAvailability:req=>req.actor===actor&&req.target===target&&allowed(actor,target)&&
-        perceived(scene,actor).some(item=>item.id===target&&Number.isFinite(item.distance)&&item.distance>=0)&&conditionAvailable(scene,action,target)}:{})});
+      authorize:permitted,
+      ...(multi?{actorCapabilities:req=>{
+        if(!permitted(req))return [];
+        const observation=perceived(scene,actor).find(o=>o.id===req.target&&o.visibility==='visible'&&Number.isFinite(o.distance)&&o.distance>=0);
+        const item=observation&&describePerceivedPurpose(scene,observation);
+        if(!item||item.incarnation!==memberById.get(req.target)?.item.incarnation)return [];
+        // Host grants the exact authorized request through the existing narrow
+        // articulation family. No arbitrary callback or owner executor.
+        return item.roleHints.map(h=>({...h,admission:{capabilities:[RESIDENT_ARTICULATION],expectedAssetId:h.assetId}}));
+      }}:{}),
+      ...(conditionsList.length?{checkAvailability:req=>req.actor===actor&&memberById.has(req.target)&&allowed(actor,req.target)&&
+        perceived(scene,actor).some(item=>item.id===req.target&&Number.isFinite(item.distance)&&item.distance>=0)&&
+        conditionAvailable(scene,baseAction(req.target,compiled),req.target)}:{})});
     if(result.status==='succeeded'){
       const use={verified:true,jobs:result.value.steps.map(s=>s.jobId)};
       const key=compiled.recipe.id+'@'+compiled.recipe.version;
-      stageResidentEffect(use,{policy:effects.get(target+':'+key)??effects.get(key),result,scene,actor,target,action,scope,
-        authorized:()=>allowed(actor,target)&&result.value.steps.every((step,i)=>allowed(actor,target,{
-          action:'invoke',actor,target,source:step.source,name:step.name,...(step.partName?{partName:step.partName}:{}),
-          args:compiled.recipe.steps[i].args
-        }))});
+      const authorized=()=>members.every(member=>permitted({actor,target:member.target,request:null}))&&result.value.steps.every((step,i)=>permitted({actor,target:step.target,request:{
+        action:'invoke',actor,target:step.target,source:step.source,name:step.name,...(step.partName?{partName:step.partName}:{}),args:compiled.recipe.steps[i].args
+      }}));
+      if(multi&&!authorized())return denied('OBJECT_PURPOSE_UNAVAILABLE');
+      stageResidentEffect(use,{policy:effects.get(target+':'+key)??effects.get(key),result,scene,actor,target,action,scope,authorized});
       return use;
     }
     const reason=result.value.steps.at(-1)?.evidence?.reason;

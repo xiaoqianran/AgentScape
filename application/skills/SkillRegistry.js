@@ -29,7 +29,7 @@ const objectSchema = (skill) => ({
 const VERIFIED_STATUSES = new Set(['action-completed', 'arrived', 'held', 'placed', 'dropped', 'recovery-cleaned', 'repair-applied']);
 const BLOCKED_STATUSES = new Set(['blocked', 'unreachable', 'interaction-blocked', 'pickup-blocked', 'place-blocked']);
 const FAILED_STATUSES = new Set(['action-failed', 'place-failed']);
-const UNVERIFIED_STATUSES = new Set(['action-unverified', 'place-unverified', 'cancelled']);
+const UNVERIFIED_STATUSES = new Set(['action-unverified', 'place-unverified', 'cancelled', 'projected']);
 const REQUESTED_STATUSES = new Set(['moving', 'interaction-requested']);
 BLOCKED_STATUSES.add("connection-required");
 for (const status of ["generation-failed","generation-cancelled","generation-expired"]) FAILED_STATUSES.add(status);

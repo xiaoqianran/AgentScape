@@ -1,10 +1,11 @@
 // The district describes consequences. The ranking algorithm knows neither
 // resident identities nor a daily itinerary. Unannotated places remain usable.
-import {useResource} from './ResidentAffordances.mjs';
+import {useResource,useResources} from './ResidentAffordances.mjs';
 import {explorationNovelty} from './ResidentUtility.mjs';
 import {actionEffects as effects} from '../../districtActivities.js';
 
 export const resourceOf=action=>useResource(action)??effects[action]?.resource;
+export const resourcesOf=action=>useResources(action).length?useResources(action):resourceOf(action)?[resourceOf(action)]:[];
 
 export function evaluate(state, actions, minute, finance) {
   const day=Math.floor(minute/1440);

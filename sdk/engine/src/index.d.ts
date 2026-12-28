@@ -97,7 +97,7 @@ export interface CapabilityProposal { schema:'agentscape.capability-proposal';sc
   physics:{body:null;mass:null;friction:null;colliders:unknown[]};kinematics:KinematicEvidence;
   parts:Array<{id:string;node:string;parent?:string;joint:Record<string,unknown>;physics?:Record<string,unknown>;confidence?:number;executable:false;physicsVerified:false;missing:string[]}>;
   operations:Array<{action:string;part?:string;executable:false;physicsVerified:false;requires:string}>;missing:string[];evidence:Record<string,unknown> }
-export interface ObjectPurpose { need:string; recipe:string; version:string }
+export interface ObjectPurpose { need:string; recipe:string; version:string; slot?:string; group?:string }
 export interface InteractionPoint { id:string; position:Vec3; forward:Vec3 }
 export interface ModelInput { id: string; purposes?:ObjectPurpose[]; interactionPoints?:InteractionPoint[]; asset: string | AssetRecipe | MechanicalDraft | GLBInput | ThreeCodeInput; level?: CapabilityLevel; transform?: Transform; position?: Vec3 }
 export interface Diagnostic { code: string; message: string; stage: string; retryable: boolean }

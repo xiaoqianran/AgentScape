@@ -119,6 +119,24 @@ describe('LocomotionSystem', () => {
     await pending;
   });
 
+  it('reserves the projection offset inside a precise requested stop radius', async() => {
+    const start=[0,0,0], snapped=[.10,.06,0], target=[.118,0,0];
+    const {system,physics}=createHarness({route:{reachable:true,path:[start,snapped],end:{snapped},cost:.10}});
+    let position=start;
+    physics.getPosition.mockImplementation(()=>position);
+    physics.moveCharacter.mockImplementation((_id,delta)=>{
+      const movement=[delta[0],0,delta[2]];
+      position=position.map((value,i)=>value+movement[i]);
+      return {success:true,grounded:true,movement};
+    });
+    const pending=system.navigate('agent',target,{speed:.7,stop:.025,timeout:2,replans:0});
+    await settle();
+    for(let i=0;i<130&&system.tasks.size;i++)system.update(1/60);
+    await expect(pending).resolves.toMatchObject({status:'arrived',targetReached:true,projectedReached:true,
+      arrivalTolerance:{horizontal:.025}});
+    expect(Math.abs(position[0]-target[0])).toBeLessThanOrEqual(.025);
+  });
+
   it('brakes as the remaining route approaches stop distance', async() => {
     const { system } = createHarness();
     const pending = system.navigate('agent',[2,0,0],{ speed:4, accel:10, stop:0.2 });

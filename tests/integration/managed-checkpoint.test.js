@@ -66,6 +66,8 @@ it('binds the managed SDK wrapper internally to its sole runtime and invalidates
  try{
    const world=managedHostWorld(w);
    expect(w).not.toHaveProperty('world');expect(w).not.toHaveProperty('renderer');
+   expect(w.verify([])).toMatchObject({verification:{status:'unverified'},value:{status:'world-incomplete',verifiedCount:0}});
+   expect(w.verify()).toMatchObject({verification:{status:'verified'},value:{checks:[{kind:'world-valid',verified:true}]}});
    await w.addModel({id:'binding-cup',asset:'builtin://cup',position:[0,3,0]});
    expect(world.physics.getPosition('binding-cup')).toEqual(w.inspectPhysics({id:'binding-cup'}).position);
    fresh=await AgentScape.open({bundle:(await w.save()).value,autoStart:false});

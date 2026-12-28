@@ -1,15 +1,11 @@
 import * as z from 'zod/v4';
-import { modelSchema, operations } from './SceneContracts.js';
+import { modelSchema } from './SceneContracts.js';
+import { sceneTransformPartialSchema } from '../../modules/world/spec/SceneTransform.js';
 import { expectedSceneRevision } from './SceneControlContracts.js';
 
-const transformFields=operations.options.find(schema=>schema.shape.type.value==='setTransform').shape.transform.shape;
 export const patchTransformParams=z.strictObject({
   id:modelSchema.shape.id,
-  changes:z.strictObject({
-    position:transformFields.position.unwrap().optional(),
-    quaternion:transformFields.quaternion.unwrap().optional(),
-    scale:transformFields.scale.unwrap().optional()
-  }).refine(value=>Object.keys(value).length>0,'Specify a transform change')
+  changes:sceneTransformPartialSchema.refine(value=>Object.keys(value).length>0,'Specify a transform change')
 });
 export const patchTransformInput=patchTransformParams.extend({
   worldSessionId:z.uuid(), requestId:z.uuid(), expectedRevision:expectedSceneRevision

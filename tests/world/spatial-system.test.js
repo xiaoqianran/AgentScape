@@ -177,6 +177,12 @@ it('uses declared receptacle volume for containment instead of treating the whol
   expect(spatial.containmentGeometry('item','cabinet',{receptacleId:'interior'})).toMatchObject({inside:true,receptacleId:'interior',mode:'receptacle',evidence:'spatial-geometry'});
   item.position.set(.9,.5,0); item.updateMatrixWorld(true);
   expect(spatial.containmentGeometry('item','cabinet',{receptacleId:'interior'})).toMatchObject({inside:false,reason:'OUTSIDE_RECEPTACLE',evidence:'spatial-geometry'});
+  cabinet.rotation.y=Math.PI/4;cabinet.updateMatrixWorld(true);
+  item.position.set(.8,1,.8);item.updateMatrixWorld(true);
+  // This corner lies inside the rotated receptacle AABB but outside its true volume.
+  expect(spatial.containmentGeometry('item','cabinet',{receptacleId:'interior'})).toMatchObject({inside:false,reason:'OUTSIDE_RECEPTACLE'});
+  item.position.set(0,1,0);item.updateMatrixWorld(true);
+  expect(spatial.containmentGeometry('item','cabinet',{receptacleId:'interior'}).inside).toBe(true);
 });
 
 it('searches receptacle placement candidates without mutating the object',()=>{
@@ -206,10 +212,12 @@ it('disproves empty space in visual groups without suppressing mesh intersection
  expect(spatial.overlapPairs()).toEqual([['frame','center']]);
  expect(validate().hard).toEqual([]);
  object.position.x=2;
- expect(validate().hard).toEqual(expect.arrayContaining([expect.objectContaining({code:'P_OVERLAP'})]));
+ expect(validate().advisory).toEqual(expect.arrayContaining([expect.objectContaining({code:'V_OVERLAP'})]));
  object.position.x=0;
  store.get('center').manifest.capabilityLevel='physical';
- expect(validate().hard).toEqual(expect.arrayContaining([expect.objectContaining({code:'P_OVERLAP'})]));
+ expect(validate().hard).toEqual([]);
+ expect(validate().physics.status).toBe('not-verified');
+ expect(validate().advisory).toEqual(expect.arrayContaining([expect.objectContaining({code:'P_NOT_VERIFIED',object:'center'})]));
  store.get('center').manifest.capabilityLevel='visual';
  group.add(new THREE.InstancedMesh(new THREE.BoxGeometry(.5,1,1),new THREE.MeshBasicMaterial(),1));
  expect(spatial.visualOverlapDisproved('frame','center')).toBe(false);

@@ -1,6 +1,9 @@
 import { preflightWorldPosition } from './WorldComposer.js';
 import { verifyArticulatedLayout } from './ArticulatedLayout.js';
 import { evaluateWorldAcceptance } from '../verification/WorldAcceptance.js';
+import {physicsManifestForUniformScale} from '../runtime/ObjectTransform.js';
+
+const collisionManifest=record=>record.physicsScale===undefined||record.physicsScale===1?record.manifest:physicsManifestForUniformScale(record.manifest,record.physicsScale);
 
 function movableBlocker(runtime, state, layout, id) {
   const placement = layout.placements.find(item => item.id === id);
@@ -56,14 +59,15 @@ function* combinations(groups, budget, index = 0, chosen = []) {
 }
 
 function positions(runtime, record, occupied, ids) {
-  const { id, manifest, object } = record;
+  const {id,object}=record;
+  const manifest=collisionManifest(record),quaternion=object.quaternion.toArray();
   const from = object.position.toArray();
   const candidates = [];
   for (const distance of [.5, 1, 1.5, 2]) {
     for (const [dx, dz] of [[1,0], [-1,0], [0,1], [0,-1]]) {
       const to = [from[0] + dx * distance, from[1], from[2] + dz * distance];
       const candidate = preflightWorldPosition(manifest, to, {
-        layout:runtime.environment.layout, occupied,
+        layout:runtime.environment.layout, occupied,quaternion,
         poseClear:(asset, position) => runtime.physics.checkManifestPose(asset, position, {
           excludeIds:ids, quaternion:object.quaternion.toArray()
         })
@@ -100,7 +104,7 @@ export async function repairArticulatedLayout(runtime, state, original, reports)
   if (!agents.length) return null;
   const doors = layout.placements.filter(item => item.motionChecks?.some(check => check.blockers?.length));
   const occupied = runtime.store.list().filter(([id]) => !ids.includes(id))
-    .map(([, entry]) => ({ manifest:entry.manifest, position:entry.object.position.toArray() }));
+    .map(([, entry]) => ({manifest:collisionManifest(entry),position:entry.object.position.toArray(),quaternion:entry.object.quaternion.toArray()}));
   const groups = records.map(record => positions(runtime, record, occupied, ids));
   const worldRevisionId = state.artifacts.worldIR.revision?.id;
   const result = { doors:doors.map(door => door.id), attempts:0, status:'exhausted',

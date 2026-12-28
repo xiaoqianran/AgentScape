@@ -6,7 +6,7 @@ import { nativePhysicalTarget } from '../runtime/interaction/NativePhysicalTarge
 
 const SCHEMA='agentscape.world-acceptance';
 const VERSION=1;
-const scalar=v=>v===null||typeof v==='string'||typeof v==='number'||typeof v==='boolean';
+const scalar=v=>v===null||typeof v==='string'||typeof v==='boolean'||Number.isFinite(v);
 const clean=v=>typeof v==='string'?v.trim():'';
 
 export function compileWorldAcceptance(criteria=[]){
@@ -47,6 +47,11 @@ export function compileWorldAcceptance(criteria=[]){
 
 export function evaluateWorldAcceptance(runtime,graph,{unresolvedMutations=undefined,worldRevisionId=null,validationEvidence=null}={}){
   if(graph?.schema!==SCHEMA||graph.schemaVersion!==VERSION) throw new TypeError('Unsupported WorldAcceptance graph');
+  // An empty plan is a valid draft, not an independently verified outcome.
+  if(graph.checks.length===0) return {
+    schema:SCHEMA,schemaVersion:VERSION,status:'world-incomplete',verifiedCount:0,failedCount:1,
+    checks:[{id:'acceptance-criteria',kind:'evidence',verified:false,reason:'ACCEPTANCE_CRITERIA_EMPTY'}]
+  };
   const facts=runtime?.semantic || new SemanticWorldView(runtime);
   let validation=validationEvidence, validationRead=validationEvidence!=null;
   const readValidation=()=>{if(!validationRead){validationRead=true;validation=runtime?.validator?.run?.();}return validation;};
@@ -54,6 +59,7 @@ export function evaluateWorldAcceptance(runtime,graph,{unresolvedMutations=undef
     if(check.kind==='visual-layout')return evaluateVisualLayout(runtime,check,readValidation());
     if(check.kind==='world-valid'){
       const validation=readValidation();
+      if(validation?.physics?.status==='not-verified')return {id:check.id,kind:check.kind,verified:false,reason:'PHYSICAL_LAYOUT_NOT_VERIFIED',evidence:structuredClone(validation)};
       return validation?.ok===true ? {id:check.id,kind:check.kind,verified:true,evidence:{validation:structuredClone(validation)}} : {id:check.id,kind:check.kind,verified:false,reason:'WORLD_VALIDATION_FAILED',evidence:validation?structuredClone(validation):null};
     }
     if(check.kind==='object-exists'){

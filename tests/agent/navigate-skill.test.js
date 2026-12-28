@@ -21,3 +21,12 @@ it('keeps navigateTo inside the mutation transaction until locomotion resolves',
   expect(order).toEqual(['begin','commit']);
   expect(runtime.locomotion.navigate).toHaveBeenCalledWith('agent_01',[3,0,0],{speed:undefined});
 });
+
+it('does not verify a projected endpoint after a navigation mutation', async()=>{
+  const runtime={locomotion:{navigate:vi.fn(async()=>({status:'projected',id:'agent_01',target:[0,.7,0],position:[0,0,0],projectedTarget:[0,.06,0],targetReached:false,projectedReached:true,reason:'REQUESTED_TARGET_NOT_REACHED'}))},
+    mutate:vi.fn(async(_label,operation)=>operation())};
+  const registry=registerCoreSkills(new SkillRegistry({runtime}),runtime);
+  const result=await registry.invoke('navigateTo',{id:'agent_01',end:[0,.7,0]},{profile:'builder'});
+  expect(result).toMatchObject({result:{status:'projected',targetReached:false}});
+  expect(registry.executionPolicy('navigateTo',result.result)).toMatchObject({outcome:{state:'unverified',verified:false,reason:'REQUESTED_TARGET_NOT_REACHED'}});
+});

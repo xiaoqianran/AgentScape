@@ -22,9 +22,9 @@ export function createProject({container,state}){
  for(const z of [-3.8,3.8]){box(10.6,.18,.18,0,4,z,wood);box(10.6,.1,.1,0,2.8,z,metal)}
  for(const x of [-5.2,5.2]){box(.18,.18,7.6,x,4,0,wood);box(.025,2.5,7.4,x,2.6,0,glass)}
  box(10.4,.025,7.4,0,4,0,glass);for(const x of [-3.5,0,3.5])box(.08,.08,7.4,x,4.06,0,wood);
- for(const x of [1.9,4]){box(1.6,.42,1.4,x,.3,-1.9,wood);box(1.38,.05,1.18,x,.54,-1.9,soil);
+ for(const x of [1.9,4]){if(x===4)box(1.6,.42,1.4,x,.3,-1.9,wood);box(1.38,.05,1.18,x,.54,-1.9,soil);
   for(let j=0;j<5;j++){const sx=x-.5+j*.25;cyl(.035,.32,sx,.72,-1.9,leaf);const l=new THREE.Mesh(new THREE.SphereGeometry(.14,8,6),leaf);l.position.set(sx,.92,-1.9);l.scale.set(1,.65,1);scene.add(l)}}
- cyl(.7,1.5,-4,.82,-2.6,metal);cyl(.72,.1,-4,1.60,-2.6,wood);const pipe=cyl(.055,3,-2.55,1.55,-2.6,metal);pipe.rotation.z=Math.PI/2;
+ cyl(.72,.1,-4,1.60,-2.6,wood);const pipe=cyl(.055,3,-2.55,1.55,-2.6,metal);pipe.rotation.z=Math.PI/2;
  box(2,.6,.7,-.1,.36,-3,stone);const lighting=new THREE.Group();lighting.position.set(0,3.72,-.6);scene.add(lighting);
  const shade=cyl(.45,.13,0,0,0,metal,lighting);const lamp=new THREE.PointLight('#ffcc8d',28,12);lamp.position.y=-.2;lighting.add(lamp);
  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),new THREE.MeshBasicMaterial({color:'#ffe0a3'}));bulb.position.y=-.13;lighting.add(bulb);
@@ -32,6 +32,21 @@ export function createProject({container,state}){
  const resize=()=>{if(!container)return;const w=container.clientWidth||800,h=container.clientHeight||600;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()};
  const obs=container&&typeof ResizeObserver==='function'?new ResizeObserver(resize):null;obs?.observe(container);resize();
  return {scene,camera,renderer,walkableMesh:floor,async setup({scene:api,world}){
+   // The tank body and first planter are managed assets, not duplicate visual colliders.
+   const part=(id,shape,position,size,color)=>({id,shape,position,size,color,collision:true});
+   const fixed=(name,component)=>({schema:'agentscape.mechanical-draft',schemaVersion:1,name,type:name,body:'fixed',components:[component],motions:[]});
+   const add=async(id,asset,position)=>{
+     if(world.store.has(id))return;
+     const result=await api.addModel({id,asset,position});
+     if(result.status!=='succeeded')throw Error('WORKSHOP_ASSET_FAILED: '+id);
+   };
+   await add('rain_tank',fixed('rain_tank',part('Tank','cylinder',[0,.82,0],[1.4,1.5,1.4],'#334e4e')),[-4,0,-2.6]);
+   const bed=fixed('heated_bed',part('Tray','box',[0,.3,0],[1.6,.42,1.4],'#b68d64'));
+   bed.simulation={schema:'agentscape.simulation-profile',schemaVersion:1,model:'lumped-thermal-v1',
+     material:{name:'test soil',densityKgM3:1000,specificHeatJkgK:1000,conductivityWmK:1,provenance:'authored'},
+     thermal:{mass:{mode:'explicit',massKg:1},initialTemperatureK:293.15,heatPowerW:0,ambientTemperatureK:293.15,
+       ambientConductanceWPerK:2,contactConductanceWPerK:0}};
+   await add('heated_bed',bed,[1.9,0,-1.9]);
    if(!world.store.has('irrigation_gate'))await api.addModel({id:'irrigation_gate',asset:valve,level:'interactive',position:[-2.2,0,.3]});
    if(!world.store.has('workshop_keeper'))await api.addModel({id:'workshop_keeper',asset:'builtin://agent',position:[-2.2,0,3]});
    api.registerEntity({id:'workshop_lamp',label:'温室照明',object:shade,read:()=>({on:lampOn})});

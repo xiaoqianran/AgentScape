@@ -1,3 +1,4 @@
+import { physicalLayoutEvidence } from '../../modules/world/verification/PhysicalLayoutEvidence.js';
 import * as z from 'zod/v4';
 import { assetDigest, canonicalAssetJson } from '../../modules/asset/model/AssetInputContracts.js';
 import { sceneAgentModelSchema, openScene } from '../scene/SceneFacade.js';
@@ -141,7 +142,8 @@ export async function evaluateSkillRecipeTrials({ candidate: input, criteria, ca
       };
     } catch (error) {
       observed = { passed: false, status: 'failed', reason: errorCode(error, 'SKILL_TRIAL_FAILED'),
-        baseline: [], steps: [], checks: [] };
+        baseline: [], steps: [], checks: [],
+        ...(error?.code==='SKILL_TRIAL_LAYOUT_PENETRATION'?{layout:structuredClone(error.layout)}:{}) };
     } finally {
       // Only the private factory owns cleanup; an adapter cannot substitute it.
       if (owned) {
@@ -213,7 +215,20 @@ export async function proposeSkillCandidate({
 }
 
 /** Generic standalone Rapier/Recast worlds with fresh stores; no live-world or file import API. */
-export function createIsolatedSkillTrialFactory({ allowedEnvironments, allowedBuiltins = [], maxSteps = 2400 }) {
+// Check the actual colliders, including fixed/fixed pairs that don't need
+// solver contact events. Five millimetres matches articulation verification.
+// Same-object assembly and motion are still checked by the existing joints.
+function verifyPhysicalLayout(physics,names){
+  const evidence=physicalLayoutEvidence(physics,names.keys());
+  if(evidence.status==='not-verified')throw fail('SKILL_TRIAL_LAYOUT_UNAVAILABLE');
+  if(evidence.penetrations.length){
+    const layout=evidence.penetrations.slice(0,8).map(hit=>({...hit,object:names.get(hit.object),other:hit.other==='$environment'?hit.other:names.get(hit.other) || '$unknown'}));
+    throw Object.assign(fail('SKILL_TRIAL_LAYOUT_PENETRATION'),{layout});
+  }
+}
+
+export function createIsolatedSkillTrialFactory({ allowedEnvironments, allowedBuiltins = [], maxSteps = 2400,
+  verifyLayout=false,actorQuaternion } = {}) {
   const environments = new Set(allowedEnvironments);
   const builtins = new Set(allowedBuiltins);
   if (!environments.size || !Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 12_000)
@@ -228,11 +243,13 @@ export function createIsolatedSkillTrialFactory({ allowedEnvironments, allowedBu
     const project = {
       schema: 'agentscape.scene-project', schemaVersion: 1,
       name: world.name, environment: world.environment,
-      objects: [{ id: actor, asset: 'builtin://agent', level: 'physical', transform: { position: testCase.actorPosition } }]
+      objects: [{ id: actor, asset: 'builtin://agent', level: 'physical', transform: { position: testCase.actorPosition,
+        ...(actorQuaternion?{quaternion:actorQuaternion}:{}) } }]
     };
-    const inline = [];
+    const inline = [],names=new Map([[actor,'visitor']]);
     for (const [index, model] of world.models.entries()) {
       const target = namespace + '_m' + index;
+      names.set(target,model.id);
       if (candidate.recipe.slots.includes(model.id)) bindings[model.id] = target;
       const position = (model.transform?.position || model.position || [0, 0, 0]).map((n, i) => n + testCase.offset[i]);
       const transform = { ...model.transform, position };
@@ -256,6 +273,7 @@ export function createIsolatedSkillTrialFactory({ allowedEnvironments, allowedBu
         if (placed.status !== 'succeeded' || placed.admission?.status !== 'ready')
           throw fail('SKILL_TRIAL_ASSET_FAILED');
       }
+      if(verifyLayout)verifyPhysicalLayout(runtime.physics,names);
       const targets = new Set(Object.values(bindings));
       const trial = Object.freeze({
         scene, actor, bindings: freeze(bindings),

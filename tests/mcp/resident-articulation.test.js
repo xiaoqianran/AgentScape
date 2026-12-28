@@ -138,6 +138,8 @@ it('discovers two authored physical mechanisms through a real role HTTP MCP sess
     expect(receipt).toMatchObject({status:'failed',verification:'unverified',physicsVerified:false});
     expect(world.physics.getArticulationState('shade','shade_track').coordinate).toBeLessThan(.5);
     expect(receipt).not.toHaveProperty('value');
+    await ok(owner,'studio_actor_revoke',{grantId:grant.grantId});
+    expect((await call(role,'scene_interact',{requestId:randomUUID(),interaction:request('shade','close','shade_track')})).isError).toBe(true);
   }finally{
     await role?.close();await restricted?.close();await owner?.close();await page?.disconnect();
     scene?.close();await app?.close();await rm(root,{recursive:true,force:true});

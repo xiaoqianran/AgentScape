@@ -1,5 +1,7 @@
 import { assertFindingRevision, normalizeFinding } from '../verification/Finding.js';
 import { normalizeWorldIR } from './WorldIR.js';
+import { sceneTransformPartialSchema } from './SceneTransform.js';
+import { WORLD_TRANSFORM_TOOL_SCHEMA } from './WorldIRToolSchema.js';
 
 export const WORLD_REVISION_CONTEXT_SCHEMA='agentscape.world-revision-context';
 export const WORLD_REVISION_PROPOSAL_SCHEMA='agentscape.world-revision-proposal';
@@ -21,6 +23,7 @@ const physicsRequirementSchema=strict({
 });
 export const WORLD_REVISION_EDIT_TOOL_SCHEMA={oneOf:[
   strict({kind:{type:'string',enum:['set-position']},entityId:text,position:{type:'array',items:{type:'number'},minItems:3,maxItems:3}},['kind','entityId','position']),
+  strict({kind:{type:'string',enum:['set-transform']},entityId:text,transform:{...WORLD_TRANSFORM_TOOL_SCHEMA,minProperties:1}},['kind','entityId','transform']),
   strict({kind:{type:'string',enum:['set-generation']},entityId:text,generate:{type:'boolean'}},['kind','entityId','generate']),
   strict({kind:{type:'string',enum:['replace-asset']},entityId:text,asset:assetSchema},['kind','entityId','asset']),
   strict({kind:{type:'string',enum:['set-initial-state']},entityId:text,state:{type:'object',additionalProperties:scalar}},['kind','entityId','state']),
@@ -111,8 +114,15 @@ export function createWorldRevisionProposal(context,{nextRevisionId,reason='boun
     }
     const key=`${kind}:${entityId}`; if(seen.has(key)) throw new TypeError(`Duplicate world revision edit: ${key}`); seen.add(key);
     if(kind==='set-position'){
+      if(seen.has(`set-transform:${entityId}`))throw new TypeError('Use one transform edit per entity');
       const position=finiteVec3(edit.position); if(!position) throw new TypeError(`World revision edit[${index}] requires finite position[3]`);
       return {kind,entityId,position};
+    }
+    if(kind==='set-transform'){
+      const result=sceneTransformPartialSchema.safeParse(edit.transform);
+      if(!result.success||!Object.keys(result.data).length)throw Object.assign(new TypeError(`World revision edit[${index}] invalid transform`),{code:'WORLD_IR_TRANSFORM_INVALID'});
+      if(seen.has(`set-position:${entityId}`))throw new TypeError('Use one transform edit per entity');
+      return {kind,entityId,transform:result.data};
     }
     if(kind==='set-generation'){
       if(typeof edit.generate!=='boolean') throw new TypeError(`World revision edit[${index}] requires boolean generate`);
@@ -155,6 +165,7 @@ export function createWorldRevisionProposal(context,{nextRevisionId,reason='boun
 const REVISION_EDIT_DOMAINS={
   'set-initial-state':['state','acceptance'],
   'set-position':['transform','layout','spatial','physics','navigation','acceptance'],
+  'set-transform':['transform','layout','spatial','physics','navigation','acceptance'],
   'set-generation':['asset','generation','layout','behavior','physics','acceptance'],
   'replace-asset':['asset','generation','layout','behavior','physics','spatial','navigation','acceptance'],
   'set-capability-intent':['behavior','acceptance'],
@@ -190,6 +201,11 @@ export function applyWorldRevisionProposal(worldIR,proposal,{acceptChangedPlan=f
     if(!entity){ const error=new Error(`World revision entity missing: ${edit.entityId}`); error.code='WORLD_REVISION_ENTITY_MISSING'; throw error; }
     if(edit.kind==='set-position'){
       if(JSON.stringify(entity.transform?.position||null)!==JSON.stringify(edit.position)){ entity.transform||={}; entity.transform.position=[...edit.position]; changed=true; }
+      continue;
+    }
+    if(edit.kind==='set-transform'){
+      const next={...entity.transform,...structuredClone(edit.transform)};
+      if(JSON.stringify(entity.transform)!==JSON.stringify(next)){entity.transform=next;changed=true;}
       continue;
     }
     if(edit.kind==='set-generation'){
