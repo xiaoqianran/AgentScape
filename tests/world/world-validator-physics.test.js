@@ -72,6 +72,18 @@ describe.each([['Rapier',createRapierPhysicsSystem],['Jolt',createJoltPhysicsSys
     }finally{physics.dispose();}
   });
 });
+it('does not verify a scene-query provider that cannot supply optional layout evidence',async()=>{
+  const {runtime,add,physics}=await open(createRapierPhysicsSystem);
+  try {
+    add('item',[box([.1,.1,.1])],[0,0,0]);
+    vi.spyOn(physics.backend,'layoutPenetrationEvidence').mockReturnValue(null);
+    const report=runtime.validator.run();
+    expect(report.physics).toMatchObject({status:'not-verified',penetrations:[],
+      unknown:[{object:'item',reason:'COLLIDER_EVIDENCE_UNAVAILABLE'}]});
+    expect(evaluateWorldAcceptance(runtime,compileWorldAcceptance([{id:'layout',kind:'world-valid'}])).checks[0])
+      .toMatchObject({verified:false,reason:'PHYSICAL_LAYOUT_NOT_VERIFIED'});
+  } finally { physics.dispose(); }
+});
 it('labels unsupported concave pair as unknown, not physically verified',async()=>{
   const {runtime,add,physics}=await open(createRapierPhysicsSystem);
   try{

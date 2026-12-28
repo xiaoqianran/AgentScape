@@ -10,7 +10,8 @@ export function physicalLayoutEvidence(physics, ids, {ignorePair=()=>false, tole
     const key=JSON.stringify([object,other].sort());
     if(!unknown.has(key))unknown.set(key,{object,other,reason});
   };
-  if(!physics?.world || !backend?.hasCapability?.('collision') || typeof backend.layoutPenetrationEvidence!=='function')
+  if(!physics?.world || !backend?.hasCapability?.('collision') || !backend.hasCapability('scene-query') ||
+    typeof backend.layoutPenetrationEvidence!=='function')
     return {status:'not-verified',penetrations:[],unknown:required.map(unverified)};
   backend.syncSceneQueries(physics.world);
   for(const object of required){
@@ -30,7 +31,9 @@ export function physicalLayoutEvidence(physics, ids, {ignorePair=()=>false, tole
         if(!targetRuntime||!target){noteUnknown(object,target?.objectId??null,'COLLIDER_PROVENANCE_UNAVAILABLE');return false;}
         return !targetRuntime.sensor&&physics._collisionPairAllowed(sourceRuntime,targetRuntime);
       };
-      for(const hit of backend.layoutPenetrationEvidence(physics.world,source,predicate)){
+      const evidence=backend.layoutPenetrationEvidence(physics.world,source,predicate);
+      if(!Array.isArray(evidence)){noteUnknown(object,null,'COLLIDER_EVIDENCE_UNAVAILABLE');continue;}
+      for(const hit of evidence){
         const target=physics.provenanceOfCollider(hit.other);
         const other=target?.kind==='object'?target.objectId:target?.kind==='environment'?'$environment':null;
         if(!other||!Number.isFinite(hit.distance)){

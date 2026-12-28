@@ -95,6 +95,9 @@ export class PhysicsBackend {
   raycast() { missing(this.identity,'raycast'); }
   contactPairs() { missing(this.identity,'contactPairs'); }
   penetrations() { missing(this.identity,'penetrations'); }
+  // Optional scene query: null means unsupported; [] means a verified clear
+  // source; an entry with distance:null means that pair could not be verified.
+  layoutPenetrationEvidence(_world, _source, _predicate) { return null; }
   shapesIntersect() { missing(this.identity,'shapesIntersect'); }
   evidenceGeometry(kind) { return `${this.identity}-${kind}`; }
 

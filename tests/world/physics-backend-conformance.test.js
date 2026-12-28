@@ -24,6 +24,26 @@ describe('PhysicsBackend conformance',()=>{
     expect(unexpectedPublicBackendMethods(new TransformPhysicsBackend())).toEqual([]);
   });
 
+  it('distinguishes unavailable layout evidence from a verified clear override',()=>{
+    expect(new TransformPhysicsBackend().layoutPenetrationEvidence()).toBeNull();
+    expect(new LyingBackend().layoutPenetrationEvidence()).toBeNull();
+  });
+
+  it.each([RapierPhysicsBackend,JoltPhysicsBackend])('checks overlap and clear layout evidence in %p',async Backend=>{
+    const {backend,world,dispose}=await createConformanceWorld(()=>new Backend());
+    try {
+      const {collider}=expectCollisionRoundTrip(backend,world);
+      const other=backend.createBody(world,{type:'fixed',position:[.5,0,0]});
+      const [otherCollider]=backend.createColliders(world,other,[{shape:'box',halfExtents:[.5,.5,.5]}]);
+      backend.syncSceneQueries(world);
+      const evidence=backend.layoutPenetrationEvidence(world,collider);
+      expect(evidence).toHaveLength(1);
+      expect(backend.colliderKey(evidence[0].other)).toBe(backend.colliderKey(otherCollider));
+      expect(evidence[0].distance).toBeLessThan(-.45);
+      expect(backend.layoutPenetrationEvidence(world,collider,()=>false)).toEqual([]);
+    } finally { dispose(); }
+  });
+
   it('executes the Rapier lifecycle and rigid-body semantic contract',async()=>{
     const {backend,world,dispose}=await createConformanceWorld(()=>new RapierPhysicsBackend());
     try {
