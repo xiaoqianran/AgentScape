@@ -43,7 +43,7 @@ function endpointReached(position,target,projected,stop,pathStop) {
 function projectedStop(route,target,stop){
   const projected=route?.end?.snapped;
   const offset=finiteVec3(projected)?horizontalDistance(projected,target):0;
-  return offset<stop?Math.max(Math.min(.025,stop),stop-offset):stop;
+  return offset<stop?stop-offset:stop;
 }
 export function arrivalEvidence(position,target,route,stop=DEFAULT_WAYPOINT_TOLERANCE) {
   const projectedTarget=route?.end?.snapped||route?.path?.at(-1)||null;
