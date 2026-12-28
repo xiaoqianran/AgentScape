@@ -660,6 +660,28 @@ it('queries generated-world observed entities without promoting them to runtime 
     expect(r.queries.listObjects()).toEqual([]);
   });
 
+it('preserves a nonlegacy named capability in the actual model proposal and execution tools',async()=>{
+  const r=runtime();
+  const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder});
+  const interaction={id:'deploy',actorId:'worker',targetId:'shade',capability:'DEPLOY_CANOPY',name:'deploy_canopy',
+    source:'asset',partName:'track',args:{pose:[1,2,3]}};
+  const proposal={intent:{name:'New mechanism'},entities:[{id:'worker',asset:{assetId:'agent'}},{id:'shade',asset:{assetId:'shade'}}],
+    spatial:{relations:[]},interactions:[interaction],rules:[],acceptance:[]};
+  const proposed=await registry.invoke('proposeWorldIR',{proposal});
+  expect(proposed).toMatchObject({success:true,result:{worldIR:{interactions:[interaction]}}});
+  r.pipeline.run=vi.fn(async plan=>{
+    expect(plan.interactions).toEqual([interaction]);
+    return {state:{reports:{worldAdmission:{status:'ready',reasons:[]}}},timeline:[]};
+  });
+  expect(await registry.invoke('runWorldPipeline',{plan:proposed.result.worldIR})).toMatchObject({success:true});
+  for(const invalid of [
+    {...interaction,verify:()=>true},
+    {...interaction,args:{bad:Infinity}},
+    {...interaction,name:'wrong'},
+    {...interaction,args:[]}
+  ]) expect((await registry.invoke('proposeWorldIR',{proposal:{...proposal,interactions:[invalid]}})).success).toBe(false);
+  expect(r.pipeline.run).toHaveBeenCalledOnce();
+});
 it('carries an observation-anchored WorldIR proposal unchanged from Agent proposal into canonical execution',async()=>{
   const r=runtime();
   const registry=registerCoreSkills(new SkillRegistry({policy:r.policy,trace:r.trace,runtime:r}),r,{worldBuilder:r.worldBuilder});

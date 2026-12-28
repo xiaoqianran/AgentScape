@@ -6,7 +6,7 @@ import { nativePhysicalTarget } from '../runtime/interaction/NativePhysicalTarge
 
 const SCHEMA='agentscape.world-acceptance';
 const VERSION=1;
-const scalar=v=>v===null||typeof v==='string'||typeof v==='number'||typeof v==='boolean';
+const scalar=v=>v===null||typeof v==='string'||typeof v==='boolean'||Number.isFinite(v);
 const clean=v=>typeof v==='string'?v.trim():'';
 
 export function compileWorldAcceptance(criteria=[]){

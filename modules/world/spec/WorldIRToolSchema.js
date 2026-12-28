@@ -46,7 +46,12 @@ const interactionCommon={id:text,actorId:text,targetId:text,supportId:text,descr
 const interaction={oneOf:[
   strict({...interactionCommon,capability:{type:'string',enum:['OPEN','CLOSE','PICKUP']}},['id','targetId','capability']),
   strict({...interactionCommon,capability:{type:'string',enum:['PLACE']}},['id','supportId','capability']),
-  strict({...interactionCommon,capability:{type:'string',enum:['SWITCH']},stateKey:text,value:scalar},['id','targetId','capability','stateKey','value'])
+  strict({...interactionCommon,capability:{type:'string',enum:['SWITCH']},stateKey:text,value:scalar},['id','targetId','capability','stateKey','value']),
+  // Qualified names select the existing registered-capability path. Argument
+  // schemas are provider-owned; the canonical compiler checks bounded JSON.
+  strict({id:text,actorId:text,targetId:text,description:{type:'string'},capability:text,
+    name:{type:'string',minLength:1,maxLength:256},source:{type:'string',minLength:1,maxLength:256},
+    partName:{type:'string',minLength:1,maxLength:100},args:{type:'object'}},['id','targetId','capability','name'])
 ]};
 
 const ruleCondition={oneOf:[
