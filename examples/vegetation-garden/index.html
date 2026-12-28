@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风渡花园 · AgentScape</title><link rel="icon" href="data:,">
+<style>
+ :root{color-scheme:light;font:15px/1.55 "Segoe UI",system-ui,sans-serif;color:#263d35;background:#f2f1e8}*{box-sizing:border-box}body{margin:0}main{max-width:1220px;margin:auto;padding:40px 22px 22px}header{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:18px;padding-right:124px}h1{font:500 clamp(32px,6vw,58px)/1.05 Georgia,serif;letter-spacing:.025em;margin:5px 0 0}small,.caption{color:#526559}.eyebrow{font-size:11px;letter-spacing:.17em;font-weight:650;color:#526559}p{margin:.4rem 0}#view{height:clamp(260px,60vh,680px);overflow:hidden;border-radius:14px;background:#dfe4cd;border:1px solid #bac4a9}#view canvas{display:block}.panel{display:flex;gap:12px;justify-content:space-between;align-items:start;margin-top:12px;flex-wrap:wrap}.caption{font-size:13px}.controls{display:flex;gap:7px;flex-wrap:wrap;padding:0;border:0;margin:0}button{font:inherit;padding:7px 11px;border:1px solid #a1ae9b;border-radius:8px;background:#fffcf1;color:#294239;cursor:pointer}button[aria-pressed=true]{background:#315b49;color:#fffdf2;border-color:#315b49}button:disabled{opacity:.6;cursor:default}button:focus-visible{outline:3px solid #af6b51;outline-offset:2px}output{display:block;font-size:13px;font-variant-numeric:tabular-nums;padding:5px 0}details{color:#526559;font-size:13px}ul{margin:4px 0;padding-left:21px}@media(max-width:650px){main{padding:64px 12px 15px}header{padding-right:0;display:block}.caption{font-size:12px}h1{letter-spacing:0}}
+</style></head>
+<body><main><header><div><div class="eyebrow">AGENTSCAPE / 可选世界插件</div><h1>风渡花园</h1></div>
+<p class="caption">一条石径，两片草地。改变天气，看看同一批植被如何回应。</p></header>
+<div id="view" aria-label="风渡花园 3D 场景"></div>
+<div class="panel"><fieldset class="controls" disabled><button id="dry" aria-pressed="false">干燥</button><button id="rain" aria-pressed="false">雨后</button>
+<button id="wind" aria-pressed="false">强风</button><button id="display" aria-pressed="true">植被</button>
+<button id="save">暂存</button><button id="reopen" disabled>重开暂存</button></fieldset>
+<output id="status" role="status">正在载入…</output></div>
+<details><summary>这是什么？</summary><ul><li>风、湿润色、成熟度与远近细节都是表现层。不会生成物理碰撞、消耗水量或计算植物产量。</li><li>画面停用即释放植被实例。暂存仅保留在此标签页，包含渲染开关、世界种子和天气。</li><li>叶片拓扑参考 <a href="https://github.com/maxliebscher/WeedsJS">WeedsJS / MIT</a>。</li></ul></details>
+</main><script type="module">
+import {openCodeProject} from '../../application/native-scene/CodeProject.js';
+import source from './world.js?raw';
+import visual from './vegetation.js?raw';
+import metadata from './world.example.json';
+const $=id=>document.getElementById(id),controls=document.querySelector('fieldset'),target='vegetation_display';
+const weather={
+ dry:{weather:'clear',daylight:1,humidity:.09,precipitation:0,wind:[0,0,0]},
+ rain:{weather:'rain',daylight:.85,humidity:.96,precipitation:.65,wind:[0,0,0]},
+ wind:{weather:'rain',daylight:.85,humidity:.96,precipitation:.65,wind:[11,0,5]}
+};
+const mode=new URLSearchParams(location.search).get('renderer');
+const project={schema:'agentscape.code-project',schemaVersion:1,id:metadata.id,name:metadata.name,source,entry:'world.js',
+ files:{'vegetation.js':visual},resources:{},state:{mode}};
+let host,saved;
+const open=project=>openCodeProject({project,container:$('view'),authorized:true,autoStart:true});
+function show(){
+ const value=host.scene.inspect(target).state,env=host.world.timeline.environmentState();
+ const {enabled,backend,groups,seed}=value;
+ $('display').setAttribute('aria-pressed',String(enabled));
+ for(const key of Object.keys(weather))$(key).setAttribute('aria-pressed',String(Object.entries(weather[key]).every(([k,v])=>JSON.stringify(env[k])===JSON.stringify(v))));
+ $('reopen').disabled=!saved;
+ $('status').textContent=[backend,seed+' 号种子',groups.reduce((sum,row)=>sum+row.visibleInstances,0)+' 株可见',
+    env.humidity!==undefined?'湿度 '+Math.round(env.humidity*100)+'%':''].filter(Boolean).join(' · ');
+}
+async function setWeather(value){
+ const result=await host.scene.keyframes({operation:'replace',tracks:[{id:'garden-weather',kind:'environment',
+    keyframes:[{tick:0,value}]}]});
+ if(result.status==='failed')throw Error(result.error?.message??'天气设置失败');
+}
+const actions={...Object.fromEntries(Object.keys(weather).map(key=>[key,()=>setWeather(weather[key])])),
+ async display(){
+  const enabled=!host.scene.inspect(target).state.enabled;
+  const job=host.scene.interact({action:'custom',target,name:'set_display',args:{enabled}});
+  const result=await host.scene.waitJob(job.id);
+  if(result.status!=='succeeded')throw Error('植被切换未完成：'+result.status);
+ },
+ async save(){saved=(await host.scene.save()).value;},
+ async reopen(){const prev=host;host=await open(saved);prev.close();}
+};
+controls.addEventListener('click',async({target:button})=>{
+ if(!Object.hasOwn(actions,button.id))return;
+ controls.disabled=true;
+ try{await actions[button.id]();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));show();}
+ catch(error){$('status').textContent=error.message;}
+ finally{controls.disabled=false;}
+});
+try{host=await open(project);await setWeather(weather.dry);show();controls.disabled=false;}
+catch(error){$('status').textContent='加载失败：'+error.message;console.error(error);}
+</script></body></html>

@@ -1,0 +1,8 @@
+{
+  "slug": "vegetation-garden",
+  "id": "world_d1e455d558084b03838605a6faa1a7ec",
+  "name": "风渡花园 · The Wind Garden",
+  "description": "沿石径看草丛和湿地花群随模拟风摆动；可切换干湿天气、停用植被、存档重开。植被仅是视觉表现。",
+  "entry": "world.js",
+  "preview": "index.html"
+}
