@@ -268,14 +268,20 @@ export class SpatialQueries {
   }
 
   findFreeSpace(objectId, targetId, { surfaceId, clearance = 0.03, grid = 5, ignore = [] } = {}) {
-    const native=Boolean(this.nativeRecord(objectId)||this.nativeRecord(targetId));
+    const subject=this.interactionRecord(objectId);
+    const physical=!!this.physics && (subject?.source==='native' || this.nativeRecord(targetId) ||
+      (subject?.manifest.physics && subject.manifest.capabilityLevel!=='visual'));
+    const covered=id=>this.physics.hasPlacementColliders?.(id,this.interactionRecord(id))===true;
+    if(physical && (!covered(objectId)||!covered(targetId)))return null;
     const snapshot = this.placementSnapshot(objectId,targetId);
     const surface = this.getSupportSurface(targetId, surfaceId, snapshot);
     if (!surface) return null;
 
-    const entry = snapshot.get(objectId);
+    const actual=physical?this.physics.manipulationBounds(objectId):null;
+    if(physical&&!actual)return null;
+    const entry = actual?this.boundsEntry(objectId,actual):snapshot.get(objectId);
     if(!entry||entry.bounds?.geometryAvailable===false)return null;
-    const currentRoot = this.interactionPosition(objectId);
+    const currentRoot = physical?this.point(...this.physics.getPosition(objectId)):this.interactionPosition(objectId);
     const { box: bounds, size } = entry;
     const [halfX,halfZ]=supportLocalHalfSize(surface,size.x/2,size.z/2).map(h=>h+clearance);
     if (surface.size[0] < halfX * 2 || surface.size[1] < halfZ * 2) return null;
@@ -304,8 +310,11 @@ export class SpatialQueries {
       const candidateSnapshot = new Map(snapshot);
       candidateSnapshot.set(objectId, this.translate(entry, currentRoot, candidate));
       const overlaps = this.overlappingIds(objectId, { ignore: [targetId, ...ignore], margin: clearance / 2, snapshot: candidateSnapshot });
-      if (native&&!this.physics.checkBodyPose(objectId,xyz(candidate),this.physics.getRotation(objectId),{excludeIds:ignore}).clear)continue;
-      if (!overlaps.length) return candidate;
+      // A live shape query can clear a physical envelope, but not unknown geometry.
+      if (physical) {
+        if (!overlaps.every(covered)) continue;
+        if (this.physics.checkBodyPose(objectId,xyz(candidate),null,{excludeIds:ignore}).clear) return candidate;
+      } else if (!overlaps.length) return candidate;
     }
     return null;
   }
