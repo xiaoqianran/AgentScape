@@ -6,8 +6,9 @@ import {openScenePackage} from '../../application/scene/ScenePackage.js';
 import {compileSkillRecipe,runSkillRecipe} from '../../application/skills/SkillRecipe.js';
 import {managedHostWorld} from '../../application/scene/ManagedHostBindings.js';
 import {mountSceneSurfaceAcoustics,surfaceAcousticsStateCodec,readSceneSurfaceWetness} from '../../application/scene/SceneSurfaceAcoustics.js';
-import {residentAffordances} from '../../apps/life/domain/residents/ResidentAffordances.mjs';
-import {initial} from '../../apps/life/domain/residents/ResidentRuntime.mjs';
+import {residentAffordances,withResidentOffers} from '../../apps/life/domain/residents/ResidentAffordances.mjs';
+import {initial,advance,choose,plan} from '../../apps/life/domain/residents/ResidentRuntime.mjs';
+import {prepare,coordinate as coordinatePair} from '../../apps/life/domain/residents/ResidentPair.mjs';
 import {installHeadlessAssetIO} from '../../apps/mcp-server/HeadlessAssetIO.js';
 import {createDisplayDevice,textureSource} from '../../sdk/extras/display.js';
 import {createPowerBus,powerBusStateCodec} from '../../sdk/extras/power.js';
@@ -158,7 +159,7 @@ export async function proveRainyAvailability(){
     assert.throws(()=>policy(Array.from({length:129},(_,i)=>({...conditions[0],target:'sensor_'+i}))),/INVALID_RESIDENT_AVAILABILITY/);
     assert.throws(()=>policy([conditions[0],conditions[0]]),/INVALID_RESIDENT_AVAILABILITY/);
     assert.throws(()=>policy([{...conditions[0],read:()=>0}]),/INVALID_RESIDENT_AVAILABILITY/);
-    assert.deepEqual(rank(scene,service),[[],[]]);
+    assert.deepEqual(rank(scene,service),actions.map(a=>[a]));
     const missing=await noJob(scene,service,actors[0],actions[0],'OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
     surface=mountSceneSurfaceAcoustics(scene,surfaceConfig);board=bindBoard(scene);
     await weather(scene,dry);
@@ -167,17 +168,17 @@ export async function proveRainyAvailability(){
     const chosenDry=beforeRain[0][0]; // A real rule decision, not model authorship.
     await weather(scene,rain);step(scene,600);
     const afterRain=rank(scene,service),wet=readings(surface);
-    assert.deepEqual(afterRain,[[],[actions[1]]]);
+    assert.deepEqual(afterRain,beforeRain);
     assert.deepEqual(rank(scene,policy().service),beforeRain,'Undeclared conditions leave ordinary discovery alone');
     const stale=await noJob(scene,service,actors[0],chosenDry,'OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
     const decision=afterRain.map(c=>c[0]??'wait');
-    assert.deepEqual(decision,['wait',actions[1]]);
+    assert.deepEqual(decision,actions);
     const wrongProfile={...initial(),profile:{music:0,sociability:0,curiosity:0}};
     assert.deepEqual(service.rank(scene,actors[1],wrongProfile,0),[]);
     board.load.request(false);
     assert.equal(board.mesh.material.map,null);assert.deepEqual(rank(scene,service),afterRain);
     granted.delete(actors[1]+'|'+objects[1]);
-    assert.deepEqual(rank(scene,service),[[],[]]);
+    assert.deepEqual(rank(scene,service),[[actions[0]],[]]);
     const revoked=await noJob(scene,service,actors[1],decision[1],'OBJECT_PURPOSE_UNAVAILABLE');
     granted.add(actors[1]+'|'+objects[1]);
     const outcome=await service.execute(scene,actors[1],decision[1],waitJob);
@@ -194,7 +195,8 @@ export async function proveRainyAvailability(){
     scene=await openScenePackage(bundle,{extensionCodecs:codecs});
     assert.throws(()=>scene.getJob(outcome.jobs[0]));
     assert.deepEqual(scene.extensionState.get(surfaceAcousticsStateCodec.id),saved);
-    assert.deepEqual(rank(scene,service),[[],[]]); // Stored state is not a mounted sensor.
+    assert.deepEqual(rank(scene,service),actions.map(a=>[a])); // Candidate is not authority.
+    await noJob(scene,service,actors[1],actions[1],'OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
     assert.equal(readSceneSurfaceWetness(scene,objects[0]),null);
     surface=mountSceneSurfaceAcoustics(scene,{...surfaceConfig,snapshot:saved});
     board=bindBoard(scene,power);assert.equal(board.bus.read().deliveredW,0);
@@ -209,7 +211,7 @@ export async function proveRainyAvailability(){
     await scene.setTransform({id:'awning',transform:pose([8,2.8,4.5])});
     await weather(scene,rain);step(scene,600);
     assert.ok(readSceneSurfaceWetness(scene,objects[1])>.38);
-    assert.deepEqual(rank(scene,fresh.service),[[],[]]);
+    assert.deepEqual(rank(scene,fresh.service),actions.map(a=>[a]));
     // Keep a non-condition control alive beside the conditioned wet target.
     assert.ok(rank(scene,policy([conditions[0]]).service)[1].includes(actions[1]));
     const old=managedHostWorld(scene).store.get(objects[0]);
@@ -221,7 +223,7 @@ export async function proveRainyAvailability(){
     await noJob(scene,fresh.service,actors[0],actions[0],'OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
     surface.dispose();surface=null;
     assert.equal(readSceneSurfaceWetness(scene,objects[1]),null);
-    assert.deepEqual(rank(scene,fresh.service),[[],[]]);
+    assert.deepEqual(rank(scene,fresh.service),actions.map(a=>[a]));
     return {beforeRain,afterRain,wet,decision,missing,stale,revoked,raised,jobId:outcome.jobs[0],
       restoredRaised:coordinate(scene,objects[1]),oldJobUnknown:true,retiredInert:true,boardUnarmed:true};
   }finally{board?.dispose();surface?.dispose();scene.close();}
@@ -351,4 +353,58 @@ export async function proveConditionObservationBoundary(){
     }finally{restoreRaycast?.();surface?.dispose();scene.close();}
   }
   return results;
+}
+
+// Same world tick, observations, permissions, and resident history. Vary only
+// mounted moisture values, then explicitly acquire a proximal sensor reading.
+export async function proveLimitedKnowledge(){
+  installHeadlessAssetIO();
+  const scene=await openScene({project:project('Limited knowledge reading corner')});
+  let surface;
+  try{
+    await populate(scene);
+    const {service,granted}=policy(conditions);
+    const actor=actors[0],action=actions[0];
+    const context={worldKey:crypto.randomUUID(),actorId:actor,gameMinute:0};
+    const state={...initial(),profile:profiles[0]},peerState={...initial(),profile:profiles[1]};
+    const config=value=>({...surfaceConfig,surfaces:surfaceConfig.surfaces.map(row=>({...row,wetness:row.id===objects[0]?value:0}))});
+    const capture=()=>scene.observeAgents({actorIds:actors,view:'actor'});
+    async function decisionPackage(){
+      const offers=service.rank(scene,actor,state,0,context);
+      const intent=withResidentOffers(plan(state,0,'street',undefined,profiles[0]),offers);
+      const pair=[prepare(state,profiles[0],0,'street'),prepare(peerState,profiles[1],0,'street')];
+      pair[0].intent=withResidentOffers(pair[0].intent,offers);
+      pair[1].intent=withResidentOffers(pair[1].intent,service.rank(scene,actors[1],peerState,0,{...context,actorId:actors[1]}));
+      let modelView;
+      const model=await choose(intent,view=>{modelView=view;return {actionId:intent.choice};});
+      return {observations:capture(),intent,pair,rule:await choose(intent),utility:await choose(intent,'utility'),model,modelView,duo:coordinatePair(pair,0)};
+    }
+    surface=mountSceneSurfaceAcoustics(scene,config(0));
+    const dryPackage=await decisionPackage();
+    assert.equal(service.observeCondition(scene,actor,action).status,'unknown'); // too far
+    surface.dispose();
+    surface=mountSceneSurfaceAcoustics(scene,config(.4));
+    assert.equal(readSceneSurfaceWetness(scene,objects[0]),.4);
+    const wetPackage=await decisionPackage();
+    assert.deepEqual(wetPackage,dryPackage);
+    assert.equal(service.observeCondition(scene,actor,action).status,'unknown');
+    await noJob(scene,service,actor,action,'OBJECT_PURPOSE_CONDITION_UNAVAILABLE');
+    await scene.setTransform({id:actor,transform:pose([-1.7,0,5.05])});
+    const observation=service.observeCondition(scene,actor,action);
+    assert.equal(observation.status,'observed',JSON.stringify({observation,report:capture().observations[0]}));
+    assert.equal(observation.value,'wet');
+    const before=managedHostWorld(scene).simulation.snapshot();
+    const result=await service.execute(scene,actor,action,async()=>{throw Error('must not dispatch');});
+    assert.deepEqual(result,{verified:false,reason:'OBJECT_PURPOSE_OBSERVED_WET'});
+    assert.deepEqual(managedHostWorld(scene).simulation.snapshot(),before);
+    const learned=advance(state,0,{action,source:'rule',use:result},false,[],0,context);
+    const next={...context,gameMinute:61};
+    const known=service.rank(scene,actor,learned,61,next).find(o=>o.action===action);
+    assert.deepEqual(known.knowledge,{status:'historical',value:'wet',minute:0});
+    assert.deepEqual(service.rank(scene,actor,learned,61,{...next,worldKey:crypto.randomUUID()}).find(o=>o.action===action).knowledge,{status:'unknown'});
+    granted.delete(actor+'|'+objects[0]);
+    assert.deepEqual(service.observeCondition(scene,actor,action),{status:'unknown'});
+    assert.ok(!service.rank(scene,actor,learned,61,next).some(o=>o.action===action));
+    return {samePolicyPackage:true,observation,history:known.knowledge,revoked:true};
+  }finally{surface?.dispose();scene.close();}
 }

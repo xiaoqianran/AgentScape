@@ -51,7 +51,7 @@ function config(objects,authorize,ids,extra={}){
     surfaceAcoustics:sensingConfig(ids),...extra};
 }
 
-it('Hosted Life mounts real weather perception, commits current moisture and selects the sheltered device across restart',()=>setup(async({directory,principal,player,reader,disk,open,advance})=>{
+it('Hosted Life mounts real weather perception, commits current moisture and tries an unknown condition, then learns to select the sheltered device across restart',()=>setup(async({directory,principal,player,reader,disk,open,advance})=>{
   const objects=[mechanism(wet,[-15,0,4.35]),mechanism(covered,[-12.5,0,4.2]),
     barrier('spectrum_awning',[-12.5,2.8,4.2],[1.3,.16,1.3])];
   const grants=new Set([wet,covered]),autonomy=config(objects,({actor:a,target})=>a===actor&&grants.has(target),[wet,covered]);
@@ -75,12 +75,15 @@ it('Hosted Life mounts real weather perception, commits current moisture and sel
     for(let i=0;i<600;i++)authored.step();
     expect(readSceneSurfaceWetness(authored,wet)).toBeGreaterThan(.38);
     expect(readSceneSurfaceWetness(authored,covered)).toBe(0);
-    expect(service.rank(authored,actor,state,0).map(row=>row.action)).toEqual([use(covered)]);
+    expect(service.rank(authored,actor,state,0).map(row=>row.action)).toEqual([use(wet),use(covered)]);
     await disk.write({...initial,bundle:await sensing.save(authored)});
   }finally{authored.close();}
   const seeded=await disk.read();
-  let event;
+  let event,blocked;
   await open(autonomy,async host=>{
+    await host.wake(principal);blocked=host.observe(principal).autonomy.history.at(-1);
+    expect(blocked).toMatchObject({action:use(wet),status:'blocked',use:{verified:false}});
+    advance(10);
     await host.wake(principal);event=host.observe(principal).autonomy.history.at(-1);
     expect(event).toMatchObject({action:use(covered),status:'verified',use:{verified:true,jobs:[expect.any(String)]}});
     expect(host.observe(reader).autonomy).toBeUndefined();
@@ -106,8 +109,11 @@ it('Hosted Life mounts real weather perception, commits current moisture and sel
   const server=await startLifeHttpHost({directory,worldId:'test',ownerId:'owner',origin,port:0,tokens,autonomy,pollMs:999999});
   try{
     const request=async role=>(await fetch('http://127.0.0.1:'+server.port+'/life/state',{headers:{Origin:origin,Authorization:'Bearer '+tokens[role]}})).json();
-    const owner=await request('operator'),viewer=await request('player');
-    expect(owner.autonomy.history).toEqual([event]);
+    const owner=await request('operator'),viewer=await request('player'),resident=await request(actor);
+    expect(owner.autonomy.history).toEqual([blocked,event]);
+    expect(resident.autonomy.history[0].use).toEqual({verified:false,reason:blocked.use.reason==='OBJECT_PURPOSE_OBSERVED_WET'
+      ?blocked.use.reason:'OBJECT_PURPOSE_ATTEMPT_BLOCKED'});
+    expect(resident.autonomy.memory.useEpisodes.events[0].use).toEqual(resident.autonomy.history[0].use);
     expect(JSON.stringify(viewer)).not.toContain(extensionId);
     expect(JSON.stringify(viewer.autonomy)).not.toContain(purpose.recipe);
   }finally{await server.close();}
@@ -122,7 +128,7 @@ it('Hosted Life mounts real weather perception, commits current moisture and sel
   await open(disabled,async host=>{
     await host.wake(principal);const last=host.observe(principal).autonomy.history.at(-1);
     expect(last.minute).toBeGreaterThan(event.minute);
-    expect(last.action).not.toMatch(/^use:/);
+    if(last.action.startsWith('use:'))expect(last).toMatchObject({status:'blocked',use:{verified:false,reason:'OBJECT_PURPOSE_CONDITION_UNAVAILABLE'}});
   });
   const disabledSaved=await disk.read();
   expect(readMoisture(disabledSaved.bundle)).toEqual(wetness);

@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import {districtAgenda,districtPreferred} from '../../districtActivities.js';
+import {canonicalJson} from '../../../../foundation/canonicalJson.js';
 
 const count=z.int().nonnegative();
 const dayOf=minute=>Math.floor(minute/1440),maxUses=64;
@@ -7,8 +8,15 @@ const dynamic=key=>key.startsWith('use:');
 const key='[A-Za-z][A-Za-z0-9_-]{0,63}',version='\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}';
 export const useKey=z.string().regex(new RegExp('^use:'+key+':'+key+'@'+version+'$'));
 export const isUse=action=>typeof action==='string'&&dynamic(action);
+const jobId=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const effect=z.strictObject({kind:z.literal('resident-game-rule'),policyId:z.string().regex(new RegExp('^'+key+'$')),
+  policySha256:z.string().regex(/^[a-f0-9]{64}$/),recipeSha256:z.string().regex(/^[a-f0-9]{64}$/),
+  requiredCheck:z.string().min(1).max(80),jobId:z.string().regex(jobId),worldRevision:count,worldTick:count,
+  requested:z.int().min(1).max(20),before:count.max(100),after:count.max(100),actual:count.max(20)
+}).refine(e=>e.after===Math.min(100,e.before+e.requested)&&e.actual===e.after-e.before);
 export const useEvidence=z.discriminatedUnion('verified',[
-  z.strictObject({verified:z.literal(true),jobs:z.array(z.string().min(1).max(256)).min(1).max(16)}),
+  z.strictObject({verified:z.literal(true),jobs:z.array(z.string().min(1).max(256)).min(1).max(16),effect:effect.optional()})
+    .refine(use=>!use.effect||use.jobs.includes(use.effect.jobId)),
   z.strictObject({verified:z.literal(false),reason:z.string().min(1).max(160),stepReason:z.string().regex(/^[A-Z][A-Z0-9_]{0,100}$/).optional()})
 ]);
 
@@ -16,7 +24,6 @@ export const useEvidence=z.discriminatedUnion('verified',[
 // typed evidence is small (actual SceneJobController IDs are fixed-length
 // UUIDs), not an authorization, live observation or a replayable command.
 const episodeLimit=64,episodeMinutes=30*1440;
-const jobId=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const actualJobIds=use=>!use.verified||use.jobs.every(id=>jobId.test(id))&&new Set(use.jobs).size===use.jobs.length;
 const episode=z.strictObject({minute:count,action:useKey,source:z.enum(['rule','model','fallback']),
   status:z.enum(['verified','blocked']),use:useEvidence}).refine(e=>
@@ -33,7 +40,8 @@ const fail=code=>Object.assign(new Error(code),{code});
 
 function sameOutcome(a,b){
   if(a.action!==b.action||a.source!==b.source||a.status!==b.status||a.use?.verified!==b.use.verified)return false;
-  return b.use.verified?a.use.jobs?.length===b.use.jobs.length&&a.use.jobs.every((id,i)=>id===b.use.jobs[i]):
+  return b.use.verified?a.use.jobs?.length===b.use.jobs.length&&a.use.jobs.every((id,i)=>id===b.use.jobs[i])&&
+    canonicalJson(a.use.effect??null)===canonicalJson(b.use.effect??null):
     a.use.reason===b.use.reason&&a.use.stepReason===b.use.stepReason;
 }
 

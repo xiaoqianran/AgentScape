@@ -343,3 +343,43 @@ segments are clearance-probed; raycasts verify actual support beneath the
 torso/hips/head/feet. This is **not** a load-bearing articulated humanoid or a
 force/impulse contact claim. A successful episode ends standing, and no
 indefinite pose or private actuator callback is serialized.
+## Optional verified resident effects
+
+A trusted local owner may add `autonomy.affordances.effectPolicies` alongside
+the existing recipes. An exact, already admitted recipe is required; a GLB
+purpose or an authored candidate recipe does not grant benefits.
+
+```js
+// approvedRecipe and ownerCriteria come from the trusted host configuration.
+// Use the existing identity calculation on the normalized admitted recipe.
+const {sha256}=recipeIdentity(compileSkillRecipe(approvedRecipe,ownerCriteria));
+const effectPolicies=[{
+  recipe:approvedRecipe.id,version:approvedRecipe.version,recipeSha256:sha256,
+  policyId:'calibration_v1',requiredCheck:'raised',enjoymentDelta:8
+}];
+```
+
+`recipeIdentity` is exported by ResidentInstallations.mjs and
+`compileSkillRecipe` by application/skills/SkillRecipe.js. `requiredCheck`
+must name an explicit physical interaction acceptance check in the approved
+recipe's criteria. One policy per exact version is accepted. The current
+policy deliberately supports only a bounded positive integer enjoyment delta
+(1-20) and does not replace the existing physical-use energy cost.
+
+After all actual recipe jobs and acceptance checks pass, a one-shot
+process-local ticket binds the matching live physical job to the resident,
+target, world, revision and simulation tick. The same trusted host checks
+the current grants again at settlement. A changed scene, revoked grant, wrong
+actor, stale revision/tick, missing evidence or replay produces no benefit.
+A successful physical operation is recorded independently of any benefit.
+The committed history's optional `use.effect` contains the policy and recipe
+digests, criterion ID, job ID, revision/tick and requested/actual clamped
+delta. History is data, not a ticket. The normal single owner checkpoint
+writes the next resident state and scene bundle together; reopening never
+replays these effects. No extra state store or external service is used.
+
+This is an explicit game-rule benefit, not a measured subjective or biological
+experience. With no policy configured, ordinary verified use retains its
+legacy energy cost and unchanged enjoyment. Resource conservation,
+cross-object transactions, and real-world side effects are not part of this
+feature.

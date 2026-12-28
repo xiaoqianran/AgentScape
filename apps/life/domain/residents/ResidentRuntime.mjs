@@ -1,10 +1,12 @@
 import {behavior,profileSchema,bondSchema} from './ResidentPlanner.mjs';
 import {rankActions} from './ResidentUtility.mjs';
+import {residentPolicyHistory} from './ResidentPerception.mjs';
 import {skillSchema,lesson} from '../music/Practice.mjs';
 import {dailyPlan,memorySchema,stageMemory,useKey,useEvidence,isUse} from './ResidentMemory.mjs';
 import * as z from 'zod/v4';
 import {destinations} from '../../district.js';
 import {trades,tradeOpportunities,actionEffects} from '../../districtActivities.js';
+import {settleResidentEffect} from './ResidentEffects.mjs';
 
 const count=z.int().nonnegative();
 const restPoint=z.strictObject({bone:z.string().max(32),point:z.tuple([z.number().finite(),z.number().finite(),z.number().finite()]),
@@ -53,7 +55,7 @@ export function plan(state,minute,location,finance,profile){
   const {day,calls,actions,recent}=opportunities(state,minute,location,finance,profile);
   const {allowed,preferred,agenda,carried,avoid,memory}=dailyPlan(state,minute,finance,actions);
   // Free time: prefer neglected destinations over cycling through the first few IDs.
-  const view={day,piano:lesson(state.piano),agenda,preferred,carried,avoid,memory,minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,history:state.history,actions:allowed};
+  const view={day,piano:lesson(state.piano),agenda,preferred,carried,avoid,memory,minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,history:residentPolicyHistory(state.history),actions:allowed};
   if(profile){
     const route=behavior(view,profile,state.bond,state.goal);
     return {day,calls,choice:route[0],agenda:route,view:{...view,agenda:route,preferred:route[0]}};
@@ -141,11 +143,17 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const goal=state.goal;
   if(ok&&goal?.action===action&&goal.days<goal.target&&goal.lastDay!==day)
     state={...state,goal:{...goal,days:goal.days+1,lastDay:day}};
-  const event={minute,action,source,status:ok?'verified':'blocked',...(decision.use?{use:decision.use}:{}),...(ok&&decision.rest?{rest:decision.rest}:{})};
+  // A saved/plain use receipt is historical data, not a reusable benefit.
+  const use=decision.use?{...decision.use}:undefined;
+  if(use)delete use.effect;
+  const effect=ok&&isUse(action)&&use?.verified===true?settleResidentEffect(decision.use,{
+    action,scope,minute,before:state.enjoyment}):undefined;
+  if(effect)use.effect=effect;
+  const event={minute,action,source,status:ok?'verified':'blocked',...(use?{use}:{}),...(ok&&decision.rest?{rest:decision.rest}:{})};
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
   return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),
     energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)+(event.rest?actionEffects.rest.recovery:0)),
-    enjoyment:isUse(action)?state.enjoyment:clamp(state.enjoyment+(ok?(actionEffects[action]?.enjoyment??-3):-3)),
+    enjoyment:isUse(action)?(effect?.after??state.enjoyment):clamp(state.enjoyment+(ok?(actionEffects[action]?.enjoyment??-3):-3)),
     history:[...state.history.slice(-7),event]});
 }
