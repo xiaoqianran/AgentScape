@@ -126,30 +126,42 @@ describe('server-issued actor roles',()=>{
     const move={action:'navigate',position:[1,0,1]},chain={action:'navigate_route',positions:[[0,0,0],[1,0,1]]};
     const receipt=(id,reason,status='failed',verification='unverified')=>({id,status,result:{verification:{status:verification},value:{reason,
       hits:[{id:'unseen'}],carry:{clearance:{blocker:'private'}},projectedTarget:[8,7,6]}}});
-    for(const [input,reason] of [[move,'REQUESTED_TARGET_NOT_REACHED'],[chain,'CARRIED_OBJECT_BLOCKED'],[move,'PHYSICS_BLOCKED']]){
+    for(const [input,reason,status,stage] of [
+      [move,'REQUESTED_TARGET_NOT_REACHED','projected','arrival'],[chain,'CARRIED_OBJECT_BLOCKED','blocked','traversal'],
+      [move,'PHYSICS_BLOCKED','blocked','traversal'],[move,'NO_PATH','unreachable','planning'],
+      [chain,'PARTIAL_PATH','unreachable','planning']
+    ]){
       await f.roles.observe(role);
       const {id}=await f.roles.interact(role,randomUUID(),input);
-      f.bridge.call.mockResolvedValueOnce(receipt(id,reason));
-      expect(await f.roles.job(role,id,'job')).toEqual({id,status:'failed',verification:'unverified',reason});
+      const failure=receipt(id,reason);
+      Object.assign(failure.result.value,input===move?{status}:{status:'blocked',legs:[{status,reason,verified:false}]});
+      f.bridge.call.mockResolvedValueOnce(failure);
+      expect(await f.roles.job(role,id,'job')).toEqual({id,status:'failed',verification:'unverified',reason,navigationFailureStage:stage});
+      const unknown=structuredClone(failure);
+      unknown.result.value.reason='PRIVATE_PROVIDER_DETAIL';
+      f.bridge.call.mockResolvedValueOnce(unknown);
+      expect(await f.roles.job(role,id,'job')).toEqual({id,status:'failed',verification:'unverified',navigationFailureStage:stage});
       await expect(f.roles.job(other,id,'job')).rejects.toThrow('ROLE_JOB_UNAVAILABLE');
-      for(const response of [receipt(id,reason,'cancelled'),receipt(id,reason,'succeeded','verified'),receipt(id,'UNRECOGNIZED')]){
-        f.bridge.call.mockResolvedValueOnce(response);
-        expect(await f.roles.job(role,id,'job')).not.toHaveProperty('reason');
+      for(const [terminal,proof] of [['running','unverified'],['cancelled','unverified'],['succeeded','verified'],['failed','verified']]){
+        f.bridge.call.mockResolvedValueOnce({...failure,status:terminal,result:{...failure.result,verification:{status:proof}}});
+        const result=await f.roles.job(role,id,'job');
+        expect(result).not.toHaveProperty('reason');expect(result).not.toHaveProperty('navigationFailureStage');
       }
     }
     f.report([{...object,actionHints:[{source:'project',name:'sit',actorAccess:'visible'}]}],2);
     await f.roles.observe(role);
     const {id}=await f.roles.interact(role,randomUUID(),{action:'sit',target:'known'});
-    f.bridge.call.mockResolvedValueOnce(receipt(id,'PHYSICS_BLOCKED'));
+    const unrelated=receipt(id,'PHYSICS_BLOCKED');unrelated.result.value.status='blocked';
+    f.bridge.call.mockResolvedValueOnce(unrelated);
     expect(await f.roles.job(role,id,'job')).toEqual({id,status:'failed',verification:'unverified'});
   });
   it('returns only role-local safe route counts and failure codes',async()=>{
     const f=fixture(),role=f.roles.authenticate(f.grant().token);
     await f.roles.observe(role);
     const started=await f.roles.interact(role,randomUUID(),{action:'navigate_route',positions:[[0,0,0],[1,0,1]]});
-    f.bridge.call.mockResolvedValueOnce({id:started.id,status:'failed',result:{verification:{status:'unverified'},value:{requestedLegs:2,completedLegs:1,reason:'PASSAGE_OCCUPIED',legs:[{position:[9,8,7],hidden:'secret'}]}}});
+    f.bridge.call.mockResolvedValueOnce({id:started.id,status:'failed',result:{verification:{status:'unverified'},value:{requestedLegs:2,completedLegs:1,status:'blocked',reason:'PASSAGE_OCCUPIED',legs:[{status:'arrived',verified:true,position:[9,8,7],hidden:'secret'}]}}});
     expect(await f.roles.job(role,started.id,'job')).toEqual({id:started.id,status:'failed',verification:'unverified',requestedLegs:2,completedLegs:1,reason:'PASSAGE_OCCUPIED'});
-    f.bridge.call.mockResolvedValueOnce({id:started.id,status:'failed',result:{verification:{status:'unverified'},value:{requestedLegs:99,completedLegs:98,reason:'SECRET_OBJECT_ID'}}});
+    f.bridge.call.mockResolvedValueOnce({id:started.id,status:'failed',result:{verification:{status:'unverified'},value:{status:'blocked',requestedLegs:99,completedLegs:98,reason:'SECRET_OBJECT_ID'}}});
     expect(await f.roles.job(role,started.id,'job')).toEqual({id:started.id,status:'failed',verification:'unverified'});
   });
 });

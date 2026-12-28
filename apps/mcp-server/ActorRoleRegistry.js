@@ -33,11 +33,21 @@ const isRoleSeatHint=h=>h.source==='project'&&h.actorAccess==='visible'&&h.name=
 const jobId=z.string().regex(/^job_[a-f0-9-]+$/);
 const MAX_GRANTS=32,MAX_ACTIONS=128,MEMORY_LIMIT=64;
 const safeReasons=new Set(['PASSAGE_OCCUPIED','PASSAGE_WAIT_POSE_REQUIRED','PASSAGE_UNCLAIMED','ROUTE_TIMEOUT','ROUTE_LEG_FAILED','ACTION_CANCELLED','STALL','HANDS_FULL','LINE_OF_SIGHT_BLOCKED','OUT_OF_RANGE','APPROACH_FAILED']);
-const navigationRefusals=new Set(['REQUESTED_TARGET_NOT_REACHED','CARRIED_OBJECT_BLOCKED','PHYSICS_BLOCKED']);
+const navigationRefusals=new Set(['PARTIAL_PATH','NO_PATH','REQUESTED_TARGET_NOT_REACHED','CARRIED_OBJECT_BLOCKED','PHYSICS_BLOCKED']);
+const failureStageByMotionStatus=new Map([['unreachable','planning'],['blocked','traversal'],['projected','arrival']]);
+function navigationFailureStage(action,value){
+  if(action==='navigate_route'){
+    // The route wrapper says 'blocked' even for an unreachable leg or a timeout between legs.
+    const last=Array.isArray(value?.legs)?value.legs.at(-1):null;
+    return last?.verified===false?failureStageByMotionStatus.get(last.status):undefined;
+  }
+  return failureStageByMotionStatus.get(value?.status);
+}
 const jobSummary=(job,family,navigation)=>{
   // Derived from the admitted command, never from a project's returned reason.
   const refusedNavigation=navigation&&job.status==='failed'&&job.result?.verification?.status==='unverified';
   const value=job.result?.value;
+  const stage=refusedNavigation&&navigationFailureStage(navigation,value);
   const count=Number.isSafeInteger(value?.requestedLegs)&&value.requestedLegs>=2&&value.requestedLegs<=8&&
     Number.isSafeInteger(value.completedLegs)&&value.completedLegs>=0&&value.completedLegs<=value.requestedLegs;
   return {id:job.id,status:job.status,
@@ -49,6 +59,7 @@ const jobSummary=(job,family,navigation)=>{
     ...(family===RESIDENT_DEVICE&&job.result?{physicsVerified:false,
       ...(job.status==='succeeded'&&job.result.verification?.status==='verified'&&isDeviceEvidenceKind(value?.evidence?.kind)?{evidenceKind:value.evidence.kind}:{})}:{}),
     ...(count?{requestedLegs:value.requestedLegs,completedLegs:value.completedLegs}:{}),
+    ...(stage?{navigationFailureStage:stage}:{}),
     ...(safeReasons.has(value?.reason)||(refusedNavigation&&navigationRefusals.has(value?.reason))?{reason:value.reason}:{}),
     ...(typeof job.cancellationRequested==='boolean'?{cancellationRequested:job.cancellationRequested}:{})};
 };
@@ -160,7 +171,7 @@ export class ActorRoleRegistry {
   async interact(role,requestId,interaction){
     this.assert(role);
     const parsed=roleIntent(role).parse(interaction),fingerprint=JSON.stringify(parsed);
-    const navigation=parsed.action==='navigate'||parsed.action==='navigate_route';
+    const navigation=(parsed.action==='navigate'||parsed.action==='navigate_route')?parsed.action:null;
     if(role.navigationOnly&&!navigation)throw fail('ROLE_ACTION_FORBIDDEN');
     const previous=role.requests.get(requestId);
     if(previous){
@@ -235,6 +246,6 @@ export function registerActorTools(server,registry,role){
   });
   add('scene_perception','Observe only your assigned actor. Returns current visible targets, sounds and your grant-local unconfirmed memory.',z.object({}).strict(),()=>registry.observe(role));
   add('scene_interact',role.navigationOnly?'Observe first and walk only your assigned resident (navigate or navigate_route). Poll your own job.':'Act only as your assigned actor: navigate, navigate_route (2–8 coordinate waypoints, freshly planned per leg), pickup a visible native object, place on a visible native support, sit at an explicitly role-enabled visible seat, or stand from your own current seat (selfActions). Pickup and place attempt their own approach; you do not need to navigate to the target coordinates first. Visibility does not guarantee reach or success. Observe before each new action; poll your own job before continuing.'+(canCarry(role)?' Pickup and place also work on visible admitted assets that advertise these actions; use their named support surfaces.':'')+(canArticulate(role)?' Invoke visible granted asset articulations using exactly target, name, partName and empty args.':'')+(canDevice(role)?' Invoke a visible available trusted device using target, name, and exactly its observed parameter schema (no partName).':''),z.object({requestId:z.uuid(),interaction:role.navigationOnly?navigationIntent:roleIntent(role)}).strict(),a=>registry.interact(role,a.requestId,a.interaction));
-  add('scene_job','Read your own job status, verification and available failure reason (no global evidence).',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
+  add('scene_job','Read your own job status and verification. Failed navigation may report navigationFailureStage (planning, traversal or arrival) and a bounded reason. PARTIAL_PATH describes an incomplete planned path, not actual movement.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'job'));
   add('scene_cancel','Cancel your own job.',z.object({jobId}).strict(),a=>registry.job(role,a.jobId,'cancel'));
 }

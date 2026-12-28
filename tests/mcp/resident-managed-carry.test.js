@@ -86,7 +86,7 @@ it('uses opt-in asset carry on unrelated physical bodies and explicitly declared
     expect(above.isError).toBe(false);
     const projected=await finish(above);
     expect(projected.result.value).toMatchObject({status:'projected',targetReached:false,reason:'REQUESTED_TARGET_NOT_REACHED'});
-    expect(await ok(role,'scene_job',{jobId:above.id})).toEqual({isError:false,id:above.id,status:'failed',verification:'unverified',reason:'REQUESTED_TARGET_NOT_REACHED'});
+    expect(await ok(role,'scene_job',{jobId:above.id})).toEqual({isError:false,id:above.id,status:'failed',verification:'unverified',reason:'REQUESTED_TARGET_NOT_REACHED',navigationFailureStage:'arrival'});
     o=await observe();
     expect(hints(o,'sample')).toEqual([{name:'pickup',source:'asset',roleCapability:'asset-carry'}]);
     expect(hints(o,'other'),JSON.stringify(o)).toHaveLength(1);expect(hints(o,'rack')[0].surfaceIds).toEqual(['deck']);
