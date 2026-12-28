@@ -53,6 +53,20 @@ describe('native physical navigation',()=>{
       expect(host.world.physics.getPosition('actor')[0]).toBeGreaterThan(3);
     }finally{host.close();}
   });
+  it('grounds standing candidates at the actual elevated support, not at rasterized height',async()=>{
+    const root=new THREE.Scene(),platform=box([8,.2,8],[0,1.6,0]);root.add(platform);
+    const host=await attach(root,{walkableMesh:platform});
+    try {
+      await agent(host,[-2,1.7,0]);
+      const approach=host.world.interactions.approach;
+      const pose=approach.groundedPosition('actor',[2,1.91,0],[]);
+      expect(pose[1]).toBeCloseTo(1.7,2);
+      expect(approach.groundedPosition('actor',[6,1.91,0],[])).toBeNull();
+      const result=await walk(host,pose);
+      expect(result,JSON.stringify(result)).toMatchObject({status:'succeeded',result:{value:{status:'arrived',targetReached:true}}});
+      expect(host.world.physics.getPosition('actor')[1]).toBeCloseTo(1.7,1);
+    }finally{host.close();}
+  });
   it('does not verify a partial path to a separated island',async()=>{
     const root=new THREE.Scene(),left=box([4,.2,4],[-3,-.1,0]),right=box([4,.2,4],[3,-.1,0]);root.add(left,right);
     const host=await attach(root,{staticMeshes:[left,right]});

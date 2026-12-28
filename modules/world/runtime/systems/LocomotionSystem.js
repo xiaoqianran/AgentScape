@@ -32,8 +32,14 @@ const goalReached=(position,goal,tolerance)=>horizontalDistance(position,goal)<=
 // coordinate and the projected endpoint, not just a route waypoint.
 const arrivalReached=(position,goal,tolerance)=>finiteVec3(position)&&finiteVec3(goal)&&
   horizontalDistance(position,goal)<=tolerance&&Math.abs(position[1]-goal[1])<=DEFAULT_WAYPOINT_TOLERANCE;
-// A nearby projection can consume part of the requested stop radius. Finish
-// closer to that projection when possible instead of adding two tolerances.
+// The physical target may already be met at the final horizontal point,
+// even when the rasterized height differs from the physical floor.
+function endpointReached(position,target,projected,stop,pathStop) {
+  return arrivalReached(position,projected,pathStop) ||
+    (arrivalReached(position,target,stop)&&finiteVec3(projected)&&horizontalDistance(position,projected)<=pathStop);
+}
+// A nearby projection can consume part of the requested stop radius.
+// Finish closer to it instead of adding two tolerances.
 function projectedStop(route,target,stop){
   const projected=route?.end?.snapped;
   const offset=finiteVec3(projected)?horizontalDistance(projected,target):0;
@@ -116,7 +122,7 @@ export class LocomotionSystem {
     if(this.navigation.isRouteCurrent?.(route)===false)return {status:'unreachable',id,target:[...target],reason:'NAVIGATION_ROUTE_STALE',route};
 
     const path = route.path, pathStop=projectedStop(route,target,stop);
-    if (arrivalReached(position,route.end?.snapped||path.at(-1)||target,pathStop)) {
+    if (endpointReached(position,target,route.end?.snapped||path.at(-1)||target,stop,pathStop)) {
       const evidence=arrivalEvidence(position,target,route,stop);
       const status=evidence.targetReached?'arrived':'projected';
       const reason=evidence.targetReached?{}:{reason:'REQUESTED_TARGET_NOT_REACHED'};
@@ -326,7 +332,7 @@ export class LocomotionSystem {
     }
 
     const remaining = remainingDistance(task, current);
-    if (remaining <= task.pathStop && arrivalReached(current,task.route.end?.snapped||task.path.at(-1),task.pathStop)) {
+    if (remaining <= task.pathStop && endpointReached(current,task.target,task.route.end?.snapped||task.path.at(-1),task.stop,task.pathStop)) {
       this.finish(task, 'arrived', { position:current });
       return;
     }
@@ -341,7 +347,7 @@ export class LocomotionSystem {
       return;
     }
 
-    const brakeSpeed = Math.sqrt(2 * task.accel * Math.max(0, remaining - (Math.abs(current[1]-task.path.at(-1)[1])<=DEFAULT_WAYPOINT_TOLERANCE?task.pathStop:0)));
+    const brakeSpeed = Math.sqrt(2 * task.accel * Math.max(0, remaining - ((Math.abs(current[1]-task.path.at(-1)[1])<=DEFAULT_WAYPOINT_TOLERANCE||Math.abs(current[1]-task.target[1])<=DEFAULT_WAYPOINT_TOLERANCE)?task.pathStop:0)));
     const targetSpeed = Math.min(task.speed, brakeSpeed);
     const delta = task.accel * dt;
     task.v = targetSpeed > task.v ? Math.min(targetSpeed, task.v + delta) : Math.max(targetSpeed, task.v - delta);
@@ -383,7 +389,7 @@ export class LocomotionSystem {
     while (task.step < task.path.length) {
       const point = task.path[task.step];
       const tolerance = task.step === task.path.length - 1 ? task.pathStop : task.waypointTolerance;
-      if (!(task.step===task.path.length-1?arrivalReached(current,point,tolerance):goalReached(current,point,tolerance))) break;
+      if (!(task.step===task.path.length-1?endpointReached(current,task.target,point,task.stop,tolerance):goalReached(current,point,tolerance))) break;
       task.step += 1;
       const record = this.store.get(task.id);
       if (record.state.navigation) record.state.navigation.step = task.step;
@@ -485,7 +491,7 @@ export class LocomotionSystem {
     const position = this.physics.getPosition(task.id) || details.position || null;
     const evidence=arrivalEvidence(position,task.target,task.route,task.stop);
     if(status==='arrived'){
-      if(!evidence.projectedReached){status='blocked';details={...details,reason:'PROJECTED_TARGET_NOT_REACHED'};}
+      if(!evidence.targetReached&&!evidence.projectedReached){status='blocked';details={...details,reason:'PROJECTED_TARGET_NOT_REACHED'};}
       else if(!evidence.targetReached){status='projected';details={...details,reason:'REQUESTED_TARGET_NOT_REACHED'};}
     }else{
       // Cancellation/partial paths and obstruction are not completed motions.
