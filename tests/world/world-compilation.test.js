@@ -28,6 +28,10 @@ const richWorldIR = () => ({
 });
 
 describe('WorldCompilation', () => {
+  it('compiles a draft with no acceptance criteria without requesting proof', () => {
+    expect(compileWorldIR({...richWorldIR(),acceptance:[]})).toMatchObject({acceptanceGraph:null,worldIR:{acceptance:[]}});
+  });
+
   it('compiles one revision-bound execution context without erasing semantic World IR', () => {
     const compilation=compileWorldIR(richWorldIR());
 

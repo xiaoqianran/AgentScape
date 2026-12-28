@@ -130,11 +130,11 @@ it('rebuilds the Physics world before destructive scene restore when the runtime
   expect(runtime.clearObjects).toHaveBeenCalledWith({silent:true});
 });
 
-it('persists world revision and acceptance evidence without promoting restored evidence to current truth', async () => {
+it.each([['nonempty',[{id:'valid',kind:'world-valid'}]],['legacy empty',[]]])('preserves %s acceptance as history without promoting it to current truth', async (_label,criteria) => {
   const serializer=new SceneSerializer();
   const source=fakeRuntime();
   source.currentWorldRevision={revision:{id:'rev-7',parentId:'rev-6'},provenance:{source:'planner',evidenceRefs:['finding-1']}};
-  source.lastAcceptanceBundle={schema:'agentscape.acceptance-evidence',schemaVersion:1,required:true,source:'world-pipeline',worldRevisionId:'rev-7',criteria:[{id:'valid',kind:'world-valid'}],result:{status:'world-accepted',checks:[],verifiedCount:1,failedCount:0}};
+  source.lastAcceptanceBundle={schema:'agentscape.acceptance-evidence',schemaVersion:1,required:true,source:'world-pipeline',worldRevisionId:'rev-7',criteria,result:{status:'world-accepted',checks:criteria.map(check=>({...check,verified:true})),verifiedCount:criteria.length,failedCount:0}};
   const scene=serializer.serialize(source,{name:'Accepted'});
   expect(scene.metadata.worldRevision).toMatchObject({revision:{id:'rev-7'},provenance:{source:'planner'}});
   expect(scene.verification.acceptanceEvidence).toMatchObject({worldRevisionId:'rev-7',result:{status:'world-accepted'}});
@@ -151,7 +151,7 @@ it('persists world revision and acceptance evidence without promoting restored e
   await serializer.restore(restored,{...scene,objects:[],assets:[]});
   expect(restored.clearObjects).toHaveBeenCalledWith({silent:true});
   expect(restored.currentWorldRevision).toMatchObject({revision:{id:'rev-7'}});
-  expect(restored.restoredAcceptanceEvidence).toMatchObject({worldRevisionId:'rev-7',result:{status:'world-accepted'}});
+  expect(restored.restoredAcceptanceEvidence).toMatchObject({worldRevisionId:'rev-7',criteria,result:{status:'world-accepted',verifiedCount:criteria.length}});
   expect(restored.lastAcceptanceBundle).toBeNull();
 });
 

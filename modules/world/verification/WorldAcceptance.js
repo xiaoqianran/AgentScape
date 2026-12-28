@@ -47,6 +47,11 @@ export function compileWorldAcceptance(criteria=[]){
 
 export function evaluateWorldAcceptance(runtime,graph,{unresolvedMutations=undefined,worldRevisionId=null,validationEvidence=null}={}){
   if(graph?.schema!==SCHEMA||graph.schemaVersion!==VERSION) throw new TypeError('Unsupported WorldAcceptance graph');
+  // An empty plan is a valid draft, not an independently verified outcome.
+  if(graph.checks.length===0) return {
+    schema:SCHEMA,schemaVersion:VERSION,status:'world-incomplete',verifiedCount:0,failedCount:1,
+    checks:[{id:'acceptance-criteria',kind:'evidence',verified:false,reason:'ACCEPTANCE_CRITERIA_EMPTY'}]
+  };
   const facts=runtime?.semantic || new SemanticWorldView(runtime);
   let validation=validationEvidence, validationRead=validationEvidence!=null;
   const readValidation=()=>{if(!validationRead){validationRead=true;validation=runtime?.validator?.run?.();}return validation;};

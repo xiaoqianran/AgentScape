@@ -16,6 +16,21 @@ async function finish(scene, job) {
   return scene.waitJob(job.id);
 }
 describe('single Scene application service', () => {
+  it('distinguishes an explicit empty verification from the default live check across Scene and Skills', async () => {
+    const {scene,world}=createSession(null,{environmentFactory:()=>createMonumentHall({loadAssets:false})});
+    try {
+      await world.init();
+      const tools=new AgentTools(world,{scene,source:'studio-ui'});
+      const incomplete={status:'world-incomplete',verifiedCount:0,checks:[{reason:'ACCEPTANCE_CRITERIA_EMPTY'}]};
+      expect(scene.verify([])).toMatchObject({verification:{status:'unverified'},value:incomplete});
+      expect(scene.verify()).toMatchObject({verification:{status:'verified'},value:{checks:[{kind:'world-valid',verified:true}]}});
+      expect(scene.verify([{id:'missing',kind:'object-exists',targetId:'absent'}])).toMatchObject({verification:{status:'unverified'}});
+      await expect(tools.call('verifyScene',{criteria:[]})).rejects.toMatchObject({code:'invalid_input'});
+      expect(await tools.call('verifyScene',{criteria:[{id:'valid',kind:'world-valid'}]})).toMatchObject({status:'world-accepted'});
+      expect(await tools.call('evaluateWorldAcceptance',{criteria:[]})).toMatchObject({...incomplete,acceptanceBundle:{criteria:[]}});
+      expect(await tools.call('replayWorldAcceptance',{})).toMatchObject({...incomplete,replay:{status:'replayed'}});
+    } finally {scene.close();world.dispose();}
+  });
   it('discovers native environment interactions and distinguishes activation from verified physics', async () => {
     const session=createSession(null,{environmentFactory:createBlankWorld});
     await session.world.init();
