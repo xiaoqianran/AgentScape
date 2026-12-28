@@ -371,7 +371,7 @@ export async function withResidentShiftHost(options,serve){
             const location=locationOf();
             if(localPlan)state={...state,profile:profileFor(state)};
             const last=state.history.at(-1);
-            if(last?.action==='rest'&&last.status==='verified'&&location==='home'&&(!restConfig||last.rest))
+            if(!restConfig&&last?.action==='rest'&&last.status==='verified'&&!last.rest&&location==='home')
               state={...state,energy:Math.min(100,state.energy+40)};
             const intent=addOffers(plan(state,minute,location,finances(Math.floor(minute/1440)),profileFor(state)),resident,state,minute);
             // Reserve both a transport slot and durable budget before sending.

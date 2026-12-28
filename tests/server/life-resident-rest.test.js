@@ -6,6 +6,7 @@ import {managedHostWorld} from '../../application/scene/ManagedHostBindings.js';
 import {mountSceneRestPose} from '../../application/scene/SceneRestPoses.js';
 import {residentRestFixtures,ensureResidentRestFixtures,prepareResidentRestRig,performResidentRest} from '../../apps/life/domain/residents/ResidentRest.mjs';
 import {createDistrictProject,residentIds} from '../../apps/life/district.js';
+import {advance,initial} from '../../apps/life/domain/residents/ResidentRuntime.mjs';
 const pump=scene=>async({job})=>{
   let result;
   scene.waitJob(job.id).then(r=>result=r);
@@ -43,7 +44,12 @@ for(const mode of ['sit','lie'])it('uses real '+mode+' support with existing sol
       expect(proof.points.every(p=>p.supportId===spec.id&&p.gap>=.025&&p.gap<=.24)).toBe(true);
     }
     block();
-    expect((await invoke(mount.leave)).status).toBe('failed');
+    const blockedExit=await invoke(mount.leave);
+    expect(blockedExit.status).toBe('failed');
+    const failed=advance({...initial(),energy:20},60,{action:'rest',source:'rule'},blockedExit.status==='succeeded');
+    expect(failed.energy).toBe(20);
+    expect(failed.history.at(-1)).toMatchObject({status:'blocked',action:'rest'});
+    expect(failed.history.at(-1).rest).toBeUndefined();
     expect(mount.read()).toMatchObject({posture:mode==='sit'?'seated':'lying',evidence:{supported:true}});
     world.physics.removeObject('exit-blocker');
     const stand=await invoke(mount.leave);

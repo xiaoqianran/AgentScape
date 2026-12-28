@@ -6,7 +6,7 @@ export function prepare(saved, profile, minute, location, finance,{requireRestPr
   const previous=saved??initial();
   const traits=previous.profile??profileSchema.parse(profile??{});
   const last=previous.history.at(-1);
-  const energy=last?.action==='rest'&&last.status==='verified'&&location==='home'&&(!requireRestProof||last.rest)
+  const energy=!requireRestProof&&last?.action==='rest'&&last.status==='verified'&&!last.rest&&location==='home'
     ? Math.min(100,previous.energy+40):previous.energy;
   const state={...previous,profile:traits,energy};
   const {day,calls,actions}=opportunities(state,minute,location,finance,traits);

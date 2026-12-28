@@ -139,7 +139,7 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
   return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),
-    energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)),
+    energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)+(event.rest?actionEffects.rest.recovery:0)),
     enjoyment:isUse(action)?state.enjoyment:clamp(state.enjoyment+(ok?(actionEffects[action]?.enjoyment??-3):-3)),
     history:[...state.history.slice(-7),event]});
 }

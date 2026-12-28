@@ -329,7 +329,10 @@ fixed-step dwell, then verifies the standing exit. A valid recorded
 `history[].rest` contains the target, mode, all three verified job IDs and
 measured support points for the actual entry, plus explicit standing exit.
 A blocked approach, support loss or blocked exit earns no rest receipt or
-recovery credit; the host rolls back to its prior committed scene. Legacy
+recovery credit; the host rolls back to its prior committed scene. Successful
+physical rest adds recovery exactly once in the same atomic state commit,
+independent of the legacy home waypoint. Reopening or disabling physical rest
+cannot credit that history again. Legacy
 no-proof rest history does not yield physical recovery when opted in.
 
 The actor's locomotion body remains an upright kinematic capsule at the
