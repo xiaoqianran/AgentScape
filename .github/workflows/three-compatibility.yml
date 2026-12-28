@@ -15,6 +15,7 @@ on:
       - 'package*.json'
       - 'dev/build-sdk.mjs'
       - 'dev/verify-core-plugin.mjs'
+      - 'dev/verify-three-renderer.mjs'
       - 'tests/fixtures/third-party-core-plugin/**'
       - '.github/workflows/three-compatibility.yml'
   schedule:
@@ -29,8 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && '["minimum","stable"]' || '["minimum","stable","latest","next"]') }}
-    continue-on-error: ${{ matrix.lane == 'latest' || matrix.lane == 'next' }}
+        lane: [minimum, stable]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,6 +40,30 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: npm --prefix sdk/typescript run verify:plugin -- "${{ matrix.lane }}"
+
+      - if: matrix.lane == 'stable'
+        run: npm run three:probe -- stable
+
+  upstream-renderer-canary:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [latest, next]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run three:probe -- "${{ matrix.lane }}" --browser
       - run: npm --prefix sdk/typescript run verify:plugin -- "${{ matrix.lane }}"
 
   legacy-native-browser:

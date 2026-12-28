@@ -69,7 +69,7 @@ export async function createWebPage(project, {THREE,container,onDispose,state}) 
     if(path&&files[path])imports[name]=data('text/javascript',await moduleText(path,files[path]));
   }
   // HTML pages can run a complete legacy profile independently of their native mirror.
-  const legacy=requested.has('postprocessing');
+  const legacy=requested.has('postprocessing')&&!Object.hasOwn(imports,'postprocessing');
   if(legacy&&Object.keys(imports).some(name=>(name==='three'||name.startsWith('three/'))&&!/^(?:\.\.\/build\/three\.\w+\.js|\.\/jsm\/)$/.test(imports[name])))throw Error('HTML_LEGACY_PROFILE_CONFLICT: postprocessing requires the complete built-in r187 Three profile');
   const pageBuilds=pageProfiles[legacy?'r187':'current'];
   const libraries=legacy?legacyLibraries:currentLibraries;

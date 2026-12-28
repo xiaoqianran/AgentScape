@@ -21,6 +21,8 @@
 - GPU：owned MRT 释放后剩余对象 0；dynamic Gaussian 4096 splats 6 次移动与静态参考无像素差、storage 258280 → 0；分页和层次 Gaussian 的失败重试与清零通过；Meshlet 8 种视图/遮挡/尺寸变化相对于原始绘制均 0 像素差、索引完全相同。新上游 revision 不自动放开内部 API。
 - Packed Core/Extras r187 和 r188 均严格单实例安装。独立 Runtime 的无 Three 空目录安装通过。旧 r187 Native composer 与 r188 Native 官方 composer 及 HTML 的独立 r187 composer 另有浏览器回归。
 
+每周与手动执行 Three.js 兼容 workflow 的 upstream-renderer-canary，不修改主 lock。真实 npm tarball 的已用 addon 路径、核心具名导入与 MRT+GTAO 画布分别验证；无法取得 WebGPU adapter 时明示，仅 WebGL2 检查通过；若 next 标签不存在或 API 缺失，该 canary 标为失败而非假绿，不阻断 PR 的 stable/minimum。
+
 ## 发现与导入
 
 - Engine SDK 的 listProjectLibraries()、Studio 工程读取结果的 libraries 和 Studio 离线模块列表共用同一份目录。AI 通过现有 readStudioProject 或 studio_project 的 read 操作取得 specifier、version、hash。

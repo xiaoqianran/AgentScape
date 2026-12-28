@@ -33,6 +33,7 @@ export function projectCompatibility(project){
       else if(!core.has(name)&&!isProjectLibrary(name))issues.push(path+' 未收录模块 '+name);
     }
   }
+  if(!html&&REVISION!=='187'&&Object.values(project.files||{}).some(text=>/^\/\/ AgentScape three\/addons\/[^\n]+ 0\.187\.0 sha256:/.test(text)))issues.push('项目含 r187 原始模块快照；旧项目可通过 r187 宿主打开，无需覆盖快照。');
   const gpu=modules.has('three/webgpu')||modules.has('three/tsl');
   if(gpu&&!globalThis.navigator?.gpu)issues.push('当前环境未暴露 WebGPU，需检查渲染器回退能力');
   if(html)issues.push('运行后可在对象面板查看已发现的 Three.js 对象。其他裸模块名需要 import map');

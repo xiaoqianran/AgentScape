@@ -6,6 +6,7 @@
   "scripts": {
     "postinstall": "node dev/build-project-libraries.mjs",
     "libraries:build": "node dev/build-project-libraries.mjs",
+    "three:probe": "node dev/verify-three-renderer.mjs",
     "starter": "vite --open /starter/",
     "test:runtime": "vitest run tests/integration/world-runtime-host.test.js tests/studio/runtime-world-catalog.test.js tests/studio/example-world-catalog.test.js tests/integration/code-project-modules.test.js tests/integration/code-project-npm-engineering.test.js tests/studio/code-project-approval.test.js tests/studio/studio-code-projects.test.js tests/contracts/sdk-package-boundaries.test.js",
     "test:starter": "vitest run tests/integration/starter-scene.test.js",

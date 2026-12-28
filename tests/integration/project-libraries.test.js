@@ -155,3 +155,12 @@ it('shares particle batches and protects borrowed material over 50 attach/dispos
   expect(drop).not.toHaveBeenCalled();
   material.dispose();
 });
+
+it('reports the legacy profile rather than silently reusing r187 addon snapshots',async()=>{
+  if(THREE.REVISION==='187')return;
+  const {legacyLibraries}=await import('../../application/native-scene/library-cache/index.js');
+  const specifier='three/addons/controls/OrbitControls.js',lib=legacyLibraries[specifier];
+  const input=project("import {OrbitControls} from 'three/addons/controls/OrbitControls.js'");
+  input.files={'agentscape-libs/three_addons_controls_OrbitControls_js.js':'// AgentScape '+specifier+' '+lib.version+' sha256:'+lib.hash+'\n'+await lib.load()};
+  await expect(evaluate(input)).rejects.toThrow('PROJECT_LIBRARY_REQUIRES_THREE');
+});
