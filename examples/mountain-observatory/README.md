@@ -23,7 +23,7 @@
 ## 验收
 
 - `npx vitest run tests/rendering/observatory-region-assets.test.js tests/rendering/observatory-visuals.test.js tests/rendering/estate-far-forest.test.js tests/integration/mountain-observatory-physics.test.js`
-- `npx playwright test mountain-observatory.spec.js`：生产构建浏览器正负例、真实区域源身份、关闭和重开；默认 CI 使用软件 WebGL2。PC2 实机可使用 Chromium 完整进程、D3D11/原生 WebGPU 并记录适配器。
+- `npx playwright test mountain-observatory.spec.js`：生产构建浏览器正负例、真实区域源身份、关闭和重开；默认 CI 使用软件 WebGL2。联合用例显式选择 `clock=fixed`：每次有界推进真实 60 Hz 物理，逐批更新区域驻留，在区域切换、稳定状态和重开时真实渲染。默认浏览仍使用动画时钟，不受验收时钟影响。PC2 实机可使用 Chromium 完整进程、D3D11/原生 WebGPU 并记录适配器。
 - 东区独占 GLB 的至少 900 ms 且持续到实际入区的注入延迟是故障对照，不是网络性能实测；记录角色进入东区时 pending 和远景树覆盖，再验证末端真实动作和关闭归属。
 
 [PC2 双后端真实报告](../../docs/evidence/mountain-observatory-rtx4060-2026-12-23.json)。证据是确定性轨迹、状态、资源计数和新回执，不宣称此场景画质逐像素等价、设备显存下降、全世界高帧率或长时耐久性。前两轮独立实验的画质和纹理结论留在各自的测量范围内。

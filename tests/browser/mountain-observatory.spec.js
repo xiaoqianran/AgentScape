@@ -13,11 +13,23 @@ const check=(snapshot,selection)=>{
   expect(snapshot.visual.forest.near+snapshot.visual.forest.far).toBe(64);
 };
 
+test('ordinary observatory view advances and presents without the fixed clock',async({page})=>{
+  const backend=process.env.OBSERVATORY_TEST_BACKEND||'webgl2';
+  await page.goto('/examples/mountain-observatory/?backend='+backend);
+  await expect(page.getByRole('status')).toHaveAttribute('data-state','ready',{timeout:30000});
+  const state=await page.evaluate(()=>({view:window.mountainObservatory.read().live,manual:typeof window.mountainObservatory.stepFixedFrame}));
+  expect(state.manual).toBe('undefined');
+  expect(state.view.backend).toBe(backend);
+  expect(state.view.render.triangles).toBeGreaterThan(0);
+  await expect.poll(()=>page.evaluate(()=>window.mountainObservatory.read().live.tick)).toBeGreaterThan(state.view.tick);
+  await expect.poll(()=>page.evaluate(()=>window.mountainObservatory.read().live.render.frames)).toBeGreaterThan(state.view.render.frames);
+});
+
 test('observatory crosses three regions despite delayed GLB, verifies station interaction, then retires only visual resources',async({page},testInfo)=>{
   test.setTimeout(150000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const backend=process.env.OBSERVATORY_TEST_BACKEND||'webgl2';
-  await page.goto('/examples/mountain-observatory/?backend='+backend);
+  await page.goto('/examples/mountain-observatory/?clock=fixed&backend='+backend);
   const status=page.getByRole('status'),read=()=>page.evaluate(()=>window.mountainObservatory.read());
   await expect(status).toHaveAttribute('data-state','ready',{timeout:30000});
   await page.locator('#speed').selectOption('8');
@@ -32,6 +44,14 @@ test('observatory crosses three regions despite delayed GLB, verifies station in
   expect(crate).toBeTruthy();
   async function run(label){
     await page.getByRole('button',{name:label,exact:true}).click();
+    // Use the same bounded 1/60 steps as the live viewer, and let the
+    // example draw its real region transitions and settled states.
+    await page.waitForFunction(()=>{
+      const status=document.getElementById('status').dataset.state;
+      if(status==='done'||status==='error')return true;
+      window.mountainObservatory.stepFixedFrame();
+      return false;
+    },null,{polling:16,timeout:85000});
     await expect(status).toHaveAttribute('data-state',/^(done|error)$/,{timeout:85000});
     const state=await read();
     expect(await status.getAttribute('data-state'),JSON.stringify({error:state.lastError,result:state.result?.error})).toBe('done');
@@ -65,6 +85,9 @@ test('observatory crosses three regions despite delayed GLB, verifies station in
   const atBridge=east.result.snapshots.find(s=>s.label==='bridge');
   check(atBridge,['bridge']);
   check(east.result.final,['east']);
+  expect(atBridge.render.frames).toBeGreaterThan(open.render.frames);
+  expect(east.result.final.render.frames).toBeGreaterThan(atBridge.render.frames);
+  expect(east.result.final.render.triangles).toBeGreaterThan(0);
   sameGeometry(west,source(atBridge,'visual.bridge.cabinet'));
   sameGeometry(west,source(east.result.final,'visual.east.cabinet'));
   expect(east.result.final.visual.regions.residentSources).toEqual({cabinet:1,robot:1});
@@ -77,6 +100,8 @@ test('observatory crosses three regions despite delayed GLB, verifies station in
   expect(back.result.accepted).toBe(true);
   expect(back.result.visited).toEqual(['east','bridge','west']);
   check(back.result.final,['west']);
+  expect(back.result.final.render.frames).toBeGreaterThan(east.result.final.render.frames);
+  expect(back.result.final.render.triangles).toBeGreaterThan(0);
   expect(back.result.final.visual.regions.residentSources).toEqual({cabinet:1,cheese:1});
   expect(back.result.final.visual.regions.asset.references).toBe(2);
   expect(source(back.result.final,'visual.east.robot')).toBeUndefined();
@@ -101,6 +126,9 @@ test('observatory crosses three regions despite delayed GLB, verifies station in
   await expect(status).toHaveAttribute('data-state','ready',{timeout:30000});
   const reopened=await read();
   expect(reopened.generation).toBe(2);
+  check(reopened.live,['west']);
+  expect(reopened.live.render.frames).toBeGreaterThan(0);
+  expect(reopened.live.render.triangles).toBeGreaterThan(0);
   expect(errors).toEqual([]);
   await testInfo.attach('observatory-evidence.json',{contentType:'application/json',body:JSON.stringify({
     backend,adapter:open.adapter,raster,minimumDelayMs:900,observedDelayMs,delayed,entry,open,east:east.result,back:back.result,blocked:blocked.result,lastClosed,reopened:reopened.live,errors
