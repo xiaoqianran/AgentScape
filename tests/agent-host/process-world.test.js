@@ -90,3 +90,75 @@ it('uses a different role/order and layout, without hardcoded target ids or a fi
   try{const r=await s.solve();expect(r.goal.verified,JSON.stringify(r)).toBe(true);expect(r.trace.filter(x=>x.verified).map(x=>x.need)).toEqual(['moisture','warmth']);}
   finally{s.close();}
 },60000);
+
+
+it('maintains a bounded band over repeated fixed windows, stops actual consumption and never counts a held state as new verification',async()=>{
+  const s=await open(report);
+  try{
+    const result=await s.maintain({windows:3,ticks:600,band:{bedC:[22,25],soilL:[.4,.6]}});
+    console.log('BOUNDED_MAINTENANCE',JSON.stringify(result));
+    expect(result.ticks).toBe(1800);expect(result.windows).toHaveLength(3);
+    expect(result.windows.some(w=>w.status==='recovered'&&w.goal.verified)).toBe(true);
+    expect(result.windows.some(w=>w.status==='maintained'&&!w.goal.verified)).toBe(true);
+    expect(result.windows.flatMap(w=>w.events).some(e=>e.reason==='BAND_REACHED'&&e.controlReleased&&e.physicalOpen)).toBe(true);
+    expect(result.read).toMatchObject({deliveredW:0,irrigationEnabled:false});
+    expect(2-result.read.tankL).toBeCloseTo(result.read.irrigationL,7);
+    const excess=await s.maintain({windows:2,ticks:120,band:{bedC:[18,20.01],soilL:[.05,.15]}});
+    expect(excess.windows.every(w=>w.status==='incomplete'&&!w.goal.verified)).toBe(true);
+    expect(excess.windows.every(w=>w.reasons.some(r=>r.reason==='ABOVE_BAND_NO_ACTIVE_REMOVAL'))).toBe(true);
+    expect(excess.read.energyJ).toBe(result.read.energyJ);
+    expect(excess.read.irrigationL).toBe(result.read.irrigationL);
+    await expect(s.maintain({windows:7})).rejects.toThrow('PROCESS_MAINTENANCE_CONFIG');
+  }finally{s.close();}
+},60000);
+it('fresh authorization can resume consumption from a retained open pose, while lack of water/power remains explicitly incomplete',async()=>{
+  const s=await open(report);
+  let restored,denied;
+  try{
+    await s.solve();
+    const previous=s.read(),checkpoint=await s.save();
+    const band={bedC:[0,60],soilL:[Math.min(.9,previous.soilL+.06),Math.min(1,previous.soilL+.17)]};
+    denied=await s.reopen(checkpoint,()=>false);
+    const dryRun=await denied.maintain({windows:1,ticks:240,band});
+    expect(dryRun.windows[0].status).toBe('incomplete');
+    expect(dryRun.windows[0].reasons).toContainEqual({need:'moisture',reason:'CONTROL_FORBIDDEN'});
+    expect(dryRun.read.irrigationL).toBe(previous.irrigationL);
+    let allowed=true;
+    restored=await s.reopen(checkpoint,()=>allowed);
+    const fresh=await restored.maintain({windows:2,ticks:600,band});
+    console.log('MAINTENANCE_FRESH',JSON.stringify(fresh));
+    expect(fresh.windows.flatMap(w=>w.trace).some(r=>r.rebound===true&&r.verified===false)).toBe(true);
+    expect(fresh.windows.some(w=>w.goal.verified)).toBe(true);
+    expect(fresh.read.irrigationL).toBeGreaterThan(previous.irrigationL);
+    allowed=false;
+    const revoked=await restored.maintain({windows:1,ticks:120,band:{bedC:[0,60],soilL:[.95,1]}});
+    expect(revoked.windows[0].reasons).toContainEqual({need:'moisture',reason:'CONTROL_FORBIDDEN'});
+    expect(revoked.read.irrigationL).toBe(fresh.read.irrigationL);
+  }finally{denied?.close();restored?.close();s.close();}
+  const limited=await open(report,()=>true,{initialWaterL:0,supplyOn:false});
+  try{
+    const result=await limited.maintain({windows:2,ticks:120,band:{bedC:[22,25],soilL:[.4,.6]}});
+    expect(result.windows.every(w=>w.status==='incomplete'&&!w.goal.verified)).toBe(true);
+    expect(result.windows[0].reasons).toEqual([{need:'warmth',reason:'SUPPLY_UNAVAILABLE'},{need:'moisture',reason:'RESERVOIR_EMPTY'}]);
+    expect(result.read).toMatchObject({energyJ:0,irrigationL:0,tankL:0});
+  }finally{limited.close();}
+},60000);
+
+
+it('maintenance reports a real blocked actuator and a finite reservoir exhausted during attempted recovery',async()=>{
+  const blocked=await open(report),limited=await open(report,()=>true,{initialWaterL:.05});
+  try{
+    const offer=blocked.select().find(o=>o.need==='warmth');
+    const item=blocked.scene.observeAgents({actorIds:['visitor'],view:'actor'}).observations[0].observations.find(v=>'object:'+v.id===offer.resource);
+    expect((await blocked.scene.addModel({id:'stop',position:[item.position[0],.86,item.position[2]],asset:{
+      schema:'agentscape.mechanical-draft',schemaVersion:1,name:'Hard stop',type:'stop',components:[{id:'Stop',shape:'box',position:[0,0,0],size:[.33,.10,.34],color:'#c47950'}],motions:[]}})).status).toBe('succeeded');
+    const result=await blocked.maintain({windows:1,ticks:1200,band:{bedC:[22,25],soilL:[.4,.6]}});
+    expect(result.windows[0].reasons).toContainEqual({need:'warmth',reason:'CONTROL_BLOCKED'});
+    expect(result.windows[0].goal.verified).toBe(false);expect(result.read.energyJ).toBe(0);
+    expect(result.windows[0].trace.some(r=>r.stepReason==='STALL')).toBe(true);
+    const drought=await limited.maintain({windows:2,ticks:600,band:{bedC:[22,25],soilL:[.4,.6]}});
+    expect(drought.read.tankL).toBeCloseTo(0,8);expect(drought.read.irrigationL).toBeCloseTo(.05,8);
+    expect(drought.windows.every(w=>w.status==='incomplete'&&!w.goal.verified&&w.reasons.some(r=>r.reason==='RESERVOIR_EMPTY'))).toBe(true);
+    expect(drought.windows.flatMap(w=>w.events).some(e=>e.reason==='RESERVOIR_EMPTY'&&e.controlReleased)).toBe(true);
+  }finally{blocked.close();limited.close();}
+},60000);

@@ -15,12 +15,13 @@ const actor='visitor',codecs=[powerBusStateCodec,planterStateCodec],watts=1000;
 const fail=code=>{throw Error(code);};
 const defaults=Object.freeze({bedC:22,soilL:.4});
 const validNumber=x=>typeof x==='number'&&Number.isFinite(x);
-async function waitJob({scene,job,beforeStep}){
-  for(let t=0;t<2400;t++){
+async function waitJob({scene,job,beforeStep,maxSteps=2400,budgeted=false}){
+  for(let t=0;t<maxSteps;t++){
     if(scene.getJob(job.id).status!=='running')return;
     beforeStep?.();scene.step();if(t%12===0)await yieldTurn();else await Promise.resolve();
   }
-  scene.cancelJob(job.id);await scene.waitJob(job.id);fail('PROCESS_JOB_TIMEOUT');
+  if(scene.getJob(job.id).status==='running')scene.cancelJob(job.id);
+  await scene.waitJob(job.id);if(!budgeted)fail('PROCESS_JOB_TIMEOUT');
 }
 
 export async function openProcessWorld(report,{expectedDigest,authorize,allowUse,initialWaterL=2,supplyOn=true,thresholds=defaults}={}){
@@ -53,6 +54,9 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
         model:{rainMmPerHour:0,evaporationMmPerHour:2,transpirationMmPerHour:1},snapshot:scene.extensionState.get(planterStateCodec.id)??undefined});
       // Never infer a physical transition from a displayed object property or from a proposed effect.
       const latched=new Map();
+      let maintenance=null;
+      const portNeeds=new Map([[heatId,'warmth'],[valveId,'moisture']]);
+      const fields={warmth:'bedC',moisture:'soilL'};
       const leases=new Map([heatId,valveId].map(id=>[id,runtime.physics.entries.get(id)?.parts.get('stroke')]));
       const controls=new Map([[heatId,on=>load.request(on)],[valveId,on=>plants.setIrrigationEnabled(bedId,on)]]);
       const permitted=id=>allowed({actor,target:id,request:null})&&allowed({actor,target:id,request:{action:'invoke',actor,target:id,source:'asset',name:'open',partName:'stroke',args:{}}});
@@ -61,26 +65,68 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
         const joint=runtime.physics.getArticulationState(id,'stroke'),target=records.get(id).manifest.parts.stroke.targets.open;
         return Number.isFinite(joint?.coordinate)&&Math.abs(joint.coordinate-target)<=joint.tolerance;
       };
-      function sweep(){
-        for(const [id] of latched)if(!permitted(id)||!open(id)){latched.delete(id);controls.get(id)(false);}
+      function release(id,reason){
+        latched.delete(id);controls.get(id)(false);
+        if(maintenance)maintenance.events.push({kind:'release',need:portNeeds.get(id),reason,
+          controlReleased:true,physicalOpen:open(id)});
       }
-      stop=scene.subscribeSimulationStep(dt=>{sweep();bus.step(dt);});
+      function sweep(applyBand=true){
+        for(const [id] of latched)if(!permitted(id)||!open(id))release(id,'CONTROL_REVOKED_OR_CHANGED');
+        if(!maintenance||!applyBand)return;
+        let value;
+        try{value=read();}catch{
+          maintenance.unavailable=true;
+          for(const [id] of latched)release(id,'SENSOR_UNAVAILABLE');
+          return;
+        }
+        for(const [need,field] of Object.entries(fields)){
+          const [min,max]=maintenance.band[field],v=value[field];
+          if(v<min||v>max)maintenance.allWithin=false;
+        }
+        for(const [id] of latched){
+          const need=portNeeds.get(id),field=fields[need],[min,max]=maintenance.band[field];
+          // Revoke consumption at the middle of the desired band (hysteresis).
+          // The mechanical switch/valve may remain open; no close receipt is claimed.
+          if(value[field]>=(min+max)/2)release(id,'BAND_REACHED');
+          else if(need==='warmth'&&!value.supplyAvailable)release(id,'SUPPLY_UNAVAILABLE');
+          else if(need==='moisture'&&value.tankL<=1e-9)release(id,'RESERVOIR_EMPTY');
+        }
+      }
+      // Count delivered power for the completed step before applying a new
+      // band cutoff at the next boundary; otherwise that last tick is lost.
+      stop=scene.subscribeSimulationStep(dt=>{if(maintenance){bus.step(dt);sweep(false);}else{sweep();bus.step(dt);}});
       function read(){
         const {tank,beds:[bed],fault}=plants.read(),p=bus.read();
         if(fault||!bed.sampleAvailable||!tank.available||!validNumber(p.deliveredW))fail('PROCESS_SENSOR_UNAVAILABLE');
         return {bedC:bed.temperatureC,soilL:bed.waterL,tankL:tank.waterL,energyJ:p.energyJ,irrigationL:bed.ledger.irrigationL,
-          deliveredW:p.deliveredW,irrigationEnabled:bed.irrigationEnabled};
+          deliveredW:p.deliveredW,irrigationEnabled:bed.irrigationEnabled,
+          supplyAvailable:p.supplyOn&&!p.tripped&&!p.faulted};
       }
       goal=beginSceneGoal({scene,targets,checks,sample:read});
-      const pressure=()=>{const s=read();return {warmth:s.bedC>=bedC?0:90,moisture:s.soilL>=soilL?0:90};};
+      const pressure=()=>{const s=read(),b=maintenance?.band;return {
+        warmth:s.bedC>=(b?.bedC[0]??bedC)||(b&&!s.supplyAvailable)?0:90,
+        moisture:s.soilL>=(b?.soilL[0]??soilL)||(b&&s.tankL<=1e-9)?0:90};};
+      const remaining=()=>maintenance?maintenance.budget:2400;
+      const beforeMaintenanceStep=()=>{
+        if(maintenance)maintenance.budget--;
+        sweep();
+      };
+      const pump=args=>waitJob({...args,beforeStep:beforeMaintenanceStep,maxSteps:remaining(),budgeted:!!maintenance});
       const see=()=>catalog.rank(scene,actor,{energy:85,enjoyment:30,history:[],pressure:pressure()},0);
       const select=()=>see().filter(o=>!latched.has(o.resource.slice(7)));
       async function operate(action){
         const offer=select().find(o=>o.action===action);
         if(!offer)return {verified:false,reason:'NO_VISIBLE_OFFER'};
-        const use=await catalog.execute(scene,actor,action,args=>waitJob({...args,beforeStep:sweep}));
-        if(!use.verified)return use;
         const id=offer.resource.slice(7);
+        // A fresh local authorization against a retained OPEN pose is a rebind,
+        // not a new physical action. Require fresh actor-visible discovery as well.
+        if(maintenance&&open(id)){
+          if(!permitted(id))return {verified:false,reason:'PROCESS_CONTROL_UNVERIFIED'};
+          controls.get(id)(true);latched.set(id,true);
+          return {verified:false,rebound:true};
+        }
+        const use=await catalog.execute(scene,actor,action,pump);
+        if(!use.verified)return use;
         if(!permitted(id)||!open(id))return {verified:false,reason:'PROCESS_CONTROL_UNVERIFIED'};
         controls.get(id)(true);latched.set(id,true);
         return use;
@@ -94,9 +140,10 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
       }
       // Remember only the resident's own previously visible offers. Never ask the owner
       // where an unseen actuator is. Re-observe once within a safe standoff before use.
-      async function solve(){
-        const trace=[],seen=new Map(),tried=new Set(),visited=new Set();
-        for(let round=0;round<6;round++){
+      async function act(seen=new Map()){
+        const trace=[],tried=new Set(),visited=new Set();let scanned=false;
+        for(let round=0;round<6&&remaining()>0;round++){
+          if(maintenance?.unavailable)break;
           const perception=scene.observeAgents({actorIds:[actor],view:'actor'}).observations[0];
           const offers=select().filter(o=>!tried.has(o.action));
           for(const o of offers){
@@ -109,18 +156,100 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
             trace.push({kind:'use',options:offers.map(o=>o.action),action:first.action,need:first.need,...result});
           }else{
             const unsatisfied=pressure(),memory=[...seen].find(([a,m])=>!tried.has(a)&&!visited.has(a)&&unsatisfied[m.need]>0);
-            if(!memory)break;
+            if(!memory){
+              const pending=Object.entries(unsatisfied).some(([need,v])=>v>0&&![...latched.keys()].some(id=>portNeeds.get(id)===need));
+              if(maintenance&&!scanned&&pending){
+                scanned=true;
+                // Bounded local exploration from the actor's own current heading.
+                // No owner map, remembered object ID, or invisible target is used.
+                const [x,y,z]=perception.origin??[],[fx,,fz]=perception.forward??[];
+                const length=Math.hypot(fx,fz);
+                if(!validNumber(length)||length<.1)break;
+                const job=scene.interact({action:'navigate',actor,position:[x-.8*fx/length,y,z-.8*fz/length]});
+                await pump({scene,job});await scene.waitJob(job.id);
+                trace.push({kind:'scan',status:scene.getJob(job.id).status});
+                continue;
+              }
+              break;
+            }
             const [action,{pos}]=memory;visited.add(action);
-            const [x,y,z]=perception.origin??[];const d=Math.hypot(pos[0]-x,pos[2]-z);
-            if(!validNumber(d)||d<=1.5)break;
-            const f=(d-1.45)/d,position=[x+(pos[0]-x)*f,y,z+(pos[2]-z)*f];
-            const job=scene.interact({action:'navigate',actor,position});await waitJob({scene,job,beforeStep:sweep});await scene.waitJob(job.id);
-            trace.push({kind:'reobserve',from:'actor-memory',status:scene.getJob(job.id).status});
+            if(!await approach(pos,perception,trace))break;
           }
         }
+        return trace;
+      }
+      async function approach(pos,perception,trace){
+        if(!pos||remaining()<=0)return false;
+        const [x,y,z]=perception.origin??[];const d=Math.hypot(pos[0]-x,pos[2]-z);
+        if(!validNumber(d)||d<=1.5)return false;
+        const f=(d-1.45)/d,position=[x+(pos[0]-x)*f,y,z+(pos[2]-z)*f];
+        const job=scene.interact({action:'navigate',actor,position});
+        await pump({scene,job});await scene.waitJob(job.id);
+        trace.push({kind:'reobserve',from:'actor-memory',status:scene.getJob(job.id).status});
+        return true;
+      }
+      async function solve(){
+        const trace=await act();
         step(240);return {goal:goal.verify(),read:read(),trace};
       }
-      return {scene,select,operate,solve,step,read,verify:goal.verify,save,close,
+      async function maintain({windows=3,ticks=900,band={bedC:[bedC,Math.min(60,bedC+2)],soilL:[soilL,Math.min(1,soilL+.2)]}}={}){
+        const range=(value,max)=>Array.isArray(value)&&value.length===2&&value.every(validNumber)&&
+          value[0]>=0&&value[0]<value[1]&&value[1]<=max;
+        if(maintenance||!Number.isSafeInteger(windows)||windows<1||windows>6||!Number.isSafeInteger(ticks)||ticks<60||ticks>2400||
+            !range(band?.bedC,60)||!range(band?.soilL,1))fail('PROCESS_MAINTENANCE_CONFIG');
+        const targetBand={bedC:[...band.bedC],soilL:[...band.soilL]};
+        const checks=Object.entries(targetBand).map(([metric,[min,max]])=>({id:metric,metric,min,max}));
+        const reports=[],seen=new Map();
+        const started=runtime.simulation.tick;
+        maintenance={band:targetBand,budget:0,events:[],allWithin:true,unavailable:false};
+        try{
+          for(let window=0;window<windows;window++){
+            const start=runtime.simulation.tick;
+            Object.assign(maintenance,{budget:ticks,events:[],allWithin:true,unavailable:false});
+            const monitor=beginSceneGoal({scene,targets,checks,sample:read});
+            try{
+              sweep();
+              if(monitor.verify().status==='unavailable')maintenance.unavailable=true;
+              const trace=maintenance.unavailable?[]:await act(seen);
+              while(remaining()>0&&!maintenance.unavailable){
+                beforeMaintenanceStep();
+                if(!maintenance.unavailable&&scene.step().skipped)maintenance.unavailable=true;
+              }
+              if(runtime.simulation.tick-start!==ticks)maintenance.unavailable=true;
+              sweep();
+              const observed=monitor.verify();
+              const result=maintenance.unavailable?{...observed,status:'unavailable',verified:false,satisfied:null,checks:[],reason:'PROCESS_WINDOW_NOT_VERIFIED'}:observed;
+              let value=null;try{value=read();}catch{}
+              const reasons=[];
+              if(maintenance.unavailable||!value||result.status==='unavailable')reasons.push('SENSOR_OR_BINDING_UNAVAILABLE');
+              else for(const [need,field] of Object.entries(fields)){
+                const [min,max]=targetBand[field],v=value[field];
+                if(v>max)reasons.push({need,reason:'ABOVE_BAND_NO_ACTIVE_REMOVAL'});
+                else if(v<min){
+                  const id=need==='warmth'?heatId:valveId;
+                  reasons.push({need,reason:need==='warmth'&&!value.supplyAvailable?'SUPPLY_UNAVAILABLE':
+                    need==='moisture'&&value.tankL<=1e-9?'RESERVOIR_EMPTY':
+                    !permitted(id)?'CONTROL_FORBIDDEN':
+                    trace.some(t=>t.need===need&&t.stepReason==='STALL')?'CONTROL_BLOCKED':
+                    !latched.has(id)?'CONTROL_NOT_ENABLED':'WINDOW_INCOMPLETE'});
+                }
+              }
+              reports.push({window:window+1,ticks:runtime.simulation.tick-start,
+                status:result.status==='unavailable'||maintenance.unavailable?'unavailable':
+                  result.satisfied?result.initiallySatisfied&&maintenance.allWithin?'maintained':'recovered':'incomplete',
+                goal:result,read:value,trace,events:maintenance.events,reasons});
+              if(maintenance.unavailable||result.status==='unavailable')break;
+            }finally{monitor.dispose();}
+          }
+        }finally{
+          // Never leave a grant armed beyond the caller's explicit bounded run.
+          try{for(const [id] of latched)release(id,'WINDOWS_ENDED');}
+          finally{maintenance=null;}
+        }
+        let final=null;try{final=read();}catch{}
+        return {windows:reports,ticks:runtime.simulation.tick-started,read:final};
+      }
+      return {scene,select,operate,solve,maintain,step,read,verify:goal.verify,save,close,
         async reopen(bundle,newPolicy){
           if(typeof newPolicy!=='function'||!locks.has(bundle?.lock?.content))fail('PROCESS_REBIND_REQUIRED');
           return mounted(await openScenePackage(bundle,options),newPolicy);
