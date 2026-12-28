@@ -315,6 +315,26 @@ in the same host after remounting. Run:
 
     npm exec -- vitest run tests/server/life-environment-sensing.test.js
 
+### Explicit local, near-field decisions
+
+A custom Life host can mount an existing planter and bind its same-target
+purpose to `{target, recipe, version, kind: 'planter-water', maxWaterL}`.
+`residentAffordances(...).actOnObservation(scene, actor, state, minute, waitJob, scope)`
+ranks normally, then explicitly probes authorized candidate conditions in order.
+It executes the first candidate with a usable reading for every bound condition,
+or returns `null`. Returned `{action, use}` reports the actual recipe outcome;
+selection alone is not a physical receipt. Ordinary rank, model transport,
+Hosted Life defaults and save formats do not change.
+
+A planter with a live vertical probe exposes only the targeted modeled soil
+water (litres), not the tank inventory or valve state. Actor view plus a clear
+ray to the sample point at ≤1.5 m is required. Zero is a measurement;
+unmounted, hidden, out-of-range or replaced is unknown. This is not a camera
+inferring soil moisture. A sync reading's tick is descriptive, not a lease:
+the local policy rechecks the condition on use. An async public-screen caption
+instead retains its separate grant, visibility and deadline checks until final
+transport. Neither past observations nor captions prove a physical job.
+
 ## Optional supported rest
 
 A trusted owner may opt into physical rest by providing
