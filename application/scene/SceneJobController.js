@@ -4,6 +4,7 @@ import { resolveCapability } from './CapabilityResolver.js';
 import { legacyPhysicalRequest } from './SceneInteractionAdapters.js';
 import { verifyInteractionResult } from '../../modules/world/runtime/interaction/InteractionContract.js';
 import { createSceneActorActionBatch } from './SceneActorActionBatch.js';
+import { arrivalEvidence } from '../../modules/world/runtime/systems/LocomotionSystem.js';
 import {RESIDENT_ARTICULATION,residentArticulationHints} from '../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 import {RESIDENT_DEVICE,verifiedResidentDeviceResult} from '../../modules/world/runtime/interaction/ResidentDeviceAccess.js';
 
@@ -293,10 +294,11 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       const value=heldId?await executeNativeCarry({action:'navigate',actor:args.actor,position},heldId,job,opts)
         :await world.locomotion.navigate(args.actor,position,opts);
       const verified=!job.cancelled&&(heldId?value.verified===true:value.status==='arrived'&&value.targetReached===true);
-      legs.push({target:position,status:value.status,verified,position:value.position??null,...(value.reason?{reason:value.reason}:{})});
+      legs.push({target:position,status:value.status,verified,position:value.position??null,targetReached:value.targetReached===true,projectedReached:value.projectedReached===true,projectedTarget:value.projectedTarget??null,arrivalTolerance:value.arrivalTolerance,...(value.reason?{reason:value.reason}:{})});
       if(!verified)return stop(value.reason||'ROUTE_LEG_FAILED',value);
     }
-    return {status:'arrived',targetReached:true,verified:true,physicsVerified:false,position:legs.at(-1).position,actorId:args.actor,heldId,
+    const last=legs.at(-1);
+    return {status:'arrived',targetReached:true,verified:true,physicsVerified:false,target:last.target,position:last.position,projectedReached:last.projectedReached,projectedTarget:last.projectedTarget,arrivalTolerance:last.arrivalTolerance,actorId:args.actor,heldId,
       ...(heldId?{evidenceKind:'kinematic-anchor',graspVerified:false}:{}),legs,completedLegs:legs.length,requestedLegs:args.positions.length};
   }
 
@@ -308,7 +310,12 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     let valid=true;
     if(action==='navigate'&&value.status==='arrived'){
       const position=world.physics.getPosition(actor),end=value.position;
-      valid=Boolean(position&&end&&Math.hypot(position[0]-end[0],position[2]-end[2])<=.22&&Math.abs(position[1]-end[1])<=.42);
+      const requested=value.target||args.position||value.legs?.at(-1)?.target;
+      const evidence=arrivalEvidence(position,requested,{end:{snapped:value.projectedTarget}},value.arrivalTolerance?.horizontal);
+      // Still require the original cohort displacement guard, but do not
+      // let it widen the requested target's allowed arrival error.
+      valid=evidence.targetReached&&Boolean(position&&end&&Math.hypot(position[0]-end[0],position[2]-end[2])<=.22&&Math.abs(position[1]-end[1])<=.42);
+      Object.assign(value,evidence,{position:position?.map(n=>Number(n.toFixed(4)))||null});
       if(heldId&&valid){
         const held=world.physics.getPosition(heldId),anchor=world.physics.anchorPose(actor,world.interactions.holdAnchor(actor));
         valid=world.interactions.heldByAgent(actor)===heldId&&Boolean(held&&anchor&&Math.hypot(...held.map((n,i)=>n-anchor.position[i]))<=.12);
@@ -320,6 +327,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
     }
     if(!valid){
       value.verified=false;value.physicsVerified=false;value.status='unverified';value.reason='COHORT_POSTCONDITION_CHANGED';
+      if(action==='navigate')value.targetReached=false;
     }
   }
 

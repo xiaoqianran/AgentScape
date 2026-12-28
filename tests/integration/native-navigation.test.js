@@ -21,6 +21,51 @@ const walk=(host,position)=>finish(host.scene,host.scene.interact({action:'navig
 const floor=(width=12,depth=10)=>box([width,.2,depth],[0,-.1,0]);
 
 describe('native physical navigation',()=>{
+  it('distinguishes actual arrival from projection onto the floor under an elevated request',async()=>{
+    const root=new THREE.Scene(),ground=floor();root.add(ground);
+    const host=await attach(root,{walkableMesh:ground});
+    try {
+      await agent(host,[0,0,0]);
+      const original=host.world.physics.getPosition('actor');
+      const target=[0,.7,0];
+      const result=await walk(host,target);
+      expect(result,JSON.stringify(result)).toMatchObject({status:'failed',result:{value:{
+        status:'projected',target,targetReached:false,projectedReached:true,
+        reason:'REQUESTED_TARGET_NOT_REACHED'},verification:{status:'unverified'}}});
+      expect(host.world.physics.getPosition('actor')).toEqual(original);
+      const current=await walk(host,[0,0,0]);
+      expect(current,JSON.stringify(current)).toMatchObject({status:'succeeded',result:{value:{status:'arrived',targetReached:true,projectedReached:true}}});
+      const moved=await walk(host,[2,0,0]);
+      expect(moved,JSON.stringify(moved)).toMatchObject({status:'succeeded',result:{value:{status:'arrived',targetReached:true,projectedReached:true}}});
+      expect(host.world.physics.getPosition('actor')[0]).toBeGreaterThan(1.8);
+      const route=host.scene.interactActor({action:'navigate_route',actor:'actor',positions:[[2,0,0],[2,.7,0]]});
+      const chain=await finish(host.scene,route);
+      expect(chain,JSON.stringify(chain)).toMatchObject({status:'failed',result:{verification:{status:'unverified'}}});
+    }finally{host.close();}
+  });
+  it('reports horizontal projection of a request outside the standable area without verifying it',async()=>{
+    const root=new THREE.Scene(),ground=floor(8,8);root.add(ground);
+    const host=await attach(root,{walkableMesh:ground});
+    try {
+      await agent(host,[0,0,0]);
+      const target=[4,0,0],result=await walk(host,target);
+      expect(result,JSON.stringify(result)).toMatchObject({status:'failed',result:{value:{status:'projected',targetReached:false,projectedReached:true}}});
+      expect(host.world.physics.getPosition('actor')[0]).toBeGreaterThan(3);
+    }finally{host.close();}
+  });
+  it('does not verify a partial path to a separated island',async()=>{
+    const root=new THREE.Scene(),left=box([4,.2,4],[-3,-.1,0]),right=box([4,.2,4],[3,-.1,0]);root.add(left,right);
+    const host=await attach(root,{staticMeshes:[left,right]});
+    try {
+      await agent(host,[-3,0,0]);
+      const start=host.world.physics.getPosition('actor'),target=[3,0,0];
+      const plan=await host.world.navigation.findPath(start,target);
+      expect(plan,JSON.stringify(plan)).toMatchObject({reachable:false,reason:'PARTIAL_PATH'});
+      const result=await walk(host,target);
+      expect(result,JSON.stringify(result)).toMatchObject({status:'failed',result:{value:{status:'unreachable',reason:'PARTIAL_PATH',targetReached:false,projectedReached:false}}});
+      expect(host.world.physics.getPosition('actor')).toEqual(start);
+    }finally{host.close();}
+  });
   it('uses a grouped static environment as collision and navmesh input; walks around the wall',async()=>{
     const root=new THREE.Scene(),room=new THREE.Group(),ground=floor(),wall=box([.3,2.5,6],[0,1.25,0]);
     room.add(ground,wall);root.add(room);

@@ -26,7 +26,28 @@ function crossingConflict(own,other,forward,minimum){
   const yieldTo=a>b+.12||(Math.abs(a-b)<=.12&&own.id.localeCompare(other.id)>0);
   return {yieldTo,limit:Math.max(0,(a-minimum*1.2)*2)};
 }
+// A path follower may use a wider vertical tolerance to negotiate stairs.
 const goalReached=(position,goal,tolerance)=>horizontalDistance(position,goal)<=tolerance&&Math.abs(position[1]-goal[1])<=.42;
+// Terminal evidence compares the actual body origin with BOTH the requested
+// coordinate and the projected endpoint, not just a route waypoint.
+const arrivalReached=(position,goal,tolerance)=>finiteVec3(position)&&finiteVec3(goal)&&
+  horizontalDistance(position,goal)<=tolerance&&Math.abs(position[1]-goal[1])<=DEFAULT_WAYPOINT_TOLERANCE;
+// A nearby projection can consume part of the requested stop radius. Finish
+// closer to that projection when possible instead of adding two tolerances.
+function projectedStop(route,target,stop){
+  const projected=route?.end?.snapped;
+  const offset=finiteVec3(projected)?horizontalDistance(projected,target):0;
+  return offset<stop?Math.max(Math.min(.025,stop),stop-offset):stop;
+}
+export function arrivalEvidence(position,target,route,stop=DEFAULT_WAYPOINT_TOLERANCE) {
+  const projectedTarget=route?.end?.snapped||route?.path?.at(-1)||null;
+  const error=goal=>finiteVec3(position)&&finiteVec3(goal)
+    ?{horizontal:round(horizontalDistance(position,goal)),vertical:round(Math.abs(position[1]-goal[1]))}:null;
+  return {targetReached:arrivalReached(position,target,stop),
+    projectedReached:arrivalReached(position,projectedTarget,stop),
+    projectedTarget, targetError:error(target), projectedError:error(projectedTarget),
+    arrivalTolerance:{horizontal:stop,vertical:DEFAULT_WAYPOINT_TOLERANCE}};
+}
 const yawFromQuat = ([x, y, z, w]) => Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + z * z));
 const angleDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const remainingDistance = (task, current) => {
@@ -89,13 +110,18 @@ export class LocomotionSystem {
     if(!this.store.has(id)||this.store.get(id)!==record)
       return {status:'cancelled',id,target:request.target,reason:'OBJECT_REMOVED'};
     target=request.target;
-    if (!route.reachable) return { status:'unreachable', id, target:[...target], reason:route.reason || 'NO_PATH', route };
+    const position = this.physics.getPosition(id);
+    if (!route.reachable) return { status:'unreachable', id, target:[...target], position:finiteVec3(position)?roundVec3(position):null,
+      reason:route.reason || 'NO_PATH', ...arrivalEvidence(position,target,route,stop), targetReached:false, projectedReached:false, route };
     if(this.navigation.isRouteCurrent?.(route)===false)return {status:'unreachable',id,target:[...target],reason:'NAVIGATION_ROUTE_STALE',route};
 
-    const path = route.path;
-    if (goalReached(start,route.end?.snapped||target,stop)) {
-      record.state.navigation = { status:'arrived', target:[...target], speed };
-      return { status:'arrived', id, target:[...target], position:roundVec3(start), targetReached:true, route };
+    const path = route.path, pathStop=projectedStop(route,target,stop);
+    if (arrivalReached(position,route.end?.snapped||path.at(-1)||target,pathStop)) {
+      const evidence=arrivalEvidence(position,target,route,stop);
+      const status=evidence.targetReached?'arrived':'projected';
+      const reason=evidence.targetReached?{}:{reason:'REQUESTED_TARGET_NOT_REACHED'};
+      record.state.navigation = { status, target:[...target], speed, ...evidence, ...reason };
+      return { status, id, target:[...target], position:roundVec3(position), ...evidence, ...reason, route };
     }
 
     if(path.length<=1)return {status:'unreachable',id,target:[...target],reason:'END_POSITION_NOT_REACHED',route};
@@ -104,7 +130,7 @@ export class LocomotionSystem {
 
     return new Promise((resolve) => {
       const task={
-        id, target:[...target], speed, accel, turn, replans, stop, waypointTolerance, timeout, owner,
+        id, target:[...target], speed, accel, turn, replans, stop, pathStop, waypointTolerance, timeout, owner,
         path, route, step:1, v:0, time:0, stuck:0, vy:-0.5,
         grounded:null, hits:[], avoidanceCount:0, replanning:false, replanCount:0, replanWait:0,
         resolve
@@ -300,7 +326,7 @@ export class LocomotionSystem {
     }
 
     const remaining = remainingDistance(task, current);
-    if (remaining <= task.stop && goalReached(current,task.path.at(-1),task.stop)) {
+    if (remaining <= task.pathStop && arrivalReached(current,task.route.end?.snapped||task.path.at(-1),task.pathStop)) {
       this.finish(task, 'arrived', { position:current });
       return;
     }
@@ -315,7 +341,7 @@ export class LocomotionSystem {
       return;
     }
 
-    const brakeSpeed = Math.sqrt(2 * task.accel * Math.max(0, remaining - (Math.abs(current[1]-task.path.at(-1)[1])<=.42?task.stop:0)));
+    const brakeSpeed = Math.sqrt(2 * task.accel * Math.max(0, remaining - (Math.abs(current[1]-task.path.at(-1)[1])<=DEFAULT_WAYPOINT_TOLERANCE?task.pathStop:0)));
     const targetSpeed = Math.min(task.speed, brakeSpeed);
     const delta = task.accel * dt;
     task.v = targetSpeed > task.v ? Math.min(targetSpeed, task.v + delta) : Math.max(targetSpeed, task.v - delta);
@@ -356,8 +382,8 @@ export class LocomotionSystem {
   advanceStep(task, current) {
     while (task.step < task.path.length) {
       const point = task.path[task.step];
-      const tolerance = task.step === task.path.length - 1 ? task.stop : task.waypointTolerance;
-      if (horizontalDistance(current, point) > tolerance || Math.abs(current[1] - point[1]) > 0.42) break;
+      const tolerance = task.step === task.path.length - 1 ? task.pathStop : task.waypointTolerance;
+      if (!(task.step===task.path.length-1?arrivalReached(current,point,tolerance):goalReached(current,point,tolerance))) break;
       task.step += 1;
       const record = this.store.get(task.id);
       if (record.state.navigation) record.state.navigation.step = task.step;
@@ -428,6 +454,7 @@ export class LocomotionSystem {
       }
       task.route = route;
       task.path = route.path;
+      task.pathStop=projectedStop(route,task.target,task.stop);
       this.traffic.prepare(task,task.path);
       task.step = 1;
       task.v = 0;
@@ -456,17 +483,26 @@ export class LocomotionSystem {
     this.tasks.delete(task.id);
     this.traffic.release(task);
     const position = this.physics.getPosition(task.id) || details.position || null;
+    const evidence=arrivalEvidence(position,task.target,task.route,task.stop);
+    if(status==='arrived'){
+      if(!evidence.projectedReached){status='blocked';details={...details,reason:'PROJECTED_TARGET_NOT_REACHED'};}
+      else if(!evidence.targetReached){status='projected';details={...details,reason:'REQUESTED_TARGET_NOT_REACHED'};}
+    }else{
+      // Cancellation/partial paths and obstruction are not completed motions.
+      evidence.targetReached=false;
+      evidence.projectedReached=false;
+    }
     if (this.store.has(task.id)) {
       const record = this.store.get(task.id);
       record.state.navigation = {
-        status, target:[...task.target], speed:task.speed,
+        status, target:[...task.target], speed:task.speed, ...evidence,
         ...(details.reason ? { reason:details.reason } : {})
       };
     }
     const result = {
       status, id:task.id, target:[...task.target],
       position:position ? roundVec3(position) : null,
-      ...(status==='arrived'?{targetReached:Boolean(position && goalReached(position,task.path.at(-1),task.stop))}:{}),
+      ...evidence,
       time:round(task.time),
       pathCost:task.route.cost,
       waypointCount:task.path.length,
