@@ -1,3 +1,5 @@
+import { notifyObserver } from './notifyObserver.js';
+
 const MAX_ARRAY = 32;
 const MAX_STRING = 2048;
 const MAX_DEPTH = 5;
@@ -44,7 +46,10 @@ export class TraceRecorder {
   }
 
   emit(type, payload = {}, { actor = 'system', causedBy = [] } = {}) {
-    const base = { seq: this.seq++, type, actor, payload: compact(payload), causedBy, at: new Date().toISOString() };
+    if (!Array.isArray(causedBy) || causedBy.length > MAX_ARRAY || new Set(causedBy).size !== causedBy.length ||
+        causedBy.some(seq => !Number.isSafeInteger(seq) || seq < 0 || seq >= this.seq))
+      throw new TypeError('Invalid trace parent sequence');
+    const base = { seq: this.seq++, type, actor, payload: compact(payload), causedBy: [...causedBy], at: new Date().toISOString() };
     const hash = fnv1a(stable({ previousHash: this.previousHash, ...base }));
     const entry = { ...base, integrity: { previousHash: this.previousHash, hash } };
     this.previousHash = hash;
@@ -53,12 +58,12 @@ export class TraceRecorder {
       const removed = this.entries.shift();
       this.anchorHash = removed.integrity.hash;
     }
-    this.eventsBus?.emit('trace.event', entry);
-    return entry;
+    notifyObserver('Trace observer failed', () => this.eventsBus?.emit('trace.event', structuredClone(entry), { isolateListeners:true }));
+    return structuredClone(entry);
   }
 
   list({ type, actor, sinceSeq = -1, limit = 200 } = {}) {
-    return this.entries.filter((entry) => entry.seq > sinceSeq && (!type || entry.type === type) && (!actor || entry.actor === actor)).slice(-limit);
+    return structuredClone(this.entries.filter((entry) => entry.seq > sinceSeq && (!type || entry.type === type) && (!actor || entry.actor === actor)).slice(-limit));
   }
 
   verify() {

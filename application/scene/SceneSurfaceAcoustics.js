@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {managedHostWorld} from './ManagedHostBindings.js';
 import {resolveObjectInteractionPoint,readTransform} from '../../modules/world/runtime/ObjectTransform.js';
-import {surfaceExposureSchema,readSurfaceExposure} from './SceneExposure.js';
+import {surfaceExposureSchema,readSurfaceExposureEvidence} from './SceneExposure.js';
 import {attachSurfaceConditions} from '../../modules/world/runtime/systems/SurfaceConditions.js';
 import {attachContactAcoustics} from '../../modules/world/runtime/systems/ContactAcoustics.js';
 
@@ -86,12 +86,13 @@ export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSo
   const keyOf=endpoint=>endpoint.objectId;
   const surfaceById=new Map(state.surfaces.map(row=>[row.id,row]));
   const sourceById=new Map(state.sources.map(row=>[row.id,row]));
-  const readExposure=key=>{
+  const readExposureEvidence=key=>{
     if(!active(key))return null;
     const rule=surfaceById.get(key)?.exposure;
     if(!rule)return null;
-    return readSurfaceExposure(records.get(key),physics,key,rule);
+    return readSurfaceExposureEvidence(records.get(key),physics,key,rule);
   };
+  const readExposure=key=>readExposureEvidence(key)?.exposed??null;
   function check(){if(closed||world.disposed||scene.getLifecycleState()==='closed')fail('SURFACE_ACOUSTICS_CLOSED');}
   function dispose(){
     if(closed)return;
@@ -99,7 +100,7 @@ export function mountSceneSurfaceAcoustics(scene,{surfaces,sources,snapshot,onSo
   }
   mounted.set(world,null);
   try{
-    conditions=attachSurfaceConditions(world,state.surfaces,{isActive:active,exposureOf:readExposure});
+    conditions=attachSurfaceConditions(world,state.surfaces,{isActive:active,exposureOf:readExposure,exposureEvidenceOf:readExposureEvidence});
     if(state.sources.length)contacts=attachContactAcoustics(world,{
       sources:state.sources.map(({id})=>({id})),sourceActive:active,
       observedSourceOf:endpoint=>active(keyOf(endpoint))?records.get(keyOf(endpoint)):null,

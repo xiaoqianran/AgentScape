@@ -1,3 +1,5 @@
+import {recordWorldEvidence} from '../runtime/WorldProvenance.js';
+
 export const INTERACTION_EVIDENCE_SCHEMA='agentscape.interaction-evidence';
 export const INTERACTION_EVIDENCE_VERSION=1;
 
@@ -53,6 +55,9 @@ export function recordInteractionEvidence(runtime,{targetId,capability,verified,
   const evidenceKey=key(worldRevisionId,target,normalizedCapability,source,partName);
   store(runtime).delete(evidenceKey);store(runtime).set(evidenceKey,evidence);
   runtime.trace?.emit?.('interaction.verified',{evidence:clone(evidence)},{actor:'runtime'});
+  // Preserve only the verified receipt identity and verification scope, not raw tool results.
+  recordWorldEvidence(runtime,{kind:'interaction.verified',subject:target,evidence:{capability:normalizedCapability,source,
+    commandId:evidence.commandId??null,partName:partName??null,worldRevisionId,physicsVerified:resultSummary?.physicsVerified??null}});
   return clone(evidence);
 }
 
