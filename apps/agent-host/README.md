@@ -206,6 +206,22 @@ node apps/agent-host/create-world.mjs "复核同一份邮站候选" polar-releas
 
 成功输出 `world.json`（可打开的初始世界）、`world-after-use.json`（体验后存档）及 `resident-evidence.json`（真实动作 Job）。运行 `npm run dev` 后进入 `/apps/starter/` →「打开存档」选择 `world.json`（Starter 限 256 KiB，左侧拿杯课程不适用于新场景）；较大的包可用 SDK 的 `AgentScape.open({bundle,canvas})`。世界包只保存内容，不授予其他宿主运行配方的权限。`--proposal` 的结果标作本地重放，而不是一次新的在线生成；自动化测试使用明确标记的 synthetic fixture。
 
+### 同一入口：用两个独立设备完成一个实测目标
+
+`--process` 启用可选的水热工艺宿主。只想体验时不需要模型、API 密钥或 GPU：
+
+```sh
+node apps/agent-host/create-world.mjs "修复间" dew-review --process --proposal examples/evolution/dew-workshop.json --approve
+```
+
+在 Starter 的「打开存档」选择 `dew-review/world.json` 可看实际布局与几何。Starter 只负责打开世界，**不加载工艺控制权限**。同目录 `resident-evidence.json` 可看实际选择顺序、作业、基线和目标后的温度／水量；`process-checkpoint.json` 是带状态的宿主检查点，并非可独立授予权限的安装包。
+
+换成在线作者时使用已有 `--env-file=.env.local`，去掉 `--proposal`，第一次也去掉 `--approve`。每次只向已配置服务请求一次，55 秒、最多 2200 输出 token，不自动重试。先看 `candidate-raw.json`、`trial-report.json`；通过后可用 `--proposal .../blueprint.json --approve` 离线重新试验和批准。非法声明或试验未通过时不会创建正式世界。
+
+**谁能决定什么？** 作者提供 4–8 个部件的名字、颜色、形状、尺寸和布局，以及哪两个控制件给同一物体供热、供水、从哪个储罐取水。宿主用现有机械草稿、可信电表／热模型／种植床和两组隔离布局检验每个控制件。居民根据当前目标缺口，仅从自己实际看见的用途里选；它可以走回以前看见的位置，但必须重新感知并产生新的真实物理回执，才会启动相应效果。最后用另一套宿主读数检查温度与水量，而非听模型宣称成功。默认是 22°C 且 0.4 L，可由可信调用方设置 `thresholds: {bedC, soilL}`。
+
+**边界：** 这是一种受限的两输入资源工艺，不是通用电路或任意新物理模型。两种控制件都编译成物理滑杆（名称、颜色不使滑杆成为真实旋钮）。目标读数是宿主向居民提供的工艺仪表，不代表角色有全知传感器。给已批准宿主的 `session.save()/reopen(bundle,newPolicy)` 可恢复进度，最新 8 个已知检查点需要新的使用策略；新进程不可仅凭旧 JSON 继承使用权。居民目前是按目标缺口和距离选择的确定性策略，不冒称第二个外部 LLM。
+
 ## 按需世界创造 Agent（Evolution Creator）
 
 `createEvolutionCreator`（`apps/agent-host/EvolutionCreator.js`）是现有 Node Agent Host 的可选可信入口。它复用 TaskModelClient 和能力候选的隔离验收，不增加 Agent 框架、常驻进程或运行依赖。

@@ -1,0 +1,87 @@
+{
+  "name": "盐港雾器修复间",
+  "objects": [
+    {
+      "id": "reed",
+      "label": "桅灯温柄",
+      "at": [
+        -0.4,
+        2.7
+      ],
+      "shape": "cylinder",
+      "width": 0.4,
+      "height": 0.42,
+      "color": "#74664b",
+      "accent": "#e7c17f"
+    },
+    {
+      "id": "pearl",
+      "label": "收露闸杆",
+      "at": [
+        0.9,
+        4.8
+      ],
+      "shape": "box",
+      "width": 0.5,
+      "height": 0.52,
+      "color": "#536b71",
+      "accent": "#a3c9b9"
+    },
+    {
+      "id": "linen",
+      "label": "复原基床",
+      "at": [
+        3.7,
+        4.9
+      ],
+      "shape": "box",
+      "width": 1.1,
+      "height": 0.66,
+      "color": "#724c43",
+      "accent": "#bc9e7b"
+    },
+    {
+      "id": "cistern",
+      "label": "降露桶",
+      "at": [
+        -3.8,
+        4.4
+      ],
+      "shape": "cylinder",
+      "width": 0.95,
+      "height": 1.2,
+      "color": "#3c555e",
+      "accent": "#b0bbad"
+    },
+    {
+      "id": "beacon",
+      "label": "雾航标",
+      "at": [
+        -3,
+        6.2
+      ],
+      "shape": "cylinder",
+      "width": 0.35,
+      "height": 1.45,
+      "color": "#513f46",
+      "accent": "#dab579"
+    }
+  ],
+  "links": [
+    {
+      "kind": "irrigate",
+      "control": "pearl",
+      "bed": "linen",
+      "reservoir": "cistern",
+      "skill": "release_dew",
+      "description": "向复原基床供给有限的露水"
+    },
+    {
+      "kind": "heat",
+      "control": "reed",
+      "bed": "linen",
+      "skill": "warm_substrate",
+      "description": "向基床接通加热"
+    }
+  ]
+}
