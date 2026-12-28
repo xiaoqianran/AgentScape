@@ -45,6 +45,10 @@
 
 `WorldIR.interactions` 仍兼容原五类命令；新名称可携带 `name`（原始注册名）、`source`、`partName` 和有限 JSON `args`。编译仅生成意图命令，旧命令重新编译时保留支撑对象与状态转换参数，不采信序列化的 effect/verifier。声明式世界的预准入目前能检查已解析 asset manifest 的关节合约；未知提供者输出诊断，读取草稿无需安装提供者。已有 owner Skill 通过同一授权的 `interactScene` 交给 live Scene resolver/Job 执行；真实 Job 及原账本是新式命令唯一验收来源，不复制假造证明。受限居民仍走既有 ActorRoleRegistry 与逐次观察/授权协议；这次不新增居民可执行的能力族，也不赋予居民 owner Skill 权限。
 
+### 多物体组合与居民执行
+
+已有 SkillRecipe 的槽位表示参与角色，而不是固定家具类型。多成员在各物体原有 purpose 中声明同一 recipe/version/group 与不同 slot；单槽旧 purpose 不变。只从当前 actor-view 可见且被宿主批准的对象读取描述，在完整、无歧义的组合之间选择；不在整个世界猜测替代成员。动作标识保留全部实际槽位 ID（旧单槽格式不变），本次选择的 record incarnation 只在内存持有，不当作跨进程授权。每步检查原授权、当前实体和能力；多人用现有预约机制排除任一成员相交的组合。首个多槽执行切片复用既有 asset-articulation 角色族，不给予任意原生操作、project callback 或 owner 工具权限。组合失败无整体成功或奖励；独立 Job 和当前验收证据仍不可用旧回执替换。重复 group 导致槽位歧义时不猜绑定，组合可进一步由内容作者明确。湿度等条件仍是宿主的可选传感器，不是引擎普适规则；本轮只复用现有湿度条件，未声称增加新传感器。
+
 ## 首轮候选试验与批准接口
 
 `proposeSkillCandidate` 是宿主的按需触发入口：输入已授权的问题摘要和最多 24 种候选动作能力，一次调用可替换 provider（明确标记 synthetic／rule／llm），超时或失败不重试。提议必须是受大小限制的 `agentscape.skill-candidate` JSON：技能配方和一个声明式世界草稿（已有环境的版本化入口、有限实体、机械草稿／AssetRecipe／资产引用）。不接受代码、目录、站外链接、权限或验收结论。默认隔离工厂只接受宿主允许的内置环境与内置引用及安全的内联数据；未知或外部哈希引用不会自动下载、导入或激活。

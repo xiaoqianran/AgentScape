@@ -6,7 +6,9 @@ const count=z.int().nonnegative();
 const dayOf=minute=>Math.floor(minute/1440),maxUses=64;
 const dynamic=key=>key.startsWith('use:');
 const key='[A-Za-z][A-Za-z0-9_-]{0,63}',version='\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}';
-export const useKey=z.string().regex(new RegExp('^use:'+key+':'+key+'@'+version+'$'));
+// Multi-slot offers add the remaining concrete entity IDs in recipe slot order.
+export const useKey=z.string().regex(new RegExp('^use:'+key+':'+key+'@'+version+'(?::'+key+'){0,7}$'))
+  .refine(action=>{const parts=action.split(':'),targets=[parts[1],...parts.slice(3)];return new Set(targets).size===targets.length;});
 export const isUse=action=>typeof action==='string'&&dynamic(action);
 const jobId=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const effect=z.strictObject({kind:z.literal('resident-game-rule'),policyId:z.string().regex(new RegExp('^'+key+'$')),

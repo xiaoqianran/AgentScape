@@ -1,5 +1,6 @@
 import {managedHostWorld} from '../../../../application/scene/ManagedHostBindings.js';
 import {compileInteractionContract} from '../../../../modules/world/runtime/interaction/InteractionContract.js';
+import {residentArticulationHints} from '../../../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 import {rigidBodyActions} from '../../../../modules/world/runtime/interaction/ManipulationActions.js';
 
 // Static, already-seen descriptions only. Do not call scene.inspect, provider
@@ -17,7 +18,17 @@ export function describePerceivedPurpose(scene,item){
     if(part.joint?.type==='revolute')caps.push({source:'asset',name:'rotateJoint',partName});
   }
   for(const hint of item.actionHints??[])if(hint.source==='native-physics')caps.push({source:hint.source,name:hint.name,...(hint.partName?{partName:hint.partName}:{})});
-  return {purposes:record.purposes,capabilities:caps};
+  // Internal identity and grant-bindable hints; rank exposes neither record
+  // handles nor asset identities to the resident/model.
+  return {purposes:record.purposes,capabilities:caps,incarnation:record,
+    roleHints:record.purposes.some(p=>p.slot)?residentArticulationHints(record):[]};
+}
+
+// Host-only incarnation check, after caller's object grant. It returns no state
+// and does not invoke owner/provider visibility callbacks.
+export function currentPurposeIncarnation(scene,id,record){
+  const world=managedHostWorld(scene);
+  return world.store.has(id)&&world.store.get(id)===record&&record.active!==false;
 }
 
 // Model policies receive only own outcomes and explicit proximal observations,
