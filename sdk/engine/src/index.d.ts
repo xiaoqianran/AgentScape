@@ -83,6 +83,9 @@ export interface MechanicalMotion {
 export interface MechanicalDraft {
   schema:'agentscape.mechanical-draft';schemaVersion:1;name:string;type:string;
   components:MechanicalComponent[];motions:MechanicalMotion[];
+  body?:'fixed'|'dynamic';
+  /** Validated against the top face of an actual fixed root box, not visual geometry. */
+  surfaces?:Array<{id:string;localPosition:Vec3;size:[number,number]}>;
 }
 export interface ReviewPhysics { body: 'fixed' | 'dynamic'; mass: number; friction: number; colliders?: Array<{shape:'box';halfExtents:Vec3;translation?:Vec3}> }
 export interface InteractionReview { proposalId:string; confirmed:true; physics:ReviewPhysics; parts?: Array<{id:string;node:string;parent?:string;motionHypothesisId?:string;physics:ReviewPhysics;

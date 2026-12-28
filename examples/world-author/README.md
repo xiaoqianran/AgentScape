@@ -41,7 +41,7 @@ available, this works offline):
 
 ~~~sh
 npm init -y
-npm install --offline --ignore-scripts --no-audit --no-fund ./agentscape3d-engine-1.2.0.tgz ./three-0.187.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./agentscape3d-engine-1.3.0.tgz ./three-0.188.0.tgz
 # Copy examples/world-author/author.mjs here, unchanged.
 node author.mjs
 ~~~
