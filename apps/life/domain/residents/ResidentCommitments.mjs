@@ -6,6 +6,9 @@ import {managedHostWorld} from '../../../../application/scene/ManagedHostBinding
 import {compileSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
 import {recipeIdentity,installationDigest} from './ResidentInstallations.mjs';
 import {verifiedPhysicalJob} from './ResidentEffects.mjs';
+import {purposeKey} from '../../../../modules/world/spec/ObjectPurposes.js';
+import {useKey} from './ResidentMemory.mjs';
+import {defaultProfile,residentInterestLevel} from './ResidentPlanner.mjs';
 
 const key=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),hash=z.string().regex(/^[a-f0-9]{64}$/);
 const integer=z.int().nonnegative(),limit=8,dayOf=m=>Math.floor(m/1440);
@@ -106,4 +109,127 @@ export function residentCommitments(definitions,recipes){
     return {worldKey:scope.worldKey,actorId:scope.actorId,entries:[...keep,next]};
   }
   return {prefer,begin,settle};
+}
+
+const growthLimit=24,goalChoicesLimit=8,goalDays=z.int().min(2).max(7);
+const interest=z.strictObject({need:purposeKey,level:z.int().min(1).max(100),minute:integer});
+const objective=z.strictObject({action:useKey,need:purposeKey,target:goalDays,days:integer.max(7),
+  since:integer,minute:integer,lastDay:integer.optional(),lastJob:z.string().regex(/^job_[0-9a-f-]{36}$/).optional(),blocks:integer.max(2),
+  source:z.enum(['reflection','model']),status:z.enum(['active','completed','abandoned'])})
+  .refine(g=>g.since<=g.minute&&g.days<=g.target&&(g.days===0)===(g.lastDay===undefined)&&
+    (g.days===0)===(g.lastJob===undefined)&&(g.lastDay===undefined||g.lastDay>=dayOf(g.since)&&g.lastDay<=dayOf(g.minute))&&(g.status==='completed')===(g.days===g.target));
+export const residentGrowthSchema=z.strictObject({worldKey:z.uuid(),actorId:key,
+  interests:z.array(interest).max(growthLimit),probeDay:integer.optional(),goal:objective.optional()})
+  .refine(g=>new Set(g.interests.map(i=>i.need)).size===g.interests.length);
+
+export function assertResidentGrowthScope(state,scope){
+  const g=state?.growth;
+  if(!g)return;
+  if(!scope||!Number.isSafeInteger(scope.gameMinute)||scope.gameMinute<0||g.worldKey!==scope.worldKey||g.actorId!==scope.actorId||
+    (g.probeDay??0)>dayOf(scope.gameMinute)||g.interests.some(i=>i.minute>scope.gameMinute)||
+    g.goal&&g.goal.minute>scope.gameMinute)throw Error('LIFE_GROWTH_SCOPE_MISMATCH');
+}
+
+const growthPlans=new WeakMap(),growthUses=new WeakMap();
+const sameScope=(a,b)=>a&&b&&a.worldKey===b.worldKey&&a.actorId===b.actorId&&a.gameMinute===b.gameMinute;
+const innate=(state,need)=>Object.hasOwn(state.profile??defaultProfile,need)||['energy','enjoyment'].includes(need);
+
+// Only a current, authorized offer can inform an objective or learning; it
+// must still pass the existing action admission when actually executed.
+export function withResidentGrowth(intent,state,scope){
+  assertResidentGrowthScope(state,scope);
+  const source=intent.view?.offers??intent.ranked??[],candidate=new Map(),blocked=new Set();
+  const allowed=intent.view&&new Set(intent.view.actions);
+  for(const x of source){
+    if(candidate.size>=128)break;
+    if(allowed&&!allowed.has(x.action)||candidate.has(x.action)||!useKey.safeParse(x.action).success||!purposeKey.safeParse(x.need).success)continue;
+    candidate.set(x.action,x.need);
+    if(x.experience?.status==='blocked')blocked.add(x.action);
+  }
+  const {gameMinute}=scope,day=dayOf(gameMinute),prior=state.growth?.goal;
+  const goal=prior?.status==='active'&&day-dayOf(prior.minute)<3?prior:undefined;
+  const grows=state.growth?.interests??[],canProbe=state.growth?.probeDay!==day;
+  const explore=canProbe&&[...candidate].find(([action,need])=>!innate(state,need)&&!residentInterestLevel(state,need,gameMinute)
+    &&!blocked.has(action));
+  const preferred=goal?.lastDay!==day&&candidate.has(goal?.action)?goal.action:
+    !goal&&explore?explore[0]:undefined;
+  const growth={},selected=[...(goal&&candidate.has(goal.action)?[goal.action]:[]),...candidate.keys()];
+  const choices=[...new Set(selected)].slice(0,goalChoicesLimit);
+  growthPlans.set(growth,{scope:{...scope},candidate,choices:new Set(choices),canAbandon:!!goal});
+  const view=intent.view?{...intent.view,growth:{interests:grows
+    .map(x=>({need:x.need,level:residentInterestLevel(state,x.need,gameMinute)})).filter(x=>x.level),
+    goalChoices:choices.map(actionId=>({actionId,need:candidate.get(actionId)})),
+    ...(goal?{goal:{days:goal.days,target:goal.target,available:candidate.has(goal.action),
+      ...(candidate.has(goal.action)?{actionId:goal.action}:{})}}:{})}}:undefined;
+  if(!preferred)return {...intent,growth,...(view?{view}:{})};
+  const agenda=[...new Set([preferred,...intent.agenda])].slice(0,5);
+  const ranked=intent.ranked&&[...intent.ranked].sort((a,b)=>Number(b.action===preferred)-Number(a.action===preferred));
+  return {...intent,growth,choice:preferred,agenda,...(ranked?{ranked}:{}),
+    ...(intent.utility?{utility:{...intent.utility,preferred,agenda}}:{}),
+    ...(view?{view:{...view,preferred,agenda}}:{})};
+}
+
+const growthResponse=z.union([
+  z.strictObject({actionId:useKey,days:goalDays}),
+  z.strictObject({abandon:z.literal(true)})
+]);
+export function residentGrowthChoice(ticket,input){
+  const plan=growthPlans.get(ticket),r=growthResponse.safeParse(input);
+  if(!plan||!r.success)return null;
+  const proposal=r.data;
+  return 'abandon' in proposal?plan.canAbandon?proposal:null:plan.choices.has(proposal.actionId)?proposal:null;
+}
+
+// Called by ResidentAffordances only after the trusted executor's live,
+// physics-required recipe succeeded. A report, model response or reloaded
+// historical receipt cannot be replayed as a learning event.
+export function markResidentGrowthUse(use,{scene,actor,action,scope,authorized}){
+  if(!use?.verified||!scope||scope.actorId!==actor||typeof authorized!=='function')return;
+  growthUses.set(use,{scene,action,scope:{...scope},revision:scene.getRevision(),authorized});
+}
+
+export function advanceResidentGrowth(state,decision,ok,scope){
+  const plan=growthPlans.get(scope?.growthIntent);
+  if(!plan||!sameScope(plan.scope,scope))return;
+  assertResidentGrowthScope(state,scope);
+  const minute=scope.gameMinute,day=dayOf(minute),{action,use}=decision;
+  const previous=state.growth,interests=(previous?.interests??[]).filter(i=>residentInterestLevel(state,i.need,minute));
+  let goal=previous?.goal,probeDay=previous?.probeDay;
+  if(goal?.status==='active'&&day-dayOf(goal.minute)>=3)goal={...goal,status:'abandoned',minute};
+  const proposal=decision.source==='model'?residentGrowthChoice(scope.growthIntent,decision.goal):null;
+  growthPlans.delete(scope.growthIntent);
+  const start=(action,target,source)=>({action,need:plan.candidate.get(action),target,days:0,since:minute,minute,blocks:0,status:'active',source});
+  if(proposal){
+    if('abandon' in proposal){if(goal?.status==='active')goal={...goal,status:'abandoned',minute};}
+    else if(goal?.status!=='active'||goal.action!==proposal.actionId)goal=start(proposal.actionId,proposal.days,'model');
+    else if(proposal.days!==goal.target&&proposal.days>goal.days)goal={...goal,target:proposal.days,minute};
+  }
+  const need=plan.candidate.get(action),proof=growthUses.get(use);
+  if(proof)growthUses.delete(use);
+  let learned=false;
+  if(ok&&need&&proof&&proof.scene===scope.scene&&proof.action===action&&sameScope(proof.scope,scope)){
+    try{learned=proof.revision===scope.scene.getRevision()&&proof.authorized()===true;}catch{/* No current authorization. */}
+  }
+  if(need&&!innate(state,need)&&!residentInterestLevel(state,need,minute))probeDay=day;
+  if(learned&&!innate(state,need)){
+    const level=Math.min(100,(residentInterestLevel(state,need,minute)??20)+12);
+    const i=interests.findIndex(x=>x.need===need);
+    if(i>=0)interests.splice(i,1);
+    interests.push({need,level,minute});
+  }
+  // Without a model, a successful novel experience can become a resident's
+  // own multi-day revisit objective. Host-configured commitments stay separate.
+  if(learned&&!proposal&&!innate(state,need)&&goal?.action!==action&&goal?.status!=='active')goal=start(action,2,'reflection');
+  if(goal?.status==='active'&&goal.action===action){
+    if(learned&&goal.lastDay!==day&&goal.lastJob!==use.jobs.at(-1)){
+      const days=goal.days+1;
+      goal={...goal,days,lastDay:day,lastJob:use.jobs.at(-1),minute,blocks:0,status:days===goal.target?'completed':'active'};
+    }else if(!ok){
+      const blocks=Math.min(2,goal.blocks+1);
+      goal={...goal,blocks,minute,status:blocks===2?'abandoned':'active'};
+    }
+  }
+  if(!previous&&!interests.length&&probeDay===undefined&&!goal)return;
+  return {worldKey:scope.worldKey,actorId:scope.actorId,interests:interests.slice(-growthLimit),
+    ...(probeDay!==undefined?{probeDay}:{}),...(goal?{goal}:{})};
 }

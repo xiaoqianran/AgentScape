@@ -7,10 +7,11 @@ const code = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test
 const CREATOR_PROMPT = [
   'Design one new data-only world capability candidate for the supplied problem.',
   'Return only JSON: {schema:"agentscape.skill-candidate",schemaVersion:1,recipe,world}.',
+  'When asked to shorten a reproduced procedure on its original world, only {recipe} is necessary: preserve the slots and use a new semantic version. The host supplies the original world and independent tests.',
   'recipe={schema:"agentscape.skill-recipe",schemaVersion:1,id,version:"1.0.0",description,slots:[string],steps:[{slot,source,name,partName?,args:{}}]}.',
   'Only choose the listed existing source/name capabilities. A recipe combines them; it does not install new executors.',
   'world={name,environment:{type:"builtin",id},models:[{id,asset,position:[x,y,z],level?,purposes?}]}. Each slot names a model id.',
-  'For a resident creation set purposes:[{need,recipe,version}] naming its recipe. This is only a need hint, never a reward or permission.',
+  'For a resident creation set purposes:[{need,recipe,version}] naming its recipe. For a multi-object work put one model per slot with purposes:[{need,recipe,version,slot,group}]; use that model id as slot and the same group ID on every member. A purpose is only a hint, never a reward or permission.',
   'Prefer precise dimensions, purposeful geometry, sufficient clearances, reachable interaction sites and stable support.',
   'For original interactive objects, use asset={schema:"agentscape.mechanical-draft",schemaVersion:1,name,type,components,motions}.',
   'Each component={id,parent:null|groupId,shape:"box"|"sphere"|"cylinder"|"group",position:[x,y,z],size:[x,y,z],color:"#RRGGBB",collision:boolean}.',
@@ -21,10 +22,10 @@ const CREATOR_PROMPT = [
 ].join(' ');
 
 function problemOf(trigger) {
-  if (!trigger || !['user-request','failed-job'].includes(trigger.kind) ||
+  if (!trigger || !['user-request','resident-observation','failed-job'].includes(trigger.kind) ||
       typeof trigger.id!=='string' || typeof trigger.summary!=='string') throw fail('EVOLUTION_TRIGGER_INVALID');
   const problem = {id:trigger.id, summary:trigger.summary};
-  if (trigger.kind==='user-request') return {problem,source:{kind:trigger.kind}};
+  if (trigger.kind!=='failed-job') return {problem,source:{kind:trigger.kind}};
   // Trusted Node host reads the real terminal job rather than a model's claim.
   const job = trigger.scene?.getJob?.(trigger.jobId);
   if (!job || job.id!==trigger.jobId || job.status!=='failed' ||
@@ -127,7 +128,7 @@ export function createEvolutionCreator({
       (provider && typeof provider.propose!=='function'))
     throw fail('EVOLUTION_CREATOR_CONFIG_INVALID');
   let active=false;
-  return async function create({trigger,capabilities,criteria,cases,openTrial,signal}) {
+  return async function create({trigger,capabilities,criteria,cases,openTrial,signal,prepareCandidate}) {
     if (active) throw fail('EVOLUTION_CREATOR_BUSY');
     const {problem,source} = problemOf(trigger);
     const plan = structuredClone({capabilities,criteria,cases});
@@ -139,7 +140,7 @@ export function createEvolutionCreator({
         provider,configuration,request,maxAttempts,maxTokens,timeoutMs,maxElapsedMs,signal,onUsage,onRound,onCandidate,
         evaluate:({propose,signal})=>proposeSkillCandidate({problem,...plan,
           provider:{kind:provider?.kind??'llm',id:provider?.id??providerId,propose:({signal})=>propose(signal)},
-          openTrial,timeoutMs,signal,adaptProposal})});
+          openTrial,timeoutMs,signal,adaptProposal:prepareCandidate?async data=>prepareCandidate(adaptProposal?await adaptProposal(data):data):adaptProposal})});
       return {...result,source:{...source,problemId:problem.id}};
     } finally { active=false; }
   };

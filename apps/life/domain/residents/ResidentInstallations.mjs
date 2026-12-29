@@ -18,7 +18,7 @@ export const installationLimit=8;
 // Read old single-row saves without pretending they had the new proof fields.
 export const legacyInstallation=z.strictObject({worldKey:z.string(),visitMinute:minute,digest:z.string().min(1),id:z.string().min(1)});
 export const installationApproval=z.strictObject({schemaVersion:z.literal(2),worldKey:z.uuid(),visitMinute:minute,
-  digest:hash,id,draftSha256:hash,recipe:recipeRef,position,need:purposeKey.optional()});
+  digest:hash,id,draftSha256:hash,recipe:recipeRef,position,need:purposeKey.optional(),group:id.optional(),slot:purposeKey.optional()});
 const installed=installationApproval.extend({assetId:z.string().regex(/^asset_[a-f0-9]{64}$/),
   resourceSha256:hash,definitionSha256:hash});
 export const installationCollection=z.array(z.union([installed,legacyInstallation])).max(installationLimit);
@@ -28,7 +28,7 @@ const same=(a,b)=>canonicalJson(a)===canonicalJson(b);
 const ref=r=>r.id+'@'+r.version;
 // Earlier approvals had one fixed purpose. New drafts carry their own hint;
 // neither the hint nor its saved copy grants permission or an effect.
-export const installationPurpose=r=>({need:r.need??'enjoyment',recipe:r.recipe.id,version:r.recipe.version});
+export const installationPurpose=r=>({need:r.need??'enjoyment',recipe:r.recipe.id,version:r.recipe.version,...(r.group?{slot:r.slot,group:r.group}:{})});
 
 export function readInstallations(record,gameMinute){
   if(!record)return [];
@@ -37,8 +37,16 @@ export function readInstallations(record,gameMinute){
   const rows=record.installations??(record.installation?[record.installation]:[]);
   if(rows.length>installationLimit||new Set(rows.map(r=>r.id)).size!==rows.length||
     rows.some((r,i)=>r.worldKey!==record.worldKey||r.visitMinute>record.claimedStudioMinute||
-      record.claimedStudioMinute===undefined||i>0&&r.visitMinute<=rows[i-1].visitMinute))
+      record.claimedStudioMinute===undefined||i>0&&r.visitMinute<rows[i-1].visitMinute))
     throw fail('LIFE_INSTALLATION_CONFLICT');
+  const visits=new Map();
+  for(const r of rows){
+    const members=visits.get(r.visitMinute)??[];
+    if(Boolean(r.group)!==Boolean(r.slot)||members.some(m=>!r.group||r.group!==m.group||r.digest!==m.digest||
+      r.recipe?.sha256!==m.recipe?.sha256||r.slot===m.slot))throw fail('LIFE_INSTALLATION_CONFLICT');
+    members.push(r);visits.set(r.visitMinute,members);
+  }
+  if([...visits.values()].some(m=>m[0].group&&(m.length<2||m[0].group!==m[0].id)))throw fail('LIFE_INSTALLATION_CONFLICT');
   const versions=new Map();
   for(const row of rows)if(row.schemaVersion===2){
     const key=ref(row.recipe),old=versions.get(key);
@@ -70,23 +78,24 @@ export async function planInstallations(record,catalog,gameMinute){
   if(catalog?.installation==null&&catalog?.installations==null)return {rows,pending:null};
   const {readApprovedLifeCatalogue}=await import('../../../agent-host/LifeStudioCreator.js');
   const handoffs=readApprovedLifeCatalogue(catalog);
-  let pending=null;
+  const pending=[];
   for(const entry of handoffs){
-    const a=entry.approval,old=rows.find(r=>r.id===a.id||r.visitMinute===a.visitMinute);
+    const a=entry.approval,old=rows.find(r=>r.id===a.id);
     if(a.worldKey!==record?.worldKey)throw fail('LIFE_INSTALLATION_CONFLICT');
     if(old){
       if(!sameApproval(old,a,record))throw fail('LIFE_INSTALLATION_CONFLICT');
       continue;
     }
-    if(rows.length>=installationLimit)throw fail('LIFE_INSTALLATION_LIMIT');
-    if(pending||record.claimedStudioMinute!==a.visitMinute||
+    if(rows.length+pending.length>=installationLimit)throw fail('LIFE_INSTALLATION_LIMIT');
+    if(rows.some(r=>r.visitMinute===a.visitMinute)||pending.length&&(!a.group||a.group!==pending[0].approval.group||
+      a.digest!==pending[0].approval.digest)||record.claimedStudioMinute!==a.visitMinute||
       record.bundle.project.objects.some(o=>o.id===a.id)||
       record.receipts.some(r=>r.status==='started')||record.playerRequests?.some(r=>r.status==='started')||
       rows.some(r=>r.schemaVersion===2&&ref(r.recipe)===ref(a.recipe)&&r.recipe.sha256!==a.recipe.sha256))
       throw fail('LIFE_INSTALLATION_CONFLICT');
-    pending=entry;
+    pending.push(entry);
   }
-  return {rows,pending};
+  return {rows,pending:pending.length?pending:null};
 }
 
 // Keep the authority decision in the existing resident affordance adapter.
@@ -130,9 +139,9 @@ export function installedDeviceGuard(scene,rows,record,catalog){
 // Stage in the unopened fresh host scene, and inspect the actual registered
 // root and moving-part colliders. A tiny resting/contact tolerance is not
 // a grant to place through other objects or the environment.
-export async function installApprovedDevice(scene,entry){
+async function stageDevice(scene,entry){
   const {approval,object}=entry;
-  if(object.id!==approval.id||!same(object.position,approval.position)||
+  if(object.id!==approval.id||!same(object.transform?.position??object.position,approval.position)||
     !same(object.purposes,[installationPurpose(approval)])||installationDigest(object.asset)!==approval.draftSha256||
     !same(recipeIdentity(entry.recipe),approval.recipe))throw fail('LIFE_INSTALLATION_PROOF_REQUIRED');
   const added=await scene.addModel(object);
@@ -150,9 +159,20 @@ export async function installApprovedDevice(scene,entry){
       throw Object.assign(fail('LIFE_INSTALLATION_PLACEMENT_BLOCKED'),{details:{id:approval.id,
         against:physics.provenanceOfCollider(hit.other),distance:hit.distance}});
   }
-  const bundle=(await scene.save()).value,actual=bundle.snapshot.objects.find(o=>o.id===approval.id);
-  const descriptor=bundle.assets.find(a=>a.id===actual?.assetId);
-  if(!actual||actual.assetId!==record.assetId||!descriptor)throw fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
-  return {bundle,row:installed.parse({...approval,assetId:actual.assetId,resourceSha256:descriptor.sha256,
-    definitionSha256:installationDigest(descriptor.definition)})};
+  return {approval,assetId:record.assetId};
+}
+
+export async function installApprovedDevices(scene,entries){
+  const staged=[];
+  for(const entry of entries)staged.push(await stageDevice(scene,entry));
+  // No checkpoint is published until every part, placement and resource validates.
+  const bundle=(await scene.save()).value;
+  const rows=staged.map(({approval,assetId})=>{
+    const actual=bundle.snapshot.objects.find(o=>o.id===approval.id);
+    const descriptor=bundle.assets.find(a=>a.id===actual?.assetId);
+    if(actual?.assetId!==assetId||!descriptor)throw fail('LIFE_AFFORDANCE_OBJECT_REJECTED');
+    return installed.parse({...approval,assetId,resourceSha256:descriptor.sha256,
+      definitionSha256:installationDigest(descriptor.definition)});
+  });
+  return {bundle,rows};
 }

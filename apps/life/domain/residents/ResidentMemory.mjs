@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import {districtAgenda,districtPreferred} from '../../districtActivities.js';
 import {canonicalJson} from '../../../../foundation/canonicalJson.js';
+import {purposeKey} from '../../../../modules/world/spec/ObjectPurposes.js';
 
 const count=z.int().nonnegative();
 const dayOf=minute=>Math.floor(minute/1440),maxUses=64;
@@ -17,7 +18,10 @@ const effect=z.strictObject({kind:z.literal('resident-game-rule'),policyId:z.str
   requested:z.int().min(1).max(20),before:count.max(100),after:count.max(100),actual:count.max(20)
 }).refine(e=>e.after===Math.min(100,e.before+e.requested)&&e.actual===e.after-e.before);
 export const useEvidence=z.discriminatedUnion('verified',[
-  z.strictObject({verified:z.literal(true),jobs:z.array(z.string().min(1).max(256)).min(1).max(16),effect:effect.optional()})
+  z.strictObject({verified:z.literal(true),jobs:z.array(z.string().min(1).max(256)).min(1).max(16),effect:effect.optional(),discovery:z.discriminatedUnion('kind',[
+      z.strictObject({kind:z.literal('experiment'),need:purposeKey}),
+      z.strictObject({kind:z.literal('reproduction'),need:purposeKey,teacher:purposeKey})
+    ]).optional()})
     .refine(use=>!use.effect||use.jobs.includes(use.effect.jobId)),
   z.strictObject({verified:z.literal(false),reason:z.string().min(1).max(160),stepReason:z.string().regex(/^[A-Z][A-Z0-9_]{0,100}$/).optional()})
 ]);
@@ -43,7 +47,7 @@ const fail=code=>Object.assign(new Error(code),{code});
 function sameOutcome(a,b){
   if(a.action!==b.action||a.source!==b.source||a.status!==b.status||a.use?.verified!==b.use.verified)return false;
   return b.use.verified?a.use.jobs?.length===b.use.jobs.length&&a.use.jobs.every((id,i)=>id===b.use.jobs[i])&&
-    canonicalJson(a.use.effect??null)===canonicalJson(b.use.effect??null):
+    canonicalJson(a.use.effect??null)===canonicalJson(b.use.effect??null)&&canonicalJson(a.use.discovery??null)===canonicalJson(b.use.discovery??null):
     a.use.reason===b.use.reason&&a.use.stepReason===b.use.stepReason;
 }
 

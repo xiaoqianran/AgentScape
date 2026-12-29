@@ -6,6 +6,12 @@ const level = z.int().min(0).max(100);
 export const profileSchema = z.strictObject({
   music:level.default(55), sociability:level.default(45), curiosity:level.default(50)
 });
+export const defaultProfile=Object.freeze(profileSchema.parse({}));
+export function residentInterestLevel(state,need,minute){
+  const row=state.growth?.interests.find(x=>x.need===need);
+  if(!row||!Number.isSafeInteger(minute)||row.minute>minute)return null;
+  return Math.max(0,row.level-4*Math.floor((minute-row.minute)/1440))||null;
+}
 export const bondSchema = z.strictObject({
   affinity:level, lastDay:z.int().nonnegative(), meetings:z.int().positive()
 });

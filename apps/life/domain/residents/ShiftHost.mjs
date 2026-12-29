@@ -8,10 +8,10 @@ import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapsho
 import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectTransform.js';
 import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPracticeBinding} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
-import {residentState,initial,plan,choose,advance,reservePolicyTransport,defaultPolicyTimeoutMs,validPolicyTimeout} from './ResidentRuntime.mjs';
+import {residentState,initial,plan,choose,advance,withResidentGrowth,assertResidentGrowthScope,reservePolicyTransport,defaultPolicyTimeoutMs,validPolicyTimeout} from './ResidentRuntime.mjs';
 import {residentCommitments,checkCommitmentScope} from './ResidentCommitments.mjs';
 import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
-import {legacyInstallation,installationCollection,planInstallations,installedDeviceGuard,installApprovedDevice} from './ResidentInstallations.mjs';
+import {legacyInstallation,installationCollection,planInstallations,installedDeviceGuard,installApprovedDevices,installationLimit} from './ResidentInstallations.mjs';
 import {workAction} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
 import {residentPolicyHistory,residentPolicyMemory} from './ResidentPerception.mjs';
@@ -59,6 +59,7 @@ const recentLimit=256,pageSize=128;
 const historyPage=z.strictObject({scope:z.string(),page:z.int().nonnegative(),walks:z.array(walkReceipt).length(pageSize)});
 const fileShape=z.strictObject({
   worldKey:z.uuid().optional(),installation:legacyInstallation.optional(),installations:installationCollection.optional(),
+  inventionDays:z.partialRecord(z.enum(residentIds),z.int().nonnegative()).optional(),
   playerVersion:z.int().nonnegative().optional(),claimedStudioMinute:z.int().nonnegative().optional(),
   peerState:residentState.optional(),autonomy:residentState.optional(),schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(recentLimit).optional()});
 const fail=code=>{throw Object.assign(new Error(code),{code});};
@@ -154,9 +155,10 @@ export async function withResidentShiftHost(options,serve){
       const events=clock.observe(principal).events.filter(isShift);
       if(!fileShape.safeParse(record).success||record.scope!==scope)fail('LIFE_SHIFT_BAD_CHECKPOINT');
       const gameMinute=clock.observe(principal).gameMinute;
-      for(const [index,state] of [record.autonomy,record.peerState].entries())checkCommitmentScope(state,{worldKey:record.worldKey,actorId:residentIds[index],gameMinute});
-      assertUseEpisodeScope(record.autonomy,{worldKey:record.worldKey,actorId:residentIds[0],gameMinute});
-      assertUseEpisodeScope(record.peerState,{worldKey:record.worldKey,actorId:residentIds[1],gameMinute});
+      for(const [index,state] of [record.autonomy,record.peerState].entries()){
+        const scope={worldKey:record.worldKey,actorId:residentIds[index],gameMinute};
+        checkCommitmentScope(state,scope);assertResidentGrowthScope(state,scope);assertUseEpisodeScope(state,scope);
+      }
       record.receipts=activeReceipts();
       if(new Set(record.receipts.map(r=>r.id)).size!==record.receipts.length||
           record.receipts.some(r=>!events.some(e=>e.id===r.id&&e.residentId===r.residentId&&
@@ -176,6 +178,8 @@ export async function withResidentShiftHost(options,serve){
       if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!r.activity&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
     const enabled=options.autonomy, resident=residentIds[0],catalog=enabled?.affordances;
+    const invention=enabled?.invention, inventionLifetime=new AbortController();
+    if(invention&&(typeof invention.propose!=='function'||typeof invention.onResult!=='function'))fail('LIFE_INVENTION_CONFIG');
     const sensing=createResidentSensing(enabled?.surfaceAcoustics);
     const restService=enabled?.rest==null?null:await import('./ResidentRest.mjs');
     const restConfig=restService?.validateRestConfiguration(enabled.rest);let restDefinitions=[];
@@ -190,9 +194,10 @@ export async function withResidentShiftHost(options,serve){
     scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
     const memoryScope=actorId=>({worldKey:record.worldKey,actorId,gameMinute:clock.observe(principal).gameMinute});
     const addOffers=(intent,actor,state,minute)=>{
-      if(!usage)return intent;
-      const offers=usage.rank(scene,actor,state,minute,memoryScope(actor));
-      return withResidentOffers(intent,goals?goals.prefer(offers,state,minute):offers);
+      const scope=memoryScope(actor),emergence=enabled?.emergence===true;
+      const offers=usage?.rank(scene,actor,state,minute,scope,{emergence})??[];
+      const result=withResidentOffers(intent,goals?goals.prefer(offers,state,minute):offers);
+      return emergence?withResidentGrowth(result,state,scope):result;
     };
     const duo=enabled?.policy==='duo';
     const localPlan=duo||enabled?.policy==='goap';
@@ -275,9 +280,9 @@ export async function withResidentShiftHost(options,serve){
       // prior installations remain independent, including when their current
       // trusted catalogue or permission has been withdrawn.
       if(installationPlan.pending){
-        const {bundle,row}=await installApprovedDevice(scene,installationPlan.pending);
+        const {bundle,rows}=await installApprovedDevices(scene,installationPlan.pending);
         const {installation,...previous}=record;
-        const installations=[...installationPlan.rows,row];
+        const installations=[...installationPlan.rows,...rows];
         // Check the next guard before publishing either new content or index.
         sensing.bind(scene);
         const next={...previous,installations,bundle:sensing.enabled?await sensing.save(scene):bundle};
@@ -297,7 +302,7 @@ export async function withResidentShiftHost(options,serve){
       const autonomy=(minute,privateView,ownerDiagnostics=false)=>{
         if(!enabled)return {};
         const state=record.autonomy??initial();
-        const {memory,profile,bond,goal,commitments,...visible}=state;
+        const {memory,profile,bond,goal,commitments,growth,...visible}=state;
         if(!privateView&&visible.history.some(e=>isUse(e.action)))visible.history=visible.history.map(e=>isUse(e.action)?{minute:e.minute,source:e.source,status:e.status,action:'object-use'}:e);
         if(privateView&&!ownerDiagnostics)visible.history=residentPolicyHistory(visible.history);
         let details={};
@@ -307,7 +312,7 @@ export async function withResidentShiftHost(options,serve){
           const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance,{requireRestProof:!!restConfig}).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
           const scoped=residentMemoryView(memory,memoryScope(resident));
-          details={...(commitments?{commitments}:{}),memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
+          details={...(ownerDiagnostics&&growth?{growth}:{}),...(commitments?{commitments}:{}),memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
         return {autonomy:{...visible,lesson:lesson(state.piano),...details,balance:wallet.balance,
           ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
@@ -318,7 +323,7 @@ export async function withResidentShiftHost(options,serve){
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
           fault:fault||v.fault,positions:poses,...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
-        const peer=record.peerState??initial();
+        const {growth:peerGrowth,...peer}=record.peerState??initial();
         const complete=record.receipts.filter(r=>r.status==='verified');
         const byId=new Map(events.map(e=>[e.id,e]));
         const label=r=>byId.get(r.id).label;
@@ -335,7 +340,7 @@ export async function withResidentShiftHost(options,serve){
             const {peer,...own}=r;return own;
           }),
           ...(allow(resident)?autonomy(v.gameMinute,true,p===principal):{}),
-          ...(duo&&allow(residentIds[1])?{peerState:{...peer,
+          ...(duo&&allow(residentIds[1])?{peerState:{...peer,...(p===principal&&peerGrowth?{growth:peerGrowth}:{}),
             ...(p===principal?{}:{history:residentPolicyHistory(peer.history)}),
             ...(peer.memory?{memory:p===principal?residentMemoryView(peer.memory,memoryScope(residentIds[1])):
               residentPolicyMemory(residentMemoryView(peer.memory,memoryScope(residentIds[1])))}:{}),
@@ -364,7 +369,7 @@ export async function withResidentShiftHost(options,serve){
             prepare(record.autonomy,enabled.profile,minute,locationOf(),finances(Math.floor(minute/1440)),{requireRestProof:!!restConfig}),
             prepare(record.peerState,enabled.peerProfile,minute,locationOf(residentIds[1]),undefined,{requireRestProof:!!restConfig})
           ];
-          if(usage)for(const [i,entry] of pair.entries())if(entry.ready)entry.intent=addOffers(entry.intent,residentIds[i],entry.state,minute);
+          if(usage||enabled?.emergence)for(const [i,entry] of pair.entries())if(entry.ready)entry.intent=addOffers(entry.intent,residentIds[i],entry.state,minute);
           const choices=coordinate(pair,minute);
           for(const i of [0,1]){
             const action=choices[i];
@@ -373,6 +378,14 @@ export async function withResidentShiftHost(options,serve){
             await perform(residentIds[i],state,{...intent,agenda:[action]},minute,{action,source:'rule'},
               action==='meet_peer'?pair[1]:null);
             if(action==='meet_peer')break;
+            // A demonstrated procedure is new evidence. The next resident gets
+            // its own fresh, authorized view before committing its reserved turn.
+            if(i===0&&enabled.emergence&&catalog?.share&&isUse(action)&&record.autonomy.history.at(-1)?.use?.verified&&pair[1].ready){
+              const next=prepare(record.peerState,enabled.peerProfile,minute,locationOf(residentIds[1]),undefined,{requireRestProof:!!restConfig});
+              next.intent=addOffers(next.intent,residentIds[1],next.state,minute);
+              pair[1]=next;
+              choices[1]=coordinate([{ready:false,state:record.autonomy,intent:pair[0].intent},next],minute)[1];
+            }
           }
         });
         let snapshot;
@@ -522,7 +535,7 @@ export async function withResidentShiftHost(options,serve){
           }
           const updatedWallet=residentWallet().status();
           const commitments=goals?.settle(state,goalResult,memoryScope(resident));
-          const next=advance({...state,...(commitments?{commitments}:{}),...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene});
+          const next=advance({...state,...(commitments?{commitments}:{}),...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene,growthIntent:intent.growth});
           // Align the next successful decision with the shared hour after short retries.
           if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
             next.next=minute+60-minute%60;
@@ -590,6 +603,55 @@ export async function withResidentShiftHost(options,serve){
         });
       }
       const api=Object.freeze({observe,
+        async approvedInventionBench(p,targets,reference){
+          authorize(p,true);
+          if(!Array.isArray(targets)||!targets.length||targets.length>installationLimit||
+            !(catalog?.installation||catalog?.installations))return null;
+          const {readApprovedLifeCatalogue}=await import('../../../agent-host/LifeStudioCreator.js');
+          // A pupil used a DIFFERENT target. Compare against the inventor's original
+          // independently tested work, not an easier geometry supplied by the pupil.
+          const entries=readApprovedLifeCatalogue(catalog).filter(e=>e.approval.recipe.id+'@'+e.approval.recipe.version===reference);
+          const first=entries[0];
+          if(!first?.trialWorld||new Set(entries.map(e=>e.approval.digest)).size!==1||
+            targets.length!==first.recipe.recipe.slots.length||
+            !entries.every(e=>installedRows.some(r=>r.id===e.approval.id&&r.digest===e.approval.digest)&&allowInstalled(e.approval.id)))return null;
+          return {world:first.trialWorld,...first.recipe,cases:first.trialCases};
+        },
+        claimResidentProblem(p,who=resident){
+          authorize(p,true);
+          if(!residentIds.includes(who))fail('LIFE_SHIFT_BAD_RESIDENT');
+          return enqueue(async()=>{
+            const minute=clock.observe(principal).gameMinute,day=Math.floor(minute/1440);
+            const state=who===resident?record.autonomy:record.peerState;
+            const event=state?.history.at(-1),attempt=event?.use;
+            const revise=attempt?.verified===true&&attempt.discovery?.kind==='reproduction'&&attempt.jobs?.length>0;
+            if(!enabled||record.autonomy?.paused||!event||!isUse(event.action)||event.minute>minute||
+              Math.floor(event.minute/1440)!==day||(!revise&&!(event.status==='blocked'&&attempt?.verified===false))||
+              record.claimedStudioMinute>=minute||record.inventionDays?.[who]>=day)return null;
+            // A resident sees only its own current, permitted problem. Send structural
+            // operations, not owner diagnostics, hidden state, coordinates or peer memory.
+            const [,target,reference,...others]=event.action.split(':');
+            if(![target,...others].every(id=>grant?.({actor:who,target:id,request:null})===true))return null;
+            const compiled=catalog?.recipes?.find(e=>e.recipe.id+'@'+e.recipe.version===reference);
+            if(!compiled)return null;
+            const bindings=new Map(compiled.recipe.slots.map((slot,i)=>[slot,[target,...others][i]]));
+            if(!compiled.recipe.steps.every(s=>grant({actor:who,target:bindings.get(s.slot),request:{action:'invoke',actor:who,
+              target:bindings.get(s.slot),source:s.source,name:s.name,...(s.partName?{partName:s.partName}:{}),args:s.args}})===true))return null;
+            // Only send the currently authorized operation the resident performed,
+            // never owner test criteria, instance coordinates or another actor's memory.
+            const operations=compiled.recipe.steps.map(({slot,source,name,partName,args})=>({slot,source,name,
+              ...(partName?{partName}:{}),...(args&&Object.keys(args).length?{args}:{})}));
+            const reason=residentPolicyHistory([event])[0].use?.reason;
+            const summary=(revise?'I reproduced this procedure. Return a shorter recipe on the same slots and original test world, with a new version.':
+              'My attempted use did not verify. Invent and test a procedure for its intended use.')+
+              ' Observed procedure: '+JSON.stringify({reference,description:compiled.recipe.description,
+                ...(reason?{reason}:{}),slots:compiled.recipe.slots,steps:operations});
+            if(summary.length>2000)return null;
+            await persist({...record,claimedStudioMinute:minute,inventionDays:{...record.inventionDays,[who]:day}});
+            return {visitMinute:minute,id:'invention_'+who+'_'+minute,summary,residentId:who,
+              ...(revise?{baseline:{reference,steps:attempt.jobs.length,targets:[target,...others]}}:{})};
+          });
+        },
         claimStudioVisit(p){
           if(closed||p!==principal)fail('LIFE_STUDIO_FORBIDDEN');
           return enqueue(async()=>{
@@ -691,7 +753,17 @@ export async function withResidentShiftHost(options,serve){
           // A second wake during model I/O services obligations without waiting
           // for or duplicating that decision. Ordinary rule callers may join.
           if(prior||running)return waitDecision&&typeof policy!=='function'?running??prior:undefined;
-          running=cycle().catch(onFault).finally(()=>{running=null;});
+          running=cycle().catch(onFault).then(async()=>{
+            if(closed||fault||!invention)return;
+            // Isolated trials run outside the world mutation queue; issues in an
+            // optional inventor must never stop the resident clock. No auto-approval.
+            for(const residentId of duo?residentIds:[resident]){
+              try{
+                const r=await invention.propose({host:api,principal,residentId,signal:inventionLifetime.signal});
+                if(!closed&&r?.status!=='no-problem')await invention.onResult(r,residentId);
+              }catch{if(!closed)console.warn('Life invention unavailable');}
+            }
+          }).finally(()=>{running=null;});
           running.catch(()=>{}); // Also observe background failure.
           return waitDecision?running:undefined;
         });
@@ -700,6 +772,6 @@ export async function withResidentShiftHost(options,serve){
         tick(false).catch(()=>{fault=true;clearInterval(timer);}).finally(()=>{pending=false;});
       },pollMs);
       return await serve(api);
-    }finally{closed=true;unbindScreen();controller?.abort();clearInterval(timer);await tail;await running?.catch(()=>{});scene.close();}
+    }finally{closed=true;inventionLifetime.abort();unbindScreen();controller?.abort();clearInterval(timer);await tail;await running?.catch(()=>{});scene.close();}
   });
 }

@@ -5,9 +5,9 @@ import {rigidBodyActions} from '../../../../modules/world/runtime/interaction/Ma
 
 // Static, already-seen descriptions only. Do not call scene.inspect, provider
 // readers or live availability predicates, or infer permission.
-export function describePerceivedPurpose(scene,item){
+export function describePerceivedPurpose(scene,item,includeUnlabelled=false){
   const world=managedHostWorld(scene),record=world.store.has(item.id)?world.store.get(item.id):null;
-  if(!record||record.active===false||!record.purposes?.length)return null;
+  if(!record||record.active===false||(!includeUnlabelled&&!record.purposes?.length))return null;
   const manifest=record.manifest;
   const caps=compileInteractionContract(manifest).contracts.map(c=>({source:'asset',name:c.action,partName:c.target.partName}));
   if(manifest.actions?.includes('pickup')||manifest.physics?.body==='dynamic')caps.push({source:'asset',name:'pickup'},{source:'asset',name:'drop'});
@@ -20,8 +20,8 @@ export function describePerceivedPurpose(scene,item){
   for(const hint of item.actionHints??[])if(hint.source==='native-physics')caps.push({source:hint.source,name:hint.name,...(hint.partName?{partName:hint.partName}:{})});
   // Internal identity and grant-bindable hints; rank exposes neither record
   // handles nor asset identities to the resident/model.
-  return {purposes:record.purposes,capabilities:caps,incarnation:record,
-    roleHints:record.purposes.some(p=>p.slot)?residentArticulationHints(record):[]};
+  return {purposes:record.purposes??[],capabilities:caps,incarnation:record,
+    roleHints:includeUnlabelled||record.purposes?.some(p=>p.slot)?residentArticulationHints(record):[]};
 }
 
 // Host-only incarnation check, after caller's object grant. It returns no state

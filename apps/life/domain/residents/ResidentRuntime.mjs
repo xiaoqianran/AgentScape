@@ -1,4 +1,5 @@
-import {commitmentsSchema} from './ResidentCommitments.mjs';
+import {commitmentsSchema,residentGrowthSchema,residentGrowthChoice,advanceResidentGrowth} from './ResidentCommitments.mjs';
+export {withResidentGrowth,assertResidentGrowthScope} from './ResidentCommitments.mjs';
 import {behavior,profileSchema,bondSchema} from './ResidentPlanner.mjs';
 import {rankActions} from './ResidentUtility.mjs';
 import {residentPolicyHistory} from './ResidentPerception.mjs';
@@ -22,7 +23,7 @@ export {trades};
 const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest']),useKey]);
 export const residentState=z.strictObject({
   goal:z.strictObject({action:z.enum(['practice_piano','meet_peer']),days:count.max(3),target:z.literal(3),lastDay:count.optional()}).optional(),
-  commitments:commitmentsSchema.optional(),profile:profileSchema.optional(),bond:bondSchema.optional(),
+  commitments:commitmentsSchema.optional(),growth:residentGrowthSchema.optional(),profile:profileSchema.optional(),bond:bondSchema.optional(),
   piano:skillSchema.optional(),
   memory:memorySchema(action).optional(),
   totals:z.strictObject({verified:count,blocked:count}).optional(),
@@ -128,6 +129,10 @@ export async function choose(plan,policy,signal,{timeoutMs=defaultPolicyTimeoutM
     const action=value?.actionId;
     if(!request.signal.aborted&&value&&Object.keys(value).length===1&&view.actions.includes(action))
       return {action,source:'model'};
+    if(!request.signal.aborted&&value&&Object.keys(value).length===2&&view.actions.includes(action)){
+      const goal=residentGrowthChoice(plan.growth,value.goal);
+      if(goal)return {action,source:'model',goal};
+    }
   }catch{/* Transport failure never grants a new action. */}
   finally{
     clearTimeout(timer);signal?.removeEventListener('abort',stop);lease.release();
@@ -153,7 +158,8 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const event={minute,action,source,status:ok?'verified':'blocked',...(use?{use}:{}),...(ok&&decision.rest?{rest:decision.rest}:{})};
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
-  return residentState.parse({...state,totals,...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),
+  const growth=advanceResidentGrowth(state,decision,ok,scope);
+  return residentState.parse({...state,totals,...(growth?{growth}:{}),...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),
     energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)+(event.rest?actionEffects.rest.recovery:0)),
     enjoyment:isUse(action)?(effect?.after??state.enjoyment):clamp(state.enjoyment+(ok?(actionEffects[action]?.enjoyment??-3):-3)),
     history:[...state.history.slice(-7),event]});
