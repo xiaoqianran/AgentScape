@@ -617,13 +617,19 @@ export async function withResidentShiftHost(options,serve){
             !entries.every(e=>installedRows.some(r=>r.id===e.approval.id&&r.digest===e.approval.digest)&&allowInstalled(e.approval.id)))return null;
           return {world:first.trialWorld,...first.recipe,cases:first.trialCases};
         },
-        claimResidentProblem(p,who=resident){
+        claimResidentProblem(p,who=resident,studio=false){
           authorize(p,true);
           if(!residentIds.includes(who))fail('LIFE_SHIFT_BAD_RESIDENT');
           return enqueue(async()=>{
             const minute=clock.observe(principal).gameMinute,day=Math.floor(minute/1440);
             const state=who===resident?record.autonomy:record.peerState;
             const event=state?.history.at(-1),attempt=event?.use;
+            if(enabled&&studio&&who===resident&&event?.action==='creation_studio'&&event.status==='verified'&&
+              !fault&&!state.paused&&minute<state.next&&record.claimedStudioMinute!==event.minute&&
+              !(record.inventionDays?.[who]>=day)){
+              await persist({...record,claimedStudioMinute:event.minute,inventionDays:{...record.inventionDays,[who]:day}});
+              return {visitMinute:event.minute,id:'studio_'+who+'_'+minute,history:residentPolicyHistory(state.history.slice(-6))};
+            }
             const revise=attempt?.verified===true&&attempt.discovery?.kind==='reproduction'&&attempt.jobs?.length>0;
             if(!enabled||record.autonomy?.paused||!event||!isUse(event.action)||event.minute>minute||
               Math.floor(event.minute/1440)!==day||(!revise&&!(event.status==='blocked'&&attempt?.verified===false))||

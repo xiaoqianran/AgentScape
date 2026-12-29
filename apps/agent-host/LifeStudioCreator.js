@@ -10,22 +10,37 @@ import {bindInstallationEffect} from '../life/domain/residents/ResidentEffects.m
 const visits=new WeakMap();
 export function createLifeStudioCreator(options, {allowedEnvironments, capabilities, criteria, cases}) {
   const create = createEvolutionCreator(options);
+  const trial=options.exploreAlternatives?createEvolutionCreator({...options,maxAttempts:1}):null;
   const openTrial = createIsolatedSkillTrialFactory({allowedEnvironments});
   const plan = structuredClone({capabilities, criteria, cases});
   return async function propose({host, principal, id, summary, residentId, signal}) {
     signal?.throwIfAborted();
     const autonomous=id===undefined&&summary===undefined;
-    const claim=autonomous?await host.claimResidentProblem(principal,residentId):null;
+    const claim=autonomous?await host.claimResidentProblem(principal,residentId,typeof options.formGoal==='function'):null;
     if(autonomous&&!claim)return {status:'no-problem'};
     const visitMinute=autonomous?claim.visitMinute:await host.claimStudioVisit(principal);
+    if(claim?.history){
+      const goal=await options.formGoal({history:structuredClone(claim.history),signal});
+      if(typeof goal!=='string'||!goal.trim()||goal.length>2000)return {status:'no-problem'};
+      claim.summary=goal.trim();
+    }
     const trigger=autonomous?{kind:'resident-observation',id:claim.id,summary:claim.summary}:{kind:'user-request',id,summary};
     const baseline=claim?.baseline;
     const bench=baseline&&await host.approvedInventionBench(principal,baseline.targets,baseline.reference);
     if(baseline&&!bench)return {status:'not-comparable',reason:'LIFE_INVENTION_BASELINE_UNAVAILABLE'};
     // An improvement trial uses the original physical test world, layouts and
     // criteria. Neither a renamed action nor a new easier specimen is a gain.
-    const result=await create({...plan,...(bench?{criteria:bench.criteria,cases:bench.cases,
+    const guard=data=>{
+      for(const check of (bench?.criteria??plan.criteria)){
+        if(check.source!=='physical-articulation')continue;
+        const last=data?.recipe?.steps?.findLast(s=>s.slot===check.targetId&&s.partName===check.partName);
+        if(last?.name?.toUpperCase()!==check.capability)throw Error('LIFE_FINAL_OPERATION_MISMATCH');
+      }
+      return data;
+    };
+    const request={...plan,...(options.requireFinalOperation?{prepareCandidate:guard}:{}),...(bench?{criteria:bench.criteria,cases:bench.cases,
       prepareCandidate:data=>{
+        if(options.requireFinalOperation)guard(data);
         const r=data?.recipe,prior=bench.recipe;
         if(!r||!Array.isArray(r.steps)||r.steps.length>=baseline.steps||r.id===prior.id&&r.version===prior.version||
           JSON.stringify(r.slots)!==JSON.stringify(prior.slots))throw Object.assign(Error('LIFE_INVENTION_NOT_IMPROVED'),{code:'LIFE_INVENTION_NOT_IMPROVED'});
@@ -34,12 +49,13 @@ export function createLifeStudioCreator(options, {allowedEnvironments, capabilit
           purpose.recipe=r.id;purpose.version=r.version;
         }
         return {schema:'agentscape.skill-candidate',schemaVersion:1,...data,world};
-      }}:{}),openTrial,signal,trigger});
+      }}:{}),openTrial,signal,trigger};
+    const result=trial&&!bench?await compareTrials(trial,request,options):await create(request);
     if(bench&&result.status==='awaiting-approval')result.improvement={
       previous:baseline.reference,verifiedJobsBefore:baseline.steps,
       verifiedJobsAfter:result.report.candidate.recipe.steps.length,measure:'steps-on-approved-trial-layouts'};
     if(result.report)visits.set(result.report,{visitMinute,worldKey:host.observe(principal).worldKey});
-    return {...result, visitMinute};
+    return {...result, visitMinute,...(claim?.history?{goal:claim.summary}:{})};
   };
 }
 
@@ -133,4 +149,30 @@ function makeCatalogue(entries,single=false,transfer){
   });
   approved.set(catalogue,Object.freeze([...entries]));
   return catalogue;
+}
+
+// One visit, shared attempt budget, same trusted cases. Only the incumbent can be installed.
+async function compareTrials(trial,request,{maxAttempts=2,maxElapsedMs=175000}){
+  const signal=AbortSignal.any([AbortSignal.timeout(maxElapsedMs),...(request.signal?[request.signal]:[])]);
+  const rounds=[],paths=new Map();
+  for(let i=0;i<maxAttempts&&!signal.aborted;i++){
+    const prior=[...paths.values()].map(r=>r.report.candidate.recipe.steps.map(s=>s.name).join(','));
+    const trigger={...request.trigger};
+    const hint=' Propose a distinct design or procedure for the same goal. Prior operations: '+JSON.stringify(prior);
+    if(prior.length&&trigger.summary.length+hint.length<=2000)trigger.summary+=hint;
+    const row=await trial({...request,trigger,signal});
+    rounds.push(row);
+    if(row.status!=='awaiting-approval')continue;
+    const {world,recipe}=row.report.candidate;
+    const key=installationDigest([world.models.map(m=>[m.asset?.components?.map(({shape,size,position})=>({shape,size,position}))??null,m.asset?.motions??null]),recipe.steps]);
+    if(!paths.has(key))paths.set(key,row);
+  }
+  if(!rounds.length)signal.throwIfAborted();
+  const winner=paths.values().next().value??rounds.at(-1);
+  const sum=k=>rounds.reduce((n,r)=>n+r.usage[k],0);
+  return {...winner,attempts:rounds.flatMap(r=>r.attempts),
+    usage:{...winner.usage,maxAttempts,calls:sum('calls'),measuredCalls:sum('measuredCalls'),
+      totalTokens:rounds.every(r=>r.usage.totalTokens!=null)?sum('totalTokens'):null},
+    paths:[...paths.values()].map(({report})=>({digest:report.digest,steps:report.candidate.recipe.steps.length,
+      cases:report.trials.map(t=>t.case.id)}))};
 }
