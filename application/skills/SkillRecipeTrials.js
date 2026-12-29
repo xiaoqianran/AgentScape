@@ -127,6 +127,8 @@ export async function evaluateSkillRecipeTrials({ candidate: input, criteria, ca
           ['interaction-verified', 'relation-exists', 'state-equals'].includes(check.kind)))
           throw fail('SKILL_TRIAL_BASELINE_SATISFIED');
       }
+      const clock=managedHostWorld(trial.scene).simulation;
+      const startedTick=clock.tick;
       const result = await runSkillRecipe(trial.scene, compiled, {
         actor: owned.actor, bindings: owned.bindings, authorize, waitJob: owned.waitJob, signal, requirePhysics: true
       });
@@ -136,7 +138,7 @@ export async function evaluateSkillRecipeTrials({ candidate: input, criteria, ca
       observed = {
         passed: testCase.expected === 'verified' ? successful(result)
           : result.status === 'failed' && reason === testCase.reason,
-        status: result.status, reason, baseline: auditJson(baseline),
+        status: result.status, ticks:clock.tick-startedTick, reason, baseline: auditJson(baseline),
         steps: auditJson(result.value?.steps ?? []),
         checks: auditJson(result.verification?.evidence?.checks ?? [])
       };

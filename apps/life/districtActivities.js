@@ -9,6 +9,7 @@ export const defaultWorkBinding=freeze({
   stock:[{itemId:'coffee_beans',quantity:3,capacity:3}],customerId:'cafe_guest',
   deliveryIds:['cafe_table_a','cafe_table_b'],wage:12,orderPrefix:'cafe',exitPosition:[-3.4,0,3.3]
 });
+export const cafeSupply=freeze({ownerId:'shop_counter',position:[7,0,-.45],batches:3});
 export const workAction='work_cafe';
 export const trades=freeze([workAction,'buy_lamp','place_lamp']);
 export const actionEffects=freeze({

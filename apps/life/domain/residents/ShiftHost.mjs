@@ -12,7 +12,7 @@ import {residentState,initial,plan,choose,advance,withResidentGrowth,assertResid
 import {residentCommitments,checkCommitmentScope} from './ResidentCommitments.mjs';
 import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
 import {legacyInstallation,installationCollection,planInstallations,installedDeviceGuard,installApprovedDevices,installationLimit} from './ResidentInstallations.mjs';
-import {workAction} from '../../districtActivities.js';
+import {workAction,defaultWorkBinding} from '../../districtActivities.js';
 import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
 import {residentPolicyHistory,residentPolicyMemory} from './ResidentPerception.mjs';
 import {createResidentSensing,surfaceAcousticsStateCodec} from './ResidentSensing.mjs';
@@ -21,7 +21,7 @@ import {prepare,coordinate} from './ResidentPair.mjs';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {withResidentClock} from './ResidentClock.mjs';
 import {enrollLifeAccount,lifeEconomyCodec,createLifeEconomy} from '../economy/LifeEconomy.js';
-import {resolveWorkContent,workAuthorized,verifyResidentPay,ensureDeliveryTables,initializeLifeCafe,readLifeCommerce,fulfillLifeCoffee,fulfillLifeWork} from '../economy/LifeCafe.js';
+import {openCafeService,serviceCafe,resolveWorkContent,workAuthorized,verifyResidentPay,ensureDeliveryTables,initializeLifeCafe,readLifeCommerce,fulfillLifeCoffee,fulfillLifeWork} from '../economy/LifeCafe.js';
 import {buyLifeLamp,placeLifeLamp,committedLifeObjects,lampId,desk} from '../economy/LifeShop.js';
 
 const SHIFT='Studio opening shift', BREAK='Home break arrival', MEETING='Studio rendezvous';
@@ -54,7 +54,12 @@ const shopReceipt=z.union(['buy-lamp','place-lamp'].flatMap(activity=>[
   z.strictObject({id:z.uuid(),activity:z.literal(activity),status:z.literal('verified'),objectId:z.literal(lampId),
     ...(activity==='buy-lamp'?{purchase:purchaseReceipt}:{supportId:z.literal(desk)})})
 ]));
-const playerRequest=z.union([walkReceipt,coffeeReceipt,shopReceipt]);
+const serviceReceipt=z.union(['clear','restock','serve'].flatMap(activity=>[
+  z.strictObject({id:z.uuid(),activity:z.literal(activity),status:z.enum(['started','unknown'])}),
+  z.strictObject({id:z.uuid(),activity:z.literal(activity),status:z.literal('verified'),
+    ...(activity!=='restock'?{order:z.string().min(1)}:{quantity:z.int().positive()})})
+]));
+const playerRequest=z.union([walkReceipt,coffeeReceipt,shopReceipt,serviceReceipt]);
 const recentLimit=256,pageSize=128;
 const historyPage=z.strictObject({scope:z.string(),page:z.int().nonnegative(),walks:z.array(walkReceipt).length(pageSize)});
 const fileShape=z.strictObject({
@@ -234,6 +239,7 @@ export async function withResidentShiftHost(options,serve){
         if(added.status!=='succeeded')fail('LIFE_WORK_OBJECT_REJECTED');
       }
       if(migrated)await initializeLifeCafe(scene,work);
+      const upgradedService=await openCafeService(scene);
       const accounts=scene.extensionState.get(lifeEconomyCodec.id).definition.accounts??[];
       if(accounts.some(id=>id!==resident))fail('LIFE_CAFE_BAD_CHECKPOINT');
       const enrolling=enabled&&!accounts.includes(resident);
@@ -252,9 +258,9 @@ export async function withResidentShiftHost(options,serve){
       function finances(day){
         const lamp=economyView.lamp;
         const uncertain=record.playerRequests?.some(r=>r.activity&&r.status==='unknown');
-        return {lampAvailable:!lamp.ownerId&&lamp.onCounter&&!uncertain,balance:wallet.balance,price:lamp.price,wage:work.wage,
+        return {...(work===defaultWorkBinding?{stock:economyView.stock,reserve:economyView.reserve,needsSupply:!economyView.stock}:{}),lampAvailable:!lamp.ownerId&&lamp.onCounter&&!uncertain,balance:wallet.balance,price:lamp.price,wage:work.wage,
           canWork:!uncertain&&workAvailable&&workAuthorized(workContent.authorize,resident,work)&&
-            wallet.receipts.filter(r=>r.kind==='wage').length<work.deliveryIds.length&&
+            (work===defaultWorkBinding||wallet.receipts.filter(r=>r.kind==='wage').length<work.deliveryIds.length)&&
             !wallet.receipts.some(r=>r.orderId===jobId(day)),
           canBuy:!uncertain&&!lamp.ownerId&&lamp.onCounter&&wallet.balance>=lamp.price,
           canPlace:!uncertain&&lamp.ownerId===resident&&lamp.onCounter&&!lamp.installed};
@@ -268,13 +274,13 @@ export async function withResidentShiftHost(options,serve){
       }
       const fulfilled=(record.playerRequests??[]).filter(r=>r.activity==='coffee'&&r.status==='verified');
       if(fulfilled.length>1||fulfilled.some(r=>r.objectId!==economyView.objectId||
-        economyView.orderStatus!=='completed'||!economyView.supported||!economyView.receipts.some(w=>Object.keys(r.wage).every(key=>w[key]===r.wage[key]))))fail('LIFE_CAFE_BAD_CHECKPOINT');
+        economyView.orderStatus!=='completed'||!economyView.receipts.some(w=>Object.keys(r.wage).every(key=>w[key]===r.wage[key]))))fail('LIFE_CAFE_BAD_CHECKPOINT');
       const bought=(record.playerRequests??[]).filter(r=>r.activity==='buy-lamp'&&r.status==='verified');
       const placed=(record.playerRequests??[]).filter(r=>r.activity==='place-lamp'&&r.status==='verified');
       if(bought.length>1||placed.length>1||Boolean(bought.length)!==(economyView.lamp.ownerId===actorId)||
           Boolean(placed.length)!==(economyView.lamp.installed&&economyView.lamp.ownerId===actorId)||bought.some(r=>r.purchase.requestId!==r.id||
           !economyView.receipts.some(w=>Object.keys(r.purchase).every(key=>w[key]===r.purchase[key]))))fail('LIFE_SHOP_BAD_CHECKPOINT');
-      if((migrated||enrolling||sensingAdded)&&existing&&!installationPlan.pending)await persist({...record,bundle:await sensing.save(scene)});
+      if((upgradedService||migrated||enrolling||sensingAdded)&&existing&&!installationPlan.pending)await persist({...record,bundle:await sensing.save(scene)});
       if(!record.worldKey)await persist({...record,worldKey:crypto.randomUUID()});
       // One fresh approved visit may extend the bounded collection. All
       // prior installations remain independent, including when their current
@@ -554,7 +560,7 @@ export async function withResidentShiftHost(options,serve){
         if(!row)fail('LIFE_SHIFT_BAD_CHECKPOINT');
         return row;
       }
-      async function startRequest(started){
+      async function startRequest(started,bundle=record.bundle){
         let rows=record.playerRequests??[];
         const version=playerVersion()+1;
         if(rows.length>=recentLimit){
@@ -566,7 +572,7 @@ export async function withResidentShiftHost(options,serve){
           for(const r of walks)archive.set(r.id,page);
           rows=rows.filter(r=>!archive.has(r.id));
         }
-        await persist({...record,playerVersion:version,playerRequests:[...rows,started]});
+        await persist({...record,bundle,playerVersion:version,playerRequests:[...rows,started]});
       }
       async function finishRequest(result){
         await persist({...record,bundle:await sensing.save(scene),
@@ -582,7 +588,11 @@ export async function withResidentShiftHost(options,serve){
           if(playerVersion()!==expectedVersion)fail('LIFE_PLAYER_VERSION_CONFLICT');
           if(rows.some(r=>r.activity===activity&&r.status==='unknown'))fail('LIFE_SHOP_REVIEW_REQUIRED');
           const lamp=economyView.lamp;
-          if(activity==='buy-lamp'){
+          const service=['restock','clear','serve'].includes(activity);
+          if(service){
+            if(activity==='serve'?!economyView.canServe:activity==='clear'?!economyView.clearable:!economyView.reserve||economyView.stock>=defaultWorkBinding.stock[0].capacity)
+              fail('LIFE_CAFE_NOT_NEEDED');
+          }else if(activity==='buy-lamp'){
             if(lamp.ownerId)fail('LIFE_ECONOMY_SOLD_OUT');
             if(economyView.balance<lamp.price)fail('LIFE_ECONOMY_INSUFFICIENT_BALANCE');
             if(!lamp.onCounter)fail('LIFE_SHOP_LAMP_NOT_ON_COUNTER');
@@ -592,14 +602,31 @@ export async function withResidentShiftHost(options,serve){
             if(!lamp.onCounter)fail('LIFE_SHOP_PLACE_UNAVAILABLE');
           }
           const started={id,activity,status:'started'};
+          // Service operations have no external effects. Commit the result and
+          // world together or restore the last checkpoint on physical failure.
+          let committing=!service;
           try{
-            await startRequest(started);
+            if(!service)await startRequest(started);
             const physical=async input=>runJob(scene,scene.interact({actor:actorId,...input}).id,maxSteps);
-            const outcome=activity==='buy-lamp'?await buyLifeLamp(scene,economy,physical,id):await placeLifeLamp(scene,economy,physical);
+            const outcome=service?await serviceCafe(scene,economy,physical,id,activity):activity==='buy-lamp'?await buyLifeLamp(scene,economy,physical,id):await placeLifeLamp(scene,economy,physical);
             const result={...started,status:'verified',...outcome},nextPoses=committedPositions(),nextEconomy=await readCafe(),nextObjects=committedLifeObjects(scene);
-            await finishRequest(result);
+            if(service){
+              const bundle=await sensing.save(scene);
+              committing=true;
+              await startRequest(result,bundle);
+            }else await finishRequest(result);
             poses=nextPoses;economyView=nextEconomy;objects=nextObjects;return structuredClone(result);
-          }catch(error){fault=true;clearInterval(timer);throw error;}
+          }catch(error){
+            if(!committing){
+              try{
+                await restoreCommitted();
+                economy=createLifeEconomy(scene,{actorId});
+                economyView=await readCafe();
+              }catch(restoreError){fault=true;clearInterval(timer);throw restoreError;}
+              fail('LIFE_CAFE_BLOCKED');
+            }
+            fault=true;clearInterval(timer);throw error;
+          }
         });
       }
       const api=Object.freeze({observe,
@@ -673,6 +700,9 @@ export async function withResidentShiftHost(options,serve){
             return visit.minute;
           });
         },
+        serve:(p,input)=>shopAction(p,input,'serve'),
+        restock:(p,input)=>shopAction(p,input,'restock'),
+        clearCup:(p,input)=>shopAction(p,input,'clear'),
         buyLamp:(p,input)=>shopAction(p,input,'buy-lamp'),
         placeLamp:(p,input)=>shopAction(p,input,'place-lamp'),
         walk(p,input){

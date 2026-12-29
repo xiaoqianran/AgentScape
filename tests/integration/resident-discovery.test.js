@@ -159,7 +159,9 @@ it('a pupil independently improves a taught candidate to a shorter procedure aga
     criteria:[{id:'raised',kind:'interaction-verified',targetId:'stage',capability:'OPEN',partName:'lift',source:'physical-articulation'}],
     cases:[{id:'aisle',actorPosition:[0,0,0]},{id:'wing',offset:[4,0,0],actorPosition:[1,0,0]}]};
   let round=0;
-  const creator=answer=>createLifeStudioCreator({exploreAlternatives:true,requireFinalOperation:true,maxAttempts:3,
+  // Commissioning values a full cycle. Subsequent pupil use only needs the final pose.
+  const selfTestCost=report=>report.trials.every(t=>t.steps.map(s=>s.name).join(',').includes('open,close,open'))?0:1;
+  const creator=answer=>createLifeStudioCreator({trialCost:selfTestCost,exploreAlternatives:true,requireFinalOperation:true,maxAttempts:3,
     formGoal:async({history})=>{expect(history.at(-1).action).toBe('creation_studio');return 'Demonstrate an indicator.';},
     provider:{id:'offline-composer',kind:'synthetic',propose(){
       const draft=structuredClone(answer);
@@ -194,8 +196,10 @@ it('a pupil independently improves a taught candidate to a shorter procedure aga
       await host.wake(principal);
       expect(host.observe(principal).autonomy.history.at(-1),JSON.stringify(host.observe(principal).autonomy.history)).toMatchObject({action:'creation_studio',status:'verified'});
       const designs=[];
-      const design=live?createLifeStudioCreator({requireFinalOperation:true,exploreAlternatives:true,maxAttempts:3,formGoal:lifeStudioGoal(process.env,'Make a visible sign on a vertical lift. No additional machinery.',n=>console.log('goal tokens',n)),timeoutMs:60000,provider:{id:'live-maker',kind:'llm',async propose(input){
-        const idea=await ask('maker',input.problem.summary+' Invent a small mechanical signal on a vertical lift. Return {name:string,parts:[{shape:"box" or "sphere",position:[x,y,z],size:[x,y,z],color:"#rrggbb"}],actions:["open" or "close",...]}. Use 1-3 parts inside a 0.32m wide,0.28m high frame centered on origin. Open raises, close lowers. '+(designs.length?'Use a different geometry and minimal operation ending raised; last action must be open. Prior: '+JSON.stringify(designs[0]):'Include one full self-test cycle before leaving it raised; last action must be open.'),input.signal);
+      const design=live?createLifeStudioCreator({trialCost:selfTestCost,requireFinalOperation:true,exploreAlternatives:true,maxAttempts:3,formGoal:lifeStudioGoal(process.env,'Make a visible sign on a vertical lift. No additional machinery.',n=>console.log('goal tokens',n)),timeoutMs:60000,provider:{id:'live-maker',kind:'llm',async propose(input){
+        const commissioning=!designs.some(d=>d.actions?.join(',')==='open,close,open');
+        const mode=commissioning?'Commissioning test: exactly 3 actions for one complete self-test cycle, ending raised.':'Normal use: exactly 1 action ending raised. No test cycle.';
+        const idea=await ask('maker',mode+' Resident motivation (context only): '+JSON.stringify(input.problem.summary)+' Invent a small mechanical signal on a vertical lift. Return {name:string,parts:[{shape:"box" or "sphere",position:[x,y,z],size:[x,y,z],color:"#rrggbb"}],actions:["open" or "close",...]}. Use 1-2 parts with z coordinate exactly 0 and depth 0.04 inside a 0.32m wide,0.28m high,0.06m deep frame centered on origin. The mounting plane is z=0. Center parts on this plane and keep all edges within the frame throughout travel. The mechanism starts lowered. Open raises, close lowers. Each operation must change the current position, including the first operation. '+mode,input.signal);
         designs.push(idea);
         const c=structuredClone(original),asset=c.world.models[0].asset;
         asset.name=idea.name;
@@ -208,6 +212,7 @@ it('a pupil independently improves a taught candidate to a shorter procedure aga
       expect(initial.status,JSON.stringify(initial.attempts)).toBe('awaiting-approval');
       if(!live)expect(initial.paths.map(p=>p.steps)).toEqual([3,1]);
       if(live){console.log(initial.goal,initial.paths);expect(new Set(initial.paths.map(p=>p.steps)).size).toBeGreaterThan(1);expect(initial.paths.length).toBeGreaterThanOrEqual(2);expect(initial.goal).toBeTruthy();}
+      expect(initial.paths[0].cost).toBe(0);
       approved=await approveLifeObject(initial.report,{id:source,position:[-12,0,2.46],expectedDigest:initial.report.digest,
         authorize:()=>true,allowUse:q=>q.actor===a});
     });
@@ -247,3 +252,30 @@ it('a pupil independently improves a taught candidate to a shorter procedure aga
     });
   }finally{await rm(directory,{recursive:true,force:true});}
 },180000);
+
+it('selects the least costly verified path independently of proposal order',async()=>{
+  installHeadlessAssetIO();
+  for(const order of [[3,1],[1,3]]){
+    const directory=await mkdtemp(join(tmpdir(),'life-ranking-')),principal={};
+    try{
+      await withResidentShiftHost({directory,worldId:'ranking',ownerId:'owner',principal,pollMs:999999,
+        autonomy:{policy:async()=>({actionId:'creation_studio'})}},async host=>{
+        await host.wake(principal);
+        let i=0;
+        const propose=createLifeStudioCreator({exploreAlternatives:true,requireFinalOperation:true,maxAttempts:2,
+          provider:{id:'ranking',kind:'synthetic',propose(){
+            const draft=structuredClone(stage),open=draft.recipe.steps[0];
+            if(order[i++]===3)draft.recipe.steps=[open,{...open,name:'close'},open];
+            return draft;
+          }}},{allowedEnvironments:['monument-hall'],capabilities:['open','close'].map(name=>({source:'asset',name})),
+          criteria:[{id:'raised',kind:'interaction-verified',targetId:'stage',capability:'OPEN',partName:'lift',source:'physical-articulation'}],
+          cases:[{id:'aisle',actorPosition:[0,0,0]},{id:'wing',offset:[4,0,0],actorPosition:[1,0,0]}]});
+        const result=await propose({host,principal,id:'rank',summary:'Leave the stage raised.'});
+        expect(result.paths.map(p=>p.steps)).toEqual([1,3]);
+        expect(result.paths[0].ticks).toBeGreaterThan(0);
+        expect(result.paths[0].ticks).toBeLessThan(result.paths[1].ticks);
+        expect(result.report.candidate.recipe.steps).toHaveLength(1);
+      });
+    }finally{await rm(directory,{recursive:true,force:true});}
+  }
+},60000);

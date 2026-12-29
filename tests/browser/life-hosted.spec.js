@@ -296,8 +296,39 @@ test('ordinary Life hosted mode shares one durable player and resident world acr
     await expect(after.locator('#host-view-mode')).toContainText('二维布局');
     await expect(after.locator('#host-map')).toBeVisible();
     await expect.poll(()=>pose(after,'life_player')).toBe(JSON.stringify(before.positions.life_player));
+    await after.locator('#host-clear').click();
+    await expect(after.locator('#host-service')).toContainText('回收 1 个');
+    await after.locator('#host-restock').click();
+    await expect(after.locator('#host-service')).toContainText('店内 3 份，商店余 8 份');
+    await expect(after.locator('#host-wallet')).toHaveText('4');
     await after.locator('#host-disconnect').click();
+    await stop();await start(port);
+    const returned=await tab('player');
+    await expect(returned.locator('#host-coffee-proof')).toContainText('原工资保留');
+    await expect(returned.locator('#host-service')).toContainText('玩家 运回 1 份');
+    await expect(returned.locator('#host-clear')).toBeHidden();
+    await expect(returned.locator('#host-restock')).toBeHidden();
     await expect(after.locator('canvas')).toHaveCount(0);
+    for(let n=2;n<=4;n++){
+      await returned.locator('#host-serve').click();
+      await expect(returned.locator('#host-service')).toContainText('已送达 '+n+' 杯');
+      if(n<4){
+        await returned.locator('#host-clear').click();
+        await expect(returned.locator('#host-service')).toContainText('回收 '+n+' 个');
+      }
+    }
+    await expect(returned.locator('#host-wallet')).toHaveText('40');
+    await returned.locator('#host-restock').click();
+    await expect(returned.locator('#host-service')).toContainText('店内 3 份，商店余 5 份');
+    await stop();await start(port);
+    const last=await tab('player');
+    await expect(last.locator('#host-wallet')).toHaveText('40');
+    await expect(last.locator('#host-service')).toContainText('已送达 4 杯');
+    await after.locator('#host-token').fill(keys.player);
+    await after.locator('#host-connect button').click();
+    await expect(after.locator('#host-return')).toContainText('咖啡店新交付 3 杯');
+    await expect(after.locator('#host-return')).toContainText('已回收 2 个杯子');
+    await expect(after.locator('#host-return')).toContainText('最近补货 3 份');
     expect(assetDownloads).toEqual([]);
   }finally{for(const c of contexts)await c.close();await afterBrowser?.close();await stop();await rm(directory,{recursive:true,force:true});}
 });

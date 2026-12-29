@@ -1,5 +1,5 @@
 import {actorId,orderId} from '../../district.js';
-import {cafeStationPoint,defaultWorkBinding} from '../../districtActivities.js';
+import {cafeStationPoint,defaultWorkBinding,cafeSupply} from '../../districtActivities.js';
 import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectTransform.js';
 import {initializeLifeEconomy,lifeEconomyCodec} from './LifeEconomy.js';
 import {readLifeLamp} from './LifeShop.js';
@@ -7,8 +7,22 @@ import * as z from 'zod/v4';
 import {sceneAgentModelSchema} from '../../../../application/scene/SceneContracts.js';
 import {sceneObjectIdSchema as id,sceneVector3Schema} from '../../../../application/scene/SceneProject.js';
 
+import {managedHostWorld} from '../../../../application/scene/ManagedHostBindings.js';
+import {commerceSnapshot,restoreCommerce} from '../../../../modules/commerce/CommerceSystem.js';
+
 const fail=code=>{throw Object.assign(Error(code),{code});};
-const commerce=async(scene,request)=>(await scene.commerce(request,{requestId:crypto.randomUUID()})).value;
+async function commerce(scene,request){
+  const run=async input=>(await scene.commerce(input,{requestId:crypto.randomUUID()})).value;
+  const state=await run(request);
+  if(request.operation==='status'&&state.orders){
+    while(state.orders.length<state.total){
+      const page=await run({...request,offset:state.orders.length});
+      if(!page.orders.length)fail('LIFE_CAFE_MISSING_PAGE');
+      state.orders.push(...page.orders);
+    }
+  }
+  return state;
+}
 const units=z.int().positive().max(1000000),unique=list=>new Set(list).size===list.length;
 const binding=z.strictObject({
   schemaVersion:z.literal(1),stationId:id,pointId:id,customerId:id,deliveryIds:z.array(id).min(1).max(8),
@@ -77,7 +91,100 @@ function assertWorkDefinition(scene,state,work){
       b.stock.some(s=>!state.inventory?.some(i=>i.ownerId===b.stationId&&i.itemId===s.itemId&&i.capacity===s.capacity))||
       !scene.actors().agents.some(a=>a.id===b.customerId)))fail('LIFE_WORK_BINDING_MISMATCH');
 }
-// Check settlement against authoritative order and physical support on reopen,
+// One-time trusted host upgrade. Confirm legacy deliveries before retiring
+// the requirement that every historical cup must still stand on its table.
+const ledger=scene=>scene.extensionState.get(lifeEconomyCodec.id);
+const saveLedger=(scene,value)=>scene.extensionState.set(lifeEconomyCodec.id,value,{required:true,expectedRevision:scene.getRevision()});
+const ticket=({orderId,objectId,destinationId,actorId})=>({orderId,objectId,destinationId,actorId});
+const matches=(row,o)=>row&&Object.entries(ticket(o)).every(([k,v])=>row[k]===v);
+const ingredient=defaultWorkBinding.stock[0];
+const reserveSize=ingredient.capacity*cafeSupply.batches;
+export async function openCafeService(scene){
+  const value=ledger(scene),world=managedHostWorld(scene),state=commerceSnapshot(world);
+  const completed=state.orders.filter(o=>o.status==='completed'&&o.productId===defaultWorkBinding.recipe.productId);
+  const service=value.state.service;
+  const reserve=state.inventory.find(i=>i.ownerId===cafeSupply.ownerId&&i.itemId===ingredient.itemId);
+  if(service){
+    const payments=value.state.receipts.filter(r=>r.kind==='wage'&&r.productId===defaultWorkBinding.recipe.productId);
+    if(payments.length!==completed.length||payments.some(r=>!completed.some(o=>o.orderId===r.orderId&&o.actorId===r.actorId))||
+      !reserve||reserve.capacity!==reserveSize||service.served.length!==completed.length||
+      new Set(service.served.map(s=>s.orderId)).size!==completed.length||
+      new Set(service.shipments.map(s=>s.transferId)).size!==service.shipments.length||
+      service.shipments.some(s=>!state.transfers.includes(s.transferId))||
+      service.shipments.reduce((n,s)=>n+s.quantity,reserve.quantity)!==reserveSize||
+      completed.some(o=>!matches(service.served.find(s=>s.orderId===o.orderId),o)))fail('LIFE_CAFE_BAD_CHECKPOINT');
+    return false;
+  }
+  if(reserve||completed.some(o=>!support(scene,o.objectId,o.destinationId)))fail('LIFE_CAFE_BAD_CHECKPOINT');
+  state.inventory.push({ownerId:cafeSupply.ownerId,itemId:ingredient.itemId,quantity:reserveSize,capacity:reserveSize});
+  restoreCommerce(world,state);
+  value.state.service={served:completed.map(ticket),shipments:[]};
+  await saveLedger(scene,value);
+  return true;
+}
+function delivered(scene,o){
+  const service=ledger(scene).state.service;
+  return service&&o.productId===defaultWorkBinding.recipe.productId?
+    matches(service.served.find(s=>s.orderId===o.orderId),o):support(scene,o.objectId,o.destinationId);
+}
+function freeTable(scene,work){
+  const snapshot=scene.snapshot();
+  return work.deliveryIds.find(table=>!snapshot.relations.some(r=>r.predicate==='ON'&&r.object===table));
+}
+function supplyView(scene,state){
+  const service=ledger(scene).state.service;
+  if(!service)return {};
+  const reserve=state.inventory.find(i=>i.ownerId===cafeSupply.ownerId&&i.itemId===ingredient.itemId).available;
+  const active=service.served.filter(row=>!row.clearedBy&&support(scene,row.objectId,row.destinationId));
+  active.sort((a,b)=>Number(b.actorId===actorId)-Number(a.actorId===actorId));
+  const playerTable=state.orders.find(o=>o.orderId===orderId)?.destinationId;
+  const canServe=state.orders.some(o=>o.orderId===orderId&&o.status==='completed')&&
+    !scene.snapshot().relations.some(r=>r.predicate==='ON'&&r.object===playerTable)&&available(state,defaultWorkBinding);
+  return {canServe,reserve,capacity:ingredient.capacity,served:service.served.length,cleared:service.served.filter(s=>s.clearedBy).length,
+    lastDelivery:service.served.at(-1),lastShipment:service.shipments.at(-1),shipments:service.shipments.length,
+    clearable:active[0]?.orderId??null};
+}
+// Guests consume only a settled delivery. The commerce order and wage stay immutable.
+async function clearCup(scene,by,order){
+  const value=ledger(scene),row=value.state.service.served.find(s=>s.orderId===order);
+  if(!row||row.clearedBy||!support(scene,row.objectId,row.destinationId))fail('LIFE_CAFE_NO_CUP');
+  const result=await scene.remove({id:row.objectId});
+  if(result.status!=='succeeded')fail('LIFE_CAFE_CLEAR_FAILED');
+  row.clearedBy=by;
+  await saveLedger(scene,value);
+}
+async function replenish(scene,by,physical,transferId){
+  const work=defaultWorkBinding,state=await commerce(scene,{operation:'status'});
+  const station=state.inventory.find(i=>i.ownerId===work.stationId&&i.itemId===ingredient.itemId);
+  const quantity=Math.min(station.capacity-station.quantity,supplyView(scene,state).reserve);
+  if(!quantity)fail('LIFE_CAFE_NO_SUPPLY');
+  await physical({action:'navigate',position:cafeSupply.position});
+  await physical({action:'navigate',position:stance(scene,by,work).position});
+  await commerce(scene,{operation:'transfer',transferId,quantity,itemId:ingredient.itemId,from:cafeSupply.ownerId,to:work.stationId});
+  const value=ledger(scene);
+  value.state.service.shipments.push({actorId:by,transferId,quantity});
+  await saveLedger(scene,value);
+  return quantity;
+}
+export async function serviceCafe(scene,economy,physical,id,activity){
+  const by=economy.status().actorId;
+  if(by!==actorId)fail('LIFE_WORK_FORBIDDEN');
+  if(activity==='restock')return {quantity:await replenish(scene,by,physical,id)};
+  const state=await commerce(scene,{operation:'status'}),order=supplyView(scene,state).clearable;
+  if(activity==='serve'){
+    const work=defaultWorkBinding,target=state.orders.find(o=>o.orderId===orderId).destinationId;
+    if(!supplyView(scene,state).canServe)fail('LIFE_CAFE_NO_JOB');
+    const next='guest_'+id;
+    await commerce(scene,{operation:'create',orderId:next,customerId:work.customerId,destinationId:target,productId:work.recipe.productId});
+    await deliver(scene,economy,physical,work,next,target,()=>true);
+    return {order:next};
+  }
+  if(activity!=='clear')fail('LIFE_WORK_FORBIDDEN');
+  await clearCup(scene,by,order);
+  return {order};
+}
+
+// Check settlement against the committed delivery (legacy content still verifies support),
 // independent of the current authorization (revoking work must not erase earned wages).
 export async function verifyResidentPay(scene,wallet,work=defaultWorkBinding){
   const state=await commerce(scene,{operation:'status'});assertWorkDefinition(scene,state,work);
@@ -86,7 +193,7 @@ export async function verifyResidentPay(scene,wallet,work=defaultWorkBinding){
   if(completed.length!==wages.length||wages.some((r,i)=>!completed.some(o=>
     o.orderId===r.orderId&&workIdMatches(o.orderId,wallet.actorId,work)&&
     o.productId===r.productId&&r.productId===work.recipe.productId&&r.amount===work.wage&&
-    o.destinationId===work.deliveryIds[i]&&support(scene,o.objectId,o.destinationId))))fail('LIFE_CAFE_BAD_CHECKPOINT');
+    (isDefault(work)?work.deliveryIds.includes(o.destinationId):o.destinationId===work.deliveryIds[i])&&delivered(scene,o))))fail('LIFE_CAFE_BAD_CHECKPOINT');
 }
 function cafeView(scene,economy,state){
   const order=state.orders?.find(o=>o.orderId===orderId);
@@ -94,8 +201,8 @@ function cafeView(scene,economy,state){
   const wallet=economy.status(),stock=state.inventory?.find(i=>i.ownerId==='cafe_station'&&i.itemId==='coffee_beans')?.available;
   if(!Number.isSafeInteger(stock))fail('LIFE_CAFE_STOCK_MISSING');
   const supported=support(scene,order.objectId);
-  if(order.status==='completed'&&!supported)fail('LIFE_CAFE_DELIVERY_UNVERIFIED');
-  return {balance:wallet.balance,orderStatus:order.status,orderId,objectId:order.objectId??null,stock,receipts:wallet.receipts,supported,lamp:readLifeLamp(scene,wallet)};
+  if(order.status==='completed'&&!delivered(scene,order))fail('LIFE_CAFE_DELIVERY_UNVERIFIED');
+  return {...supplyView(scene,state),balance:wallet.balance,orderStatus:order.status,orderId,objectId:order.objectId??null,stock,receipts:wallet.receipts,supported,lamp:readLifeLamp(scene,wallet)};
 }
 export async function readLifeCafe(scene,economy){
   return cafeView(scene,economy,await commerce(scene,{operation:'status'}));
@@ -111,7 +218,8 @@ function available(state,work){
 // not included in the public player café view.
 export async function readLifeCommerce(scene,economy,work){
   const state=await commerce(scene,{operation:'status'});assertWorkDefinition(scene,state,work);
-  return {cafe:cafeView(scene,economy,state),workAvailable:available(state,work)};
+  const cafe=cafeView(scene,economy,state);
+  return {cafe,workAvailable:available(state,work)||isDefault(work)&&cafe.reserve>0};
 }
 export const workAuthorized=(authorize,actor,work)=>authorize({actor,target:work.stationId,productId:work.recipe.productId})===true;
 function stance(scene,actor,work){
@@ -149,15 +257,34 @@ async function deliver(scene,economy,physical,work,jobId,target,authorize){
   const delivered=await act('deliver',{objectId});
   if(delivered.status!=='completed'||!support(scene,objectId,target))fail('LIFE_CAFE_DELIVERY_UNVERIFIED');
   permitted();
+  if(isDefault(work)){
+    const value=ledger(scene);
+    if(value.state.service){
+      value.state.service.served.push(ticket(delivered));
+      await saveLedger(scene,value);
+    }
+  }
   const wage=await economy.claimWage({orderId:jobId});
   return {orderId:jobId,objectId,wage};
 }
 export async function fulfillLifeWork(scene,economy,physical,work,jobId,authorize){
   const wallet=economy.status(),worker=wallet.actorId;
   if(worker===actorId||!workAuthorized(authorize,worker,work)||!workIdMatches(jobId,worker,work))fail('LIFE_WORK_FORBIDDEN');
-  const state=await commerce(scene,{operation:'status'});assertWorkDefinition(scene,state,work);
+  let state=await commerce(scene,{operation:'status'});assertWorkDefinition(scene,state,work);
+  if(isDefault(work)&&!available(state,work)&&!state.orders.some(o=>o.orderId===jobId)){
+    await replenish(scene,worker,physical,'supply_'+jobId);
+    state=await commerce(scene,{operation:'status'});
+  }
   if(!available(state,work)||state.orders.some(o=>o.orderId===jobId)||wallet.receipts.some(r=>r.orderId===jobId))fail('LIFE_CAFE_NO_JOB');
-  const target=work.deliveryIds[wallet.receipts.filter(r=>r.kind==='wage').length];
+  let target;
+  if(isDefault(work)){
+    target=freeTable(scene,work);
+    if(!target){
+      const oldest=ledger(scene).state.service?.served.find(s=>!s.clearedBy&&work.deliveryIds.includes(s.destinationId)&&support(scene,s.objectId,s.destinationId));
+      if(oldest)await clearCup(scene,worker,oldest.orderId);
+      target=freeTable(scene,work);
+    }
+  }else target=work.deliveryIds[wallet.receipts.filter(r=>r.kind==='wage').length];
   if(!target)fail('LIFE_CAFE_NO_JOB');
   await commerce(scene,{operation:'create',orderId:jobId,customerId:work.customerId,destinationId:target,productId:work.recipe.productId});
   return deliver(scene,economy,physical,work,jobId,target,authorize);

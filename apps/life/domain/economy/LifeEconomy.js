@@ -15,6 +15,10 @@ const receipts=z.discriminatedUnion('kind',[
   money.extend({kind:z.literal('purchase'),requestId:id,sku:id,entityId:id})
 ]);
 const wallet=z.strictObject({definition,state:z.strictObject({
+  service:z.strictObject({
+    served:z.array(z.strictObject({orderId:id,objectId:id,destinationId:id,actorId:id,clearedBy:id.optional()})).max(10000),
+    shipments:z.array(z.strictObject({actorId:id,quantity:price,transferId:id})).max(10000)
+  }).optional(),
   balance:credits,receipts:z.array(receipts).max(10_000)
 })});
 const wageRequest=z.strictObject({orderId:id});

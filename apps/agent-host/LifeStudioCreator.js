@@ -152,14 +152,16 @@ function makeCatalogue(entries,single=false,transfer){
 }
 
 // One visit, shared attempt budget, same trusted cases. Only the incumbent can be installed.
-async function compareTrials(trial,request,{maxAttempts=2,maxElapsedMs=175000}){
+async function compareTrials(trial,request,{maxAttempts=2,maxElapsedMs=175000,trialCost}){
   const signal=AbortSignal.any([AbortSignal.timeout(maxElapsedMs),...(request.signal?[request.signal]:[])]);
   const rounds=[],paths=new Map();
   for(let i=0;i<maxAttempts&&!signal.aborted;i++){
     const prior=[...paths.values()].map(r=>r.report.candidate.recipe.steps.map(s=>s.name).join(','));
     const trigger={...request.trigger};
-    const hint=' Propose a distinct design or procedure for the same goal. Prior operations: '+JSON.stringify(prior);
-    if(prior.length&&trigger.summary.length+hint.length<=2000)trigger.summary+=hint;
+    const reasons=rounds.at(-1)?.attempts?.at(-1)?.reasons??[];
+    const hint=(prior.length?' Propose a distinct design or procedure for the same goal. Prior operations: '+JSON.stringify(prior):'')+
+      (reasons.length?' Last trial rejected: '+reasons.join(', ')+'. Revise the design.':'');
+    if(hint&&trigger.summary.length+hint.length<=2000)trigger.summary+=hint;
     const row=await trial({...request,trigger,signal});
     rounds.push(row);
     if(row.status!=='awaiting-approval')continue;
@@ -168,11 +170,20 @@ async function compareTrials(trial,request,{maxAttempts=2,maxElapsedMs=175000}){
     if(!paths.has(key))paths.set(key,row);
   }
   if(!rounds.length)signal.throwIfAborted();
-  const winner=paths.values().next().value??rounds.at(-1);
+  // Only independently verified candidates compete. An optional trusted plan
+  // prices time, resource use or required process. Never trust a model's score.
+  const ranked=[...paths].map(([key,row])=>{
+    const steps=row.report.candidate.recipe.steps.length;
+    const ticks=row.report.trials.reduce((sum,t)=>sum+t.ticks,0);
+    const cost=trialCost?trialCost(row.report):ticks;
+    if(!Number.isFinite(cost)||cost<0)throw Error('LIFE_INVALID_TRIAL_COST');
+    return {key,row,cost,ticks,steps};
+  }).sort((a,b)=>a.cost-b.cost||a.ticks-b.ticks||a.steps-b.steps||a.key.localeCompare(b.key));
+  const winner=ranked[0]?.row??rounds.at(-1);
   const sum=k=>rounds.reduce((n,r)=>n+r.usage[k],0);
   return {...winner,attempts:rounds.flatMap(r=>r.attempts),
     usage:{...winner.usage,maxAttempts,calls:sum('calls'),measuredCalls:sum('measuredCalls'),
       totalTokens:rounds.every(r=>r.usage.totalTokens!=null)?sum('totalTokens'):null},
-    paths:[...paths.values()].map(({report})=>({digest:report.digest,steps:report.candidate.recipe.steps.length,
+    paths:ranked.map(({row:{report},cost,ticks})=>({cost,ticks,digest:report.digest,steps:report.candidate.recipe.steps.length,
       cases:report.trials.map(t=>t.case.id)}))};
 }

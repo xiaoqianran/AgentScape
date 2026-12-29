@@ -58,6 +58,10 @@ export async function startLifeHttpHost({directory,worldId='town',ownerId='owner
         if(req.method==='POST'&&req.url==='/life/walk'&&role==='player'){
           const value=await host.walk(caller,await json(req));reply(200,value);return;
         }
+        if(req.method==='POST'&&role==='player'&&['/life/clear','/life/restock','/life/serve'].includes(req.url)){
+          const action=req.url==='/life/serve'?host.serve:req.url==='/life/clear'?host.clearCup:host.restock;
+          reply(200,await action(caller,await json(req)));return;
+        }
         if(req.method==='POST'&&req.url==='/life/coffee'&&role==='player'){
           const value=await host.coffee(caller,await json(req));reply(200,value);return;
         }

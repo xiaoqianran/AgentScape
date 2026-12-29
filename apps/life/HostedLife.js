@@ -5,8 +5,8 @@ const residents=['life_resident_a','life_resident_b'],actors=['life_player',...r
 const label={life_player:'玩家',life_resident_a:'居民 A',life_resident_b:'居民 B'};
 // These are host pre-admission rejections; no intent was persisted. Other
 // errors and transport loss may happen after a durable write, so stay locked.
-const economyActions=new Set(['coffee','buy-lamp','place-lamp']);
-const economyRejections=new Set(['LIFE_PLAYER_STALE_SESSION','LIFE_PLAYER_VERSION_CONFLICT','LIFE_PLAYER_CAPACITY',
+const economyActions=new Set(['serve','clear','restock','coffee','buy-lamp','place-lamp']);
+const economyRejections=new Set(['LIFE_CAFE_BLOCKED','LIFE_CAFE_NOT_NEEDED','LIFE_PLAYER_STALE_SESSION','LIFE_PLAYER_VERSION_CONFLICT','LIFE_PLAYER_CAPACITY',
   'LIFE_CAFE_ALREADY_COMPLETED','LIFE_CAFE_REVIEW_REQUIRED','LIFE_PLAYER_REQUEST_CONFLICT',
   'LIFE_SHOP_REVIEW_REQUIRED','LIFE_SHOP_NOT_OWNED','LIFE_SHOP_ALREADY_INSTALLED']);
 const $=id=>document.getElementById(id);
@@ -43,6 +43,10 @@ export function mountHostedLife(){
   <p id="host-coffee-proof" class="subtle"></p>
   <div class="summary"><span>商店台灯</span><strong id="host-lamp-status">—</strong></div>
   <p id="host-lamp-proof" class="subtle"></p>
+  <h2>咖啡店交接</h2><p id="host-service" role="status"></p>
+  <div class="actions"><button id="host-clear" disabled hidden>收回已用杯 · 清桌</button>
+  <button id="host-serve" disabled hidden>接下一单并送达</button>
+  <button id="host-restock" disabled hidden>从商店补货</button></div>
   <h2>玩家步行</h2><div id="host-destinations"></div></section>
   <div id="host-luna"></div><details id="host-journal" hidden><summary>居民 A · 生活日记与计划</summary><div id="host-days"></div></details><div id="host-poses"></div>
   <section id="host-practice" hidden><h2>居民 A · 钢琴练习</h2><p></p><small></small>
@@ -91,6 +95,9 @@ export function mountHostedLife(){
     const canAct=enabled&&snapshot?.role==='player'&&economy&&!unknown&&!waiting;
     const lamp=economy?.lamp;
     const available={
+      'host-serve':Boolean(economy?.canServe),
+      'host-clear':Boolean(economy?.clearable),
+      'host-restock':economy?.reserve>0&&economy.stock<economy.capacity,
       'host-coffee':economy?.orderStatus==='pending',
       'host-buy-lamp':Boolean(lamp&&lamp.ownerId===null&&lamp.onCounter&&economy.balance>=lamp.price),
       'host-place-lamp':Boolean(lamp?.ownerId==='life_player'&&!lamp.installed&&lamp.onCounter)
@@ -99,7 +106,7 @@ export function mountHostedLife(){
     const [x,,z]=snapshot?.positions.life_player??[];
     const room=districtLocations.find(room=>Math.abs(x-room.x)<3&&z>=-3.1&&z<=1.9);
     $('host-current-location').textContent='当前位置 · '+(room?.label??(x==null?'待读取':'街区'));
-    const primary=Object.keys(available).find(id=>available[id]);
+    const primary=['host-coffee','host-buy-lamp','host-place-lamp','host-serve','host-restock','host-clear'].find(id=>available[id]);
     for(const [id,visible] of Object.entries(available)){
       const button=$(id);button.hidden=!visible;button.disabled=!canAct||!visible;
       button.classList.toggle('primary',primary===id);
@@ -109,6 +116,9 @@ export function mountHostedLife(){
       :busy?'宿主正在处理，等待已提交状态。'
       :waiting||unknown?'有请求尚未确认，请核对下方回执；不会自动重发。'
       :({
+        'host-serve':'客桌已腾空，可以继续接单。',
+        'host-clear':'咖啡店有可回收的杯子，可在下方清桌。',
+        'host-restock':'店内库存减少，可在下方从商店补货。',
         'host-coffee':room?.id==='cafe'?'在咖啡店完成制饮、送达和领薪。':'宿主会步行前往咖啡店并完成订单。',
         'host-buy-lamp':room?.id==='shop'?'余额足够，可以购买柜台上的台灯。':'宿主会前往商店购买台灯。',
         'host-place-lamp':'宿主会从商店取灯并放到住宅桌面。'
@@ -130,7 +140,8 @@ export function mountHostedLife(){
   function remember(v){
     if(!v.worldKey||v.fault||document.hidden)return;
     const key='agentscape.life.visit.'+v.worldKey+'.'+v.role;
-    const current={minute:v.gameMinute,requests:v.playerVersion};
+    const current={minute:v.gameMinute,requests:v.playerVersion,served:v.economy?.served,
+      cleared:v.economy?.cleared,shipments:v.economy?.shipments};
     for(const [id,state] of [['A',v.autonomy],['B',v.peerState]]){
       if(!state)continue;
       current[id]={verified:state.totals?.verified??0,blocked:state.totals?.blocked??0,practice:state.piano?.sessions??0};
@@ -146,6 +157,9 @@ export function mountHostedLife(){
             const ok=a.verified-b.verified,blocked=a.blocked-b.blocked,n=a.practice-b.practice;
             if(ok>=0&&blocked>=0&&n>=0&&(ok||blocked))lines.push('居民 '+id+' 完成 '+ok+' 次行动，受阻 '+blocked+' 次，练琴 '+n+' 次');
           }
+          if(current.served>before.served)lines.push('咖啡店新交付 '+(current.served-before.served)+' 杯，最近由'+label[v.economy.lastDelivery.actorId]+'送达');
+          if(current.cleared>before.cleared)lines.push('已回收 '+(current.cleared-before.cleared)+' 个杯子');
+          if(current.shipments>before.shipments)lines.push(label[v.economy.lastShipment.actorId]+'最近补货 '+v.economy.lastShipment.quantity+' 份');
           const requests=current.requests-before.requests;
           if(requests>0)lines.push('新增 '+requests+' 条玩家请求');
         }
@@ -209,12 +223,16 @@ export function mountHostedLife(){
     list('host-receipts',v.playerRequests??v.receipts??[],r=>r.id+' · '+r.status+(r.place?' · '+r.place:'')+
       (r.activity==='coffee'?' · 咖啡订单'+(r.wage?' · 工资 +'+r.wage.amount:''):
         r.activity==='buy-lamp'?' · 购买台灯'+(r.purchase?' · 支出 '+r.purchase.amount:''):
-        r.activity==='place-lamp'?' · 台灯放置':''));
+        r.activity==='serve'?' · 新订单送达':r.activity==='clear'?' · 咖啡店清桌':r.activity==='restock'?' · 补货 '+(r.quantity??'待确认'):r.activity==='place-lamp'?' · 台灯放置':''));
     const e=v.role==='player'?v.economy:null;
     $('host-order-status').dataset.state=e?.orderStatus??'';
     $('host-order-status').textContent=e?.orderStatus==='completed'?'已送达':e?.orderStatus==='pending'?'待制作':e?.orderStatus??'—';
     $('host-stock').textContent=e?.stock??'—';$('host-wallet').textContent=e?.balance??'—';
-    $('host-coffee-proof').textContent=e?.supported?'已提交实体咖啡杯，客桌物理支撑已验证。':e?'尚无已验证送达回执。':'';
+    $('host-service').textContent=e?'已送达 '+e.served+' 杯，回收 '+e.cleared+' 个。店内 '+e.stock+' 份，商店余 '+e.reserve+' 份。'+
+      (e.lastDelivery?'最近送达 · '+label[e.lastDelivery.actorId]+'。':'')+
+      (e.lastShipment?'最近补货 · '+label[e.lastShipment.actorId]+' 运回 '+e.lastShipment.quantity+' 份。':'')+
+      (!e.stock?(e.reserve?'店里缺货，可以去商店补货。':'货源已用尽，暂停生产。'):''):'';
+    $('host-coffee-proof').textContent=e?.supported?'已提交实体咖啡杯，客桌物理支撑已验证。':e?.orderStatus==='completed'?'首单已交付，首杯已离桌，原工资保留。':e?'尚无已验证送达回执。':'';
     const lamp=e?.lamp,lampState=lamp?.installed?'installed':lamp?.ownerId==='life_player'?'owned':lamp?.ownerId?'sold':lamp?.onCounter?'for-sale':'';
     $('host-lamp-status').dataset.state=lampState;
     $('host-lamp-status').textContent=lamp?.ownerId==='life_resident_a'?(lamp.installed?'居民 A 已放在住宅':'已售给居民 A'):lampState==='installed'?'已放在住宅':lampState==='owned'?'已购买':lampState==='for-sale'?'待购买':'—';
@@ -286,7 +304,7 @@ export function mountHostedLife(){
     for(const id of ['host-days','host-luna','host-poses','host-events','host-receipts','host-role','host-intent'])$(id).replaceChildren();
     $('host-order-status').dataset.state='';
     for(const id of ['host-order-status','host-stock','host-wallet'])$(id).textContent='—';
-    $('host-coffee-proof').textContent='';lampMarker.hidden=true;
+    $('host-service').textContent='';$('host-coffee-proof').textContent='';lampMarker.hidden=true;
     $('host-lamp-status').dataset.state='';$('host-lamp-status').textContent='—';$('host-lamp-proof').textContent='';controls();
   }
   $('host-connect').onsubmit=e=>{
@@ -322,6 +340,7 @@ export function mountHostedLife(){
       if(connection===c){busy=false;controls();void refresh();}
     }
   }
+  for(const action of ['serve','restock','clear'])$('host-'+action).onclick=()=>void write(action);
   $('host-coffee').onclick=()=>void write('coffee');
   $('host-buy-lamp').onclick=()=>void write('buy-lamp');
   $('host-place-lamp').onclick=()=>void write('place-lamp');

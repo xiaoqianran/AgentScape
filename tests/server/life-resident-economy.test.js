@@ -1,3 +1,4 @@
+import {lifeModelPolicy} from '../../apps/agent-host/LifeModelPolicy.js';
 import {it,expect} from 'vitest';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -114,3 +115,89 @@ it('routes A to a free arrival point when the player stays in the studio',()=>fi
     expect(Math.abs(positions.life_resident_a[0]-before[0])).toBeGreaterThan(.8);
   });
 }),20000);
+
+it('reuses tables over three finite shipments and cannot work from an empty store',()=>fixture(async({open,player,principal,tick,request})=>{
+  const autonomy={policy:async view=>({actionId:view.actions.includes('work_cafe')?'work_cafe':view.preferred??view.actions[0]})};
+  await open({autonomy},async h=>{
+    await h.coffee(player,request(h));
+    const req=request(h);
+    const cleared=await h.clearCup(player,req);
+    expect(await h.clearCup(player,req)).toEqual(cleared);
+    expect(h.observe(player).economy).toMatchObject({cleared:1,balance:12,supported:false});
+  });
+  for(let day=0;day<18;day++){
+    await open({autonomy},async h=>{
+      for(let i=0;i<6;i++){
+        const a=await tick(h);
+        if(a.history.at(-1)?.action==='work_cafe'&&a.history.at(-1).status==='verified')break;
+      }
+      await tick(h,24);
+    });
+  }
+  await open({autonomy},async h=>{
+    const e=h.observe(player).economy;
+    console.log('service-cycle',e);
+    expect(e).toMatchObject({served:12,stock:0,reserve:0,shipments:3,cleared:10});
+    expect(h.observe(principal).autonomy.ledger.filter(r=>r.kind==='wage')).toHaveLength(11);
+    await expect(h.restock(player,request(h))).rejects.toThrow('LIFE_CAFE_NOT_NEEDED');
+  });
+}),120000);
+
+it.runIf(process.env.LIFE_LIVE==='1')('uses a live resident decision for the fourth cup, then reopens',()=>fixture(async({open,player,principal,tick,request})=>{
+  await open({},async h=>{
+    await tick(h);await tick(h);await tick(h);
+    await h.coffee(player,request(h));
+    await tick(h,24);
+    for(let i=0;i<6&&h.observe(player).economy.stock;i++)await tick(h);
+    expect(h.observe(player).economy).toMatchObject({served:3,stock:0,reserve:9});
+    await tick(h,24);
+  });
+  const tokens=[];
+  const decide=lifeModelPolicy(process.env,n=>tokens.push(n));
+  const policy=async(view,signal)=>{
+    try{
+      const response=await decide(view,signal);
+      console.log('live decision',Object.keys(response),view.actions.includes(response.actionId));
+      return response;
+    }catch(error){console.error('live error',error.message?.startsWith('TASK_')?error.message:error.name);throw error;}
+  };
+  await open({autonomy:{policy}},async h=>{
+    for(let i=0;i<8&&h.observe(player).economy.served===3;i++){
+      const a=await tick(h);
+      const event=a.history.at(-1);
+      console.log('live action',event.action,event.status,event.source);
+      expect(event.source).not.toBe('fallback');
+    }
+    const event=h.observe(principal).autonomy.history.at(-1);
+    expect(event).toMatchObject({action:'work_cafe',source:'model',status:'verified'});
+    console.log('live service',process.env.AGENTSCAPE_TEST_LLM_MODEL,tokens);
+  });
+  await open({},async h=>{
+    expect(h.observe(player).economy).toMatchObject({served:4,stock:2,reserve:6,shipments:1,cleared:1});
+  });
+}),230000);
+
+it('restores interrupted supply and deduplicates player service across restarts',()=>fixture(async({open,request,player})=>{
+  let transfer,repeat;
+  await open({autonomy:null},async h=>{
+    await h.coffee(player,request(h));
+    await expect(h.serve(player,request(h))).rejects.toThrow('LIFE_CAFE_NOT_NEEDED');
+    await h.clearCup(player,request(h));
+  });
+  await open({autonomy:null,maxSteps:1},async h=>{
+    const before=h.observe(player);
+    await expect(h.restock(player,request(h))).rejects.toThrow('LIFE_CAFE_BLOCKED');
+    expect(h.observe(player).economy).toEqual(before.economy);
+    expect(h.observe(player).playerVersion).toBe(before.playerVersion);
+  });
+  await open({autonomy:null},async h=>{
+    transfer=request(h);await h.restock(player,transfer);
+    repeat=request(h);await h.serve(player,repeat);
+  });
+  await open({autonomy:null},async h=>{
+    const {epoch}=request(h);
+    await h.restock(player,{...transfer,epoch});
+    await h.serve(player,{...repeat,epoch});
+    expect(h.observe(player).economy).toMatchObject({stock:2,reserve:8,shipments:1,served:2,balance:24});
+  });
+}),30000);
