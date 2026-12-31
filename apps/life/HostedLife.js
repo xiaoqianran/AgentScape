@@ -223,11 +223,14 @@ export function mountHostedLife(){
         const split=id.indexOf('/');
         return label[id.slice(0,split)]+' '+describe(id.slice(split+1),value);
       });
-      const needs=[...(s.requests??[]).map(r=>label[r.buyer]+' 需要'+r.need),
+      const layouts={0:'四面取用',1:'后侧防落、三面取用',3:'三侧防落、正面取用'};
+      const needs=[...(s.requests??[]).map(r=>label[r.buyer]+' 需要'+r.need+
+        (r.goal?'（至少开放'+r.goal.access+'面，防护'+r.goal.retain+'面）':'')),
         ...named(s.possessions,(_,item)=>'已有'+item)];
       for(const g of s.goods??[])needs.push(label[g.maker]+' 已展示'+g.product+' · '+label[g.buyer]+
         (g.learned?' 已复用拾放技能':g.practice.length?' 已观察并独立完成拾放':' 尚未复现')+(g.packed?' · 袋内备用零件 × 1':'')+
-        (g.design?' · '+(g.design.rejected.length?'试放受阻，扩大台面后通过':g.design.turn?'复用加宽展示架':'紧凑展示架试放通过'):''));
+        (g.design?' · '+(g.design.edges===undefined?'':layouts[g.design.edges]+' · ')+
+          (g.design.rejected.length?'试放受阻，扩大台面后通过':g.design.turn?'复用加宽结构':'紧凑结构试放通过'):''));
       $('host-needs').hidden=!needs.length;
       $('host-needs').textContent=needs.join(' · ');
       $('host-skills').textContent=named(s.skills,(part,n)=>part+'制作 × '+n).join(' · ');
