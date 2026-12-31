@@ -20,13 +20,14 @@ const resident=z.enum(residentIds);
 const design=z.array(z.int().min(1).max(4)).min(1).max(32);
 const standardTool={material:'零件',build:2,life:2,repairs:1};
 const item=z.strictObject({life:natural,repairs:natural});
-const request=z.strictObject({buyer:resident,need:z.string().min(1)});
+const goal=z.strictObject({retain:z.int().min(0).max(3),access:z.int().min(1).max(4)});
+const request=z.strictObject({goal:goal.optional(),buyer:resident,need:z.string().min(1)});
 const contract=z.strictObject({request:request.optional(),product:z.string(),owner:resident,worker:resident,price:natural,wage:natural,
   quantity:natural,lanes:design,tool:z.string(),cost:natural});
 const result=contract.extend({paid:natural,manual:natural,elapsed:natural,learned:z.boolean(),copied:z.boolean(),
   steps:z.array(z.strictObject({name:z.string(),units:natural,ticks:natural,actor:resident})),source:z.string()});
 export const industrySchema=z.strictObject({
-  goods:z.array(z.strictObject({design:z.strictObject({turn:z.boolean(),form:z.enum(['life_cushion','life_satchel']),
+  goods:z.array(z.strictObject({design:z.strictObject({edges:z.literal([0,1,3]).optional(),turn:z.boolean(),form:z.enum(['life_cushion','life_satchel']),
       rejected:z.array(z.string()).max(1)}).optional(),packed:z.boolean(),observed:z.boolean(),learned:z.boolean(),id:z.string(),seat:z.string(),product:z.string(),need:z.string(),buyer:resident,maker:resident,
     demo:z.array(z.string()).length(2),practice:z.union([z.tuple([]),z.tuple([z.string(),z.string()])])})).max(racks.length).optional(),
   requests:z.array(request).optional(),possessions:z.record(z.string(),z.string()).optional(),skills:stock.optional(),
@@ -97,7 +98,10 @@ function discover(s,book,needs,residents){
   for(const {after,need,base,finish} of needs){
     for(const buyer of residentIds){
       if(s.possessions?.[key(buyer,need)]||requests.some(r=>r.buyer===buyer&&r.need===need))continue;
-      if(residents[buyer]?.history.some(e=>e.status==='verified'&&e.action===after))requests.push({buyer,need});
+      if(!residents[buyer]?.history.some(e=>e.status==='verified'&&e.action===after))continue;
+      // Tied loads need retention. Shared work surfaces need a rear stop and lateral access.
+      const retain=finish==='系紧'?3:after==='work_cafe'?1:0;
+      requests.push({buyer,need,goal:{retain,access:retain===3?1:3}});
     }
     if(!requests.some(r=>r.need===need)||s.goods?.length>=racks.length)continue;
     for(const a of parts(base))for(const b of parts(finish)){
@@ -234,7 +238,8 @@ async function fulfill(s,book,policy){
   const order=s.pending,{product,owner,worker,wage,quantity,price,tool,cost}=order;
   const {request}=order;
   if(!Object.hasOwn(book,product)||book[product].need!==request?.need||
-    (request&&(request.buyer!==worker||!s.requests?.some(r=>r.buyer===worker&&r.need===request.need)||
+    (request&&(request.buyer!==worker||!s.requests?.some(r=>r.buyer===worker&&r.need===request.need&&
+      r.goal?.retain===request.goal?.retain&&r.goal?.access===request.goal?.access)||
       s.possessions?.[key(worker,request.need)]||!(s.cash[worker]>=price*quantity))))throw Error('LIFE_INVALID_CONTRACT');
   const fresh=quote(s,book,product,book[product].price-price);
   if(!fresh||fresh.quantity!==quantity||fresh.cost!==cost||wage<fresh.wage||wage>fresh.wage+Math.floor(fresh.profit/4)||

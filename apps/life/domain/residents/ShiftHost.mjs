@@ -1,4 +1,4 @@
-import {prototypes} from '../economy/StandDesign.js';
+import {prototypes,selectEdges} from '../economy/StandDesign.js';
 import {installHeadlessAssetIO} from '../../../mcp-server/HeadlessAssetIO.js';
 import {createAssetModule} from '../../../../modules/asset/AssetModule.js';
 import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
@@ -355,8 +355,9 @@ export async function withResidentShiftHost(options,serve){
                   }
                   return result;
                 };
-                for(const turn of prototypes(current.goods??[],order.owner,form)){
-                  const design={form,turn,rejected};
+                const edges=order.request.goal&&selectEdges(order.request.goal);
+                for(const turn of prototypes(current.goods??[],order.owner,form,edges)){
+                  const design={form,turn,rejected,...(edges===undefined?{}:{edges})};
                   const sandbox=await openScenePackage(record.bundle,sceneOptions);
                   try{
                     await deliverGood(sandbox,structuredClone(next),order,form,act(sandbox),design);

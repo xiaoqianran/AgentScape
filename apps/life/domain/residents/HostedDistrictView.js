@@ -105,8 +105,8 @@ export async function mountHostedDistrictView(container){
       }
       for(const id of nextObjects.keys()){
         if(!Object.hasOwn(stands,id)||objects.has(id))continue;
-        const {form,turn,legacy}=stands[id],stand=new THREE.Group();
-        for(const p of standRecipe(form,turn,legacy).parts){
+        const {form,turn,legacy,edges}=stands[id],stand=new THREE.Group();
+        for(const p of standRecipe(form,turn,legacy,edges).parts){
           const mesh=new Mesh(new THREE.BoxGeometry(...p.geometry.size),new THREE.MeshStandardMaterial(p.material));
           mesh.position.fromArray(p.position);stand.add(mesh);
         }

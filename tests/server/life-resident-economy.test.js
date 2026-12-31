@@ -250,7 +250,7 @@ it('derives a personal order from a live shift and restores ownership after rest
   const observe=h=>h.observe(principal).industry;
   await open({autonomy},async h=>{
     await tick(h);
-    expect(observe(h).pending.request).toEqual({buyer:'life_resident_a',need:'工具袋'});
+    expect(observe(h).pending.request).toEqual({buyer:'life_resident_a',need:'工具袋',goal:{retain:3,access:1}});
   });
   await open({autonomy},async h=>{
     await tick(h);
@@ -258,8 +258,8 @@ it('derives a personal order from a live shift and restores ownership after rest
     expect(g.id).toBe('life_satchel_0');
     expect(g.design).toMatchObject({form:'life_satchel',turn:true,rejected:['APPROACH_CORRECTION_FAILED']});
     expect(h.observe(principal).objects[g.seat]).toBeDefined();
-    expect(g.seat).toBe('workshop_stand_v2_0_life_satchel_turn');
-    expect(h.observe(principal).objects.workshop_stand_v2_0_life_satchel).toBeUndefined();
+    expect(g.seat).toBe('workshop_stand_e3_0_life_satchel_turn');
+    expect(h.observe(principal).objects.workshop_stand_e3_0_life_satchel).toBeUndefined();
     expect(g.packed).toBe(true);
     expect(new Set([...g.demo,...g.practice]).size).toBe(4);
     expect(h.observe(principal).objects[g.id].position[1]).toBeCloseTo(.77,1);
@@ -291,6 +291,7 @@ it('displays four separate deliveries, including cushions, without reusing a sea
     }
     const {industry,objects}=h.observe(principal);
     expect(new Set(industry.goods.map(g=>g.seat)).size).toBe(4);
+    expect(industry.goods.find(g=>g.design.form==='life_cushion').design.edges).toBe(1);
     expect(industry.goods.some(g=>g.id.startsWith('life_cushion'))).toBe(true);
     expect(industry.goods[2].design).toMatchObject({turn:true,rejected:[]});
     expect(industry.goods.some(g=>g.learned&&g.practice.length===2)).toBe(true);

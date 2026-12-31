@@ -129,7 +129,7 @@ it('follows a verified shortage through a restart and pays from the buyer once',
 
 it('keeps an unmet request, finds substitute materials and rejects invalid settlements',async()=>{
   const first=await industryTurn(newIndustry({棉花:0}),0,life('rest'));
-  expect(first.requests).toEqual([{buyer,need:'坐垫'}]);
+  expect(first.requests).toEqual([{buyer,need:'坐垫',goal:{retain:0,access:3}}]);
   first.raw.棉花=3;
   const q=await industryTurn(first,30);
   expect(q.pending.product).toBe('帆布·纱线坐垫');
@@ -184,4 +184,22 @@ it('combines supports, ties and open-front retaining edges from dimensions alone
       expect(Math.abs(x)-w/2>=surface.size[0]/2-1e-8||-z-d/2>=surface.size[1]/2-1e-8).toBe(true);
     }
   }
+});
+
+it('chooses the least enclosure satisfying access and retention, independently of product names',async()=>{
+  const {selectEdges,standRecipe,prototypes}=await import('../../apps/life/domain/economy/StandDesign.js');
+  for(const [after,expected] of [['rest',0],['work_cafe',1]]){
+    const q=await industryTurn(newIndustry({棉花:3,零件:4}),0,{
+      ...life(after),needs:[{after,need:'同一件物品',base:'支撑',finish:'柔软'}]});
+    const edges=selectEdges(q.pending.request.goal);
+    expect(edges).toBe(expected);
+    const {parts}=standRecipe('life_cushion',false,false,edges);
+    expect(parts.some(p=>p.id==='back')).toBe(expected===1);
+    expect(parts.some(p=>p.id==='left')).toBe(false);
+  }
+  expect(selectEdges({retain:2,access:1})).toBe(3);
+  expect(()=>selectEdges({retain:2,access:3})).toThrow('LIFE_CONFLICTING_ACCESS');
+  const form='life_cushion',goods=[{maker,design:{form,turn:true,edges:1}}];
+  expect(prototypes(goods,maker,form,0)).toEqual([false,true]);
+  expect(prototypes(goods,maker,form,1)).toEqual([true]);
 });
