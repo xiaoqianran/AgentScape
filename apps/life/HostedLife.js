@@ -53,8 +53,8 @@ export function mountHostedLife(){
   <label><input type="checkbox">听后续练习</label><button disabled>回放最近练习</button><output></output><details hidden><summary>近 30 次练习 · 误差 ≤ 0.15 mm 达标</summary><ol></ol></details></section>
   <section id="host-industry" hidden>
     <h2>街区工坊</h2>
-    <p id="host-batch" role="status"></p><p id="host-materials" class="subtle"></p>
-    <details><summary>工序、工具与分账</summary><p id="host-tools"></p><ol id="host-trades"></ol></details>
+    <p id="host-batch" role="status"></p><p id="host-needs" hidden></p><p id="host-materials" class="subtle"></p>
+    <details><summary>工序、工具与分账</summary><p id="host-tools"></p><p id="host-skills" class="subtle"></p><ol id="host-trades"></ol></details>
     <button id="host-advance" hidden>推进一道经营决策</button>
   </section>
   <section id="host-operator" hidden><h2>居民日程管理员</h2><label>居民<select id="host-resident"><option value="life_resident_a">居民 A</option><option value="life_resident_b">居民 B</option></select></label>
@@ -219,6 +219,15 @@ export function mountHostedLife(){
       const s=v.industry,p=s.pending;
       const counts=rows=>Object.entries(rows).map(([k,n])=>k+' '+n).join(' · ');
       $('host-batch').textContent='第 '+s.version+' 步 · '+s.status+(p?' · '+label[p.owner]+' → '+label[p.worker]+' '+p.product+' × '+p.quantity+'，单价 '+p.price+'，报酬 '+p.wage:'');
+      const named=(rows,describe)=>Object.entries(rows??{}).map(([id,value])=>{
+        const split=id.indexOf('/');
+        return label[id.slice(0,split)]+' '+describe(id.slice(split+1),value);
+      });
+      const needs=[...(s.requests??[]).map(r=>label[r.buyer]+' 需要'+r.need),
+        ...named(s.possessions,(_,item)=>'已有'+item)];
+      $('host-needs').hidden=!needs.length;
+      $('host-needs').textContent=needs.join(' · ');
+      $('host-skills').textContent=named(s.skills,(part,n)=>part+'制作 × '+n).join(' · ');
       $('host-materials').textContent='库存 '+counts(s.raw)+'。售出 '+(counts(s.sold)||'暂无')+'。工坊资金 '+
         Object.entries(s.cash).map(([id,n])=>label[id]+' '+n).join(' · ')+'。累计节约 '+s.saved+' 工时，维修 '+s.repaired+' 次，拆解 '+s.recycled+' 次。';
       $('host-tools').textContent=Object.entries(s.tools).map(([id,item])=>{

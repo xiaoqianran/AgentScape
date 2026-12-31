@@ -4,21 +4,28 @@ import {residentIds} from '../../district.js';
 // Recipes describe one unit. Only leaves are purchased from the district.
 export const districtTrades={
   木凳:{inputs:{木板:2},ticks:5,price:13,demand:4},
-  木板:{inputs:{原木:1},ticks:3},
+  木板:{features:["支撑"],inputs:{原木:1},ticks:3},
   布包:{inputs:{帆布:1,纱线:1},ticks:4,price:16,demand:4},
-  帆布:{inputs:{纱线:2},ticks:4},
-  纱线:{inputs:{棉花:1},ticks:2}
+  帆布:{features:["包覆","支撑"],inputs:{纱线:2},ticks:4},
+  纱线:{features:["柔软","系紧"],inputs:{棉花:1},ticks:2}
 };
+// Content specifies needs and component properties, not finished recipes.
+const livingNeeds=[
+  {after:'rest',need:'坐垫',base:'支撑',finish:'柔软'},
+  {after:'practice_piano',need:'乐谱袋',base:'包覆',finish:'系紧'}
+];
 const natural=z.int().nonnegative(),stock=z.record(z.string(),natural);
 const resident=z.enum(residentIds);
 const design=z.array(z.int().min(1).max(4)).min(1).max(32);
 const standardTool={material:'零件',build:2,life:2,repairs:1};
 const item=z.strictObject({life:natural,repairs:natural});
-const contract=z.strictObject({product:z.string(),owner:resident,worker:resident,price:natural,wage:natural,
+const request=z.strictObject({buyer:resident,need:z.string().min(1)});
+const contract=z.strictObject({request:request.optional(),product:z.string(),owner:resident,worker:resident,price:natural,wage:natural,
   quantity:natural,lanes:design,tool:z.string(),cost:natural});
 const result=contract.extend({paid:natural,manual:natural,elapsed:natural,learned:z.boolean(),copied:z.boolean(),
   steps:z.array(z.strictObject({name:z.string(),units:natural,ticks:natural,actor:resident})),source:z.string()});
 export const industrySchema=z.strictObject({
+  requests:z.array(request).optional(),possessions:z.record(z.string(),z.string()).optional(),skills:stock.optional(),
   version:natural,next:natural,market:natural,cash:stock,raw:stock,sold:stock,
   tools:z.record(z.string(),item),knowledge:z.record(z.string(),design),
   repaired:natural,recycled:natural,saved:natural,pending:contract.nullable(),
@@ -79,16 +86,45 @@ export function manufacture(book,order,inventory,lanes){
   return {stock,elapsed,manual,steps:log};
 }
 
+function discover(s,book,needs,residents){
+  const requests=s.requests??[];
+  const catalog={...book};
+  const parts=feature=>Object.keys(book).filter(p=>book[p].features?.includes(feature));
+  for(const {after,need,base,finish} of needs){
+    for(const buyer of residentIds){
+      if(s.possessions?.[key(buyer,need)]||requests.some(r=>r.buyer===buyer&&r.need===need))continue;
+      if(residents[buyer]?.history.some(e=>e.status==='verified'&&e.action===after))requests.push({buyer,need});
+    }
+    if(!requests.some(r=>r.need===need))continue;
+    for(const a of parts(base))for(const b of parts(finish)){
+      if(a===b)continue;
+      const product=a+'·'+b+need;
+      if(Object.hasOwn(catalog,product))continue;
+      const recipe={inputs:{[a]:1,[b]:1},ticks:book[a].ticks+book[b].ticks,need,demand:1};
+      catalog[product]=recipe;
+      const {raw,steps}=requirements(catalog,product,1);
+      recipe.price=Object.values(raw).reduce((n,v)=>n+v,0)+labor(steps)+recipe.ticks;
+    }
+  }
+  if(requests.length)s.requests=requests;
+  return catalog;
+}
+function experience(s,owner,steps){
+  const partner=residentIds.find(id=>id!==owner);
+  return steps.reduce((total,r,i)=>total+(s.skills?.[key(i===steps.length-1?owner:partner,r.name)]??0),0);
+}
+const labor=steps=>Math.ceil(steps.slice(0,-1).reduce((n,r)=>n+r.ticks*r.units,0)/6);
 function quote(s,book,product,discount){
-  const {price,demand}=book[product];
+  const {price,demand,need}=book[product];
+  if(need&&discount)return;
   if(![0,1].includes(discount)||price<=discount)return;
   const unit=requirements(book,product,1).raw;
   const quantity=Math.min(demand+discount,...Object.entries(unit).map(([k,n])=>Math.floor((s.raw[k]??0)/n)));
   if(!quantity)return;
   const {raw,steps}=requirements(book,product,quantity);
   const cost=Object.values(raw).reduce((a,b)=>a+b,0);
-  if(Object.entries(raw).some(([k,n])=>!(s.raw[k]>=n))||s.market<(price-discount)*quantity)return;
-  const wage=Math.ceil(steps.slice(0,-1).reduce((n,r)=>n+r.ticks*r.units,0)/6);
+  if(Object.entries(raw).some(([k,n])=>!(s.raw[k]>=n))||(!need&&s.market<(price-discount)*quantity))return;
+  const wage=labor(steps);
   const profit=(price-discount)*quantity-cost-wage;
   if(profit<=0)return;
   return {product,price:price-discount,quantity,cost,wage,profit,steps,raw};
@@ -134,15 +170,17 @@ function opportunities(s,book){
     const quotes=[0,1].map(d=>quote(s,book,product,d)).filter(Boolean);
     for(const owner of residentIds){
       const tool=key(owner,product),learned=s.knowledge[tool],cash=s.cash[owner];
+      const request=recipe.need&&s.requests?.find(r=>r.need===recipe.need&&r.buyer!==owner);
+      if(recipe.need&&(!request||s.cash[request.buyer]<recipe.price))continue;
       for(const {raw,...o} of quotes){
         const spare=cash-o.cost-o.wage;
         if(spare<0)continue;
         const trial={raw:{...s.raw},tools:{[tool]:s.tools[tool]&&{...s.tools[tool]}},repaired:0,recycled:0};
-        const equipped=prepareTool(trial,book,product,tool,raw);
+        const equipped=(!request||o.steps.some(r=>r.units>1))&&prepareTool(trial,book,product,tool,raw);
         const lanes=equipped?learned??prototype(o.steps):o.steps.map(()=>1);
         const {elapsed}=manufacture(book,o,trial.raw,lanes);
         const rate=o.profit/(responseTicks+elapsed),coverage=(s.sold[product]??0)/recipe.demand;
-        rows.push({...o,owner,learned,equipped,elapsed,rate,coverage,maxBonus:Math.min(Math.floor(o.profit/4),spare),
+        rows.push({...o,owner,...(request?{request}:{}),experience:experience(s,owner,o.steps),learned,equipped,elapsed,rate,coverage,maxBonus:Math.min(Math.floor(o.profit/4),spare),
           retained:!!s.tools[tool]&&!trial.recycled});
       }
     }
@@ -150,8 +188,8 @@ function opportunities(s,book){
   // Prefer the most profitable affordable lot per trade before comparing trades.
   const best=new Map();
   for(const r of rows)best.set(r.product,Math.max(best.get(r.product)??0,r.profit));
-  return rows.sort((a,b)=>Number(b.profit===best.get(b.product))-Number(a.profit===best.get(a.product))||
-    a.coverage-b.coverage||b.rate-a.rate||Number(!!b.learned)-Number(!!a.learned)||Number(b.retained)-Number(a.retained)||
+  return rows.sort((a,b)=>Number(!!b.request)-Number(!!a.request)||Number(b.profit===best.get(b.product))-Number(a.profit===best.get(a.product))||
+    a.coverage-b.coverage||b.experience-a.experience||b.rate-a.rate||Number(!!b.learned)-Number(!!a.learned)||Number(b.retained)-Number(a.retained)||
     workload.get(a.owner)-workload.get(b.owner));
 }
 
@@ -159,7 +197,7 @@ async function offer(s,book,policy){
   const offers=opportunities(s,book);
   if(!offers.length){s.status='原料或资金不足，停止接单';return;}
   const {owner}=offers[0],worker=residentIds.find(id=>id!==owner);
-  const choices=offers.filter(o=>o.owner===owner);
+  const choices=offers.filter(o=>o.owner===owner&&!!o.request===!!offers[0].request);
   const local={index:0,lanes:choices[0].learned??prototype(choices[0].steps)};
   const decision=await decide(policy,{role:'owner',owner,worker,cash:s.cash[owner],sold:{...s.sold},offers:structuredClone(choices)},local);
   const proposal=decision.value;
@@ -168,7 +206,7 @@ async function offer(s,book,policy){
   const {product,price,quantity,wage,cost,steps,learned}=choices[index];
   const tool=key(owner,product);
   const bonus=Number.isSafeInteger(proposal?.bonus)&&proposal.bonus>=0&&proposal.bonus<=choices[index].maxBonus?proposal.bonus:0;
-  const order={product,owner,worker,price,quantity,wage:wage+bonus,cost,tool};
+  const order={...(choices[index].request?{request:choices[index].request}:{}),product,owner,worker,price,quantity,wage:wage+bonus,cost,tool};
   let lanes=learned??proposal?.lanes;
   try{
     const proof=manufacture(book,order,s.raw,lanes);
@@ -176,11 +214,15 @@ async function offer(s,book,policy){
   }catch{lanes=prototype(steps);if(!learned&&quantity>1)decision.source='fallback';}
   s.pending={...order,lanes};
   s.source=decision.source;
-  s.status='已委托加工，等待接单';
+  s.status=order.request?'生活委托 · '+order.request.need+'，等待接单':'已委托加工，等待接单';
 }
 
 async function fulfill(s,book,policy){
   const order=s.pending,{product,owner,worker,wage,quantity,price,tool,cost}=order;
+  const {request}=order;
+  if(!Object.hasOwn(book,product)||book[product].need!==request?.need||
+    (request&&(request.buyer!==worker||!s.requests?.some(r=>r.buyer===worker&&r.need===request.need)||
+      s.possessions?.[key(worker,request.need)]||!(s.cash[worker]>=price*quantity))))throw Error('LIFE_INVALID_CONTRACT');
   const fresh=quote(s,book,product,book[product].price-price);
   if(!fresh||fresh.quantity!==quantity||fresh.cost!==cost||wage<fresh.wage||wage>fresh.wage+Math.floor(fresh.profit/4)||
     s.cash[owner]<wage+cost||worker===owner||tool!==key(owner,product))throw Error('LIFE_INVALID_CONTRACT');
@@ -189,7 +231,7 @@ async function fulfill(s,book,policy){
   s.pending=null;
   if(!reply.value.accept){s.status='受托人拒绝，未扣款';return;}
   const inherited=!!s.knowledge[tool]&&!s.tools[tool];
-  const equipped=prepareTool(s,book,product,tool,fresh.raw);
+  const equipped=(!request||order.lanes.some(n=>n>1))&&prepareTool(s,book,product,tool,fresh.raw);
   const lanes=equipped?order.lanes:order.lanes.map(()=>1);
   const {stock,elapsed,manual,steps}=manufacture(book,order,s.raw,lanes);
   if(stock[product]!==quantity)throw Error('LIFE_OUTPUT_MISMATCH');
@@ -210,15 +252,26 @@ async function fulfill(s,book,policy){
     }
   }
   const paid=quantity*price;
-  s.raw=stock;s.market+=cost-paid;s.cash[owner]+=paid-cost-wage;s.cash[worker]+=wage;
+  if(request){
+    s.cash[worker]-=paid;
+    (s.possessions??={})[key(worker,request.need)]=product;
+    s.requests=s.requests.filter(r=>r.buyer!==worker||r.need!==request.need);
+    const skills=s.skills??={};
+    for(const step of steps){
+      const role=key(step.actor,step.name);
+      skills[role]=(skills[role]??0)+step.units;
+    }
+  }
+  s.raw=stock;s.market+=cost-(request?0:paid);s.cash[owner]+=paid-cost-wage;s.cash[worker]+=wage;
   s.sold[product]=(s.sold[product]??0)+quantity;s.saved+=manual-elapsed;
   s.history.push({...order,lanes,elapsed,manual,steps,paid,copied:equipped&&inherited,learned,source:s.source+'/'+reply.source});
   s.history=s.history.slice(-8);
-  s.status='交付并分账';
+  s.status=request?'已交付'+product+'，需求已满足':'交付并分账';
 }
 
-export async function industryTurn(previous,minute,{book=districtTrades,policy}={}){
+export async function industryTurn(previous,minute,{book=districtTrades,policy,needs=livingNeeds,residents={}}={}){
   const s=industrySchema.parse(previous);
+  book=discover(s,book,needs,residents);
   if(s.pending)await fulfill(s,book,policy);
   else await offer(s,book,policy);
   s.version++;

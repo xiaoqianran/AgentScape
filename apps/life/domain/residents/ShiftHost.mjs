@@ -319,7 +319,7 @@ export async function withResidentShiftHost(options,serve){
         }
         processing=true;
         try{
-          const next=await industryTurn(current,gameMinute,plant);
+          const next=await industryTurn(current,gameMinute,{...plant,residents:{[resident]:record.autonomy,[residentIds[1]]:record.peerState}});
           return await enqueue(async()=>{
             if(closed||generation!==industryGeneration||record.autonomy?.paused||clock.observe(principal).epoch!==epoch||
               (record.industry?.version??0)!==current.version)fail('LIFE_INDUSTRY_STALE');
