@@ -246,7 +246,7 @@ it('discards an outstanding workshop decision on pause even after immediate resu
 }),30000);
 
 it('derives a personal order from a live shift and restores ownership after restart',()=>fixture(async({open,principal,tick})=>{
-  const autonomy={policy:'duo',industry:{needs:[{after:'work_cafe',need:'工具袋',base:'包覆',finish:'系紧'}]}};
+  const autonomy={policy:'duo',industry:{raw:{原木:10,棉花:3,零件:4},needs:[{after:'work_cafe',need:'工具袋',base:'包覆',finish:'系紧'}]}};
   const observe=h=>h.observe(principal).industry;
   await open({autonomy},async h=>{
     await tick(h);
@@ -254,11 +254,61 @@ it('derives a personal order from a live shift and restores ownership after rest
   });
   await open({autonomy},async h=>{
     await tick(h);
+    const [g]=observe(h).goods;
+    expect(g.id).toBe('life_satchel_0');
+    expect(g.packed).toBe(true);
+    expect(new Set([...g.demo,...g.practice]).size).toBe(4);
+    expect(h.observe(principal).objects[g.id].position[1]).toBeCloseTo(.77,1);
     expect(observe(h).possessions['life_resident_a/工具袋']).toBe('帆布·纱线工具袋');
   });
   await open({autonomy},async h=>{
     await tick(h);
+    expect(observe(h).goods).toHaveLength(1);
+    expect(h.observe(principal).objects.life_satchel_0.position[1]).toBeCloseTo(.77,1);
     expect(observe(h).requests).toEqual([]);
     expect(observe(h).skills['life_resident_b/帆布·纱线工具袋']).toBe(1);
+    expect(observe(h).raw.零件).toBe(1);
+    expect(observe(h).goods[0].packed).toBe(true);
+    await tick(h);
+    expect(observe(h).goods[0].packed).toBe(false);
+    expect(observe(h).raw.零件).toBe(0);
+    expect(observe(h).tools['life_resident_a/木凳'].life).toBe(1);
+  });
+}),30000);
+
+it('displays four separate deliveries, including cushions, without reusing a seat',()=>fixture(async({open,principal,tick})=>{
+  const needs=['坐垫','布袋','软垫','工具袋'].map((need,i)=>({need,after:'work_cafe',base:i%2?'包覆':'支撑',finish:i%2?'系紧':'柔软'}));
+  const autonomy={policy:'duo',industry:{needs}};
+  await open({autonomy},async h=>{
+    await tick(h);
+    for(let i=1;i<8;i++){
+      const {epoch,industry}=h.observe(principal);
+      await h.industry(principal,{epoch,version:industry.version});
+    }
+    const {industry,objects}=h.observe(principal);
+    expect(new Set(industry.goods.map(g=>g.seat)).size).toBe(4);
+    expect(industry.goods.some(g=>g.id.startsWith('life_cushion'))).toBe(true);
+    expect(industry.goods.some(g=>g.learned&&g.practice.length===2)).toBe(true);
+    for(const g of industry.goods)expect(objects[g.id].position[1]).toBeCloseTo(.77,1);
+  });
+  await open({autonomy},async h=>expect(h.observe(principal).industry.goods).toHaveLength(4));
+}),60000);
+
+it('rolls back a blocked handoff without charging the buyer or leaking props',()=>fixture(async({open,principal,tick})=>{
+  const autonomy={policy:'duo',industry:{needs:[{after:'work_cafe',need:'坐垫',base:'支撑',finish:'柔软'}]}};
+  let before;
+  await open({autonomy},async h=>{await tick(h);before=h.observe(principal).industry;});
+  await open({autonomy,maxSteps:1},async h=>{
+    const {epoch}=h.observe(principal);
+    await expect(h.industry(principal,{epoch,version:before.version})).rejects.toThrow();
+    const {industry,objects}=h.observe(principal);
+    expect(industry).toEqual(before);
+    expect(objects.workshop_seat_0).toBeUndefined();
+    expect(objects.life_cushion_0).toBeUndefined();
+  });
+  await open({autonomy},async h=>{
+    const {epoch}=h.observe(principal);
+    await h.industry(principal,{epoch,version:before.version});
+    expect(h.observe(principal).industry.goods).toHaveLength(1);
   });
 }),30000);

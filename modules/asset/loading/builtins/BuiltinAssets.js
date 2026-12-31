@@ -1,5 +1,6 @@
 import { createHouseDoor } from './HouseDoor.js';
 import { createIndustrialCabinet } from './IndustrialCabinet.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as THREE from 'three';
 import {createGrandPianoGeometry} from '../../../rendering/geometry/GrandPiano.js';
 
@@ -85,11 +86,34 @@ const createDeskLamp = async () => {
   return group;
 };
 
+function textile(bag){
+  const group=new THREE.Group();
+  const part=(color,w,h,d,x,y,z,r=.012)=>{
+    const mesh=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,3,r),new THREE.MeshStandardMaterial({color,roughness:.88}));
+    mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+  };
+  if(bag){
+    part(0x975638,.4,.24,.15,0,.12,0,.03);
+    part(0x51342b,.16,.025,.03,0,.277,0);
+    part(0xcd8752,.388,.13,.035,0,.175,.066);
+    for(const x of [-.07,.07]){
+      part(0x51342b,.02,.055,.03,x,.25,0);
+      part(0xf4cc7c,.032,.041,.014,x,.12,.085);
+    }
+  }else{
+    part(0x37847d,.44,.11,.4,0,.055,0,.05);
+    part(0xb0ded0,.444,.009,.404,0,.055,0);
+    for(const x of [-.09,.09])for(const z of [-.08,.08])part(0x215d59,.025,.005,.025,x,.11,z);
+  }
+  return group;
+}
+
 export const builtinAssetFactories = Object.freeze({
   agent: createAgent,
   chair: createChair,
   cup: createCup,
   table: createTable,
+  life_cushion:()=>textile(false),life_satchel:()=>textile(true),
   desk_lamp: createDeskLamp,
   grand_piano:()=>createGrandPianoGeometry(THREE).object,
   house_door: createHouseDoor,

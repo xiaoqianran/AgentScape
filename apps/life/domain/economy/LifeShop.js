@@ -1,3 +1,4 @@
+import {displayAssets} from './WorkshopGoods.js';
 const fail=code=>{throw Object.assign(Error(code),{code});};
 export const lampId='shop_lamp',sku='desk-lamp',counter='shop_counter',desk='home_desk';
 const supported=(scene,target)=>scene.verify([{id:'life-lamp-support',kind:'relation-exists',subject:lampId,predicate:'ON',object:target}]).verification.status==='verified';
@@ -10,8 +11,8 @@ export function readLifeLamp(scene,wallet){
   return {ownerId:item.ownerId,price:item.price,installed,onCounter};
 }
 export function committedLifeObjects(scene){
-  const tables=scene.snapshot().objects.filter(o=>o.id==='cafe_table_a'||o.id==='cafe_table_b').map(o=>o.id);
-  return Object.fromEntries([lampId,desk,counter,...tables].map(id=>{
+  const displays=scene.snapshot().objects.filter(o=>o.id==='cafe_table_a'||o.id==='cafe_table_b'||Object.hasOwn(displayAssets,o.id)).map(o=>o.id);
+  return Object.fromEntries([lampId,desk,counter,...displays].map(id=>{
     const {position,quaternion}=scene.inspectPhysics({id});
     return [id,{position:[...position],quaternion:[...quaternion]}];
   }));

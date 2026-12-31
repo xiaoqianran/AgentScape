@@ -32,6 +32,10 @@ export const assetManifests = {
       colliders: [{ shape: 'cylinder', halfHeight: 0.16, radius: 0.15, translation: [0, 0.16, 0] }]
     }
   },
+  ...Object.fromEntries([['life_cushion','Seat cushion',.22,.055,.2],['life_satchel','Satchel',.2,.145,.075]]
+    .map(([id,label,x,y,z])=>[id,{id,type:'prop',label,tags:['workshop'],source:{kind:'builtin'},
+      actions:['pickup','drop','place','move'],physics:{body:'dynamic',mass:.35,
+        colliders:[{shape:'box',halfExtents:[x,y,z],translation:[0,y,0]}]}}])),
   desk_lamp: {
     id:'desk_lamp',type:'prop',label:'Desk lamp',tags:['lamp','furniture','台灯'],source:{kind:'builtin'},
     actions:['pickup','drop','place','move'],

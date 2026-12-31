@@ -1,3 +1,4 @@
+import {racks,displayAssets} from './WorkshopGoods.js';
 import * as z from 'zod/v4';
 import {residentIds} from '../../district.js';
 
@@ -10,7 +11,7 @@ export const districtTrades={
   纱线:{features:["柔软","系紧"],inputs:{棉花:1},ticks:2}
 };
 // Content specifies needs and component properties, not finished recipes.
-const livingNeeds=[
+export const livingNeeds=[
   {after:'rest',need:'坐垫',base:'支撑',finish:'柔软'},
   {after:'practice_piano',need:'乐谱袋',base:'包覆',finish:'系紧'}
 ];
@@ -25,6 +26,8 @@ const contract=z.strictObject({request:request.optional(),product:z.string(),own
 const result=contract.extend({paid:natural,manual:natural,elapsed:natural,learned:z.boolean(),copied:z.boolean(),
   steps:z.array(z.strictObject({name:z.string(),units:natural,ticks:natural,actor:resident})),source:z.string()});
 export const industrySchema=z.strictObject({
+  goods:z.array(z.strictObject({packed:z.boolean(),observed:z.boolean(),learned:z.boolean(),id:z.string(),seat:z.string(),product:z.string(),need:z.string(),buyer:resident,maker:resident,
+    demo:z.array(z.string()).length(2),practice:z.union([z.tuple([]),z.tuple([z.string(),z.string()])])})).max(racks.length).optional(),
   requests:z.array(request).optional(),possessions:z.record(z.string(),z.string()).optional(),skills:stock.optional(),
   version:natural,next:natural,market:natural,cash:stock,raw:stock,sold:stock,
   tools:z.record(z.string(),item),knowledge:z.record(z.string(),design),
@@ -95,7 +98,7 @@ function discover(s,book,needs,residents){
       if(s.possessions?.[key(buyer,need)]||requests.some(r=>r.buyer===buyer&&r.need===need))continue;
       if(residents[buyer]?.history.some(e=>e.status==='verified'&&e.action===after))requests.push({buyer,need});
     }
-    if(!requests.some(r=>r.need===need))continue;
+    if(!requests.some(r=>r.need===need)||s.goods?.length>=racks.length)continue;
     for(const a of parts(base))for(const b of parts(finish)){
       if(a===b)continue;
       const product=a+'·'+b+need;
@@ -148,15 +151,24 @@ async function decide(policy,view,local){
 }
 
 const responseTicks=10;
-function prepareTool(s,book,product,tool,raw){
+function prepareTool(s,book,product,tool,raw,owner){
+  const bags=s.goods?.filter(g=>g.buyer===owner&&g.packed&&displayAssets[g.id]==='life_satchel')??[];
   const spec=book[product].tool??standardTool;
   const spare=()=> (s.raw[spec.material]??0)-(raw[spec.material]??0);
+  const supply=count=>{
+    if(spare()>=count)return true;
+    const shortage=count-spare();
+    if(spec.material!=='零件'||bags.length<shortage)return false;
+    s.raw.零件=(s.raw.零件??0)+shortage;
+    for(const bag of bags.splice(0,shortage))bag.packed=false;
+    return true;
+  };
   const manage=action=>maintain(s.tools,tool,action,s.raw,spec);
   if(s.tools[tool]?.life===0){
-    if(s.tools[tool].repairs<spec.repairs&&spare()>0){manage('repair');s.repaired++;}
+    if(s.tools[tool].repairs<spec.repairs&&supply(1)){manage('repair');s.repaired++;}
     else{manage('recycle');s.recycled++;}
   }
-  if(!s.tools[tool]&&spare()>=spec.build)manage('build');
+  if(!s.tools[tool]&&supply(spec.build))manage('build');
   return !!s.tools[tool];
 }
 
@@ -175,8 +187,8 @@ function opportunities(s,book){
       for(const {raw,...o} of quotes){
         const spare=cash-o.cost-o.wage;
         if(spare<0)continue;
-        const trial={raw:{...s.raw},tools:{[tool]:s.tools[tool]&&{...s.tools[tool]}},repaired:0,recycled:0};
-        const equipped=(!request||o.steps.some(r=>r.units>1))&&prepareTool(trial,book,product,tool,raw);
+        const trial={goods:s.goods?.map(g=>({...g})),raw:{...s.raw},tools:{[tool]:s.tools[tool]&&{...s.tools[tool]}},repaired:0,recycled:0};
+        const equipped=(!request||o.steps.some(r=>r.units>1))&&prepareTool(trial,book,product,tool,raw,owner);
         const lanes=equipped?learned??prototype(o.steps):o.steps.map(()=>1);
         const {elapsed}=manufacture(book,o,trial.raw,lanes);
         const rate=o.profit/(responseTicks+elapsed),coverage=(s.sold[product]??0)/recipe.demand;
@@ -195,7 +207,7 @@ function opportunities(s,book){
 
 async function offer(s,book,policy){
   const offers=opportunities(s,book);
-  if(!offers.length){s.status='原料或资金不足，停止接单';return;}
+  if(!offers.length){s.status=s.goods?.length>=racks.length&&s.requests?.length?'展示位已满，保留生活委托，停止接单':'原料或资金不足，停止接单';return;}
   const {owner}=offers[0],worker=residentIds.find(id=>id!==owner);
   const choices=offers.filter(o=>o.owner===owner&&!!o.request===!!offers[0].request);
   const local={index:0,lanes:choices[0].learned??prototype(choices[0].steps)};
@@ -231,7 +243,7 @@ async function fulfill(s,book,policy){
   s.pending=null;
   if(!reply.value.accept){s.status='受托人拒绝，未扣款';return;}
   const inherited=!!s.knowledge[tool]&&!s.tools[tool];
-  const equipped=(!request||order.lanes.some(n=>n>1))&&prepareTool(s,book,product,tool,fresh.raw);
+  const equipped=(!request||order.lanes.some(n=>n>1))&&prepareTool(s,book,product,tool,fresh.raw,owner);
   const lanes=equipped?order.lanes:order.lanes.map(()=>1);
   const {stock,elapsed,manual,steps}=manufacture(book,order,s.raw,lanes);
   if(stock[product]!==quantity)throw Error('LIFE_OUTPUT_MISMATCH');

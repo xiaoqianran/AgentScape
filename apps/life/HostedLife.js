@@ -225,6 +225,8 @@ export function mountHostedLife(){
       });
       const needs=[...(s.requests??[]).map(r=>label[r.buyer]+' 需要'+r.need),
         ...named(s.possessions,(_,item)=>'已有'+item)];
+      for(const g of s.goods??[])needs.push(label[g.maker]+' 已展示'+g.product+' · '+label[g.buyer]+
+        (g.learned?' 已复用拾放技能':g.practice.length?' 已观察并独立完成拾放':' 尚未复现')+(g.packed?' · 袋内备用零件 × 1':''));
       $('host-needs').hidden=!needs.length;
       $('host-needs').textContent=needs.join(' · ');
       $('host-skills').textContent=named(s.skills,(part,n)=>part+'制作 × '+n).join(' · ');

@@ -1,3 +1,4 @@
+import {displayAssets} from '../economy/WorkshopGoods.js';
 // A presentation-only projection of committed server poses. No Runtime, solver,
 // navigation, job admission, generated assets or local world save.
 import * as THREE from 'three';
@@ -10,7 +11,7 @@ import {disposeObject3D} from '../../../../modules/rendering/disposeObject3D.js'
 import {actorId,residentIds,newFixtures} from '../../district.js';
 import {createRuntimeAssets} from '../../../../modules/asset/RuntimeAssets.js';
 import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
-const props=Object.freeze({cafe_table_a:'table',cafe_table_b:'table',home_desk:'table',shop_counter:'table',shop_lamp:'desk_lamp'});
+const props=Object.freeze({...displayAssets,cafe_table_a:'table',cafe_table_b:'table',home_desk:'table',shop_counter:'table',shop_lamp:'desk_lamp'});
 
 const ids=[actorId,...residentIds];
 const colors=[0x274fff,0xa52eb5,0xdf6a25];
@@ -47,7 +48,7 @@ export async function mountHostedDistrictView(container){
   const objects=new Map();
   // Fixed, trusted builtins only. One mesh tree per object ID, including a
   // single lamp; no world registration, collision shapes or arbitrary assets.
-  const assets=createRuntimeAssets({manifests:{table:assetManifests.table,desk_lamp:assetManifests.desk_lamp}});
+  const assets=createRuntimeAssets({manifests:Object.fromEntries([...new Set(Object.values(props))].map(id=>[id,assetManifests[id]]))});
   try{
     for(const [id,asset] of Object.entries(props)){
       const {object}=await assets.instantiate(asset);object.name=id;object.visible=false;scene.add(object);objects.set(id,object);
