@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import { packSceneArchive, unpackSceneArchive, isBinarySceneInput } from './SceneArchive.js';
 import {objectInteractionPoints} from '../../modules/world/spec/ObjectInteractionPoints.js';
 import { parseSceneProject } from './SceneProject.js';
 import {projectEnvironmentDependency,sameEnvironmentProvider,environmentProviderSchema,ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION} from '../../modules/world/spec/EnvironmentProvider.js';
@@ -46,6 +47,10 @@ const schema = z.object({ schema: z.literal('agentscape.project-bundle'), schema
   editable: z.array(z.object({id:z.string(),assetId:z.string(),revision:z.number().int(),definition:z.unknown(),originAssetId:z.string().optional()}).strict()).max(64).optional(),
   style: stylePackSchema.optional()
 }).strict();
+const archiveDescriptor=descriptor.omit({bytes:true}).extend({byteLength:z.number().int().positive().max(maxResourceFileBytes)});
+const archiveSchema=schema.extend({schemaVersion:z.literal(2),assets:z.array(archiveDescriptor).max(maxAssets)});
+const payloadOf=({project,snapshot,assets,style,editable})=>({project,snapshot,assets,...(style?{style}:{}),...(editable!==undefined?{editable}:{})});
+const archiveLimits={maxAssets,maxResourceBytes,maxResourceFileBytes,maxBundleBytes};
 const hashBuiltins = manifests => assetDigest(new TextEncoder().encode(canonicalAssetJson(manifests)));
 const builtinHash = () => hashBuiltins(assetManifests);
 // Explicit append-only builtin histories. The current manifest digest is
@@ -85,7 +90,7 @@ async function preparePortableAssets(assets) {
   for (const item of assets) {
     if (ids.has(item.id) || assetManifests[item.id]?.source.kind === 'builtin') throw new Error('ASSET_ID_CONFLICT');
     ids.add(item.id);
-    const bytes = decode(item.bytes); total += bytes.length;
+    const bytes = item.bytes instanceof Uint8Array ? item.bytes : decode(item.bytes); total += bytes.length;
     if (total > maxResourceBytes || await assetDigest(bytes) !== item.sha256) throw new Error('RESOURCE_INTEGRITY_MISMATCH');
     assertEmbeddedGLB(bytes); prepared.push({ ...item, bytes });
   }
@@ -127,7 +132,7 @@ async function installPortableAssets(module,prepared,templateAssets) {
 /** JSON transport for scene.json, lock, runtime snapshot and embedded resources.
  * Directory/ZIP adapters can encode these same bytes without executing sources.
  */
-export async function exportRuntimeState(world, { name = 'Untitled World', readResource = null } = {}) {
+async function collectRuntimeState(world, { name = 'Untitled World', readResource = null } = {}) {
   if (world.mutationOwner && !world.writesFrozen) throw new Error('SCENE_BUSY');
   const snapshot = world.serialize({ name }), assets = [], assetAliases = {};
   if (snapshot.assets.length > maxAssets) throw budgetError('RESOURCE_LIMIT',portableSaveBudget(snapshot.assets.length));
@@ -147,13 +152,18 @@ export async function exportRuntimeState(world, { name = 'Untitled World', readR
       ? await portableAssetId(manifest.id,sha256,definition)
       : manifest.id;
     assetAliases[manifest.id]=portableId;
-    assets.push(descriptor.parse({ id:portableId, sha256, bytes: encode(bytes), definition }));
+    assets.push({ id:portableId, sha256, bytes, definition });
   }
   snapshot.objects=snapshot.objects.map(object=>({
     ...object,assetId:assetAliases[object.assetId]||object.assetId
   }));
   snapshot.assets = [];
   return { snapshot, assets, assetAliases };
+}
+
+export async function exportRuntimeState(world,options={}) {
+  const state=await collectRuntimeState(world,options);
+  return {...state,assets:state.assets.map(item=>descriptor.parse({...item,bytes:encode(item.bytes)}))};
 }
 
 /** Restore into a newly created code-project Runtime, retaining its native environment. */
@@ -168,8 +178,8 @@ export async function restoreRuntimeState(world, { snapshot, assets }, {deferNat
   await world.restore(snapshot);
 }
 
-export async function exportScenePackage(world, { name = 'Untitled World', readResource = null, style = null, editable = undefined } = {}) {
-  const { snapshot, assets, assetAliases } = await exportRuntimeState(world, { name, readResource });
+async function collectScenePayload(world, { name = 'Untitled World', readResource = null, style = null, editable = undefined } = {}) {
+  const { snapshot, assets, assetAliases } = await collectRuntimeState(world, { name, readResource });
   const resources = new Map(assets.map((asset,index)=>[asset.id,{asset,index}]));
   const provider=environmentProviderOf(world.environment);
   const project = parseSceneProject({ schema: 'agentscape.scene-project',
@@ -188,8 +198,14 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
   const localEditable=editable?.map(entry=>({...entry,assetId:assetAliases[entry.assetId]||entry.assetId}));
   const checked = editable === undefined ? undefined : SceneObjectForge.validateTransfer(snapshot,localEditable);
   const portableSnapshot=portableSnapshotSchema.parse(snapshot);
-  const payload = { project, snapshot:portableSnapshot, assets, ...(style ? { style: stylePackSchema.parse(style) } : {}),
+  return { project, snapshot:portableSnapshot, assets, ...(style ? { style: stylePackSchema.parse(style) } : {}),
     ...(checked !== undefined ? { editable:checked } : {}) };
+}
+
+export async function exportScenePackage(world,options={}) {
+  const collected=await collectScenePayload(world,options);
+  const payload={...collected,assets:collected.assets.map(item=>descriptor.parse({...item,bytes:encode(item.bytes)}))};
+  const {project,snapshot:portableSnapshot}=payload;
   const content = await digestContent(payload);
   const bundle = { schema: 'agentscape.project-bundle', schemaVersion: 1, ...payload,
     lock: { engine: RUNTIME_VERSION, builtins: await builtinHash(), content } };
@@ -198,15 +214,56 @@ export async function exportScenePackage(world, { name = 'Untitled World', readR
   return {...checkedBundle,project,snapshot:portableSnapshot};
 }
 
+// The new transport signs metadata plus every asset SHA-256, rather than a
+// second copy of every binary encoded as text. Preserve the v1 contract.
+async function encodeArchive(collected,lock) {
+  const payload={...payloadOf(collected),assets:collected.assets.map(({bytes,...item})=>({...item,byteLength:bytes.length}))};
+  const manifest=archiveSchema.parse({schema:'agentscape.project-bundle',schemaVersion:2,...payload,
+    lock:{...lock,content:await digestContent(payload)}});
+  return packSceneArchive(manifest,collected.assets,archiveLimits);
+}
+
+export async function exportSceneArchive(world,options={}) {
+  return encodeArchive(await collectScenePayload(world,options),{engine:RUNTIME_VERSION,builtins:await builtinHash()});
+}
+
+async function parseSceneBundle(input) {
+  let bundle, resources;
+  if (isBinarySceneInput(input)) {
+    const archive=await unpackSceneArchive(input,archiveLimits);
+    bundle=archiveSchema.parse(archive.manifest); resources=archive.resources;
+  } else {
+    checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
+    bundle=schema.parse(structuredClone(typeof input==='string'?JSON.parse(input):input));
+  }
+  const project=parseSceneProject(bundle.project);
+  if(!await matchesBuiltinLock(bundle,project) || bundle.lock.content!==await digestContent(payloadOf(bundle)))throw new Error('PROJECT_INTEGRITY_MISMATCH');
+  if(resources) {
+    const expected=new Set(bundle.assets.map(item=>item.sha256));
+    if(resources.size!==expected.size||[...resources.keys()].some(key=>!expected.has(key)))throw new Error('RESOURCE_INTEGRITY_MISMATCH');
+    bundle={...bundle,assets:bundle.assets.map(({byteLength,...item})=>{
+      const bytes=resources.get(item.sha256);
+      if(!bytes||bytes.length!==byteLength)throw new Error('RESOURCE_INTEGRITY_MISMATCH');
+      return {...item,bytes};
+    })};
+  }
+  return {bundle,project};
+}
+
+/** Convert a verified portable v1 JSON without opening or modifying its world. */
+export async function convertScenePackageToArchive(input) {
+  const {bundle}=await parseSceneBundle(input);
+  const {prepared}=await preparePortableAssets(bundle.assets);
+  return encodeArchive({...bundle,assets:prepared},{engine:bundle.lock.engine,builtins:bundle.lock.builtins});
+}
+
 /** Prepare entirely in a fresh Runtime. Failure never mutates the caller's world. */
 /** @param {any} input @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[], hasPurposeRecipe?:(reference:{recipe:string,version:string})=>boolean, plugins?:import('./WorldDocument.js').EnvironmentPlugins, templateAssets?: Map<string,{sha256:string,manifest:any}>}} options */
-export async function openScenePackage(input, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1, templateAssets, hasPurposeRecipe, plugins = builtinEnvironmentPlugins() } = {}) {
-  checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
-  if (typeof input === 'string') {
-    input = JSON.parse(input);
-  }
-  const bundle = schema.parse(structuredClone(input)), project = parseSceneProject(bundle.project);
-  if (!await matchesBuiltinLock(bundle,project) || bundle.lock.content !== await digestContent({ project: bundle.project, snapshot: bundle.snapshot, assets: bundle.assets, ...(bundle.style ? { style: bundle.style } : {}),...(bundle.editable !== undefined ? {editable:bundle.editable}: {}) })) throw new Error('PROJECT_INTEGRITY_MISMATCH');
+export async function openScenePackage(input, options={}) {
+  return openParsedScenePackage(await parseSceneBundle(input),options);
+}
+/** @param {any} parsed @param {{container?: HTMLElement|null, assetModule?: any, assetBaseUrl?: string|null, codeExecutor?: any, codeGLTFLoader?: any, rendererMode?: 'auto'|'webgpu'|'webgl2'|'webgl-legacy', pixelRatioScale?: number, extensionCodecs?: any[], hasPurposeRecipe?:(reference:{recipe:string,version:string})=>boolean, plugins?:import('./WorldDocument.js').EnvironmentPlugins, templateAssets?: Map<string,{sha256:string,manifest:any}>}} options */
+async function openParsedScenePackage({bundle,project}, { extensionCodecs = [], container = null, assetModule = null, assetBaseUrl = null, codeExecutor = null, codeGLTFLoader, rendererMode = 'auto', pixelRatioScale = 1, templateAssets, hasPurposeRecipe, plugins = builtinEnvironmentPlugins() } = {}) {
   const dependency=projectEnvironmentDependency(project.environment),provider=dependency.sha256?dependency:null;
   const savedProvider=bundle.snapshot?.metadata?.environmentProvider;
   if((provider?!environmentProviderSchema.safeParse(savedProvider).success:savedProvider!==undefined)||
@@ -240,9 +297,8 @@ export async function openScenePackage(input, { extensionCodecs = [], container 
 
 /** Validate in an isolated session, then reuse Runtime's own transactional restore. */
 export async function importScenePackageInto(world, input, { applyStyle, getStyle, gltfLoader, templateAssets, plugins } = {}) {
-  checkDocumentSize(input,maxBundleBytes,'DOCUMENT_LIMIT');
-  const bundle = schema.parse(structuredClone(typeof input === 'string' ? JSON.parse(input) : input));
-  const project=parseSceneProject(bundle.project),dependency=projectEnvironmentDependency(project.environment);
+  const parsed=await parseSceneBundle(input),{bundle,project}=parsed;
+  const dependency=projectEnvironmentDependency(project.environment);
   if(dependency.plugin!==world.environment.id||!sameEnvironmentProvider(dependency.sha256?dependency:null,environmentProviderOf(world.environment)))
     throw new Error('ENVIRONMENT_MISMATCH');
   const ids = new Set(bundle.assets.map(asset => asset.id));
@@ -250,7 +306,7 @@ export async function importScenePackageInto(world, input, { applyStyle, getStyl
   if (world.rendering?.renderer) assets.configureRenderer(world.rendering.renderer);
   let staged;
   try {
-    staged = await openScenePackage(bundle, { assetModule: assets, templateAssets, plugins, extensionCodecs:[...world.extensionCodecs.values()] });
+    staged = await openParsedScenePackage(parsed, { assetModule: assets, templateAssets, plugins, extensionCodecs:[...world.extensionCodecs.values()] });
     SceneObjectForge.validateTransfer(bundle.snapshot,bundle.editable||[]);
     const snapshot = staged.snapshot(), entries = [];
     if (bundle.snapshot.camera) snapshot.camera = structuredClone(bundle.snapshot.camera);

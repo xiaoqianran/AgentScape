@@ -241,11 +241,11 @@ export function bindSceneControls({
     budget:saveBudget()
   });
 
-  /** @param {'project'|'snapshot'|'original'} [format] */
+  /** @param {'archive'|'project'|'snapshot'|'original'} [format] */
   const exportScene=async(format)=>{
     try {
       const {originalOnly,portable}=exportOptions();
-      format ??= originalOnly ? 'original' : world.environment?.id==='woodland-workshop' ? 'project' : 'snapshot';
+      format ??= originalOnly ? 'original' : portable ? 'archive' : 'snapshot';
       if(originalOnly && format!=='original') throw new Error('WORLD_SESSION_RESTORE_FAILED');
       if(format==='original'){
         if(!originalOnly) throw new Error('ORIGINAL_SAVE_UNAVAILABLE');
@@ -254,7 +254,14 @@ export function bindSceneControls({
         return original;
       }
       assertWorldIdle();
-      if(format==='project' && !portable) throw new Error('UNSUPPORTED_PROJECT_ENVIRONMENT');
+      if((format==='project'||format==='archive') && !portable) throw new Error('UNSUPPORTED_PROJECT_ENVIRONMENT');
+      if(format==='archive'){
+        const receipt=await sceneFacade.saveArchive({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)});
+        if(receipt.status!=='succeeded')throw new Error(receipt.diagnostics?.[0]?.code||'PROJECT_EXPORT_FAILED');
+        downloadBlob('agentscape-'+currentEnvironmentDefinition().id+'.scape',new Blob([receipt.value],{type:'application/zip'}));
+        fileStatus='已导出 .scape 世界存档（二进制资源）';emit();log(fileStatus,'result');
+        return receipt.value;
+      }
       const receipt = format==='project' ? await sceneFacade.save({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)}) : null;
       if(receipt&&receipt.status!=='succeeded')throw new Error(receipt.diagnostics?.[0]?.code||'PROJECT_EXPORT_FAILED');
       const scene = receipt ? receipt.value : world.serialize({name:'AgentScape World'});
@@ -274,10 +281,12 @@ export function bindSceneControls({
     try {
       fileStatus='正在预检项目…'; emit();
       if(file.size>96*1024*1024) throw new Error('PROJECT_LIMIT');
-      const scene=JSON.parse(await file.text());
+      const header=file instanceof Blob?new Uint8Array(await file.slice(0,4).arrayBuffer()):null;
+      const binary=/\.scape$/i.test(file.name||'')||header?.[0]===0x50&&header?.[1]===0x4b;
+      const scene=binary?file:JSON.parse(await file.text());
       assertWorldIdle();
       if(sceneStore.key && worldSession?.autosave?.blockedKey===sceneStore.key) throw new Error('WORLD_SESSION_RESTORE_FAILED');
-      if(scene.schema==='agentscape.project-bundle') await sceneFacade.importProject(scene);
+      if(binary||scene.schema==='agentscape.project-bundle') await sceneFacade.importProject(scene);
       else await world.restore(scene);
       editor.select(null);
       let receipt;

@@ -1,0 +1,12 @@
+{
+  "oldBytes": 35047969,
+  "newBytes": 26275605,
+  "percentReduction": 25.02959301293607,
+  "verifiedRawAssetHashes": 9,
+  "uniqueAssetFiles": 9,
+  "metadataBytes": 21343,
+  "objects": 26,
+  "expectedObjects": 26,
+  "conversionMs": 2419,
+  "resaveBytes": 26275578
+}

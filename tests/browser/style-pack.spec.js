@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { test, expect, enterWorld, verifyRenderedWorld, expectSameCanvas, openFiles } from './fixtures.js';
 import { readFile } from 'node:fs/promises';
+import {unzipSync,strFromU8} from 'three/addons/libs/fflate.module.js';
 
 test('four styles preserve world identity and survive complete project export/import', async ({ page, gateway }, info) => {
   const errors = [];
@@ -44,10 +45,12 @@ test('four styles preserve world identity and survive complete project export/im
   expect(errors).toEqual([]);
   await openFiles(page);
   const download = page.waitForEvent('download');
-  await page.getByRole('button',{name:'导出项目 JSON（含资源）',exact:true}).click();
-  const file = await (await download).path();
-  const bundle=JSON.parse(await readFile(file,'utf8'));
-  expect(bundle).toMatchObject({schema:'agentscape.project-bundle',style:{id:'builtin/low-poly'},snapshot:{assets:[]}});
+  await page.getByRole('button',{name:'导出 .scape（含资源）',exact:true}).click();
+  const saved=await download;
+  expect(saved.suggestedFilename()).toMatch(/\.scape$/);
+  const file=await saved.path();
+  const bundle=JSON.parse(strFromU8(unzipSync(await readFile(file))['world.json']));
+  expect(bundle).toMatchObject({schema:'agentscape.project-bundle',schemaVersion:2,style:{id:'builtin/low-poly'},snapshot:{assets:[]}});
   const styleControl=page.getByLabel('视觉风格',{exact:true});
   await styleControl.selectOption('builtin://toon');
   await expect(styleControl).toBeEnabled();

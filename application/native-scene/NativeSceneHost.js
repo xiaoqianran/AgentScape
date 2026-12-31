@@ -444,6 +444,7 @@ export async function attachNativeScene({
       close,
       // Never export a native project as a misleading built-in Scene Project.
       save: unsupported('NATIVE_PROJECT_SAVE_UNSUPPORTED'),
+      saveArchive: unsupported('NATIVE_PROJECT_SAVE_UNSUPPORTED'),
       exportWorld: unsupported('NATIVE_PROJECT_SAVE_UNSUPPORTED'),
       saveOverlay: async (storage, options = {}) => {
         reconcileBindings();

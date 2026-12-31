@@ -172,15 +172,17 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
             ? <button id="export-scene" type="button" onClick={()=>controls.exportScene('original')}>下载本机原始存档</button>
             : <>
                 {portable && <button id="export-scene" type="button" disabled={budget?.canSaveByCount===false}
-                  onClick={()=>controls.exportScene('project')}>导出项目 JSON（含资源）</button>}
+                  onClick={()=>controls.exportScene('archive')}>导出 .scape（含资源）</button>}
+                {portable && <button id="export-scene-json" type="button" disabled={budget?.canSaveByCount===false}
+                  onClick={()=>controls.exportScene('project')}>导出项目 JSON（兼容旧版）</button>}
                 {portable&&budget&&<small className="toolbar-menu-status">
-                  JSON 资源数 {budget.resourceCount}/{budget.resourceLimit}，资源总大小上限 {budget.resourceBytesLimit/1048576} MiB（实际大小保存时检查）。
+                  便携存档资源数 {budget.resourceCount}/{budget.resourceLimit}，资源总大小上限 {budget.resourceBytesLimit/1048576} MiB（实际大小保存时检查）。
                   {budget.canSaveByCount===false&&' 已超资源数量上限，请导出世界包。'}
                 </small>}
                 <button id={portable?'export-scene-snapshot':'export-scene'} type="button" onClick={()=>controls.exportScene('snapshot')}>导出运行快照 JSON（不含资源）</button>
               </>}
           <button id="export-world-package" title="大型世界与分块资源" type="button" onClick={()=>guardAsync('导出世界包', () => controls.exportWorldPackage())}>导出世界包</button>
-          <button id="import-scene" type="button" onClick={()=>importRef.current?.click()}>导入 JSON</button>
+          <button id="import-scene" type="button" onClick={()=>importRef.current?.click()}>导入场景（.scape / JSON）</button>
           <button id="import-world-package" type="button" onClick={()=>worldImportRef.current?.click()}>导入世界包</button>
           {state.fileStatus ? <span id="scene-file-status" className="toolbar-menu-status" role="status">{state.fileStatus}</span> : null}
           <button id="reset-world" className="danger" type="button" disabled={state.resetBusy} onClick={()=>guardAsync('重置世界', () => controls.resetWorld())}>
@@ -208,7 +210,7 @@ function ConnectedSceneToolbar({ controls, authoring }: { controls:any; authorin
         ref={importRef}
         id="import-scene-file"
         type="file"
-        accept="application/json,.json"
+        accept="application/json,.json,.scape,application/zip"
         hidden
         onChange={(event)=>{
           const file=event.target.files?.[0];

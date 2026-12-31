@@ -33,6 +33,15 @@ Browser hosts: `npx agentscape3d-engine assets public` installs the built-in rob
 
 ### World save formats and physics continuation
 
+Studio exports portable projects as ZIP `.scape` by default. The SDK can call
+`const bytes = (await scene.saveArchive()).value` and
+`AgentScape.open({bundle:bytes})` to reopen it. The ZIP contains `world.json`
+and raw `assets/<sha256>.glb` files, deduplicated by digest; imported assets
+retain their identities and definitions. Existing `scene.save()` keeps its
+version-1 JSON return value for transports and callers that require it, and
+`convertScenePackageToArchive(json)` converts a verified legacy bundle offline.
+The streaming world archive remains separate for larger worlds.
+
 The normal portable project save is not a complete physics checkpoint. Use scene.saveBudget() for count-only export preflight, scene.saveCheckpoint() and AgentScape.open({checkpoint}) for supported simple managed dynamics, or scene.addModel(input, {renderOnly:true}) for explicitly visual-only assets. See [managed asset and world persistence boundaries](https://github.com/xiaoqianran/AgentScape/blob/main/docs/capabilities/managed-checkpoint.md).
 
 ### React Three Fiber with Vite

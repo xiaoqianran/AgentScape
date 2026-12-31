@@ -428,6 +428,7 @@ export interface PlanterHandle {
 export declare function mountScenePlanters(scene:SceneHandle,options:{beds:PlanterBed[];tank?:PlanterTank|null;model?:Partial<PlanterModel>;snapshot?:PlanterSnapshot}):PlanterHandle;
 export declare const planterStateCodec:{readonly id:'agentscape.planters';readonly version:1;parse(value:unknown):PlanterSnapshot};
 
+export declare function convertScenePackageToArchive(input:SceneProjectBundle|string|Uint8Array|ArrayBuffer|Blob):Promise<Uint8Array>;
 export interface SceneHandle {
   /** Local presentation only: authored environment display, no raw object access or MCP operation. */
   attachDisplay(options:{id:string;width:number;height:number;capture:(signal:AbortSignal)=>Promise<Blob>}):SceneDisplayHandle;
@@ -488,7 +489,9 @@ export interface SceneHandle {
   saveBudget(): { resourceCount:number; resourceLimit:number; resourceBytesLimit:number; resourceFileBytesLimit:number; documentBytesLimit:number; canSaveByCount:boolean; recommendedFormat:"project"|"world" };
   saveCheckpoint(): Promise<SceneResult<ManagedCheckpoint>>;
   save(): Promise<SceneResult<SceneProjectBundle>>;
-  importProject(input:SceneProjectBundle|string):Promise<SceneResult>;
+  /** Portable ZIP with raw content-addressed GLBs; legacy save() remains JSON. */
+  saveArchive():Promise<SceneResult<Uint8Array>>;
+  importProject(input:SceneProjectBundle|string|Uint8Array|ArrayBuffer|Blob):Promise<SceneResult>;
   exportWorld(storage:WorldStorage,writer?:{write(data:Uint8Array):Promise<unknown>},options?:{name?:string;linked?:boolean;signal?:AbortSignal}):Promise<SceneResult<WorldBlockRef>>;
   prepareWorld(storage:WorldStorage,root:WorldBlockRef,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal;delivery?:WorldDelivery}):Promise<PreparedWorld>;
   importWorld(storage:WorldStorage,source:AsyncIterable<Uint8Array>,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal;delivery?:WorldDelivery}):Promise<SceneResult>;

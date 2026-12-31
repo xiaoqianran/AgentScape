@@ -349,6 +349,7 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
     saveCheckpoint: () => persistence.saveCheckpoint(),
     [restoreCheckpointKey]: checkpoint => persistence[restoreCheckpointKey](checkpoint),
     save: options => persistence.save(options),
+    saveArchive: options => persistence.saveArchive(options),
     exportWorld: (storage, writer, options) => persistence.exportWorld(storage, writer, options),
     prepareWorld: (storage, root, options) => persistence.prepareWorld(storage, root, options),
     importWorld: (storage, source, options) => persistence.importWorld(storage, source, options),
