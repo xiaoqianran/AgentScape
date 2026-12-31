@@ -203,3 +203,16 @@ it('chooses the least enclosure satisfying access and retention, independently o
   expect(prototypes(goods,maker,form,0)).toEqual([false,true]);
   expect(prototypes(goods,maker,form,1)).toEqual([true]);
 });
+
+it('learns retention only from a relevant loss, not from unrelated delays',async()=>{
+  const {handlingGoal}=await import('../../apps/life/domain/economy/LifeIndustry.js');
+  const spec={after:'rest',base:'支撑',finish:'柔软'};
+  for(const code of ['NPC_CARRY_LOST','LIFE_GOOD_UNSUPPORTED']){
+    const goods=[{buyer,design:{form:'life_cushion',rejected:[code]}}];
+    expect(handlingGoal(spec,buyer,goods)).toEqual({retain:1,access:3});
+    expect(handlingGoal(spec,maker,goods).retain).toBe(0);
+    expect(handlingGoal({...spec,form:'life_satchel'},buyer,goods).retain).toBe(0);
+    goods[0].design.rejected=['APPROACH_CORRECTION_FAILED'];
+    expect(handlingGoal(spec,buyer,goods).retain).toBe(0);
+  }
+});

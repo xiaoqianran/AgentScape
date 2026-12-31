@@ -27,7 +27,9 @@ const contract=z.strictObject({request:request.optional(),product:z.string(),own
 const result=contract.extend({paid:natural,manual:natural,elapsed:natural,learned:z.boolean(),copied:z.boolean(),
   steps:z.array(z.strictObject({name:z.string(),units:natural,ticks:natural,actor:resident})),source:z.string()});
 export const industrySchema=z.strictObject({
-  goods:z.array(z.strictObject({design:z.strictObject({edges:z.literal([0,1,3]).optional(),turn:z.boolean(),form:z.enum(['life_cushion','life_satchel']),
+  goods:z.array(z.strictObject({design:z.strictObject({
+      route:z.strictObject({walk:natural,handling:natural,excessCm:natural,direct:natural.nullable(),chosen:z.boolean()}).optional(),
+      edges:z.literal([0,1,3]).optional(),turn:z.boolean(),form:z.enum(['life_cushion','life_satchel']),
       rejected:z.array(z.string()).max(1)}).optional(),packed:z.boolean(),observed:z.boolean(),learned:z.boolean(),id:z.string(),seat:z.string(),product:z.string(),need:z.string(),buyer:resident,maker:resident,
     demo:z.array(z.string()).length(2),practice:z.union([z.tuple([]),z.tuple([z.string(),z.string()])])})).max(racks.length).optional(),
   requests:z.array(request).optional(),possessions:z.record(z.string(),z.string()).optional(),skills:stock.optional(),
@@ -91,17 +93,26 @@ export function manufacture(book,order,inventory,lanes){
   return {stock,elapsed,manual,steps:log};
 }
 
+export const portableForm=spec=>spec?.form??(spec?.base==='支撑'?'life_cushion':'life_satchel');
+
+export function handlingGoal(spec,buyer,goods=[]){
+  const prior=goods.findLast(g=>g.buyer===buyer&&g.design?.form===portableForm(spec));
+  const failure=prior?.design.rejected[0];
+  const lost=failure==='NPC_CARRY_LOST'||failure==='LIFE_GOOD_UNSUPPORTED';
+  const retain=spec.finish==='系紧'?3:lost||spec.after==='work_cafe'?1:0;
+  return {retain,access:retain===3?1:3};
+}
+
 function discover(s,book,needs,residents){
   const requests=s.requests??[];
   const catalog={...book};
   const parts=feature=>Object.keys(book).filter(p=>book[p].features?.includes(feature));
-  for(const {after,need,base,finish} of needs){
+  for(const spec of needs){
+    const {after,need,base,finish}=spec;
     for(const buyer of residentIds){
       if(s.possessions?.[key(buyer,need)]||requests.some(r=>r.buyer===buyer&&r.need===need))continue;
       if(!residents[buyer]?.history.some(e=>e.status==='verified'&&e.action===after))continue;
-      // Tied loads need retention. Shared work surfaces need a rear stop and lateral access.
-      const retain=finish==='系紧'?3:after==='work_cafe'?1:0;
-      requests.push({buyer,need,goal:{retain,access:retain===3?1:3}});
+      requests.push({buyer,need,goal:handlingGoal(spec,buyer,s.goods)});
     }
     if(!requests.some(r=>r.need===need)||s.goods?.length>=racks.length)continue;
     for(const a of parts(base))for(const b of parts(finish)){

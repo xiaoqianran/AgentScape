@@ -260,6 +260,10 @@ it('derives a personal order from a live shift and restores ownership after rest
     expect(h.observe(principal).objects[g.seat]).toBeDefined();
     expect(g.seat).toBe('workshop_stand_e3_0_life_satchel_turn');
     expect(h.observe(principal).objects.workshop_stand_e3_0_life_satchel).toBeUndefined();
+    const route=g.design.route;
+    expect(route.excessCm).toBeGreaterThan(50);
+    expect(route.chosen).toBe(true);
+    expect(route.direct).toBeLessThan(route.walk);
     expect(g.packed).toBe(true);
     expect(new Set([...g.demo,...g.practice]).size).toBe(4);
     expect(h.observe(principal).objects[g.id].position[1]).toBeCloseTo(.77,1);
@@ -272,6 +276,7 @@ it('derives a personal order from a live shift and restores ownership after rest
     expect(observe(h).requests).toEqual([]);
     expect(observe(h).skills['life_resident_b/帆布·纱线工具袋']).toBe(1);
     expect(observe(h).raw.零件).toBe(1);
+    expect(observe(h).goods[0].design.route.chosen).toBe(true);
     expect(observe(h).goods[0].packed).toBe(true);
     await tick(h);
     expect(observe(h).goods[0].packed).toBe(false);
@@ -290,6 +295,7 @@ it('displays four separate deliveries, including cushions, without reusing a sea
       await h.industry(principal,{epoch,version:industry.version});
     }
     const {industry,objects}=h.observe(principal);
+    expect(industry.goods.some(({design:{route:r}})=>r.direct!==null&&r.direct<r.walk&&!r.chosen)).toBe(true);
     expect(new Set(industry.goods.map(g=>g.seat)).size).toBe(4);
     expect(industry.goods.find(g=>g.design.form==='life_cushion').design.edges).toBe(1);
     expect(industry.goods.some(g=>g.id.startsWith('life_cushion'))).toBe(true);

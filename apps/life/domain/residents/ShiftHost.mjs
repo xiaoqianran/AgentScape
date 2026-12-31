@@ -3,7 +3,7 @@ import {installHeadlessAssetIO} from '../../../mcp-server/HeadlessAssetIO.js';
 import {createAssetModule} from '../../../../modules/asset/AssetModule.js';
 import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
 import {deliverGood,forms,onSeat} from '../economy/WorkshopGoods.js';
-import {industrySchema,newIndustry,industryTurn,livingNeeds} from '../economy/LifeIndustry.js';
+import {industrySchema,newIndustry,industryTurn,livingNeeds,portableForm} from '../economy/LifeIndustry.js';
 // Trusted supervisor only. No public listener, wire-supplied principal, or background frame loop.
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {join} from 'node:path';
@@ -30,7 +30,7 @@ import {enrollLifeAccount,lifeEconomyCodec,createLifeEconomy} from '../economy/L
 import {openCafeService,serviceCafe,resolveWorkContent,workAuthorized,verifyResidentPay,ensureDeliveryTables,initializeLifeCafe,readLifeCommerce,fulfillLifeCoffee,fulfillLifeWork} from '../economy/LifeCafe.js';
 import {buyLifeLamp,placeLifeLamp,committedLifeObjects,lampId,desk} from '../economy/LifeShop.js';
 
-const designFailures=new Set(['PLACE_UNAVAILABLE','NO_FREE_SURFACE_SPACE_AFTER_APPROACH','NO_FREE_SURFACE_SPACE','APPROACH_CORRECTION_FAILED']);
+const designFailures=new Set(['NPC_CARRY_LOST','LIFE_GOOD_UNSUPPORTED','CARRY_SWEEP_BLOCKED','CARRY_REORIENT_BLOCKED','CARRY_TARGET_BLOCKED','PLACE_UNAVAILABLE','NO_FREE_SURFACE_SPACE_AFTER_APPROACH','NO_FREE_SURFACE_SPACE','APPROACH_CORRECTION_FAILED']);
 const SHIFT='Studio opening shift', BREAK='Home break arrival', MEETING='Studio rendezvous';
 const labels=Object.freeze({shift:SHIFT,break:BREAK,meeting:MEETING});
 const positions=[[13.3,0,.7],[14.7,0,.7]], home=[[-7.6,0,.7],[-6.4,0,.7]];
@@ -342,31 +342,70 @@ export async function withResidentShiftHost(options,serve){
             }else{
               const spec=(plant.needs??livingNeeds).find(r=>r.need===order.request.need);
               try{
-                const form=spec?.form??(spec?.base==='支撑'?'life_cushion':'life_satchel');
+                const form=portableForm(spec);
                 const rejected=[];
-                const act=world=>async(actor,input)=>{
+                const act=(world,metrics)=>async(actor,input)=>{
+                  const walking=metrics&&actor===order.worker&&input.action==='navigate';
+                  const before=walking?world.inspectPhysics({id:actor}).position:null;
                   const {id}=world.interact({actor,...input});
                   const result=await runJob(world,id,maxSteps,{allowUnverified:true});
                   const job=world.getJob(id);
                   if(job.status!=='succeeded'||job.result?.verification?.status!=='verified'){
                     const reason=job.result?.diagnostics?.[0]?.code??job.result?.value?.reason;
-                    if(input.action==='place'&&designFailures.has(reason))fail(reason);
+                    if(input.action!=='navigate'&&designFailures.has(reason))fail(reason);
                     fail('LIFE_SHIFT_UNVERIFIED');
                   }
+                  if(metrics){
+                    if(walking){
+                      metrics.walk+=result.steps;
+                      metrics.points.push([before[0],before[2]]);
+                      metrics.end=world.inspectPhysics({id:actor}).position;
+                    }else if(input.action!=='navigate')metrics.handling+=result.steps;
+                  }
                   return result;
+                };
+                const trial=async(design,direct)=>{
+                  const world=await openScenePackage(record.bundle,sceneOptions);
+                  try{
+                    const state=structuredClone(next),m={walk:0,handling:0,points:[]};
+                    await deliverGood(world,state,order,form,act(world,m),design,direct);
+                    const good=state.goods.at(-1);
+                    return {...m,observed:good.observed,practice:good.practice.length};
+                  }finally{world.close();}
                 };
                 const edges=order.request.goal&&selectEdges(order.request.goal);
                 for(const turn of prototypes(current.goods??[],order.owner,form,edges)){
                   const design={form,turn,rejected,...(edges===undefined?{}:{edges})};
-                  const sandbox=await openScenePackage(record.bundle,sceneOptions);
+                  let baseline;
                   try{
-                    await deliverGood(sandbox,structuredClone(next),order,form,act(sandbox),design);
+                    baseline=await trial(design,false);
                   }catch(error){
                     if(turn||!designFailures.has(error.code))throw error;
                     rejected.push(error.code);
                     continue;
-                  }finally{sandbox.close();}
-                  await deliverGood(scene,next,order,form,act(scene),design);
+                  }
+                  const {walk,handling,points:[a,b],end}=baseline;
+                  const distance=([x,z],[u,v])=>Math.hypot(x-u,z-v);
+                  const c=[end[0],end[2]];
+                  const excessCm=Math.round(100*(distance(a,b)+distance(b,c)-distance(a,c)));
+                  const route=design.route={walk,handling,excessCm,direct:null,chosen:false};
+                  // Only compare complete handoffs from the same checkpoint.
+                  const last=current.goods?.findLast(g=>g.buyer===order.worker)?.design?.route;
+                  const repeated=excessCm>=25&&last?.excessCm>=25;
+                  if(excessCm>=50||repeated||walk>handling){
+                    try{
+                      const alt=await trial(design,true);
+                      route.direct=alt.walk;
+                      route.chosen=alt.walk<walk&&alt.walk+alt.handling<walk+handling&&
+                        (!baseline.observed||alt.observed)&&alt.practice>=baseline.practice;
+                    }catch(error){
+                      if(!designFailures.has(error.code)&&!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
+                    }
+                  }
+                  await deliverGood(scene,next,order,form,act(scene),design,route.chosen);
+                  const delivered=next.goods.at(-1);
+                  if((baseline.observed&&!delivered.observed)||delivered.practice.length<baseline.practice)
+                    fail('LIFE_HANDOFF_REGRESSION');
                   break;
                 }
                 const updated=committedPositions(),items=committedLifeObjects(scene),cafe=await readCafe();
