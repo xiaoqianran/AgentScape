@@ -40,7 +40,18 @@ and raw `assets/<sha256>.glb` files, deduplicated by digest; imported assets
 retain their identities and definitions. Existing `scene.save()` keeps its
 version-1 JSON return value for transports and callers that require it, and
 `convertScenePackageToArchive(json)` converts a verified legacy bundle offline.
-The streaming world archive remains separate for larger worlds.
+For bounded-memory output use `await scene.saveArchiveTo(writer, {signal})`
+with an asynchronous `write(Uint8Array)`; the caller closes or aborts the
+writer. Studio uses an OPFS-backed download when available.
+The streaming world archive remains separate for larger worlds. Pass
+`{baseRoot}` to `scene.exportWorld(storage, writer, options)` to transmit
+only blocks not reachable from an already installed base world. A receiver
+requires the verified base blocks. `storage.resourceRange(ref, {start,
+endExclusive})` yields just the requested bytes from verified blocks.
+Exact embedded image bytes across unrelated GLBs share CAS chunks even if
+their offsets differ. For optional geometry-only compression use
+`compressAssetGLB({bytes})`; it returns an equivalent Meshopt derivative
+only when it is smaller, without quantization or texture transcode.
 
 The normal portable project save is not a complete physics checkpoint. Use scene.saveBudget() for count-only export preflight, scene.saveCheckpoint() and AgentScape.open({checkpoint}) for supported simple managed dynamics, or scene.addModel(input, {renderOnly:true}) for explicitly visual-only assets. See [managed asset and world persistence boundaries](https://github.com/xiaoqianran/AgentScape/blob/main/docs/capabilities/managed-checkpoint.md).
 

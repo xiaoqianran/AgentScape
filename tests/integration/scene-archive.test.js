@@ -2,7 +2,9 @@ import {it,expect,vi} from 'vitest';
 import {zipSync,unzipSync,strFromU8,strToU8} from 'three/addons/libs/fflate.module.js';
 import {openScene} from '../../application/scene/SceneFacade.js';
 import {openScenePackage,convertScenePackageToArchive} from '../../application/scene/ScenePackage.js';
-import {buildCreativeAsset} from '../../application/creative/CreativeAssets.js';
+import {readFile} from 'node:fs/promises';
+import {managedHostWorld} from '../../application/scene/ManagedHostBindings.js';
+import {buildCreativeAsset,loadCreativeAsset} from '../../application/creative/CreativeAssets.js';
 import {assetDigest,canonicalAssetJson} from '../../modules/asset/model/AssetInputContracts.js';
 import {installHeadlessAssetIO} from '../../apps/mcp-server/HeadlessAssetIO.js';
 import {createHeadlessGLTFLoader} from '../../apps/mcp-server/HeadlessGLTFLoader.js';
@@ -59,4 +61,37 @@ it('exports raw GLB, opens ZIP and legacy JSON, imports transactionally and reje
     expect(Object.keys(packed.entries)).toHaveLength(2);
     expect(packed.manifest.assets[0].sha256).toBe(packed.manifest.assets[1].sha256);
   } finally {target?.close();legacy?.close();reopened?.close();scene.close();}
+},30000);
+
+it('streams real GLBs one at a time with backpressure and cancellation',async()=>{
+  installHeadlessAssetIO();
+  const scene=await openScene({project,...options()});
+  let reopened;
+  try {
+    await scene.addModel({id:'arch',asset:await buildCreativeAsset('three-live.archway',{span:2,height:2.6}),level:'visual'});
+    const rocks=await loadCreativeAsset('poly-haven/rock-moss-set-01',{readBytes:r=>readFile(new URL('../../public'+r.url,import.meta.url))});
+    await scene.addModel({id:'rocks',asset:rocks,level:'visual'});
+    const world=managedHostWorld(scene),store=world.assetModule.compiledStore;
+    const events=[],chunks=[];let writing=false;
+    const get=store.get.bind(store);
+    const spy=vi.spyOn(store,'get').mockImplementation(async key=>{events.push('read');return get(key);});
+    try {
+      const result=await scene.saveArchiveTo({async write(chunk){
+        expect(writing).toBe(false);
+        writing=true;events.push('write');
+        await new Promise(resolve=>setTimeout(resolve,0));
+        chunks.push(chunk.slice());writing=false;
+      }});
+      expect(result.value).toEqual({bytes:chunks.reduce((sum,c)=>sum+c.length,0),resources:2});
+    } finally {spy.mockRestore();}
+    expect(events.filter(x=>x==='read')).toHaveLength(2);
+    expect(events.slice(0,events.lastIndexOf('read'))).toContain('write');
+    expect(chunks.length).toBeGreaterThan(5);
+    expect(Math.max(...chunks.map(c=>c.length))).toBeLessThanOrEqual(1024*1024);
+    reopened=await openScenePackage(new Blob(chunks),options());
+    expect(reopened.observe().objects.map(o=>o.id).sort()).toEqual(['arch','rocks']);
+    const abort=new AbortController();
+    await expect(scene.saveArchiveTo({async write(){abort.abort();}},{signal:abort.signal})).rejects.toThrow('SCENE_ARCHIVE_CANCELLED');
+    expect(scene.observe().objects).toHaveLength(2);
+  } finally {reopened?.close();scene.close();}
 },30000);

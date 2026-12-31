@@ -4,7 +4,7 @@ import { findProjectEnvironment } from '../../../modules/world/content/environme
 import {environmentProviderOf} from '../../../modules/world/runtime/WorldResources.js';
 import { createSceneFacade } from '../../../application/scene/SceneFacade.js';
 import { exportSceneGLB } from '../../../application/world-authoring/SceneGLBExport.js';
-import { exportWorldFile, importWorldFile } from './WorldFileUI.js';
+import { exportWorldFile, importWorldFile, exportSceneArchiveFile } from './WorldFileUI.js';
 
 export function bindSceneControls({
   world,
@@ -256,7 +256,13 @@ export function bindSceneControls({
       assertWorldIdle();
       if((format==='project'||format==='archive') && !portable) throw new Error('UNSUPPORTED_PROJECT_ENVIRONMENT');
       if(format==='archive'){
-        const receipt=await sceneFacade.saveArchive({readResource:(_url,id)=>world.assetModule.readAssetBytes(id)});
+        const options={readResource:(_url,id)=>world.assetModule.readAssetBytes(id)};
+        const streamed=await exportSceneArchiveFile(sceneFacade,currentEnvironmentDefinition().id,options);
+        if(streamed){
+          fileStatus='已流式导出 .scape 世界存档（二进制资源）';emit();log(fileStatus,'result');
+          return streamed;
+        }
+        const receipt=await sceneFacade.saveArchive(options);
         if(receipt.status!=='succeeded')throw new Error(receipt.diagnostics?.[0]?.code||'PROJECT_EXPORT_FAILED');
         downloadBlob('agentscape-'+currentEnvironmentDefinition().id+'.scape',new Blob([receipt.value],{type:'application/zip'}));
         fileStatus='已导出 .scape 世界存档（二进制资源）';emit();log(fileStatus,'result');

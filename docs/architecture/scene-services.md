@@ -48,3 +48,21 @@ ZIP 中的 project 资源路径仍为版本 1 的逻辑索引；descriptor 使�
   `convertScenePackageToArchive(json)` 无需启动世界即可转换已校验的旧存档。
 - `.asworld` 的独立分块流式世界存储不变，仍适合超出便携存档预算的大型世界。
   这不是完整物理检查点，也不会自动安装缺失的环境插件、HDRI 等外部依赖。
+
+### 流式写入、增量与资产去重
+
+- `.scape` 可使用 `scene.saveArchiveTo(writer,{signal})`：每次读取一个 GLB，
+  逐个 ≤1 MiB 片段等待 writer 写入；Studio 支持 OPFS 时直接写临时文件后下载。
+  `scene.saveArchive()` 是兼容的内存收集器。ZIP 导入仍在原有便携文件预算内
+  校验完整目录与 GLB，超大世界用下面的 .asworld。
+- `.asworld` 保留 V1 完整包，提供 `scene.exportWorld(storage,writer,{baseRoot})`
+  V2 增量包，只传基准根之外的块。接收端必须有基准图，依赖图与所有实际依赖
+  块依然完整校验；不允许缓存无关内容代替传输。
+- `WorldStorage.resourceRange(ref,{start,endExclusive})` 仅读所需的内容寻址块；
+  部分读取校验索引与块哈希，完整读取还校验整资源 SHA-256。
+- GLB 内嵌图像按 bufferView 边界进行存储切块。不同 GLB 中完全相同的 JPEG/PNG
+  可共享同一组 CAS 块，即使其文件内偏移不同；恢复逐字节保持原始 GLB。
+  不修改纹理内容、UV 或材质，不绕过引擎的完整 GLB 解码与物理准入。
+- `compressAssetGLB({bytes})` 是显式可选的 Meshopt 几何压缩。
+  检查解码等价性与真实体积收益，不覆写原件；纹理仍保留原格式。
+  KTX2 需要完整的编码与浏览器、Node 解码链，未作为默认转换启用。

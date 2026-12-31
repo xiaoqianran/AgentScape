@@ -84,22 +84,32 @@ export class WorldStorage {
     }
   }
   /** Consumes bounded chunks with backpressure. Large producer chunks are rejected before copying. */
-  async putResource(source, { format = 'application/octet-stream', signal } = {}) {
-    const digest = this.createDigest();
-    let size = 0, previous = null, blocks = [], buffer = new Uint8Array(WORLD_BLOCK_BYTES), used = 0;
+  async putResource(source, { format = 'application/octet-stream', signal, preserveChunks = false } = {}) {
+    const digest = this.createDigest(), buffer = preserveChunks ? null : new Uint8Array(WORLD_BLOCK_BYTES);
+    let size = 0, previous = null, blocks = [], used = 0;
     const flushIndex = async () => {
       const refs = [...blocks, ...(previous ? [previous] : [])];
       previous = await this.putNode('resource-blocks', { blocks, previous }, refs, { signal }); blocks = [];
     };
-    const flushBlock = async () => {
-      blocks.push(await this.put(buffer.subarray(0, used), { signal })); used = 0;
+    const putBlock = async chunk => {
+      blocks.push(await this.put(chunk, { signal }));
       if (blocks.length === 128) await flushIndex();
+    };
+    const flushBlock = async () => {
+      await putBlock(buffer.subarray(0, used)); used = 0;
     };
     for await (const chunk of source) {
       checkCancelled(signal);
       if (!(chunk instanceof Uint8Array) || chunk.length > WORLD_BLOCK_BYTES) throw worldStorageError('WORLD_SOURCE_CHUNK_BUDGET');
       digest.update(chunk); size += chunk.length;
       if (!Number.isSafeInteger(size)) throw worldStorageError('WORLD_SIZE_INVALID');
+      // An explicit producer can align blocks to independently reusable binary
+      // sections (e.g. embedded image bufferViews). Otherwise retain the
+      // fixed-size canonical chunker, independent of producer chunk lengths.
+      if (preserveChunks) {
+        if (chunk.length) await putBlock(chunk);
+        continue;
+      }
       let offset = 0;
       while (offset < chunk.length) {
         const take = Math.min(chunk.length - offset, buffer.length - used);
@@ -118,31 +128,71 @@ export class WorldStorage {
     if (!Number.isSafeInteger(data.size) || data.size<0 || typeof data.format!=='string' || !data.format) throw worldStorageError('WORLD_RESOURCE_INVALID');
     return {sha256:data.sha256,byteLength:data.size,mediaType:data.format};
   }
-  async *resource(ref, options = {}) {
+  /** Verify the complete resource index and calculate page spans without reading binary blocks. */
+  async #resourceIndex(ref, options) {
     if (ref?.kind !== 'resource') throw worldStorageError('WORLD_RESOURCE_INVALID');
     const { data, refs } = await this.node(ref, options);
-    if (JSON.stringify(refs) !== JSON.stringify(data.blocks ? [data.blocks] : [])) throw worldStorageError('WORLD_RESOURCE_INVALID');
+    if (!data || JSON.stringify(refs) !== JSON.stringify(data.blocks ? [data.blocks] : [])) throw worldStorageError('WORLD_RESOURCE_INVALID');
     checkHash(data.sha256);
     if (!Number.isSafeInteger(data.size) || data.size < 0) throw worldStorageError('WORLD_SIZE_INVALID');
-    // Only small index descriptors are retained, not resource bytes.
-    const pages = [], seen = new Set(); let index = data.blocks;
+    // Keep one small descriptor per index page, never all resource blocks.
+    const pages = [], seen = new Set(); let index = data.blocks, size = 0;
     while (index) {
       if (index.kind !== 'resource-blocks' || seen.has(index.hash)) throw worldStorageError('WORLD_RESOURCE_INVALID');
       seen.add(index.hash);
-      const node = await this.node(index, options);
-      if (!Array.isArray(node.data.blocks) || node.data.blocks.length > 128 || JSON.stringify(node.refs) !== JSON.stringify([...node.data.blocks, ...(node.data.previous ? [node.data.previous] : [])])) throw worldStorageError('WORLD_RESOURCE_INVALID');
-      pages.push(index); index = node.data.previous;
+      const node = await this.node(index, options), { blocks, previous } = node.data || {};
+      if (!Array.isArray(blocks) || !blocks.length || blocks.length > 128 ||
+          blocks.some(block => block.bytes === 0 || block.kind !== undefined) ||
+          JSON.stringify(node.refs) !== JSON.stringify([...blocks, ...(previous ? [previous] : [])]))
+        throw worldStorageError('WORLD_RESOURCE_INVALID');
+      const length = blocks.reduce((total, block) => total + block.bytes, 0);
+      size += length;
+      if (!Number.isSafeInteger(size) || size > data.size) throw worldStorageError('WORLD_SIZE_MISMATCH');
+      pages.push({ ref: index, length }); index = previous;
     }
-    let size = 0; const digest = this.createDigest();
-    for (const page of pages.reverse()) {
-      const node = await this.node(page, options);
+    if (size !== data.size) throw worldStorageError('WORLD_RESOURCE_INTEGRITY');
+    return { data, pages: pages.reverse() };
+  }
+  /** A full stream verifies both each block and the whole resource SHA-256. */
+  async *resource(ref, options = {}) {
+    const { data, pages } = await this.#resourceIndex(ref, options);
+    const digest = this.createDigest();
+    for (const page of pages) {
+      const node = await this.node(page.ref, options);
       for (const block of node.data.blocks) {
-        const bytes = await this.read(block, options); size += bytes.length;
-        if (size > data.size) throw worldStorageError('WORLD_SIZE_MISMATCH');
+        const bytes = await this.read(block, options);
         digest.update(bytes); yield bytes;
       }
     }
-    if (size !== data.size || digest.digestHex() !== data.sha256) throw worldStorageError('WORLD_RESOURCE_INTEGRITY');
+    if (digest.digestHex() !== data.sha256) throw worldStorageError('WORLD_RESOURCE_INTEGRITY');
+  }
+  /** Byte range [start,endExclusive). The resource index and fetched blocks are
+   * content-verified; a partial read cannot prove the whole resource SHA-256. */
+  async *resourceRange(ref, { start = 0, endExclusive, signal } = {}) {
+    const options = { signal }, { data, pages } = await this.#resourceIndex(ref, options);
+    const end = endExclusive ?? data.size;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end > data.size)
+      throw worldStorageError('WORLD_RANGE_INVALID');
+    const digest = start === 0 && end === data.size ? this.createDigest() : null;
+    let position = 0;
+    for (const page of pages) {
+      checkCancelled(signal);
+      const pageEnd = position + page.length;
+      if (position >= end) break;
+      if (pageEnd <= start) { position = pageEnd; continue; }
+      const node = await this.node(page.ref, options);
+      for (const block of node.data.blocks) {
+        const blockEnd = position + block.bytes;
+        if (position >= end) break;
+        if (blockEnd > start && start < end) {
+          const data = await this.read(block, options);
+          const slice = data.subarray(Math.max(0, start - position), Math.min(block.bytes, end - position));
+          digest?.update(slice); yield slice;
+        }
+        position = blockEnd;
+      }
+    }
+    if (digest && digest.digestHex() !== data.sha256) throw worldStorageError('WORLD_RESOURCE_INTEGRITY');
   }
 }
 

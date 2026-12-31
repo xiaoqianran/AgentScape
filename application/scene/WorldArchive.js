@@ -3,18 +3,44 @@ import { WORLD_BLOCK_BYTES, checkHash, checkCancelled, worldStorageError } from 
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
 const MAGIC = encoder.encode('ASWORLD1');
 const u32 = value => { const bytes = new Uint8Array(4); new DataView(bytes.buffer).setUint32(0, value); return bytes; };
+const sameRef = (a, b) => !!a && a.hash === b.hash && a.bytes === b.bytes && a.kind === b.kind;
+function assertRef(ref) {
+  checkHash(ref?.hash);
+  if (!Number.isSafeInteger(ref.bytes) || ref.bytes < 0 || ref.bytes > WORLD_BLOCK_BYTES) throw worldStorageError('WORLD_BLOCK_BUDGET');
+  if (ref.kind !== undefined && typeof ref.kind !== 'string') throw worldStorageError('WORLD_NODE_INVALID');
+}
+
+/** Index a base graph via verified metadata; raw shared blocks are verified
+ * only when needed by the final imported graph, avoiding a full base download. */
+async function indexBase(storage, root, options) {
+  const refs = new Map(), pending = [root];
+  while (pending.length) {
+    checkCancelled(options.signal);
+    const ref = pending.pop(); assertRef(ref);
+    if (refs.has(ref.hash)) {
+      if (!sameRef(refs.get(ref.hash), ref)) throw worldStorageError('WORLD_DEPENDENCY_INVALID');
+      continue;
+    }
+    refs.set(ref.hash, ref);
+    if (ref.kind) pending.push(...(await storage.node(ref, options)).refs);
+  }
+  return refs;
+}
 
 /** Uncompressed framed content blocks. No filenames, links, executable code or decompression. */
-export async function exportWorldArchive(storage, root, writer, { linked = false, signal } = {}) {
+export async function exportWorldArchive(storage, root, writer, { linked = false, baseRoot, signal } = {}) {
   if (!writer?.write) throw new TypeError('A backpressured binary writer is required');
-  const header = encoder.encode(JSON.stringify({ schema: 'agentscape.world-package', version: 1, root, linked }));
+  if (linked && baseRoot !== undefined) throw worldStorageError('WORLD_DELTA_OPTIONS');
+  const base = baseRoot === undefined ? null : await indexBase(storage, baseRoot, { signal });
+  const header = encoder.encode(JSON.stringify({ schema: 'agentscape.world-package', version: base ? 2 : 1, root, linked,
+    ...(base ? { baseRoot } : {}) }));
   if (header.length > 4096) throw worldStorageError('WORLD_HEADER_BUDGET');
   const write = async bytes => { checkCancelled(signal); await writer.write(bytes); };
   await write(MAGIC); await write(u32(header.length)); await write(header);
   const pending = [root], visited = new Set();
   while (!linked && pending.length) {
     const ref = pending.pop();
-    if (visited.has(ref.hash)) continue;
+    if (visited.has(ref.hash) || sameRef(base?.get(ref.hash), ref)) continue;
     visited.add(ref.hash);
     const { bytes, node } = ref.kind
       ? await storage.readNode(ref, { signal })
@@ -25,7 +51,7 @@ export async function exportWorldArchive(storage, root, writer, { linked = false
     if (node) pending.push(...node.refs);
   }
   await write(u32(0));
-  return { root, blocks: visited.size, linked };
+  return { root, blocks: visited.size, linked, ...(base ? { baseRoot } : {}) };
 }
 
 class Reader {
@@ -61,8 +87,12 @@ export async function importWorldArchive(storage, source, { signal } = {}) {
   try {
     if (decoder.decode(await reader.take(8)) !== 'ASWORLD1') throw worldStorageError('WORLD_FORMAT_UNSUPPORTED');
     const header = await reader.json(await reader.number());
-    if (header.schema !== 'agentscape.world-package' || header.version !== 1 || typeof header.linked !== 'boolean') throw worldStorageError('WORLD_VERSION_UNSUPPORTED');
-    checkHash(header.root?.hash);
+    if (header.schema !== 'agentscape.world-package' || ![1, 2].includes(header.version) || typeof header.linked !== 'boolean')
+      throw worldStorageError('WORLD_VERSION_UNSUPPORTED');
+    if (header.version === 2 ? header.linked || !header.baseRoot : header.baseRoot !== undefined)
+      throw worldStorageError('WORLD_DELTA_OPTIONS');
+    assertRef(header.root);
+    const base = header.version === 2 ? await indexBase(storage, header.baseRoot, { signal }) : null;
     const visited = new Set();
     while (true) {
       const length = await reader.number(); if (!length) break;
@@ -75,15 +105,17 @@ export async function importWorldArchive(storage, source, { signal } = {}) {
     }
     await reader.end();
     // Validate all declared graph edges, including linked packages, before returning a usable root.
-    const pending = [header.root], checked = new Set();
+    const pending = [header.root], checked = new Set(); let used = 0;
     while (pending.length) {
       const ref = pending.pop(); if (checked.has(ref.hash)) continue;
-      if (!header.linked && !visited.has(ref.hash)) throw worldStorageError('WORLD_DEPENDENCY_MISSING');
+      assertRef(ref);
+      if (!header.linked && !visited.has(ref.hash) && !sameRef(base?.get(ref.hash), ref)) throw worldStorageError('WORLD_DEPENDENCY_MISSING');
+      if (visited.has(ref.hash)) used++;
       checked.add(ref.hash);
       if (ref.kind) pending.push(...(await storage.node(ref, { signal })).refs);
       else await storage.read(ref, { signal });
     }
-    if (!header.linked && checked.size !== visited.size) throw worldStorageError('WORLD_UNREFERENCED_BLOCK');
+    if (!header.linked && used !== visited.size) throw worldStorageError('WORLD_UNREFERENCED_BLOCK');
     return header;
   } finally { await reader.source.return?.(); }
 }

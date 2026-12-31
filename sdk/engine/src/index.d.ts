@@ -429,6 +429,7 @@ export declare function mountScenePlanters(scene:SceneHandle,options:{beds:Plant
 export declare const planterStateCodec:{readonly id:'agentscape.planters';readonly version:1;parse(value:unknown):PlanterSnapshot};
 
 export declare function convertScenePackageToArchive(input:SceneProjectBundle|string|Uint8Array|ArrayBuffer|Blob):Promise<Uint8Array>;
+export declare function compressAssetGLB(options:{bytes:Uint8Array;signal?:AbortSignal}):Promise<{codec:'meshopt';status:'compressed'|'unchanged';bytes:Uint8Array;sourceHash:string;sha256:string;beforeBytes:number;afterBytes:number;reason?:string}>;
 export interface SceneHandle {
   /** Local presentation only: authored environment display, no raw object access or MCP operation. */
   attachDisplay(options:{id:string;width:number;height:number;capture:(signal:AbortSignal)=>Promise<Blob>}):SceneDisplayHandle;
@@ -491,8 +492,10 @@ export interface SceneHandle {
   save(): Promise<SceneResult<SceneProjectBundle>>;
   /** Portable ZIP with raw content-addressed GLBs; legacy save() remains JSON. */
   saveArchive():Promise<SceneResult<Uint8Array>>;
+  /** Write portable ZIP chunks with backpressure, one asset at a time. Caller owns writer finalization. */
+  saveArchiveTo(writer:{write(data:Uint8Array):Promise<unknown>},options?:{signal?:AbortSignal}):Promise<SceneResult<{bytes:number;resources:number}>>;
   importProject(input:SceneProjectBundle|string|Uint8Array|ArrayBuffer|Blob):Promise<SceneResult>;
-  exportWorld(storage:WorldStorage,writer?:{write(data:Uint8Array):Promise<unknown>},options?:{name?:string;linked?:boolean;signal?:AbortSignal}):Promise<SceneResult<WorldBlockRef>>;
+  exportWorld(storage:WorldStorage,writer?:{write(data:Uint8Array):Promise<unknown>},options?:{name?:string;linked?:boolean;baseRoot?:WorldBlockRef;signal?:AbortSignal}):Promise<SceneResult<WorldBlockRef>>;
   prepareWorld(storage:WorldStorage,root:WorldBlockRef,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal;delivery?:WorldDelivery}):Promise<PreparedWorld>;
   importWorld(storage:WorldStorage,source:AsyncIterable<Uint8Array>,options?:{active?:'none'|'saved'|'bounded';maxActiveEntities?:number;signal?:AbortSignal;delivery?:WorldDelivery}):Promise<SceneResult>;
   setStyle(style: string | SceneStylePack | Record<string, unknown>, options?: { fallback?: 'reject' | 'declared' }): Promise<SceneResult>;
@@ -796,7 +799,9 @@ export declare class WorldStorage {
   hashBytes(bytes:Uint8Array):string;
   put(bytes:Uint8Array,options?:{signal?:AbortSignal;expectedHash?:string}):Promise<WorldBlockRef>;
   read(ref:WorldBlockRef,options?:{signal?:AbortSignal}):Promise<Uint8Array>;
+  putResource(source:AsyncIterable<Uint8Array>|Iterable<Uint8Array>,options?:{format?:string;signal?:AbortSignal;preserveChunks?:boolean}):Promise<WorldBlockRef>;
   resource(ref:WorldBlockRef,options?:{signal?:AbortSignal}):AsyncIterable<Uint8Array>;
+  resourceRange(ref:WorldBlockRef,options?:{start?:number;endExclusive?:number;signal?:AbortSignal}):AsyncIterable<Uint8Array>;
 }
 export declare class WorldDirectory implements WorldBlockBackend {
   constructor(directory:FileSystemDirectoryHandle);

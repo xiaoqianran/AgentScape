@@ -1,0 +1,80 @@
+{
+  "originalBytes": 26270024,
+  "compressedBytes": 25107008,
+  "uniqueCompressedBytes": 20902516,
+  "derivativeResourceReductionPercent": 20.43206355654643,
+  "assets": [
+    {
+      "id": "asset_1d9d07972cbf544c7baf88100b90ea829bb9bc469e4bb02cd0bd971a8315f896",
+      "sourceHash": "6827fe0fe58146294cf3033026516faa4551b0d292fa2d92297fdeb9a780e443",
+      "sha256": "b8ae8bf6fe940de4e4cf9c4a82e4198602f15a0b1c1ec998c07bc477c2d76500",
+      "beforeBytes": 7507848,
+      "afterBytes": 7487976,
+      "status": "compressed"
+    },
+    {
+      "id": "asset_885f2e14dc54548d3f5fca386c61c0303f2982b8011c2947f5639c582980e107",
+      "sourceHash": "c2d64877f295419291aec1778cbd6eb28dad9a83783704436598dfed5c760472",
+      "sha256": "0d2b83b90598be9d1425f98f781137de8887911f18bc36dbca27f27aaeb93d88",
+      "beforeBytes": 6074564,
+      "afterBytes": 6070364,
+      "status": "compressed"
+    },
+    {
+      "id": "asset_ec9a2fcc62339b365b786e93ab783e88e00fe24c1385e9fe22218f6c763ede6d",
+      "sourceHash": "bfd6a745903438eedb7ba30ee74676c9032981f09d9a4735dde33b462304d594",
+      "sha256": "08ec88390d753010f3cb42a224baf35a7b81621db2068b9ac9322a3b056de6a8",
+      "beforeBytes": 4209160,
+      "afterBytes": 4208552,
+      "status": "compressed"
+    },
+    {
+      "id": "asset_5764b55e0434fc25c775eefa6c5e245aa707954177693ec477faad7a82abcfe8",
+      "sourceHash": "37b2b3e90faad428e5b76445d4c35086001c1f4ea792623026cac79dccb28d6b",
+      "sha256": "1c7d0673d1368609b1d35c7a8260eaf01b1b75a24d9794aae1edd4e9b8e829df",
+      "beforeBytes": 4215868,
+      "afterBytes": 4211468,
+      "status": "compressed"
+    },
+    {
+      "id": "asset_683899b7fe4522cc026dda32b43e5043d46c715234ef062774de138ee366fb98",
+      "sourceHash": "42cd87a3d9f63cdd2e7f41a71595cc930cf03c268aca255e153a5725e924b92f",
+      "sha256": "45b57d6c6b4aef8a20ad4416aaa932d410ccae65562e28c8b46f25ff19381fd7",
+      "beforeBytes": 33164,
+      "afterBytes": 24076,
+      "status": "compressed"
+    },
+    {
+      "id": "asset_360bffe3f7c210aac9e42b8271e2b43d4aa478569a32332edbb5ba489a050ed2",
+      "sourceHash": "498c4a6732dad72fe1222f39339c81accb6b60a53dc744fcd5199d2c06986fa7",
+      "sha256": "8da1ffe25db7c40de9aa9b419deb848858e9c248d73df0d565b131783acff5c4",
+      "beforeBytes": 1178168,
+      "afterBytes": 667156,
+      "status": "compressed"
+    },
+    {
+      "id": "asset_323f5ed79898dd1d0f48768aaff4fdcf41ce00feeb7b8f65fd6fda1f78795814",
+      "sourceHash": "c8b044fcee936f1bcbea52e713ac404a20fcd82e7b19605f658d07d5dce02027",
+      "sha256": "721ad6ef2e31767846e7857e60d21d5d1594f12ff1a733b0dac036456aebb430",
+      "beforeBytes": 626192,
+      "afterBytes": 326288,
+      "status": "compressed"
+    },
+    {
+      "id": "asset_520eb7573bf8154eebc6439fee7debfa7c45c85c5b3b8ed3a1619146ecfa1c39",
+      "sourceHash": "2736212aa0090fc995983a27469ee92b859b1406cfc1d9aafce9d16762cbb91e",
+      "sha256": "0fe2e16a9f941627e3ffe3cb3224970b4d6dbc7673038ccf7e88cac4b8e23aab",
+      "beforeBytes": 1932784,
+      "afterBytes": 1626928,
+      "status": "compressed"
+    },
+    {
+      "id": "asset_0f6f780dc125c6fbe39991da49f7a435a5a91fc5e656a3808a204ea3258dea53",
+      "sourceHash": "a972057ffc56edd2eba98be05a26a9aba6184367d4dcd0979db014d11ec59411",
+      "sha256": "80aed24715fa0886e28d78c56d0e522cd2b215192e342b95bcf2e57a81e2b254",
+      "beforeBytes": 492276,
+      "afterBytes": 484200,
+      "status": "compressed"
+    }
+  ]
+}

@@ -45,6 +45,12 @@ export function createScenePersistence(world, { name, styles, assertIdle, exclus
         return result('saveArchive', await exportSceneArchive(world, { ...options, name, style:styles.export() }));
       });
     },
+    async saveArchiveTo(writer,options = {}) {
+      return exclusive(async () => {
+        const { exportSceneArchiveTo } = await import('./ScenePackage.js');
+        return result('saveArchiveTo', await exportSceneArchiveTo(world,writer,{...options,name,style:styles.export()}));
+      });
+    },
     /** Bounded streaming world archive; storage is an injected hash-block backend. */
     async exportWorld(storage, writer, options = {}) {
       return exclusive(async () => {

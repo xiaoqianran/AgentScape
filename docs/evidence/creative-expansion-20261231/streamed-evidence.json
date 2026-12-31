@@ -1,0 +1,14 @@
+{
+  "archiveBytes": 26275738,
+  "chunks": 53,
+  "maxChunkBytes": 1048576,
+  "firstWriteMs": 15,
+  "elapsedMs": 125,
+  "objects": 26,
+  "resources": 9,
+  "sourceArchiveBytes": 26275605,
+  "receipt": {
+    "bytes": 26275738,
+    "resources": 9
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "result": {
+    "compression": "compressed",
+    "old": 1932784,
+    "new": 1673496,
+    "assetCount": 1,
+    "objects": 1,
+    "before": {
+      "backend": "webgl2",
+      "objects": 1,
+      "triangles": 191378
+    }
+  },
+  "statA": 23.86946404390606,
+  "resumed": {
+    "backend": "webgl2",
+    "objects": 1,
+    "triangles": 191378
+  },
+  "statB": 23.86946404390606,
+  "errors": []
+}

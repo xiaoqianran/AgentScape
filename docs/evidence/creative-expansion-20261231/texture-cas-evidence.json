@@ -1,0 +1,24 @@
+{
+  "before": {
+    "uniqueBlocks": 52,
+    "uniqueBytes": 26292279,
+    "putCount": 52
+  },
+  "after": {
+    "uniqueBlocks": 63,
+    "uniqueBytes": 22092338,
+    "putCount": 78
+  },
+  "oldArchiveBytes": 26297755,
+  "newArchiveBytes": 22098814,
+  "savedBytes": 4198941,
+  "percentReduction": 15.966918088635317,
+  "verifiedOriginalGLBs": 9,
+  "summary": {
+    "entities": 26,
+    "assets": 9,
+    "activeEntities": 0,
+    "dormantEntities": 26,
+    "environment": "blank-world"
+  }
+}

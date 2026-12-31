@@ -2,6 +2,7 @@ import { writeEntityCells } from './WorldEntityCells.js';
 import {ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION,environmentDependencySchema,environmentProviderSchema,sameEnvironmentProvider} from '../../modules/world/spec/EnvironmentProvider.js';
 import {bindEnvironmentProvider,environmentProviderOf,environmentProviderInstanceUsed,releaseWorldEnvironment} from '../../modules/world/runtime/WorldResources.js';
 import { WORLD_BLOCK_BYTES, checkCancelled, worldStorageError } from './WorldStorage.js';
+import { embeddedGLBImageBoundaries } from '../../foundation/EmbeddedGLB.js';
 
 export const WORLD_SCHEMA = 'agentscape.world';
 export const WORLD_VERSION = 1;
@@ -45,10 +46,16 @@ async function writeLocked(runtime, storage, { name, cellSize, signal, includeCa
       }
       // This read is one decode unit, never all world resources. AssetModule must enforce its decode budget.
       const bytes = await runtime.assetModule.readAssetBytes(id);
+      // Align blocks to image bufferViews so byte-identical textures embedded
+      // at different offsets in unrelated GLBs share the same CAS blocks.
+      const cuts=embeddedGLBImageBoundaries(bytes);
       async function* chunks() {
-        for (let offset = 0; offset < bytes.length; offset += WORLD_BLOCK_BYTES) yield bytes.subarray(offset, offset + WORLD_BLOCK_BYTES);
+        for(let i=1;i<cuts.length;i++){
+          for(let offset=cuts[i-1];offset<cuts[i];offset+=WORLD_BLOCK_BYTES)
+            yield bytes.subarray(offset,Math.min(cuts[i],offset+WORLD_BLOCK_BYTES));
+        }
       }
-      const resource = await storage.putResource(chunks(), { format: 'model/gltf-binary', signal });
+      const resource = await storage.putResource(chunks(), { format: 'model/gltf-binary', signal, preserveChunks:true });
       const definition = structuredClone(manifest);
       delete definition.source; delete definition.compiler; delete definition.verification;
       yield { id, resource, definition };

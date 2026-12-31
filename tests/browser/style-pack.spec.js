@@ -48,6 +48,7 @@ test('four styles preserve world identity and survive complete project export/im
   await page.getByRole('button',{name:'导出 .scape（含资源）',exact:true}).click();
   const saved=await download;
   expect(saved.suggestedFilename()).toMatch(/\.scape$/);
+  await expect(page.locator('#scene-file-status')).toContainText('已流式导出 .scape');
   const file=await saved.path();
   const bundle=JSON.parse(strFromU8(unzipSync(await readFile(file))['world.json']));
   expect(bundle).toMatchObject({schema:'agentscape.project-bundle',schemaVersion:2,style:{id:'builtin/low-poly'},snapshot:{assets:[]}});

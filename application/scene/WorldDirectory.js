@@ -1,4 +1,4 @@
-import { checkHash, WORLD_BLOCK_BYTES, worldStorageError } from './WorldStorage.js';
+import { checkHash, hashBytes, WORLD_BLOCK_BYTES, worldStorageError } from './WorldStorage.js';
 
 /** Browser File System Access / OPFS backend. Directory handles cannot represent symbolic links. */
 export class WorldDirectory {
@@ -11,7 +11,16 @@ export class WorldDirectory {
   }
   async write(hash, bytes) {
     checkHash(hash);
-    // Content is verified by WorldStorage; writes finish before roots may be published.
+    if (!(bytes instanceof Uint8Array) || bytes.length > WORLD_BLOCK_BYTES || hashBytes(bytes) !== hash)
+      throw worldStorageError('WORLD_INTEGRITY_MISMATCH');
+    // Reuse only verified immutable content, rather than rewriting shared world
+    // blocks every time. A corrupt existing block is not safe to reuse.
+    try {
+      const existing = await this.read(hash, bytes.length);
+      if (hashBytes(existing) !== hash) throw worldStorageError('WORLD_INTEGRITY_MISMATCH');
+      return;
+    } catch (error) { if (error.name !== 'NotFoundError') throw error; }
+    // Writes finish before roots may be published.
     const file = await this.directory.getFileHandle(hash, { create: true });
     const writer = await file.createWritable();
     try { await writer.write(bytes); await writer.close(); }

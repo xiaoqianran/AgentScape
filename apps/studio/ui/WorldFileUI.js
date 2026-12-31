@@ -11,12 +11,47 @@ async function browserStorage() {
   return new WorldStorage(new WorldDirectory(blocks));
 }
 
-export async function exportWorldFile(world, environmentId) {
-  const filename = `agentscape-${environmentId}.asworld`;
+// OPFS-backed download: do not concatenate a complete archive into JS memory.
+async function temporaryDownload(filename) {
+  if(!globalThis.document)throw new Error('WORLD_STREAM_SAVE_UNAVAILABLE');
+  const root=await navigator.storage?.getDirectory?.();
+  if(!root)throw new Error('WORLD_STREAM_SAVE_UNAVAILABLE');
+  const tempName='agentscape-export-'+crypto.randomUUID()+filename.slice(filename.lastIndexOf('.'));
+  const handle=await root.getFileHandle(tempName,{create:true});
   let writer;
-  let cleanup = null;
-  let temporaryRoot = null;
-  let temporaryName = null;
+  try {writer=await handle.createWritable();}
+  catch(error){await root.removeEntry(tempName).catch(()=>{});throw error;}
+  const remove=()=>root.removeEntry(tempName).catch(()=>{});
+  return {writer,remove,async publish(){
+    const file=await handle.getFile(),url=URL.createObjectURL(file);
+    const anchor=document.createElement('a');
+    anchor.href=url;anchor.download=filename;anchor.click();
+    setTimeout(()=>{URL.revokeObjectURL(url);void remove();},30000);
+  }};
+}
+
+/** Portable ZIP download, streamed to OPFS when the browser supports it.
+ * A caller can explicitly use the in-memory SDK method on older browsers.
+ */
+export async function exportSceneArchiveFile(scene,environmentId,options={}) {
+  if(!globalThis.navigator?.storage?.getDirectory)return null;
+  const target=await temporaryDownload('agentscape-'+environmentId+'.scape');
+  try {
+    const receipt=await scene.saveArchiveTo(target.writer,options);
+    if(receipt.status!=='succeeded')throw new Error(receipt.diagnostics?.[0]?.code||'PROJECT_EXPORT_FAILED');
+    await target.writer.close();
+    await target.publish();
+    return receipt.value;
+  } catch(error) {
+    await target.writer.abort?.().catch(()=>{});
+    await target.remove();
+    throw error;
+  }
+}
+
+export async function exportWorldFile(world, environmentId) {
+  const filename = 'agentscape-'+environmentId+'.asworld';
+  let writer,target;
   if (typeof globalThis.showSaveFilePicker === 'function') {
     // Request user permission before any await other than the picker itself.
     const handle = await globalThis.showSaveFilePicker({
@@ -25,33 +60,18 @@ export async function exportWorldFile(world, environmentId) {
     });
     writer = await handle.createWritable();
   } else {
-    // OPFS-backed downloadable File avoids building an entire archive as a JS Uint8Array.
-    if (!globalThis.document) throw new Error('WORLD_STREAM_SAVE_UNAVAILABLE');
-    temporaryRoot = await navigator.storage?.getDirectory?.();
-    if (!temporaryRoot) throw new Error('WORLD_STREAM_SAVE_UNAVAILABLE');
-    temporaryName = `agentscape-export-${crypto.randomUUID()}.asworld`;
-    const handle = await temporaryRoot.getFileHandle(temporaryName,{create:true});
-    writer = await handle.createWritable();
-    cleanup = async () => {
-      const file = await handle.getFile();
-      const url = URL.createObjectURL(file);
-      const anchor = document.createElement('a');
-      anchor.href = url; anchor.download = filename; anchor.click();
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-        temporaryRoot.removeEntry(temporaryName).catch(() => {});
-      },30000);
-    };
+    target=await temporaryDownload(filename);
+    writer=target.writer;
   }
   try {
     const storage = await browserStorage();
     const root = await exportWorld(world, storage, writer);
     await writer.close();
-    await cleanup?.();
+    await target?.publish();
     return root;
   } catch (error) {
     await writer.abort?.().catch(() => {});
-    if (temporaryRoot && temporaryName) await temporaryRoot.removeEntry(temporaryName).catch(() => {});
+    await target?.remove();
     throw error;
   }
 }

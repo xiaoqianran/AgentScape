@@ -1,0 +1,82 @@
+{
+  "scope": "PC2 Node, real headless GLTF decoding and Runtime open, local files; no GPU render or cold disk cache guarantee",
+  "rows": [
+    {
+      "round": 1,
+      "format": "json",
+      "totalMs": 2841,
+      "readMs": 74,
+      "openMs": 2767,
+      "objects": 26
+    },
+    {
+      "round": 1,
+      "format": "scape",
+      "totalMs": 690,
+      "readMs": 48,
+      "openMs": 642,
+      "objects": 26
+    },
+    {
+      "round": 1,
+      "format": "asworld",
+      "totalMs": 761,
+      "readMs": null,
+      "openMs": null,
+      "objects": 26
+    },
+    {
+      "round": 2,
+      "format": "asworld",
+      "totalMs": 738,
+      "readMs": null,
+      "openMs": null,
+      "objects": 26
+    },
+    {
+      "round": 2,
+      "format": "scape",
+      "totalMs": 604,
+      "readMs": 15,
+      "openMs": 589,
+      "objects": 26
+    },
+    {
+      "round": 2,
+      "format": "json",
+      "totalMs": 2302,
+      "readMs": 29,
+      "openMs": 2273,
+      "objects": 26
+    },
+    {
+      "round": 3,
+      "format": "scape",
+      "totalMs": 580,
+      "readMs": 18,
+      "openMs": 562,
+      "objects": 26
+    },
+    {
+      "round": 3,
+      "format": "json",
+      "totalMs": 2203,
+      "readMs": 21,
+      "openMs": 2182,
+      "objects": 26
+    },
+    {
+      "round": 3,
+      "format": "asworld",
+      "totalMs": 737,
+      "readMs": null,
+      "openMs": null,
+      "objects": 26
+    }
+  ],
+  "medians": {
+    "json": 2302,
+    "scape": 604,
+    "asworld": 738
+  }
+}

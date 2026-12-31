@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { packSceneArchive, unpackSceneArchive, isBinarySceneInput } from './SceneArchive.js';
+import { packSceneArchive, unpackSceneArchive, isBinarySceneInput, createSceneArchiveWriter, collectSceneArchive } from './SceneArchive.js';
 import {objectInteractionPoints} from '../../modules/world/spec/ObjectInteractionPoints.js';
 import { parseSceneProject } from './SceneProject.js';
 import {projectEnvironmentDependency,sameEnvironmentProvider,environmentProviderSchema,ENVIRONMENT_PROVIDER_SNAPSHOT_VERSION} from '../../modules/world/spec/EnvironmentProvider.js';
@@ -132,7 +132,7 @@ async function installPortableAssets(module,prepared,templateAssets) {
 /** JSON transport for scene.json, lock, runtime snapshot and embedded resources.
  * Directory/ZIP adapters can encode these same bytes without executing sources.
  */
-async function collectRuntimeState(world, { name = 'Untitled World', readResource = null } = {}) {
+async function collectRuntimeState(world, { name = 'Untitled World', readResource = null, consumeAsset = null } = {}) {
   if (world.mutationOwner && !world.writesFrozen) throw new Error('SCENE_BUSY');
   const snapshot = world.serialize({ name }), assets = [], assetAliases = {};
   if (snapshot.assets.length > maxAssets) throw budgetError('RESOURCE_LIMIT',portableSaveBudget(snapshot.assets.length));
@@ -152,7 +152,8 @@ async function collectRuntimeState(world, { name = 'Untitled World', readResourc
       ? await portableAssetId(manifest.id,sha256,definition)
       : manifest.id;
     assetAliases[manifest.id]=portableId;
-    assets.push({ id:portableId, sha256, bytes, definition });
+    const item={ id:portableId, sha256, bytes, definition };
+    assets.push(consumeAsset?await consumeAsset(item):item);
   }
   snapshot.objects=snapshot.objects.map(object=>({
     ...object,assetId:assetAliases[object.assetId]||object.assetId
@@ -178,8 +179,8 @@ export async function restoreRuntimeState(world, { snapshot, assets }, {deferNat
   await world.restore(snapshot);
 }
 
-async function collectScenePayload(world, { name = 'Untitled World', readResource = null, style = null, editable = undefined } = {}) {
-  const { snapshot, assets, assetAliases } = await collectRuntimeState(world, { name, readResource });
+async function collectScenePayload(world, { name = 'Untitled World', readResource = null, style = null, editable = undefined, consumeAsset = null } = {}) {
+  const { snapshot, assets, assetAliases } = await collectRuntimeState(world, { name, readResource, consumeAsset });
   const resources = new Map(assets.map((asset,index)=>[asset.id,{asset,index}]));
   const provider=environmentProviderOf(world.environment);
   const project = parseSceneProject({ schema: 'agentscape.scene-project',
@@ -214,17 +215,32 @@ export async function exportScenePackage(world,options={}) {
   return {...checkedBundle,project,snapshot:portableSnapshot};
 }
 
-// The new transport signs metadata plus every asset SHA-256, rather than a
+// The transport hashes metadata plus every asset SHA-256, rather than a
 // second copy of every binary encoded as text. Preserve the v1 contract.
-async function encodeArchive(collected,lock) {
-  const payload={...payloadOf(collected),assets:collected.assets.map(({bytes,...item})=>({...item,byteLength:bytes.length}))};
-  const manifest=archiveSchema.parse({schema:'agentscape.project-bundle',schemaVersion:2,...payload,
+const archiveMetadata=({bytes,...item})=>({...item,byteLength:bytes.length});
+async function archiveManifest(payload,lock) {
+  return archiveSchema.parse({schema:'agentscape.project-bundle',schemaVersion:2,...payload,
     lock:{...lock,content:await digestContent(payload)}});
-  return packSceneArchive(manifest,collected.assets,archiveLimits);
+}
+async function encodeArchive(collected,lock) {
+  const payload={...payloadOf(collected),assets:collected.assets.map(archiveMetadata)};
+  return packSceneArchive(await archiveManifest(payload,lock),collected.assets,archiveLimits);
+}
+
+/** Live export emits each verified raw GLB before reading the next asset. */
+export async function exportSceneArchiveTo(world,writer,{signal,...options}={}) {
+  const stream=createSceneArchiveWriter(writer,archiveLimits,{signal});
+  try {
+    const payload=await collectScenePayload(world,{...options,consumeAsset:async item=>{
+      await stream.asset(item);
+      return archiveMetadata(item);
+    }});
+    return await stream.finish(await archiveManifest(payload,{engine:RUNTIME_VERSION,builtins:await builtinHash()}));
+  } catch(error) {stream.abort();throw error;}
 }
 
 export async function exportSceneArchive(world,options={}) {
-  return encodeArchive(await collectScenePayload(world,options),{engine:RUNTIME_VERSION,builtins:await builtinHash()});
+  return collectSceneArchive(writer=>exportSceneArchiveTo(world,writer,options));
 }
 
 async function parseSceneBundle(input) {

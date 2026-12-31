@@ -11,7 +11,9 @@ export declare class WorldStorage {
   hashBytes(bytes:Uint8Array):string;
   put(bytes:Uint8Array,options?:{signal?:AbortSignal;expectedHash?:string}):Promise<WorldBlockRef>;
   read(ref:WorldBlockRef,options?:{signal?:AbortSignal}):Promise<Uint8Array>;
+  putResource(source:AsyncIterable<Uint8Array>|Iterable<Uint8Array>,options?:{format?:string;signal?:AbortSignal;preserveChunks?:boolean}):Promise<WorldBlockRef>;
   resource(ref:WorldBlockRef,options?:{signal?:AbortSignal}):AsyncIterable<Uint8Array>;
+  resourceRange(ref:WorldBlockRef,options?:{start?:number;endExclusive?:number;signal?:AbortSignal}):AsyncIterable<Uint8Array>;
 }
 export declare class MemoryWorldBlocks implements WorldBlockBackend {
   constructor(options?:{maxBytes?:number});
@@ -39,6 +41,6 @@ export interface PreparedWorld {
   commit(world:HeadlessWorld):Promise<{root:WorldBlockRef;entities:number}>;
   dispose():void;
 }
-export declare function exportWorld(world:HeadlessWorld,storage:WorldStorage,writer?:{write(bytes:Uint8Array):unknown|Promise<unknown>},options?:{name?:string;linked?:boolean;signal?:AbortSignal}):Promise<WorldBlockRef>;
+export declare function exportWorld(world:HeadlessWorld,storage:WorldStorage,writer?:{write(bytes:Uint8Array):unknown|Promise<unknown>},options?:{name?:string;linked?:boolean;baseRoot?:WorldBlockRef;signal?:AbortSignal}):Promise<WorldBlockRef>;
 export declare function prepareWorld(storage:WorldStorage,root:WorldBlockRef,options?:RestoreOptions):Promise<PreparedWorld>;
 export declare function importWorld(world:HeadlessWorld,storage:WorldStorage,source:AsyncIterable<Uint8Array>,options?:RestoreOptions):Promise<{root:WorldBlockRef;entities:number}>;
