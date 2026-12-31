@@ -42,40 +42,15 @@ function pathTo(goal, facts, edges, allowed) {
   return [];
 }
 
-// A selector ticks children in priority order. Each child returns a sequence
-// or an empty array on failure. The host commits only its first action.
-function select(...children) {
-  for (const tick of children) {
-    const sequence=tick();
-    if (sequence.length) return sequence;
-  }
-  return [];
-}
-
-export function behavior(view, profile, bond, goal) {
-  return select(
-    ()=>view.energy<=25 ? [view.actions[0]] : [],
-    ()=>goalSequence(view,profile,bond,goal),
-    ()=>leisure(view,profile)
-  );
-}
-
-function goalSequence(view, profile, bond, objective) {
+export function behavior(view, profile, bond, objective) {
+  if (view.actions.length===1) return [view.actions[0]];
   const {facts,edges,goals}=districtGoalGraph(view,profile,bond,objective);
   const {actions}=view;
   for (const [goal] of goals.sort((a,b)=>b[1]-a[1])) {
     const route=pathTo(goal,facts,edges,actions);
     if (route.length) return route;
   }
-  return [];
-}
-
-function leisure(view,profile) {
-  const ranked=rankActions(view);
-  for (const item of ranked) {
-    if (item.action==='creation_studio') item.score+=(profile.curiosity-50)/5;
-  }
-  return [ranked.sort((a,b)=>b.score-a.score)[0].action];
+  return [rankActions(view,undefined,profile)[0].action];
 }
 
 // The scheduler supplies a single budgeted brief. Re-plan after each receipt.

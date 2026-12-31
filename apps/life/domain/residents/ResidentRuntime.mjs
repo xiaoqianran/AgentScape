@@ -50,26 +50,18 @@ export function opportunities(state,minute,location,finance,profile){
     const index=actions.indexOf(last);
     if(index>=0)actions.splice(index,1);
   }
-  return {day,calls,actions,recent};
+  return {day,calls,actions};
 }
 
 export function plan(state,minute,location,finance,profile){
-  const {day,calls,actions,recent}=opportunities(state,minute,location,finance,profile);
+  const {day,calls,actions}=opportunities(state,minute,location,finance,profile);
   const {allowed,preferred,agenda,carried,avoid,memory}=dailyPlan(state,minute,finance,actions);
-  // Free time: prefer neglected destinations over cycling through the first few IDs.
   const view={day,piano:lesson(state.piano),agenda,preferred,carried,avoid,memory,minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,history:residentPolicyHistory(state.history),actions:allowed};
   if(profile){
     const route=behavior(view,profile,state.bond,state.goal);
     return {day,calls,choice:route[0],agenda:route,view:{...view,agenda:route,preferred:route[0]}};
   }
-  let choice=preferred;
-  if(choice===undefined){
-    const free=allowed.filter(a=>!recent.includes(a)&&a!=='wait'&&a!=='rest');
-    const visits=a=>memory.today?.done[a]??0;
-    const lastVisit=a=>memory.lastSuccess[a]??-1;
-    free.sort((a,b)=>visits(a)-visits(b)||lastVisit(a)-lastVisit(b));
-    choice=free[0]??allowed.find(a=>!recent.includes(a))??allowed[0];
-  }
+  const choice=preferred ?? rankActions(view)[0].action;
   return {day,calls,choice,agenda,view};
 }
 export const defaultPolicyTimeoutMs=25000;
