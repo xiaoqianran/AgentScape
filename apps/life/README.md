@@ -151,6 +151,12 @@ The requesting resident prepares the components and receives the subcontracting 
 
 ### Physical handoff in Hosted Life
 
-New personal commissions place a portable item on the studio desk. The maker picks it up and puts it on a display chair. The buyer can repeat the interaction after seeing the maker, item and seat together from the actor view, or after verified practice with that form. Successful handling allows a satchel to reserve one available spare part for its owner. Tool construction and repairs use those reserves only for a stock shortfall. A cushion has physical seat support. Sitting and cloth deformation are outside this interaction.
+New personal commissions place a portable item on the studio desk. The maker picks it up and puts it on a locally designed stand. The buyer can repeat the interaction after seeing the maker, item and seat together from the actor view, or after verified practice with that form. Successful handling allows a satchel to reserve one available spare part for its owner. Tool construction and repairs use those reserves only for a stock shortfall. A cushion has physical support. Sitting and cloth deformation are outside this interaction.
 
 The host saves inventory, jobs, possession and scene together. A blocked handoff restores the previous scene and leaves the order pending. The browser projects committed poses only. Four display slots are available. Further personal requests wait when full. Existing ledger-only purchases remain unchanged. Content can set form to life_cushion or life_satchel. By default a support-based request uses the cushion and other requests use the satchel.
+
+### Local display design
+
+A personal delivery needs a free support. The maker sizes a compact stand from the product collider and builds a centre post or two side panels. The host tests the actual pickup and placement sequence in a disposable copy of the committed district. A placement space or approach correction failure allows one redesign using the rotating footprint and a wider support. Unrelated failures stop the transaction. No proposal executes arbitrary code or bypasses approval for external creations.
+
+Only an independently verified live handoff commits the stand, product, design and payment. Makers remember the successful design across restarts. A buyer needs both direct observation and verified practice to reuse a widened design when acting as maker. Reuse still requires a fresh trial. The browser reconstructs only allowlisted local geometry. Older chair deliveries remain readable. The four placement locations are unchanged.

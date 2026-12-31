@@ -1,3 +1,5 @@
+import {prototypes} from '../economy/StandDesign.js';
+import {installHeadlessAssetIO} from '../../../mcp-server/HeadlessAssetIO.js';
 import {createAssetModule} from '../../../../modules/asset/AssetModule.js';
 import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
 import {deliverGood,forms,onSeat} from '../economy/WorkshopGoods.js';
@@ -28,6 +30,7 @@ import {enrollLifeAccount,lifeEconomyCodec,createLifeEconomy} from '../economy/L
 import {openCafeService,serviceCafe,resolveWorkContent,workAuthorized,verifyResidentPay,ensureDeliveryTables,initializeLifeCafe,readLifeCommerce,fulfillLifeCoffee,fulfillLifeWork} from '../economy/LifeCafe.js';
 import {buyLifeLamp,placeLifeLamp,committedLifeObjects,lampId,desk} from '../economy/LifeShop.js';
 
+const designFailures=new Set(['PLACE_UNAVAILABLE','NO_FREE_SURFACE_SPACE_AFTER_APPROACH','NO_FREE_SURFACE_SPACE','APPROACH_CORRECTION_FAILED']);
 const SHIFT='Studio opening shift', BREAK='Home break arrival', MEETING='Studio rendezvous';
 const labels=Object.freeze({shift:SHIFT,break:BREAK,meeting:MEETING});
 const positions=[[13.3,0,.7],[14.7,0,.7]], home=[[-7.6,0,.7],[-6.4,0,.7]];
@@ -201,6 +204,7 @@ export async function withResidentShiftHost(options,serve){
     const usage=catalog?residentAffordances({...catalog,authorize:grant}):null;
     const goals=residentCommitments(enabled?.commitments,catalog?.recipes??[]);
     const sceneOptions={extensionCodecs:[lifeEconomyCodec,surfaceAcousticsStateCodec],hasPurposeRecipe:usage?.hasRecipe};
+    if(enabled?.industry||record?.industry?.goods?.length)installHeadlessAssetIO();
     const project=createDistrictProject();
     const workshopAssets=!record&&enabled?.industry?createAssetModule({volatile:true,manifestStore:null,libraryStore:null,
       manifests:Object.fromEntries([...new Set(['cup',...forms,...project.objects.map(o=>o.asset.slice(10))])].map(id=>[id,structuredClone(assetManifests[id])]))}):undefined;
@@ -338,8 +342,32 @@ export async function withResidentShiftHost(options,serve){
             }else{
               const spec=(plant.needs??livingNeeds).find(r=>r.need===order.request.need);
               try{
-                await deliverGood(scene,next,order,spec?.form??(spec?.base==='支撑'?'life_cushion':'life_satchel'),
-                  (actor,input)=>runJob(scene,scene.interact({actor,...input}).id,maxSteps));
+                const form=spec?.form??(spec?.base==='支撑'?'life_cushion':'life_satchel');
+                const rejected=[];
+                const act=world=>async(actor,input)=>{
+                  const {id}=world.interact({actor,...input});
+                  const result=await runJob(world,id,maxSteps,{allowUnverified:true});
+                  const job=world.getJob(id);
+                  if(job.status!=='succeeded'||job.result?.verification?.status!=='verified'){
+                    const reason=job.result?.diagnostics?.[0]?.code??job.result?.value?.reason;
+                    if(input.action==='place'&&designFailures.has(reason))fail(reason);
+                    fail('LIFE_SHIFT_UNVERIFIED');
+                  }
+                  return result;
+                };
+                for(const turn of prototypes(current.goods??[],order.owner,form)){
+                  const design={form,turn,rejected};
+                  const sandbox=await openScenePackage(record.bundle,sceneOptions);
+                  try{
+                    await deliverGood(sandbox,structuredClone(next),order,form,act(sandbox),design);
+                  }catch(error){
+                    if(turn||!designFailures.has(error.code))throw error;
+                    rejected.push(error.code);
+                    continue;
+                  }finally{sandbox.close();}
+                  await deliverGood(scene,next,order,form,act(scene),design);
+                  break;
+                }
                 const updated=committedPositions(),items=committedLifeObjects(scene),cafe=await readCafe();
                 await persist({...record,industry:next,bundle:await sensing.save(scene)});
                 poses=updated;objects=items;economyView=cafe;

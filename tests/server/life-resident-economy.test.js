@@ -256,6 +256,9 @@ it('derives a personal order from a live shift and restores ownership after rest
     await tick(h);
     const [g]=observe(h).goods;
     expect(g.id).toBe('life_satchel_0');
+    expect(g.design).toMatchObject({form:'life_satchel',turn:true,rejected:['NO_FREE_SURFACE_SPACE_AFTER_APPROACH']});
+    expect(h.observe(principal).objects[g.seat]).toBeDefined();
+    expect(h.observe(principal).objects.workshop_stand_0_life_satchel).toBeUndefined();
     expect(g.packed).toBe(true);
     expect(new Set([...g.demo,...g.practice]).size).toBe(4);
     expect(h.observe(principal).objects[g.id].position[1]).toBeCloseTo(.77,1);
@@ -288,6 +291,7 @@ it('displays four separate deliveries, including cushions, without reusing a sea
     const {industry,objects}=h.observe(principal);
     expect(new Set(industry.goods.map(g=>g.seat)).size).toBe(4);
     expect(industry.goods.some(g=>g.id.startsWith('life_cushion'))).toBe(true);
+    expect(industry.goods[2].design).toMatchObject({turn:true,rejected:[]});
     expect(industry.goods.some(g=>g.learned&&g.practice.length===2)).toBe(true);
     for(const g of industry.goods)expect(objects[g.id].position[1]).toBeCloseTo(.77,1);
   });
@@ -303,6 +307,7 @@ it('rolls back a blocked handoff without charging the buyer or leaking props',()
     await expect(h.industry(principal,{epoch,version:before.version})).rejects.toThrow();
     const {industry,objects}=h.observe(principal);
     expect(industry).toEqual(before);
+    expect(Object.keys(objects).some(id=>id.startsWith('workshop_stand_'))).toBe(false);
     expect(objects.workshop_seat_0).toBeUndefined();
     expect(objects.life_cushion_0).toBeUndefined();
   });

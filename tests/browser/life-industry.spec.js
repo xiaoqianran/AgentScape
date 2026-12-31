@@ -97,6 +97,7 @@ test('shows a real resident request, ownership and the new specialization',async
     await expect(needs).toContainText('居民 A 已有帆布·纱线工具袋');
     await expect(needs).toContainText('居民 A 已观察并独立完成拾放');
     await expect(needs).toContainText('袋内备用零件 × 1');
+    await expect(needs).toContainText('扩大台面后通过');
     await page.locator('#host-industry summary').click();
     await expect(page.locator('#host-skills')).toContainText('居民 B 帆布·纱线工具袋制作');
   }finally{await server?.close();await rm(directory,{recursive:true,force:true});}

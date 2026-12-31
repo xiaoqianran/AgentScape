@@ -1,4 +1,5 @@
-import {displayAssets} from '../economy/WorkshopGoods.js';
+import {standRecipe} from '../economy/StandDesign.js';
+import {displayAssets,stands} from '../economy/WorkshopGoods.js';
 // A presentation-only projection of committed server poses. No Runtime, solver,
 // navigation, job admission, generated assets or local world save.
 import * as THREE from 'three';
@@ -46,11 +47,11 @@ export async function mountHostedDistrictView(container){
     marker.name=id;marker.visible=false;scene.add(marker);return [id,marker];
   }));
   const objects=new Map();
-  // Fixed, trusted builtins only. One mesh tree per object ID, including a
-  // single lamp; no world registration, collision shapes or arbitrary assets.
-  const assets=createRuntimeAssets({manifests:Object.fromEntries([...new Set(Object.values(props))].map(id=>[id,assetManifests[id]]))});
+  // Projection never accepts geometry or scripts from the snapshot.
+  const assets=createRuntimeAssets({manifests:Object.fromEntries([...new Set(Object.values(props).filter(asset=>asset!=='stand'))].map(id=>[id,assetManifests[id]]))});
   try{
     for(const [id,asset] of Object.entries(props)){
+      if(asset==='stand')continue;
       const {object}=await assets.instantiate(asset);object.name=id;object.visible=false;scene.add(object);objects.set(id,object);
     }
   }catch(error){disposeObject3D(scene);district.dispose();throw error;}
@@ -101,6 +102,15 @@ export async function mountHostedDistrictView(container){
         if(p&&(marker.position.x!==p[0]||marker.position.y!==p[1]+.85||marker.position.z!==p[2])){
           marker.position.set(p[0],p[1]+.85,p[2]);changed=true;
         }
+      }
+      for(const id of nextObjects.keys()){
+        if(!Object.hasOwn(stands,id)||objects.has(id))continue;
+        const {form,turn}=stands[id],stand=new THREE.Group();
+        for(const p of standRecipe(form,turn).parts){
+          const mesh=new Mesh(new THREE.BoxGeometry(...p.geometry.size),new THREE.MeshStandardMaterial(p.material));
+          mesh.position.fromArray(p.position);stand.add(mesh);
+        }
+        stand.name=id;stand.visible=false;objects.set(id,stand);scene.add(stand);
       }
       for(const [id,object] of objects){
         const p=nextObjects.get(id);

@@ -150,3 +150,17 @@ it('discovers an unfamiliar specialty from compatible components and learns from
   expect(done.possessions[buyer+'/case']).toBe('shell·liningcase');
   expect(done.skills[buyer+'/lining']).toBe(1);
 });
+
+it('transfers a design only to its maker and a successful observer of that form',async()=>{
+  const {prototypes,standRecipe}=await import('../../apps/life/domain/economy/StandDesign.js');
+  const form='life_satchel',g={maker,buyer,design:{form,turn:true},practice:[],observed:true};
+  expect(prototypes([g],maker,form)).toEqual([true]);
+  expect(prototypes([g],buyer,form)).toEqual([false,true]);
+  g.practice=['pickup','place'];
+  expect(prototypes([g],buyer,form)).toEqual([true]);
+  expect(prototypes([g],buyer,'life_cushion')).toEqual([false,true]);
+  g.observed=false;
+  expect(prototypes([g],buyer,form)).toEqual([false,true]);
+  expect(standRecipe(form,true).parts[0].geometry.size[2]).toBeGreaterThan(standRecipe(form).parts[0].geometry.size[2]);
+  expect(()=>standRecipe('unknown')).toThrow();
+});
