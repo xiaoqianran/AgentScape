@@ -1,0 +1,90 @@
+{
+  "browser": "Chrome WebGL2 SwiftShader",
+  "archBytes": 6082804,
+  "archSha256": "85b41aa50d8c548d8656fb530dfa64b89412a1de254dcea60baccc7331d95434",
+  "savedSha256": "06a081e57d6a03a249ffbea4f4d8bd56792710c0acfd8d7faef3d8060e2dc0f6",
+  "original": {
+    "maps": [
+      {
+        "bytes": 2135884,
+        "sha256": "d31ae10b97a91553b93f922858948023f81b883945b5c4dfffd9f96f216c34c4"
+      },
+      {
+        "bytes": 2959048,
+        "sha256": "18870d1d5cf5a37673aa8ee767f217de31f370660069a3a07d42ef72e9abc1fb"
+      },
+      {
+        "bytes": 965356,
+        "sha256": "3c858edf80304d84e7aede8b3136690815b8eb5b480d7efdb492cda2954e5cab"
+      }
+    ],
+    "imageCount": 3
+  },
+  "saved": {
+    "maps": [
+      {
+        "bytes": 2135884,
+        "sha256": "d31ae10b97a91553b93f922858948023f81b883945b5c4dfffd9f96f216c34c4"
+      },
+      {
+        "bytes": 2959048,
+        "sha256": "18870d1d5cf5a37673aa8ee767f217de31f370660069a3a07d42ef72e9abc1fb"
+      },
+      {
+        "bytes": 965356,
+        "sha256": "3c858edf80304d84e7aede8b3136690815b8eb5b480d7efdb492cda2954e5cab"
+      }
+    ],
+    "imageCount": 3
+  },
+  "reopened": {
+    "maps": [
+      {
+        "bytes": 2135884,
+        "sha256": "d31ae10b97a91553b93f922858948023f81b883945b5c4dfffd9f96f216c34c4"
+      },
+      {
+        "bytes": 2959048,
+        "sha256": "18870d1d5cf5a37673aa8ee767f217de31f370660069a3a07d42ef72e9abc1fb"
+      },
+      {
+        "bytes": 965356,
+        "sha256": "3c858edf80304d84e7aede8b3136690815b8eb5b480d7efdb492cda2954e5cab"
+      }
+    ],
+    "imageCount": 3
+  },
+  "restored": [
+    {
+      "id": "portal",
+      "physical": false
+    },
+    {
+      "id": "rocks",
+      "physical": false
+    }
+  ],
+  "embedded": 2,
+  "blocked": 0,
+  "recipe": "creative/render/golden-hour",
+  "camera": {
+    "position": [
+      5,
+      3.3,
+      7
+    ],
+    "target": [
+      0,
+      1.6,
+      0
+    ],
+    "fov": 40
+  },
+  "screenshot": "docs/evidence/creative-resources-20261231/creative-material-portal.png",
+  "pixelStdDev": [
+    25.96,
+    31.62,
+    33.95
+  ],
+  "issues": []
+}

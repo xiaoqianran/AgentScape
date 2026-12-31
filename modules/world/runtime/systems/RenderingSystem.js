@@ -473,7 +473,7 @@ export class RenderingSystem {
     const version=++this.lightingVersion;
     this.releaseEnvironmentTexture();
     const base=this.baseLighting||{};
-    this.scene.background=new THREE.Color(base.background??0x080b10);
+    this.scene.background=new THREE.Color(this.styleSystem?.current?.scene.background??base.background??0x080b10);
     this.scene.backgroundIntensity=1;
     this.scene.environmentIntensity=1;
     const selected=this.presentationLighting;

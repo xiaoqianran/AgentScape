@@ -1,0 +1,123 @@
+{
+  "source": "https://polyhaven.com/a/rock_moss_set_01",
+  "api": "https://api.polyhaven.com/files/rock_moss_set_01",
+  "license": "CC0-1.0",
+  "author": "Kless Gyzen",
+  "resolution": "1k",
+  "rawBytes": 1937065,
+  "downloadedFiles": [
+    {
+      "name": "rock_moss_set_01_1k.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_01/rock_moss_set_01_1k.gltf",
+      "bytes": 9987,
+      "md5": "75113cc1c21806cca5d8badad4737af7"
+    },
+    {
+      "name": "textures/rock_moss_set_01_nor_gl_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_nor_gl_1k.jpg",
+      "bytes": 209975,
+      "md5": "eb7ebd31ad08e78d0497900652ff1568"
+    },
+    {
+      "name": "rock_moss_set_01.bin",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_moss_set_01/rock_moss_set_01.bin",
+      "bytes": 1466380,
+      "md5": "207a51c9f56d34732e9814bbf9cc07b1"
+    },
+    {
+      "name": "textures/rock_moss_set_01_rough_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_rough_1k.jpg",
+      "bytes": 82624,
+      "md5": "ed9d8a2c863262f76f881346e8047c6a"
+    },
+    {
+      "name": "textures/rock_moss_set_01_diff_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_diff_1k.jpg",
+      "bytes": 168099,
+      "md5": "b8742301e6b4bc5683d2de712e83f772"
+    }
+  ],
+  "output": {
+    "bytes": 1932784,
+    "sha256": "520eb7573bf8154eebc6439fee7debfa7c45c85c5b3b8ed3a1619146ecfa1c39",
+    "textureMD5": [
+      "eb7ebd31ad08e78d0497900652ff1568",
+      "b8742301e6b4bc5683d2de712e83f772",
+      "ed9d8a2c863262f76f881346e8047c6a"
+    ],
+    "meshes": [
+      {
+        "name": "modelShape.005",
+        "primitives": 1
+      },
+      {
+        "name": "modelShape.002",
+        "primitives": 1
+      },
+      {
+        "name": "modelShape",
+        "primitives": 1
+      },
+      {
+        "name": "medium.001",
+        "primitives": 1
+      },
+      {
+        "name": "modelShape.003",
+        "primitives": 1
+      },
+      {
+        "name": "mesh1-geometry.003",
+        "primitives": 1
+      }
+    ]
+  },
+  "existingCheeseBox": {
+    "source": "https://polyhaven.com/a/CheeseBox_01",
+    "api": "https://api.polyhaven.com/files/CheeseBox_01",
+    "license": "CC0-1.0",
+    "author": "Gabriel Radić",
+    "bytes": 492280,
+    "sha256": "0f6f780dc125c6fbe39991da49f7a435a5a91fc5e656a3808a204ea3258dea53",
+    "embeddedTextureMD5": [
+      {
+        "name": "CheeseBox_01_nor_gl",
+        "md5": "8ad6b04303e8a6f4c1df7e7fdf8f40fc"
+      },
+      {
+        "name": "CheeseBox_01_diff",
+        "md5": "4ab5e5ba0370e690924400c1d6cefd6c"
+      },
+      {
+        "name": "CheeseBox_01_metallic-CheeseBox_01_roughness",
+        "md5": "4dd96acb3fca36eaa356c9c180a22dcf"
+      }
+    ],
+    "sourceFiles": [
+      {
+        "name": "textures/CheeseBox_01_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/CheeseBox_01/CheeseBox_01_diff_1k.jpg",
+        "bytes": 179902,
+        "md5": "4ab5e5ba0370e690924400c1d6cefd6c"
+      },
+      {
+        "name": "CheeseBox_01.bin",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/CheeseBox_01/CheeseBox_01.bin",
+        "bytes": 31960,
+        "md5": "283aff7d88c087c7c991df9a62f6803f"
+      },
+      {
+        "name": "textures/CheeseBox_01_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/CheeseBox_01/CheeseBox_01_arm_1k.jpg",
+        "bytes": 165319,
+        "md5": "4dd96acb3fca36eaa356c9c180a22dcf"
+      },
+      {
+        "name": "textures/CheeseBox_01_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/CheeseBox_01/CheeseBox_01_nor_gl_1k.jpg",
+        "bytes": 112602,
+        "md5": "8ad6b04303e8a6f4c1df7e7fdf8f40fc"
+      }
+    ]
+  }
+}

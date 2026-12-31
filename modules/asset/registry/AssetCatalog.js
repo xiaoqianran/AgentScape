@@ -17,16 +17,18 @@ export function summarizeAsset(manifest) {
   };
 }
 
-export function searchAssetManifests(manifests, query, { limit = 8 } = {}) {
-  const all = [...manifests];
+// Shared ranking for assets and other discoverable creative resources.
+export function searchCatalogEntries(entries, query, { limit = 8 } = {}) {
+  const all = [...entries];
   const q = normalize(query);
-  if (!q) return all.slice(0, limit).map(summarizeAsset);
+  if (!q) return all.slice(0, limit);
   const qTokens = tokens(q);
   const scored = [];
   for (const manifest of all) {
     const fields = [
       manifest.id,
       manifest.type,
+      manifest.kind,
       manifest.label,
       manifest.description,
       ...(manifest.tags || []),
@@ -38,12 +40,16 @@ export function searchAssetManifests(manifests, query, { limit = 8 } = {}) {
       else if (field.includes(q)) score += 6;
       for (const token of qTokens) if (field.includes(token)) score += 2;
     }
-    if (score > 0) scored.push({ score, asset:summarizeAsset(manifest) });
+    if (score > 0) scored.push({ score, entry:manifest });
   }
   return scored
-    .sort((a, b) => b.score - a.score || a.asset.id.localeCompare(b.asset.id))
+    .sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id))
     .slice(0, limit)
-    .map(({ asset }) => asset);
+    .map(({ entry }) => entry);
+}
+
+export function searchAssetManifests(manifests, query, options) {
+  return searchCatalogEntries(manifests, query, options).map(summarizeAsset);
 }
 
 export class AssetCatalog {

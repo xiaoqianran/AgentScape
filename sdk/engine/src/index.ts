@@ -26,6 +26,9 @@ export { createFiberCanvas, recordFiberSource, observeNativeRenderer, listNative
 export { parseSceneProject } from '../../../application/scene/SceneProject.js';
 export { compileSkillRecipe,inspectSkillRecipeCriteria,runSkillRecipe } from '../../../application/skills/SkillRecipe.js';
 export { recipeSchema, assetPackageSchema } from '../../../modules/asset/model/AssetInputContracts.js';
+export { searchCreativeResources } from '../../../application/creative/CreativeCatalog.js';
+export { loadCreativeMaterial } from '../../../application/creative/CreativeMaterials.js';
+export { buildCreativeAsset, loadCreativeAsset } from '../../../application/creative/CreativeAssets.js';
 export { stylePackSchema, officialStylePacks } from '../../../modules/rendering/style/StylePack.js';
 export { EnvironmentPlugins } from '../../../application/scene/WorldDocument.js';
 export { builtinEnvironmentPlugins } from '../../../application/scene/WorldIO.js';

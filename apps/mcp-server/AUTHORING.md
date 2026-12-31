@@ -69,3 +69,7 @@ criteria 省略时保留原开柜取杯和最终空手验收；显式空数组�
 `authoring_export` 是源码与创作文档导出，scope 为 `authoring-source-and-document-only`，包含成功代码、文档和晋升记录；不包含编译资产字节。原 `world_export` 仍只导出场景 JSON。
 
 本阶段尚未提供完整项目导入、重启后世界恢复、Studio 实时连接、截图、自定义行为或 Shader 扩展。内存世界重启即释放。完整资产打包与恢复是下一阶段，不能把上述两个导出接口描述为完整项目保存恢复。
+
+## Creative resources
+
+Use the read-only `creative_catalog` tool (query, kind, id, limit) to discover licensed visual assets, parameterized generators, lighting recipes, and optional effects. Cards include actual usage. Creation/rendering still uses the Engine SDK or existing scene operations; discovery never loads code or mutates a scene. See [creative resources](../../docs/architecture/creative-resources.md).

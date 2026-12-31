@@ -67,7 +67,11 @@ async function matchesBuiltinLock(bundle,project) {
 }
 const encode = bytes => { let text = ''; for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(text); };
 const decode = text => {
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text)) throw new Error('INVALID_RESOURCE_ENCODING');
+  // Validate the alphabet and terminal padding in one linear scan. A repeated
+  // four-character group can exhaust the browser regexp stack on large PBR GLBs.
+  const padding=text.endsWith('==')?2:text.endsWith('=')?1:0;
+  if (text.length%4 !== 0 || /[^A-Za-z0-9+/]/.test(text.slice(0,text.length-padding)))
+    throw new Error('INVALID_RESOURCE_ENCODING');
   return Uint8Array.from(atob(text), c => c.charCodeAt(0));
 };
 const digestContent = value => assetDigest(new TextEncoder().encode(canonicalAssetJson(value)));

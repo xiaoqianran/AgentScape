@@ -228,7 +228,7 @@ export interface SceneStylePack {
   id:string;
   version:string;
   requires:string[];
-  material:{mode:'standard'|'toon'|'flat'|'ink';roughness:number;metalness:number;unsupported:'preserve'|'reject'};
+  material:{mode:'standard'|'toon'|'flat'|'ink';roughness:number;metalness:number;unsupported:'preserve'|'reject';preserveOriginal?:true};
   lighting:{ambient:number;directional:number};
   scene:{background:string;fog?:{color:string;near:number;far:number}};
   postprocessing:{exposure:number;toneMapping:'aces'|'linear';shadows:boolean};
@@ -852,3 +852,19 @@ export interface NativeSceneObserver {
 }
 export declare function createSceneObserver(native:{scene:any;camera?:any;renderer?:any},options?:{renderCurrent?:()=>void}):NativeSceneObserver;
 export declare function listProjectLibraries(): Array<{specifier:string;version:string;hash:string}>;
+
+/** Discover immutable creative resource cards; this performs no execution or world mutation. */
+export interface CreativeResource {
+  id:string; kind:'asset'|'generator'|'effect'|'recipe'; label:string; version?:string;
+  description?:string; tags?:string[]; source:{kind?:string; url?:string; license?:string; [key:string]:unknown};
+  [key:string]:unknown;
+}
+export declare function searchCreativeResources(options?:{
+  query?:string; kind?:CreativeResource['kind']; id?:string; limit?:number;
+}):CreativeResource[];
+/** Build a trusted, catalogued parametric generator into a portable GLB input. */
+export declare function buildCreativeAsset(id:string,parameters?:Record<string,unknown>,options?:CreativeMaterialOptions & {materialId?:string}):Promise<GLBInput>;
+/** Load an exact licensed catalog resource. Supplying readBytes enables offline hosts. */
+export declare function loadCreativeAsset(id:string,options?:{baseUrl?:string;readBytes?:(resource:{url:string;bytes:number;sha256:string},signal?:AbortSignal)=>Promise<Uint8Array>|Uint8Array;signal?:AbortSignal}):Promise<GLBInput>;
+export interface CreativeMaterialOptions {baseUrl?:string;readBytes?:(resource:{url:string;bytes:number;sha256:string},signal?:AbortSignal)=>Promise<Uint8Array>|Uint8Array;signal?:AbortSignal;surfaceMeters?:[number,number]}
+export declare function loadCreativeMaterial(id:string,options?:CreativeMaterialOptions):Promise<import('three').MeshStandardMaterial>;

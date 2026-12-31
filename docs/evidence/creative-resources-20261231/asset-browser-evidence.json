@@ -1,0 +1,79 @@
+{
+  "browser": "Chrome WebGL2 SwiftShader",
+  "source": "current PC2 Studio/Vite source",
+  "results": [
+    {
+      "name": "Golden stone portal",
+      "archBytes": 21608,
+      "rockBytes": 1932784,
+      "recipe": "creative/render/golden-hour",
+      "style": "creative/render/golden-hour",
+      "objects": [
+        {
+          "id": "portal",
+          "physical": false
+        },
+        {
+          "id": "rocks",
+          "physical": false
+        }
+      ],
+      "restored": [
+        {
+          "id": "portal",
+          "physical": false
+        },
+        {
+          "id": "rocks",
+          "physical": false
+        }
+      ],
+      "embedded": 2,
+      "blocked": 0,
+      "saveAgain": 2,
+      "screenshot": "docs/evidence/creative-resources-20261231/creative-asset-0.png",
+      "pixelStdDev": [
+        10.83,
+        12.47,
+        15.88
+      ]
+    },
+    {
+      "name": "Cool forest passage",
+      "archBytes": 21592,
+      "rockBytes": 1932784,
+      "recipe": "creative/render/overcast-forest",
+      "style": "creative/render/overcast-forest",
+      "objects": [
+        {
+          "id": "portal",
+          "physical": false
+        },
+        {
+          "id": "rocks",
+          "physical": false
+        }
+      ],
+      "restored": [
+        {
+          "id": "portal",
+          "physical": false
+        },
+        {
+          "id": "rocks",
+          "physical": false
+        }
+      ],
+      "embedded": 2,
+      "blocked": 0,
+      "saveAgain": 2,
+      "screenshot": "docs/evidence/creative-resources-20261231/creative-asset-1.png",
+      "pixelStdDev": [
+        7.8,
+        11.3,
+        13.61
+      ]
+    }
+  ],
+  "issues": []
+}

@@ -4,7 +4,7 @@ export const stylePackSchema = z.object({
   schema: z.literal('agentscape.style-pack'), schemaVersion: z.literal(1),
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_/-]{0,99}$/), version: z.string().regex(/^\d+\.\d+\.\d+$/),
   requires: z.array(z.string().min(1).max(64)).max(16).default([]),
-  material: z.object({ mode: z.enum(['standard', 'toon', 'flat', 'ink']), roughness: z.number().min(0).max(1).default(0.8), metalness: z.number().min(0).max(1).default(0), unsupported: z.enum(['preserve', 'reject']).default('reject') }).strict(),
+  material: z.object({ mode: z.enum(['standard', 'toon', 'flat', 'ink']), roughness: z.number().min(0).max(1).default(0.8), metalness: z.number().min(0).max(1).default(0), unsupported: z.enum(['preserve', 'reject']).default('reject'), preserveOriginal: z.literal(true).optional() }).strict().refine(m => !m.preserveOriginal || m.mode === "standard"),
   lighting: z.object({ ambient: z.number().min(0).max(5), directional: z.number().min(0).max(5) }).strict(),
   scene: z.object({ background: color, fog: z.object({ color, near: z.number().min(0).max(1000), far: z.number().positive().max(10000) }).strict().refine(f => f.far > f.near).optional() }).strict(),
   postprocessing: z.object({ exposure: z.number().min(0.1).max(4), toneMapping: z.enum(['aces', 'linear']), shadows: z.boolean() }).strict(),

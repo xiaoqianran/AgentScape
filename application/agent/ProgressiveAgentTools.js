@@ -4,7 +4,7 @@
  */
 const INITIAL_TOOLS = Object.freeze([
   'listObjects', 'observeScene', 'verifyScene', 'planSceneTask', 'interactScene', 'diagnoseSceneNavigation',
-  'searchAssets', 'generateAsset', 'addSceneModel',
+  'searchAssets', 'searchCreativeResources', 'generateAsset', 'addSceneModel',
   'approachAndInteract', 'approachAndPickup', 'approachAndPlace',
   'navigateTo', 'listInteractablesNearMe',
   'readStudioProject', 'writeStudioProject', 'readStudioFile', 'editStudioFile',

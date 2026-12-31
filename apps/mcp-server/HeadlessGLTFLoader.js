@@ -2,6 +2,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { DataTexture, RepeatWrapping, ClampToEdgeWrapping, MirroredRepeatWrapping, NearestFilter, LinearFilter, NearestMipmapNearestFilter, LinearMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter } from 'three';
 import {readFile} from 'node:fs/promises';
+import {RESOURCE_BUDGET} from '../../modules/asset/model/resourceBudget.js';
 
 // Only known bundled resources may cross the local-file boundary. Never resolve a caller supplied path.
 const trustedAssets = new Map([['/assets/cabinet.glb',new URL('../../public/assets/cabinet.glb',import.meta.url)]]);
@@ -15,7 +16,9 @@ const wrapping={33071:ClampToEdgeWrapping,33648:MirroredRepeatWrapping,10497:Rep
 // Headless GLTFLoader cannot use DOM Image/ImageBitmap. Decode trusted embedded bytes
 // to real DataTextures; never drop a missing texture or fetch an external URI.
 export function createHeadlessGLTFLoader() {
- const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser=>({
+ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser=>{
+  let decodedTextureBytes=0;
+  return {
   name:'AGENTSCAPE_headless_texture',
   async loadTexture(index) {
    const definition=parser.json.textures[index];
@@ -28,7 +31,17 @@ export function createHeadlessGLTFLoader() {
      throw Object.assign(new Error('HEADLESS_TEXTURE_DECODER_REQUIRED: install sharp'),{code:'HEADLESS_TEXTURE_DECODER_REQUIRED',cause:error});
     throw error;
    });
-   const {data,info}=await sharp(Buffer.from(bytes),{limitInputPixels:65536}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+   // Match the asset compiler's existing resource budget rather than applying
+   // the former 256×256 authoring-only cap to normal imported PBR assets.
+   const maxDimension=RESOURCE_BUDGET.maxTextureDimension.hard;
+   const image=sharp(Buffer.from(bytes),{limitInputPixels:maxDimension*maxDimension});
+   const {width,height}=await image.metadata();
+   if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>maxDimension||height>maxDimension)
+     throw new Error('HEADLESS_TEXTURE_DIMENSION_LIMIT');
+   const rgbaBytes=width*height*4;
+   if(decodedTextureBytes+rgbaBytes>RESOURCE_BUDGET.textureVRAM.hard) throw new Error('HEADLESS_TEXTURE_BUDGET');
+   decodedTextureBytes+=rgbaBytes;
+   const {data,info}=await image.ensureAlpha().raw().toBuffer({resolveWithObject:true});
    const texture=new DataTexture(new Uint8Array(data),info.width,info.height);
    const sampler=parser.json.samplers?.[definition.sampler] || {};
    texture.magFilter=filters[sampler.magFilter] || LinearFilter;
@@ -41,7 +54,8 @@ export function createHeadlessGLTFLoader() {
    parser.associations.set(texture,{textures:index});
    return texture;
   }
- }));
+  };
+ });
  return {
   async loadBytes(bytes) {
    const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);

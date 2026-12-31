@@ -1,3 +1,4 @@
+import { searchCreativeResources, creativeKinds } from '../../application/creative/CreativeCatalog.js';
 import { expectedSceneRevision, navigationInput, physicsInspectInput } from '../../application/scene/SceneControlContracts.js';
 import { sceneRevisionInputSchema } from '../../application/scene/SceneRevisionContract.js';
 import { readWorldRevisions } from '../../modules/world/runtime/WorldRevisions.js';
@@ -121,6 +122,7 @@ export function createOperationRegistry(manager,owner,assets,studioBridge=null,{
   return readWorldRevisions(s.host.world,s.id,a.after,a.limit);
  },e));
  add('session_close','Cancel work and release your world.',session,a=>manager.close(owner,a.worldSessionId));
+ add('creative_catalog','Discover reusable assets, parametric generators, visual effects and lighting recipes. Returns source, version, parameters and usage; discovery executes nothing. Use the documented creation/rendering route.',{query:z.string().max(500).default(''),kind:z.enum(creativeKinds).optional(),id:z.string().max(200).optional(),limit:z.number().int().min(1).max(50).default(12)},a=>({resources:searchCreativeResources(a)}));
  add('asset_build_submit','Submit versioned createAsset(THREE) source to the configured code executor. Optional definition enables physical admission; inspect execution and physics evidence separately.',{contract:z.literal(proceduralContract),source:z.string().min(1).max(32768),definition:definitionSchema.optional(),requestId:z.uuid(),forceRebuild:z.boolean().default(false)},a=>assets.submit(owner,a));
  add('asset_build_status','Read your build status, immutable asset version, admission or diagnostic code.',{buildId:z.uuid()},a=>assets.status(owner,a.buildId));
  add('asset_build_cancel','Cancel your build and terminate its execution Worker or container.',{buildId:z.uuid()},a=>assets.cancel(owner,a.buildId));

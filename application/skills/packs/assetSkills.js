@@ -1,3 +1,4 @@
+import { searchCreativeResources } from '../../creative/CreativeCatalog.js';
 import { assetAdmission } from '../../../modules/asset/model/admission.js';
 import { WorldCommands } from '../../../modules/world/runtime/WorldCommands.js';
 import { meta, string } from '../skillPrimitives.js';
@@ -35,6 +36,7 @@ export function registerAssetSkills(add,runtime) {
   add('inspectCompiledAsset', meta('读取已编译资产的编译报告。', ['asset.read'], ['assetId'], { assetId: string }), (a) => runtime.assetModule.getManifest(a.assetId).compiler || null);
   add('listAssets', meta('列出资产库。', ['asset.read']), () => runtime.assetModule.catalog.list());
   add('searchAssets', meta('按名称、类型、标签或别名搜索可复用资产。', ['asset.read'], ['query'], { query: string, limit: { type: 'integer', minimum: 1, maximum: 20 } }), (a) => runtime.assetModule.catalog.search(a.query, { limit: a.limit ?? 8 }));
+  add('searchCreativeResources', meta('搜索可复用的资产、参数化生成器、渲染效果及配方，返回调用方式、来源与参数；只读。', ['asset.read'], [], {query:string,kind:{type:'string',enum:['asset','generator','effect','recipe']},id:string,limit:{type:'integer',minimum:1,maximum:50}}), a => searchCreativeResources(a,runtime.assetModule.catalog.list()));
   add('generateAsset', { ...meta('使用已配置的生成后端创建并注册缺失资产；调用前应先搜索。生成结果可能是 asset-provisional，不能因此假定世界已验证。', ['asset.write','generation.read','generation.submit','artifact.import'], ['prompt'], { prompt: string, authoringIntent:{type:'object',properties:{usage:{type:'string',enum:['static','movable','interactive']}},required:['usage'],additionalProperties:false} }), batchable:false }, async (a) => {
     if(typeof runtime.generation?.generateAsset!=='function'){
       return {status:'generator_not_configured',prompt:a.prompt,hint:'Generation runtime is not configured.'};

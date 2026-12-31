@@ -1,9 +1,13 @@
-import { AgentScape as BrowserAgentScape } from './index.js';
+import { AgentScape as BrowserAgentScape, buildCreativeAsset as browserBuildCreativeAsset } from './index.js';
 import { createCodeExecutor } from './runtime/apps/mcp-server/CodeExecutor.js';
 import { installHeadlessAssetIO } from './runtime/apps/mcp-server/HeadlessAssetIO.js';
 import { createHeadlessGLTFLoader } from './runtime/apps/mcp-server/HeadlessGLTFLoader.js';
 import { createAssetModule } from './runtime/modules/asset/AssetModule.js';
 export * from './index.js';
+export async function buildCreativeAsset(id,parameters,options) {
+  installHeadlessAssetIO();
+  return browserBuildCreativeAsset(id,parameters,options);
+}
 export { createCodeExecutor };
 export { WorldDiskStorage } from './runtime/apps/shared/node/WorldDiskStorage.js';
 export async function openCodeProject(options = {}) {

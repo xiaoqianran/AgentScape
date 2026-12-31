@@ -34,7 +34,7 @@ export class StyleSystem {
   }
   export() { return this.current ? structuredClone(this.current) : null; }
   notify() { try { this.events.emit('style.changed', { id: this.current?.id || null }); return []; } catch { return ['STYLE_OBSERVER_FAILED']; } }
-  capabilities() { return new Set(['material.ink', 'material.standard', 'material.toon', 'material.flat', 'renderer.exposure', 'renderer.shadows', 'scene.fog']); }
+  capabilities() { return new Set(['material.preserve-original', 'material.ink', 'material.standard', 'material.toon', 'material.flat', 'renderer.exposure', 'renderer.shadows', 'scene.fog']); }
   capture() {
     const renderer = this.getRenderer();
     return { background: this.scene.background, fog: this.scene.fog, exposure: renderer.toneMappingExposure, toneMapping: renderer.toneMapping, shadows: renderer.shadowMap?.enabled, rig: this.rig };
@@ -46,6 +46,8 @@ export class StyleSystem {
     if (this.rig !== value.rig) { this.releaseRig(this.rig); this.rig = value.rig; if (this.rig) this.scene.add(this.rig); }
   }
   material(original, pack, cache, warnings) {
+    // Authored PBR materials (including custom shader/physical nodes) are the source of truth.
+    if (pack.material.preserveOriginal) return original;
     if (!original || original.isShaderMaterial || original.isRawShaderMaterial || original.transmission > 0) {
       if (pack.material.unsupported === 'reject') throw fail('STYLE_MATERIAL_UNSUPPORTED');
       warnings.add('STYLE_MATERIAL_PRESERVED'); return original;
