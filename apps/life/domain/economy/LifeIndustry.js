@@ -26,7 +26,8 @@ const contract=z.strictObject({request:request.optional(),product:z.string(),own
 const result=contract.extend({paid:natural,manual:natural,elapsed:natural,learned:z.boolean(),copied:z.boolean(),
   steps:z.array(z.strictObject({name:z.string(),units:natural,ticks:natural,actor:resident})),source:z.string()});
 export const industrySchema=z.strictObject({
-  goods:z.array(z.strictObject({packed:z.boolean(),observed:z.boolean(),learned:z.boolean(),id:z.string(),seat:z.string(),product:z.string(),need:z.string(),buyer:resident,maker:resident,
+  goods:z.array(z.strictObject({design:z.strictObject({turn:z.boolean(),form:z.enum(['life_cushion','life_satchel']),
+      rejected:z.array(z.string()).max(1)}).optional(),packed:z.boolean(),observed:z.boolean(),learned:z.boolean(),id:z.string(),seat:z.string(),product:z.string(),need:z.string(),buyer:resident,maker:resident,
     demo:z.array(z.string()).length(2),practice:z.union([z.tuple([]),z.tuple([z.string(),z.string()])])})).max(racks.length).optional(),
   requests:z.array(request).optional(),possessions:z.record(z.string(),z.string()).optional(),skills:stock.optional(),
   version:natural,next:natural,market:natural,cash:stock,raw:stock,sold:stock,

@@ -68,6 +68,11 @@ it('projects only committed markers and coalesces redraw, resize and disposal wi
     expect(marker('life_satchel_0').visible).toBe(true);
     expect(marker('life_satchel_0').position.toArray()).toEqual([16,.77,-1.6]);
     expect(marker('life_cushion_0').visible).toBe(false);
+    const stand='workshop_stand_0_life_satchel_turn';
+    view.update(a,{[stand]:{position:[16,0,-1.6],quaternion:[0,0,0,1]}});
+    expect(marker(stand).visible).toBe(true);
+    expect(marker(stand).children).toHaveLength(3);
+    expect(marker(stand).children[0].geometry.parameters.depth).toBeGreaterThan(.6);
     const released=vi.fn();marker('life_player').geometry.addEventListener('dispose',released);
     await view.dispose();await view.dispose();
     expect(pending.size).toBe(0);expect(base).toHaveBeenCalledTimes(1);
