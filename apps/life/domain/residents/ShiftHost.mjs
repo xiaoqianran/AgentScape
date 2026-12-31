@@ -1,4 +1,7 @@
-import {industrySchema,newIndustry,industryTurn} from '../economy/LifeIndustry.js';
+import {createAssetModule} from '../../../../modules/asset/AssetModule.js';
+import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
+import {deliverGood,forms,onSeat} from '../economy/WorkshopGoods.js';
+import {industrySchema,newIndustry,industryTurn,livingNeeds} from '../economy/LifeIndustry.js';
 // Trusted supervisor only. No public listener, wire-supplied principal, or background frame loop.
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {join} from 'node:path';
@@ -198,7 +201,10 @@ export async function withResidentShiftHost(options,serve){
     const usage=catalog?residentAffordances({...catalog,authorize:grant}):null;
     const goals=residentCommitments(enabled?.commitments,catalog?.recipes??[]);
     const sceneOptions={extensionCodecs:[lifeEconomyCodec,surfaceAcousticsStateCodec],hasPurposeRecipe:usage?.hasRecipe};
-    scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project:createDistrictProject(),...sceneOptions});
+    const project=createDistrictProject();
+    const workshopAssets=!record&&enabled?.industry?createAssetModule({volatile:true,manifestStore:null,libraryStore:null,
+      manifests:Object.fromEntries([...new Set(['cup',...forms,...project.objects.map(o=>o.asset.slice(10))])].map(id=>[id,structuredClone(assetManifests[id])]))}):undefined;
+    scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project,assetModule:workshopAssets,...sceneOptions});
     const memoryScope=actorId=>({worldKey:record.worldKey,actorId,gameMinute:clock.observe(principal).gameMinute});
     const addOffers=(intent,actor,state,minute)=>{
       const scope=memoryScope(actor),emergence=enabled?.emergence===true;
@@ -297,6 +303,9 @@ export async function withResidentShiftHost(options,serve){
         const guard=installedDeviceGuard(scene,installations,next,catalog);
         await persist(next);installedRows=installations;allowInstalled=guard;
       }
+      for(const g of record.industry?.goods??[]){
+        if(record.industry.possessions?.[g.buyer+'/'+g.need]!==g.product||!onSeat(scene,g.id,g.seat))fail('LIFE_GOOD_BAD_CHECKPOINT');
+      }
       poses=committedPositions();objects=committedLifeObjects(scene);bindScreen();
       const authorize=(p,write=false)=>{
         if(closed||p!==principal&&(write||!readers.has(p)&&!(playerPrincipal&&p===playerPrincipal)))fail('LIFE_SHIFT_FORBIDDEN');
@@ -323,7 +332,23 @@ export async function withResidentShiftHost(options,serve){
           return await enqueue(async()=>{
             if(closed||generation!==industryGeneration||record.autonomy?.paused||clock.observe(principal).epoch!==epoch||
               (record.industry?.version??0)!==current.version)fail('LIFE_INDUSTRY_STALE');
-            await persist({...record,industry:next});
+            const order=current.pending;
+            if(!order?.request||next.possessions?.[order.worker+'/'+order.request.need]!==order.product){
+              await persist({...record,industry:next});
+            }else{
+              const spec=(plant.needs??livingNeeds).find(r=>r.need===order.request.need);
+              try{
+                await deliverGood(scene,next,order,spec?.form??(spec?.base==='支撑'?'life_cushion':'life_satchel'),
+                  (actor,input)=>runJob(scene,scene.interact({actor,...input}).id,maxSteps));
+                const updated=committedPositions(),items=committedLifeObjects(scene),cafe=await readCafe();
+                await persist({...record,industry:next,bundle:await sensing.save(scene)});
+                poses=updated;objects=items;economyView=cafe;
+              }catch(error){
+                try{await restoreCommitted();economy=createLifeEconomy(scene,{actorId});economyView=await readCafe();}
+                catch(restoreError){fault=true;clearInterval(timer);throw restoreError;}
+                throw error;
+              }
+            }
             return {version:next.version};
           });
         }finally{processing=false;}

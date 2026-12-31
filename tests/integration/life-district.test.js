@@ -13,7 +13,11 @@ it('loads the district lamp without registering unrequested assets and restores 
    const reopened=await openScenePackage(bundle);
    try {expect(reopened.inspectPhysics({id:'shop_lamp'}).position).toEqual(scene.inspectPhysics({id:'shop_lamp'}).position);}
    finally{reopened.close();}
-   const {grand_piano,desk_lamp,...previous}=assetManifests;
+   const {life_cushion,life_satchel,...prior}=assetManifests;
+   bundle.lock.builtins=await assetDigest(new TextEncoder().encode(canonicalAssetJson(prior)));
+   const older=await openScenePackage(bundle);
+   older.close();
+   const {grand_piano,desk_lamp,...previous}=prior;
    bundle.lock.builtins=await assetDigest(new TextEncoder().encode(canonicalAssetJson(previous)));
    await expect(openScenePackage(bundle)).rejects.toThrow('PROJECT_INTEGRITY_MISMATCH');
  }finally{scene.close();}
@@ -25,7 +29,7 @@ it('keeps locked archives made before the append-only lamp asset readable',async
  const scene=await openScene({project});
  try{
    const bundle=(await scene.save()).value;
-   const {grand_piano,desk_lamp,...previous}=assetManifests;
+   const {life_cushion,life_satchel,grand_piano,desk_lamp,...previous}=assetManifests;
    bundle.lock.builtins=await assetDigest(new TextEncoder().encode(canonicalAssetJson(previous)));
    const reopened=await openScenePackage(bundle);
    try {expect(reopened.observe({limit:50}).objects.some(x=>x.id==='life_player')).toBe(true);}

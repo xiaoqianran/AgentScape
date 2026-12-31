@@ -52,14 +52,16 @@ const builtinHash = () => hashBuiltins(assetManifests);
 // still authoritative for new packages, and content integrity is never relaxed.
 async function matchesBuiltinLock(bundle,project) {
   if(bundle.lock.builtins===await builtinHash())return true;
-  const {grand_piano:_piano,...m2}=assetManifests;
+  const {life_cushion:_c,life_satchel:_s,...m3}=assetManifests;
+  const {grand_piano:_piano,...m2}=m3;
   const {desk_lamp:_lamp,...m1}=m2;
   const references=new Set([
     ...project.objects.filter(item=>item.asset.startsWith('builtin://')).map(item=>item.asset.slice(10)),
     ...(Array.isArray(bundle.snapshot?.objects)?bundle.snapshot.objects.map(item=>item?.assetId):[]),
     ...(Array.isArray(bundle.snapshot?.configuration?.commerce?.recipes)?bundle.snapshot.configuration.commerce.recipes.map(item=>item?.assetId):[])
   ]);
-  for(const [manifests,missing] of [[m2,['grand_piano']],[m1,['grand_piano','desk_lamp']]]) {
+  if(references.has('life_cushion')||references.has('life_satchel'))return false;
+  for(const [manifests,missing] of [[m3,[]],[m2,['grand_piano']],[m1,['grand_piano','desk_lamp']]]) {
     if(missing.some(id=>references.has(id)))continue;
     if(bundle.lock.builtins===await hashBuiltins(manifests))return true;
   }

@@ -35,7 +35,7 @@ it('registers a real fixed piano, rejects headless audio, keeps asset identity o
 },30000);
 
 it('accepts only exact former manifests and rejects a post-M2 commerce recipe under the M2 lock',async()=>{
-  const {grand_piano,...previous}=assetManifests;
+  const {life_cushion,life_satchel,grand_piano,...previous}=assetManifests;
   const {desk_lamp,...old}=previous;
   expect(await digest(previous)).toBe(m2);
   const scene=await openScene({project:project([object('station','table',[-7,0,-1.6]),object('lamp','desk_lamp',[0,0,0])])});
