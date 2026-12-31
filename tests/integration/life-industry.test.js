@@ -109,3 +109,44 @@ it('compares time-adjusted returns and reconsiders unmet demand',async()=>{
   s=await industryTurn(s,10,{book});
   expect((await industryTurn(s,s.next,{book})).pending.product).toBe('slow');
 });
+
+const buyer='life_resident_a',maker='life_resident_b';
+const life=(action,status='verified')=>({residents:{[buyer]:{history:[{action,status}]}}});
+it('follows a verified shortage through a restart and pays from the buyer once',async()=>{
+  const first=newIndustry({原木:1,棉花:1,零件:4});
+  expect((await industryTurn(first,0,life('rest','blocked'))).requests).toBeUndefined();
+  const q=await industryTurn(first,0,life('rest'));
+  expect(q.pending).toMatchObject({request:{buyer,need:'坐垫'},owner:maker,worker:buyer,quantity:1});
+  expect(q.raw).toEqual(first.raw);
+  const done=await industryTurn(JSON.parse(JSON.stringify(q)),10);
+  expect(done.possessions[buyer+'/坐垫']).toBe(q.pending.product);
+  expect(done.cash[buyer]).toBe(first.cash[buyer]-q.pending.price+q.pending.wage);
+  expect(done.cash[buyer]+done.cash[maker]+done.market).toBe(1620);
+  expect(done.raw).toMatchObject({原木:0,棉花:0,零件:4});
+  expect(done.skills[maker+'/'+q.pending.product]).toBe(1);
+  expect((await industryTurn(done,30,life('rest'))).requests).toEqual([]);
+});
+
+it('keeps an unmet request, finds substitute materials and rejects invalid settlements',async()=>{
+  const first=await industryTurn(newIndustry({棉花:0}),0,life('rest'));
+  expect(first.requests).toEqual([{buyer,need:'坐垫'}]);
+  first.raw.棉花=3;
+  const q=await industryTurn(first,30);
+  expect(q.pending.product).toBe('帆布·纱线坐垫');
+  const no=await industryTurn(q,40,{policy:()=>({accept:false})});
+  expect(no.requests).toEqual(first.requests);
+  expect(no.possessions).toBeUndefined();
+  expect(no.cash).toEqual(first.cash);
+  expect(no.raw).toEqual(first.raw);
+  q.pending.request.buyer=maker;
+  await expect(industryTurn(q,40)).rejects.toThrow('LIFE_INVALID_CONTRACT');
+});
+
+it('discovers an unfamiliar specialty from compatible components and learns from fulfillment',async()=>{
+  const book={shell:{features:['rigid'],inputs:{ore:1},ticks:2},lining:{features:['soft'],inputs:{fibre:1},ticks:1}};
+  const config={book,needs:[{after:'stroll',need:'case',base:'rigid',finish:'soft'}]};
+  const q=await industryTurn(newIndustry({ore:1,fibre:1}),0,{...config,...life('stroll')});
+  const done=await industryTurn(q,10,config);
+  expect(done.possessions[buyer+'/case']).toBe('shell·liningcase');
+  expect(done.skills[buyer+'/lining']).toBe(1);
+});

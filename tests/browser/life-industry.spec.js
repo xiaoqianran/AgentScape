@@ -78,3 +78,24 @@ test('two trades share the hosted district and survive restart between quote and
     if(!live)expect(stock).toMatch(/拆解 [1-9]/);
   }finally{await close();await rm(directory,{recursive:true,force:true});}
 });
+
+test('shows a real resident request, ownership and the new specialization',async({page,baseURL})=>{
+  const {startLifeHttpHost}=await import('../../apps/life/domain/residents/LifeHostHttp.mjs');
+  const directory=await mkdtemp(join(tmpdir(),'life-personal-'));
+  const tokens=Object.fromEntries(['operator','player','life_resident_a','life_resident_b'].map(k=>[k,randomBytes(32).toString('hex')]));
+  let server;
+  try{
+    server=await startLifeHttpHost({directory,origin:new URL(baseURL).origin,port:0,tokens,
+      autonomy:{policy:'duo',industry:{needs:[{after:'work_cafe',need:'工具袋',base:'包覆',finish:'系紧'}]}}});
+    await page.goto('/apps/life/?mode=host');
+    await page.locator('#host-url').fill('http://127.0.0.1:'+server.port);
+    await page.locator('#host-token').fill(tokens.operator);
+    await page.locator('#host-connect button').click();
+    const needs=page.locator('#host-needs');
+    await expect(needs).toContainText('居民 A 需要工具袋');
+    await page.locator('#host-advance').click();
+    await expect(needs).toContainText('居民 A 已有帆布·纱线工具袋');
+    await page.locator('#host-industry summary').click();
+    await expect(page.locator('#host-skills')).toContainText('居民 B 帆布·纱线工具袋制作');
+  }finally{await server?.close();await rm(directory,{recursive:true,force:true});}
+});

@@ -244,3 +244,21 @@ it('discards an outstanding workshop decision on pause even after immediate resu
     expect(h.observe(principal).industry.version).toBe(0);
   });
 }),30000);
+
+it('derives a personal order from a live shift and restores ownership after restart',()=>fixture(async({open,principal,tick})=>{
+  const autonomy={policy:'duo',industry:{needs:[{after:'work_cafe',need:'工具袋',base:'包覆',finish:'系紧'}]}};
+  const observe=h=>h.observe(principal).industry;
+  await open({autonomy},async h=>{
+    await tick(h);
+    expect(observe(h).pending.request).toEqual({buyer:'life_resident_a',need:'工具袋'});
+  });
+  await open({autonomy},async h=>{
+    await tick(h);
+    expect(observe(h).possessions['life_resident_a/工具袋']).toBe('帆布·纱线工具袋');
+  });
+  await open({autonomy},async h=>{
+    await tick(h);
+    expect(observe(h).requests).toEqual([]);
+    expect(observe(h).skills['life_resident_b/帆布·纱线工具袋']).toBe(1);
+  });
+}),30000);
