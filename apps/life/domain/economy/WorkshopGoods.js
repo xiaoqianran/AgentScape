@@ -15,7 +15,7 @@ export function onSeat(scene,id,seat){
   return scene.verify([{id:'delivery',kind:'relation-exists',subject:id,predicate:'ON',object:seat}]).verification.status==='verified';
 }
 
-export async function deliverGood(scene,state,order,form,act,design){
+export async function deliverGood(scene,state,order,form,act,design,direct=false){
   const {owner:maker,worker:buyer,product,request:{need}}=order;
   const goods=state.goods??=[],index=goods.length,x=racks[index];
   if(!x||!forms.includes(form))throw Error('LIFE_DISPLAY_UNAVAILABLE');
@@ -29,16 +29,16 @@ export async function deliverGood(scene,state,order,form,act,design){
   const demonstrate=async actor=>{
     const take=await act(actor,{action:'pickup',target:id});
     const put=await act(actor,{action:'place',target:seat,surfaceId:'seat'});
-    if(!onSeat(scene,id,seat))throw Error('LIFE_GOOD_UNSUPPORTED');
+    if(!onSeat(scene,id,seat))throw Object.assign(Error('LIFE_GOOD_UNSUPPORTED'),{code:'LIFE_GOOD_UNSUPPORTED'});
     return [take.jobId,put.jobId];
   };
   // Approach from the aisle facing the workbench, outside the carry path.
   const center=x>14?15:13;
   if(index<2){
-    await walk(buyer,center,4.4);
+    if(!direct)await walk(buyer,center,4.4);
     await walk(buyer,center,1.65);
   }else{
-    await walk(buyer,x>14?12:16,6);
+    if(!direct)await walk(buyer,x>14?12:16,6);
     await walk(buyer,14,5.6);
   }
   const demo=await demonstrate(maker);

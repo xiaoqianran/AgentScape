@@ -227,10 +227,17 @@ export function mountHostedLife(){
       const needs=[...(s.requests??[]).map(r=>label[r.buyer]+' 需要'+r.need+
         (r.goal?'（至少开放'+r.goal.access+'面，防护'+r.goal.retain+'面）':'')),
         ...named(s.possessions,(_,item)=>'已有'+item)];
+      const feedback=({route:r,rejected})=>{
+        const problem=rejected[0];
+        const reason=problem==='NPC_CARRY_LOST'?'搬运中脱手':problem==='LIFE_GOOD_UNSUPPORTED'?'放下后失去支撑':
+          problem?.startsWith('CARRY_')?'搬运受阻':'试放受阻';
+        return (problem?reason+'，扩大台面后通过':'')+(r?' · 取放 '+r.handling+' 步，原路线 '+r.walk+' 步'+
+          (r.chosen?'，改走直达路线，试走节省 '+(r.walk-r.direct)+' 步':r.direct!==null?'，对比后保留原路线':''):'');
+      };
       for(const g of s.goods??[])needs.push(label[g.maker]+' 已展示'+g.product+' · '+label[g.buyer]+
         (g.learned?' 已复用拾放技能':g.practice.length?' 已观察并独立完成拾放':' 尚未复现')+(g.packed?' · 袋内备用零件 × 1':'')+
         (g.design?' · '+(g.design.edges===undefined?'':layouts[g.design.edges]+' · ')+
-          (g.design.rejected.length?'试放受阻，扩大台面后通过':g.design.turn?'复用加宽结构':'紧凑结构试放通过'):''));
+          (g.design.rejected.length?'':g.design.turn?'复用加宽结构':'紧凑结构试放通过')+feedback(g.design):''));
       $('host-needs').hidden=!needs.length;
       $('host-needs').textContent=needs.join(' · ');
       $('host-skills').textContent=named(s.skills,(part,n)=>part+'制作 × '+n).join(' · ');
