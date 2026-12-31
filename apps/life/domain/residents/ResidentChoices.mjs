@@ -2,7 +2,7 @@
 // resident identities nor a daily itinerary. Unannotated places remain usable.
 import {useResource,useResources} from './ResidentAffordances.mjs';
 import {explorationNovelty} from './ResidentUtility.mjs';
-import {actionEffects as effects} from '../../districtActivities.js';
+import {actionEffects as effects,incomeScore} from '../../districtActivities.js';
 
 export const resourceOf=action=>useResource(action)??effects[action]?.resource;
 export const resourcesOf=action=>useResources(action).length?useResources(action):resourceOf(action)?[resourceOf(action)]:[];
@@ -28,7 +28,7 @@ export function evaluate(state, actions, minute, finance) {
       saturation:-12*visits,
       recency:last?-Math.max(0,24-(minute-last.minute)/10):0,
       blocked:last?.status==='blocked'&&minute-last.minute<60?-100:0,
-      income:effect.income?100*finance.wage/(finance.wage+finance.balance+1):0,
+      income:effect.income?incomeScore(finance):0,
       ownership:effect.cost?50*finance.balance/(finance.price+finance.balance+1):0,
       use:effect.use?40:0,
       idle:effect.idle?-12:0,

@@ -151,16 +151,20 @@ export function withResidentGrowth(intent,state,scope){
   const grows=state.growth?.interests??[],canProbe=state.growth?.probeDay!==day;
   const explore=canProbe&&[...candidate].find(([action,need])=>!innate(state,need)&&!residentInterestLevel(state,need,gameMinute)
     &&!blocked.has(action));
-  const preferred=goal?.lastDay!==day&&candidate.has(goal?.action)?goal.action:
-    !goal&&explore?explore[0]:undefined;
-  const growth={},selected=[...(goal&&candidate.has(goal.action)?[goal.action]:[]),...candidate.keys()];
+  // Self-chosen objectives follow the need. Explicit model choices stay pinned.
+  const original=goal&&candidate.get(goal.action)===goal.need?goal.action:undefined;
+  const alternative=goal?.source==='reflection'&&(!original||blocked.has(original))
+    ?[...candidate].find(([id,need])=>need===goal.need&&!blocked.has(id))?.[0]:undefined;
+  const current=alternative??original;
+  const preferred=goal?(goal.lastDay!==day?current:undefined):explore?.[0];
+  const growth={},selected=[...(current?[current]:[]),...candidate.keys()];
   const choices=[...new Set(selected)].slice(0,goalChoicesLimit);
-  growthPlans.set(growth,{scope:{...scope},candidate,choices:new Set(choices),canAbandon:!!goal});
+  growthPlans.set(growth,{scope:{...scope},candidate,alternative,choices:new Set(choices),canAbandon:!!goal});
   const view=intent.view?{...intent.view,growth:{interests:grows
     .map(x=>({need:x.need,level:residentInterestLevel(state,x.need,gameMinute)})).filter(x=>x.level),
     goalChoices:choices.map(actionId=>({actionId,need:candidate.get(actionId)})),
-    ...(goal?{goal:{days:goal.days,target:goal.target,available:candidate.has(goal.action),
-      ...(candidate.has(goal.action)?{actionId:goal.action}:{})}}:{})}}:undefined;
+    ...(goal?{goal:{days:goal.days,target:goal.target,available:!!current,
+      ...(current?{actionId:current}:{})}}:{})}}:undefined;
   if(!preferred)return {...intent,growth,...(view?{view}:{})};
   const agenda=[...new Set([preferred,...intent.agenda])].slice(0,5);
   const ranked=intent.ranked&&[...intent.ranked].sort((a,b)=>Number(b.action===preferred)-Number(a.action===preferred));
@@ -220,11 +224,13 @@ export function advanceResidentGrowth(state,decision,ok,scope){
   // Without a model, a successful novel experience can become a resident's
   // own multi-day revisit objective. Host-configured commitments stay separate.
   if(learned&&!proposal&&!innate(state,need)&&goal?.action!==action&&goal?.status!=='active')goal=start(action,2,'reflection');
-  if(goal?.status==='active'&&goal.action===action){
+  // Rebind only on a fresh authorized receipt, never on a proposed route.
+  const substitute=!proposal&&goal?.source==='reflection'&&plan.alternative===action;
+  if(goal?.status==='active'&&goal.need===need&&(goal.action===action||substitute)){
     if(learned&&goal.lastDay!==day&&goal.lastJob!==use.jobs.at(-1)){
       const days=goal.days+1;
-      goal={...goal,days,lastDay:day,lastJob:use.jobs.at(-1),minute,blocks:0,status:days===goal.target?'completed':'active'};
-    }else if(!ok){
+      goal={...goal,action,days,lastDay:day,lastJob:use.jobs.at(-1),minute,blocks:0,status:days===goal.target?'completed':'active'};
+    }else if(!ok&&!substitute){
       const blocks=Math.min(2,goal.blocks+1);
       goal={...goal,blocks,minute,status:blocks===2?'abandoned':'active'};
     }

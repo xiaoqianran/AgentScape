@@ -75,3 +75,10 @@ it('resumes after a saved pause, rechecks player ownership and verifies both act
     },1);
   } finally {await rm(directory,{recursive:true,force:true});}
 },30000);
+
+it('weighs optional shifts against savings and live eligibility',()=>{
+  const choose=finance=>plan(initial(),0,'street',{...shop,lampAvailable:false,...finance},{...profile,music:10,sociability:0}).choice;
+  expect(choose({balance:0})).toBe('work_cafe');
+  expect(choose({balance:100})).toBe('music_hall');
+  expect(choose({balance:0,canWork:false})).not.toBe('work_cafe');
+});

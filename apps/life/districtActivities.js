@@ -47,6 +47,10 @@ export function districtPreferred(priorities,yesterday,finance){
   return priorities.includes('practice_piano')?'practice_piano':missedMusic&&priorities[0]===workAction&&finance.balance>=finance.price
     ?'music_hall':priorities[0];
 }
+// A wage matters less as savings grow. Purchase prerequisites remain separate.
+export function incomeScore({wage=0,balance=0}){
+  return 100*wage/(wage+balance+1);
+}
 export function districtGoalGraph(view,profile,bond,objective){
   const {finance:f,actions,enjoyment,day}=view;
   const bonus=action=>objective?.action===action&&objective.days<objective.target&&objective.lastDay!==day?30:0;
@@ -56,7 +60,7 @@ export function districtGoalGraph(view,profile,bond,objective){
   if(f?.canWork){
     edges.push([workAction,[],'paid']);
     if(f.balance+f.wage>=f.price)edges.push([workAction,[],'funded']);
-    goals.push(['paid',50]);
+    goals.push(['paid',incomeScore(f)]);
   }
   if(f?.lampAvailable)edges.push(['buy_lamp',['funded'],'owned']);
   edges.push(['place_lamp',['owned'],'installed']);

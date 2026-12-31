@@ -63,7 +63,7 @@ const apparatus={id:'observation_rail',position:[-11,0,2.38],purposes:[{need,rec
   motions:[{id:'guide',node:'Guide',type:'revolute',axis:[0,1,0],limits:[0,1.2],open:1,mass:1,stiffness:160,damping:20}]}};
 const plugin={recipes:[{recipe,criteria}],objects:[apparatus],authorize:q=>q.actor===actorId&&q.target===apparatus.id};
 
-it('rejects a declared use after a same-ID replacement, even without teaching or conditions',async()=>{
+it.each(['replacement','alternative'])('requires fresh physical evidence for a device %s',async mode=>{
   installHeadlessAssetIO();
   const {openScene}=await import('../../application/scene/SceneFacade.js');
   const {residentAffordances,withResidentOffers}=await import('../../apps/life/domain/residents/ResidentAffordances.mjs');
@@ -73,17 +73,29 @@ it('rejects a declared use after a same-ID replacement, even without teaching or
   try{
     await s.addModel({id:actorId,asset:'builtin://agent',position:[0,0,4.15]});await s.addModel(obj);
     const catalog=residentAffordances(plugin),state=initial();
-    const select=()=>catalog.rank(s,actorId,state,0,ctx,{emergence:true});
+    if(mode==='alternative'){
+      ctx.gameMinute=1440;
+      state.growth={worldKey,actorId,interests:[{need,level:32,minute:0}],goal:{
+        action:'use:old_device:sweep_origin@1.0.0',need,source:'reflection',status:'active',
+        days:1,target:2,blocks:0,lastJob:'job_'+crypto.randomUUID(),lastDay:0,since:0,minute:0}};
+    }
+    const select=()=>catalog.rank(s,actorId,state,ctx.gameMinute,ctx,{emergence:true});
     expect(select()[0]?.action).toBe(action);
     await s.remove({id:obj.id});await s.addModel(obj);
     expect((await catalog.execute(s,actorId,action,()=>{throw Error('stale start');},ctx)).verified).toBe(false);
     const offers=select(),intent=withResidentGrowth(withResidentOffers({choice:'wait',agenda:['wait'],view:{actions:['wait'],agenda:['wait']}},offers),state,ctx);
+    if(mode==='alternative'){
+      expect(intent.choice).toBe(action);
+      expect(intent.view.growth.goal).toMatchObject({available:true,actionId:action,days:1});
+      expect(state.growth.goal.action).not.toBe(action);
+    }
     const use=await catalog.execute(s,actorId,action,async({job})=>{
       for(let i=0;i<3600&&s.getJob(job.id).status==='running';i++){s.step();if(i%12===0)await new Promise(r=>setImmediate(r));}
     },ctx);expect(use.verified).toBe(true);
-    await s.remove({id:obj.id});await s.addModel(obj);
-    const next=advance(state,0,{action,use,source:'rule'},true,intent.agenda,0,{...ctx,growthIntent:intent.growth});
-    expect(next.growth?.interests??[]).toEqual([]);
+    if(mode==='replacement'){await s.remove({id:obj.id});await s.addModel(obj);}
+    const next=advance(state,ctx.gameMinute,{action,use,source:'rule'},true,intent.agenda,0,{...ctx,growthIntent:intent.growth});
+    if(mode==='alternative')expect(next.growth.goal).toMatchObject({action,days:2,status:'completed',lastJob:use.jobs.at(-1)});
+    else expect(next.growth?.interests??[]).toEqual([]);
   }finally{s.close();}
 },30000);
 
@@ -132,3 +144,14 @@ it.each(['goap','model'])('discovers a new topic and reaches own two-day objecti
     expect(calls).toBe(route==='model'?2:0);
   }finally{await rm(directory,{recursive:true,force:true});}
 },60000);
+
+it('keeps explicit goals pinned and declines blocked or unrelated alternatives',()=>{
+  const other='use:other_device:sweep_origin@1.0.0';
+  const pick=(source,offer)=>withResidentGrowth({choice:'wait',agenda:[],
+    view:{actions:['wait',other],offers:[{action:other,...offer}]}},
+    {...initial(),growth:{worldKey,actorId,interests:[],goal:{action,need,source,minute:0,status:'active',target:2,days:0}}},
+    scope(1440)).choice;
+  expect(pick('model',{need})).toBe('wait');
+  expect(pick('reflection',{need:'other'})).toBe('wait');
+  expect(pick('reflection',{need,experience:{status:'blocked'}})).toBe('wait');
+});
