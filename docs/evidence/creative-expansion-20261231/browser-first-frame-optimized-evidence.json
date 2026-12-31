@@ -1,0 +1,53 @@
+{
+  "scope": "PC2 local HTTP, Chrome SwiftShader WebGL2, SDK module imports preloaded, first completed render after runtime import and gl.finish; not native GPU. ASWORLD transferMs includes inline verification and CAS writes.",
+  "results": [
+    {
+      "format": "asworld",
+      "transferMs": 648,
+      "runtimeReadyMs": 1775,
+      "firstFrameMs": 2497,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    },
+    {
+      "format": "scape",
+      "transferMs": 133,
+      "runtimeReadyMs": 1570,
+      "firstFrameMs": 2044,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    },
+    {
+      "format": "asworld",
+      "transferMs": 300,
+      "runtimeReadyMs": 1153,
+      "firstFrameMs": 1585,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    },
+    {
+      "format": "progressive",
+      "transferMs": 324,
+      "runtimeReadyMs": 1074,
+      "firstFrameMs": 1329,
+      "count": 26,
+      "active": 8,
+      "renderTriangles": 26233,
+      "backend": "webgl2",
+      "nonblankStddev": 41.184516120829905,
+      "errors": []
+    }
+  ]
+}

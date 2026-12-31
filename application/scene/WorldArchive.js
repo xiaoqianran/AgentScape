@@ -93,29 +93,39 @@ export async function importWorldArchive(storage, source, { signal } = {}) {
       throw worldStorageError('WORLD_DELTA_OPTIONS');
     assertRef(header.root);
     const base = header.version === 2 ? await indexBase(storage, header.baseRoot, { signal }) : null;
-    const visited = new Set();
+    const received = new Map();
     while (true) {
       const length = await reader.number(); if (!length) break;
       if (header.linked) throw worldStorageError('WORLD_LINKED_PAYLOAD');
-      const ref = await reader.json(length); checkHash(ref?.hash);
-      if (visited.has(ref.hash)) throw worldStorageError('WORLD_DUPLICATE_BLOCK');
-      if (!Number.isSafeInteger(ref.bytes) || ref.bytes < 0 || ref.bytes > WORLD_BLOCK_BYTES) throw worldStorageError('WORLD_BLOCK_BUDGET');
+      const ref = await reader.json(length); assertRef(ref);
+      if (received.has(ref.hash)) throw worldStorageError('WORLD_DUPLICATE_BLOCK');
       const bytes = await reader.take(ref.bytes);
-      await storage.put(bytes, { signal, expectedHash: ref.hash }); visited.add(ref.hash);
+      // Verify SHA and await the immutable backend write before accepting the
+      // next frame. No archive-wide buffer or second raw ingress pass.
+      await storage.put(bytes, { signal, expectedHash: ref.hash });
+      received.set(ref.hash,ref);
     }
     await reader.end();
-    // Validate all declared graph edges, including linked packages, before returning a usable root.
-    const pending = [header.root], checked = new Set(); let used = 0;
+    // Verify every graph edge. Newly received raw blocks already passed SHA
+    // verification at ingress. Only verified immutable-write backends may skip
+    // readback; cached/linked raw blocks must be read now.
+    // Every subsequent resource read still verifies the actual stored bytes.
+    const pending = [header.root], checked = new Map(); let used = 0;
     while (pending.length) {
-      const ref = pending.pop(); if (checked.has(ref.hash)) continue;
-      assertRef(ref);
-      if (!header.linked && !visited.has(ref.hash) && !sameRef(base?.get(ref.hash), ref)) throw worldStorageError('WORLD_DEPENDENCY_MISSING');
-      if (visited.has(ref.hash)) used++;
-      checked.add(ref.hash);
+      const ref = pending.pop(); assertRef(ref);
+      if(checked.has(ref.hash)){
+        if(!sameRef(checked.get(ref.hash),ref))throw worldStorageError('WORLD_DEPENDENCY_INVALID');
+        continue;
+      }
+      const transferred=received.get(ref.hash);
+      if(transferred&&!sameRef(transferred,ref))throw worldStorageError('WORLD_DEPENDENCY_INVALID');
+      if (!header.linked && !transferred && !sameRef(base?.get(ref.hash), ref)) throw worldStorageError('WORLD_DEPENDENCY_MISSING');
+      if (transferred) used++;
+      checked.set(ref.hash,ref);
       if (ref.kind) pending.push(...(await storage.node(ref, { signal })).refs);
-      else await storage.read(ref, { signal });
+      else if(!transferred||!storage.verifiedWrites)await storage.read(ref, { signal });
     }
-    if (!header.linked && used !== visited.size) throw worldStorageError('WORLD_UNREFERENCED_BLOCK');
+    if (!header.linked && used !== received.size) throw worldStorageError('WORLD_UNREFERENCED_BLOCK');
     return header;
   } finally { await reader.source.return?.(); }
 }

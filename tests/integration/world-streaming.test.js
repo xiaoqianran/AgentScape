@@ -1,9 +1,9 @@
-import {it,expect} from 'vitest';
+import {it,expect,vi} from 'vitest';
 import {readFile,mkdtemp,rm,readdir,open,stat,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {WorldStorage,WORLD_BLOCK_BYTES} from '../../application/scene/WorldStorage.js';
+import {WorldStorage,WORLD_BLOCK_BYTES,hashBlockBytes,hashBytes} from '../../application/scene/WorldStorage.js';
 import {WorldDirectory} from '../../application/scene/WorldDirectory.js';
 import {WorldDiskStorage} from '../../apps/shared/node/WorldDiskStorage.js';
 import {MemoryWorldBlocks} from '../../application/scene/MemoryWorldBlocks.js';
@@ -239,4 +239,58 @@ it('shares actual JPEG bytes between two GLBs with different binary offsets',asy
   expect(await collect(storage.resource(ra))).toEqual(a);
   expect(await collect(storage.resource(rb))).toEqual(b);
   expect([...store.values()].reduce((sum,bytes)=>sum+bytes.length,0)).toBeLessThan(a.length+b.length-image.length/2);
+});
+
+it('verifies arriving raw blocks in the stream and avoids a redundant raw readback',async()=>{
+  const source=new WorldStorage(new MemoryWorldBlocks());
+  const raw=new Uint8Array(32768).fill(41),ref=await source.put(raw);
+  const root=await source.putNode('world',{name:'inline verification'},[ref]);
+  const archive=[];
+  await exportWorldArchive(source,root,{async write(bytes){archive.push(bytes.slice());}});
+  const backend=new MemoryWorldBlocks(),reads=[],read=backend.read.bind(backend);
+  backend.read=async(hash,length)=>{reads.push(hash);return read(hash,length);};
+  const storage=new WorldStorage(backend);
+  async function* frames(values){yield* values;}
+  // SHA is checked on each received frame and metadata edges are verified.
+  expect((await importWorldArchive(storage,frames(archive))).root).toEqual(root);
+  expect(reads).not.toContain(ref.hash);
+  // Actual reads are not trusted blindly after ingest.
+  expect(await storage.read(ref)).toEqual(raw);
+  expect(reads).toContain(ref.hash);
+  const altered=archive.map(bytes=>bytes.slice()),index=altered.findIndex(bytes=>bytes.length===raw.length);
+  altered[index][10]^=1;
+  await expect(importWorldArchive(new WorldStorage(new MemoryWorldBlocks()),frames(altered))).rejects.toThrow('WORLD_INTEGRITY_MISMATCH');
+});
+
+it('native block SHA and portable fallback produce the identical content address',async()=>{
+  const bytes=new Uint8Array(1003).fill(39),expected=hashBytes(bytes);
+  const spy=vi.spyOn(globalThis.crypto.subtle,'digest');
+  try {
+    expect(await hashBlockBytes(bytes)).toBe(expected);
+    expect(spy).toHaveBeenCalledWith('SHA-256',bytes);
+    const storage=new WorldStorage(new MemoryWorldBlocks());
+    const ref=await storage.put(bytes);
+    expect(ref.hash).toBe(expected);
+    expect(await storage.read(ref)).toEqual(bytes);
+  } finally {spy.mockRestore();}
+});
+
+it('reuses a whole-resource proof only after full validation and still detects damaged blocks',async()=>{
+  const backend=new MemoryWorldBlocks(),storage=new WorldStorage(backend);
+  const raw=new Uint8Array(84321).fill(17);
+  const ref=await storage.putResource([raw]);
+  const original=storage.createDigest;let aggregates=0;
+  storage.createDigest=()=>{aggregates++;return original();};
+  const iterator=storage.resource(ref)[Symbol.asyncIterator]();
+  await iterator.next();await iterator.return();
+  expect(aggregates).toBe(1); // abandoned stream is not a whole-resource proof
+  expect(await collect(storage.resource(ref))).toEqual(Buffer.from(raw));
+  expect(aggregates).toBe(2);
+  expect(await collect(storage.resource(ref))).toEqual(Buffer.from(raw));
+  expect(await collect(storage.resourceRange(ref))).toEqual(Buffer.from(raw));
+  expect(aggregates).toBe(2);
+  const hash=storage.hashBytes(raw),read=backend.read.bind(backend);
+  backend.read=async(key,length)=>key===hash?new Uint8Array(length):read(key,length);
+  await expect(collect(storage.resource(ref))).rejects.toThrow('WORLD_INTEGRITY_MISMATCH');
+  await expect(collect(storage.resourceRange(ref,{start:1,endExclusive:2}))).rejects.toThrow('WORLD_INTEGRITY_MISMATCH');
 });

@@ -789,6 +789,8 @@ export declare class MemoryWorldBlocks implements WorldBlockBackend {
   write(hash:string,bytes:Uint8Array):Promise<void>;
 }
 export interface WorldBlockBackend {
+  /** Host guarantee: write validates the hash and durably stores exact immutable bytes. */
+  readonly verifiedWrites?:boolean;
   read(hash:string,expectedBytes:number):Promise<Uint8Array>;
   write(hash:string,bytes:Uint8Array):Promise<void>;
   createDigest?():{update(bytes:Uint8Array):void;digestHex():string};

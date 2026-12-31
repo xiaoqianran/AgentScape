@@ -8,6 +8,7 @@ const hashBytes = bytes => createHash('sha256').update(bytes).digest('hex');
 
 /** Flat, content-addressed directory. No paths from imported files ever reach the filesystem. */
 export class WorldDiskStorage {
+  get verifiedWrites(){return true;}
   constructor(directory) { this.directory = path.resolve(directory); }
   createDigest() {
     const digest = createHash('sha256');

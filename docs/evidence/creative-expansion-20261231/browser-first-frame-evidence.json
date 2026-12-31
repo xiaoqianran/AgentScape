@@ -1,0 +1,89 @@
+{
+  "scope": "PC2 local HTTP, Chrome SwiftShader WebGL2, SDK module imports preloaded, first completed render after runtime import and gl.finish; not native GPU.",
+  "results": [
+    {
+      "format": "scape",
+      "transferMs": 93,
+      "runtimeReadyMs": 1681,
+      "firstFrameMs": 2189,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    },
+    {
+      "format": "json",
+      "transferMs": 116,
+      "runtimeReadyMs": 2903,
+      "firstFrameMs": 3326,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    },
+    {
+      "format": "asworld",
+      "transferMs": 1078,
+      "runtimeReadyMs": 3821,
+      "firstFrameMs": 4222,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    },
+    {
+      "format": "progressive",
+      "transferMs": 1095,
+      "runtimeReadyMs": 3683,
+      "firstFrameMs": 3922,
+      "count": 26,
+      "active": 8,
+      "renderTriangles": 26233,
+      "backend": "webgl2",
+      "nonblankStddev": 41.184516120829905,
+      "errors": []
+    },
+    {
+      "format": "json",
+      "transferMs": 86,
+      "runtimeReadyMs": 2929,
+      "firstFrameMs": 3368,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    },
+    {
+      "format": "scape",
+      "transferMs": 79,
+      "runtimeReadyMs": 1367,
+      "firstFrameMs": 1771,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    },
+    {
+      "format": "asworld",
+      "transferMs": 1288,
+      "runtimeReadyMs": 4624,
+      "firstFrameMs": 5025,
+      "count": 26,
+      "active": 26,
+      "renderTriangles": 1237495,
+      "backend": "webgl2",
+      "nonblankStddev": 53.49190790339947,
+      "errors": []
+    }
+  ]
+}

@@ -2,6 +2,8 @@ import type { HeadlessWorld } from './index.js';
 
 export interface WorldBlockRef {hash:string;bytes:number;kind?:string}
 export interface WorldBlockBackend {
+  /** Host guarantee: write validates the hash and durably stores exact immutable bytes. */
+  readonly verifiedWrites?:boolean;
   read(hash:string,expectedBytes:number):Promise<Uint8Array>;
   write(hash:string,bytes:Uint8Array):Promise<void>;
   createDigest?():{update(bytes:Uint8Array):void;digestHex():string};
