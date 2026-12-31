@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import { creativeEnvironmentEntries } from '../../rendering/creative/environmentEntries.js';
 import { CUMULUS_ID } from '../content/CloudPresets.js';
 
 const vector=z.tuple([z.number().finite().min(-100000).max(100000),z.number().finite().min(-100000).max(100000),z.number().finite().min(-100000).max(100000)]);
@@ -37,13 +38,17 @@ export const presentationLightsSchema=z.array(lightSchema).max(16).superRefine((
   // allocations account for every active authored light and point atlas.
   if(custom&&texels>MAX_PRESENTATION_SHADOW_TEXELS)ctx.addIssue({code:'custom',message:'Authored shadow texture budget exceeded'});
 });
-export const PRESENTATION_HDRI_PRESETS=Object.freeze({
-  interior:'/assets/lighting/solitude_interior_1k.hdr',
-  courtyard:'/assets/lighting/courtyard_1k.hdr',
-  street:'/assets/grand-urban-block/urban_street_01_1k.hdr'
-});
+// One trusted local content list drives UI, validation and rendering. New HDRIs
+// add a card, not another independent hard-coded enum or remote-fetch permission.
+export const PRESENTATION_HDRI_CHOICES=Object.freeze([
+  {id:'interior',label:'室内',url:'/assets/lighting/solitude_interior_1k.hdr'},
+  {id:'courtyard',label:'庭院',url:'/assets/lighting/courtyard_1k.hdr'},
+  {id:'street',label:'街道',url:'/assets/grand-urban-block/urban_street_01_1k.hdr'},
+  ...creativeEnvironmentEntries.map(entry=>({id:entry.preset,label:entry.label,url:entry.resource.url}))
+].map(Object.freeze));
+export const PRESENTATION_HDRI_PRESETS=Object.freeze(Object.fromEntries(PRESENTATION_HDRI_CHOICES.map(item=>[item.id,item.url])));
 export const presentationEnvironmentSchema=z.object({
-  preset:z.enum(['interior','courtyard','street','none']),
+  preset:z.enum([...Object.keys(PRESENTATION_HDRI_PRESETS),'none']),
   intensity:z.number().finite().min(0).max(5).default(1),
   background:z.boolean().default(false)
 }).strict();

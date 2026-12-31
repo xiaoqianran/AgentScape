@@ -135,7 +135,7 @@ export interface PresentationShadow {mapSize?:512|1024|2048|4096;bias?:number;no
 export type PresentationLight = {name?:string;color?:string;intensity:number;position:Vec3;castShadow?:boolean} & (
   {type:'directional';target:Vec3;shadow?:PresentationShadow & {extent?:number}} | {type:'point';distance?:number;shadow?:Omit<PresentationShadow,'mapSize'> & {mapSize?:512|1024}} |
   {type:'spot';target:Vec3;distance?:number;angle?:number;penumbra?:number;shadow?:PresentationShadow});
-export interface ScenePresentation {cloudPreset?:'cloud-lab-cumulus';camera?:PresentationCamera|null;lights?:PresentationLight[];environment?:{preset:'interior'|'courtyard'|'street'|'none';intensity?:number;background?:boolean}|null}
+export interface ScenePresentation {cloudPreset?:'cloud-lab-cumulus';camera?:PresentationCamera|null;lights?:PresentationLight[];environment?:{preset:string;intensity?:number;background?:boolean}|null}
 export type Edit = { type: 'add'; model: Omit<ModelInput, 'asset'> & { asset: string } } | { type: 'setTransform'; id: string; transform: Transform } | { type: 'remove'; id: string } | { type: 'replaceAsset'; id: string; asset: string; level?: CapabilityLevel } | {type:'setPresentation';presentation:ScenePresentation};
 export type PhysicalInteraction = { action: 'push' | 'drag'; actor: string; target: string; args: { direction: Vec3; distance: number; maxForce?: number } }
   | { action: 'rotate'; actor: string; target: string; args: { axis: Vec3; angle: number; maxTorque?: number } }

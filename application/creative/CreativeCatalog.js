@@ -1,14 +1,17 @@
 import { searchCatalogEntries } from '../../modules/asset/registry/AssetCatalog.js';
 import { assetManifests } from '../../modules/asset/registry/manifests/index.js';
+import { creativeEnvironmentEntries } from '../../modules/rendering/creative/environmentEntries.js';
 import { creativeMaterialEntries } from '../../modules/asset/creative/materialEntries.js';
 import { creativeAssetEntries } from '../../modules/asset/creative/assetEntries.js';
+import { creativeThreeLiveKitEntries } from '../../modules/asset/creative/threeLiveKitEntries.js';
+import { creativeVegetationEntries } from '../../modules/asset/creative/vegetationEntries.js';
 import { creativeGeneratorEntries } from '../../modules/asset/creative/generatorEntries.js';
 import { creativeRenderEntries } from '../../modules/rendering/creative/recipeEntries.js';
 
 // Read-only discovery. Providers retain their existing execution and storage paths.
 // No renderer, generator, download, or world mutation is started by discovery.
 export const creativeKinds = Object.freeze(['asset', 'generator', 'effect', 'recipe']);
-const external = [...creativeAssetEntries, ...creativeMaterialEntries, ...creativeGeneratorEntries, ...creativeRenderEntries];
+const external = [...creativeAssetEntries, ...creativeMaterialEntries, ...creativeEnvironmentEntries, ...creativeGeneratorEntries, ...creativeVegetationEntries, ...creativeThreeLiveKitEntries, ...creativeRenderEntries];
 const ids = new Set();
 for (const item of external) {
   if (!item.id || ids.has(item.id) || !creativeKinds.includes(item.kind) ||

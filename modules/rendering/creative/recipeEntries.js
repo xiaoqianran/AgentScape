@@ -1,4 +1,5 @@
 // Data-only authoring presets. No renderer, plugin, shader, or remote fetch at import.
+import {creativeEnvironmentEntries} from './environmentEntries.js';
 const GOLDEN_TEMPLE = 'https://github.com/Leonxlnx/golden-temple';
 const FOLIO = 'https://github.com/brunosimon/folio-2025';
 const usage = {
@@ -20,7 +21,7 @@ const recipe = ({id,label,description,tags,source=GOLDEN_TEMPLE,background,fog,e
   id:'creative/render/'+id,kind:'recipe',version:'1.0.0',label,description,tags,
   source:{url:source,license:'MIT',relation:'inspiration; original parameters, no upstream assets or shaders'},
   usage:{...usage},
-  assets:[{url:environment.preset==="courtyard"?"https://polyhaven.com/a/courtyard":"https://polyhaven.com/a/solitude_interior",license:"CC0"}],
+  assets:[{url:creativeEnvironmentEntries.find(entry=>entry.preset===environment.preset)?.source.url || (environment.preset==="courtyard"?"https://polyhaven.com/a/courtyard":"https://polyhaven.com/a/solitude_interior"),license:"CC0"}],
   stylePack:{
     schema:'agentscape.style-pack',schemaVersion:1,id:'creative/render/'+id,version:'1.0.0',
     requires:['material.standard','material.preserve-original','renderer.exposure','scene.fog'],
@@ -29,7 +30,7 @@ const recipe = ({id,label,description,tags,source=GOLDEN_TEMPLE,background,fog,e
     scene:{background,fog},
     postprocessing:{exposure,toneMapping:'aces',shadows:true}
   },
-  presentation:{lights,environment:{...environment,background:false}}
+  presentation:{lights,environment:{background:false,...environment}}
 });
 export const creativeRenderEntries = [
   recipe({
@@ -59,6 +60,19 @@ export const creativeRenderEntries = [
     background:'#d0c5b8',fog:{color:'#d0c5b8',near:35,far:150},exposure:1.05,
     environment:{preset:'interior',intensity:1},
     lights:[sun('Window key','#fff2dd',2.1,[-7,6,4],[0,1,0],12),fill('Room bounce','#c7dbec',0.3,[5,3,-5],[0,1,0])]
+  })
+  ,recipe({
+    id:'coastal-dusk',label:'Coastal Dusk · 金色海岸黄昏',description:'Golden sky panorama with warm low sun and cool reflected sky. Keep PBR and use a long landscape sightline.',
+    tags:['lighting','hdr','outdoor','dusk','sunset','海岸','黄昏','夕阳'],
+    background:'#b9a9a4',fog:{color:'#c9bab0',near:30,far:150},exposure:0.86,
+    environment:{preset:'creative-golden-sky',intensity:0.8,background:true},
+    lights:[sun('Dusk key','#ffbd82',1.65,[13,6,5],[0,1,0],24),fill('Sky bounce','#a5c3ec',0.28,[-8,6,-5],[0,1,0])]
+  }),recipe({
+    id:'misty-morning',label:'Misty Morning · 薄雾清晨',description:'A soft cool panoramic sky, low-contrast light and distance haze. Suits forest, wetlands and stone paths.',
+    tags:['lighting','hdr','outdoor','mist','forest','晨雾','阴天','森林'],
+    background:'#bccbc5',fog:{color:'#bdc9c5',near:18,far:95},exposure:0.94,
+    environment:{preset:'creative-misty-sky',intensity:1.1,background:true},
+    lights:[sun('Clouded morning','#e6edf0',0.68,[10,15,-4],[0,1,0],23),fill('Ground bounce','#c5d0b9',0.22,[-5,3,6],[0,1,0])]
   })
   ,{
     id:'creative/render/weather-clouds',kind:'effect',version:'1.0.0',

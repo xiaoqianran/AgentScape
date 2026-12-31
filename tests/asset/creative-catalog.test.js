@@ -39,9 +39,15 @@ describe('read-only creative discovery', () => {
     await expect(loadCreativeAsset(record.id,{readBytes:()=>new Uint8Array(record.resource.bytes)})).rejects.toThrow('CREATIVE_ASSET_HASH_MISMATCH');
     await expect(buildCreativeAsset('__proto__')).rejects.toThrow('CREATIVE_GENERATOR_UNAVAILABLE');
     installHeadlessAssetIO();
-    const generated=await buildCreativeAsset('three-live.archway',{span:2.1});
-    expect(generated.kind).toBe('glb');
-    expect(generated.bytes.byteLength).toBeGreaterThan(1000);
+    // Every advertised generator must have an executable, known binding,
+    // not a dead metadata card or a scene-specific demo.
+    const generators=searchCreativeResources({kind:'generator',limit:50},[]);
+    expect(generators.length).toBeGreaterThanOrEqual(8);
+    for(const card of generators) {
+      const generated=await buildCreativeAsset(card.id);
+      expect(generated.kind,card.id).toBe('glb');
+      expect(generated.bytes.byteLength,card.id).toBeGreaterThan(1000);
+    }
   });
   it('discovers an independent tiled material and verifies each local source map', async () => {
     const [entry]=searchCreativeResources({id:'poly-haven/rock-wall-08'},[]);

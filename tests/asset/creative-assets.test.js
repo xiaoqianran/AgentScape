@@ -1,5 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import sharp from 'sharp';
+import {creativeMaterialEntries} from '../../modules/asset/creative/materialEntries.js';
 import {describe,it,expect} from 'vitest';
 import {creativeAssetEntries} from '../../modules/asset/creative/assetEntries.js';
 import {createAssetModule} from '../../modules/asset/AssetModule.js';
@@ -23,7 +25,7 @@ describe('curated CC0 creative assets',()=>{
       assertEmbeddedGLB(bytes);
       const doc=await createAssetGLTFIO().readBinary(bytes);
       const maps=doc.getRoot().listTextures().map(t=>createHash('md5').update(t.getImage()).digest('hex')).sort();
-      const expected=entry.id.endsWith('rock-moss-set-01')?evidence.output.textureMD5:evidence.existingCheeseBox.embeddedTextureMD5.map(t=>t.md5);
+      const expected=entry.id.endsWith('rock-moss-set-01')?evidence.output.textureMD5:entry.id.endsWith('cheesebox-01')?evidence.existingCheeseBox.embeddedTextureMD5.map(t=>t.md5):evidence.additionalModels[entry.id].output.textureMD5;
       expect(maps).toEqual([...expected].sort());
       expect(doc.getRoot().listMeshes().length).toBeGreaterThan(0);
       const material=doc.getRoot().listMaterials()[0];
@@ -31,9 +33,21 @@ describe('curated CC0 creative assets',()=>{
       expect(material.getNormalTexture()).toBeTruthy();
     });
   }
-  it('compiles the actual 1K asset as visual without inventing collision or actions',async()=>{
+  for (const entry of creativeMaterialEntries) it('ships verified tileable 1K map set for '+entry.id,async()=>{
+    expect(entry.source.license).toBe('CC0-1.0');
+    expect(entry.worldSizeMeters).toHaveLength(2);
+    expect(entry.worldSizeMeters.every(v=>Number.isFinite(v)&&v>0)).toBe(true);
+    expect(Object.keys(entry.resource.maps).sort()).toEqual(['baseColor','normalGL','roughness']);
+    for(const map of Object.values(entry.resource.maps)){
+      const bytes=await readFile(new URL('../../public'+map.url,import.meta.url));
+      expect(bytes.length).toBe(map.bytes);
+      expect(sha256(bytes)).toBe(map.sha256);
+      expect(createHash('md5').update(bytes).digest('hex')).toBe(map.sourceMd5);
+      expect((await sharp(bytes).metadata())).toMatchObject({format:'jpeg',width:1024,height:1024});
+    }
+  });
+  for(const entry of creativeAssetEntries.filter(e=>!e.id.endsWith('cheesebox-01'))) it('compiles the actual 1K asset as visual: '+entry.id,async()=>{
     installHeadlessAssetIO();
-    const entry=creativeAssetEntries[0];
     const {bytes}=await loadCreativeAsset(entry.id,{readBytes:r=>readFile(new URL('../../public'+r.url,import.meta.url))});
     const module=createAssetModule({manifests:{},manifestStore:null,libraryStore:null,volatile:true,gltfLoader:createHeadlessGLTFLoader()});
     const imported=await module.importGLB({bytes,level:'visual'});

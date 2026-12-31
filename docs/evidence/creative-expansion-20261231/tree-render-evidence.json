@@ -1,0 +1,11 @@
+{
+  "renderer": "Chromium software WebGPU (SwiftShader), Three r188",
+  "viewport": [
+    1000,
+    620
+  ],
+  "source": "EZ-Tree 1.1.0 adapted seed/branch/leaf generator",
+  "rendererTrianglesIncludingPasses": 263619,
+  "screenshot": "docs/evidence/creative-expansion-20261231/creative-tree-preview.png",
+  "note": "Three distinct forms; no measured RTX4060 GPU performance. Model resource budget validated separately."
+}

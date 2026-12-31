@@ -1,0 +1,26 @@
+{
+  "package": "three-live",
+  "version": "2.0.1",
+  "source": "https://registry.npmjs.org/three-live/-/three-live-2.0.1.tgz",
+  "integrity": "sha512-GPNa66393hy9IvAdk2xB3SswyRCQu2VEStQmFrTPpDqTtEiTC/zo6dl0qi1NlNx7/TdxnPtYtAQYOi7GYSfjCQ==",
+  "license": "Apache-2.0",
+  "notice": "No NOTICE file in published package",
+  "peerThree": ">=0.162.0",
+  "files": {
+    "three-live-kit-architecture.js": {
+      "path": "package/dist/three-live-kit-architecture.js",
+      "bytes": 164607,
+      "sha256": "1a8fadb0f49e029b9324122825a90d0615ad8a2bc85d9a0c861dbd842f5ff0d8"
+    },
+    "three-live-kit-furniture.js": {
+      "path": "package/dist/three-live-kit-furniture.js",
+      "bytes": 88905,
+      "sha256": "ce989c11c619dbc6f2224385faff4e3f13f816945c2312e4aa46dc1a0e561bf1"
+    },
+    "LICENSE": {
+      "path": "package/LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  }
+}

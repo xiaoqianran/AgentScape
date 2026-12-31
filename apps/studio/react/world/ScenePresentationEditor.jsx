@@ -1,11 +1,12 @@
 import {useState,useSyncExternalStore} from 'react';
+import {PRESENTATION_HDRI_CHOICES} from '../../../../modules/world/runtime/ScenePresentationSchema.js';
 import {CUMULUS_ID} from '../../../../modules/world/content/CloudPresets.js';
 import {useStudioStore} from '../state/studioStore';
 import './ScenePresentationEditor.css';
 
 const empty={camera:null,lights:[],environment:null};
 const lightNames={directional:'方向光',point:'点光源',spot:'聚光灯'};
-const presets=[['inherit','继承世界'],['none','关闭 HDRI'],['interior','室内'],['courtyard','庭院'],['street','街道']];
+const presets=[['inherit','继承世界'],['none','关闭 HDRI'],...PRESENTATION_HDRI_CHOICES.map(({id,label})=>[id,label])];
 const number=(value,fallback)=>Number.isFinite(value)?value:fallback;
 function NumberField({label,value,onChange,min,max,step=.1}){
   return <label className="presentation-field">{label}<input aria-label={label} type="number" step={step} min={min} max={max} value={value} onChange={e=>onChange(Number(e.target.value))}/></label>;

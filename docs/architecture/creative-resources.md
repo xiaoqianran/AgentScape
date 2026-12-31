@@ -43,3 +43,12 @@ const saved=(await scene.save()).value;
 后续验收标准：真实近景/广角截图、至少两种不同世界组合、素材/生成产物冻结重开、物理动作与遮挡独立验证。真实 Headless 通道现已去掉 256² 解码限制，复用 ResourceBudget 的单纹理 8192 边长和每 GLB 512 MiB 预算；1K 资产真实保存重开验证通过。新材质创作加载需浏览器，已嵌入 GLB 的 PBR 可由 Headless 解码。WebGPU 专有效果须明确标记，不为通过 headless 测试降质，更不虚构 GPU 性能。
 
 验收记录及实际截图见 [creative-resources-20261231](../evidence/creative-resources-20261231/)。可用运行中的 Vite 源站执行 node tests/browser/creative-resources-dev.mjs 重现带材质拱门保存和离线重开；它默认使用 SwiftShader，不报告 RTX 帧率。
+
+## 第二轮：按内容扩充，不扩充引擎
+
+- 资产包增加真实灰色木板（1.5m）、砂砾地面（3m）、灰泥墙（4m）、花箱、盆栽以及两张 1K 纯天空 HDRI。均逐项记录官方 CC0 来源、哈希及实际尺寸；无需运行时外网。HDRI 卡驱动 ScenePresentation 验证、Studio 选择器和渲染路径；新的 preset ID 对应本地不可变天空，存档重开需已安装相应内容。
+- 参数化生成器增加开洞墙、古典柱、阶梯和可复现树木（阔叶/针叶/灌木）；真实几何由现有资产管线编译。另新增直接固定官方 three-live 2.0.1 Architecture/Furniture ESM 的窗、屋顶和灯具。官方两入口 253,512 字节、无需重复 Three；薄适配规范化第三方包围盒。源文件哈希、许可保存在 vendor 目录，不安装 42 MB 主包。
+- 视觉配方新增海岸黄昏、薄雾清晨，使用本地纯天空 HDRI。绘制天空不代表气象仿真。
+- 装饰几何仍无自动物理/交互声明；窗扇视觉节点不等于真实开启关节。树高度/冠幅允许到现有场景坐标边界，分枝和叶数才受实际几何预算约束。
+
+源 SDK/MCP 仍使用原入口 searchCreativeResources / creative_catalog 与 buildCreativeAsset / loadCreativeAsset / loadCreativeMaterial，无需为每个内容作者另造接口。

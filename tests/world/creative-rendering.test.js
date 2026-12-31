@@ -1,4 +1,6 @@
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {creativeEnvironmentEntries} from '../../modules/rendering/creative/environmentEntries.js';
 import {it,expect,vi} from 'vitest';
 import * as THREE from 'three';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
@@ -49,7 +51,8 @@ it.each(recipes)('applies $id with real local HDR samples and preserves object-a
     expect(await rendering.environmentTask).toBe(true);
     expect(scene.environment.isDataTexture).toBe(true);
     expect(scene.environmentIntensity).toBe(entry.presentation.environment.intensity);
-    expect(scene.background.getHexString()).toBe(entry.stylePack.scene.background.slice(1));
+    if(entry.presentation.environment.background) expect(scene.background).toBe(scene.environment);
+    else expect(scene.background.getHexString()).toBe(entry.stylePack.scene.background.slice(1));
     expect(scene.fog.color.getHexString()).toBe(entry.stylePack.scene.fog.color.slice(1));
     expect(renderer.toneMappingExposure).toBe(entry.stylePack.postprocessing.exposure);
     expect(mesh.material).toBe(material);
@@ -82,5 +85,32 @@ it('saves and restores a recipe and cloud selection without changing simulation 
   reopened=await openScenePackage(JSON.stringify(bundle));
   expect(reopened.observe()).toMatchObject({style:entry.stylePack,presentation:{...entry.presentation,...sky.presentation},cloudDisplay:'not-rendered'});
   expect(reopened.observe().objects[0].physicsRegistered).toBe(true);
+ }finally{reopened?.close();scene.close();}
+},30000);
+
+it('validates sourced HDRI bytes and derives trusted presets without a second allowlist',async()=>{
+ for(const entry of creativeEnvironmentEntries){
+  expect(PRESENTATION_HDRI_PRESETS[entry.preset]).toBe(entry.resource.url);
+  expect(parseScenePresentation({environment:{preset:entry.preset}}).environment.preset).toBe(entry.preset);
+  const bytes=await readFile(new URL('../../public'+entry.resource.url,import.meta.url));
+  expect(bytes.length).toBe(entry.resource.bytes);
+  expect(createHash('sha256').update(bytes).digest('hex')).toBe(entry.resource.sha256);
+  expect(createHash('md5').update(bytes).digest('hex')).toBe(entry.resource.sourceMd5);
+  const hdr=new HDRLoader().parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+  expect([hdr.width,hdr.height]).toEqual(entry.resource.dimensions);
+ }
+ expect(()=>parseScenePresentation({environment:{preset:'https://untrusted.invalid/sky.hdr'}})).toThrow();
+});
+it.each(creativeEnvironmentEntries)('restores $preset as the installed local HDRI with no headless renderer',async entry=>{
+ const scene=await openScene({project:{schema:'agentscape.scene-project',schemaVersion:1,name:'Sky study',environment:{type:'builtin',id:'monument-hall'},objects:[]}});
+ let reopened;
+ try{
+  const recipe=recipes.find(r=>r.presentation.environment.preset===entry.preset);
+  await scene.setStyle(recipe.stylePack);
+  await scene.apply({operations:[{type:'setPresentation',presentation:recipe.presentation}]});
+  const bundle=(await scene.save()).value;
+  reopened=await openScenePackage(bundle);
+  expect(reopened.observe().presentation.environment).toEqual(recipe.presentation.environment);
+  expect(managedHostWorld(reopened).rendering).toBeFalsy();
  }finally{reopened?.close();scene.close();}
 },30000);

@@ -119,5 +119,139 @@
         "md5": "8ad6b04303e8a6f4c1df7e7fdf8f40fc"
       }
     ]
+  },
+  "additionalModels": {
+    "poly-haven/planter-box-01": {
+      "source": "https://polyhaven.com/a/planter_box_01",
+      "api": "https://api.polyhaven.com/files/planter_box_01",
+      "infoApi": "https://api.polyhaven.com/info/planter_box_01",
+      "license": "CC0-1.0",
+      "author": "James Ray Cock",
+      "sourceDimensionsMeters": [
+        0.913,
+        0.414,
+        0.425
+      ],
+      "resolution": "1k",
+      "downloadedFiles": [
+        {
+          "name": "planter_box_01_1k.gltf",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/planter_box_01/planter_box_01_1k.gltf",
+          "bytes": 2787,
+          "md5": "731d186af61b042dc4b4a2cd4744c35a"
+        },
+        {
+          "name": "textures/planter_box_01_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_box_01/planter_box_01_nor_gl_1k.jpg",
+          "bytes": 707323,
+          "md5": "a1b6f6fd3d45f05c9554e6a59fe0cab2"
+        },
+        {
+          "name": "textures/planter_box_01_arm_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_box_01/planter_box_01_arm_1k.jpg",
+          "bytes": 745610,
+          "md5": "201a4279feacf18a18e15af184fb4e52"
+        },
+        {
+          "name": "planter_box_01.bin",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/planter_box_01/planter_box_01.bin",
+          "bytes": 250580,
+          "md5": "644c9dedd7c8b090a10fa2be597d36bb"
+        },
+        {
+          "name": "textures/planter_box_01_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_box_01/planter_box_01_diff_1k.jpg",
+          "bytes": 633117,
+          "md5": "f30b51ecd4af4d14cfa94794d6b47787"
+        }
+      ],
+      "output": {
+        "bytes": 2338392,
+        "sha256": "435253840bd46033ae26b29e60c6f3532a7d47b9e2cede08773acc1258a9df4c",
+        "textureMD5": [
+          "201a4279feacf18a18e15af184fb4e52",
+          "a1b6f6fd3d45f05c9554e6a59fe0cab2",
+          "f30b51ecd4af4d14cfa94794d6b47787"
+        ],
+        "meshes": [
+          {
+            "name": "Plane.003",
+            "primitives": 1
+          }
+        ]
+      }
+    },
+    "poly-haven/potted-plant-04": {
+      "source": "https://polyhaven.com/a/potted_plant_04",
+      "api": "https://api.polyhaven.com/files/potted_plant_04",
+      "infoApi": "https://api.polyhaven.com/info/potted_plant_04",
+      "license": "CC0-1.0",
+      "author": "James Ray Cock",
+      "sourceDimensionsMeters": [
+        0.17,
+        0.186,
+        0.268
+      ],
+      "resolution": "1k",
+      "downloadedFiles": [
+        {
+          "name": "potted_plant_04_1k.gltf",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_04/potted_plant_04_1k.gltf",
+          "bytes": 7081,
+          "md5": "077d481764145f6e5e256593aab427bb"
+        },
+        {
+          "name": "potted_plant_04.bin",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_04/potted_plant_04.bin",
+          "bytes": 241800,
+          "md5": "03774ca8e28e2aa30fb26cb68d5e0093"
+        },
+        {
+          "name": "textures/potted_plant_04_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_nor_gl_1k.jpg",
+          "bytes": 817786,
+          "md5": "1c0b87906fd92c7b7ce5508110976474"
+        },
+        {
+          "name": "textures/potted_plant_04_arm_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_arm_1k.jpg",
+          "bytes": 478413,
+          "md5": "ed0030c6085bba45b6f63f3043b0b237"
+        },
+        {
+          "name": "textures/potted_plant_04_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_diff_1k.jpg",
+          "bytes": 577545,
+          "md5": "4a72fb3667fd3686ca4014f6676f59c4"
+        }
+      ],
+      "output": {
+        "bytes": 2119480,
+        "sha256": "fb7bf1ab634a7941e6082110a5ac8bb2f357c46e87ad6220035794066d618ec2",
+        "textureMD5": [
+          "1c0b87906fd92c7b7ce5508110976474",
+          "4a72fb3667fd3686ca4014f6676f59c4",
+          "ed0030c6085bba45b6f63f3043b0b237"
+        ],
+        "meshes": [
+          {
+            "name": "HaworthiaScan_Model_2.001",
+            "primitives": 1
+          },
+          {
+            "name": "Plane.118",
+            "primitives": 1
+          },
+          {
+            "name": "Plane.116",
+            "primitives": 1
+          },
+          {
+            "name": "Mesh",
+            "primitives": 1
+          }
+        ]
+      }
+    }
   }
 }

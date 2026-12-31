@@ -1,0 +1,163 @@
+{
+  "stats": {
+    "used": [
+      {
+        "id": "poly-haven/gravel-ground-01"
+      },
+      {
+        "id": "three-live.archway",
+        "material": "poly-haven/rock-wall-08",
+        "params": {
+          "span": 3,
+          "height": 3.35,
+          "pierWidth": 0.7,
+          "crownHeight": 0.5,
+          "depth": 0.7,
+          "keystone": true,
+          "impost": true,
+          "color": "#d0c1a2"
+        }
+      },
+      {
+        "id": "three-live.wall",
+        "material": "poly-haven/wood-planks-grey",
+        "params": {
+          "length": 10,
+          "height": 3.35,
+          "thickness": 0.26,
+          "color": "#cbb6a0",
+          "openings": [
+            {
+              "x": -2.7,
+              "y": 1.1,
+              "width": 1.2,
+              "height": 1.35
+            },
+            {
+              "x": 2.7,
+              "y": 1.1,
+              "width": 1.2,
+              "height": 1.35
+            }
+          ]
+        }
+      },
+      {
+        "id": "three-live.wall",
+        "material": "poly-haven/wood-planks-grey",
+        "params": {
+          "length": 6.5,
+          "height": 3.35,
+          "thickness": 0.25,
+          "color": "#bca787",
+          "openings": [
+            {
+              "x": 0,
+              "y": 1,
+              "width": 2.3,
+              "height": 1.35,
+              "shape": "arch"
+            }
+          ]
+        }
+      },
+      {
+        "id": "three-live.column",
+        "params": {
+          "height": 3.4,
+          "radius": 0.25,
+          "style": "tuscan",
+          "color": "#b5a694"
+        }
+      },
+      {
+        "id": "ez-tree.procedural-tree",
+        "params": {
+          "seed": 68,
+          "form": "conifer",
+          "height": 5.4,
+          "spread": 2.5,
+          "branchCount": 7,
+          "leafDensity": 16,
+          "barkColor": "#665542",
+          "leafColor": "#365f50"
+        }
+      },
+      {
+        "id": "ez-tree.procedural-tree",
+        "params": {
+          "seed": 142,
+          "form": "shrub",
+          "height": 1.15,
+          "spread": 1.7,
+          "branchCount": 5,
+          "leafDensity": 14,
+          "barkColor": "#665542",
+          "leafColor": "#78905c"
+        }
+      },
+      {
+        "id": "poly-haven/rock-moss-set-01"
+      },
+      {
+        "id": "poly-haven/cheesebox-01"
+      }
+    ],
+    "added": [
+      "island-profile",
+      "main-portal",
+      "rear-wall",
+      "east-wall",
+      "west-wall",
+      "porch-column-n4p4",
+      "porch-column-n2p5",
+      "porch-column-2p5",
+      "porch-column-4p4",
+      "pine-1",
+      "pine-2",
+      "pine-3",
+      "pine-4",
+      "pine-5",
+      "pine-6",
+      "shrub-1",
+      "shrub-2",
+      "shrub-3",
+      "shrub-4",
+      "shrub-5",
+      "shrub-6",
+      "shrub-7",
+      "foreground-rocks",
+      "shore-rocks",
+      "supplies-1",
+      "supplies-2"
+    ],
+    "objects": 26,
+    "budget": {
+      "resourceCount": 9,
+      "resourceLimit": 32,
+      "resourceBytesLimit": 67108864,
+      "resourceFileBytesLimit": 35389440,
+      "documentBytesLimit": 100663296,
+      "canSaveByCount": true,
+      "recommendedFormat": "project"
+    },
+    "glVersion": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+  },
+  "reopened": 26,
+  "errors": [],
+  "browserScreenshots": {
+    "far": {
+      "path": "docs/evidence/creative-expansion-20261231/luna-far.png",
+      "sha256": "97f806d8082ca80f8a271bf5d945448f130e6f28ef959f17f514faa6ab915396"
+    },
+    "near": {
+      "path": "docs/evidence/creative-expansion-20261231/luna-near.png",
+      "sha256": "71acd2f90ea25761ee3215dd89142b5e9a379c06482afead7da191d6b6ca04ad"
+    }
+  },
+  "reopenedScreenshotSha256": "97f806d8082ca80f8a271bf5d945448f130e6f28ef959f17f514faa6ab915396",
+  "bundleBytes": 35047969,
+  "bundleSha256": "d96f1995a1f21654f3c165ff3528e849c37e9aade70c0bcb4e68d0e81ed0ab3f",
+  "author": "Independent Luna; did not use prior demo source",
+  "scope": "Visual composition and persistence only; no measured RTX performance, physical interaction or resident evaluation for this particular world."
+}
