@@ -256,9 +256,10 @@ it('derives a personal order from a live shift and restores ownership after rest
     await tick(h);
     const [g]=observe(h).goods;
     expect(g.id).toBe('life_satchel_0');
-    expect(g.design).toMatchObject({form:'life_satchel',turn:true,rejected:['NO_FREE_SURFACE_SPACE_AFTER_APPROACH']});
+    expect(g.design).toMatchObject({form:'life_satchel',turn:true,rejected:['APPROACH_CORRECTION_FAILED']});
     expect(h.observe(principal).objects[g.seat]).toBeDefined();
-    expect(h.observe(principal).objects.workshop_stand_0_life_satchel).toBeUndefined();
+    expect(g.seat).toBe('workshop_stand_v2_0_life_satchel_turn');
+    expect(h.observe(principal).objects.workshop_stand_v2_0_life_satchel).toBeUndefined();
     expect(g.packed).toBe(true);
     expect(new Set([...g.demo,...g.practice]).size).toBe(4);
     expect(h.observe(principal).objects[g.id].position[1]).toBeCloseTo(.77,1);

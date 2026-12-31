@@ -164,3 +164,24 @@ it('transfers a design only to its maker and a successful observer of that form'
   expect(standRecipe(form,true).parts[0].geometry.size[2]).toBeGreaterThan(standRecipe(form).parts[0].geometry.size[2]);
   expect(()=>standRecipe('unknown')).toThrow();
 });
+
+it('combines supports, ties and open-front retaining edges from dimensions alone',async()=>{
+  const {composeSupport,standRecipe}=await import('../../apps/life/domain/economy/StandDesign.js');
+  const parts=[];
+  const collect=(id,position,size)=>parts.push({id,position,size});
+  composeSupport(1.3,.8,.3,.15,collect);
+  expect(parts.filter(p=>p.id.startsWith('leg_'))).toHaveLength(6);
+  expect(parts.filter(p=>p.id.startsWith('tie_'))).toHaveLength(3);
+  expect(parts.every(p=>p.size.every(n=>n>0))).toBe(true);
+  expect(()=>composeSupport(Infinity,.8,.3,.15,collect)).toThrow();
+  for(const form of ['life_satchel','life_cushion']){
+    const {parts,capabilities:{physics,surfaces:[surface]}}=standRecipe(form,true);
+    expect(physics.colliders).toHaveLength(parts.length);
+    const guards=parts.filter(p=>p.position[1]>surface.localPosition[1]);
+    expect(guards.length).toBe(form==='life_satchel'?3:0);
+    for(const p of guards){
+      const [x,,z]=p.position,[w,,d]=p.geometry.size;
+      expect(Math.abs(x)-w/2>=surface.size[0]/2-1e-8||-z-d/2>=surface.size[1]/2-1e-8).toBe(true);
+    }
+  }
+});
