@@ -55,7 +55,7 @@ worldId 表示作品，sessionId 表示运行实例，revision 表示本次编�
 | M3 Multimodal Perception | 视觉、听觉、接触、温度按角色和 tick 查询。全局编辑观测与具身观测有不同的工具权限。 |
 | M4 Living World | 环境提供天气、风、昼夜与区域事件。渲染、声音、材质或热学系统分别消费。 |
 | M5 Scientific World | 热学、电路和机械求解器按模拟时间采样，交互变量具有单位、所属实体和验证标准。 |
-| M6 Multi-Agent | 每个角色拥有独立观测、记忆和可取消任务，世界统一仲裁动作。用协作及失败恢复任务验收。 |
+| M6 Multi-Agent | 每个角色拥有独立观测、记忆和可取消任务，世界统一仲裁动作。将[居民空间记忆](resident-spatial-memory.md)纳入认知地图与探索设计；用协作、陌生世界探索、记忆变化及失败恢复任务验收。 |
 | M7 Scale & Ecosystem | 通过空间分区、流式资源、WebXR 和显式扩展入口扩展规模。性能预算取自固定环境下重复测量的 P95。 |
 
 固定技术路线包括 Three.js、Rapier（默认）/ Jolt（可选）、Recast、three-mesh-bvh、React、Zustand、Zod 与 TypeScript。可选音乐和动画库通过领域适配器使用。新领域拥有独立资源和依赖需求时再提取模块。
