@@ -1,3 +1,4 @@
+import {industrySchema,newIndustry,industryTurn} from '../economy/LifeIndustry.js';
 // Trusted supervisor only. No public listener, wire-supplied principal, or background frame loop.
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {join} from 'node:path';
@@ -63,6 +64,7 @@ const playerRequest=z.union([walkReceipt,coffeeReceipt,shopReceipt,serviceReceip
 const recentLimit=256,pageSize=128;
 const historyPage=z.strictObject({scope:z.string(),page:z.int().nonnegative(),walks:z.array(walkReceipt).length(pageSize)});
 const fileShape=z.strictObject({
+  industry:industrySchema.optional(),
   worldKey:z.uuid().optional(),installation:legacyInstallation.optional(),installations:installationCollection.optional(),
   inventionDays:z.partialRecord(z.enum(residentIds),z.int().nonnegative()).optional(),
   playerVersion:z.int().nonnegative().optional(),claimedStudioMinute:z.int().nonnegative().optional(),
@@ -304,6 +306,28 @@ export async function withResidentShiftHost(options,serve){
         const work=tail.then(()=>{if(fault)fail('LIFE_SHIFT_REOPEN_REQUIRED');return fn();});
         tail=work.catch(()=>{});return work;
       };
+      const plant=enabled?.industry;
+      const industrialView=()=>plant?{industry:record.industry??newIndustry(plant.raw)}:{};
+      let processing=false,industryGeneration=0;
+      async function dispatch(expected){
+        const {epoch,gameMinute}=clock.observe(principal);
+        const current=industrialView().industry,generation=industryGeneration;
+        if(!plant||closed||fault||processing||record.autonomy?.paused||
+          (expected?expected.epoch!==epoch||expected.version!==current.version:gameMinute<current.next)){
+          if(expected)fail('LIFE_INDUSTRY_UNAVAILABLE');
+          return;
+        }
+        processing=true;
+        try{
+          const next=await industryTurn(current,gameMinute,plant);
+          return await enqueue(async()=>{
+            if(closed||generation!==industryGeneration||record.autonomy?.paused||clock.observe(principal).epoch!==epoch||
+              (record.industry?.version??0)!==current.version)fail('LIFE_INDUSTRY_STALE');
+            await persist({...record,industry:next});
+            return {version:next.version};
+          });
+        }finally{processing=false;}
+      }
       const locationOf=(who=resident)=>Object.keys(stops).find(id=>near(poses[who],stops[id])||near(poses[who],side[id])||(duo&&id==='home'&&near(poses[who],peerHome)))??'street';
       const autonomy=(minute,privateView,ownerDiagnostics=false)=>{
         if(!enabled)return {};
@@ -327,7 +351,7 @@ export async function withResidentShiftHost(options,serve){
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
-          fault:fault||v.fault,positions:poses,...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
+          fault:fault||v.fault,positions:poses,...industrialView(),...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
         const {growth:peerGrowth,...peer}=record.peerState??initial();
         const complete=record.receipts.filter(r=>r.status==='verified');
@@ -340,7 +364,7 @@ export async function withResidentShiftHost(options,serve){
             .map(r=>({id:r.id,peer:r.residentId===id?r.peer.residentId:r.residentId}))
         }]));
         return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,revision:v.revision,fault:fault||v.fault,
-          events:events.filter(e=>allow(e.residentId)),
+          ...industrialView(),events:events.filter(e=>allow(e.residentId)),
           receipts:record.receipts.filter(r=>allow(r.residentId)).map(r=>{
             if(p===principal)return r;
             const {peer,...own}=r;return own;
@@ -769,12 +793,13 @@ export async function withResidentShiftHost(options,serve){
         pause(p,{epoch,paused}){
           authorize(p,true);
           if(!enabled||typeof paused!=='boolean'||epoch!==clock.observe(principal).epoch)fail('LIFE_AUTONOMY_INVALID');
-          controller?.abort();
+          controller?.abort();industryGeneration++;
           return enqueue(async()=>{
             await persist({...record,autonomy:{...(record.autonomy??initial()),paused}});
             return {paused};
           });
         },
+        industry(p,input){authorize(p,true);return dispatch(z.strictObject({epoch:z.uuid(),version:z.int().nonnegative()}).parse(input));},
         wake(p){authorize(p,true);return tick();}
       });
       // Each wake services the authoritative clock/one due physical obligation.
@@ -790,6 +815,9 @@ export async function withResidentShiftHost(options,serve){
           // for or duplicating that decision. Ordinary rule callers may join.
           if(prior||running)return waitDecision&&typeof policy!=='function'?running??prior:undefined;
           running=cycle().catch(onFault).then(async()=>{
+            if(plant&&!closed&&!fault){
+              try{await dispatch();}catch{if(!closed)console.warn('Life industry unavailable');}
+            }
             if(closed||fault||!invention)return;
             // Isolated trials run outside the world mutation queue; issues in an
             // optional inventor must never stop the resident clock. No auto-approval.

@@ -49,6 +49,9 @@ export async function startLifeHttpHost({directory,worldId='town',ownerId='owner
       const caller=bindings.get(role);
       try{
         if(req.method==='GET'&&req.url==='/life/state'){reply(200,{role,...host.observe(caller)});return;}
+        if(req.method==='POST'&&req.url==='/life/industry'&&role==='operator'){
+          reply(200,await host.industry(caller,await json(req)));return;
+        }
         if(req.method==='POST'&&req.url==='/life/pause'&&role==='operator'){
           reply(200,await host.pause(caller,z.strictObject({epoch:z.uuid(),paused:z.boolean()}).parse(await json(req))));return;
         }

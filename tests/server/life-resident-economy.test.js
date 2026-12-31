@@ -201,3 +201,46 @@ it('restores interrupted supply and deduplicates player service across restarts'
     expect(h.observe(player).economy).toMatchObject({stock:2,reserve:8,shipments:1,served:2,balance:24});
   });
 }),30000);
+
+it('runs workshop decisions on the clock, serializes settlement and protects paused or stale worlds',()=>fixture(async({open,player,principal,tick})=>{
+  const autonomy={policy:'duo',industry:{}};
+  let quote;
+  await open({},async h=>expect(h.observe(player).industry).toBeUndefined());
+  await open({autonomy},async h=>{
+    await tick(h);
+    const {epoch,industry}=h.observe(player);
+    expect(industry.version).toBe(1);
+    quote={epoch,version:industry.version};
+    expect(()=>h.industry(player,quote)).toThrow();
+    const results=await Promise.allSettled([h.industry(principal,quote),h.industry(principal,quote)]);
+    expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+    expect(h.observe(player).industry.history).toHaveLength(1);
+    await h.pause(principal,{epoch,paused:true});
+    await tick(h);
+    expect(h.observe(player).industry.version).toBe(2);
+  });
+  await open({autonomy},async h=>{
+    await h.pause(principal,{epoch:h.observe(principal).epoch,paused:false});
+    await expect(h.industry(principal,{...quote,version:2})).rejects.toThrow();
+    await tick(h);await tick(h);
+    expect(h.observe(player).industry.history).toHaveLength(2);
+  });
+}),60000);
+
+it('discards an outstanding workshop decision on pause even after immediate resume',()=>fixture(async({open,principal})=>{
+  let entered,release;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const pending=new Promise(resolve=>{release=resolve;});
+  const autonomy={policy:'duo',industry:{policy:()=>{entered();return pending;}}};
+  await open({autonomy},async h=>{
+    const {epoch}=h.observe(principal);
+    const request=h.industry(principal,{epoch,version:0});
+    await started;
+    try{
+      await h.pause(principal,{epoch,paused:true});
+      await h.pause(principal,{epoch,paused:false});
+    }finally{release({index:0,lanes:[2,2,1]});}
+    await expect(request).rejects.toThrow('LIFE_INDUSTRY_STALE');
+    expect(h.observe(principal).industry.version).toBe(0);
+  });
+}),30000);
