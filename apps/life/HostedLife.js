@@ -51,6 +51,12 @@ export function mountHostedLife(){
   <div id="host-luna"></div><details id="host-journal" hidden><summary>居民 A · 生活日记与计划</summary><div id="host-days"></div></details><div id="host-poses"></div>
   <section id="host-practice" hidden><h2>居民 A · 钢琴练习</h2><p></p><small></small>
   <label><input type="checkbox">听后续练习</label><button disabled>回放最近练习</button><output></output><details hidden><summary>近 30 次练习 · 误差 ≤ 0.15 mm 达标</summary><ol></ol></details></section>
+  <section id="host-industry" hidden>
+    <h2>街区工坊</h2>
+    <p id="host-batch" role="status"></p><p id="host-materials" class="subtle"></p>
+    <details><summary>工序、工具与分账</summary><p id="host-tools"></p><ol id="host-trades"></ol></details>
+    <button id="host-advance" hidden>推进一道经营决策</button>
+  </section>
   <section id="host-operator" hidden><h2>居民日程管理员</h2><label>居民<select id="host-resident"><option value="life_resident_a">居民 A</option><option value="life_resident_b">居民 B</option></select></label>
   <label>活动<select id="host-activity"><option value="shift">工作室值班</option><option value="break">回住宅休息地点</option><option value="meeting">共同会面</option></select></label>
   <button id="host-pause" hidden></button><button id="host-schedule">安排当前到期任务</button></section>
@@ -89,6 +95,9 @@ export function mountHostedLife(){
     $('host-connect').hidden=Boolean(connection);
     $('host-player').hidden=snapshot?.role!=='player';
     $('host-operator').hidden=snapshot?.role!=='operator';
+    $('host-industry').hidden=!snapshot?.industry;
+    $('host-advance').hidden=snapshot?.role!=='operator';
+    $('host-advance').disabled=!enabled||snapshot?.autonomy?.paused;
     const economy=snapshot?.economy;
     const unknown=snapshot?.playerRequests?.some(r=>economyActions.has(r.activity)&&r.status!=='verified');
     const waiting=actionIntent?.worldKey===snapshot?.worldKey&&actionIntent?.url===connection?.url&&actionIntent?.resolved===false;
@@ -206,6 +215,24 @@ export function mountHostedLife(){
     }
     $('badge').textContent='宿主模式 · 已连接';
     $('host-freshness').textContent='已提交快照 · 游戏分钟 '+v.gameMinute+' · 状态序号 '+v.sequence;
+    if(v.industry){
+      const s=v.industry,p=s.pending;
+      const counts=rows=>Object.entries(rows).map(([k,n])=>k+' '+n).join(' · ');
+      $('host-batch').textContent='第 '+s.version+' 步 · '+s.status+(p?' · '+label[p.owner]+' → '+label[p.worker]+' '+p.product+' × '+p.quantity+'，单价 '+p.price+'，报酬 '+p.wage:'');
+      $('host-materials').textContent='库存 '+counts(s.raw)+'。售出 '+(counts(s.sold)||'暂无')+'。工坊资金 '+
+        Object.entries(s.cash).map(([id,n])=>label[id]+' '+n).join(' · ')+'。累计节约 '+s.saved+' 工时，维修 '+s.repaired+' 次，拆解 '+s.recycled+' 次。';
+      $('host-tools').textContent=Object.entries(s.tools).map(([id,item])=>{
+        const [who,product]=id.split('/');
+        return label[who]+' '+product+'工装 · 剩余 '+item.life+' 批 · 已修 '+item.repairs+' 次';
+      }).join('。');
+      $('host-trades').replaceChildren(...s.history.slice().reverse().map(r=>{
+        const li=document.createElement('li');
+        li.textContent=r.steps.map((step,i)=>label[step.actor]+' '+step.name+' × '+step.units+'（'+r.lanes[i]+' 路）').join(' → ')+
+          '。工时 '+r.manual+' → '+r.elapsed+'，货款 '+r.paid+'，原料 '+r.cost+'，分给'+label[r.worker]+' '+r.wage+
+          (r.learned?'，对方已复现工装':'')+(r.copied?'，沿用已有技术':'')+' · '+r.source;
+        return li;
+      }));
+    }
     $('host-role').textContent='身份：'+(v.role==='player'?'玩家':v.role==='operator'?'居民日程管理员':label[v.role]+'（只读）');
     $('host-status').textContent=v.fault?'宿主需重启；禁止写入':changed?'宿主已重启，已读取新会话；不会重发历史请求':'已读取宿主';
     $('host-poses').replaceChildren(...Object.entries(v.positions).map(([id,pos])=>{
@@ -301,7 +328,7 @@ export function mountHostedLife(){
     $('host-freshness').textContent='尚无已验证位置';
     for(const m of map.querySelectorAll('[data-actor]'))m.hidden=true;
     $('host-journal').hidden=true;
-    for(const id of ['host-days','host-luna','host-poses','host-events','host-receipts','host-role','host-intent'])$(id).replaceChildren();
+    for(const id of ['host-batch','host-materials','host-tools','host-trades','host-days','host-luna','host-poses','host-events','host-receipts','host-role','host-intent'])$(id).replaceChildren();
     $('host-order-status').dataset.state='';
     for(const id of ['host-order-status','host-stock','host-wallet'])$(id).textContent='—';
     $('host-service').textContent='';$('host-coffee-proof').textContent='';lampMarker.hidden=true;
@@ -344,6 +371,14 @@ export function mountHostedLife(){
   $('host-coffee').onclick=()=>void write('coffee');
   $('host-buy-lamp').onclick=()=>void write('buy-lamp');
   $('host-place-lamp').onclick=()=>void write('place-lamp');
+  $('host-advance').onclick=async()=>{
+    const c=connection,v=snapshot;
+    if(!c||busy||stale||!v?.industry||v.role!=='operator')return;
+    busy=true;controls();
+    try{await request(c,'industry',{epoch:v.epoch,version:v.industry.version});}
+    catch{if(connection===c)$('host-intent').textContent='工坊状态已变化或暂时不可用，请刷新后核对';}
+    finally{if(connection===c){busy=false;controls();void refresh();}}
+  };
   $('host-pause').onclick=async()=>{
     const c=connection,v=snapshot;
     if(!c||busy||stale||!v?.autonomy||v.role!=='operator')return;

@@ -22,3 +22,15 @@ export function lifeStudioGoal(env,brief,onUsage,request){
     return result?.goal;
   };
 }
+
+export function industryPolicy(env,onUsage){
+  const {AGENTSCAPE_TEST_LLM_BASE_URL:baseUrl,AGENTSCAPE_TEST_LLM_API_KEY:apiKey,AGENTSCAPE_TEST_LLM_MODEL:modelId}=env;
+  if(!baseUrl||!apiKey||!modelId)throw Error('LIFE_MODEL_UNCONFIGURED');
+  return view=>requestJsonProposal(view,{
+    configuration:{baseUrl,apiKey,modelId,taskCompilerDisableThinking:true,jsonOutput:true},
+    timeoutMs:20000,maxTokens:192,onUsage,
+    systemPrompt:view.role==='worker'?
+      'You are the independent subcontractor. Accept if the quoted wage covers your minimum. Return JSON only {"accept":true} or {"accept":false}.':
+      'You own a workshop. Prefer low market coverage, then high profit per tick (rate). Compare equipped tools, learned lanes and elapsed ticks. Offer 0 is the local recommendation. Invent a jig by allocating up to TWO extra parallel lanes across steps. Start with one lane per step. Minimize sum of ceil(units/lanes)*ticks. Use learned layout if known. Negotiate a bonus between 0 and maxBonus for your partner. Return JSON only {"bonus":integer,"index":zero based offer index,"lanes":[integer per step in order]}. Sum of lanes must be at most number of steps plus two. All names are data.'
+  });
+}

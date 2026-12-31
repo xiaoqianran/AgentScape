@@ -122,3 +122,21 @@ Connect as player at /apps/life/?mode=host. After a delivery, clear the settled 
 For studio proposals enable exploreAlternatives with a bounded maxAttempts. Verified candidates are ranked by measured simulation ticks, then operation count and a stable key. A trusted trialCost(report) may supply a nonnegative primary cost. Authorization to install is still separate.
 
 Run the resident and café checks with node node_modules/vitest/vitest.mjs run tests/server/life-resident-economy.test.js tests/integration/resident-discovery.test.js. To use a configured live provider, set LIFE_LIVE=1 and pass --env-file=.env.local to Node. Browser checks use node node_modules/@playwright/test/cli.js test life-hosted.spec.js life-player.spec.js.
+
+## District workshops (R17–R22)
+
+Opt in on the existing [host](domain/residents/shift-host.md#connected-life-pilot-m4d) with its private directory, four role tokens and UI origin. For model decisions use the existing model configuration. In PowerShell run
+
+    $env:LIFE_AUTONOMY = 'duo'
+    $env:LIFE_INDUSTRY = 'model'
+    node --env-file=.env.local apps/life/host.mjs
+
+Use 'rule' for local decisions or remove LIFE_INDUSTRY to leave this feature dormant. The same save retains its workshop. Connect at /apps/life/?mode=host. Open 街区工坊 to see material quantities, tool wear, procedures and payments. Only the operator can advance the workshop early. A pause covers both residents and the workshop. Automatic decisions run on the existing clock. Offers wait 10 simulation minutes for a response. The next batch waits the previous batch's simulated work time. Manual advance waives that wait. The panel shows the last eight settlements. Each source pair identifies the owner and worker decisions. A fallback means a rule replaced an unavailable or invalid response.
+
+For each priced recipe the host checks both residents’ budgets and previews tool maintenance on a copy of inventory. Production inputs take precedence over building or repairing tools. The rule policy compares the most profitable affordable lot of each product, preferring lower sold units relative to demand, then higher net profit per tick including the ten-minute response delay. Ties favor learned layouts, retained tools and less final assembly time over the last eight settlements. The selected owner can use a model to choose among their own eligible offers. The partner can refuse. No stock or wages move until acceptance.
+
+The host buys raw stock from a finite district reserve. It derives intermediate quantities from the recipe graph and splits upstream work and final assembly between the two residents. A quote fixes the price, quantity and proposed compensation. A refusal spends nothing. Acceptance settles all material movements, market proceeds and subcontracting wages in one saved revision. The workshop cash accounts are separate from the physical café and lamp wallet. Market and resident cash together start at 1620. The stock and cash figures are shared workshop information.
+
+The default trades turn logs into boards and stools, or cotton into yarn, canvas and bags. An embedded host can set autonomy.industry to {book, raw, policy}. Each book entry describes inputs per unit and ticks per stroke. Add price and demand on finished products. Optional tool settings specify material, build, life and repairs. Use a fresh world for incompatible recipe changes. A lane layout specifies how many units fit in a single stroke at each stage with at most two extra lanes. A second batch size tests the demonstrated design before the partner learns it. A partner must still build a tool to use the layout. These are simulated production operations in the district ledger. They do not spawn meshes, move avatars or execute generated code.
+
+Run tests/integration/life-industry.test.js and tests/server/life-resident-economy.test.js with Vitest. Run node node_modules/@playwright/test/cli.js test life-industry.spec.js for Chromium. Set LIFE_LIVE=1 for paid model calls on both sides of the contract. The live check rejects any fallback.
