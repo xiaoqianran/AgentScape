@@ -91,7 +91,7 @@ function quote(s,book,product,discount){
   const wage=Math.ceil(steps.slice(0,-1).reduce((n,r)=>n+r.ticks*r.units,0)/6);
   const profit=(price-discount)*quantity-cost-wage;
   if(profit<=0)return;
-  return {product,price:price-discount,quantity,cost,wage,profit,steps};
+  return {product,price:price-discount,quantity,cost,wage,profit,steps,raw};
 }
 
 function prototype(steps){
@@ -111,19 +111,57 @@ async function decide(policy,view,local){
   catch{return {value:local,source:'fallback'};}
 }
 
+const responseTicks=10;
+function prepareTool(s,book,product,tool,raw){
+  const spec=book[product].tool??standardTool;
+  const spare=()=> (s.raw[spec.material]??0)-(raw[spec.material]??0);
+  const manage=action=>maintain(s.tools,tool,action,s.raw,spec);
+  if(s.tools[tool]?.life===0){
+    if(s.tools[tool].repairs<spec.repairs&&spare()>0){manage('repair');s.repaired++;}
+    else{manage('recycle');s.recycled++;}
+  }
+  if(!s.tools[tool]&&spare()>=spec.build)manage('build');
+  return !!s.tools[tool];
+}
+
+// Compare executable batches without reserving stock or wearing actual tools.
+function opportunities(s,book){
+  const rows=[];
+  const workload=new Map(residentIds.map(id=>[id,s.history.reduce((sum,r)=>
+    sum+(r.owner===id?r.steps.at(-1)?.ticks??0:0),0)]));
+  for(const [product,recipe] of Object.entries(book)){
+    if(!recipe.price)continue;
+    const quotes=[0,1].map(d=>quote(s,book,product,d)).filter(Boolean);
+    for(const owner of residentIds){
+      const tool=key(owner,product),learned=s.knowledge[tool],cash=s.cash[owner];
+      for(const {raw,...o} of quotes){
+        const spare=cash-o.cost-o.wage;
+        if(spare<0)continue;
+        const trial={raw:{...s.raw},tools:{[tool]:s.tools[tool]&&{...s.tools[tool]}},repaired:0,recycled:0};
+        const equipped=prepareTool(trial,book,product,tool,raw);
+        const lanes=equipped?learned??prototype(o.steps):o.steps.map(()=>1);
+        const {elapsed}=manufacture(book,o,trial.raw,lanes);
+        const rate=o.profit/(responseTicks+elapsed),coverage=(s.sold[product]??0)/recipe.demand;
+        rows.push({...o,owner,learned,equipped,elapsed,rate,coverage,maxBonus:Math.min(Math.floor(o.profit/4),spare),
+          retained:!!s.tools[tool]&&!trial.recycled});
+      }
+    }
+  }
+  // Prefer the most profitable affordable lot per trade before comparing trades.
+  const best=new Map();
+  for(const r of rows)best.set(r.product,Math.max(best.get(r.product)??0,r.profit));
+  return rows.sort((a,b)=>Number(b.profit===best.get(b.product))-Number(a.profit===best.get(a.product))||
+    a.coverage-b.coverage||b.rate-a.rate||Number(!!b.learned)-Number(!!a.learned)||Number(b.retained)-Number(a.retained)||
+    workload.get(a.owner)-workload.get(b.owner));
+}
+
 async function offer(s,book,policy){
-  // Finish a rotation across trades before handing the workshop to the partner.
-  const last=s.history.at(-1);
-  const training=last?.learned&&Object.keys(book).some(p=>book[p].price&&!s.knowledge[key(last.owner,p)]);
-  const owner=last?(training?last.owner:last.worker):residentIds[0];
-  const worker=residentIds.find(id=>id!==owner);
-  const offers=Object.keys(book).filter(p=>book[p].price).flatMap(p=>[0,1].map(d=>quote(s,book,p,d)))
-    .filter(o=>o&&s.cash[owner]>=o.cost+o.wage)
-    .sort((a,b)=>(s.sold[a.product]??0)/book[a.product].demand-(s.sold[b.product]??0)/book[b.product].demand||b.profit-a.profit);
+  const offers=opportunities(s,book);
   if(!offers.length){s.status='原料或资金不足，停止接单';return;}
-  const choices=offers.map(o=>({...o,maxBonus:Math.min(Math.floor(o.profit/4),s.cash[owner]-o.cost-o.wage),learned:s.knowledge[key(owner,o.product)]}));
+  const {owner}=offers[0],worker=residentIds.find(id=>id!==owner);
+  const choices=offers.filter(o=>o.owner===owner);
   const local={index:0,lanes:choices[0].learned??prototype(choices[0].steps)};
-  const decision=await decide(policy,{role:'owner',owner,worker,cash:s.cash[owner],sold:s.sold,offers:choices},local);
+  const decision=await decide(policy,{role:'owner',owner,worker,cash:s.cash[owner],sold:{...s.sold},offers:structuredClone(choices)},local);
   const proposal=decision.value;
   let index=Number.isInteger(proposal?.index)?proposal.index:-1;
   if(!choices[index]){index=0;decision.source='fallback';}
@@ -146,26 +184,19 @@ async function fulfill(s,book,policy){
   const fresh=quote(s,book,product,book[product].price-price);
   if(!fresh||fresh.quantity!==quantity||fresh.cost!==cost||wage<fresh.wage||wage>fresh.wage+Math.floor(fresh.profit/4)||
     s.cash[owner]<wage+cost||worker===owner||tool!==key(owner,product))throw Error('LIFE_INVALID_CONTRACT');
-  const reply=await decide(policy,{role:'worker',order,minimum:fresh.wage}, {accept:wage>=fresh.wage});
+  const reply=await decide(policy,{role:'worker',order:structuredClone(order),minimum:fresh.wage}, {accept:wage>=fresh.wage});
   if(typeof reply.value?.accept!=='boolean'){reply.source='fallback';reply.value={accept:wage>0};}
   s.pending=null;
   if(!reply.value.accept){s.status='受托人拒绝，未扣款';return;}
   const inherited=!!s.knowledge[tool]&&!s.tools[tool];
-  const spec=book[product].tool??standardTool;
-  const manage=action=>maintain(s.tools,tool,action,s.raw,spec);
-  if(s.tools[tool]?.life===0){
-    if(s.tools[tool].repairs<spec.repairs&&s.raw[spec.material]>0){manage('repair');s.repaired++;}
-    else{manage('recycle');s.recycled++;}
-  }
-  if(!s.tools[tool]&&s.raw[spec.material]>=spec.build)manage('build');
-  const equipped=!!s.tools[tool];
+  const equipped=prepareTool(s,book,product,tool,fresh.raw);
   const lanes=equipped?order.lanes:order.lanes.map(()=>1);
   const {stock,elapsed,manual,steps}=manufacture(book,order,s.raw,lanes);
   if(stock[product]!==quantity)throw Error('LIFE_OUTPUT_MISMATCH');
   delete stock[product];
   const pupil=key(worker,product);
   let learned=false;
-  if(equipped)manage('use');
+  if(equipped)maintain(s.tools,tool,'use',s.raw,book[product].tool);
   if(equipped&&elapsed<manual){
     s.knowledge[tool]=lanes;
     // Reproduce the demonstrated lane layout on a different batch.
@@ -191,6 +222,6 @@ export async function industryTurn(previous,minute,{book=districtTrades,policy}=
   if(s.pending)await fulfill(s,book,policy);
   else await offer(s,book,policy);
   s.version++;
-  s.next=minute+(s.pending?10:s.history.at(-1)?.elapsed??30);
+  s.next=minute+(s.pending?responseTicks:s.history.at(-1)?.elapsed??30);
   return industrySchema.parse(s);
 }

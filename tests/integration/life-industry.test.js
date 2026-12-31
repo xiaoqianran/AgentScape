@@ -71,3 +71,41 @@ it('runs a new trade from content alone and completes a smaller final lot',async
   expect(s.history[1].copied).toBe(true);
   expect((await industryTurn(s,s.next,{book})).pending).toBeNull();
 });
+
+it('finds a solvent owner and compares actual equipment without spending on quotes',async()=>{
+  const s=newIndustry({原木:10,零件:0});
+  const [a,b]=Object.keys(s.cash);
+  s.cash[a]=0;
+  expect((await industryTurn(s,0)).pending.owner).toBe(b);
+  s.cash[a]=60;
+  s.tools[b+'/木凳']={life:1,repairs:0};
+  const quote=await industryTurn(s,0);
+  expect(quote.pending.owner).toBe(b);
+  expect(quote.tools).toEqual(s.tools);
+  expect(quote.raw).toEqual(s.raw);
+  s.tools[b+'/木凳'].life=0;
+  expect((await industryTurn(s,0)).pending.owner).toBe(a);
+});
+
+it('recognizes learned skills and reserves recipe inputs ahead of new tooling',async()=>{
+  const book={tile:{inputs:{clay:1},price:9,demand:4,ticks:6,tool:{material:'clay',build:2,life:2,repairs:1}}};
+  const s=newIndustry({clay:7}),b=Object.keys(s.cash)[1];
+  s.knowledge[b+'/tile']=[3];
+  const q=await industryTurn(s,0,{book});
+  expect(q.pending.owner).toBe(b);
+  s.raw.clay=5;
+  const offer=await industryTurn(s,0,{book});
+  const done=await industryTurn(offer,10,{book});
+  expect(done.raw.clay).toBe(0);
+  expect(done.tools).toEqual({});
+  expect(done.history[0].elapsed).toBe(done.history[0].manual);
+});
+
+it('compares time-adjusted returns and reconsiders unmet demand',async()=>{
+  const book={slow:{inputs:{ore:1},ticks:100,price:12,demand:4},fast:{inputs:{ore:1},ticks:1,price:10,demand:4}};
+  let s=newIndustry({ore:12});
+  s=await industryTurn(s,0,{book});
+  expect(s.pending.product).toBe('fast');
+  s=await industryTurn(s,10,{book});
+  expect((await industryTurn(s,s.next,{book})).pending.product).toBe('slow');
+});
