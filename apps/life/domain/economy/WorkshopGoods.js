@@ -2,9 +2,9 @@ import {forms,standRecipe} from './StandDesign.js';
 export {forms};
 // Previous saves keep their chairs. Only local geometry can enter the projection.
 export const racks=[16,12,16,12];
-const standId=(index,form,turn)=>'workshop_stand_'+index+'_'+form+(turn?'_turn':'');
+const standId=(index,form,turn,legacy=false)=>'workshop_stand_'+(legacy?'':'v2_')+index+'_'+form+(turn?'_turn':'');
 export const stands=Object.fromEntries(racks.flatMap((_,i)=>forms.flatMap(form=>
-  [false,true].map(turn=>[standId(i,form,turn),{form,turn}]))));
+  [false,true].flatMap(turn=>[false,true].map(legacy=>[standId(i,form,turn,legacy),{form,turn,legacy}])))));
 export const displayAssets=Object.fromEntries([...Object.keys(stands).map(id=>[id,'stand']),...racks.flatMap((_,i)=>[
   ['workshop_seat_'+i,'chair'],...forms.map(asset=>[asset+'_'+i,asset])
 ])]);

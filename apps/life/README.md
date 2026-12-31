@@ -160,3 +160,7 @@ The host saves inventory, jobs, possession and scene together. A blocked handoff
 A personal delivery needs a free support. The maker sizes a compact stand from the product collider and builds a centre post or two side panels. The host tests the actual pickup and placement sequence in a disposable copy of the committed district. A placement space or approach correction failure allows one redesign using the rotating footprint and a wider support. Unrelated failures stop the transaction. No proposal executes arbitrary code or bypasses approval for external creations.
 
 Only an independently verified live handoff commits the stand, product, design and payment. Makers remember the successful design across restarts. A buyer needs both direct observation and verified practice to reuse a widened design when acting as maker. Reuse still requires a fresh trial. The browser reconstructs only allowlisted local geometry. Older chair deliveries remain readable. The four placement locations are unchanged.
+
+### 组合支撑结构
+
+新订单按台面跨度分配支腿，长排支腿之间加横撑。货物高度超过短边时，三侧增加挡边，正面留给取放。挡边不占用可放置区域。旧订单由原 ID 重建旧结构。所有部件共享渲染和碰撞尺寸，试放验证可达性与支撑关系，固定刚体不模拟断裂或实际承重极限。
