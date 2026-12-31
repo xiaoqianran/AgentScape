@@ -32,6 +32,7 @@ L0 只描述“现在是什么”，不保存演进故事。
 
 目录：[`architecture/`](architecture/)
 
+- [`architecture/resident-spatial-memory.md`](architecture/resident-spatial-memory.md) — 居民独立认知地图、空间经历、记忆与权威世界边界（已采纳设计，待实现）。
 - [`architecture/world-runtime.md`](architecture/world-runtime.md) — Physics / Spatial / Navigation / Locomotion / Interaction / Rendering 的系统边界。
 - [`architecture/multi-repository.md`](architecture/multi-repository.md) — 多仓库职责边界。
 - [`architecture/observability.md`](architecture/observability.md) — Observatory / developer runtime observability。
