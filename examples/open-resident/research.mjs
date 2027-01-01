@@ -60,19 +60,32 @@ export async function researchExample({live=false}={}){
     now:()=>1700000000000+minute*60000,pollMs:999999,autonomy:{policy:policies[0],openEnded:true,research:{peerPolicy:policies[1]},affordances}},serve);
   const wake=async(host,at,phase)=>{minute=at;review=phase;await host.wake(principal);return host.observe(principal);};
   try{
-    policies=live?[lifeModelPolicy(process.env),lifeModelPolicy(process.env)]:[policy,peerPolicy];
     if(live){
+      const limit=Number(process.env.LIFE_LIVE_MAX_REQUESTS??16);
+      if(!Number.isSafeInteger(limit)||limit<1||limit>32)throw Error('LIFE_LIVE_MAX_REQUESTS must be 1–32');
+      let requests=0;
+      const request=(url,options)=>{
+        if(requests>=limit)throw Error('LIFE_LIVE_REQUEST_LIMIT');
+        requests++;return fetch(url,options);
+      };
+      policies=[lifeModelPolicy(process.env,undefined,request),lifeModelPolicy(process.env,undefined,request)];
       // Explicit CLI opt-in only. No staged decisions or forced publication.
       const turns=[];
       for(const start of [0,1440])await open(async host=>{
-        for(let t=0;t<4;t++){
+        for(let t=0;t<4&&requests<limit;t++){
           const s=await wake(host,start+60*t,'free');
-          turns.push({minute:s.gameMinute,A:s.autonomy.history.at(-1),B:s.peerState?.history.at(-1)});
+          const at=s.gameMinute,result=state=>{
+            const outcome=state?.history.at(-1);
+            return outcome?.minute===at?outcome:null;
+          },rejection=state=>state?.lastProposalRejection?.minute===at?state.lastProposalRejection:null;
+          turns.push({minute:at,A:result(s.autonomy),B:result(s.peerState),
+            ARejection:rejection(s.autonomy),BRejection:rejection(s.peerState)});
         }
       });
       const state=await open(host=>host.observe(principal));
-      return {policy:'configured language model',turns,questions:state.research?.questions??[],findings:state.research?.findings??[]};
+      return {policy:'configured language model',requests,turns,questions:state.research?.questions??[],findings:state.research?.findings??[]};
     }
+    policies=[policy,peerPolicy];
     await open(async host=>{
       const start=await wake(host,0,'wait');
       assert.equal(start.autonomy.history.at(-1).status,'blocked');

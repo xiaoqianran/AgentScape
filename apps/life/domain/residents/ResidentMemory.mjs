@@ -57,7 +57,7 @@ export function assertUseEpisodeScope(state,scope){
   if(!state)return;
   if(!validMinute(scope?.gameMinute))throw fail('LIFE_MEMORY_SCOPE_MISMATCH');
   const day=dayOf(scope.gameMinute),index=state.memory?.useEpisodes;
-  if(state.history.some(e=>e.minute>scope.gameMinute)||state.memory?.days.some(row=>row.day>day)||
+  if(state.lastProposalRejection?.minute>scope.gameMinute||state.history.some(e=>e.minute>scope.gameMinute)||state.memory?.days.some(row=>row.day>day)||
     Object.values(state.memory?.milestones??{}).some(seen=>seen>day))throw fail('LIFE_MEMORY_FUTURE');
   if(!index)return;
   if(!matchesScope(index,scope))throw fail('LIFE_MEMORY_SCOPE_MISMATCH');

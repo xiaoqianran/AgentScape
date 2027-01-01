@@ -36,6 +36,7 @@ export const residentState=z.strictObject({
   piano:skillSchema.optional(),
   memory:memorySchema(action).optional(),
   totals:z.strictObject({verified:count,blocked:count}).optional(),
+  lastProposalRejection:z.strictObject({minute:count,message:z.string().min(1).max(256)}).optional(),
   paused:z.boolean(),energy:count.max(100),enjoyment:count.max(100),next:count,
   calls:count,day:count,history:z.array(historyEntry).max(8)
 });
@@ -68,7 +69,8 @@ export function opportunities(state,minute,location,finance,profile,allowRepeat=
 export function plan(state,minute,location,finance,profile,open){
   const {day,calls,actions}=opportunities(state,minute,location,finance,profile,!!open);
   const context={day,piano:lesson(state.piano),minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,
-    history:residentPolicyHistory(state.history,{exploration:!!open})};
+    history:residentPolicyHistory(state.history,{exploration:!!open}),
+    ...(open&&state.lastProposalRejection&&state.lastProposalRejection.minute>(state.history.at(-1)?.minute??-1)?{lastProposalRejection:state.lastProposalRejection}:{})};
   // No district agenda, idle suppression or automatic preference in an open
   // round. Recovery retains its single required action and needs no model.
   if(open&&!needsRecovery(state)){

@@ -52,45 +52,86 @@ export function explorationView(state,scope,position){
 }
 
 const update={study:questionInput.optional(),intention:intention.nullable().optional()};
-const proposal=z.union([
-  z.strictObject({actionId:z.string(),brief:brief.optional(),...update}),
-  z.strictObject({moveTo:point,rememberAs:name.optional(),...update}),
-  z.strictObject({...tryProcedure,publish:predictionInput.optional(),revises:z.uuid().optional(),...update}),
-  z.strictObject({retest:z.uuid(),targets:reuseProcedure.targets,...update}),
-  z.strictObject({...reuseProcedure,...update}),
-  z.strictObject({returnTo:name,...update})
-]);
+const variants={
+  activity:z.strictObject({actionId:z.string(),brief:brief.optional(),...update}),
+  move:z.strictObject({moveTo:point,rememberAs:name.optional(),...update}),
+  experiment:z.strictObject({...tryProcedure,publish:predictionInput.optional(),revises:z.uuid().optional(),...update}),
+  retest:z.strictObject({retest:z.uuid(),targets:reuseProcedure.targets,...update}),
+  repeat:z.strictObject({...reuseProcedure,...update}),
+  return_to:z.strictObject({returnTo:name,...update})
+};
+const proposal=z.union(Object.values(variants));
 
-export function openDecision(view,value,procedures,book,history){
+function oneOf(values){return values.length===1?z.literal(values[0]):z.union(values.map(value=>z.literal(value)));}
+// This is the offered interface, not an authorization token. The executor
+// still checks the same strict input, scope, current grants and live bindings.
+export function openProposalTools(view){
+  const e=view.exploration,r=e.research,tools=[];
+  const origin=(view.history??[]).filter(h=>h.minute<view.minute&&(h.status==='blocked'||h.action==='experiment'&&h.status==='verified')).map(h=>h.minute);
+  const common={intention:update.intention,...(r&&origin.length?{study:questionInput.extend({fromMinute:oneOf(origin)}).optional()}: {})};
+  const offer=(name,description,shape)=>tools.push({name,description,schema:z.strictObject({...shape,...common})});
+  offer('activity','Choose one listed actionId.',{actionId:z.enum(view.actions)});
+  if(e.workshop&&view.actions.includes(e.workshop))offer('workshop','Request a private design trial, not a finding.',{actionId:z.literal(e.workshop),brief});
+  offer('move','Move to [x,z] metres within exploration.bounds; rememberAs only saves a reached place.',{moveTo:z.array(z.number()).length(2),rememberAs:name.optional()});
+  if(e.places?.length)offer('return_to','Return to a personally reached place.',{returnTo:z.enum(e.places.map(p=>p.name))});
+  const visible=(e.visible??[]).filter(o=>o.operations?.length);
+  if(visible.length){
+    const ids=z.enum(visible.map(o=>o.id)),targets=z.array(ids).min(1).max(8);
+    const ops=visible.flatMap(o=>o.operations);
+    const steps=z.array(tryProcedure.trySteps.element.extend({target:ids,partName:z.enum([...new Set(ops.map(o=>o.partName))]),name:z.enum([...new Set(ops.map(o=>o.name))])})).min(1).max(16);
+    const revisions=r?.findings.filter(f=>f.author===r.actor&&f.status==='disputed').map(f=>f.id)??[];
+    const publish=r?.publication.open&&(r.question||origin.length)&&ops.some(o=>Number.isFinite(o.coordinate));
+    offer('experiment','Try listed target/partName/name combinations; learnAs saves the verified steps. publish predicts signed net joint displacement across the sequence (metres or radians); requires learnAs and a grounded study.',{...tryProcedure,trySteps:steps,
+      ...(publish?{publish:predictionInput.optional(),...(revisions.length?{revises:z.enum(revisions).optional()}:{})}:{})});
+    if(e.procedures?.length)offer('repeat','Bind learned procedure slots to distinct compatible visible objects.',{repeat:z.enum(e.procedures.map(p=>p.name)),targets});
+    const peer=r?.findings.filter(f=>f.author!==r.actor&&f.status!=='disputed').map(f=>f.id)??[];
+    if(peer.length)offer('retest','Independently measure another author’s finding on different compatible objects; a miss disputes it.',{retest:z.enum(peer),targets});
+  }
+  return tools;
+}
+
+export function openDecision(view,value,procedures,book,history,reject=()=>null){
   const parsed=proposal.safeParse(value);
-  if(!parsed.success)return null;
+  if(!parsed.success){
+    const kinds=Object.entries({activity:'actionId',move:'moveTo',experiment:'trySteps',repeat:'repeat',retest:'retest',return_to:'returnTo'})
+      .filter(([,field])=>value&&Object.hasOwn(value,field));
+    if(kinds.length!==1)return reject('Choose exactly one of actionId, moveTo, trySteps, repeat, retest, returnTo.');
+    const schema=variants[kinds[0][0]],issue=schema.safeParse(value).error?.issues[0];
+    const field=issue?.path[0];
+    return reject(field&&Object.hasOwn(schema.shape,field)?'Invalid '+field+'; match its input schema.':
+      'Unexpected fields; allowed inputs: '+Object.keys(schema.shape).join(', ')+'.');
+  }
   const input=parsed.data;
   const change=input.intention===undefined?{}:{intention:input.intention};
   const research=view.exploration.research;
   if(input.study){
     const study=research&&groundQuestion(input.study,history??[]);
-    if(!study||study.origin.minute>=view.minute)return null;
+    if(!study||study.origin.minute>=view.minute)return reject('study.fromMinute must cite your own earlier blocked action or verified experiment.');
     change.study=study;
   }
-  if(input.publish&&(!research?.publication.open||!input.learnAs||!change.study&&!research.question))return null;
-  if(input.revises&&(!input.publish||!book?.findings.some(f=>f.id===input.revises&&f.counterexample&&f.demonstration.actor===research.actor)))return null;
+  if(input.publish){
+    if(!research?.publication.open)return reject('Publishing is unavailable in this round.');
+    if(!input.learnAs)return reject('publish requires learnAs for the new procedure.');
+    if(!change.study&&!research.question)return reject('publish requires a grounded research question: add study.fromMinute from your earlier blocked action or verified experiment and study.question, or omit publish.');
+  }
+  if(input.revises&&(!input.publish||!book?.findings.some(f=>f.id===input.revises&&f.counterexample&&f.demonstration.actor===research.actor)))return reject('revises must identify your own disputed finding and accompany publish.');
   if('retest' in input){
     const f=research&&book?.findings.find(f=>f.id===input.retest);
-    if(!canRetest(f,research?.actor,input.targets))return null;
+    if(!canRetest(f,research?.actor,input.targets))return reject('retest must use another author’s non-disputed finding and different targets.');
     const procedure=procedures?.prepare({repeat:f.id,targets:input.targets},[{name:f.id,steps:f.steps}],f.prediction);
-    return procedure?{action:'experiment',procedure,retest:f.id,...change}:null;
+    return procedure?{action:'experiment',procedure,retest:f.id,...change}:reject('Procedure unavailable: check current visible target, partName, operation, slot bindings and predicted joint.');
   }
   if('trySteps' in input||'repeat' in input){
     const procedure=procedures?.prepare(input,view.exploration.procedures,input.publish);
-    return procedure?{action:'experiment',procedure,...(input.publish?{publish:input.publish}:{}),...(input.revises?{revises:input.revises}:{}),...change}:null;
+    return procedure?{action:'experiment',procedure,...(input.publish?{publish:input.publish}:{}),...(input.revises?{revises:input.revises}:{}),...change}:reject('Procedure unavailable: check current visible target, partName, operation, slot bindings and predicted joint.');
   }
   if('actionId' in input){
-    if(!view.actions.includes(input.actionId))return null;
-    if(input.brief&&input.actionId!==view.exploration.workshop)return null;
+    if(!view.actions.includes(input.actionId))return reject('actionId is not currently offered.');
+    if(input.brief&&input.actionId!==view.exploration.workshop)return reject('brief is only accepted for the offered workshop.');
     return {action:input.actionId,...(input.brief?{brief:input.brief}:{}),...change};
   }
   const target='moveTo' in input?input.moveTo:view.exploration.places.find(p=>p.name===input.returnTo)?.point;
-  if(!target)return null;
+  if(!target)return reject('returnTo must name a previously reached place.');
   return {action:'explore',target:[...target],...('rememberAs' in input?{rememberAs:input.rememberAs}:{}),...change};
 }
 

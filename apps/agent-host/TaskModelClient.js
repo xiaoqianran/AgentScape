@@ -35,7 +35,7 @@ export function requestTaskProposal(prompt,options){
   return requestJsonProposal({request:prompt},{...options,systemPrompt:PROMPT});
 }
 export async function requestJsonProposal(input,{configuration,signal,request=fetch,timeoutMs,systemPrompt,maxTokens=2048,onUsage,
-  continuation=[],onMessages,onCompletion}) {
+  continuation=[],onMessages,onCompletion,tools}) {
   const controller=new AbortController();
   const abort=()=>controller.abort();
   const deadline=Math.min(60000,Math.max(1000,Number(timeoutMs)||15000));
@@ -61,10 +61,10 @@ export async function requestJsonProposal(input,{configuration,signal,request=fe
     const response=await request(url.toString(),{
       method:'POST',signal:controller.signal,
       headers:{authorization:'Bearer '+configuration.apiKey,'content-type':'application/json'},
-      body:JSON.stringify({model,max_tokens:maxTokens,...(configuration.jsonOutput?{response_format:{type:"json_object"}}:{}),...(direct?{chat_template_kwargs:{enable_thinking:false}}:{}),
+      body:JSON.stringify({model,max_tokens:maxTokens,...(tools?{tools,tool_choice:"required",parallel_tool_calls:false}:configuration.jsonOutput?{response_format:{type:"json_object"}}:{}),...(direct?{chat_template_kwargs:{enable_thinking:false}}:{}),
         messages})
     });
-    if(!response.ok)throw new Error('TASK_COMPILER_UPSTREAM_FAILED');
+    if(!response.ok)throw new Error(tools&&[400,422,501].includes(response.status)?'TASK_COMPILER_TOOL_UNSUPPORTED':'TASK_COMPILER_UPSTREAM_FAILED');
     const raw=await response.text();
     if(raw.length>65536)throw new Error('TASK_COMPILER_RESPONSE_TOO_LARGE');
     const payload=JSON.parse(raw);
@@ -79,6 +79,15 @@ export async function requestJsonProposal(input,{configuration,signal,request=fe
       totalTokens:Number.isSafeInteger(total)&&total>=0?total:null});
     if(redacted)throw new Error('TASK_COMPILER_RESPONSE_CREDENTIAL');
     if(completion?.finish_reason==='length')throw new Error('TASK_COMPILER_OUTPUT_TRUNCATED');
+    if(tools){
+      const calls=completion?.message?.tool_calls;
+      if(!Array.isArray(calls)||!calls.length)throw new Error('TASK_COMPILER_TOOL_REQUIRED');
+      const fn=calls[0]?.function;
+      if(calls.length!==1||calls[0].type!=='function'||!tools.some(t=>t.function.name===fn?.name))
+        throw new Error('TASK_COMPILER_UNEXPECTED_TOOL_CALL');
+      try{return {name:fn.name,arguments:parseModelText(fn.arguments)};}
+      catch{throw new Error('TASK_COMPILER_RESPONSE_INVALID');}
+    }
     if(completion?.message?.tool_calls?.length||completion?.finish_reason==='tool_calls')throw new Error('TASK_COMPILER_UNEXPECTED_TOOL_CALL');
     try{return parseModelText(content);}
     catch{throw new Error('TASK_COMPILER_RESPONSE_INVALID');}

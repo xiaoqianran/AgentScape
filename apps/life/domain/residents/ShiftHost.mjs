@@ -184,7 +184,7 @@ export async function withResidentShiftHost(options,serve){
     const profileFor=state=>localPlan?(state.profile??profileSchema.parse(enabled.profile??{})):undefined;
     let controller;
     let tail=Promise.resolve(),closed=false,fault=false,timer,sequence=0,running,servicing;
-    const persist=async next=>{await disk.write(next);record=next;sequence++;controller?.abort();};
+    const persist=async(next,keepController)=>{await disk.write(next);record=next;sequence++;if(controller!==keepController)controller?.abort();};
     const committedPositions=()=>Object.fromEntries([actorId,...residentIds].map(id=>[id,[...scene.inspectPhysics({id}).position]]));
     let poses,economyView,objects,workAvailable=false;
     const rebindInstalled=()=>{allowInstalled=installedDeviceGuard(scene,installedRows,record,catalog);};
@@ -397,7 +397,7 @@ export async function withResidentShiftHost(options,serve){
       const autonomy=(minute,privateView,ownerDiagnostics=false)=>{
         if(!enabled)return {};
         const state=record.autonomy??initial();
-        const {memory,profile,bond,goal,commitments,growth,exploration,...visible}=state;
+        const {memory,profile,bond,goal,commitments,growth,exploration,lastProposalRejection,...visible}=state;
         if(!ownerDiagnostics)visible.history=residentPolicyHistory(visible.history);
         if(!privateView&&visible.history.some(e=>isUse(e.action)))visible.history=visible.history.map(e=>isUse(e.action)?{minute:e.minute,source:e.source,status:e.status,action:'object-use'}:e);
         let details={};
@@ -407,7 +407,7 @@ export async function withResidentShiftHost(options,serve){
           const {agenda}=openEnded?{agenda:[]}:duo?prepare(state,enabled.profile,at,locationOf(),finance,{requireRestProof:!!restConfig}).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
           const scoped=residentMemoryView(memory,memoryScope(resident));
-          details={...(ownerDiagnostics&&growth?{growth}:{}),...(commitments?{commitments}:{}),memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),
+          details={...(ownerDiagnostics&&lastProposalRejection?{lastProposalRejection}:{}),...(ownerDiagnostics&&growth?{growth}:{}),...(commitments?{commitments}:{}),memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),
             ...(ownerDiagnostics&&exploration?{exploration}:{}),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
         return {autonomy:{...visible,lesson:lesson(state.piano),...details,balance:wallet.balance,
@@ -419,7 +419,7 @@ export async function withResidentShiftHost(options,serve){
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
           fault:fault||v.fault,positions:poses,...(record.research?{knowledge:worldKnowledge(record.research)}:{}),...industrialView(),...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
-        const {growth:peerGrowth,exploration:peerExploration,...peer}=record.peerState??initial();
+        const {growth:peerGrowth,exploration:peerExploration,lastProposalRejection:peerRejection,...peer}=record.peerState??initial();
         const complete=record.receipts.filter(r=>r.status==='verified');
         const byId=new Map(events.map(e=>[e.id,e]));
         const label=r=>byId.get(r.id).label;
@@ -437,7 +437,7 @@ export async function withResidentShiftHost(options,serve){
           }),
           ...(allow(resident)?autonomy(v.gameMinute,true,p===principal):{}),
           ...(peerPolicy&&record.research?{research:p===principal?record.research:researchView(record.research,readers.get(p))}:{}),
-          ...((duo||peerPolicy)&&allow(residentIds[1])?{peerState:{...peer,...(p===principal&&peerGrowth?{growth:peerGrowth}:{}),
+          ...((duo||peerPolicy)&&allow(residentIds[1])?{peerState:{...peer,...(p===principal&&peerRejection?{lastProposalRejection:peerRejection}:{}),...(p===principal&&peerGrowth?{growth:peerGrowth}:{}),
             ...(p===principal&&peerExploration?{exploration:peerExploration}:{}),
             ...(p===principal?{}:{history:residentPolicyHistory(peer.history)}),
             ...(peer.memory?{memory:p===principal?residentMemoryView(peer.memory,memoryScope(residentIds[1])):
@@ -535,12 +535,30 @@ export async function withResidentShiftHost(options,serve){
             if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
             screenObservations=()=>screenReader.current(observations);
           }
-          const decision=await choose(intent,policy,signal,{timeoutMs:policyTimeoutMs,reservation,screenObservations,visibleObjects:snapshot.visibleObjects});
+          const current=()=>!closed&&!signal.aborted&&sequence===snapshot.sequence&&clock.observe(principal).revision===snapshot.revision;
+          // A repair uses the original flight, deadline and world revision.
+          // Reserve the extra *actual* request on disk before its dispatch.
+          const reserveRepair=requestSignal=>!current()||requestSignal.aborted?false:enqueue(async()=>{
+            if(!current()||requestSignal.aborted||intent.committedCalls>=24)return false;
+            const nextCalls=intent.committedCalls+1;
+            await persist({...record,[key]:{...record[key],calls:nextCalls}},snapshot.controller);
+            intent.committedCalls=nextCalls;snapshot.sequence=sequence;
+            return current()&&!requestSignal.aborted;
+          });
+          const decision=await choose(intent,policy,signal,{timeoutMs:policyTimeoutMs,reservation,screenObservations,visibleObjects:snapshot.visibleObjects,reserveRepair});
           if(!decision||closed||signal.aborted)return;
           await enqueue(async()=>{
             if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
             // Past this boundary the admitted physical job owns its own lifecycle.
             controller=null;
+            if(decision.rejected){
+              // Interface rejection isn't a physical wait, a failed experiment
+              // or a study origin. Keep diagnostics separate from history.
+              const next=residentState.parse({...record[key],next:minute+10,
+                lastProposalRejection:{minute,message:decision.rejected}});
+              await persist({...record,[key]:next});
+              return;
+            }
             // Do not persist an unchosen rule suggestion as an unfinished utility goal.
             const selected=policy==='utility'&&intent.utility?{...intent,agenda:intent.utility.agenda}:intent;
             await perform(who,state,selected,minute,decision);

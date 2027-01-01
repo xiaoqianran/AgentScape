@@ -49,4 +49,6 @@ node examples/open-resident/research.mjs
 
 未验证的候选最多保留最近 8 项。已有独立实测的条目（含反例）不淘汰。宿主限大小的原子存档最多收录 32 条；全部已有独立实测时，策略会看到 `publication.open:false`，停止接收新候选，不静默删除历史，仍可复核已有条目，每项存作者实证、首次独立复现、首次反例及对应任务号。已复现仅适用于记录的条件，不等于学会任何物体或解决了问题描述中的全部目标。这里的工具是可重绑定的授权关节动作组合，不是任意代码或外部工具。
 
-**可选真实模型对照**：配置 Life 的模型环境变量后，可手动运行 `node --env-file=.env.local examples/open-resident/research.mjs --live`。这才会请求模型，最多 16 次，两个模拟日、一次中途重开，允许没有发现，不把离线答案塞入提示词。普通命令不请求模型。
+**可选真实模型对照**：配置 Life 的模型环境变量后，可手动运行 `node --env-file=.env.local examples/open-resident/research.mjs --live`。这才会请求模型，最多 16 个决策回合，默认总请求上限也是 16（包含修正请求）；只有显式设置 `LIFE_LIVE_MAX_REQUESTS=32` 才允许每回合各一次修正的完整对照。两个模拟日、一次中途重开，允许没有发现，不把离线答案塞入提示词。普通命令不请求模型。
+
+**模型接口**：默认根据当前视野、已有步骤和研究记录生成 JSON 输入 schema。若 endpoint 支持 OpenAI 兼容原生工具调用，可以设置 `LIFE_TOOL_MODE=native`，以同一组参数调用工具；拒绝原生协议或缺少原生调用时，当前策略在剩余预算内明确退回 JSON，后续使用 JSON。不依赖某个模型厂商。已有 `LIFE_JSON_MODE=off` 可关闭专有 JSON response_format，仍提供 schema。模型的 `action` 与 `actionId` 同义；明确的 `action:"repeat"` 可省去，`intention.since/updated` 由宿主生成。其他冲突、伪造结果及未知输入仍拒绝。结构化策略在每轮同一截止时间内最多修正一次，额外调用先持久化扣预算；未获准的提案只产生 `lastProposalRejection`（不属于物理行动历史），不能作为研究证据。

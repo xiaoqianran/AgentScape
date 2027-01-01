@@ -1,0 +1,241 @@
+[
+  {
+    "actor": "A",
+    "minute": 0,
+    "proposal": {
+      "actionId": "stroll"
+    }
+  },
+  {
+    "actor": "B",
+    "minute": 0,
+    "proposal": {
+      "trySteps": [
+        {
+          "target": "observed_unit_B",
+          "partName": "lift",
+          "name": "open"
+        }
+      ],
+      "learnAs": "open shadow theatre lift",
+      "intention": {
+        "goal": "Learn a reproducible operation on the pocket shadow theatres and test how their lift coordinate responds.",
+        "note": "Two nearby pocket shadow theatres both expose open and close on the same lift part at the same coordinate."
+      }
+    }
+  },
+  {
+    "actor": "A",
+    "minute": 60,
+    "proposal": {
+      "action": "work_cafe",
+      "intention": {
+        "goal": "Earn some money at the cafe before deciding where to explore next."
+      }
+    }
+  },
+  {
+    "actor": "B",
+    "minute": 60,
+    "proposal": {
+      "action": "wait",
+      "intention": {
+        "goal": "Learn a reproducible operation on the pocket shadow theatres and test how their lift coordinate responds.",
+        "note": "The nearby theatre exposes open and close on its lift at the same coordinate; I am waiting to observe whether its state changes.",
+        "since": 0,
+        "updated": 60
+      }
+    }
+  },
+  {
+    "actor": "A",
+    "minute": 120,
+    "proposal": {
+      "action": "work_cafe",
+      "intention": {
+        "goal": "Earn income while expanding my exploration and research activity.",
+        "note": "I am on the street at minute 120 with energy for work; work_cafe is available and canBuild funding."
+      }
+    }
+  },
+  {
+    "actor": "B",
+    "minute": 120,
+    "proposal": {
+      "trySteps": [
+        {
+          "target": "observed_unit_B",
+          "partName": "lift",
+          "name": "close"
+        }
+      ],
+      "learnAs": "close pocket shadow theatre lift",
+      "publish": {
+        "step": 0,
+        "joint": "prismatic",
+        "minDelta": -0.15
+      },
+      "intention": {
+        "goal": "Learn a reproducible operation on the pocket shadow theatres and test how their lift coordinate responds.",
+        "note": "Testing whether close on the lift changes its coordinate from 0.094; the nearby theatre is within reach.",
+        "since": 0,
+        "updated": 120
+      }
+    }
+  },
+  {
+    "actor": "A",
+    "minute": 180,
+    "proposal": {
+      "action": "work_cafe",
+      "intention": {
+        "goal": "Build a little security by earning money, then explore the town and practice piano when possible.",
+        "note": "Stock is low and I have no cash; a shift would help."
+      }
+    }
+  },
+  {
+    "actor": "B",
+    "minute": 180,
+    "proposal": {
+      "trySteps": [
+        {
+          "target": "observed_unit_B",
+          "partName": "lift",
+          "name": "close"
+        }
+      ],
+      "learnAs": "close shadow theatre lift",
+      "intention": {
+        "goal": "Learn a reproducible operation on the pocket shadow theatres and test how their lift coordinate responds.",
+        "note": "Visible theatre exposes both open and close on the lift at coordinate 0.094; test close next.",
+        "since": 0,
+        "updated": 180
+      },
+      "publish": {
+        "step": 0,
+        "joint": "prismatic",
+        "minDelta": 0.15
+      }
+    }
+  },
+  {
+    "actor": "A",
+    "minute": 1440,
+    "proposal": {
+      "actionId": "work_cafe",
+      "intention": {
+        "goal": "Earn enough to afford the shop item while keeping energy and enjoyment stable.",
+        "note": "Street position near cafe entrance; stock is 3, reserve 9, and work is available."
+      }
+    }
+  },
+  {
+    "actor": "B",
+    "minute": 1440,
+    "proposal": {
+      "trySteps": [
+        {
+          "target": "observed_unit_B",
+          "partName": "lift",
+          "name": "close"
+        }
+      ],
+      "learnAs": "close pocket shadow theatre lift",
+      "intention": {
+        "goal": "Learn a reproducible operation on the pocket shadow theatres and test how their lift coordinate responds.",
+        "note": "The visible theatre exposes open and close on lift at coordinate 0.09365 m; test close and observe net displacement.",
+        "since": 1440,
+        "updated": 1440
+      }
+    }
+  },
+  {
+    "actor": "A",
+    "minute": 1500,
+    "proposal": {
+      "actionId": "wait"
+    }
+  },
+  {
+    "actor": "B",
+    "minute": 1500,
+    "proposal": {
+      "action": "repeat",
+      "repeat": "open shadow theatre lift",
+      "targets": [
+        "observed_unit_B"
+      ],
+      "intention": {
+        "goal": "Learn a reproducible operation on the pocket shadow theatres and test how their lift coordinate responds.",
+        "note": "Retesting the lift operation on a currently visible pocket shadow theatre to measure coordinate change.",
+        "since": 0,
+        "updated": 1500
+      }
+    }
+  },
+  {
+    "actor": "A",
+    "minute": 1560,
+    "proposal": {
+      "moveTo": [
+        -7,
+        2
+      ],
+      "rememberAs": "home_entrance"
+    }
+  },
+  {
+    "actor": "B",
+    "minute": 1560,
+    "proposal": {
+      "trySteps": [
+        {
+          "target": "observed_unit_B",
+          "partName": "lift",
+          "name": "open"
+        }
+      ],
+      "learnAs": "open shadow theatre lift",
+      "intention": {
+        "goal": "Learn a reproducible operation on the pocket shadow theatres and test how their lift coordinate responds.",
+        "note": "Testing the currently visible pocket shadow theatre's lift; prior open was verified on a different unit."
+      }
+    }
+  },
+  {
+    "actor": "A",
+    "minute": 1620,
+    "proposal": {
+      "trySteps": [
+        {
+          "target": "observed_unit_A",
+          "partName": "lift",
+          "name": "open"
+        }
+      ],
+      "learnAs": "open pocket shadow theatre lift",
+      "intention": {
+        "goal": "Earn enough to afford the shop item while keeping energy and enjoyment stable.",
+        "note": "Trying the pocket shadow theatre lift while near home and cafe.",
+        "since": 1440,
+        "updated": 1560
+      }
+    }
+  },
+  {
+    "actor": "B",
+    "minute": 1620,
+    "proposal": {
+      "moveTo": [
+        14,
+        2
+      ],
+      "rememberAs": "creation_studio_entrance",
+      "intention": {
+        "goal": "Learn a reproducible operation on the pocket shadow theatres and test how their lift coordinate responds.",
+        "note": "Move toward the creation studio to find another shadow theatre for a repeated lift operation."
+      }
+    }
+  }
+]
