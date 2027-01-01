@@ -123,3 +123,47 @@ describe('bounded Home AgentHost episode', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Home structured model choices',()=>{
+  const configured={baseUrl:'http://localhost:1/v1',modelId:'fixture',apiKey:'fake'};
+  const reply=content=>Response.json({choices:[{message:{content:JSON.stringify(content)}}]});
+  it('normalizes only an exact action alias; no additional requests or writes',async()=>{
+    const env=light();
+    const request=vi.fn(async(_url,{body})=>{
+      const {messages}=JSON.parse(body),obs=JSON.parse(messages[1].content).observation;
+      expect(messages[0].content).toContain('Decision JSON Schema:');
+      expect(messages[0].content).toContain(obs.actions[0].id);
+      return reply({action:obs.actions[0].id});
+    });
+    const result=await runHomeEpisode({...env,decide:createHomeModelPolicy({configuration:configured,request})});
+    expect(result).toMatchObject({status:'completed',steps:1});
+    expect(request).toHaveBeenCalledTimes(1);expect(env.act).toHaveBeenCalledTimes(1);
+  });
+  it('repairs before dispatch with a fresh choice, charged against maxSteps; leaves no fictitious receipt',async()=>{
+    const env=light(),request=vi.fn(async(_url,{body})=>{
+      const {messages}=JSON.parse(body),obs=JSON.parse(messages[1].content).observation;
+      if(request.mock.calls.length===1)return reply({actionId:obs.actions[0].id,verified:true});
+      expect(messages[0].content).toContain('Previous decision was rejected before execution');
+      expect(obs.revision).toBe(2);
+      return reply({actionId:obs.actions[0].id});
+    });
+    const result=await runHomeEpisode({...env,maxSteps:2,decide:createHomeModelPolicy({configuration:configured,request})});
+    expect(result).toMatchObject({status:'completed',steps:2,rejections:[{step:1,revision:1,reason:'This action accepts only actionId.'}]});
+    expect(result.trace).toHaveLength(1);expect(result.trace[0].step).toBe(2);
+    expect(env.act).toHaveBeenCalledTimes(1);expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('never chooses a forbidden action or retries a network failure, ambiguous write, or exhausted budget',async()=>{
+    for(const mode of ['bad','limit','network','unknown']){
+      const env=light(),request=vi.fn(async(_url,{body})=>{
+        if(mode==='network')return new Response('',{status:503});
+        const obs=JSON.parse(JSON.parse(body).messages[1].content).observation;
+        return mode==='unknown'?reply({actionId:obs.actions[0].id}):reply({action:'world.admin',actionId:obs.actions[0].id});
+      });
+      if(mode==='unknown')env.act.mockReturnValue({status:'unknown'});
+      const result=await runHomeEpisode({...env,maxSteps:mode==='limit'?1:24,decide:createHomeModelPolicy({configuration:configured,request})});
+      expect(result.code).toBe(mode==='network'?'POLICY_FAILED':mode==='unknown'?'ACTION_OUTCOME_UNKNOWN':'INVALID_DECISION');
+      expect(request).toHaveBeenCalledTimes(mode==='bad'?2:1);
+      expect(env.act).toHaveBeenCalledTimes(mode==='unknown'?1:0);
+    }
+  });
+});

@@ -34,10 +34,17 @@ function problemOf(trigger) {
   const reason = code(job.result.value?.reason) || code(job.result.diagnostics?.[0]?.code) || 'ACTION_FAILED';
   return {problem,source:{kind:trigger.kind,jobId:job.id,reason}};
 }
-const feedbackOf = report => ({
-  status:report.status,
-  reasons:[...new Set([report.reason,...(report.trials??[]).filter(t=>!t.passed).map(t=>t.reason)].map(code).filter(Boolean))].slice(0,8)
-});
+const feedbackOf = report => {
+  const failed=(report.trials??[]).filter(t=>!t.passed);
+  const observed=[...(report.issues??[]),...failed.flatMap(trial=>(trial.layout??[]).map(hit=>({
+    reason:trial.reason,object:hit.object,other:hit.other,sourcePart:hit.sourcePart,targetPart:hit.targetPart,
+    depthM:hit.depthM,toleranceM:hit.toleranceM
+  })))];
+  const issues=[...new Map(observed.map(issue=>[JSON.stringify(issue),issue])).values()].slice(0,8);
+  return {status:report.status,
+    reasons:[...new Set([report.reason,...failed.map(t=>t.reason)].map(code).filter(Boolean))].slice(0,8),
+    ...(issues.length?{issues}:{})};
+};
 
 // A call owns only its proposal; a trusted evaluation adapter owns trials.
 // The actual previous assistant response is part of the next request, rather

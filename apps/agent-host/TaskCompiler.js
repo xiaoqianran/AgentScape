@@ -2,6 +2,7 @@ import { requestTaskProposal } from './TaskModelClient.js';
 import { createHash } from 'node:crypto';
 import { taskDraftSchema } from './TaskSchema.js';
 import { compileTaskSpec } from './TaskSpec.js';
+import { validationDetails } from '../../application/skills/SkillInputContract.js';
 
 const MAX_CHECKS=28;
 const digits={一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
@@ -100,16 +101,64 @@ export function buildTaskSpec(prompt,proposal,{baseline=compileTaskSpec(prompt)}
   });
 }
 
-/** One configured OpenAI-compatible model call; errors fail closed to legacy review-required. */
+// Reject errors in the proposal without conflating them with provider outages.
+// Counts and quotes come from the original request, never from repairs.
+function proposalDiagnostic(error){
+  if(Array.isArray(error?.issues))return {reason:'TASK_COMPILER_SCHEMA_INVALID',issues:validationDetails(error)};
+  const messages={
+    TASK_SOURCE_QUOTE_MISMATCH:'Every quote must be an exact contiguous excerpt of the original request.',
+    TASK_COUNT_MISMATCH:'The entity count disagrees with its quoted number. Preserve the requested number of objects.',
+    TASK_COMPILER_RESPONSE_INVALID:'Return one complete JSON object matching the schema.',
+    TASK_COMPILER_OUTPUT_TRUNCATED:'The final JSON was truncated. Return a complete compact object.',
+    TASK_COMPILER_UNEXPECTED_TOOL_CALL:'This compiler accepts one data-only JSON proposal, not tool calls.'
+  };
+  return Object.hasOwn(messages,error?.message)?{reason:error.message,message:messages[error.message]}:null;
+}
+
+/** Fast path is one call. Only a rejected proposal may receive one correction,
+ * within the original total deadline; provider failures are not retried.
+ * A well-formed incomplete/unsupported interpretation stays review-required.
+ */
 export async function compileTaskSpecWithModel(prompt,{configuration={},signal,request=fetch,timeoutMs=configuration.taskCompilerTimeoutMs || 15000}={}) {
   const baseline=compileTaskSpec(prompt);
   if(baseline.status==='ready')return baseline;
   if(!configuration.baseUrl||!configuration.apiKey||!(configuration.taskCompilerModelId||configuration.modelId))return baseline;
-  try {
-    const proposal=await requestTaskProposal(prompt,{configuration,signal,request,timeoutMs});
-    return buildTaskSpec(prompt,proposal,{baseline});
-  }catch(error){
-    if(signal?.aborted)throw error;
-    return Object.freeze({...baseline,compilation:{status:'unavailable',reason:'TASK_COMPILER_UNAVAILABLE'}});
-  }
+  const deadline=Math.trunc(Math.min(60000,Math.max(1000,Number(timeoutMs)||15000)));
+  const budget=AbortSignal.timeout(deadline),session=signal?AbortSignal.any([signal,budget]):budget;
+  const started=Date.now(),attempts=[];
+  let feedback,continuation=[],stop;
+  const interrupted=new Promise((_,reject)=>{
+    stop=()=>reject(session.reason);
+    session.addEventListener('abort',stop,{once:true});
+  });
+  try{for(let round=1;round<=2;round++){
+    let completion;
+    try{
+      // No extra network round after the original cancellation/deadline.
+      if(session.aborted)throw new Error('aborted');
+      const proposal=await Promise.race([interrupted,requestTaskProposal(prompt,{configuration,signal:session,request,
+        timeoutMs:Math.max(1,deadline-(Date.now()-started)),feedback,continuation,
+        onCompletion:value=>{completion=value;}})]);
+      if(session.aborted)throw new Error('aborted');
+      const result=buildTaskSpec(prompt,proposal,{baseline});
+      return attempts.length?Object.freeze({...result,compilation:{...result.compilation,attempts}}):result;
+    }catch(error){
+      if(signal?.aborted)throw error;
+      if(budget.aborted)return Object.freeze({...baseline,compilation:feedback?
+        {status:'rejected',...feedback,attempts,repair:'timeout'}:{status:'unavailable',reason:'TASK_COMPILER_TIMEOUT'}});
+      const problem=proposalDiagnostic(error);
+      if(!problem)return Object.freeze({...baseline,compilation:feedback?
+        {status:'rejected',...feedback,attempts,repair:'unavailable'}:{status:'unavailable',reason:'TASK_COMPILER_UNAVAILABLE'}});
+      attempts.push(problem);
+      if(round===2||deadline-(Date.now()-started)<1000)
+        return Object.freeze({...baseline,compilation:{status:'rejected',...problem,attempts}});
+      feedback=problem;
+      // Keep the actual previous assistant output, not a synthesized object.
+      // A huge/truncated reply may be too large to carry; the bounded diagnostic
+      // and original request suffice, rather than violating the context limit.
+      if(typeof completion?.content==='string'&&completion.content.length<=8000)
+        continuation=[{role:'assistant',content:completion.content},
+          {role:'user',content:'Return the full corrected JSON using the compiler diagnostic.'}];
+    }
+  }}finally{session.removeEventListener('abort',stop);}
 }

@@ -73,14 +73,15 @@ export async function runRememberedHomeEpisode(memory, goalKey, config) {
   state.busy = true;
   state.data.episode++;
   try {
-    const result = await runHomeEpisode({...config,decide:ctx => {
+    const decide=ctx=>{
       const {objects,exploration,revision} = ctx.observation;
       const here = state.allow.visited.has(exploration?.here) ? exploration.here : null;
       if (here !== null) record(state,'visited',here,{revision});
       for (const obj of objects ?? []) record(state,'seen',obj?.label,{landmark:here,revision});
       const {seen,visited,completed} = memory.snapshot();
       return config.decide({...ctx,memory:{seen,visited,completed}});
-    },act:async ctx => {
+    };
+    const result=await runHomeEpisode({...config,decide:Object.assign(decide,{homeDecisionProtocol:config.decide.homeDecisionProtocol}),act:async ctx => {
       const receipt = await config.act(ctx);
       if (!ctx.signal.aborted && receipt?.status === 'applied' && ctx.action.verb === 'navigate') {
         record(state,'visited',ctx.action.targetLabel,{revision:ctx.expectedRevision});

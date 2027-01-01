@@ -4,7 +4,8 @@ import { assetDigest, canonicalAssetJson } from '../../modules/asset/model/Asset
 import { sceneAgentModelSchema, openScene } from '../scene/SceneFacade.js';
 import { managedHostWorld } from '../scene/ManagedHostBindings.js';
 import { sceneObjectIdSchema, sceneProjectSchema, sceneVector3Schema } from '../scene/SceneProject.js';
-import { compileSkillRecipe, inspectSkillRecipeCriteria, runSkillRecipe } from './SkillRecipe.js';
+import { compileSkillRecipe, skillRecipeInputSchema, inspectSkillRecipeCriteria, runSkillRecipe } from './SkillRecipe.js';
+import {validationDetails} from './SkillInputContract.js';
 
 const fail = code => Object.assign(new Error(code), { code });
 const id = sceneObjectIdSchema;
@@ -75,9 +76,19 @@ function boundedJson(input) {
 
 function compileCandidate(input, criteria) {
   const parsed = candidateSchema.safeParse(boundedJson(input));
-  if (!parsed.success) throw fail('SKILL_CANDIDATE_INVALID');
+  if (!parsed.success) throw Object.assign(fail('SKILL_CANDIDATE_INVALID'),{proposalIssues:validationDetails(parsed.error)});
   const { recipe, world } = parsed.data;
-  const compiled = compileSkillRecipe(recipe, criteria);
+  let compiled;
+  try{compiled=compileSkillRecipe(recipe,criteria);}
+  catch(error){
+    // Only candidate-owned fields. Never expose the host's private criteria.
+    if(error instanceof z.ZodError){
+      const input=skillRecipeInputSchema.safeParse(recipe);
+      if(!input.success)throw Object.assign(fail('SKILL_CANDIDATE_INVALID'),{proposalIssues:validationDetails(input.error)
+        .map(issue=>({...issue,path:['recipe',issue.path].filter(Boolean).join('.')}))});
+    }
+    throw error;
+  }
   const ids = new Set(world.models.map(model => model.id));
   if (ids.size !== world.models.length || !compiled.recipe.slots.every(slot => ids.has(slot)))
     throw fail('SKILL_CANDIDATE_WORLD_BINDINGS');
@@ -212,7 +223,8 @@ export async function proposeSkillCandidate({
       return failed('rejected', 'SKILL_PROPOSAL_CAPABILITY_DENIED');
     return await evaluateSkillRecipeTrials({ candidate: checked, ...checkPlan, openTrial, signal, provenance });
   } catch (error) {
-    return failed('rejected', errorCode(error, 'SKILL_CANDIDATE_INVALID'));
+    return {...failed('rejected', errorCode(error, 'SKILL_CANDIDATE_INVALID')),
+      ...(error?.proposalIssues?.length?{issues:error.proposalIssues}: {})};
   }
 }
 

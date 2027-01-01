@@ -11,7 +11,7 @@ const step = z.strictObject({
   slot: key, source: z.enum(['asset', 'native-physics']), name: entity,
   partName: entity.optional(), args: z.record(key, arg).default({})
 });
-const recipeSchema = z.strictObject({
+export const skillRecipeInputSchema = z.strictObject({
   schema: z.literal('agentscape.skill-recipe'), schemaVersion: z.literal(1),
   id: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/),
   version: z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/),
@@ -53,7 +53,7 @@ const boundedJson = (value, maxBytes) => {
  * Slots are logical roles, never an actor or persistent scene/entity identity.
  */
 export function compileSkillRecipe(input, trustedCriteria) {
-  const recipe = recipeSchema.parse(boundedJson(input, 24_576));
+  const recipe = skillRecipeInputSchema.parse(boundedJson(input, 24_576));
   const slots = new Set(recipe.slots);
   if (slots.size !== recipe.slots.length || recipe.steps.some(s => !slots.has(s.slot)))
     throw fail('SKILL_RECIPE_INVALID_SLOTS');

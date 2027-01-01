@@ -333,3 +333,53 @@ describe('Chinese quantity audit for diverse classifiers',()=>{
     expect(spec.requiredChecks.map(x=>x.targetId)).toEqual(['castle','tower_01','tower_02']);
   });
 });
+
+describe('model compiler repair never weakens the source contract',()=>{
+  it.each([
+    ['TASK_COMPILER_SCHEMA_INVALID',p=>{p.requirements[1].count='4';},'requirements.1.count'],
+    ['TASK_COUNT_MISMATCH',p=>{p.requirements[1].count=3;},'quoted number'],
+    ['TASK_SOURCE_QUOTE_MISMATCH',p=>{p.requirements[1].quote='not in request';},'exact contiguous excerpt']
+  ])('returns actionable %s and corrects only through a new full proposal',async(reason,change,detail)=>{
+    const bad=structuredClone(proposal);change(bad);
+    const request=vi.fn(async(_url,{body})=>{
+      const {messages}=JSON.parse(body);
+      expect(messages[0].content).toContain('Input schema');
+      if(request.mock.calls.length===1)return mockResult(bad);
+      expect(messages[0].content).toContain(reason);
+      expect(messages[0].content).toContain(detail);
+      expect(messages.at(-2)).toEqual({role:'assistant',content:JSON.stringify(bad)});
+      return mockResult(proposal);
+    });
+    const spec=await compileTaskSpecWithModel(prompt,{configuration:config,request});
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(spec.status).toBe('ready');
+    expect(spec.requiredChecks).toEqual(buildTaskSpec(prompt,proposal).requiredChecks);
+    expect(spec.compilation.attempts).toMatchObject([{reason}]);
+  });
+  it('keeps rejected source mismatch distinct from an actual provider failure and does not coerce bad counts',async()=>{
+    const bad=structuredClone(proposal);bad.requirements[1].count='4';
+    const request=vi.fn(async()=>mockResult(bad));
+    const result=await compileTaskSpecWithModel(prompt,{configuration:config,request});
+    expect(result.status).toBe('review-required');expect(request).toHaveBeenCalledTimes(2);
+    expect(result.compilation).toMatchObject({status:'rejected',reason:'TASK_COMPILER_SCHEMA_INVALID',attempts:[{},{}]});
+    const unavailable=vi.fn(async()=>new Response('',{status:503}));
+    expect((await compileTaskSpecWithModel(prompt,{configuration:config,request:unavailable})).compilation)
+      .toMatchObject({status:'unavailable',reason:'TASK_COMPILER_UNAVAILABLE'});
+    expect(unavailable).toHaveBeenCalledTimes(1);
+    const partial=vi.fn(async()=>mockResult({...proposal,complete:false}));
+    expect((await compileTaskSpecWithModel(prompt,{configuration:config,request:partial})).status).toBe('review-required');
+    expect(partial).toHaveBeenCalledTimes(1);
+  });
+  it('does not admit after cancellation, even for a noncooperative second request',async()=>{
+    const controller=new AbortController();let resolveLate,entered;
+    const ready=new Promise(r=>{entered=r;});
+    const request=vi.fn(async()=>{
+      if(request.mock.calls.length===1)return mockResult({...proposal,complete:'true'});
+      entered();return new Promise(resolve=>{resolveLate=resolve;});
+    });
+    const pending=compileTaskSpecWithModel(prompt,{configuration:config,request,signal:controller.signal});
+    await ready;controller.abort();await expect(pending).rejects.toThrow();
+    resolveLate(mockResult(proposal));
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+});

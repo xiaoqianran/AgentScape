@@ -61,6 +61,29 @@ node dev/benchmarks/home-episode.mjs blind-a
 
 需要模型实际决策时，**显式**设置服务端 `AGENTSCAPE_LLM_BASE_URL / AGENTSCAPE_LLM_MODEL / AGENTSCAPE_LLM_API_KEY` 后运行 `node dev/benchmarks/home-episode.mjs blind-a --model`。此模式可能产生模型调用费用；默认模式既不使用该密钥，也不会因为机器已配置密钥而切换模型。
 
+## 模型提案接口：能纠错，但不能代替验收
+
+模型格式错误与执行失败不是一回事。以下是在实际代码入口中核对的边界：
+
+| 入口 | 反馈/处理 | 必须保持的判定 |
+| --- | --- | --- |
+| 严格任务编译 TaskCompiler | 从原 Zod 生成 JSON Schema；仅无效 JSON、截断、字段、原文引用或计数错误，可在同一总时限内重提完整 JSON 一次；`compilation.status` 区分 rejected / unavailable | 原文精确引用、数量、覆盖率、确定性基线、实际验收不变；合法的不完整草案仍需人工 review |
+| WorldFromBrief / EvolutionCreator | 已有原始上轮响应与最多三轮；补充完整 schema 字段路径和实际碰撞的对象、部件、深度、容差 | 保留隔离试验、物理求解、独立判据、审批；不自动修改几何或接受错误候选 |
+| ProcessBlueprint | 已有字段、拓扑及真实碰撞反馈，最多三轮 | 保留原拓扑与物理执行 |
+| HomeModelPolicy | 按当前可见动作生成 schema，`action` 与 `actionId` 明确同义；无效模型决定先重新观察，仅修一次并计入原 maxSteps；独立的 `rejections` 不进入实际动作 trace | 精确动作 ID、文本限制、revision、权限、真实 judge；未知写入结果不重试；普通回调语义不变 |
+| Life 自由探索 / 研究 | 现有动态工具 schema、原生工具或 JSON、原配额内一次修正、单独记录拒绝 | 不加权限或伪造观测/独立试验；普通规则和传统回调维持原行为 |
+| NPC 草案 / 安全恢复 | 现有目录引用审查、明确错误和 UI 用户重新生成；暂不自动增加请求 | 原目标、依赖、候选导航、版本预览与用户应用仍由宿主决定 |
+| VisualReview | 已有同帧格式修正与世界版本复核 | 不替代物理验收或接受过期画面 |
+| MCP/WorldIR/SkillRegistry、Legacy Gateway | 现有工具 Schema、调用前验证、序列/反馈；无效原生 JSON 参数仍严格拒绝 | 工具白名单、存档和外部数据格式、权限、调用参数与实际证据不放宽 |
+
+对照基线 `81ad3d4` 的离线入口实测（固定响应策略，不是在线大模型成功率）：任务字段 `count:"4"` 原来 1 请求后被误报不可用，新版在第二次返回正确数字后生成 7 项原需求校验；Home 的 `action:"switch"` 原来无写入地结束，新版 1 请求、1 写入且独立 judge 验收；展览候选 malformed size 原来三次都是通用错误，新版先给字段路径，再报告两个牌子碰撞深度约 0.4m（原容差 0.005m），第三次修正后的两个独立物理试验均通过，仍是待审批。
+
+不对所有模型响应全局猜字段、丢弃未知参数、强制改类型或自动替换用户意图。其他普通 Life 策略仍用原选择接口；若发现实际格式问题，按具体协议处理，而不是给所有回调增加请求。可复现离线测试（HTTP 响应为 mock，世界碰撞及关节试验为真实模拟执行）：
+
+```sh
+npx vitest run tests/agent-host/task-compiler.test.js tests/agent-host/world-from-brief.test.js tests/agent-host/home-episode.test.js tests/agent/structured-tool-diagnostics.test.js
+```
+
 ## 安装和启动
 
 在 PC2 AgentScape 根目录：

@@ -82,3 +82,37 @@ it('rejects a single prefab and denies unmapped recipe and environment before in
   const wrongEnv=fixture();wrongEnv.world.environment.id='monument-hall';
   expect((await proposeWorldFromBrief('An existing furnished scene',options(wrongEnv))).status).toBe('rejected');
 });
+
+it('feeds exact candidate schema path and actual collider overlap to the same model conversation before admission',async()=>{
+  installHeadlessAssetIO();
+  const good=fixture(),bad=structuredClone(good),overlap=structuredClone(good);
+  bad.world.models[0].asset.components[0].size[0]='0.4';
+  overlap.world.models[1].position=overlap.world.models[0].position;
+  const drafts=[bad,overlap,good],calls=[];
+  const r=await proposeWorldFromBrief('Create an original stage exhibit with two separate signs', {
+    configuration:{baseUrl:'https://example.invalid/v1',apiKey:'fixture-secret',modelId:'offline-fixture'},
+    maxAttempts:3,maxTokens:4096,
+    request:async(_url,{body})=>{
+      const request=JSON.parse(body),n=calls.length;calls.push(request);
+      if(n){
+        expect(request.messages.at(-2).content).toBe(JSON.stringify(drafts[n-1]));
+        const {feedback}=JSON.parse(request.messages.at(-1).content);
+        expect(JSON.stringify(feedback)).not.toMatch(/"criteria"|"cases"/);
+        if(n===1)expect(feedback.issues).toEqual(expect.arrayContaining([
+          expect.objectContaining({path:'world.models.0.asset.components.0.size.0'})
+        ]));
+        if(n===2){
+          const hit=feedback.issues.find(i=>i.reason==='SKILL_TRIAL_LAYOUT_PENETRATION');
+          expect([hit.object,hit.other].sort()).toEqual(['left_sign','right_sign']);
+          expect(hit.depthM).toBeGreaterThan(.3);expect(hit.toleranceM).toBe(.005);
+        }
+      }
+      return Response.json({choices:[{message:{content:JSON.stringify(drafts[n])}}]});
+    }
+  });
+  expect(calls).toHaveLength(3);
+  expect(r.attempts.map(a=>a.status)).toEqual(['rejected','rejected','awaiting-approval']);
+  expect(r.report.trials.map(t=>t.passed)).toEqual([true,true]);
+  expect(r.report.candidate.world.models).toEqual(expect.arrayContaining([expect.objectContaining({id:'left_sign',position:good.world.models[0].position})]));
+  await expect(openApprovedWorld(r.report,{expectedDigest:r.report.digest,authorize:()=>false,allowUse:()=>true})).rejects.toThrow('APPROVAL_DENIED');
+},60000);

@@ -1,24 +1,6 @@
 import { hasVerifiedChecks } from '../../modules/agent/execution/AgentExecutionRules.js';
-import { skillValidator, schemaDetails } from './SkillInputContract.js';
+import { skillValidator, schemaDetails, validationDetails } from './SkillInputContract.js';
 
-// Return bounded schema issues to the model, never rejected raw input values.
-function validationDetails(error) {
-  if (!Array.isArray(error?.issues)) return [];
-  const flatten = issues => issues.flatMap(issue => {
-    if (issue.code !== 'invalid_union' || !Array.isArray(issue.errors)) return [issue];
-    const branches = issue.errors.filter(Array.isArray);
-    if (!branches.length) return [issue];
-    const ranked = branches.map(items => ({
-      items, depth:Math.max(0, ...items.map(item => item.path?.length || 0))
-    })).sort((a, b) => b.depth - a.depth || a.items.length - b.items.length);
-    return flatten(ranked[0].items);
-  });
-  return flatten(error.issues).slice(0, 12).map(issue => ({
-    path:Array.isArray(issue.path) ? issue.path.join('.') : '',
-    code:issue.code || 'invalid_input',
-    message:String(issue.message || 'Invalid input').slice(0, 240)
-  }));
-}
 const objectSchema = (skill) => ({
   type: 'object',
   properties: skill.properties || {},

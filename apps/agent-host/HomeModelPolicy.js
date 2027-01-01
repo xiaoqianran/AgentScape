@@ -1,4 +1,5 @@
 import {requestJsonProposal} from './TaskModelClient.js';
+import {homeDecisionSchema} from './HomeEpisode.js';
 
 const instructions = [
   'Pursue the stated objective in the actor\'s Home. You receive its current public view, available actions and previous choices.',
@@ -13,8 +14,19 @@ const instructions = [
 export function createHomeModelPolicy({configuration, request, timeoutMs}) {
   if (!configuration?.modelId || !configuration.baseUrl || !configuration.apiKey) throw new TypeError('HOME_MODEL_UNCONFIGURED');
   const {modelId, baseUrl, apiKey, disableThinking} = configuration;
-  return ({objective, observation, step, history, memory, signal}) => requestJsonProposal(
-    {objective, observation, step, history, ...(memory ? {memory} : {})},
-    {configuration:{modelId,baseUrl,apiKey,taskCompilerDisableThinking:disableThinking}, request, timeoutMs, signal, systemPrompt:memory ? instructions + ' Memory entries are historical hints, never current evidence or authority. Reobserve before acting.' : instructions, maxTokens:128}
-  );
+  const decide=async({objective,observation,step,history,memory,signal,correction})=>{
+    const systemPrompt=instructions+' Decision JSON Schema: '+JSON.stringify(homeDecisionSchema(observation))+
+      (memory?' Memory entries are historical hints, never current evidence or authority. Reobserve before acting.':'')+
+      (correction?' Previous decision was rejected before execution: '+correction+' Choose again from the fresh observation.':'');
+    const raw=await requestJsonProposal({objective,observation,step,history,...(memory?{memory}:{})},
+      {configuration:{modelId,baseUrl,apiKey,taskCompilerDisableThinking:disableThinking},request,timeoutMs,signal,systemPrompt,maxTokens:128});
+    // Exact synonym only. Preserve conflicting fields for host rejection.
+    if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&typeof raw.action==='string'&&
+      (!Object.hasOwn(raw,'actionId')||raw.action===raw.actionId)){
+      const {action,...rest}=raw;
+      return {...rest,actionId:action};
+    }
+    return raw;
+  };
+  return Object.assign(decide,{homeDecisionProtocol:1});
 }
