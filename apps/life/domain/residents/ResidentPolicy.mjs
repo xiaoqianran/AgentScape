@@ -10,7 +10,7 @@ const listed=z.strictObject({actionId:z.string(),goal:z.unknown().optional()});
 function readDecision(plan,value){
   const {view}=plan;
   if(view.exploration){
-    const decision=openDecision(view,value,plan.procedures);
+    const decision=openDecision(view,value,plan.procedures,plan.book,plan.researchHistory);
     if(decision)return {...decision,source:'model'};
   }
   const result=listed.safeParse(value);

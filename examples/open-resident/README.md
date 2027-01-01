@@ -32,3 +32,21 @@ function explorer({exploration,history}){
 ```
 
 如需接入模型，参见 [Life 主机配置](../../apps/life/README.md#open-ended-resident-a) 和 [开放策略协议](../../apps/life/domain/residents/shift-host.md#open-ended-resident-policy)。主机的 `open` 模式默认提供街区观察和自由选点。示例中的装置与关节授权由嵌入式宿主显式提供。
+
+## 从个人研究变成公共知识
+
+```sh
+node examples/open-resident/research.mjs
+```
+
+离线策略驱动两个独立居民，使用真实的无渲染物理引擎。A 尝试失败后，从自己的那一轮记录提出问题。隔天重开，A 组合可执行步骤，预测某关节净上升至少 0.25 米。B 看不到 A 的私有笔记和原目标，只能用自己可见且获授权的另一台装置重做。独立复现后玩家才能看到该条目；若短行程装置推翻预测，公共条目标为 `disputed`，旧证据不抹除。终端输出世界内的样品 ID、不同的物理 Job、测量和模拟时间。此例验证机制，不证明真实模型会自主提出这项假设。
+
+嵌入宿主时传 `autonomy: {openEnded:true, policy:policyA, research:{peerPolicy:policyB}, affordances}`。两侧各有自己的视野、历史、回合和每日预算；共享步骤不是执行许可。策略可用：
+
+- `study: {fromMinute, question}`：引用自己近期受阻的实际行动或成功的操作实验；一个居民同时保留一个研究问题。
+- `trySteps + learnAs + publish: {step, joint, minDelta}`：`step` 从 0 开始，预测整套步骤前后，该步骤对应关节的有符号净变化。滑动用米，转动用最短有符号弧度。作者实测达到预测，才生成候选。
+- `{retest, targets}`：另一居民用不含作者原物体的新绑定，执行同一程序。权限不足、执行失败或无法测量不算反例；有验证回执、但位移不符合预测才是反例。作者可用 `revises` 指向自己被反驳的条目，提出新预测；新条目须重新独立复现。
+
+未验证的候选最多保留最近 8 项。已有独立实测的条目（含反例）不淘汰。宿主限大小的原子存档最多收录 32 条；全部已有独立实测时，策略会看到 `publication.open:false`，停止接收新候选，不静默删除历史，仍可复核已有条目，每项存作者实证、首次独立复现、首次反例及对应任务号。已复现仅适用于记录的条件，不等于学会任何物体或解决了问题描述中的全部目标。这里的工具是可重绑定的授权关节动作组合，不是任意代码或外部工具。
+
+**可选真实模型对照**：配置 Life 的模型环境变量后，可手动运行 `node --env-file=.env.local examples/open-resident/research.mjs --live`。这才会请求模型，最多 16 次，两个模拟日、一次中途重开，允许没有发现，不把离线答案塞入提示词。普通命令不请求模型。

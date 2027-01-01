@@ -10,7 +10,7 @@ const target=z.string().min(1).max(256);
 const operation={name:residentArticulationHint.shape.name,partName:residentArticulationHint.shape.partName};
 const step=z.strictObject({target,...operation});
 const instruction=z.strictObject({slot:z.int().min(0).max(7),...operation});
-const sequence=z.array(instruction).min(1).max(16).refine(steps=>{
+export const sequence=z.array(instruction).min(1).max(16).refine(steps=>{
   const slots=[...new Set(steps.map(s=>s.slot))];
   return slots.every((slot,i)=>slot===i);
 });
@@ -59,7 +59,7 @@ function compile({targets,steps}){
 
 // One policy flight, one private set of bindings. The callback receives
 // only names. It never gets an asset identity, executor or admission token.
-export function prepareProcedures(scene,actor,authorize,allowPart){
+export function prepareProcedures(scene,actor,authorize,allowPart,{research=false}={}){
   const {store}=managedHostWorld(scene);
   const self=store.get(actor),offered=new Map();
   const matches=(a,b)=>a.name===b.name&&a.partName===b.partName;
@@ -73,6 +73,8 @@ export function prepareProcedures(scene,actor,authorize,allowPart){
         allowPart({actor,target:id,name,partName})===true;
     }catch{return false;}
   }
+  const jointOf=(record,h)=>record.manifest.parts?.[h.partName]?.joint?.type;
+  const coordinateOf=(actions,h)=>actions?.find(a=>a.action===h.name&&a.partName===h.partName)?.state?.coordinate;
   function capture({id,actionHints=[]}){
     if(!store.has(id))return;
     const record=store.get(id);
@@ -81,10 +83,16 @@ export function prepareProcedures(scene,actor,authorize,allowPart){
     return ()=>{
       const live=candidates.filter(h=>permitted(id,record,h));
       offered.set(id,{record,live});
-      return live.map(({name,partName})=>({name,partName}));
+      const actions=research&&live.length?scene.inspect(id,{actor}).actions:null;
+      return live.map(h=>{
+        const op={name:h.name,partName:h.partName};
+        if(!research)return op;
+        const coordinate=coordinateOf(actions,h);
+        return Number.isFinite(coordinate)?{...op,joint:jointOf(record,h),coordinate}:op;
+      });
     };
   }
-  function prepare(input,learned){
+  function prepare(input,learned,prediction){
     const bound=bind(input,learned);
     if(!bound)return;
     const {targets,steps,learn}=bound;
@@ -97,7 +105,18 @@ export function prepareProcedures(scene,actor,authorize,allowPart){
     const {compiled,bindings}=compile(bound);
     const allowed=op=>permitted(op.id,op.record,op.hint);
     const lookup=({target,request})=>operations.find(op=>op.id===target&&matches(op.hint,request));
+    // Solver coordinates are sampled in the same serialized turn as the recipe,
+    // only for a visible operation admitted to this actor. No model evidence.
+    const measured=prediction&&operations[prediction.step];
+    const unit=measured&&jointOf(measured.record,measured.hint);
+    if(prediction&&(!measured||unit!==prediction.joint))return;
+    function coordinate(){
+      if(!measured||!allowed(measured))return;
+      return coordinateOf(scene.inspect(measured.id,{actor}).actions,measured.hint);
+    }
+    let measurement;
     async function execute(waitJob){
+      const before=coordinate();
       const result=await runSkillRecipe(scene,compiled,{actor,bindings,waitJob,requirePhysics:true,
         authorize:req=>{
           if(req.actor!==actor)return false;
@@ -110,10 +129,14 @@ export function prepareProcedures(scene,actor,authorize,allowPart){
           if(!op||!allowed(op))return [];
           return [{...op.hint,admission:{capabilities:[RESIDENT_ARTICULATION],expectedAssetId:op.hint.assetId}}];
         }});
-      if(result.status==='succeeded'&&operations.every(allowed))return {steps,jobs:result.value.steps.map(s=>s.jobId)};
+      if(result.status==='succeeded'&&operations.every(allowed)){
+        const after=coordinate();
+        if(Number.isFinite(before)&&Number.isFinite(after))measurement={before,after,targets:[...targets]};
+        return {steps,jobs:result.value.steps.map(s=>s.jobId)};
+      }
       return {steps};
     }
-    return {execute,learn};
+    return {execute,learn,measurement:()=>measurement};
   }
   return {capture,prepare};
 }

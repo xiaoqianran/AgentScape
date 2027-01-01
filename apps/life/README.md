@@ -181,3 +181,7 @@ Only an independently verified live handoff commits the stand, product, design a
 生活委托从已验证的活动与所需材料功能推导防护面数和最少取用面数。制作方在开放、后挡和三侧防护之间选满足条件的最少挡边，再试放。商品名不参与筛选。仅相同物体与挡边配置复用加宽经验。旧委托缺少功能目标时沿用原尺寸规则。防护依据挡边几何，未模拟冲击跌落。
 
 交付试验用模拟步数比较取放与买家行走。经中间点的折线比起终点直线长至少 50 cm、同一买家连续两次至少 25 cm，或行走比取放更耗时，就从相同存档试走直达路线。仅在行走与两者合计均节省、观察和练习不减少时采用。折线为估计值。最近一次同类交付试验出现脱手或失去支撑时，买家下次至少要求一面防护。未完成交付不写入经验。
+
+### Optional research peers
+
+An open host can add `autonomy.research: {peerPolicy}` to run a second independent open resident. Use the existing trusted affordance catalogue to authorize particular objects and operations for each actor. Discoveries are testable joint-motion procedures, never model-authored success receipts. The two residents choose and act separately; a fresh, physically verified trial on different targets is required before a finding enters the world's read-only knowledge catalogue. An independently measured miss disputes it. Private questions and candidates are not player knowledge. See the [offline example, live-model opt-in and protocol](../../examples/open-resident/README.md#从个人研究变成公共知识).

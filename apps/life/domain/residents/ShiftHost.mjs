@@ -17,6 +17,7 @@ import {lesson,rehearse} from '../music/Practice.mjs';
 import {residentState,initial,plan,recoverAfterRest,advance,withResidentGrowth,assertResidentGrowthScope} from './ResidentRuntime.mjs';
 import {choose,canRequestPolicy,reservePolicyTransport,defaultPolicyTimeoutMs,validPolicyTimeout} from './ResidentPolicy.mjs';
 import {assertExplorationScope,journeyResult,experimentResult} from './ResidentExploration.mjs';
+import {researchBook,validateResearch,researchView,recordResearch,worldKnowledge} from './ResidentResearch.mjs';
 import {prepareProcedures} from './ResidentProcedures.mjs';
 import {residentCommitments,checkCommitmentScope} from './ResidentCommitments.mjs';
 import {assertUseEpisodeScope,residentMemoryView,isUse} from './ResidentMemory.mjs';
@@ -70,7 +71,7 @@ const playerRequest=z.union([walkReceipt,coffeeReceipt,shopReceipt,serviceReceip
 const recentLimit=256,pageSize=128;
 const historyPage=z.strictObject({scope:z.string(),page:z.int().nonnegative(),walks:z.array(walkReceipt).length(pageSize)});
 const fileShape=z.strictObject({
-  industry:industrySchema.optional(),
+  research:researchBook.optional(),industry:industrySchema.optional(),
   worldKey:z.uuid().optional(),installation:legacyInstallation.optional(),installations:installationCollection.optional(),
   inventionDays:z.partialRecord(z.enum(residentIds),z.int().nonnegative()).optional(),
   playerVersion:z.int().nonnegative().optional(),claimedStudioMinute:z.int().nonnegative().optional(),
@@ -84,6 +85,8 @@ export async function withResidentShiftHost(options,serve){
   const policyTimeoutMs=options.autonomy?.policyTimeoutMs??defaultPolicyTimeoutMs;
   const openEnded=options.autonomy?.openEnded===true;
   if(openEnded&&typeof options.autonomy.policy!=='function')fail('LIFE_OPEN_POLICY_REQUIRED');
+  const peerPolicy=options.autonomy?.research?.peerPolicy;
+  if(options.autonomy?.research&&(!openEnded||typeof peerPolicy!=='function'))fail('LIFE_RESEARCH_CONFIG');
   const screenReader=options.screenReader;
   if(screenReader!==undefined&&(!isResidentScreenReader(screenReader)||!screenReader.matchesScope({worldId,ownerId})))
     fail('LIFE_SCREEN_READER_CONFIG');
@@ -121,6 +124,7 @@ export async function withResidentShiftHost(options,serve){
       const events=clock.observe(principal).events.filter(isShift);
       if(!fileShape.safeParse(record).success||record.scope!==scope)fail('LIFE_SHIFT_BAD_CHECKPOINT');
       const gameMinute=clock.observe(principal).gameMinute;
+      validateResearch(record.research,record.worldKey,gameMinute);
       for(const [index,state] of [record.autonomy,record.peerState].entries()){
         const scope={worldKey:record.worldKey,actorId:residentIds[index],gameMinute};
         checkCommitmentScope(state,scope);assertResidentGrowthScope(state,scope);assertUseEpisodeScope(state,scope);
@@ -163,7 +167,7 @@ export async function withResidentShiftHost(options,serve){
     if(enabled?.industry||record?.industry?.goods?.length)installHeadlessAssetIO();
     const project=createDistrictProject();
     const publicFixtures=new Set(project.objects.filter(o=>o.asset!=='builtin://agent').map(o=>o.id));
-    const visibleToResident=target=>grant?grant({actor:resident,target,request:null}):publicFixtures.has(target);
+    const visibleToResident=who=>target=>grant?grant({actor:who,target,request:null}):publicFixtures.has(target);
     const workshopAssets=!record&&enabled?.industry?createAssetModule({volatile:true,manifestStore:null,libraryStore:null,
       manifests:Object.fromEntries([...new Set(['cup',...forms,...project.objects.map(o=>o.asset.slice(10))])].map(id=>[id,structuredClone(assetManifests[id])]))}):undefined;
     scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project,assetModule:workshopAssets,...sceneOptions});
@@ -413,7 +417,7 @@ export async function withResidentShiftHost(options,serve){
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
-          fault:fault||v.fault,positions:poses,...industrialView(),...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
+          fault:fault||v.fault,positions:poses,...(record.research?{knowledge:worldKnowledge(record.research)}:{}),...industrialView(),...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
         const {growth:peerGrowth,exploration:peerExploration,...peer}=record.peerState??initial();
         const complete=record.receipts.filter(r=>r.status==='verified');
@@ -432,7 +436,8 @@ export async function withResidentShiftHost(options,serve){
             const {peer,...own}=r;return own;
           }),
           ...(allow(resident)?autonomy(v.gameMinute,true,p===principal):{}),
-          ...(duo&&allow(residentIds[1])?{peerState:{...peer,...(p===principal&&peerGrowth?{growth:peerGrowth}:{}),
+          ...(peerPolicy&&record.research?{research:p===principal?record.research:researchView(record.research,readers.get(p))}:{}),
+          ...((duo||peerPolicy)&&allow(residentIds[1])?{peerState:{...peer,...(p===principal&&peerGrowth?{growth:peerGrowth}:{}),
             ...(p===principal&&peerExploration?{exploration:peerExploration}:{}),
             ...(p===principal?{}:{history:residentPolicyHistory(peer.history)}),
             ...(peer.memory?{memory:p===principal?residentMemoryView(peer.memory,memoryScope(residentIds[1])):
@@ -481,20 +486,28 @@ export async function withResidentShiftHost(options,serve){
             }
           }
         });
+        await openTurn(resident,'autonomy',policy);
+        if(peerPolicy&&!closed&&!fault)await openTurn(residentIds[1],'peerState',peerPolicy);
+      }
+      async function openTurn(who,key,policy){
         let snapshot;
         try{
           snapshot=await enqueue(async()=>{
             if(!enabled||closed)return;
-            let state=record.autonomy??initial();
+            let state=record[key]??initial();
             const {gameMinute:minute,revision}=clock.observe(principal);
-            if(state.paused||minute<state.next)return;
-            const location=locationOf();
+            if(record.autonomy?.paused||state.paused||minute<state.next)return;
+            const location=locationOf(who);
             if(localPlan)state={...state,profile:profileFor(state)};
             state=recoverAfterRest(state,location,!!restConfig);
             const day=Math.floor(minute/1440);
-            const open=openEnded?{scope:memoryScope(resident),position:poses[resident],
-              canSubmit:acceptBrief&&!(record.inventionDays?.[resident]>=day)}:undefined;
-            const intent=addOffers(plan(state,minute,location,finances(day),profileFor(state),open),resident,state,minute);
+            const open=openEnded?{scope:memoryScope(who),position:poses[who],
+              canSubmit:who===resident&&acceptBrief&&!(record.inventionDays?.[who]>=day)}:undefined;
+            const intent=addOffers(plan(state,minute,location,who===resident?finances(day):undefined,profileFor(state),open),who,state,minute);
+            if(peerPolicy&&intent.view.exploration){
+              intent.book=record.research;intent.researchHistory=state.history;
+              intent.view.exploration.research=researchView(record.research,who,true);
+            }
             // Reserve both a transport slot and durable budget before sending.
             // A busy noncooperative flight gets a local fallback, not another charge.
             const reservation=canRequestPolicy(intent)?reservePolicyTransport(policy):null;
@@ -502,10 +515,10 @@ export async function withResidentShiftHost(options,serve){
             try{
               let visibleObjects;
               if(reservation&&intent.view.exploration){
-                if(catalog?.allowPart)intent.procedures=prepareProcedures(scene,resident,grant,catalog.allowPart);
-                visibleObjects=captureVisibleObjects(scene,resident,visibleToResident,intent.procedures);
+                if(catalog?.allowPart)intent.procedures=prepareProcedures(scene,who,grant,catalog.allowPart,{research:!!peerPolicy});
+                visibleObjects=captureVisibleObjects(scene,who,visibleToResident(who),intent.procedures);
               }
-              if(reservation)await persist({...record,autonomy:{...(record.autonomy??initial()),day:intent.day,calls:intent.committedCalls}});
+              if(reservation)await persist({...record,[key]:{...(record[key]??initial()),day:intent.day,calls:intent.committedCalls}});
               controller=new AbortController();
               return {state,intent,sequence,revision,minute,controller,reservation,visibleObjects,signal:controller.signal};
             }catch(error){reservation?.release();throw error;}
@@ -513,7 +526,7 @@ export async function withResidentShiftHost(options,serve){
           if(!snapshot||closed||snapshot.signal.aborted)return;
           const {signal,intent,state,minute,reservation}=snapshot;
           let screenObservations;
-          if(reservation&&screenReader){
+          if(reservation&&screenReader&&who===resident){
             // No additional world mutation or model slot. The branded local
             // reader owns a bounded deadline and rechecks the live grant.
             let observations=[];
@@ -530,7 +543,7 @@ export async function withResidentShiftHost(options,serve){
             controller=null;
             // Do not persist an unchosen rule suggestion as an unfinished utility goal.
             const selected=policy==='utility'&&intent.utility?{...intent,agenda:intent.utility.agenda}:intent;
-            await perform(resident,state,selected,minute,decision);
+            await perform(who,state,selected,minute,decision);
           });
         }finally{
           snapshot?.reservation?.release();
@@ -647,6 +660,8 @@ export async function withResidentShiftHost(options,serve){
           const updated=committedPositions();
           const cafe=await readCafe(),items=committedLifeObjects(scene);
           const changes=resident===residentIds[0]?{autonomy:next}:{peerState:next};
+          if(peerPolicy&&(decision.study||decision.publish||decision.retest))
+            changes.research=recordResearch(record.research,record.worldKey,resident,minute,decision);
           if(partner){
             changes.peerState=advance({...partner.state,day:intent.day,calls:0},minute,decision,ok,partner.intent.agenda,0,memoryScope(residentIds[1]));
           }

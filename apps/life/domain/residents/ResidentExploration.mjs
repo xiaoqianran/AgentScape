@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import {districtBounds,districtLocations} from '../../../../modules/world/content/lifeDistrictLayout.js';
 import {proceduresSchema,tryProcedure,reuseProcedure,rememberProcedure} from './ResidentProcedures.mjs';
+import {questionInput,predictionInput,groundQuestion,canRetest} from './ResidentResearch.mjs';
 import {jobId} from './ResidentMemory.mjs';
 
 const minute=z.int().nonnegative();
@@ -50,23 +51,38 @@ export function explorationView(state,scope,position){
     ...(intention?{intention}:{}),...(experiment?{experiment}:{})};
 }
 
-const update={intention:intention.nullable().optional()};
+const update={study:questionInput.optional(),intention:intention.nullable().optional()};
 const proposal=z.union([
   z.strictObject({actionId:z.string(),brief:brief.optional(),...update}),
   z.strictObject({moveTo:point,rememberAs:name.optional(),...update}),
-  z.strictObject({...tryProcedure,...update}),
+  z.strictObject({...tryProcedure,publish:predictionInput.optional(),revises:z.uuid().optional(),...update}),
+  z.strictObject({retest:z.uuid(),targets:reuseProcedure.targets,...update}),
   z.strictObject({...reuseProcedure,...update}),
   z.strictObject({returnTo:name,...update})
 ]);
 
-export function openDecision(view,value,procedures){
+export function openDecision(view,value,procedures,book,history){
   const parsed=proposal.safeParse(value);
   if(!parsed.success)return null;
   const input=parsed.data;
   const change=input.intention===undefined?{}:{intention:input.intention};
+  const research=view.exploration.research;
+  if(input.study){
+    const study=research&&groundQuestion(input.study,history??[]);
+    if(!study||study.origin.minute>=view.minute)return null;
+    change.study=study;
+  }
+  if(input.publish&&(!research?.publication.open||!input.learnAs||!change.study&&!research.question))return null;
+  if(input.revises&&(!input.publish||!book?.findings.some(f=>f.id===input.revises&&f.counterexample&&f.demonstration.actor===research.actor)))return null;
+  if('retest' in input){
+    const f=research&&book?.findings.find(f=>f.id===input.retest);
+    if(!canRetest(f,research?.actor,input.targets))return null;
+    const procedure=procedures?.prepare({repeat:f.id,targets:input.targets},[{name:f.id,steps:f.steps}],f.prediction);
+    return procedure?{action:'experiment',procedure,retest:f.id,...change}:null;
+  }
   if('trySteps' in input||'repeat' in input){
-    const procedure=procedures?.prepare(input,view.exploration.procedures);
-    return procedure?{action:'experiment',procedure,...change}:null;
+    const procedure=procedures?.prepare(input,view.exploration.procedures,input.publish);
+    return procedure?{action:'experiment',procedure,...(input.publish?{publish:input.publish}:{}),...(input.revises?{revises:input.revises}:{}),...change}:null;
   }
   if('actionId' in input){
     if(!view.actions.includes(input.actionId))return null;
