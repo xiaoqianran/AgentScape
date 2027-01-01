@@ -1,0 +1,41 @@
+body.trial { grid-template-columns:minmax(0,1fr) 344px; background:#20282d; height:100dvh }
+.trial #stage { position:relative; overflow:hidden }
+.trial .west { background:#cf4d30 }
+.trial .east { background:#006c75 }
+.trial .tag, #movement .readout strong {
+  display:inline-grid; place-items:center; color:white; width:28px; height:28px; border-radius:50%;
+  font:700 15px/1 system-ui;
+}
+.trial .tag {
+  position:absolute; transform:translate(-50%, -100%); border:2px solid white;
+  box-shadow:0 3px 7px #261f2130; pointer-events:none;
+}
+#movement { padding:26px; background:#f8f6ef; color:#20282d; border:none; font-size:14px }
+#movement a { color:#386369; font-weight:600; text-underline-offset:4px }
+#movement .back { text-decoration:none; font-size:13px }
+#movement h1 { font-size:30px; margin:24px 0 10px; letter-spacing:.04em }
+#movement p { color:#46535a; line-height:1.7; margin:8px 0 20px }
+#movement .controls, #movement .history { display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center }
+#movement button, #movement select {
+  background:transparent; color:#20282d; border:1px solid #babeb6; font:inherit; font-weight:600;
+  min-height:41px; padding:8px; border-radius:7px; margin:0;
+}
+#movement button:enabled:hover, #movement select:enabled:hover { background:#e5eae4 }
+#movement #start { grid-column:span 2; background:#153d42; color:white; border:0 }
+#movement #start:enabled:hover { background:#20545a }
+#movement .readout { border-block:1px solid #d7d9d2; padding:12px 0; margin:20px 0 }
+#movement .readout div { display:flex; align-items:center; gap:8px; margin:6px 0 }
+#movement .readout span { margin-left:auto; font-weight:600 }
+#movement .steps { display:flex; align-items:baseline; gap:6px }
+#movement .steps strong { font:600 30px/1 ui-monospace,monospace }
+#movement .steps span { margin-left:auto; color:#59666a; font-size:12px }
+#movement ol { list-style:none; padding:0 }
+#movement li { line-height:1.9 }
+#movement li span { font-family:ui-monospace,monospace; color:#59666a; margin-right:16px }
+#movement .again { display:inline-block; margin-top:18px }
+@media(max-width:720px) {
+  body.trial { grid-template-columns:1fr; grid-template-rows:46dvh auto }
+  #movement { padding:18px 22px; min-height:0 }
+  #movement h1 { font-size:24px; margin:12px 0 6px }
+  #movement p { margin-bottom:12px }
+}

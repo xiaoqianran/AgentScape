@@ -19,6 +19,9 @@ export class SimulationSession {
     if (snapshotWorld !== null && typeof snapshotWorld !== 'function') throw new TypeError('snapshotWorld must be a function');
     if (restoreWorld !== null && typeof restoreWorld !== 'function') throw new TypeError('restoreWorld must be a function');
     this.clock = new SimulationClock({ fixedDt, maxSubSteps });
+    // Local asynchronous decisions cannot outlive a pause, even if playback
+    // resumes without advancing the tick. This epoch is never persisted.
+    this.pauseVersion = 0;
     this.afterStep = afterStep;
     this.executeStep = executeStep;
     this.snapshotWorld = snapshotWorld;
@@ -39,7 +42,7 @@ export class SimulationSession {
   }
 
   play() { return this.clock.play(); }
-  pause() { return this.clock.pause(); }
+  pause() { this.pauseVersion++; return this.clock.pause(); }
 
   subscribeStep(listener) {
     if(typeof listener!=='function')throw new TypeError('Simulation step listener must be a function');

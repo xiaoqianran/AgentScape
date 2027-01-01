@@ -31,6 +31,37 @@ test('authored passage waits in bays, completes both oppositely directed trips w
 const chain=id=>({action:'navigate_route',actor:id,positions:[[0,0,0],END[id]]});
 const step=async(api,n=1)=>{for(let i=0;i<n;i++){api.step();if(i%12===0)await setImmediate();else await Promise.resolve();}};
 const drain=async(api,ids)=>{for(let i=0;i<3000&&ids.some(id=>api.getJob(id).status==='running');i++)await step(api);return ids.map(id=>api.getJob(id));};
+test.each(['approach', 'inside'])('a redirect on the same passage keeps the waiting peer outside (%s)', async phase => {
+  const f = await createServicePassage({traffic:true}), api = f.host.scene;
+  let a, b;
+  try {
+    a = api.startActorMovement({actor:A, position:[0,0,0]});
+    for (let i = 0; i < 150 && a.read().phase !== 'moving'; i++) await step(api);
+    b = api.interactActor({action:'navigate', actor:B, position:END[B]});
+    if (phase === 'inside') {
+      for (let i = 0; i < 1000 && f.telemetry().entries[A] === null; i++) await step(api);
+      expect(f.telemetry().entries[A]).not.toBeNull();
+    } else {
+      for (let i = 0; i < 1000 && a.read().position[2] < -3.6; i++) await step(api);
+      expect(a.read().position[2]).toBeGreaterThan(-4);
+      expect(f.telemetry().entries[A]).toBeNull();
+    }
+    expect(f.telemetry().movement[1].phase).toBe('waiting-passage');
+    expect(a.redirect({expectedRevision:0, position:END[A]}).status).toBe('accepted');
+    await step(api, 10);
+    expect(f.telemetry().movement[1].phase).toBe('waiting-passage');
+    const jobs = await drain(api, [a.id,b.id]);
+    expect(jobs.map(j => j.status)).toEqual(['succeeded','succeeded']);
+    expect(jobs[0].result.value).toMatchObject({target:END[A], revision:1});
+    expect(f.proof()).toMatchObject({status:'world-accepted', sharedTicks:0});
+    expect(f.host.world.locomotion.traffic.claims.size).toBe(0);
+  } finally {
+    const running = [a,b].filter(job => job && api.getJob(job.id).status === 'running');
+    for (const job of running) api.cancelJob(job.id);
+    await drain(api, running.map(job => job.id));
+    f.close();
+  }
+}, 30000);
 test('two role waypoint chains retain physical occupancy across the intermediate stop',async()=>{
  const f=await createServicePassage({traffic:true}),api=f.host.scene;
  try{

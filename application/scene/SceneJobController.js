@@ -4,6 +4,7 @@ import { resolveCapability } from './CapabilityResolver.js';
 import { legacyPhysicalRequest } from './SceneInteractionAdapters.js';
 import { verifyInteractionResult } from '../../modules/world/runtime/interaction/InteractionContract.js';
 import { createSceneActorActionBatch } from './SceneActorActionBatch.js';
+import { actorMovementSchema, createSceneActorMovement } from './SceneActorMovement.js';
 import { arrivalEvidence } from '../../modules/world/runtime/systems/LocomotionSystem.js';
 import {RESIDENT_ARTICULATION,residentArticulationHints} from '../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 import {RESIDENT_DEVICE,verifiedResidentDeviceResult} from '../../modules/world/runtime/interaction/ResidentDeviceAccess.js';
@@ -37,6 +38,12 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       if (args.action === 'custom') return startProjectAction(args);
       if (args.action === 'invoke') return startInvocation(args);
       return startLegacyAction(args);
+    },
+    startActorMovement(input) {
+      const args = {action:'navigate', ...actorMovementSchema.parse(input)};
+      assertOpen();
+      if (world.interactions.heldByAgent(args.actor)) throw sceneError('AGENT_HANDS_FULL');
+      return startActorJob(args, {revisable:true});
     },
     interactActor(input, {capabilities=[],expectedAssetId,expectedDeviceBinding,expectedCarryTarget,expectedCarryHeld}={}) {
       const request=input?.action==='navigate_route'?sceneActorRouteSchema.parse(input):sceneInteractionSchema.parse(input);
@@ -99,26 +106,7 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
             (args.action!=='place'||h.surfaceIds.includes(args.surfaceId))))throw sceneError('ROLE_TARGET_UNAVAILABLE');
       }
       const source=targetRecord||heldRecord?'managed-physics':'native-physics';
-      const route=args.action==='navigate_route',navigation=route||args.action==='navigate';
-      const admission=actorBatch.admit(args);
-      try{return startJob({immediate:true,cooperativeCancel:true,cancelAction:admission.cancel,
-        execute:job=>admission.run(options=>{
-          if(!stillCurrent())return {status:'unverified',verified:false};
-          const scoped={...options,deferEvidence:true,evidenceSource:source};
-          if(route)return executeNavigationRoute(args,heldId,job,scoped);
-          if(navigation&&!heldId)return world.locomotion.navigate(args.actor,args.position,options);
-          return executePhysicalCarry(args,heldId,job,scoped);
-        },value=>{
-          if(stillCurrent())recheckActorBatch(route?{...args,action:'navigate'}:args,heldId,job,value);
-          else Object.assign(value,{status:'unverified',verified:false,physicsVerified:false});
-        }),
-        settle:(value,job)=>{
-          const verified=!job.cancelled&&(navigation&&!heldId?value.status==='arrived'&&value.targetReached===true:value.verified===true);
-          if(verified&&(args.target||heldId))recordInteractionEvidence(world,{targetId:navigation?heldId:args.target,
-            capability:navigation?'CARRY':args.action.toUpperCase(),verified,source,commandId:job.id,result:value});
-          return {status:verified?'succeeded':'failed',verification:{status:verified?'verified':'unverified',evidence:value},
-            outcome:{state:verified?'verified':'failed',verified,physicsVerified:verified&&value.physicsVerified===true}};
-        }});}catch(error){admission.release();throw error;}
+      return startActorJob(args, {heldId, stillCurrent, source});
     },
     getJob(key) {
       const job = getJob(key);
@@ -138,6 +126,45 @@ export function createSceneJobController(world, { tools, assertIdle, assertOpen,
       return { id: job.id, status: job.status, cancellationRequested: Boolean(job.cancelled) };
     }
   };
+
+  function startActorJob(args, {heldId, stillCurrent, source, revisable = false}) {
+    const route = args.action === 'navigate_route', navigation = route || args.action === 'navigate';
+    const admission = actorBatch.admit(args);
+    try {
+      const movement = revisable ? createSceneActorMovement(world, args, admission) : null;
+      const current = movement?.isCurrent ?? stillCurrent;
+      const started = startJob({
+        immediate:true, cooperativeCancel:true, cancelAction:admission.cancel,
+        execute:job => admission.run(options => {
+          if (!current()) return {status:'unverified', verified:false};
+          if (movement) return world.locomotion.follow(args.actor, movement.goal, options);
+          const scoped = {...options, deferEvidence:true, evidenceSource:source};
+          if (route) return executeNavigationRoute(args, heldId, job, scoped);
+          if (navigation && !heldId) return world.locomotion.navigate(args.actor, args.position, options);
+          return executePhysicalCarry(args, heldId, job, scoped);
+        }, value => {
+          if (current()) recheckActorBatch(route ? {...args, action:'navigate'} : args, heldId, job, value);
+          else Object.assign(value, {status:'unverified', verified:false, physicsVerified:false, targetReached:false});
+        }),
+        settle:(value, job) => {
+          // Cancellation may win before the first route is even requested.
+          if (movement && value.revision == null) Object.assign(value, movement.goal.receipt());
+          const verified = !job.cancelled && (navigation && !heldId
+            ? value.status === 'arrived' && value.targetReached === true : value.verified === true);
+          if (verified && (args.target || heldId)) recordInteractionEvidence(world, {
+            targetId:navigation ? heldId : args.target, capability:navigation ? 'CARRY' : args.action.toUpperCase(),
+            verified, source, commandId:job.id, result:value
+          });
+          return {status:verified ? 'succeeded' : 'failed', verification:{status:verified ? 'verified' : 'unverified', evidence:value},
+            outcome:{state:verified ? 'verified' : 'failed', verified, physicsVerified:verified && value.physicsVerified === true}};
+        }
+      });
+      return movement ? movement.bind(started.id, controller.cancelJob, getJob(started.id).promise) : started;
+    } catch (error) {
+      admission.release();
+      throw error;
+    }
+  }
 
   function clearTimers(job) {
     clearTimeout(job.graceTimer);

@@ -5,6 +5,19 @@ const gate=(id,x=0,y=0)=>({id,min:[x-.5,y-.2,-2],max:[x+.5,y+2.5,2],waitingAreas
 const pos=(...pairs)=>new Map(pairs.map(([id,position])=>[id,{position}]));
 const always=()=>true;
 describe('authored passage traffic',()=>{
+ it('retains an unchanged claim on a revised route and releases it when another gate is needed',()=>{
+   const traffic=new PassageTraffic();traffic.register(gate('left'));traffic.register(gate('right',5));
+   const a={id:'a'},b={id:'b'},start=[0,0,-4],end=[0,0,4];
+   traffic.prepare(a,[start,end]);traffic.prepare(b,[end,start]);
+   const actors=pos(['a',start],['b',end]);
+   expect(traffic.waitOrAcquire(a,actors,always,.1).status).toBe('ready');
+   traffic.prepare(a,[[0,0,-2.9],[.2,0,4]]);
+   expect(traffic.permits(a,[0,0,-2.9],[0,0,0])).toBe(true);
+   expect(traffic.waitOrAcquire(b,actors,always,.1).status).toBe('waiting');
+   traffic.prepare(a,[[5,0,-4],[5,0,4]]);
+   expect(traffic.claims.size).toBe(0);
+   expect(traffic.waitOrAcquire(b,actors,always,.1).status).toBe('ready');
+ });
  it('claims segment-crossed volumes, FIFO, exact task release and waiting bay validation',()=>{
    const traffic=new PassageTraffic();traffic.register(gate('lane'));
    const a={id:'a'},b={id:'b'},stale={id:'a'};

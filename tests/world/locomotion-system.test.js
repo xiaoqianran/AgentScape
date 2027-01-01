@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LocomotionSystem } from '../../modules/world/runtime/systems/LocomotionSystem.js';
+import { MovementGoal } from '../../modules/world/runtime/systems/MovementGoal.js';
 
 const createHarness = ({ route } = {}) => {
   const record = {
@@ -29,6 +30,254 @@ const settle = async() => {
   await Promise.resolve();
   await Promise.resolve();
 };
+
+describe('one reserved movement across destination changes', () => {
+  function controlled() {
+    const h = createHarness(), owner = {};
+    const release = h.system.reserveMovement('agent', owner);
+    const goal = new MovementGoal([5,0,0], release.isCurrent);
+    const run = options => h.system.follow('agent', goal, {owner, ...options});
+    return {...h, owner, release, goal, run};
+  }
+
+  it.each(['success', 'error'])('ignores a late initial path %s even after the new path starts', async mode => {
+    const {system, goal, navigation, run, physics} = controlled();
+    const old = Promise.withResolvers();
+    navigation.findPath.mockReturnValueOnce(old.promise);
+    const done = run();
+    goal.redirect(0, [-2,0,0]);
+    system.update(.01);
+    await settle();
+    expect(system.status('agent')).toMatchObject({status:'moving', target:[-2,0,0], revision:1});
+    if (mode === 'error') old.reject(new Error('obsolete'));
+    else old.resolve({reachable:true, path:[[0,0,0],[5,0,0]], cost:5});
+    await settle();
+    system.update(.01);
+    expect(physics.moveCharacter.mock.calls[0][1][0]).toBeLessThan(0);
+    system.cancel('agent');
+    await expect(done).resolves.toMatchObject({status:'cancelled', target:[-2,0,0], revision:1});
+  });
+
+  it('invalidates an old replan, measures the new start, and never resets the total budget', async () => {
+    const {system, goal, run, physics, navigation} = controlled();
+    const done = run({timeout:.25});
+    await settle();
+    system.update(.1);
+    const task = system.tasks.get('agent');
+    const old = Promise.withResolvers();
+    navigation.findPath.mockReturnValueOnce(old.promise);
+    const replan = system.replan(task, [0,0,0]);
+    physics.getPosition.mockReturnValue([.1,0,0]);
+    goal.redirect(0, [0,0,4]);
+    system.update(.1);
+    await settle();
+    expect(navigation.findPath).toHaveBeenLastCalledWith([.1,0,0],[0,0,4]);
+    old.resolve({reachable:false, reason:'obsolete'});
+    expect(await replan).toBe(false);
+    expect(system.status('agent')).toMatchObject({status:'moving', revision:1, time:.2, replanCount:1});
+    system.update(.1);
+    await expect(done).resolves.toMatchObject({status:'blocked', reason:'LOCOMOTION_TIMEOUT', revision:1});
+    expect(goal.active).toBe(false);
+  });
+
+  it('bounds outstanding searches and superseded targets even if the navigation backend stalls', async () => {
+    const {system, goal, run, navigation} = controlled();
+    const pending = Promise.withResolvers();
+    navigation.findPath.mockReturnValue(pending.promise);
+    const done = run({timeout:.49});
+    for (let i = 0; i < 50; i++) {
+      goal.redirect(i, [i+10,0,0]);
+      system.update(.01);
+    }
+    expect(navigation.findPath).toHaveBeenCalledTimes(2);
+    const result = await done;
+    expect(result).toMatchObject({status:'blocked', reason:'LOCOMOTION_TIMEOUT'});
+    expect(result.superseded).toHaveLength(8);
+    expect(result.superseded.at(-1).revision).toBe(result.revision - 1);
+    expect(system.isBusy('agent')).toBe(false);
+    pending.reject(new Error('late'));
+    await settle();
+    expect(goal.active).toBe(false);
+  });
+
+  it('shares an in-flight route for small corrections but never accumulates unbounded drift', async () => {
+    const {system, goal, run, navigation} = controlled();
+    const pending = Promise.withResolvers();
+    navigation.findPath.mockReturnValueOnce(pending.promise);
+    const done = run();
+    for (let i = 1; i <= 20; i++) {
+      goal.redirect(i - 1, [5 + i * .002,0,0]);
+      system.update(.01);
+    }
+    expect(navigation.findPath).toHaveBeenCalledTimes(1);
+    pending.resolve({reachable:true, path:[[0,0,0],[5,0,0]], end:{snapped:[5,0,0]}});
+    await settle();
+    expect(system.status('agent')).toMatchObject({status:'moving', target:[5.04,0,0], revision:20});
+    expect(system.tasks.get('agent').pathStop).toBeCloseTo(.14);
+    goal.redirect(20, [5.08,0,0]);
+    system.update(.01);
+    expect(navigation.findPath).toHaveBeenCalledTimes(1);
+    goal.redirect(21, [5.12,0,0]);
+    system.update(.01);
+    await settle();
+    expect(navigation.findPath).toHaveBeenCalledTimes(2);
+    expect(system.status('agent')).toMatchObject({status:'moving', target:[5.12,0,0], revision:22});
+    system.cancel('agent');
+    await done;
+  });
+
+  it('retries the corrected target if the delayed backend projected too far away', async () => {
+    const {system, goal, run, navigation, physics} = controlled();
+    const pending = Promise.withResolvers();
+    navigation.findPath.mockReturnValueOnce(pending.promise);
+    const done = run();
+    goal.redirect(0, [5.05,0,0]);
+    system.update(.01);
+    pending.resolve({reachable:true, path:[[0,0,0],[4.8,0,0]], end:{snapped:[4.8,0,0]}});
+    await settle();
+    expect(system.status('agent').status).toBe('planning');
+    system.update(.01);
+    await settle();
+    expect(navigation.findPath).toHaveBeenLastCalledWith([0,0,0], [5.05,0,0]);
+    expect(physics.moveCharacter).not.toHaveBeenCalled();
+    expect(system.status('agent')).toMatchObject({status:'moving', target:[5.05,0,0]});
+    system.cancel('agent');
+    await done;
+  });
+
+  it('extends a clear straight segment for one step only while a new route is pending', async () => {
+    const {system, run, goal, navigation, physics} = controlled();
+    const done = run();
+    await settle();
+    system.update(.1);
+    const slow = Promise.withResolvers();
+    navigation.findPath.mockReturnValueOnce(slow.promise);
+    goal.redirect(0, [5.4,0,0]);
+    system.update(.1);
+    expect(physics.moveCharacter).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 3; i++) system.update(.1);
+    expect(physics.moveCharacter).toHaveBeenCalledTimes(2);
+    slow.resolve({reachable:true, path:[[0,0,0],[5.4,0,0]], cost:5.4});
+    await settle();
+    expect(system.status('agent')).toMatchObject({status:'moving', v:0, revision:1});
+    system.cancel('agent');
+    await done;
+  });
+
+  it('retains speed only if a forward extension stays straight after pathfinding', async () => {
+    const {system, run, goal, navigation, physics} = controlled();
+    const done = run();
+    await settle();
+    system.update(.1);
+    goal.redirect(0, [5.4,0,0]);
+    system.update(.1);
+    await settle();
+    expect(system.status('agent').v).toBeCloseTo(1.6);
+    navigation.findPath.mockResolvedValueOnce({reachable:true, path:[[0,0,0],[0,0,2],[5.8,0,0]]});
+    goal.redirect(1, [5.8,0,0]);
+    system.update(.1);
+    await settle();
+    expect(system.status('agent').v).toBe(0);
+    physics.getPosition.mockReturnValue([5.5,0,0]);
+    const calls = physics.moveCharacter.mock.calls.length;
+    goal.redirect(2, [6,0,0]);
+    system.update(.1);
+    expect(physics.moveCharacter).toHaveBeenCalledTimes(calls);
+    system.cancel('agent');
+    await done;
+  });
+
+  it('honors owner loss and cancellation before the backend resolves', async () => {
+    const {system, run, goal, release, navigation, physics} = controlled();
+    const pending = Promise.withResolvers();
+    navigation.findPath.mockReturnValue(pending.promise);
+    await expect(run({owner:{}})).rejects.toThrow('MOVEMENT_NOT_OWNED');
+    const done = run();
+    expect(system.cancelOwned('agent', {})).toBe(false);
+    release();
+    expect(goal.redirect(0, [2,0,0]).status).toBe('closed');
+    system.update(.01);
+    await expect(done).resolves.toMatchObject({status:'cancelled', reason:'MOVEMENT_CONTROL_LOST'});
+    pending.resolve({reachable:true, path:[[0,0,0],[5,0,0]], cost:5});
+    await settle();
+    system.update(.01);
+    expect(physics.moveCharacter).not.toHaveBeenCalled();
+    expect(system.isBusy('agent')).toBe(false);
+  });
+
+  it('does not touch a replacement actor under the same ID, even its request counter', async () => {
+    const {system, run, store, record, physics} = controlled();
+    const done = run();
+    await settle();
+    const replacement = {manifest:record.manifest, state:{}};
+    store.get = () => replacement;
+    system.update(.01);
+    await expect(done).resolves.toMatchObject({status:'cancelled'});
+    expect(physics.cancelCharacterMovement).not.toHaveBeenCalled();
+    expect(physics.moveCharacter).not.toHaveBeenCalled();
+    expect(replacement.state).toEqual({});
+    expect(system.requestVersion('agent')).toBe(0);
+  });
+
+  it('cancelling an accepted but unplanned target never attaches evidence from the old route', async () => {
+    const {system, run, goal, owner} = controlled();
+    const done = run();
+    await settle();
+    goal.redirect(0, [0,0,2]);
+    system.cancelOwned('agent', owner);
+    expect(await done).toMatchObject({status:'cancelled', target:[0,0,2], revision:1,
+      targetReached:false, projectedTarget:null, targetError:{horizontal:2}});
+    expect(system.status('agent')).toMatchObject({target:[0,0,2], projectedTarget:null});
+  });
+
+  it('allows cancellation during the start event and closes the handle before an arrival callback', async () => {
+    const stopped = controlled();
+    stopped.system.events = {emit:name => {
+      if (name === 'locomotion.started') stopped.system.cancel('agent');
+    }};
+    expect((await stopped.run()).status).toBe('cancelled');
+    expect(stopped.system.isBusy('agent')).toBe(false);
+    const {system, goal, run, physics} = controlled();
+    const done = run();
+    let attempt;
+    system.events = {emit:name => {
+      if (name === 'locomotion.arrived') attempt = goal.redirect(0, [1,0,0]);
+    }};
+    await settle();
+    physics.getPosition.mockReturnValue([5,0,0]);
+    system.update(.01);
+    expect(attempt).toEqual({status:'closed'});
+    await expect(done).resolves.toMatchObject({status:'arrived', revision:0, target:[5,0,0]});
+  });
+
+  it('never exposes receipt arrays to event listeners or strands a promise on listener failure', async () => {
+    const {system, goal, run, physics} = controlled();
+    const done = run();
+    await settle();
+    goal.redirect(0, [-1,0,0]);
+    system.update(.01);
+    await settle();
+    system.events = {emit:(name, event) => {
+      if (name !== 'locomotion.arrived') return;
+      event.target[0] = 5;
+      event.superseded[0].target[0] = -1;
+      event.position[0] = 999;
+    }};
+    physics.getPosition.mockReturnValue([-1,0,0]);
+    system.update(.01);
+    await expect(done).resolves.toMatchObject({target:[-1,0,0], position:[-1,0,0],
+      superseded:[{revision:0, target:[5,0,0]}]});
+
+    const broken = controlled();
+    const pending = broken.run();
+    await settle();
+    broken.system.events = {emit:() => { throw Error('LISTENER_FAILURE'); }};
+    broken.physics.getPosition.mockReturnValue([5,0,0]);
+    broken.system.update(.01);
+    await expect(pending).rejects.toThrow('LISTENER_FAILURE');
+    expect(broken.system.isBusy('agent')).toBe(false);
+  });
+});
 
 describe('LocomotionSystem', () => {
   it('does not execute a stale route after static navigation changes',async()=>{
@@ -117,6 +366,21 @@ describe('LocomotionSystem', () => {
     expect(desired[2]).toBe(0);
     system.cancel('agent');
     await pending;
+  });
+
+  it('does not overwrite a newer request submitted by a cancellation listener', async () => {
+    const {system} = createHarness();
+    const first = system.navigate('agent', [2,0,0]);
+    await settle();
+    let newest;
+    system.events = {emit:name => {
+      if (name === 'locomotion.cancelled' && !newest) newest = system.navigate('agent', [4,0,0]);
+    }};
+    const replaced = system.navigate('agent', [3,0,0]);
+    await settle();
+    expect(system.status('agent')).toMatchObject({status:'moving', target:[4,0,0]});
+    system.cancel('agent');
+    expect((await Promise.all([first, replaced, newest])).map(r => r.reason)).toEqual(['REPLACED','REPLACED','CANCELLED']);
   });
 
   it('reserves the projection offset inside a precise requested stop radius', async() => {

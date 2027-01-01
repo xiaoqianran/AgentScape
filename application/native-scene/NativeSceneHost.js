@@ -435,7 +435,7 @@ export async function attachNativeScene({
     const handle = {
       ...facade,
       ...Object.fromEntries([
-        'getRevision','inspect','inspectPhysics','observe','observeAgents','interactActor','interact',
+        'getRevision','inspect','inspectPhysics','observe','observeAgents','interactActor','startActorMovement','interact',
         'previewNavigation','diagnoseNavigation','snapshot','verify','history','apply','addModel','setTransform',
         'remove','replaceAsset','prefab','transformTransaction','npc','keyframes'
       ].map(method=>[method,(...args)=>{reconcileBindings();return facade[method](...args);}])),

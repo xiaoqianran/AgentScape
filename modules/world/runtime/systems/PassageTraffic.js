@@ -31,8 +31,12 @@ export class PassageTraffic {
     this.gates.set(id,{id,bounds,bays});return id;
   }
   prepare(task,path){
-    this.release(task);
     const gates=[...this.gates.values()].filter(gate=>path.some((p,i)=>i>0&&crosses(path[i-1],p,gate.bounds))).map(g=>g.id).sort();
+    // The same task may already have left its waiting bay. Rejoining the
+    // queue for an identical gate set would strand it in the approach lane.
+    const previous=this.requests.get(task);
+    if(previous && previous.gates.length===gates.length && gates.every((id,i)=>previous.gates[i]===id))return;
+    this.release(task);
     if(gates.length)this.requests.set(task,{gates,sequence:++this.seq,waiting:false,idleTime:0});
   }
   release(task){

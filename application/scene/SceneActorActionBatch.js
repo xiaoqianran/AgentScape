@@ -36,15 +36,16 @@ export function createSceneActorActionBatch(world,{assertIdle,assertOpen}){
       }
     }catch(error){movement();throw error;}
     let finished=false,released=false;
+    const isCurrent=()=>!finished&&!released&&!controller.signal.aborted&&movement.isCurrent()&&
+      (!reservation||reservation.isCurrent());
     const entry={
       release(){if(released)return;released=true;reservation?.release?.();movement();},
       cancel(){if(finished)return false;controller.abort();world.locomotion.cancelOwned(actor,owner,'SCENE_CANCELLED');return true;},
       async execute(run){
-        if(controller.signal.aborted||!movement.isCurrent()||(reservation&&!reservation.isCurrent()))
-          return {status:'cancelled',reason:'ACTION_CANCELLED'};
+        if(!isCurrent())return {status:'cancelled',reason:'ACTION_CANCELLED'};
         return run({owner,signal:controller.signal,reservation});
       }};
-    return {release:entry.release,cancel:entry.cancel,run(execute,recheck){
+    return {release:entry.release,cancel:entry.cancel,isCurrent,run(execute,recheck){
       let cohort=current;
       if(!cohort){
         let begin,finish;

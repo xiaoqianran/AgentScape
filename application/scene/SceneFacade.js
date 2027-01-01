@@ -336,6 +336,8 @@ export function createSceneFacade(world, { ownsWorld = false, name = 'Untitled W
       return jobController.interact(input);
     },
     interactActor: (input, admission) => jobController.interactActor(input, admission),
+    // In-process only. Handles and movement ownership never cross the Scene tool protocol.
+    startActorMovement: input => jobController.startActorMovement(input),
     getJob: key => jobController.getJob(key),
     waitJob: key => jobController.waitJob(key),
     cancelJob: key => jobController.cancelJob(key),

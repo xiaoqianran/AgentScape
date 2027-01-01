@@ -13,7 +13,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.toneMapping=T
 el('stage').append(renderer.domElement);
 const resize=new ResizeObserver(()=>{const {clientWidth:w,clientHeight:h}=el('stage');if(w&&h){camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}});
 resize.observe(el('stage'));
-let fixture,bridge,stopped=false;
+let fixture,bridge,trial,stopped=false;
 const status=(text,state)=>{el('status').textContent=text;el('status').dataset.state=state;};
 function verify(){
   const report=fixture.proof();
@@ -21,10 +21,8 @@ function verify(){
     report.checks.map(c=>(c.verified?'✓ ':'✗ ')+c.id+(c.reason?' ('+c.reason+')':'')).join('\n');
   return report;
 }
-try{
-  fixture=await createParallelDepot({scene,camera,renderer});
+function connectDepot(){
   el('goal').textContent=fixture.goal;
-  renderer.setAnimationLoop(timestamp=>{if(!stopped){fixture.host.scene.frame(timestamp);renderer.render(scene,camera);}});
   if(['127.0.0.1','localhost'].includes(location.hostname)){
     const port=Number(params.get('mcpPort')||39015);
     if(!Number.isInteger(port)||port<1024||port>65535)throw Error('INVALID_MCP_PORT');
@@ -40,5 +38,23 @@ try{
   // rubric, scripted steps or privileged moves are exposed to the Agent's tools.
   window.parallelDepot=Object.freeze({proof:verify,telemetry:fixture.telemetry});
   status('场景就绪。只把自然语言目标交给 Agent。','ready');
+}
+try{
+  fixture=await createParallelDepot({scene,camera,renderer});
+  if(params.get('mode')==='movement'){
+    const {mountMovementDemo}=await import('./movement-demo.js');
+    await fixture.host.world.navigation.ensureCurrent();
+    trial=mountMovementDemo(fixture,scene,camera);
+  }else connectDepot();
+  renderer.setAnimationLoop(timestamp=>{
+    if(stopped)return;
+    fixture.host.scene.frame(timestamp);
+    trial?.draw();
+    renderer.render(scene,camera);
+  });
 }catch(error){status(error.code||error.message,'error');}
-window.addEventListener('pagehide',event=>{if(!event.persisted){stopped=true;renderer.setAnimationLoop(null);resize.disconnect();bridge?.dispose();try{fixture?.close();}catch{}renderer.dispose();}});
+window.addEventListener('pagehide',async event=>{
+  if(event.persisted)return;
+  stopped=true;renderer.setAnimationLoop(null);resize.disconnect();bridge?.dispose();
+  try{if(trial)await trial.dispose();fixture?.close();}catch{}finally{renderer.dispose();}
+});

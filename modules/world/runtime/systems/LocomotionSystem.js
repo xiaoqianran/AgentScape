@@ -1,9 +1,11 @@
 import {loadRatio} from './BodyController.js';
 import {PassageTraffic} from './PassageTraffic.js';
+import {MovementGoal} from './MovementGoal.js';
 
 export const DEFAULT_WAYPOINT_TOLERANCE = 0.18;
 
-const finiteVec3 = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+const finiteVec3 = (value) => Array.isArray(value) && value.length === 3 &&
+  Number.isFinite(value[0]) && Number.isFinite(value[1]) && Number.isFinite(value[2]);
 const round = (value) => Number(value.toFixed(4));
 const roundVec3 = (value) => value.map(round);
 const horizontalDistance = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -41,7 +43,7 @@ function endpointReached(position,target,projected,stop,pathStop) {
 // A nearby projection can consume part of the requested stop radius.
 // Finish closer to it instead of adding two tolerances.
 function projectedStop(route,target,stop){
-  const projected=route?.end?.snapped;
+  const projected=route?.end?.snapped ?? route?.path?.at(-1);
   const offset=finiteVec3(projected)?horizontalDistance(projected,target):0;
   return offset<stop?stop-offset:stop;
 }
@@ -62,6 +64,28 @@ const remainingDistance = (task, current) => {
   return distance;
 };
 
+// A slowly receding target can share one more step of an already verified
+// straight segment. Leave enough room to brake even at full speed. Never
+// extrapolate past a waypoint or assume a turn in the new route is clear.
+function forwardExtension(task, current, dt) {
+  if (!current || task.replanning || task.stuck || task.step !== task.path.length - 1) return null;
+  const end = task.path[task.step], target = task.goal.target;
+  const distance = horizontalDistance(current, end);
+  const braking = task.speed ** 2 / (2 * task.accel);
+  if (distance <= task.stop + braking + task.speed * dt ||
+      !arrivalReached(end, target, task.speed * .5)) return null;
+  const x = (end[0] - current[0]) / distance, z = (end[2] - current[2]) / distance;
+  const dx = target[0] - end[0], dz = target[2] - end[2];
+  if (dx * x + dz * z <= 0 || Math.abs(dx * z - dz * x) > task.stop / 2) return null;
+  return {x, z, minDot:Math.cos(Math.min(task.turn * dt, .2))};
+}
+
+function continuesForward(heading, current, point) {
+  const dx = point[0] - current[0], dz = point[2] - current[2];
+  const length = Math.hypot(dx, dz);
+  return length > 1e-6 && dx * heading.x + dz * heading.z >= length * heading.minDot;
+}
+
 export class LocomotionSystem {
   constructor({ store, physics, navigation, events = null, nativeHeldBy=null } = {}) {
     this.store = store;
@@ -78,7 +102,19 @@ export class LocomotionSystem {
     this.traffic=new PassageTraffic();
   }
 
-  async navigate(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45, owner = null } = {}) {
+  async navigate(id, target, options = {}) {
+    return this.#start(id, target, options, null);
+  }
+
+  // Only an already reserved movement can opt into revisable destinations.
+  async follow(id, goal, options = {}) {
+    if (!(goal instanceof MovementGoal) || !options.owner ||
+        this.movementOwners.get(this.store.get(id))?.owner !== options.owner || !goal.active)
+      throw new Error('MOVEMENT_NOT_OWNED');
+    return this.#start(id, goal.target, options, goal);
+  }
+
+  #start(id, target, { speed = 2.2, accel = 8, turn = 8, replans = 1, waypointTolerance = DEFAULT_WAYPOINT_TOLERANCE, stop = waypointTolerance, timeout = 45, owner = null }, goal) {
     if (!this.store?.has(id)) throw new Error(`Object not found: ${id}`);
     if (!finiteVec3(target)) throw new Error('navigate target requires finite [3]');
     if (!Number.isFinite(speed) || speed <= 0 || speed > 8) throw new Error('navigate speed must be within (0, 8]');
@@ -97,53 +133,188 @@ export class LocomotionSystem {
     const start = this.physics.getPosition(id);
     if (!start) throw new Error(`Physics body not available: ${id}`);
 
-    // Route construction can yield across multiple frames. A newer request,
-    // removal, or world reset must not allow an older route to start moving.
-    this.cancel(id,'REPLACED');
-    const request={target:[...target],reason:null,owner};
-    const epoch=this.navigationEpoch;
-    this.pendingRoutes.set(id,request);
-    let route;
-    try{
-      route=await this.navigation.findPath(start,request.target);
-    }catch(error){
-      if(!request.reason&&epoch===this.navigationEpoch)throw error;
-    }finally{
-      if(this.pendingRoutes.get(id)===request)this.pendingRoutes.delete(id);
-    }
-    if(request.reason||epoch!==this.navigationEpoch)
-      return {status:'cancelled',id,target:request.target,reason:request.reason||'ACTION_CANCELLED'};
-    if(!this.store.has(id)||this.store.get(id)!==record)
-      return {status:'cancelled',id,target:request.target,reason:'OBJECT_REMOVED'};
-    target=request.target;
-    const position = this.physics.getPosition(id);
-    if (!route.reachable) return { status:'unreachable', id, target:[...target], position:finiteVec3(position)?roundVec3(position):null,
-      reason:route.reason || 'NO_PATH', ...arrivalEvidence(position,target,route,stop), targetReached:false, projectedReached:false, route };
-    if(this.navigation.isRouteCurrent?.(route)===false)return {status:'unreachable',id,target:[...target],reason:'NAVIGATION_ROUTE_STALE',route};
-
-    const path = route.path, pathStop=projectedStop(route,target,stop);
-    if (endpointReached(position,target,route.end?.snapped||path.at(-1)||target,stop,pathStop)) {
-      const evidence=arrivalEvidence(position,target,route,stop);
-      const status=evidence.targetReached?'arrived':'projected';
-      const reason=evidence.targetReached?{}:{reason:'REQUESTED_TARGET_NOT_REACHED'};
-      record.state.navigation = { status, target:[...target], speed, ...evidence, ...reason };
-      return { status, id, target:[...target], position:roundVec3(position), ...evidence, ...reason, route };
-    }
-
-    if(path.length<=1)return {status:'unreachable',id,target:[...target],reason:'END_POSITION_NOT_REACHED',route};
-    record.state.navigation = { status:'moving', target:[...target], speed, step:1, pathCost:route.cost };
-    this.events?.emit('locomotion.started', { id, target:[...target], pathCost:route.cost, waypoints:path.length });
-
-    return new Promise((resolve) => {
-      const task={
-        id, target:[...target], speed, accel, turn, replans, stop, pathStop, waypointTolerance, timeout, owner,
-        path, route, step:1, v:0, time:0, stuck:0, vy:-0.5,
-        grounded:null, hits:[], avoidanceCount:0, replanning:false, replanCount:0, replanWait:0,
-        resolve
+    const epoch = this.navigationEpoch;
+    this.cancel(id, 'REPLACED');
+    // A cancellation listener can replace the actor, take the lease, or
+    // start a newer path. Never overwrite a pending promise it just created.
+    if (this.isBusy(id) || this.navigationEpoch !== epoch || this.movementOwners.get(record) !== movementOwner ||
+        !this.store.has(id) || this.store.get(id) !== record)
+      return {status:'cancelled', id, target:[...target], reason:'REPLACED'};
+    return new Promise((resolve, reject) => {
+      const task = {
+        id, record, owner, goal, revision:goal?.revision ?? 0, target:[...target],
+        speed, accel, turn, replans, stop, waypointTolerance, timeout,
+        time:0, v:0, vy:-0.5, stuck:0, grounded:null, hits:[], avoidanceCount:0,
+        replanning:false, replanCount:0, replanWait:0, searches:0, resolve, reject
       };
-      this.tasks.set(id,task);
-      this.traffic.prepare(task,path);
+      this.pendingRoutes.set(id, task);
+      this.#plan(task, start);
     });
+  }
+
+  // At most one current lookup plus one obsolete lookup. Further edits
+  // collapse into the latest target even when the path backend is stalled.
+  async #plan(task, start) {
+    task.lookup = null;
+    if (task.searches >= 2) {
+      task.queued = true;
+      return;
+    }
+    task.queued = false;
+    const {id, revision, target} = task;
+    // Path identity and destination revision differ when a small correction
+    // can use the same endpoint. A replacement search always gets a new token.
+    const lookup = task.lookup = {target};
+    task.searches++;
+    let installing = false;
+    try {
+      const route = await this.navigation.findPath(start, target);
+      if (this.pendingRoutes.get(id) !== task || task.lookup !== lookup) return;
+      if (!this.store.has(id) || this.store.get(id) !== task.record)
+        return this.#endPending(task, {status:'cancelled', reason:'OBJECT_REMOVED'});
+      if (!this.#ownsGoal(task))
+        return this.#endPending(task, {status:'cancelled', reason:'MOVEMENT_CONTROL_LOST'});
+      if (task.goal && task.goal.revision !== revision) {
+        const end = route.end?.snapped ?? route.path?.at(-1);
+        if (task.goal.revision !== task.revision || !route.reachable ||
+            !arrivalReached(end, task.target, task.stop / 2) || this.navigation.isRouteCurrent?.(route) === false) {
+          task.queued = true;
+          return;
+        }
+      }
+      installing = true;
+      this.#installRoute(task, route);
+    } catch (error) {
+      if (task.lookup !== lookup || (this.pendingRoutes.get(id) !== task && this.tasks.get(id) !== task)) return;
+      if (!installing && task.goal && task.goal.revision !== revision) {
+        task.queued = true;
+        return;
+      }
+      this.pendingRoutes.delete(id);
+      this.tasks.delete(id);
+      this.traffic.release(task);
+      task.goal?.close();
+      task.reject(error);
+    } finally {
+      task.searches--;
+    }
+  }
+
+  #installRoute(task, route) {
+    const {id, record, target, stop, speed} = task;
+    const position = this.physics.getPosition(id);
+    if (!finiteVec3(position)) return this.#endPending(task, {status:'cancelled', reason:'OBJECT_REMOVED'});
+    if (!route.reachable) return this.#endPending(task, {
+      status:'unreachable', position:roundVec3(position),
+      reason:route.reason || 'NO_PATH', ...arrivalEvidence(position, target, route, stop),
+      targetReached:false, projectedReached:false, route
+    });
+    if (this.navigation.isRouteCurrent?.(route) === false)
+      return this.#endPending(task, {status:'unreachable', reason:'NAVIGATION_ROUTE_STALE', route});
+
+    const path = route.path, pathStop = projectedStop(route, target, stop);
+    if (endpointReached(position, target, route.end?.snapped || path.at(-1) || target, stop, pathStop)) {
+      const evidence = arrivalEvidence(position, target, route, stop);
+      const status = evidence.targetReached ? 'arrived' : 'projected';
+      const reason = evidence.targetReached ? {} : {reason:'REQUESTED_TARGET_NOT_REACHED'};
+      record.state.navigation = {status, target:[...target], speed, ...evidence, ...reason};
+      return this.#endPending(task, {status, position:roundVec3(position), ...evidence, ...reason, route});
+    }
+    if (path.length <= 1)
+      return this.#endPending(task, {status:'unreachable', reason:'END_POSITION_NOT_REACHED', route});
+
+    if (task.extension) {
+      if (!continuesForward(task.extension, position, path[1])) task.v = task.measuredSpeed = 0;
+      task.extension = null;
+    }
+    Object.assign(task, {route, path, pathStop, step:1});
+    this.traffic.prepare(task, path);
+    record.state.navigation = {status:'moving', target:[...target], speed, step:1, pathCost:route.cost};
+    this.pendingRoutes.delete(id);
+    this.tasks.set(id, task);
+    // A listener can synchronously stop the actor. Publish only after registration.
+    this.events?.emit(task.started ? 'locomotion.redirected' : 'locomotion.started', {
+      id, target:[...target], pathCost:route.cost, waypoints:path.length,
+      ...(task.goal ? {revision:task.revision} : {})
+    });
+    task.started = true;
+  }
+
+  #ownsGoal(task) {
+    return !task.goal || (task.goal.active && this.movementOwners.get(task.record)?.owner === task.owner);
+  }
+
+  #receipt(task, result) {
+    if (!task.goal) return result;
+    task.goal.close();
+    return {...result, ...task.goal.receipt(), time:round(task.time)};
+  }
+
+  #endPending(task, details) {
+    if (this.pendingRoutes.get(task.id) !== task) return;
+    this.pendingRoutes.delete(task.id);
+    this.traffic.release(task);
+    if (task.extension && this.store.has(task.id) && this.store.get(task.id) === task.record)
+      this.physics.cancelCharacterMovement?.(task.id);
+    const result = this.#receipt(task, {id:task.id, target:[...task.target], ...details});
+    if (task.goal && this.store.has(task.id) && this.store.get(task.id) === task.record &&
+        !['arrived', 'projected'].includes(result.status)) {
+      task.record.state.navigation = {status:result.status, target:[...result.target], reason:result.reason};
+    }
+    task.resolve(result);
+  }
+
+  #reuseEndpoint(task) {
+    if (task.replanning || this.tasks.get(task.id) !== task) return false;
+    const target = task.goal.target, end = task.route.end?.snapped ?? task.path.at(-1);
+    // Always compare with the routed endpoint. A sequence of tiny deltas
+    // must not march the target away from the route. Keep at least half
+    // the braking radius and spend the rest on projection error.
+    if (!arrivalReached(end, target, task.stop / 2)) return false;
+    task.pathStop = task.stop - horizontalDistance(end, target);
+    task.target = [...target];
+    task.revision = task.goal.revision;
+    task.record.state.navigation.target = [...target];
+    return true;
+  }
+
+  #refreshGoal(task, dt) {
+    const {id, goal} = task;
+    if (!this.#ownsGoal(task) || !this.store.has(id) || this.store.get(id) !== task.record) {
+      this.cancelOwned(id, task.owner, 'MOVEMENT_CONTROL_LOST');
+      return;
+    }
+    goal.beforeStep?.();
+    if (goal.closed) return; // A queued stop released this task synchronously.
+    if (task.extension) {
+      // The query missed the next fixed step. Resume from rest when it arrives.
+      task.extension = null;
+      task.v = task.measuredSpeed = 0;
+    }
+    if (goal.revision !== task.revision) {
+      if (this.#reuseEndpoint(task)) return;
+      const sameSearch = this.pendingRoutes.has(id) && !task.queued &&
+        arrivalReached(task.lookup?.target, goal.target, task.stop / 2);
+      task.revision = goal.revision;
+      task.target = [...goal.target];
+      if (this.tasks.has(id) && !this.traffic.isWaiting(task)) {
+        task.extension = forwardExtension(task, this.physics.getPosition(id), dt);
+        if (task.extension) return;
+      }
+      if (!sameSearch) {
+        this.physics.cancelCharacterMovement?.(id);
+        this.tasks.delete(id);
+        this.pendingRoutes.set(id, task);
+        Object.assign(task, {
+          queued:true, replanning:false, v:0, measuredSpeed:0, stuck:0, replanWait:0, hits:[], avoidanceCount:0
+        });
+      }
+    }
+    if (!this.pendingRoutes.has(id)) return;
+    // Initial search, superseded searches, replans and actual motion share a deadline.
+    task.time += dt;
+    if (task.time > task.timeout) return this.#endPending(task, {status:'blocked', reason:'LOCOMOTION_TIMEOUT'});
+    if (task.queued) this.#plan(task, this.physics.getPosition(id));
   }
 
   registerPassage(definition){
@@ -167,10 +338,15 @@ export class LocomotionSystem {
   }
 
   status(id) {
+    const pending = this.pendingRoutes.get(id);
+    if (pending?.goal) return {
+      status:'planning', id, revision:pending.revision, target:[...pending.target], time:round(pending.time), v:0
+    };
     if (this.tasks.has(id)) {
       const task = this.tasks.get(id);
       return {
         status:'moving', id, target:[...task.target], step:task.step,
+        ...(task.goal ? {revision:task.revision, ...(task.replanning ? {phase:'replanning'} : {})} : {}),
         ...(this.traffic.isWaiting(task)?{phase:'waiting-passage'}:{}),
         waypointCount:task.path.length, time:round(task.time), speed:task.speed, v:round(task.v),
         stuck:round(task.stuck), grounded:task.grounded, avoidanceCount:task.avoidanceCount, replanCount:task.replanCount,
@@ -183,12 +359,22 @@ export class LocomotionSystem {
 
   update(dt) {
     if (!Number.isFinite(dt) || dt <= 0) return;
+    // Sample revisions before building the shared avoidance snapshot, on
+    // every fixed step (including multiple steps in a single render frame).
+    for (const task of this.pendingRoutes.values()) if (task.goal) this.#refreshGoal(task, dt);
+    for (const task of this.tasks.values()) if (task.goal) this.#refreshGoal(task, dt);
     if (!this.tasks.size) return;
     this.rebuildAgentIndex();
     // All steering reads the same tick snapshot; stable application order also
     // avoids dependence on the order in which asynchronous routes completed.
     for (const task of [...this.tasks.values()].sort((a,b)=>a.id.localeCompare(b.id))) {
-      if(this.tasks.get(task.id)===task)this.updateTask(task,dt);
+      if (this.tasks.get(task.id) !== task) continue;
+      this.updateTask(task,dt);
+      if (task.extension && this.tasks.get(task.id) === task && !task.replanning) {
+        this.tasks.delete(task.id);
+        this.pendingRoutes.set(task.id, task);
+        this.#plan(task, this.physics.getPosition(task.id));
+      }
     }
   }
 
@@ -299,6 +485,9 @@ export class LocomotionSystem {
   }
 
   updateTask(task, dt) {
+    // A listener on another actor may have submitted a change after the
+    // shared snapshot. Do not complete an obsolete target in this step.
+    if (task.goal && task.goal.revision !== task.revision) return;
     task.time += dt;
     if (task.time > task.timeout) {
       this.finish(task, 'blocked', { reason:'LOCOMOTION_TIMEOUT' });
@@ -309,7 +498,7 @@ export class LocomotionSystem {
       if (task.replanWait > 0.5) this.finish(task, 'blocked', { reason:'PHYSICS_BLOCKED', hits:task.hits });
       return;
     }
-    if (!this.store.has(task.id) || !this.physics.getPosition(task.id)) {
+    if (!this.store.has(task.id) || this.store.get(task.id) !== task.record || !this.physics.getPosition(task.id)) {
       this.finish(task, 'cancelled', { reason:'OBJECT_REMOVED' });
       return;
     }
@@ -440,13 +629,18 @@ export class LocomotionSystem {
 
   async replan(task, current) {
     if (this.tasks.get(task.id)!==task || task.replanning || task.replanCount >= task.replans) return false;
+    const revision = task.revision;
+    const currentPlan = () => this.tasks.get(task.id) === task && task.revision === revision &&
+      (!task.goal || (task.goal.revision === revision && this.#ownsGoal(task)));
     task.replanning = true;
+    task.extension = null;
+    task.searches++;
     task.replanCount += 1;
     task.replanWait = 0;
     this.physics.cancelCharacterMovement?.(task.id);
     try {
       const route = await this.navigation.findPath(current, task.target);
-      if (this.tasks.get(task.id)!==task) return false;
+      if (!currentPlan()) return false;
       if(route.reachable&&this.navigation.isRouteCurrent?.(route)===false){
         this.finish(task,'blocked',{reason:'NAVIGATION_ROUTE_STALE',position:current});return false;
       }
@@ -476,20 +670,25 @@ export class LocomotionSystem {
       this.events?.emit('locomotion.replanned', { id:task.id, target:[...task.target], count:task.replanCount, pathCost:route.cost, waypoints:route.path.length });
       return true;
     } catch (error) {
-      if (this.tasks.get(task.id)===task) this.finish(task, 'blocked', { reason:'REPLAN_FAILED', position:current, hits:task.hits });
+      if (currentPlan()) this.finish(task, 'blocked', { reason:'REPLAN_FAILED', position:current, hits:task.hits });
       return false;
     } finally {
-      task.replanning = false;
+      task.searches--;
+      if (task.revision === revision) task.replanning = false;
     }
   }
 
   finish(task, status, details = {}) {
     if (this.tasks.get(task.id)!==task) return;
-    this.physics.cancelCharacterMovement?.(task.id);
+    const superseded = task.extension || (task.goal && task.goal.revision !== task.revision);
+    if (superseded && status === 'arrived') return;
+    const target = task.goal?.target ?? task.target;
+    const sameActor = this.store.has(task.id) && this.store.get(task.id) === task.record;
+    if (sameActor) this.physics.cancelCharacterMovement?.(task.id);
     this.tasks.delete(task.id);
     this.traffic.release(task);
-    const position = this.physics.getPosition(task.id) || details.position || null;
-    const evidence=arrivalEvidence(position,task.target,task.route,task.stop);
+    const position = sameActor ? this.physics.getPosition(task.id) || details.position || null : null;
+    const evidence=arrivalEvidence(position,target,superseded ? null : task.route,task.stop);
     if(status==='arrived'){
       if(!evidence.targetReached&&!evidence.projectedReached){status='blocked';details={...details,reason:'PROJECTED_TARGET_NOT_REACHED'};}
       else if(!evidence.targetReached){status='projected';details={...details,reason:'REQUESTED_TARGET_NOT_REACHED'};}
@@ -498,33 +697,42 @@ export class LocomotionSystem {
       evidence.targetReached=false;
       evidence.projectedReached=false;
     }
-    if (this.store.has(task.id)) {
+    if (sameActor) {
       const record = this.store.get(task.id);
       record.state.navigation = {
-        status, target:[...task.target], speed:task.speed, ...evidence,
+        status, target:[...target], speed:task.speed, ...evidence,
         ...(details.reason ? { reason:details.reason } : {})
       };
     }
-    const result = {
-      status, id:task.id, target:[...task.target],
+    const result = this.#receipt(task, {
+      status, id:task.id, target:[...target],
       position:position ? roundVec3(position) : null,
       ...evidence,
       time:round(task.time),
-      pathCost:task.route.cost,
-      waypointCount:task.path.length,
+      ...(superseded ? {} : {pathCost:task.route.cost, waypointCount:task.path.length}),
       ...(details.reason ? { reason:details.reason } : {}),
       ...(details.hits ? { hits:details.hits } : {}),
       ...(details.carry ? { carry:details.carry } : {})
-    };
-    this.events?.emit(`locomotion.${status}`, result);
+    });
+    // The event bus copies only the outer object. Never share nested
+    // evidence with observers, and forward a fatal listener error to the
+    // transaction even though this task has already left the active map.
+    try {
+      this.events?.emit(`locomotion.${status}`, structuredClone(result));
+    } catch (error) {
+      task.reject(error);
+      return;
+    }
     task.resolve(result);
   }
 
   cancel(id, reason = 'CANCELLED') {
-    if(this.store?.has(id)){const record=this.store.get(id);this.requestVersions.set(record,(this.requestVersions.get(record)??0)+1);}
     const pending=this.pendingRoutes.get(id);
-    if(pending){pending.reason=reason;this.pendingRoutes.delete(id);}
     const task=this.tasks.get(id);
+    // Invalidate the original actor's requests even if its ID has been reused.
+    const record = (pending ?? task)?.record ?? (this.store?.has(id) ? this.store.get(id) : null);
+    if (record) this.requestVersions.set(record, (this.requestVersions.get(record) ?? 0) + 1);
+    if(pending)this.#endPending(pending,{status:'cancelled',reason});
     if(task)this.finish(task,'cancelled',{reason});
     return Boolean(pending||task);
   }

@@ -1,5 +1,13 @@
 # 并发配送站 / Parallel depot
 
+## 途中改向
+
+运行 `npm run dev`，在开发服务器打开 [途中改向](./?mode=movement)。选第 10、30、60 步发出模拟召回声，或关闭信号后手动改向。A 根据自己听到的场景事件决定是否折返，B 沿原路线前进。等两人结束后可以一起撤销、重做。此模式不启动 MCP 连接，不播放真实音频。
+
+[演示逻辑](movement-trial.js)的 `select(packet)` 只接收角色观察与选项，可同步或异步返回选项编号，也可返回 `null` 弃权。默认使用本地规则。运行 `node dev/benchmarks/actor-movement.mjs` 复测移动性能，详见[重构记录](../../planning/jev-movement-refactor-2027-01-01.md)。
+
+## Parcel delivery
+
 Independent native-physics loading scenario: two operators collect and deliver distinct parcels to their own receiving stations without disturbing a shared spare part. Open `/examples/parallel-depot/` in the current Studio build, connect the local MCP, and use owner-issued role grants for `west-loader` and `east-loader`. Each role sees only its own actor perception and may start its own scoped pickup, navigation or placement. The page evaluator is not available through role tools.
 
 ## Acceptance

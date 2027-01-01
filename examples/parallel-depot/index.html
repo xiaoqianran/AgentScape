@@ -1,4 +1,33 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>并发配送站 · 多角色物理协作</title>
 <style>
 :root{color-scheme:dark;font:15px system-ui;color:#f4e9f3;background:#2c2532}*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh}#stage{min-height:0}canvas{display:block;width:100%;height:100%}aside{padding:22px;overflow:auto;background:#372d3d;border-left:1px solid #66576d}h1{font-size:23px;margin:0 0 12px}p{line-height:1.65;color:#e6dbe9}button{border:1px solid #a88dbb;border-radius:8px;background:#6a537d;color:white;padding:9px 15px;cursor:pointer;margin:4px 4px 4px 0}button:disabled{opacity:.45;cursor:default}#status{color:#f4d9a7}#result{white-space:pre-wrap;color:#dacbe3;line-height:1.6}a{color:#e1c5ef}@media(max-width:720px){body{grid-template-columns:1fr;grid-template-rows:58vh auto}aside{border:0}}
-</style></head><body><div id="stage"></div><aside><h1>并发配送站</h1><p id="goal">生成任务…</p><p>两名装卸员可以同时配送不同包裹。共享备件不得搬动；独立验收测量同一物理步中的真实移动和最终接触。</p><button id="mcp" disabled>连接本机 MCP</button><span id="mcp-state">未连接</span><br><button id="verify" disabled>独立验收</button><a href="?">重置场景</a><p id="status" data-state="loading">加载真实物理世界…</p><pre id="result"></pre></aside><script type="module" src="./main.js"></script></body></html>
+</style></head><body><div id="stage"></div><aside id="depot"><h1>并发配送站</h1><p id="goal">生成任务…</p><p>两名装卸员可以同时配送不同包裹。共享备件不得搬动；独立验收测量同一物理步中的真实移动和最终接触。</p><button id="mcp" disabled>连接本机 MCP</button><span id="mcp-state">未连接</span><br><button id="verify" disabled>独立验收</button><a href="?">重置场景</a><p id="status" data-state="loading">加载真实物理世界…</p><pre id="result"></pre><a href="?mode=movement">试试实时改向 →</a></aside>
+<aside id="movement" hidden>
+  <a href="?" class="back">← 并发配送站</a>
+  <h1>途中改向</h1>
+  <p>两人同时走向货架。A 听到西侧的召回信号后折返，B 继续前进。你也可以随时接管 A。</p>
+  <div class="controls">
+    <label for="signal">模拟召回声</label>
+    <select id="signal">
+      <option value="10">第 10 步</option>
+      <option value="30" selected>第 30 步</option>
+      <option value="60">第 60 步</option>
+      <option value="off">关闭信号</option>
+    </select>
+    <button id="start">开始行走</button>
+    <button id="turn" disabled>让 A 折返</button>
+    <button id="stop" disabled>停下 A</button>
+  </div>
+  <div class="readout">
+    <div><strong class="west">A</strong> 西侧 <span id="west-state">待命</span></div>
+    <div><strong class="east">B</strong> 东侧 <span id="east-state">待命</span></div>
+  </div>
+  <div class="steps"><strong id="ticks">000</strong> 步 <span>60 步 / 秒</span></div>
+  <ol id="events" aria-live="polite"></ol>
+  <p id="summary" role="status">本地规则根据角色听觉选择动作。信号仅在场景中模拟。</p>
+  <div class="history">
+    <button id="undo" disabled>一起撤销</button><button id="redo" disabled>一起重做</button>
+  </div>
+  <a class="again" href="?mode=movement">重新开始 ↻</a>
+</aside>
+<script type="module" src="./main.js"></script></body></html>
