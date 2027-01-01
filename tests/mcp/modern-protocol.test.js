@@ -17,8 +17,9 @@ it('serves modern per-request discovery and tools without a legacy handshake', a
    const result=JSON.parse(body.startsWith('event:')||body.startsWith('data:')?body.split('\n').find(line=>line.startsWith('data:')).slice(5):body);
    expect(result.error).toBeUndefined();
    if(method==='tools/list'){
-     expect(result.result.tools).toHaveLength(65);
+     expect(result.result.tools).toHaveLength(66);
      const catalog = new Map(result.result.tools.map(tool => [tool.name, tool]));
+     expect(catalog.get('creative_catalog').inputSchema.properties.kind.enum).toEqual(['asset','generator','effect','recipe']);
      expect(catalog.has('scene_revision_read')).toBe(true);
      expect(catalog.get('scene_physics_inspect').inputSchema.required).toEqual(['worldSessionId','id']);
      expect(catalog.get('scene_navigation_preview').inputSchema.required).toEqual(['worldSessionId','actor','position']);

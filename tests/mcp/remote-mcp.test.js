@@ -74,12 +74,14 @@ describe('Remote MCP real HTTP and physics',()=>{
    await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${token}`}}}));
    await bob.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:`Bearer ${other}`}}}));
    const discovered = (await client.listTools()).tools;
-   expect(discovered).toHaveLength(65);
+   expect(discovered).toHaveLength(66);
+   const creative=await call(client,'creative_catalog',{kind:'generator',limit:1});
+   expect(creative.resources).toEqual([expect.objectContaining({kind:'generator',id:expect.any(String)})]);
    expect(discovered.find(tool=>tool.name==='scene_commerce')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_keyframes')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_prefab')?.inputSchema.required).toContain('request');
    expect(discovered.find(tool=>tool.name==='scene_perception')?.inputSchema.required).toContain('actorIds');
-   expect(discovered.filter(tool => !tool.name.startsWith('scene_'))).toHaveLength(37);
+   expect(discovered.filter(tool => !tool.name.startsWith('scene_'))).toHaveLength(38);
    expect(discovered.find(tool=>tool.name==='world_operation_execute')?.inputSchema.required).toEqual(expect.arrayContaining(['version','operation','params']));
    expect(discovered.map(tool=>tool.name)).toEqual(expect.arrayContaining(['session_create','action_execute','world_observe','world_save','world_restore','scene_apply','scene_history','scene_import','scene_interact','scene_job','scene_thermal','studio_project','studio_files','scene_query','scene_capture','scene_timeline','scene_navigation','scene_export_glb']));
    expect(new Set(discovered.map(tool=>tool.name)).size).toBe(discovered.length);
