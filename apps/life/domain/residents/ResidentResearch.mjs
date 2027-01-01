@@ -14,7 +14,7 @@ export const predictionInput=z.strictObject({step:z.int().min(0).max(15),joint:z
   minDelta:z.number().finite().refine(n=>Math.abs(n)>=0.001)});
 const focus=z.strictObject({actor,minute,question:line(240),
   origin:z.strictObject({minute,action:line(4096),status:z.enum(['blocked','verified']),steps:sequence.optional(),
-    jobs:z.array(z.string().regex(jobId)).min(1).max(16).optional(),samples:procedureReceipt.shape.samples,reason:procedureReceipt.shape.reason,goal:goalObservationSchema.optional(),point:z.tuple([z.number().finite(),z.number().finite()]).optional()})});
+    jobs:z.array(z.string().regex(jobId)).min(1).max(16).optional(),samples:procedureReceipt.shape.samples,physicsTicks:procedureReceipt.shape.physicsTicks,reason:procedureReceipt.shape.reason,goal:goalObservationSchema.optional(),point:z.tuple([z.number().finite(),z.number().finite()]).optional()})});
 const witness=z.strictObject({actor,minute,targets:z.array(line(256)).min(1).max(8),jobs:z.array(z.string().regex(jobId)).min(1).max(16),
   before:z.number().finite(),after:z.number().finite()});
 const finding=z.strictObject({id:z.uuid(),revises:z.uuid().optional(),name:line(48),question:focus,steps:sequence,prediction:predictionInput,
@@ -96,10 +96,10 @@ const goalOutcomes=state=>(state?.commitments?.entries??[]).flatMap(e=>e.observa
 export function researchView(book,actor,privateNotes=false,state){
   const q=privateNotes&&book?.questions.find(q=>q.actor===actor),last=privateNotes&&book?.lastTests?.find(t=>t.actor===actor);
   const trials=privateNotes?recentTrials(book,actor).map(t=>({minute:t.minute,status:t.receipt.jobs?'verified':'blocked',
-    steps:t.receipt.steps,...(t.receipt.reason?{reason:t.receipt.reason}:{}),...(t.receipt.samples?{samples:t.receipt.samples.map(s=>({...s,delta:delta(s,s)}))}:{})})):[];
+    steps:t.receipt.steps,...(t.receipt.physicsTicks!==undefined?{physicsTicks:t.receipt.physicsTicks}:{}),...(t.receipt.reason?{reason:t.receipt.reason}:{}),...(t.receipt.samples?{samples:t.receipt.samples.map(s=>({...s,delta:delta(s,s)}))}:{})})):[];
   const outcomes=privateNotes?goalOutcomes(state).map(({job,...o})=>({...o,met:!goalGap(o)})):[];
   return {actor,publication:{open:publicationOpen(book),capacity:bookLimit,untestedWindow:provisionalLimit},...(q?{question:q.question,origin:{minute:q.origin.minute,action:q.origin.action,status:q.origin.status,
-      ...(q.origin.samples?{samples:q.origin.samples}:{}),...(q.origin.reason?{reason:q.origin.reason}:{}),
+      ...(q.origin.samples?{samples:q.origin.samples}:{}),...(q.origin.physicsTicks!==undefined?{physicsTicks:q.origin.physicsTicks}:{}),...(q.origin.reason?{reason:q.origin.reason}:{}),
       ...(q.origin.goal?{goal:Object.fromEntries(Object.entries(q.origin.goal).filter(([key])=>key!=='job'))}:{})},since:q.minute}:{}),
     ...(last?{lastTest:last}:{}),...(trials.length?{trials}:{}),...(outcomes.length?{goalOutcomes:outcomes}:{}),
     findings:(book?.findings??[]).map(card)};
@@ -120,7 +120,7 @@ export function groundQuestion(input,history){
       e.goal&&goalObservationSchema.safeParse(e.goal).success&&goalGap(e.goal)));
   return e?{question:input.question,origin:{minute:e.minute,action:e.action,status:e.status,
     ...(e.goal?{goal:e.goal}:{}),
-    ...(e.journey?{point:e.journey.target}:{}),...(e.procedure?{steps:e.procedure.steps,...(e.procedure.jobs?{jobs:e.procedure.jobs}:{}),...(e.procedure.samples?{samples:e.procedure.samples}:{}),...(e.procedure.reason?{reason:e.procedure.reason}:{})}:{})}}:null;
+    ...(e.journey?{point:e.journey.target}:{}),...(e.procedure?{steps:e.procedure.steps,...(e.procedure.jobs?{jobs:e.procedure.jobs}:{}),...(e.procedure.samples?{samples:e.procedure.samples}:{}),...(e.procedure.physicsTicks!==undefined?{physicsTicks:e.procedure.physicsTicks}:{}),...(e.procedure.reason?{reason:e.procedure.reason}:{})}:{})}}:null;
 }
 export function canRetest(f,actor,targets){
   return !!f&&f.demonstration.actor!==actor&&!f.counterexample&&disjoint(f.demonstration.targets,targets);

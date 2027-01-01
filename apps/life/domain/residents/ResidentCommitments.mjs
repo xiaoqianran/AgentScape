@@ -1,5 +1,6 @@
 // Optional Life content. Owner-admitted goals describe results; world purposes only advertise offers.
-// V1 deliberately verifies only direct, single-operation joint motion (no inferred external causality).
+// The final direct joint observation completes a verified single-target recipe;
+// every preceding operation also needs its own fresh physical job.
 import * as z from 'zod/v4';
 import {beginSceneGoal} from '../../../../application/scene/SceneGoal.js';
 import {managedHostWorld} from '../../../../application/scene/ManagedHostBindings.js';
@@ -18,7 +19,7 @@ const term=z.strictObject({id:key,recipeSha256:hash,requiredCheck:key,
 // desired range. Keep the measured outcome distinct from goal achievement.
 export const goalObservationSchema=z.strictObject({minute:integer,action:useKey,joint:z.enum(['prismatic','revolute']),
   before:z.number().finite(),after:z.number().finite(),min:z.number().finite(),max:z.number().finite(),
-  job:z.string().regex(jobId)}).refine(o=>o.min<=o.max&&Number.isFinite(o.after-o.before));
+  job:z.string().regex(jobId),physicsTicks:integer.optional()}).refine(o=>o.min<=o.max&&Number.isFinite(o.after-o.before));
 export const goalGap=o=>o.after<o.min||o.after>o.max;
 const row=z.strictObject({id:key,definition:hash,days:integer.max(30),minute:integer,lastDay:integer.optional(),
   status:z.enum(['achieved','already-satisfied','blocked','incomplete','unknown']),job:z.string().regex(/^job_[0-9a-f-]{36}$/).optional(),
@@ -37,14 +38,16 @@ export function residentCommitments(definitions,recipes){
   const admitted=new Map(recipes.map(({recipe,criteria})=>{const c=compileSkillRecipe(recipe,criteria);return [recipeIdentity(c).sha256,c];}));
   const entries=new Map(),ids=new Set();
   for(const d of z.array(term).max(limit).parse(definitions)){
-    const c=admitted.get(d.recipeSha256),s=c?.recipe.steps[0],check=c?.criteria.find(v=>v.id===d.requiredCheck);
-    if(c?.recipe.slots.length!==1||c.recipe.steps.length!==1||s.source!=='asset'||!s.partName||
+    const c=admitted.get(d.recipeSha256),s=c?.recipe.steps.at(-1),check=c?.criteria.find(v=>v.id===d.requiredCheck);
+    if(c?.recipe.slots.length!==1||c.recipe.steps.some(step=>step.source!=='asset'||!step.partName)||
       check?.kind!=='interaction-verified'||check.source!=='physical-articulation'||check.targetId!==s.slot||
       check.partName!==s.partName||check.capability!==s.name.toUpperCase()||ids.has(d.id))throw Error('INVALID_RESIDENT_COMMITMENT');
     const ref=c.recipe.id+'@'+c.recipe.version;
     if(entries.has(ref))throw Error('AMBIGUOUS_RESIDENT_COMMITMENT');
-    ids.add(d.id);entries.set(ref,{...d,definition:installationDigest(d),step:s,description:c.recipe.description});
+    ids.add(d.id);entries.set(ref,{...d,definition:installationDigest(d),step:s,steps:c.recipe.steps,description:c.recipe.description});
   }
+  const permits=(authorize,actor,target,d)=>authorize({actor,target,request:null})===true&&d.steps.every(step=>
+    authorize({actor,target,request:{action:'invoke',actor,target,source:'asset',name:step.name,partName:step.partName,args:step.args}})===true);
   function lookup(action){const [prefix,target,ref,...extra]=action.split(':');return prefix==='use'&&!extra.length&&target?entries.get(ref):null;}
   const prior=(state,d)=>state.commitments?.entries.find(e=>e.id===d.id&&e.definition===d.definition);
   function prefer(offers,state,minute,{describe=false}={}){
@@ -66,8 +69,7 @@ export function residentCommitments(definitions,recipes){
       const d=lookup(action),target=action.split(':')[1],part=d?.step.partName;
       if(!d||!goalRange||!ids.has(target))return [];
       try{
-        if(authorize({actor,target,request:null})!==true||authorize({actor,target,request:{
-          action:'invoke',actor,target,source:'asset',name:d.step.name,partName:part,args:d.step.args}})!==true)return [];
+        if(!permits(authorize,actor,target,d))return [];
         const coordinate=scene.inspect(target,{actor}).actions?.find(op=>op.action===d.step.name&&op.partName===part)?.state?.coordinate;
         const joint=managedHostWorld(scene).store.get(target)?.manifest.parts?.[part]?.joint?.type;
         return [{action,...goalRange,...(Number.isFinite(coordinate)&&['prismatic','revolute'].includes(joint)?
@@ -79,8 +81,7 @@ export function residentCommitments(definitions,recipes){
   function begin(scene,actor,action,authorize,scope){
     const d=lookup(action);if(!d)return null;
     const target=action.split(':')[1],part=d.step.partName;
-    const allowed=()=>authorize({actor,target,request:null})===true&&authorize({actor,target,request:{
-      action:'invoke',actor,target,source:'asset',name:d.step.name,partName:part,args:d.step.args}})===true;
+    const allowed=()=>permits(authorize,actor,target,d);
     let direct=null;
     const read=()=>{
       if(!allowed())return null;
@@ -103,7 +104,9 @@ export function residentCommitments(definitions,recipes){
     validate=()=>allowed()&&managedHostWorld(scene)===world&&world.store.has(target)&&world.store.get(target)===incarnation&&incarnation.active!==false;
     const monitor=beginSceneGoal({scene,targets:[target],checks:[{id:d.requiredCheck,metric:'position',min:d.min,max:d.max}],sample:read});
     return {dispose:monitor.dispose,finish(use){
-      const job=use?.verified&&use.jobs?.length===1?scene.getJob(use.jobs[0]):null;
+      const jobs=use?.verified&&use.jobs?.length===d.steps.length?use.jobs.map(id=>scene.getJob(id)):[];
+      const job=jobs.length&&jobs.every((j,i)=>verifiedPhysicalJob(j,actor,target,d.steps[i].name.toUpperCase(),d.steps[i].partName)&&
+        j.result.revision>revision&&(!i||j.result.revision>jobs[i-1].result.revision))?jobs.at(-1):null;
       const ev=job?.result?.verification?.evidence;
       if(job&&allowed()&&job.result.revision>revision&&job.result.revision===scene.getRevision()&&verifiedPhysicalJob(job,actor,target,d.step.name.toUpperCase(),part)&&
         ev.evidenceKind==='joint-motor'&&ev.settled===true&&ev.reach?.visible===true&&ev.reach?.inRange===true&&Number.isFinite(ev.coordinate))direct=ev;
@@ -114,7 +117,7 @@ export function residentCommitments(definitions,recipes){
       }
       const joint=incarnation?.manifest.parts?.[part]?.joint?.type;
       const sample=direct&&report.baseline&&report.final&&['prismatic','revolute'].includes(joint)?
-        {minute:scope.gameMinute,action,joint,before:report.baseline.values.position,after:report.final.values.position,min:d.min,max:d.max,job:job.id}:undefined;
+        {minute:scope.gameMinute,action,joint,before:report.baseline.values.position,after:report.final.values.position,min:d.min,max:d.max,job:job.id,physicsTicks:report.final.tick-report.baseline.tick}:undefined;
       return ticket(!allowed()?'unknown':use?.verified===false?'blocked':report.status==='unavailable'?'unknown':proved?'achieved':
         report.status==='already-satisfied'?'already-satisfied':'incomplete',proved?job.id:undefined,sample);
     }};

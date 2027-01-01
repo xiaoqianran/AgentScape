@@ -32,7 +32,7 @@ export const useEvidence=z.discriminatedUnion('verified',[
 const episodeLimit=64,episodeMinutes=30*1440;
 const actualJobIds=use=>!use.verified||use.jobs.every(id=>jobId.test(id))&&new Set(use.jobs).size===use.jobs.length;
 const episode=z.strictObject({minute:count,action:useKey,source:z.enum(['rule','model','fallback']),
-  status:z.enum(['verified','blocked']),use:useEvidence}).refine(e=>
+  status:z.enum(['verified','blocked']),use:useEvidence,physicsTicks:count.optional()}).refine(e=>
   e.use.verified===(e.status==='verified')&&actualJobIds(e.use));
 const episodeIndex=z.strictObject({version:z.literal(1),worldKey:z.uuid(),actorId:z.string().regex(new RegExp('^'+key+'$')),
   events:z.array(episode).min(1).max(episodeLimit)}).refine(({events})=>{
@@ -45,7 +45,7 @@ const validMinute=n=>Number.isSafeInteger(n)&&n>=0;
 const fail=code=>Object.assign(new Error(code),{code});
 
 function sameOutcome(a,b){
-  if(a.action!==b.action||a.source!==b.source||a.status!==b.status||a.use?.verified!==b.use.verified)return false;
+  if(a.action!==b.action||a.source!==b.source||a.status!==b.status||a.physicsTicks!==b.physicsTicks||a.use?.verified!==b.use.verified)return false;
   return b.use.verified?a.use.jobs?.length===b.use.jobs.length&&a.use.jobs.every((id,i)=>id===b.use.jobs[i])&&
     canonicalJson(a.use.effect??null)===canonicalJson(b.use.effect??null)&&canonicalJson(a.use.discovery??null)===canonicalJson(b.use.discovery??null):
     a.use.reason===b.use.reason&&a.use.stepReason===b.use.stepReason;

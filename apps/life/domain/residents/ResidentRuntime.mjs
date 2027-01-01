@@ -24,7 +24,7 @@ const places=destinations.map(([id])=>id);
 const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest','explore','experiment']),useKey]);
 const historyEntry=z.strictObject({
   minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),
-  use:useEvidence.optional(),rest:restEvidence.optional(),journey:journeySchema.optional(),procedure:procedureReceipt.optional()
+  use:useEvidence.optional(),rest:restEvidence.optional(),journey:journeySchema.optional(),procedure:procedureReceipt.optional(),physicsTicks:count.optional()
 }).refine(e=>isUse(e.action)?!!e.use&&e.use.verified===(e.status==='verified'):e.use===undefined)
   .refine(e=>e.rest===undefined||e.action==='rest'&&e.status==='verified')
   .refine(e=>e.action==='experiment'?e.source==='model'&&!!e.procedure&&!!e.procedure.jobs===(e.status==='verified'):e.procedure===undefined)
@@ -105,7 +105,7 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
     action,scope,minute,before:state.enjoyment}):undefined;
   if(effect)use.effect=effect;
   const event={minute,action,source,status:ok?'verified':'blocked',...(use?{use}:{}),...(ok&&decision.rest?{rest:decision.rest}:{}),
-    ...(decision.journey?{journey:decision.journey}:{}),...(decision.receipt?{procedure:decision.receipt}:{})};
+    ...(decision.journey?{journey:decision.journey}:{}),...(decision.receipt?{procedure:decision.receipt}:{}),...(decision.physicsTicks!==undefined?{physicsTicks:decision.physicsTicks}:{})};
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
   const growth=advanceResidentGrowth(state,decision,ok,scope);

@@ -70,3 +70,23 @@ node --env-file=.env.local examples/open-resident/research.mjs --live --goal-gap
 ```
 
 场景仅改变第一台设备真实的机械开度（0.42m vs 0.11m），布局、授权、目标[0.35,0.48]m、初始观察及模型系统提示相同。目标试验不是研究日程。离线固定策略对照的实际物理结果约为 0.4032m（目标范围内）、0.0940m（目标仍未达），两者操作回执都是 verified；在短行程场景，真实问题可在历史旋转和重开后引用，普通测量可用于后续试验、独立复现、反例及撤回。未测模型自由选择研究的成功率。复现离线机制：`npx vitest run tests/server/life-research-motivation.test.js`。
+
+## 研究的实际价值：诊断成本、正式作业与替代选择
+
+另一个独立入口 `value.mjs` 使用已有的 Life 主机、导航、物理关节、技能与目标验收，不启用会预先计算最优生产方案的 Industry 路径。居民可以准备演出舞台，也可以打工、休息或做其他事。舞台的实际作业要先展开两个侧屏，再升起纸影至 0.35–0.48 m；三个关节操作均需自己当场获得真实物理 Job，最后一个关节仍按既有 SceneGoal 验收。参考台可达到范围；X 批工作台与独立测试样品使用同一名义升降设计，批次实际行程（短或长）不在初始观察中泄漏。仅交付已测机械位置，不声称模拟实际投影、演出观众或产业经济。
+
+试样并不完成舞台任务。它可以提示居民选择另一台设备，也可能因为多一步而浪费时间。近样与远样条件只改变样品的可见空间位置、实际接近成本，不改变工作台或参考台、模型提示或隐含行程结果。每个独立世界使用同样的八次决策机会（两个模拟日、测样后重开），模型可以自由选择。研究模式的 `history`、`research.trials`、`research.goalOutcomes` 提供实际执行的 `physicsTicks`；失败回滚前已消耗的真实步进也会保留为成本，但不会变成成功回执。它是模拟引擎时间（60 ticks/模拟秒），非居民游戏分钟、生命能量、市场利润或端到端延迟。目标说明明确较短的实际准备时间有用，但不增加研究奖励，不将该指标强制排序。
+
+```powershell
+# 每个独立 episode 同一模型、协议、预算；四组按 8 请求上限共最多 32。
+$env:LIFE_TOOL_MODE='native'
+$env:LIFE_LIVE_MAX_REQUESTS=8
+node --env-file=.env.local examples/open-resident/value.mjs --live
+node --env-file=.env.local examples/open-resident/value.mjs --live --short
+node --env-file=.env.local examples/open-resident/value.mjs --live --low
+node --env-file=.env.local examples/open-resident/value.mjs --live --low --short
+```
+
+只有显式 `--live` 才允许远程模型调用；默认最多 16 次，可设置 1–32（含协议修正请求）。输出包括每轮实际观察、模型提案、执行回执、真实测量、研究问题/发现，以及是否达标、达标前耗用物理 ticks 和能量。未达标的成本不能作为完成时间；随机模型的结果不预设。上面的调用是验收入口，不代表已经运行真实模型。
+
+离线回归：`npx vitest run tests/server/life-research-value.test.js tests/server/life-research-motivation.test.js`。相同真实场景用固定策略比较先测再选、直接参考、盲选工作台后纠错。示例曾测得近样长/短批完成成本 144/312 ticks，直接参考 252/252，盲选 108/348：先测在坏批避免无效整套准备，在好批增加一次成本；两批均衡时平均 **228/252/228**，与盲选持平，不宣称普遍加速。另一独立运行近样平均 222 vs 盲选 234；此前布局甚至出现诊断劣势，因此不将试验策略的总体胜出写成引擎或回归假设。远样对照验证诊断更贵时不应一律选择；物理 tick 会受实际路径及步进调度影响。B 在自己的独立样品上执行真实测量、无私有笔记泄漏；两次私人测量不自动产生公共知识。继续由原 `research.mjs` 与研究动机测试验证显式发表、独立复现及反例撤回。模型是否自行发现该价值，需要另作盲测；尚未证明经济、学习迁移或净生活效益。

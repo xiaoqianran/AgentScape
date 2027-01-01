@@ -591,6 +591,16 @@ export async function withResidentShiftHost(options,serve){
           const target=residentDestination(poses,resident,state,a,duo);
           const waitJob=({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true});
           let ok=true;
+          const startScene=scene,tick=()=>{try{return scene.inspectPhysics({id:resident}).tick;}catch{return undefined;}};
+          const startTick=peerPolicy?tick():undefined;let physicsTicks;
+          const measure=()=>{
+            if(!peerPolicy||startScene!==scene)return;
+            const elapsed=tick()-startTick;
+            if(Number.isSafeInteger(elapsed)&&elapsed>=0)physicsTicks=elapsed;
+          };
+          // The discarded world still consumed actual simulation work; preserve
+          // that cost separately from the blocked action and rolled-back state.
+          const rollback=async()=>{measure();await restoreCommitted();};
           let piano=state.piano,goalResult;
           if(a==='explore'){
             const [x,z]=decision.target;
@@ -599,7 +609,7 @@ export async function withResidentShiftHost(options,serve){
               arrival=await navigate(scene,resident,[x,0,z],maxSteps);
             }catch(error){
               if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
-              await restoreCommitted();
+              await rollback();
               ok=false;
             }
             decision={...decision,journey:journeyResult(decision.target,arrival)};
@@ -607,7 +617,7 @@ export async function withResidentShiftHost(options,serve){
             const receipt=await decision.procedure.execute(waitJob);
             decision={...decision,receipt};
             ok=!!receipt.jobs;
-            if(!ok)await restoreCommitted();
+            if(!ok)await rollback();
           }else if(isUse(a)){
             const monitor=goals?.begin(scene,resident,a,grant,memoryScope(resident));
             let use;
@@ -618,7 +628,7 @@ export async function withResidentShiftHost(options,serve){
             decision={...decision,use};ok=use.verified;
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
-              await restoreCommitted();
+              await rollback();
             }
           }else if(a==='rest'&&restConfig){
             const selected=restService.selectResidentRest(scene,resident,restDefinitions,restConfig,state.energy);
@@ -629,7 +639,7 @@ export async function withResidentShiftHost(options,serve){
             else{
               // A failed transfer/exit may leave transient pose/movement leases.
               // Roll back to the last committed standing world, never save or credit it.
-              await restoreCommitted();
+              await rollback();
             }
           }else if(a==='meet_peer'){
             try{
@@ -637,7 +647,7 @@ export async function withResidentShiftHost(options,serve){
             }catch(error){
               if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED','LIFE_SHIFT_NOT_TOGETHER','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
               // Neither participant keeps a partial move from a failed rendezvous.
-              await restoreCommitted();
+              await rollback();
               ok=false;
             }
           }else if(a==='practice_piano'){
@@ -666,7 +676,7 @@ export async function withResidentShiftHost(options,serve){
               await tradeHandlers[a](account,physical,intent.day);
             }catch(error){
               // No external effects. Discard partial reservations, carries and payments together.
-              await restoreCommitted();
+              await rollback();
               ok=false;
               console.warn('Resident trade blocked',a,error.code??'LIFE_TRADE_FAILED');
             }
@@ -677,6 +687,8 @@ export async function withResidentShiftHost(options,serve){
               ok=false;
             }
           }else if(a!=='wait'&&a!=='rest')fail('LIFE_SHIFT_ACTION_UNSUPPORTED');
+          measure();
+          if(physicsTicks!==undefined)decision={...decision,physicsTicks};
           const updatedWallet=residentWallet().status();
           const commitments=goals?.settle(state,goalResult,memoryScope(resident),{observeResearch:!!peerPolicy});
           const next=advance({...state,...(commitments?{commitments}:{}),...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene,growthIntent:intent.growth,openEnded});

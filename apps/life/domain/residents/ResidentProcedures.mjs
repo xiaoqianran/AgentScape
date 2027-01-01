@@ -23,7 +23,7 @@ export const reuseProcedure={repeat:label,targets:z.array(target).min(1).max(8)}
 const sample=z.strictObject({step:z.int().min(0).max(15),target,joint:z.enum(['prismatic','revolute']),
   before:z.number().finite(),after:z.number().finite()}).refine(s=>Number.isFinite(s.after-s.before));
 export const procedureReceipt=z.strictObject({steps:sequence,jobs:z.array(z.string().regex(jobId)).min(1).max(16).optional(),
-  samples:z.array(sample).min(1).max(16).optional(),reason:z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/).optional()})
+  samples:z.array(sample).min(1).max(16).optional(),physicsTicks:z.int().nonnegative().optional(),reason:z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/).optional()})
   .refine(r=>!r.jobs||r.jobs.length===r.steps.length&&new Set(r.jobs).size===r.jobs.length)
   .refine(r=>!r.reason||!r.jobs)
   .refine(r=>!r.samples||!!r.jobs&&r.samples.every(s=>s.step<r.steps.length)&&
@@ -136,7 +136,7 @@ export function prepareProcedures(scene,actor,authorize,allowPart,{research=fals
     }
     let measurement;
     async function execute(waitJob){
-      const before=coordinates();
+      const before=coordinates(),world=managedHostWorld(scene),tick=world.simulation.tick;
       const result=await runSkillRecipe(scene,compiled,{actor,bindings,waitJob,requirePhysics:true,
         authorize:req=>{
           if(req.actor!==actor)return false;
@@ -149,17 +149,19 @@ export function prepareProcedures(scene,actor,authorize,allowPart,{research=fals
           if(!op||!allowed(op))return [];
           return [{...op.hint,admission:{capabilities:[RESIDENT_ARTICULATION],expectedAssetId:op.hint.assetId}}];
         }});
+      const elapsed=world.simulation.tick-tick;
+      const cost=research&&Number.isSafeInteger(elapsed)&&elapsed>=0?{physicsTicks:elapsed}:{};
       if(result.status==='succeeded'&&operations.every(allowed)){
         const after=coordinates(),samples=selected.flatMap(({op,step,joint})=>
           before.has(step)&&after.has(step)?[{step,target:op.id,joint,before:before.get(step),after:after.get(step)}]:[]);
         const predicted=prediction&&samples.find(s=>sameJoint(operations[s.step],measured));
         if(predicted)measurement={before:predicted.before,after:predicted.after,targets:[...targets]};
-        return {steps,jobs:result.value.steps.map(s=>s.jobId),...(research&&samples.length?{samples}:{})};
+        return {steps,jobs:result.value.steps.map(s=>s.jobId),...(research&&samples.length?{samples}:{}),...cost};
       }
       const last=result.value?.steps?.at(-1);
       const reason=[last?.evidence?.reason,last?.diagnostics?.[0]?.code,result.value?.reason,result.diagnostics?.[0]?.code]
         .find(value=>typeof value==='string'&&/^[A-Z][A-Z0-9_]{0,79}$/.test(value));
-      return {steps,...(research&&reason?{reason}:{})};
+      return {steps,...(research&&reason?{reason}:{}),...cost};
     }
     return {execute,learn,measurement:()=>measurement};
   }
