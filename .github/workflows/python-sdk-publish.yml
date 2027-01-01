@@ -22,7 +22,7 @@ jobs:
       - run: uv sync --frozen --extra dev
       - run: uv run pytest -q
       - run: uv build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: agentscape-client-dist
           path: sdk/python/dist/*
