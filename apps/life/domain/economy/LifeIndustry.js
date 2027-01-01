@@ -1,6 +1,8 @@
 import {racks,displayAssets} from './WorkshopGoods.js';
 import * as z from 'zod/v4';
 import {residentIds} from '../../district.js';
+import {createHash} from 'node:crypto';
+import {canonicalJson} from '../../../../foundation/canonicalJson.js';
 
 // Recipes describe one unit. Only leaves are purchased from the district.
 export const districtTrades={
@@ -26,6 +28,51 @@ const contract=z.strictObject({request:request.optional(),product:z.string(),own
   quantity:natural,lanes:design,tool:z.string(),cost:natural});
 const result=contract.extend({paid:natural,manual:natural,elapsed:natural,learned:z.boolean(),copied:z.boolean(),
   steps:z.array(z.strictObject({name:z.string(),units:natural,ticks:natural,actor:resident})),source:z.string()});
+// Independent workshop mode uses the same material-flow executor and ledger.
+// Job IDs identify committed simulated production, never physical Scene Jobs.
+const hash=z.string().regex(/^[a-f0-9]{64}$/),positive=z.int().positive();
+const jobFields={job:z.uuid(),minute:natural,kind:z.enum(['sale','sample']),scope:hash,inputs:stock,
+  workTicks:natural,maintenanceTicks:natural,maintenance:z.array(z.enum(['build','repair','recycle'])),
+  tooling:z.strictObject({material:z.string(),delta:z.int()}).optional(),
+  finding:z.uuid().optional()};
+const jobResult=result.extend(jobFields);
+const finding=z.strictObject({id:z.uuid(),author:resident,product:z.string(),scope:hash,lanes:design,
+  minQuantity:positive,maxQuantity:positive,publishedAt:natural,demonstration:z.uuid(),replication:z.uuid().optional(),counterexample:z.uuid().optional()})
+  .refine(f=>f.minQuantity<=f.maxQuantity);
+const workshop=z.strictObject({samples:stock,findings:z.array(finding).max(32),elapsed:natural,
+  rejections:z.array(z.strictObject({actor:resident,minute:natural,message:z.string().max(160)})).max(residentIds.length).optional()});
+const jobLimit=128;
+const toolKey=(owner,scope,lanes)=>owner+'/'+scope+'/'+lanes.join('.');
+const sameDesign=(a,b)=>a.length===b.length&&a.every((n,i)=>n===b[i]);
+function matchingJob(f,j){
+  return j&&f?.lanes&&j.product===f.product&&j.scope===f.scope&&sameDesign(j.lanes,f.lanes)&&j.quantity>=f.minQuantity&&j.quantity<=f.maxQuantity;
+}
+const improved=j=>j.workTicks<j.manual;
+function validWorkshop(s){
+  if(!s.workshop)return s.history.length<=8&&s.history.every(r=>!Object.hasOwn(r,'job'));
+  if(s.pending||s.history.some(r=>!Object.hasOwn(r,'job'))||s.history.length>jobLimit||
+      new Set((s.workshop.rejections??[]).map(r=>r.actor)).size!==(s.workshop.rejections??[]).length)return false;
+  const jobs=new Map(s.history.map(j=>[j.job,j]));
+  if(jobs.size!==s.history.length||new Set(s.workshop.findings.map(f=>f.id)).size!==s.workshop.findings.length||
+      s.workshop.elapsed!==s.version*responseTicks+s.history.reduce((sum,j)=>sum+j.elapsed,0)||s.next<s.workshop.elapsed)return false;
+  const total=kind=>s.history.filter(j=>j.kind===kind).reduce((rows,j)=>{
+    const id=kind==='sale'?j.product:key(j.owner,j.product);rows[id]=(rows[id]??0)+j.quantity;return rows;
+  },{});
+  if(canonicalJson(total('sale'))!==canonicalJson(s.sold)||canonicalJson(total('sample'))!==canonicalJson(s.workshop.samples))return false;
+  if(s.history.some((j,i)=>j.owner!==j.worker||j.wage!==0||j.elapsed!==j.workTicks+j.maintenanceTicks||
+      j.paid!==(j.kind==='sale'?j.quantity*j.price:0)||j.cost!==Object.values(j.inputs).reduce((a,b)=>a+b,0)||
+      j.quantity<=0||!j.steps.length||j.steps.length!==j.lanes.length||j.lanes.reduce((n,x)=>n+x-1,0)>2||
+      j.steps.some(p=>p.actor!==j.owner||p.units<=0||p.ticks<=0)||j.steps.at(-1).name!==j.product||j.steps.at(-1).units!==j.quantity||
+      j.workTicks!==j.steps.reduce((n,p)=>n+p.ticks,0)||j.workTicks>j.manual||!!j.tooling!==j.lanes.some(n=>n>1)||j.tool!==(j.lanes.some(n=>n>1)?toolKey(j.owner,j.scope,j.lanes):'manual')||
+      (i>0&&j.minute<s.history[i-1].minute+s.history[i-1].elapsed+responseTicks)||j.finding&&!s.workshop.findings.some(f=>f.id===j.finding&&j.minute>f.publishedAt&&matchingJob(f,j))))return false;
+  for(const f of s.workshop.findings){
+    const d=jobs.get(f.demonstration),p=jobs.get(f.replication),c=jobs.get(f.counterexample);
+    if(!matchingJob(f,d)||d.owner!==f.author||!improved(d)||f.publishedAt<=d.minute||f.publishedAt>=s.next)return false;
+    if(f.replication&&(!matchingJob(f,p)||p.owner===f.author||p.tool===d.tool||p.minute<=f.publishedAt||p.finding!==f.id||!improved(p)))return false;
+    if(f.counterexample&&(!matchingJob(f,c)||c.minute<=f.publishedAt||c.finding!==f.id||improved(c)||p&&c.minute<=p.minute))return false;
+  }
+  return true;
+}
 export const industrySchema=z.strictObject({
   goods:z.array(z.strictObject({design:z.strictObject({
       route:z.strictObject({walk:natural,handling:natural,excessCm:natural,direct:natural.nullable(),chosen:z.boolean()}).optional(),
@@ -36,8 +83,8 @@ export const industrySchema=z.strictObject({
   version:natural,next:natural,market:natural,cash:stock,raw:stock,sold:stock,
   tools:z.record(z.string(),item),knowledge:z.record(z.string(),design),
   repaired:natural,recycled:natural,saved:natural,pending:contract.nullable(),
-  source:z.string(),history:z.array(result).max(8),status:z.string()
-});
+  source:z.string(),history:z.array(z.union([jobResult,result])).max(jobLimit),status:z.string(),workshop:workshop.optional()
+}).refine(validWorkshop);
 export function newIndustry(raw={原木:48,棉花:72,零件:24}){
   return industrySchema.parse({version:0,next:0,market:1500,cash:Object.fromEntries(residentIds.map(id=>[id,60])),
     raw,sold:{},tools:{},knowledge:{},repaired:0,recycled:0,saved:0,pending:null,source:'',history:[],status:'等待报价'});
@@ -167,7 +214,7 @@ async function decide(policy,view,local){
 }
 
 const responseTicks=10;
-function prepareTool(s,book,product,tool,raw,owner){
+function prepareTool(s,book,product,tool,raw,owner,onAction=()=>{}){
   const bags=s.goods?.filter(g=>g.buyer===owner&&g.packed&&displayAssets[g.id]==='life_satchel')??[];
   const spec=book[product].tool??standardTool;
   const spare=()=> (s.raw[spec.material]??0)-(raw[spec.material]??0);
@@ -179,7 +226,7 @@ function prepareTool(s,book,product,tool,raw,owner){
     for(const bag of bags.splice(0,shortage))bag.packed=false;
     return true;
   };
-  const manage=action=>maintain(s.tools,tool,action,s.raw,spec);
+  const manage=action=>{maintain(s.tools,tool,action,s.raw,spec);onAction(action);};
   if(s.tools[tool]?.life===0){
     if(s.tools[tool].repairs<spec.repairs&&supply(1)){manage('repair');s.repaired++;}
     else{manage('recycle');s.recycled++;}
@@ -298,8 +345,165 @@ async function fulfill(s,book,policy){
   s.status=request?'已交付'+product+'，需求已满足':'交付并分账';
 }
 
-export async function industryTurn(previous,minute,{book=districtTrades,policy,needs=livingNeeds,residents={}}={}){
+// A different, opt-in decision interface: known offers are facts, not an
+// oracle for unexplored lanes. All successful direct jobs are first-class
+// private evidence, just like deliberately sampled batches.
+const command=z.discriminatedUnion('action',[
+  z.strictObject({action:z.literal('wait')}),
+  z.strictObject({action:z.enum(['produce','sample']),product:z.string(),quantity:positive,lanes:design}),
+  z.strictObject({action:z.literal('publish'),job:z.uuid(),minQuantity:positive,maxQuantity:positive}),
+  z.strictObject({action:z.enum(['retest','apply']),finding:z.uuid(),quantity:positive})
+]);
+export const industryResearchCommand=command;
+const status=f=>f.counterexample?'disputed':f.replication?'reproduced':'candidate';
+const jobsFor=(s,actor)=>s.history.filter(j=>j.owner===actor);
+const researchCard=(s,f)=>{
+  const evidence=id=>{const j=s.history.find(row=>row.job===id);return j&&{job:j.job,actor:j.owner,quantity:j.quantity,
+    workTicks:j.workTicks,manual:j.manual,elapsed:j.elapsed};};
+  return {...f,status:status(f),observations:[f.demonstration,f.replication,f.counterexample].filter(Boolean).map(evidence)};
+};
+const visibleFindings=(s,actor)=>s.workshop.findings.filter(f=>Boolean(f.replication)||residentIds.includes(actor)).map(f=>researchCard(s,f));
+const compact=j=>({job:j.job,product:j.product,scope:j.scope,quantity:j.quantity,kind:j.kind,lanes:j.lanes,
+  workTicks:j.workTicks,manual:j.manual,elapsed:j.elapsed,cost:j.cost,paid:j.paid,maintenance:j.maintenance,tooling:j.tooling,...(j.finding?{finding:j.finding}:{})});
+function knownJobs(s,actor){
+  const seen=new Set();
+  return jobsFor(s,actor).slice().reverse().filter(j=>{
+    const key=canonicalJson([j.scope,j.lanes,j.quantity]);
+    if(seen.has(key))return false;seen.add(key);return true;
+  }).slice(0,16).reverse().map(compact);
+}
+const maintenanceSpec=recipe=>{
+  const spec=recipe.tool??standardTool,values={build:spec.buildTicks??0,repair:spec.repairTicks??0,recycle:spec.recycleTicks??0};
+  if(Object.values(values).some(n=>!Number.isSafeInteger(n)||n<0))throw Error('LIFE_TOOL_SPEC');
+  return {spec,values};
+};
+function studyProduct(book,product,r){
+  if(!r||!Number.isSafeInteger(r.price)||r.price<=0||!Number.isSafeInteger(r.demand)||r.demand<=0||r.need)return;
+  const {raw,steps}=requirements(book,product,1);
+  const cost=Object.values(raw).reduce((a,b)=>a+b,0);
+  if(!Number.isSafeInteger(cost)||cost<=0||!steps.length||steps.length>32||steps.some(v=>!Number.isSafeInteger(v.ticks)||v.ticks<=0))return;
+  const {spec,values}=maintenanceSpec(r);
+  // Identity includes the actual reachable process graph and tool terms, not
+  // the product label alone. Changed recipes or tools are new conditions.
+  const scope=createHash('sha256').update(canonicalJson({product,steps,inputs:steps.map(v=>book[v.name].inputs),spec,values})).digest('hex');
+  return {product,scope,price:r.price,cost,unitInputs:raw,unitSteps:steps,
+    tool:{material:spec.material,build:spec.build,life:spec.life,repairs:spec.repairs,maintenanceTicks:values}};
+}
+function studyOffers(s,book,actor){
+  return Object.entries(book).flatMap(([product,r])=>{
+    const offer=studyProduct(book,product,r);if(!offer)return [];
+    const {unitInputs,cost}=offer;
+    const maxSample=Math.min(r.demand,Math.floor(s.cash[actor]/cost),...Object.entries(unitInputs).map(([k,n])=>Math.floor((s.raw[k]??0)/n)));
+    const maxSale=Math.min(maxSample,Math.floor(s.market/r.price));
+    return maxSample>0?[{...offer,maxSample,maxSale}]:[];
+  });
+}
+function researchView(s,book,actor,minute){
+  return {role:'independent-workshop',actor,minute,cash:s.cash[actor],raw:{...s.raw},sold:{...s.sold},
+    offers:studyOffers(s,book,actor),ownJobs:knownJobs(s,actor),
+    tools:Object.fromEntries(Object.entries(s.tools).filter(([id])=>id.startsWith(actor+'/'))),
+    findings:visibleFindings(s,actor),rejection:s.workshop.rejections?.find(r=>r.actor===actor)?.message,
+    capacity:{jobs:jobLimit-s.history.length,findings:32-s.workshop.findings.length}};
+}
+// The public/player projection never embeds an owner's private design list
+// or trial/tool identifiers. A resident sees only their own jobs and review
+// candidates; the operator still receives the full actual checkpoint.
+export function industryPerspective(s,actor){
+  if(!s.workshop)return s;
+  actor=residentIds.includes(actor)?actor:undefined;
+  const {history,tools,knowledge,workshop:details,...summary}=s;
+  return {...summary,history:actor?jobsFor(s,actor):[],tools:actor?
+    Object.fromEntries(Object.entries(tools).filter(([id])=>id.startsWith(actor+'/'))):{},knowledge:{},
+    workshop:{elapsed:details.elapsed,samples:actor?Object.fromEntries(Object.entries(details.samples).filter(([k])=>k.startsWith(actor+'/'))):{},
+      findings:visibleFindings(s,actor),...(actor?{rejections:(details.rejections??[]).filter(r=>r.actor===actor)}:{})}};
+}
+function requireFit(f,offer,quantity,actor,action){
+  if(!f||!offer||offer.scope!==f.scope||quantity<f.minQuantity||quantity>f.maxQuantity||
+      f.counterexample||action==='apply'&&!f.replication||action==='retest'&&f.author===actor)
+    throw Error('LIFE_FINDING_SCOPE_OR_REVIEW');
+}
+function executeWorkshop(previous,book,actor,minute,input){
+  // Any refusal (including depleted tooling) leaves all inputs and money
+  // unchanged. Only actual manufacture commits a production receipt.
+  const s=structuredClone(previous);
+  if(input.action==='wait')return {s,ticks:responseTicks};
+  if(input.action==='publish'){
+    const j=s.history.find(r=>r.job===input.job&&r.owner===actor);
+    const offer=j&&studyProduct(book,j.product,book[j.product]);
+    if(!offer||offer.scope!==j.scope||!improved(j)||input.minQuantity>j.quantity||input.maxQuantity<j.quantity||
+        input.maxQuantity>book[j.product].demand||s.workshop.findings.length>=32||
+        s.workshop.findings.some(f=>f.demonstration===j.job))throw Error('LIFE_FINDING_REQUIRES_OWN_JOB_AND_SCOPE');
+    s.workshop.findings.push({id:crypto.randomUUID(),author:actor,product:j.product,scope:j.scope,lanes:j.lanes,
+      minQuantity:input.minQuantity,maxQuantity:input.maxQuantity,publishedAt:minute,demonstration:j.job});
+    return {s,ticks:responseTicks};
+  }
+  if(s.history.length>=jobLimit)throw Error('LIFE_WORKSHOP_JOB_CAPACITY');
+  const review=input.action==='retest',apply=input.action==='apply';
+  const f=(review||apply)&&s.workshop.findings.find(f=>f.id===input.finding);
+  const product=review||apply?f?.product:input.product,quantity=input.quantity,lanes=f?f.lanes:input.lanes;
+  const offer=studyOffers(s,book,actor).find(o=>o.product===product);
+  if(review||apply)requireFit(f,offer,quantity,actor,input.action);
+  const sample=input.action==='sample',kind=sample?'sample':'sale';
+  if(!offer||quantity>(sample?offer.maxSample:offer.maxSale)||!design.safeParse(lanes).success||
+      lanes.length!==offer.unitSteps.length||lanes.reduce((n,x)=>n+x-1,0)>2)throw Error('LIFE_WORKSHOP_PLAN_INVALID');
+  const {raw}=requirements(book,product,quantity),cost=Object.values(raw).reduce((a,b)=>a+b,0),{spec,values}=maintenanceSpec(book[product]);
+  const equipped=lanes.some(n=>n>1),tool=equipped?toolKey(actor,offer.scope,lanes):'manual',maintenance=[];
+  const beforeParts=s.raw[spec.material]??0;
+  if(equipped&&!prepareTool(s,book,product,tool,raw,actor,op=>maintenance.push(op)))throw Error('LIFE_WORKSHOP_TOOL_UNAVAILABLE');
+  const tooling=equipped?{material:spec.material,delta:beforeParts-(s.raw[spec.material]??0)}:undefined;
+  const order={product,owner:actor,worker:actor,price:offer.price,wage:0,quantity,lanes,tool,cost};
+  const run=manufacture(book,order,s.raw,lanes);
+  if(run.stock[product]!==quantity)throw Error('LIFE_OUTPUT_MISMATCH');
+  delete run.stock[product];
+  if(equipped)maintain(s.tools,tool,'use',run.stock,spec);
+  const paid=sample?0:quantity*offer.price,maintenanceTicks=maintenance.reduce((n,a)=>n+values[a],0),elapsed=run.elapsed+maintenanceTicks;
+  s.raw=run.stock;s.market+=cost-paid;s.cash[actor]+=paid-cost;
+  if(sample)s.workshop.samples[key(actor,product)]=(s.workshop.samples[key(actor,product)]??0)+quantity;
+  else s.sold[product]=(s.sold[product]??0)+quantity;
+  s.saved+=Math.max(0,run.manual-elapsed);
+  const job={...order,job:crypto.randomUUID(),minute,scope:offer.scope,kind,inputs:raw,workTicks:run.elapsed,maintenanceTicks,
+    maintenance,...(tooling?{tooling}:{}),elapsed,manual:run.manual,steps:run.steps,paid,source:'model',learned:false,copied:false,...(f?{finding:f.id}:{})};
+  s.history.push(job);
+  if(f){
+    const field=improved(job)?'replication':'counterexample';
+    // An author's own actual counterexample can withdraw a claim, but
+    // author success cannot certify it. A verified application may refute.
+    if(!f[field]&&(field==='counterexample'||review&&actor!==f.author))f[field]=job.job;
+  }
+  return {s,ticks:responseTicks+elapsed};
+}
+async function studyTurn(s,minute,book,policy,configuration){
+  if(typeof policy!=='function'||typeof configuration?.peerPolicy!=='function')throw Error('LIFE_WORKSHOP_POLICY_REQUIRED');
+  if(!s.workshop){
+    if(s.version||s.pending||s.history.length||Object.keys(s.knowledge).length||Object.keys(s.tools).length||Object.keys(s.sold).length||s.goods?.length)throw Error('LIFE_WORKSHOP_FRESH_REQUIRED');
+    s.workshop={samples:{},findings:[],elapsed:0};
+  }
+  if(!Number.isSafeInteger(minute)||minute<s.next)throw Error('LIFE_WORKSHOP_NOT_DUE');
+  const actor=residentIds[s.version%residentIds.length];
+  let value,ticks=responseTicks,next=s;
+  try{
+    const view=researchView(s,book,actor,minute),chosen=await (actor===residentIds[0]?policy:configuration.peerPolicy)(structuredClone(view));
+    const parsed=command.safeParse(chosen);
+    if(!parsed.success)throw Error('LIFE_WORKSHOP_PROPOSAL_INVALID');
+    value=parsed.data;
+    ({s:next,ticks}=executeWorkshop(s,book,actor,minute,value));
+    const retained=(next.workshop.rejections??[]).filter(r=>r.actor!==actor);
+    if(retained.length)next.workshop.rejections=retained;else delete next.workshop.rejections;
+    next.status=value.action==='wait'?'工坊暂歇':value.action==='publish'?'已提交实际作业证据':'工坊作业已结算';
+  }catch(error){
+    // An invalid proposal or unavailable policy never picks a hidden optimum.
+    next.workshop.rejections=[...(next.workshop.rejections??[]).filter(r=>r.actor!==actor),
+      {actor,minute,message:/^LIFE_[A-Z_]{1,100}$/.test(error?.message??'')?error.message:'LIFE_WORKSHOP_POLICY_UNAVAILABLE'}];
+    next.status='提案未执行';
+  }
+  next.version++;next.next=minute+ticks;next.workshop.elapsed+=ticks;next.source='model';
+  return industrySchema.parse(next);
+}
+
+export async function industryTurn(previous,minute,{book=districtTrades,policy,needs=livingNeeds,residents={},research}={}){
   const s=industrySchema.parse(previous);
+  if(research)return studyTurn(s,minute,book,policy,research);
+  if(s.workshop)throw Error('LIFE_WORKSHOP_RESEARCH_REQUIRED');
   book=discover(s,book,needs,residents);
   if(s.pending)await fulfill(s,book,policy);
   else await offer(s,book,policy);

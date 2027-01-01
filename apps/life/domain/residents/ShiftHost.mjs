@@ -3,7 +3,7 @@ import {installHeadlessAssetIO} from '../../../mcp-server/HeadlessAssetIO.js';
 import {createAssetModule} from '../../../../modules/asset/AssetModule.js';
 import {assetManifests} from '../../../../modules/asset/registry/manifests/index.js';
 import {deliverGood,forms,onSeat} from '../economy/WorkshopGoods.js';
-import {industrySchema,newIndustry,industryTurn,livingNeeds,portableForm} from '../economy/LifeIndustry.js';
+import {industrySchema,newIndustry,industryTurn,industryPerspective,livingNeeds,portableForm} from '../economy/LifeIndustry.js';
 // Trusted supervisor only. No public listener, wire-supplied principal, or background frame loop.
 import {labels,near,spot,destination,isShift,districtLocation,residentDestination,runJob,navigate,arrive} from './ResidentMovement.mjs';
 import {join} from 'node:path';
@@ -293,12 +293,15 @@ export async function withResidentShiftHost(options,serve){
       };
       const plant=enabled?.industry;
       const industrialView=()=>plant?{industry:record.industry??newIndustry(plant.raw)}:{};
+      const industryObservation=p=>{const view=industrialView();return view.industry&&p!==principal?
+        {industry:industryPerspective(view.industry,readers.get(p))}:view;};
       let processing=false,industryGeneration=0;
       async function dispatch(expected){
         const {epoch,gameMinute}=clock.observe(principal);
         const current=industrialView().industry,generation=industryGeneration;
         if(!plant||closed||fault||processing||record.autonomy?.paused||
-          (expected?expected.epoch!==epoch||expected.version!==current.version:gameMinute<current.next)){
+          (expected?expected.epoch!==epoch||expected.version!==current.version:gameMinute<current.next)||
+          plant.research&&gameMinute<current.next){
           if(expected)fail('LIFE_INDUSTRY_UNAVAILABLE');
           return;
         }
@@ -417,7 +420,7 @@ export async function withResidentShiftHost(options,serve){
         authorize(p);
         const v=clock.observe(principal),allow=id=>p===principal||id===readers.get(p);
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
-          fault:fault||v.fault,positions:poses,...(record.research?{knowledge:worldKnowledge(record.research)}:{}),...industrialView(),...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
+          fault:fault||v.fault,positions:poses,...(record.research?{knowledge:worldKnowledge(record.research)}:{}),...industryObservation(p),...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
         const {growth:peerGrowth,exploration:peerExploration,lastProposalRejection:peerRejection,...peer}=record.peerState??initial();
         const complete=record.receipts.filter(r=>r.status==='verified');
@@ -430,7 +433,7 @@ export async function withResidentShiftHost(options,serve){
             .map(r=>({id:r.id,peer:r.residentId===id?r.peer.residentId:r.residentId}))
         }]));
         return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,revision:v.revision,fault:fault||v.fault,
-          ...industrialView(),events:events.filter(e=>allow(e.residentId)),
+          ...industryObservation(p),events:events.filter(e=>allow(e.residentId)),
           receipts:record.receipts.filter(r=>allow(r.residentId)).map(r=>{
             if(p===principal)return r;
             const {peer,...own}=r;return own;
