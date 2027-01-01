@@ -7,17 +7,24 @@ import {compileSkillRecipe} from '../../../../application/skills/SkillRecipe.js'
 import {recipeIdentity,installationDigest} from './ResidentInstallations.mjs';
 import {verifiedPhysicalJob} from './ResidentEffects.mjs';
 import {purposeKey} from '../../../../modules/world/spec/ObjectPurposes.js';
-import {useKey} from './ResidentMemory.mjs';
+import {useKey,jobId} from './ResidentMemory.mjs';
 import {defaultProfile,residentInterestLevel} from './ResidentPlanner.mjs';
 
 const key=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),hash=z.string().regex(/^[a-f0-9]{64}$/);
 const integer=z.int().nonnegative(),limit=8,dayOf=m=>Math.floor(m/1440);
 const term=z.strictObject({id:key,recipeSha256:hash,requiredCheck:key,
   min:z.number().finite(),max:z.number().finite(),days:z.int().min(1).max(30)}).refine(x=>x.min<=x.max);
+// A verified operation may still leave its authored objective outside the
+// desired range. Keep the measured outcome distinct from goal achievement.
+export const goalObservationSchema=z.strictObject({minute:integer,action:useKey,joint:z.enum(['prismatic','revolute']),
+  before:z.number().finite(),after:z.number().finite(),min:z.number().finite(),max:z.number().finite(),
+  job:z.string().regex(jobId)}).refine(o=>o.min<=o.max&&Number.isFinite(o.after-o.before));
+export const goalGap=o=>o.after<o.min||o.after>o.max;
 const row=z.strictObject({id:key,definition:hash,days:integer.max(30),minute:integer,lastDay:integer.optional(),
-  status:z.enum(['achieved','already-satisfied','blocked','incomplete','unknown']),job:z.string().regex(/^job_[0-9a-f-]{36}$/).optional()})
+  status:z.enum(['achieved','already-satisfied','blocked','incomplete','unknown']),job:z.string().regex(/^job_[0-9a-f-]{36}$/).optional(),
+  observation:goalObservationSchema.optional()})
   .refine(x=>(x.days===0)===(x.lastDay===undefined)&&(x.days===0)===(x.job===undefined)&&
-    (x.lastDay===undefined||x.lastDay<=dayOf(x.minute)));
+    (x.lastDay===undefined||x.lastDay<=dayOf(x.minute))&&(!x.observation||x.observation.minute<=x.minute));
 export const commitmentsSchema=z.strictObject({worldKey:z.uuid(),actorId:key,entries:z.array(row).max(limit)})
   .refine(x=>new Set(x.entries.map(e=>e.id)).size===x.entries.length);
 export function checkCommitmentScope(state,scope){
@@ -36,19 +43,37 @@ export function residentCommitments(definitions,recipes){
       check.partName!==s.partName||check.capability!==s.name.toUpperCase()||ids.has(d.id))throw Error('INVALID_RESIDENT_COMMITMENT');
     const ref=c.recipe.id+'@'+c.recipe.version;
     if(entries.has(ref))throw Error('AMBIGUOUS_RESIDENT_COMMITMENT');
-    ids.add(d.id);entries.set(ref,{...d,definition:installationDigest(d),step:s});
+    ids.add(d.id);entries.set(ref,{...d,definition:installationDigest(d),step:s,description:c.recipe.description});
   }
   function lookup(action){const [prefix,target,ref,...extra]=action.split(':');return prefix==='use'&&!extra.length&&target?entries.get(ref):null;}
   const prior=(state,d)=>state.commitments?.entries.find(e=>e.id===d.id&&e.definition===d.definition);
-  function prefer(offers,state,minute){
+  function prefer(offers,state,minute,{describe=false}={}){
     return offers.map(o=>{
       const d=lookup(o.action);
       if(!d)return o;
-      const e=prior(state,d);
-      if(e&&(e.days>=d.days||e.lastDay===dayOf(minute)||e.status==='already-satisfied'&&dayOf(e.minute)===dayOf(minute)))return o;
+      const e=prior(state,d),offer=describe?{...o,goalRange:{id:d.id,description:d.description,metric:'joint-position',min:d.min,max:d.max,
+        daysRequired:d.days,daysAchieved:e?.days??0}}:o;
+      if(e&&(e.days>=d.days||e.lastDay===dayOf(minute)||e.status==='already-satisfied'&&dayOf(e.minute)===dayOf(minute)))return offer;
       const bonus=30;
-      return {...o,score:o.score+bonus,...(o.pairScore!==undefined?{pairScore:o.pairScore+bonus}:{})};
+      return {...offer,score:o.score+bonus,...(o.pairScore!==undefined?{pairScore:o.pairScore+bonus}:{})};
     }).sort((a,b)=>b.score-a.score||a.action.localeCompare(b.action));
+  }
+  // At model delivery, project only the authored goals of current visible,
+  // authorized offers. Reading a coordinate does not settle the objective.
+  function observeOffers(scene,actor,offers,visible,authorize){
+    const ids=new Set(visible.map(o=>o.id));
+    return offers.flatMap(({action,goalRange})=>{
+      const d=lookup(action),target=action.split(':')[1],part=d?.step.partName;
+      if(!d||!goalRange||!ids.has(target))return [];
+      try{
+        if(authorize({actor,target,request:null})!==true||authorize({actor,target,request:{
+          action:'invoke',actor,target,source:'asset',name:d.step.name,partName:part,args:d.step.args}})!==true)return [];
+        const coordinate=scene.inspect(target,{actor}).actions?.find(op=>op.action===d.step.name&&op.partName===part)?.state?.coordinate;
+        const joint=managedHostWorld(scene).store.get(target)?.manifest.parts?.[part]?.joint?.type;
+        return [{action,...goalRange,...(Number.isFinite(coordinate)&&['prismatic','revolute'].includes(joint)?
+          {observed:{coordinate,joint,rangeMet:coordinate>=d.min&&coordinate<=d.max}}:{})}];
+      }catch{return [];}
+    });
   }
   const pending=new WeakMap();
   function begin(scene,actor,action,authorize,scope){
@@ -68,10 +93,10 @@ export function residentCommitments(definitions,recipes){
       return {position:managedHostWorld(scene).physics.getArticulationState(target,part)?.coordinate};
     };
     let validate=()=>false,finished=false;
-    const ticket=(status,job)=>{
+    const ticket=(status,job,observation)=>{
       if(finished)return null;
       finished=true;
-      const result={};pending.set(result,{d,status,job,scope,validate});return result;
+      const result={};pending.set(result,{d,status,job,observation,scope,validate});return result;
     };
     if(!read())return {dispose(){},finish:()=>ticket('unknown')};
     const revision=scene.getRevision(),world=managedHostWorld(scene),incarnation=world.store.get(target);
@@ -87,11 +112,14 @@ export function residentCommitments(definitions,recipes){
         const bound=validate,{revision,tick}=report.final;
         validate=()=>bound()&&scene.getRevision()===revision&&world.simulation.tick===tick;
       }
+      const joint=incarnation?.manifest.parts?.[part]?.joint?.type;
+      const sample=direct&&report.baseline&&report.final&&['prismatic','revolute'].includes(joint)?
+        {minute:scope.gameMinute,action,joint,before:report.baseline.values.position,after:report.final.values.position,min:d.min,max:d.max,job:job.id}:undefined;
       return ticket(!allowed()?'unknown':use?.verified===false?'blocked':report.status==='unavailable'?'unknown':proved?'achieved':
-        report.status==='already-satisfied'?'already-satisfied':'incomplete',proved?job.id:undefined);
+        report.status==='already-satisfied'?'already-satisfied':'incomplete',proved?job.id:undefined,sample);
     }};
   }
-  function settle(state,result,scope){
+  function settle(state,result,scope,{observeResearch=false}={}){
     const ticket=pending.get(result);
     if(!ticket)return;
     pending.delete(result);
@@ -103,12 +131,16 @@ export function residentCommitments(definitions,recipes){
       try{if(!ticket.validate())status='unknown';}catch{status='unknown';}
     }
     const progress=status==='achieved'&&job!==old?.job&&old?.lastDay!==day&&(old?.days??0)<d.days;
-    const next={id:d.id,definition:d.definition,days:(old?.days??0)+Number(progress),status,minute,
+    let observation=observeResearch?old?.observation:undefined;
+    if(observeResearch&&ticket.observation){
+      try{if(ticket.validate()&&goalObservationSchema.safeParse(ticket.observation).success)observation=ticket.observation;}catch{/* No new observation. */}
+    }
+    const next={id:d.id,definition:d.definition,...(observation?{observation}:{}),days:(old?.days??0)+Number(progress),status,minute,
       ...(progress?{job,lastDay:day}:old?.job?{job:old.job,lastDay:old.lastDay}:{})};
     const keep=(state.commitments?.entries??[]).filter(e=>e.id!==d.id&&ids.has(e.id));
     return {worldKey:scope.worldKey,actorId:scope.actorId,entries:[...keep,next]};
   }
-  return {prefer,begin,settle};
+  return {prefer,observeOffers,begin,settle};
 }
 
 const growthLimit=24,goalChoicesLimit=8,goalDays=z.int().min(2).max(7);

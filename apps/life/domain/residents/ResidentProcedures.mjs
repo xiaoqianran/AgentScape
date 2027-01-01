@@ -20,8 +20,15 @@ export const proceduresSchema=z.array(procedure).max(limit).refine(xs=>new Set(x
 export const tryProcedure={trySteps:z.array(step).min(1).max(16),learnAs:label.optional()};
 export const reuseProcedure={repeat:label,targets:z.array(target).min(1).max(8)};
 // A failed attempt recalls the proposed moves, never partial jobs or rights.
-export const procedureReceipt=z.strictObject({steps:sequence,jobs:z.array(z.string().regex(jobId)).min(1).max(16).optional()})
-  .refine(r=>!r.jobs||r.jobs.length===r.steps.length&&new Set(r.jobs).size===r.jobs.length);
+const sample=z.strictObject({step:z.int().min(0).max(15),target,joint:z.enum(['prismatic','revolute']),
+  before:z.number().finite(),after:z.number().finite()}).refine(s=>Number.isFinite(s.after-s.before));
+export const procedureReceipt=z.strictObject({steps:sequence,jobs:z.array(z.string().regex(jobId)).min(1).max(16).optional(),
+  samples:z.array(sample).min(1).max(16).optional(),reason:z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/).optional()})
+  .refine(r=>!r.jobs||r.jobs.length===r.steps.length&&new Set(r.jobs).size===r.jobs.length)
+  .refine(r=>!r.reason||!r.jobs)
+  .refine(r=>!r.samples||!!r.jobs&&r.samples.every(s=>s.step<r.steps.length)&&
+    new Set(r.samples.map(s=>s.step)).size===r.samples.length&&
+    r.samples.every(s=>r.samples.every(t=>(r.steps[s.step].slot===r.steps[t.step].slot)===(s.target===t.target))));
 
 export function rememberProcedure(previous=[],procedure,minute){
   return [...previous.filter(p=>p.name!==procedure.name),{...procedure,minute}].slice(-limit);
@@ -105,18 +112,31 @@ export function prepareProcedures(scene,actor,authorize,allowPart,{research=fals
     const {compiled,bindings}=compile(bound);
     const allowed=op=>permitted(op.id,op.record,op.hint);
     const lookup=({target,request})=>operations.find(op=>op.id===target&&matches(op.hint,request));
-    // Solver coordinates are sampled in the same serialized turn as the recipe,
-    // only for a visible operation admitted to this actor. No model evidence.
+    // Observe the actual endpoints of each touched joint, including ordinary
+    // experiments. A prediction selects one sample for its existing witness
+    // contract; it does not enable otherwise unavailable sensing.
     const measured=prediction&&operations[prediction.step];
     const unit=measured&&jointOf(measured.record,measured.hint);
     if(prediction&&(!measured||unit!==prediction.joint))return;
-    function coordinate(){
-      if(!measured||!allowed(measured))return;
-      return coordinateOf(scene.inspect(measured.id,{actor}).actions,measured.hint);
+    const sameJoint=(a,b)=>a.id===b.id&&a.hint.partName===b.hint.partName;
+    const indexed=operations.map((op,step)=>({op,step,joint:jointOf(op.record,op.hint)}));
+    const selected=indexed.filter(({op,step,joint})=>
+      ['prismatic','revolute'].includes(joint)&&(research?operations.findIndex(a=>sameJoint(a,op))===step:prediction?.step===step));
+    function coordinates(){
+      const observed=new Map(),result=new Map();
+      for(const {op,step} of selected){
+        if(!allowed(op))continue;
+        try{
+          if(!observed.has(op.id))observed.set(op.id,scene.inspect(op.id,{actor}).actions);
+          const coordinate=coordinateOf(observed.get(op.id),op.hint);
+          if(Number.isFinite(coordinate))result.set(step,coordinate);
+        }catch{/* A missing sample cannot manufacture evidence or block an otherwise valid operation. */}
+      }
+      return result;
     }
     let measurement;
     async function execute(waitJob){
-      const before=coordinate();
+      const before=coordinates();
       const result=await runSkillRecipe(scene,compiled,{actor,bindings,waitJob,requirePhysics:true,
         authorize:req=>{
           if(req.actor!==actor)return false;
@@ -130,11 +150,16 @@ export function prepareProcedures(scene,actor,authorize,allowPart,{research=fals
           return [{...op.hint,admission:{capabilities:[RESIDENT_ARTICULATION],expectedAssetId:op.hint.assetId}}];
         }});
       if(result.status==='succeeded'&&operations.every(allowed)){
-        const after=coordinate();
-        if(Number.isFinite(before)&&Number.isFinite(after))measurement={before,after,targets:[...targets]};
-        return {steps,jobs:result.value.steps.map(s=>s.jobId)};
+        const after=coordinates(),samples=selected.flatMap(({op,step,joint})=>
+          before.has(step)&&after.has(step)?[{step,target:op.id,joint,before:before.get(step),after:after.get(step)}]:[]);
+        const predicted=prediction&&samples.find(s=>sameJoint(operations[s.step],measured));
+        if(predicted)measurement={before:predicted.before,after:predicted.after,targets:[...targets]};
+        return {steps,jobs:result.value.steps.map(s=>s.jobId),...(research&&samples.length?{samples}:{})};
       }
-      return {steps};
+      const last=result.value?.steps?.at(-1);
+      const reason=[last?.evidence?.reason,last?.diagnostics?.[0]?.code,result.value?.reason,result.diagnostics?.[0]?.code]
+        .find(value=>typeof value==='string'&&/^[A-Z][A-Z0-9_]{0,79}$/.test(value));
+      return {steps,...(research&&reason?{reason}:{})};
     }
     return {execute,learn,measurement:()=>measurement};
   }

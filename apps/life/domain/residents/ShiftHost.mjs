@@ -17,7 +17,7 @@ import {lesson,rehearse} from '../music/Practice.mjs';
 import {residentState,initial,plan,recoverAfterRest,advance,withResidentGrowth,assertResidentGrowthScope} from './ResidentRuntime.mjs';
 import {choose,canRequestPolicy,reservePolicyTransport,defaultPolicyTimeoutMs,validPolicyTimeout} from './ResidentPolicy.mjs';
 import {assertExplorationScope,journeyResult,experimentResult} from './ResidentExploration.mjs';
-import {researchBook,validateResearch,researchView,recordResearch,worldKnowledge} from './ResidentResearch.mjs';
+import {researchBook,validateResearch,researchView,researchSources,recordResearch,worldKnowledge} from './ResidentResearch.mjs';
 import {prepareProcedures} from './ResidentProcedures.mjs';
 import {residentCommitments,checkCommitmentScope} from './ResidentCommitments.mjs';
 import {assertUseEpisodeScope,residentMemoryView,isUse} from './ResidentMemory.mjs';
@@ -175,7 +175,7 @@ export async function withResidentShiftHost(options,serve){
     const addOffers=(intent,actor,state,minute)=>{
       const scope=memoryScope(actor),emergence=enabled?.emergence===true;
       const offers=usage?.rank(scene,actor,state,minute,scope,{emergence})??[];
-      const result=withResidentOffers(intent,goals?goals.prefer(offers,state,minute):offers);
+      const result=withResidentOffers(intent,goals?goals.prefer(offers,state,minute,{describe:!!peerPolicy}):offers);
       return emergence?withResidentGrowth(result,state,scope):result;
     };
     const duo=enabled?.policy==='duo';
@@ -505,8 +505,8 @@ export async function withResidentShiftHost(options,serve){
               canSubmit:who===resident&&acceptBrief&&!(record.inventionDays?.[who]>=day)}:undefined;
             const intent=addOffers(plan(state,minute,location,who===resident?finances(day):undefined,profileFor(state),open),who,state,minute);
             if(peerPolicy&&intent.view.exploration){
-              intent.book=record.research;intent.researchHistory=state.history;
-              intent.view.exploration.research=researchView(record.research,who,true);
+              intent.book=record.research;intent.researchHistory=researchSources(record.research,who,state);
+              intent.view.exploration.research=researchView(record.research,who,true,state);
             }
             // Reserve both a transport slot and durable budget before sending.
             // A busy noncooperative flight gets a local fallback, not another charge.
@@ -516,7 +516,15 @@ export async function withResidentShiftHost(options,serve){
               let visibleObjects;
               if(reservation&&intent.view.exploration){
                 if(catalog?.allowPart)intent.procedures=prepareProcedures(scene,who,grant,catalog.allowPart,{research:!!peerPolicy});
-                visibleObjects=captureVisibleObjects(scene,who,visibleToResident(who),intent.procedures);
+                const capture=captureVisibleObjects(scene,who,visibleToResident(who),intent.procedures);
+                const goalOffers=(intent.view.offers??[]).filter(o=>o.goalRange);
+                if(goalOffers.length){
+                  intent.view.offers=intent.view.offers.map(({goalRange,...offer})=>offer);
+                  visibleObjects=()=>{
+                    const observation=capture(),observedGoals=goals.observeOffers(scene,who,goalOffers,observation.visible,grant);
+                    return {...observation,...(observedGoals.length?{goals:observedGoals}:{})};
+                  };
+                }else visibleObjects=capture;
               }
               if(reservation)await persist({...record,[key]:{...(record[key]??initial()),day:intent.day,calls:intent.committedCalls}});
               controller=new AbortController();
@@ -670,7 +678,7 @@ export async function withResidentShiftHost(options,serve){
             }
           }else if(a!=='wait'&&a!=='rest')fail('LIFE_SHIFT_ACTION_UNSUPPORTED');
           const updatedWallet=residentWallet().status();
-          const commitments=goals?.settle(state,goalResult,memoryScope(resident));
+          const commitments=goals?.settle(state,goalResult,memoryScope(resident),{observeResearch:!!peerPolicy});
           const next=advance({...state,...(commitments?{commitments}:{}),...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene,growthIntent:intent.growth,openEnded});
           // Align the next successful decision with the shared hour after short retries.
           if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
@@ -678,7 +686,7 @@ export async function withResidentShiftHost(options,serve){
           const updated=committedPositions();
           const cafe=await readCafe(),items=committedLifeObjects(scene);
           const changes=resident===residentIds[0]?{autonomy:next}:{peerState:next};
-          if(peerPolicy&&(decision.study||decision.publish||decision.retest))
+          if(peerPolicy&&(Object.hasOwn(decision,'study')||decision.publish||decision.retest||decision.receipt))
             changes.research=recordResearch(record.research,record.worldKey,resident,minute,decision);
           if(partner){
             changes.peerState=advance({...partner.state,day:intent.day,calls:0},minute,decision,ok,partner.intent.agenda,0,memoryScope(residentIds[1]));

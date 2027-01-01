@@ -290,7 +290,7 @@ export function withResidentOffers(intent,offers){
     return {...intent,ranked,choice:ranked[0].action,agenda:[ranked[0].action]};
   }
   const view={...intent.view,actions:[...intent.view.actions,...offers.map(o=>o.action)],
-    offers:offers.map(({action,need,approach,experience,knowledge,hypothesis})=>({action,need,approach,...(hypothesis?{hypothesis}:{}),...(experience?{experience}:{}),...(knowledge?{knowledge}:{})}))};
+    offers:offers.map(({action,need,approach,experience,knowledge,hypothesis,goalRange})=>({action,need,approach,...(goalRange?{goalRange}:{}),...(hypothesis?{hypothesis}:{}),...(experience?{experience}:{}),...(knowledge?{knowledge}:{})}))};
   if(view.exploration)return {...intent,view};
   const prefer=offers[0].score>60;
   const choice=prefer?offers[0].action:intent.choice;

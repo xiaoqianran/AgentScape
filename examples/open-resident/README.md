@@ -52,3 +52,21 @@ node examples/open-resident/research.mjs
 **可选真实模型对照**：配置 Life 的模型环境变量后，可手动运行 `node --env-file=.env.local examples/open-resident/research.mjs --live`。这才会请求模型，最多 16 个决策回合，默认总请求上限也是 16（包含修正请求）；只有显式设置 `LIFE_LIVE_MAX_REQUESTS=32` 才允许每回合各一次修正的完整对照。两个模拟日、一次中途重开，允许没有发现，不把离线答案塞入提示词。普通命令不请求模型。
 
 **模型接口**：默认根据当前视野、已有步骤和研究记录生成 JSON 输入 schema。若 endpoint 支持 OpenAI 兼容原生工具调用，可以设置 `LIFE_TOOL_MODE=native`，以同一组参数调用工具；拒绝原生协议或缺少原生调用时，当前策略在剩余预算内明确退回 JSON，后续使用 JSON。不依赖某个模型厂商。已有 `LIFE_JSON_MODE=off` 可关闭专有 JSON response_format，仍提供 schema。模型的 `action` 与 `actionId` 同义；明确的 `action:"repeat"` 可省去，`intention.since/updated` 由宿主生成。其他冲突、伪造结果及未知输入仍拒绝。结构化策略在每轮同一截止时间内最多修正一次，额外调用先持久化扣预算；未获准的提案只产生 `lastProposalRejection`（不属于物理行动历史），不能作为研究证据。
+
+
+## 真实问题，而不是奖励研究文字
+
+在研究模式，即使普通 `trySteps` / `repeat` 不带 `publish`，已经实测的关节也会保留目标、单位、操作前后位置及净变化；未成功的尝试只保留操作和已有的受阻原因，没有虚构测量。居民只能看到自己的试验记录，近期比较跨日/重开可用；同一绑定和步骤最多保留两条近期结果，优先保留其他绑定的真实对照，已证实或反驳的公共知识及研究问题引用的证据不因此丢失。
+
+可选的已有宿主承诺（`commitments`）描述真实世界目标，例如工具的工作位置范围。`exploration.goals` 在当前可见且获得对应操作权限时才显示目标及可用读数；`research.goalOutcomes` 记录自己实际有回执的动作前后位置和范围比较。动作已验证也可能没有达到目标范围。模型可以引用这个真实目标差距、自己刚才实际试验或受阻行动提出问题，保留或放弃（`study:null`）。不强制选择研究、不因问题、失败次数、发表数量给兴趣、能量、货币或进度奖励；实际任务、休息和工作保留原来的后果。
+
+两组同布局的无提示盲测入口（仅显式 opt-in 会请求模型）：
+
+```powershell
+# 两组使用同一模型、同一协议模式、同一实际请求上限，例如 32。
+$env:LIFE_LIVE_MAX_REQUESTS=32
+node --env-file=.env.local examples/open-resident/research.mjs --live --goal-control
+node --env-file=.env.local examples/open-resident/research.mjs --live --goal-gap
+```
+
+场景仅改变第一台设备真实的机械开度（0.42m vs 0.11m），布局、授权、目标[0.35,0.48]m、初始观察及模型系统提示相同。目标试验不是研究日程。离线固定策略对照的实际物理结果约为 0.4032m（目标范围内）、0.0940m（目标仍未达），两者操作回执都是 verified；在短行程场景，真实问题可在历史旋转和重开后引用，普通测量可用于后续试验、独立复现、反例及撤回。未测模型自由选择研究的成功率。复现离线机制：`npx vitest run tests/server/life-research-motivation.test.js`。

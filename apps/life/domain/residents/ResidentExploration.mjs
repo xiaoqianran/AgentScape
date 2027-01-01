@@ -51,7 +51,7 @@ export function explorationView(state,scope,position){
     ...(intention?{intention}:{}),...(experiment?{experiment}:{})};
 }
 
-const update={study:questionInput.optional(),intention:intention.nullable().optional()};
+const update={study:questionInput.nullable().optional(),intention:intention.nullable().optional()};
 const variants={
   activity:z.strictObject({actionId:z.string(),brief:brief.optional(),...update}),
   move:z.strictObject({moveTo:point,rememberAs:name.optional(),...update}),
@@ -67,8 +67,10 @@ function oneOf(values){return values.length===1?z.literal(values[0]):z.union(val
 // still checks the same strict input, scope, current grants and live bindings.
 export function openProposalTools(view){
   const e=view.exploration,r=e.research,tools=[];
-  const origin=(view.history??[]).filter(h=>h.minute<view.minute&&(h.status==='blocked'||h.action==='experiment'&&h.status==='verified')).map(h=>h.minute);
-  const common={intention:update.intention,...(r&&origin.length?{study:questionInput.extend({fromMinute:oneOf(origin)}).optional()}: {})};
+  const origin=[...new Set([...(view.history??[]).filter(h=>h.status==='blocked'||h.action==='experiment'&&h.status==='verified').map(h=>h.minute),
+    ...(r?.trials??[]).map(t=>t.minute),...(r?.goalOutcomes??[]).filter(o=>!o.met).map(o=>o.minute)].filter(at=>at<view.minute))];
+  const study=origin.length?questionInput.extend({fromMinute:oneOf(origin)}).nullable().optional():z.null().optional();
+  const common={intention:update.intention,...(r&&(origin.length||r.question)?{study}: {})};
   const offer=(name,description,shape)=>tools.push({name,description,schema:z.strictObject({...shape,...common})});
   offer('activity','Choose one listed actionId.',{actionId:z.enum(view.actions)});
   if(e.workshop&&view.actions.includes(e.workshop))offer('workshop','Request a private design trial, not a finding.',{actionId:z.literal(e.workshop),brief});
@@ -104,15 +106,18 @@ export function openDecision(view,value,procedures,book,history,reject=()=>null)
   const input=parsed.data;
   const change=input.intention===undefined?{}:{intention:input.intention};
   const research=view.exploration.research;
-  if(input.study){
+  if(input.study===null){
+    if(!research)return reject('Study is unavailable in this round.');
+    change.study=null;
+  }else if(input.study){
     const study=research&&groundQuestion(input.study,history??[]);
-    if(!study||study.origin.minute>=view.minute)return reject('study.fromMinute must cite your own earlier blocked action or verified experiment.');
+    if(!study||study.origin.minute>=view.minute)return reject('study.fromMinute must cite your own earlier blocked action, actual experiment or measured goal gap.');
     change.study=study;
   }
   if(input.publish){
     if(!research?.publication.open)return reject('Publishing is unavailable in this round.');
     if(!input.learnAs)return reject('publish requires learnAs for the new procedure.');
-    if(!change.study&&!research.question)return reject('publish requires a grounded research question: add study.fromMinute from your earlier blocked action or verified experiment and study.question, or omit publish.');
+    if(change.study===null||!change.study&&!research.question)return reject('publish requires a grounded research question: cite your earlier blocked action, measured goal gap or verified experiment with study, or omit publish.');
   }
   if(input.revises&&(!input.publish||!book?.findings.some(f=>f.id===input.revises&&f.counterexample&&f.demonstration.actor===research.actor)))return reject('revises must identify your own disputed finding and accompany publish.');
   if('retest' in input){
