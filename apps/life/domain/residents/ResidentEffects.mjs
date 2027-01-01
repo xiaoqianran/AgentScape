@@ -2,6 +2,7 @@
 // Runtime tickets are process-local and never exported to resident memory.
 import * as z from 'zod/v4';
 import {installationDigest,recipeIdentity} from './ResidentInstallations.mjs';
+import {jobId as jobPattern} from './ResidentMemory.mjs';
 
 const key=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 const hash=z.string().regex(/^[a-f0-9]{64}$/);
@@ -52,7 +53,6 @@ function reserveJob(scene,id){
   issued.add(id);return true;
 }
 const uuid=z.uuid();
-const jobPattern=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 export function verifiedPhysicalJob(job,actor,target,name,partName){
   const evidence=job?.result?.verification?.evidence;
   return jobPattern.test(job?.id??'')&&job.status==='succeeded'&&job.result.verification.status==='verified'&&

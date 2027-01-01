@@ -5,22 +5,25 @@ import {assetManifests} from '../../../../modules/asset/registry/manifests/index
 import {deliverGood,forms,onSeat} from '../economy/WorkshopGoods.js';
 import {industrySchema,newIndustry,industryTurn,livingNeeds,portableForm} from '../economy/LifeIndustry.js';
 // Trusted supervisor only. No public listener, wire-supplied principal, or background frame loop.
-import {setImmediate as yieldTurn} from 'node:timers/promises';
+import {labels,near,spot,destination,isShift,districtLocation,residentDestination,runJob,navigate,arrive} from './ResidentMovement.mjs';
 import {join} from 'node:path';
 import * as z from 'zod/v4';
 import {openScene} from '../../../../application/scene/SceneFacade.js';
 import {openScenePackage} from '../../../../application/scene/ScenePackage.js';
 import {ownerSnapshotFile,ownerScopeHash} from '../../../agent-host/OwnerSnapshotFile.mjs';
 import {projectInteractionPoint} from '../../../../modules/world/runtime/ObjectTransform.js';
-import {actorId,orderId,createDistrictProject,residentIds,destinations,pianoPracticeBinding} from '../../district.js';
+import {actorId,orderId,createDistrictProject,residentIds,pianoPracticeBinding} from '../../district.js';
 import {lesson,rehearse} from '../music/Practice.mjs';
-import {residentState,initial,plan,choose,advance,withResidentGrowth,assertResidentGrowthScope,reservePolicyTransport,defaultPolicyTimeoutMs,validPolicyTimeout} from './ResidentRuntime.mjs';
+import {residentState,initial,plan,recoverAfterRest,advance,withResidentGrowth,assertResidentGrowthScope} from './ResidentRuntime.mjs';
+import {choose,canRequestPolicy,reservePolicyTransport,defaultPolicyTimeoutMs,validPolicyTimeout} from './ResidentPolicy.mjs';
+import {assertExplorationScope,journeyResult,experimentResult} from './ResidentExploration.mjs';
+import {prepareProcedures} from './ResidentProcedures.mjs';
 import {residentCommitments,checkCommitmentScope} from './ResidentCommitments.mjs';
-import {assertUseEpisodeScope,residentMemoryView} from './ResidentMemory.mjs';
+import {assertUseEpisodeScope,residentMemoryView,isUse} from './ResidentMemory.mjs';
 import {legacyInstallation,installationCollection,planInstallations,installedDeviceGuard,installApprovedDevices,installationLimit} from './ResidentInstallations.mjs';
 import {workAction,defaultWorkBinding} from '../../districtActivities.js';
-import {residentAffordances,withResidentOffers,isUse} from './ResidentAffordances.mjs';
-import {residentPolicyHistory,residentPolicyMemory} from './ResidentPerception.mjs';
+import {residentAffordances,withResidentOffers} from './ResidentAffordances.mjs';
+import {captureVisibleObjects,residentPolicyHistory,residentPolicyMemory} from './ResidentPerception.mjs';
 import {createResidentSensing,surfaceAcousticsStateCodec} from './ResidentSensing.mjs';
 import {isResidentScreenReader} from '../workshop/ResidentScreenReader.mjs';
 import {prepare,coordinate} from './ResidentPair.mjs';
@@ -31,9 +34,7 @@ import {openCafeService,serviceCafe,resolveWorkContent,workAuthorized,verifyResi
 import {buyLifeLamp,placeLifeLamp,committedLifeObjects,lampId,desk} from '../economy/LifeShop.js';
 
 const designFailures=new Set(['NPC_CARRY_LOST','LIFE_GOOD_UNSUPPORTED','CARRY_SWEEP_BLOCKED','CARRY_REORIENT_BLOCKED','CARRY_TARGET_BLOCKED','PLACE_UNAVAILABLE','NO_FREE_SURFACE_SPACE_AFTER_APPROACH','NO_FREE_SURFACE_SPACE','APPROACH_CORRECTION_FAILED']);
-const SHIFT='Studio opening shift', BREAK='Home break arrival', MEETING='Studio rendezvous';
-const labels=Object.freeze({shift:SHIFT,break:BREAK,meeting:MEETING});
-const positions=[[13.3,0,.7],[14.7,0,.7]], home=[[-7.6,0,.7],[-6.4,0,.7]];
+const {shift:SHIFT,break:BREAK,meeting:MEETING}=labels;
 const vec=z.tuple([z.number(),z.number(),z.number()]);
 const base={id:z.string(),residentId:z.enum(residentIds)};
 const receipt=z.discriminatedUnion('status',[
@@ -41,7 +42,6 @@ const receipt=z.discriminatedUnion('status',[
   z.strictObject({...base,status:z.literal('unknown')}),
   z.strictObject({...base,status:z.literal('verified'),jobId:z.string(),position:vec,steps:z.int().positive(),peer:z.strictObject({residentId:z.enum(residentIds),position:vec,jobId:z.string()}).optional()})
 ]);
-const destination=Object.fromEntries(destinations.map(([id,,position])=>[id,position]));
 const walkReceipt=z.discriminatedUnion('status',[
   z.strictObject({id:z.uuid(),place:z.enum(Object.keys(destination)),status:z.literal('started')}),
   z.strictObject({id:z.uuid(),place:z.enum(Object.keys(destination)),status:z.literal('unknown')}),
@@ -76,61 +76,14 @@ const fileShape=z.strictObject({
   playerVersion:z.int().nonnegative().optional(),claimedStudioMinute:z.int().nonnegative().optional(),
   peerState:residentState.optional(),autonomy:residentState.optional(),schema:z.literal('agentscape.life-shifts.v1'),scope:z.string(),bundle:z.object({}).passthrough(),receipts:z.array(receipt).max(256),playerRequests:z.array(playerRequest).max(recentLimit).optional()});
 const fail=code=>{throw Object.assign(new Error(code),{code});};
-const isShift=e=>e.kind==='physical'&&Object.values(labels).includes(e.label)&&residentIds.includes(e.residentId);
-
-const near=(position,target)=>Math.hypot(position[0]-target[0],position[2]-target[2])<=.35&&
-  Math.abs(position[1]-target[1])<=1.25;
-const spot=(id,label)=>(label===BREAK?home:positions)[residentIds.indexOf(id)];
-
-async function runJob(scene,id,maxSteps,{allowUnverified=false}={}){
-  let done,steps=0;
-  scene.waitJob(id).then(job=>{done={job};},error=>{done={error};});
-  try{
-    while(!done&&steps<maxSteps){
-      scene.step();if(++steps%12===0)await yieldTurn();else await Promise.resolve();
-    }
-    if(!done)fail('LIFE_SHIFT_STEP_LIMIT');
-  }finally{
-    if(!done&&scene.getLifecycleState()==='executing'){
-      scene.cancelJob(id);
-      // Only this host's job exists. Drain cooperative cancellation so close
-      // does not race the actor cohort's rollback/release of its mutation lane.
-      for(let i=0;!done&&scene.getLifecycleState()==='executing'&&i<240;i++){
-        scene.step();await yieldTurn();
-      }
-      if(scene.getLifecycleState()==='executing')fail('LIFE_SHIFT_CANCEL_UNSETTLED');
-    }
-  }
-  if(done?.error)throw done.error;
-  if(!allowUnverified&&done?.job?.result?.verification?.status!=='verified')fail('LIFE_SHIFT_UNVERIFIED');
-  return {jobId:id,steps};
-}
-async function navigate(scene,residentId,target,maxSteps){
-  const job=await runJob(scene,scene.interactActor({actor:residentId,action:'navigate',position:[...target]}).id,maxSteps);
-  const position=scene.inspectPhysics({id:residentId}).position;
-  if(!near(position,target))fail('LIFE_SHIFT_NOT_ARRIVED');
-  return {residentId,...job,position:[...position]};
-}
-
-async function arrive(scene,event,maxSteps){
-  const a=await navigate(scene,event.residentId,spot(event.residentId,event.label),maxSteps);
-  let peer,steps=a.steps,position=a.position;
-  if(event.label===MEETING){
-    const other=residentIds.find(id=>id!==event.residentId);
-    const b=await navigate(scene,other,spot(other,event.label),maxSteps);
-    position=[...scene.inspectPhysics({id:event.residentId}).position];
-    if(!near(position,spot(event.residentId,event.label))||
-        !near(b.position,spot(other,event.label)))fail('LIFE_SHIFT_NOT_TOGETHER');
-    peer={residentId:other,position:b.position,jobId:b.jobId};steps+=b.steps;
-  }
-  return {id:event.id,residentId:event.residentId,status:'verified',jobId:a.jobId,position,steps,...(peer?{peer}:{})};
-}
 
 // The clock's existing OS lock covers both calendar and world for this entire invocation.
 // Grants are authenticated, in-process, read-only object identities; never put them in a save.
 export async function withResidentShiftHost(options,serve){
   const {principal,directory,worldId,ownerId,grants=new Map(),playerPrincipal=null,pollMs=60000,maxSteps=6000}=options;
   const policyTimeoutMs=options.autonomy?.policyTimeoutMs??defaultPolicyTimeoutMs;
+  const openEnded=options.autonomy?.openEnded===true;
+  if(openEnded&&typeof options.autonomy.policy!=='function')fail('LIFE_OPEN_POLICY_REQUIRED');
   const screenReader=options.screenReader;
   if(screenReader!==undefined&&(!isResidentScreenReader(screenReader)||!screenReader.matchesScope({worldId,ownerId})))
     fail('LIFE_SCREEN_READER_CONFIG');
@@ -171,6 +124,7 @@ export async function withResidentShiftHost(options,serve){
       for(const [index,state] of [record.autonomy,record.peerState].entries()){
         const scope={worldKey:record.worldKey,actorId:residentIds[index],gameMinute};
         checkCommitmentScope(state,scope);assertResidentGrowthScope(state,scope);assertUseEpisodeScope(state,scope);
+        assertExplorationScope(state,scope);
       }
       record.receipts=activeReceipts();
       if(new Set(record.receipts.map(r=>r.id)).size!==record.receipts.length||
@@ -191,7 +145,9 @@ export async function withResidentShiftHost(options,serve){
       if(new Set(actions.map(r=>r.id)).size!==actions.length||actions.some(r=>r.status==='verified'&&!r.activity&&!near(r.position,destination[r.place])))fail('LIFE_SHIFT_BAD_CHECKPOINT');
     }
     const enabled=options.autonomy, resident=residentIds[0],catalog=enabled?.affordances;
+    if(catalog?.allowPart!==undefined&&typeof catalog.allowPart!=='function')fail('INVALID_RESIDENT_CATALOG');
     const invention=enabled?.invention, inventionLifetime=new AbortController();
+    const acceptBrief=openEnded&&invention?.acceptBrief===true;
     if(invention&&(typeof invention.propose!=='function'||typeof invention.onResult!=='function'))fail('LIFE_INVENTION_CONFIG');
     const sensing=createResidentSensing(enabled?.surfaceAcoustics);
     const restService=enabled?.rest==null?null:await import('./ResidentRest.mjs');
@@ -206,6 +162,8 @@ export async function withResidentShiftHost(options,serve){
     const sceneOptions={extensionCodecs:[lifeEconomyCodec,surfaceAcousticsStateCodec],hasPurposeRecipe:usage?.hasRecipe};
     if(enabled?.industry||record?.industry?.goods?.length)installHeadlessAssetIO();
     const project=createDistrictProject();
+    const publicFixtures=new Set(project.objects.filter(o=>o.asset!=='builtin://agent').map(o=>o.id));
+    const visibleToResident=target=>grant?grant({actor:resident,target,request:null}):publicFixtures.has(target);
     const workshopAssets=!record&&enabled?.industry?createAssetModule({volatile:true,manifestStore:null,libraryStore:null,
       manifests:Object.fromEntries([...new Set(['cup',...forms,...project.objects.map(o=>o.asset.slice(10))])].map(id=>[id,structuredClone(assetManifests[id])]))}):undefined;
     scene=record?await openScenePackage(record.bundle,sceneOptions):await openScene({project,assetModule:workshopAssets,...sceneOptions});
@@ -220,13 +178,6 @@ export async function withResidentShiftHost(options,serve){
     const localPlan=duo||enabled?.policy==='goap';
     const policy=localPlan?undefined:enabled?.policy;
     const profileFor=state=>localPlan?(state.profile??profileSchema.parse(enabled.profile??{})):undefined;
-    // Leave clearance for the player at x=-7 and the navigation arrival tolerance.
-    const stops={...destination,home:[-8.45,0,.7]};
-    // Do not send A into an occupied arrival marker. Keep the same room
-    // identity when another actor moves away during a decision.
-    const side=Object.fromEntries(Object.entries(stops).map(([id,[x,y,z]])=>[id,[x-1.45,y,z]]));
-    const peerHome=[-5.55,0,.7];
-    const occupied=(point,actor)=>Object.entries(poses).some(([id,p])=>id!==actor&&Math.hypot(p[0]-point[0],p[2]-point[2])<1.05);
     let controller;
     let tail=Promise.resolve(),closed=false,fault=false,timer,sequence=0,running,servicing;
     const persist=async next=>{await disk.write(next);record=next;sequence++;controller?.abort();};
@@ -236,7 +187,6 @@ export async function withResidentShiftHost(options,serve){
     let screenBound=false;
     const bindScreen=()=>{if(screenReader&&!closed){screenReader.bind(scene,{worldId,ownerId});screenBound=true;}};
     const unbindScreen=()=>{if(screenBound){screenReader.bind(null);screenBound=false;}};
-    const restoreCommitted=async()=>{unbindScreen();scene.close();scene=await openScenePackage(record.bundle,sceneOptions);rebindInstalled();sensing.bind(scene);if(restConfig)restDefinitions=await restService.ensureResidentRestFixtures(scene,restConfig.definitions,{create:false});bindScreen();};
     try{
       rebindInstalled();
       const existing=Boolean(record),migrated=scene.extensionState.get(lifeEconomyCodec.id)===undefined;
@@ -260,6 +210,16 @@ export async function withResidentShiftHost(options,serve){
         await ensureDeliveryTables(scene,work);
       }
       let economy=createLifeEconomy(scene,{actorId});
+      async function restoreCommitted(){
+        unbindScreen();
+        scene.close();
+        scene=await openScenePackage(record.bundle,sceneOptions);
+        rebindInstalled();
+        sensing.bind(scene);
+        if(restConfig)restDefinitions=await restService.ensureResidentRestFixtures(scene,restConfig.definitions,{create:false});
+        bindScreen();
+        economy=createLifeEconomy(scene,{actorId});
+      }
       const residentWallet=()=>createLifeEconomy(scene,{actorId:resident});
       let wallet=enabled?residentWallet().status():null;
       if(accounts.includes(resident))await verifyResidentPay(scene,residentWallet().status(),work);
@@ -294,6 +254,14 @@ export async function withResidentShiftHost(options,serve){
           !economyView.receipts.some(w=>Object.keys(r.purchase).every(key=>w[key]===r.purchase[key]))))fail('LIFE_SHOP_BAD_CHECKPOINT');
       if((upgradedService||migrated||enrolling||sensingAdded)&&existing&&!installationPlan.pending)await persist({...record,bundle:await sensing.save(scene)});
       if(!record.worldKey)await persist({...record,worldKey:crypto.randomUUID()});
+      const finishTrial=async(visitMinute,result)=>{
+        const autonomy=experimentResult(record.autonomy,visitMinute,result);
+        if(autonomy)await persist({...record,autonomy});
+      };
+      // Trial reports belong to their original process. A consumed claim
+      // survives a crash, but its provider cannot resume or be called again.
+      const interrupted=record.autonomy?.exploration?.experiment;
+      if(interrupted?.status==='submitted')await finishTrial(interrupted.minute);
       // One fresh approved visit may extend the bounded collection. All
       // prior installations remain independent, including when their current
       // trusted catalogue or permission has been withdrawn.
@@ -412,7 +380,7 @@ export async function withResidentShiftHost(options,serve){
                 await persist({...record,industry:next,bundle:await sensing.save(scene)});
                 poses=updated;objects=items;economyView=cafe;
               }catch(error){
-                try{await restoreCommitted();economy=createLifeEconomy(scene,{actorId});economyView=await readCafe();}
+                try{await restoreCommitted();economyView=await readCafe();}
                 catch(restoreError){fault=true;clearInterval(timer);throw restoreError;}
                 throw error;
               }
@@ -421,21 +389,22 @@ export async function withResidentShiftHost(options,serve){
           });
         }finally{processing=false;}
       }
-      const locationOf=(who=resident)=>Object.keys(stops).find(id=>near(poses[who],stops[id])||near(poses[who],side[id])||(duo&&id==='home'&&near(poses[who],peerHome)))??'street';
+      const locationOf=(who=resident)=>districtLocation(poses,who,duo);
       const autonomy=(minute,privateView,ownerDiagnostics=false)=>{
         if(!enabled)return {};
         const state=record.autonomy??initial();
-        const {memory,profile,bond,goal,commitments,growth,...visible}=state;
+        const {memory,profile,bond,goal,commitments,growth,exploration,...visible}=state;
+        if(!ownerDiagnostics)visible.history=residentPolicyHistory(visible.history);
         if(!privateView&&visible.history.some(e=>isUse(e.action)))visible.history=visible.history.map(e=>isUse(e.action)?{minute:e.minute,source:e.source,status:e.status,action:'object-use'}:e);
-        if(privateView&&!ownerDiagnostics)visible.history=residentPolicyHistory(visible.history);
         let details={};
         if(privateView){
           const at=state.paused?(state.history.at(-1)?.minute??0):minute;
           const finance=finances(Math.floor(at/1440));
-          const {agenda}=duo?prepare(state,enabled.profile,at,locationOf(),finance,{requireRestProof:!!restConfig}).intent
+          const {agenda}=openEnded?{agenda:[]}:duo?prepare(state,enabled.profile,at,locationOf(),finance,{requireRestProof:!!restConfig}).intent
             :plan(state,at,locationOf(),finance,profileFor(state));
           const scoped=residentMemoryView(memory,memoryScope(resident));
-          details={...(ownerDiagnostics&&growth?{growth}:{}),...(commitments?{commitments}:{}),memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
+          details={...(ownerDiagnostics&&growth?{growth}:{}),...(commitments?{commitments}:{}),memory:ownerDiagnostics?scoped:residentPolicyMemory(scoped),
+            ...(ownerDiagnostics&&exploration?{exploration}:{}),agenda,...(localPlan?{profile:profileFor(state),bond,...(duo?{goal}:{})}:{})};
         }
         return {autonomy:{...visible,lesson:lesson(state.piano),...details,balance:wallet.balance,
           ledger:wallet.receipts,lampOwned:economyView.lamp.ownerId===resident,lampInstalled:economyView.lamp.ownerId===resident&&economyView.lamp.installed}};
@@ -446,7 +415,7 @@ export async function withResidentShiftHost(options,serve){
         if(playerPrincipal&&p===playerPrincipal)return structuredClone({worldKey:record.worldKey,epoch:v.epoch,sequence,gameMinute:v.gameMinute,
           fault:fault||v.fault,positions:poses,...industrialView(),...autonomy(v.gameMinute,false),playerVersion:playerVersion(),playerRequests:record.playerRequests??[],economy:economyView,objects});
         const events=v.events.filter(isShift);
-        const {growth:peerGrowth,...peer}=record.peerState??initial();
+        const {growth:peerGrowth,exploration:peerExploration,...peer}=record.peerState??initial();
         const complete=record.receipts.filter(r=>r.status==='verified');
         const byId=new Map(events.map(e=>[e.id,e]));
         const label=r=>byId.get(r.id).label;
@@ -464,6 +433,7 @@ export async function withResidentShiftHost(options,serve){
           }),
           ...(allow(resident)?autonomy(v.gameMinute,true,p===principal):{}),
           ...(duo&&allow(residentIds[1])?{peerState:{...peer,...(p===principal&&peerGrowth?{growth:peerGrowth}:{}),
+            ...(p===principal&&peerExploration?{exploration:peerExploration}:{}),
             ...(p===principal?{}:{history:residentPolicyHistory(peer.history)}),
             ...(peer.memory?{memory:p===principal?residentMemoryView(peer.memory,memoryScope(residentIds[1])):
               residentPolicyMemory(residentMemoryView(peer.memory,memoryScope(residentIds[1])))}:{}),
@@ -520,18 +490,24 @@ export async function withResidentShiftHost(options,serve){
             if(state.paused||minute<state.next)return;
             const location=locationOf();
             if(localPlan)state={...state,profile:profileFor(state)};
-            const last=state.history.at(-1);
-            if(!restConfig&&last?.action==='rest'&&last.status==='verified'&&!last.rest&&location==='home')
-              state={...state,energy:Math.min(100,state.energy+40)};
-            const intent=addOffers(plan(state,minute,location,finances(Math.floor(minute/1440)),profileFor(state)),resident,state,minute);
+            state=recoverAfterRest(state,location,!!restConfig);
+            const day=Math.floor(minute/1440);
+            const open=openEnded?{scope:memoryScope(resident),position:poses[resident],
+              canSubmit:acceptBrief&&!(record.inventionDays?.[resident]>=day)}:undefined;
+            const intent=addOffers(plan(state,minute,location,finances(day),profileFor(state),open),resident,state,minute);
             // Reserve both a transport slot and durable budget before sending.
             // A busy noncooperative flight gets a local fallback, not another charge.
-            const reservation=intent.view.actions.length>1&&intent.calls<24?reservePolicyTransport(policy):null;
+            const reservation=canRequestPolicy(intent)?reservePolicyTransport(policy):null;
             intent.committedCalls=intent.calls+Number(Boolean(reservation));
             try{
+              let visibleObjects;
+              if(reservation&&intent.view.exploration){
+                if(catalog?.allowPart)intent.procedures=prepareProcedures(scene,resident,grant,catalog.allowPart);
+                visibleObjects=captureVisibleObjects(scene,resident,visibleToResident,intent.procedures);
+              }
               if(reservation)await persist({...record,autonomy:{...(record.autonomy??initial()),day:intent.day,calls:intent.committedCalls}});
               controller=new AbortController();
-              return {state,intent,sequence,revision,minute,controller,reservation,signal:controller.signal};
+              return {state,intent,sequence,revision,minute,controller,reservation,visibleObjects,signal:controller.signal};
             }catch(error){reservation?.release();throw error;}
           });
           if(!snapshot||closed||snapshot.signal.aborted)return;
@@ -546,7 +522,7 @@ export async function withResidentShiftHost(options,serve){
             if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
             screenObservations=()=>screenReader.current(observations);
           }
-          const decision=await choose(intent,policy,signal,{timeoutMs:policyTimeoutMs,reservation,screenObservations});
+          const decision=await choose(intent,policy,signal,{timeoutMs:policyTimeoutMs,reservation,screenObservations,visibleObjects:snapshot.visibleObjects});
           if(!decision||closed||signal.aborted)return;
           await enqueue(async()=>{
             if(signal.aborted||closed||sequence!==snapshot.sequence||clock.observe(principal).revision!==snapshot.revision)return;
@@ -573,40 +549,48 @@ export async function withResidentShiftHost(options,serve){
       };
       async function perform(resident,state,intent,minute,decision,partner=null){
           const a=decision.action;
-          let target=a==='stroll'?[poses[resident][0]<0?3:-3,0,2.8]:stops[a];
-          if(duo&&a==='home'){
-            const preferRight=resident===residentIds[1];
-            const retry=state.history.at(-1)?.status==='blocked';
-            target=preferRight!==retry?peerHome:stops.home;
-            if(occupied(target,resident))target=target===peerHome?stops.home:peerHome;
-          }
-          if(side[a]&&occupied(target,resident)&&!occupied(side[a],resident))target=side[a];
+          const target=residentDestination(poses,resident,state,a,duo);
+          const waitJob=({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true});
           let ok=true;
           let piano=state.piano,goalResult;
-          if(isUse(a)){
+          if(a==='explore'){
+            const [x,z]=decision.target;
+            let arrival;
+            try{
+              arrival=await navigate(scene,resident,[x,0,z],maxSteps);
+            }catch(error){
+              if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
+              await restoreCommitted();
+              ok=false;
+            }
+            decision={...decision,journey:journeyResult(decision.target,arrival)};
+          }else if(a==='experiment'){
+            const receipt=await decision.procedure.execute(waitJob);
+            decision={...decision,receipt};
+            ok=!!receipt.jobs;
+            if(!ok)await restoreCommitted();
+          }else if(isUse(a)){
             const monitor=goals?.begin(scene,resident,a,grant,memoryScope(resident));
             let use;
             try{
-              use=await usage.execute(scene,resident,a,({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true}),memoryScope(resident));
+              use=await usage.execute(scene,resident,a,waitJob,memoryScope(resident));
               goalResult=monitor?.finish(use);
             }finally{monitor?.dispose();}
             decision={...decision,use};ok=use.verified;
             if(!ok){
               // No external side effects: abandon any partial physical sequence together.
               await restoreCommitted();
-              economy=createLifeEconomy(scene,{actorId});
             }
           }else if(a==='rest'&&restConfig){
             const selected=restService.selectResidentRest(scene,resident,restDefinitions,restConfig,state.energy);
             const result=selected?await restService.performResidentRest(scene,{actorId:resident,...selected,
-              waitJob:({job})=>runJob(scene,job.id,maxSteps,{allowUnverified:true})}):{verified:false};
+              waitJob}):{verified:false};
             ok=result.verified===true;
             if(ok)decision={...decision,rest:restService.restHistoryEvidence(selected,result)};
             else{
               // A failed transfer/exit may leave transient pose/movement leases.
               // Roll back to the last committed standing world, never save or credit it.
               await restoreCommitted();
-              economy=createLifeEconomy(scene,{actorId});
             }
           }else if(a==='meet_peer'){
             try{
@@ -615,7 +599,6 @@ export async function withResidentShiftHost(options,serve){
               if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED','LIFE_SHIFT_NOT_TOGETHER','LIFE_SHIFT_STEP_LIMIT'].includes(error.code))throw error;
               // Neither participant keeps a partial move from a failed rendezvous.
               await restoreCommitted();
-              economy=createLifeEconomy(scene,{actorId});
               ok=false;
             }
           }else if(a==='practice_piano'){
@@ -645,7 +628,6 @@ export async function withResidentShiftHost(options,serve){
             }catch(error){
               // No external effects. Discard partial reservations, carries and payments together.
               await restoreCommitted();
-              economy=createLifeEconomy(scene,{actorId});
               ok=false;
               console.warn('Resident trade blocked',a,error.code??'LIFE_TRADE_FAILED');
             }
@@ -655,10 +637,10 @@ export async function withResidentShiftHost(options,serve){
               if(!['LIFE_SHIFT_UNVERIFIED','LIFE_SHIFT_NOT_ARRIVED'].includes(error.code))throw error;
               ok=false;
             }
-          }
+          }else if(a!=='wait'&&a!=='rest')fail('LIFE_SHIFT_ACTION_UNSUPPORTED');
           const updatedWallet=residentWallet().status();
           const commitments=goals?.settle(state,goalResult,memoryScope(resident));
-          const next=advance({...state,...(commitments?{commitments}:{}),...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene,growthIntent:intent.growth});
+          const next=advance({...state,...(commitments?{commitments}:{}),...(piano?{piano}:{}),day:intent.day,calls:intent.committedCalls??intent.calls},minute,decision,ok,intent.agenda,updatedWallet.balance-wallet.balance,{...memoryScope(resident),scene,growthIntent:intent.growth,openEnded});
           // Align the next successful decision with the shared hour after short retries.
           if(duo&&ok&&state.history.at(-1)?.status==='blocked'&&minute%60!==0)
             next.next=minute+60-minute%60;
@@ -737,7 +719,6 @@ export async function withResidentShiftHost(options,serve){
             if(!committing){
               try{
                 await restoreCommitted();
-                economy=createLifeEconomy(scene,{actorId});
                 economyView=await readCafe();
               }catch(restoreError){fault=true;clearInterval(timer);throw restoreError;}
               fail('LIFE_CAFE_BLOCKED');
@@ -768,11 +749,17 @@ export async function withResidentShiftHost(options,serve){
             const minute=clock.observe(principal).gameMinute,day=Math.floor(minute/1440);
             const state=who===resident?record.autonomy:record.peerState;
             const event=state?.history.at(-1),attempt=event?.use;
-            if(enabled&&studio&&who===resident&&event?.action==='creation_studio'&&event.status==='verified'&&
+            const trial=state?.exploration?.experiment;
+            const direct=acceptBrief&&trial?.status==='requested'&&trial.minute===event?.minute;
+            if(enabled&&(studio||direct)&&who===resident&&event?.action==='creation_studio'&&event.status==='verified'&&
               !fault&&!state.paused&&minute<state.next&&record.claimedStudioMinute!==event.minute&&
               !(record.inventionDays?.[who]>=day)){
-              await persist({...record,claimedStudioMinute:event.minute,inventionDays:{...record.inventionDays,[who]:day}});
-              return {visitMinute:event.minute,id:'studio_'+who+'_'+minute,history:residentPolicyHistory(state.history.slice(-6))};
+              if(direct&&locationOf(who)!=='creation_studio')return null;
+              const next={...record,claimedStudioMinute:event.minute,inventionDays:{...record.inventionDays,[who]:day}};
+              if(direct)next.autonomy={...state,exploration:{...state.exploration,experiment:{...trial,status:'submitted'}}};
+              await persist(next);
+              return {visitMinute:event.minute,id:'studio_'+who+'_'+event.minute,
+                ...(direct?{summary:trial.brief}:{history:residentPolicyHistory(state.history.slice(-6))})};
             }
             const revise=attempt?.verified===true&&attempt.discovery?.kind==='reproduction'&&attempt.jobs?.length>0;
             if(!enabled||record.autonomy?.paused||!event||!isUse(event.action)||event.minute>minute||
@@ -916,7 +903,12 @@ export async function withResidentShiftHost(options,serve){
             // optional inventor must never stop the resident clock. No auto-approval.
             for(const residentId of duo?residentIds:[resident]){
               try{
-                const r=await invention.propose({host:api,principal,residentId,signal:inventionLifetime.signal});
+                const trial=acceptBrief&&record.autonomy?.exploration?.experiment;
+                let r;
+                try{r=await invention.propose({host:api,principal,residentId,signal:inventionLifetime.signal});}
+                finally{
+                  if(!closed&&trial?.status==='requested')await enqueue(()=>finishTrial(trial.minute,r));
+                }
                 if(!closed&&r?.status!=='no-problem')await invention.onResult(r,residentId);
               }catch{if(!closed)console.warn('Life invention unavailable');}
             }

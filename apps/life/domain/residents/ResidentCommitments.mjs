@@ -165,7 +165,7 @@ export function withResidentGrowth(intent,state,scope){
     goalChoices:choices.map(actionId=>({actionId,need:candidate.get(actionId)})),
     ...(goal?{goal:{days:goal.days,target:goal.target,available:!!current,
       ...(current?{actionId:current}:{})}}:{})}}:undefined;
-  if(!preferred)return {...intent,growth,...(view?{view}:{})};
+  if(!preferred||view?.exploration)return {...intent,growth,...(view?{view}:{})};
   const agenda=[...new Set([preferred,...intent.agenda])].slice(0,5);
   const ranked=intent.ranked&&[...intent.ranked].sort((a,b)=>Number(b.action===preferred)-Number(a.action===preferred));
   return {...intent,growth,choice:preferred,agenda,...(ranked?{ranked}:{}),

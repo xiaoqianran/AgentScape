@@ -49,21 +49,34 @@ Keep the existing private LIFE_HOST_DIR, origin and four role tokens described i
     $env:LIFE_AUTONOMY = 'hybrid'
     node --env-file=.env.local apps/life/host.mjs
 
-Hybrid reads AGENTSCAPE_TEST_LLM_BASE_URL, AGENTSCAPE_TEST_LLM_API_KEY and AGENTSCAPE_TEST_LLM_MODEL from the host environment. Only A's simulation minute, location, energy, enjoyment, last eight activity results and candidate actions go to the configured provider. Token totals are logged when returned. Use rule for offline decisions or off (default) to disable. No model runs in the browser.
+Hybrid reads AGENTSCAPE_TEST_LLM_BASE_URL, AGENTSCAPE_TEST_LLM_API_KEY and AGENTSCAPE_TEST_LLM_MODEL from the host environment. The configured provider receives A's planning view, including game time, location, needs, finances, recent outcomes, memory summaries and eligible activities. Token totals are logged when returned. Use rule for offline decisions or off (default) to disable. No model runs in the browser.
 
 Open /apps/life/?mode=host and connect as operator to pause or resume autonomous choices. Manual appointments remain independent. Existing local Life stays unchanged. The first decision is due at the next host poll. Activities normally take 60 game minutes, blocked attempts retry after 10. Rest recovers energy at the next due decision at home. No offline action replay. Limit 24 model requests per simulated day, including reserved requests discarded after concurrent changes. Timeout or invalid output uses a marked fallback. Visits only verify arrival, without purchases, wages or playing the piano.
+
+### Open-ended resident A
+
+Run the [offline experiment](../../examples/open-resident/README.md) from the repository root with `node examples/open-resident/demo.mjs`. It uses a temporary world and a deterministic callback. Watch A combine operations, restart, move to regain sight of a second device and test the saved procedure there.
+
+For the connected host, keep the same private settings as hybrid and switch modes in PowerShell.
+
+    $env:LIFE_AUTONOMY = 'open'
+    node --env-file=.env.local apps/life/host.mjs
+
+In open mode A decides what to pursue, where to walk, which places to remember and when to change course. A can also choose the usual district activities. There is no default work schedule. The host waits on a bad decision or exhausted call budget and still handles mandatory recovery and appointments.
+
+The operator's journal shows A's own objective, note and verified discoveries. The configured provider receives these along with A's position, district map and permitted observations. Treat this as private data when selecting a provider. The player and resident readers receive no private exploration journal. Custom device operations and isolated design trials require explicit [embedded host configuration](domain/residents/shift-host.md#open-ended-resident-policy).
 
 ### Resident A economy (R3)
 
 With autonomy enabled, the host enrolls A once with zero credits. Each simulated day can offer one coffee shift while supplies last. Of three portions, one stays reserved for the original player order until fulfilled. Residents reuse two guest tables. In hosted mode the shop starts with three additional batches. When the café runs short, a resident working a shift can travel to the shop and back before transferring stock. Exhausted shops do not refill on restart. A verified delivery earns 12 credits. The shared shop has one desk lamp for 8. Either the player or A may buy it first. Only its owner can take it home. Disabling autonomy keeps purchases and wages intact.
 
-The model selects only offered activity IDs. The host supplies actor, order, product and price. A trade commits with its physical scene and history, or the previous saved scene is reopened. Uncertain player trades block autonomous transactions until resolved. Operator and player panels show A's balance, wage count and lamp status.
+For trades, the model selects only offered activity IDs. The host supplies actor, order, product and price. A trade commits with its physical scene and history, or the previous saved scene is reopened. Uncertain player trades block autonomous transactions until resolved. Operator and player panels show A's balance, wage count and lamp status.
 
 ### Resident A journal and cross-day planning (R4)
 
 In hosted mode, connect as operator or A and expand the resident journal. The player and B do not receive A's journal or agenda. The host keeps eight recent events, summaries of up to 30 active simulation days, pending activities and the last successful day per activity. Legacy event fragments are marked partial. Skipped days create no synthetic work or income.
 
-Each decision checks current cash, availability, ownership, fatigue and location. Yesterday's missed visit can take priority over optional work. Failed choices are deferred when alternatives exist. The model sees recent and relevant summaries, a preferred activity and only currently eligible actions. It can defer the preference. All summaries derive from committed host outcomes. Earnings and expenses use the actual ledger delta. The journal shares the world checkpoint and does not require a second store or an additional model request.
+Each decision checks current cash, availability, ownership, fatigue and location. In hybrid mode yesterday's missed visit can take priority over optional work. Failed choices are deferred when alternatives exist. The model sees recent and relevant summaries, a preferred activity and only currently eligible actions. It can defer the preference. Activity summaries derive from committed host outcomes. Earnings and expenses use the actual ledger delta. The journal shares the world checkpoint and does not require a second store or an additional model request.
 
 ### Resident A piano practice (R5)
 

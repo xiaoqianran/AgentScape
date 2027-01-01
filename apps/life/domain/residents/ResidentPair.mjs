@@ -1,14 +1,11 @@
-import {initial,opportunities} from './ResidentRuntime.mjs';
+import {initial,opportunities,recoverAfterRest} from './ResidentRuntime.mjs';
 import {profileSchema} from './ResidentPlanner.mjs';
 import {evaluate,resourcesOf} from './ResidentChoices.mjs';
 
 export function prepare(saved, profile, minute, location, finance,{requireRestProof=false}={}) {
   const previous=saved??initial();
   const traits=previous.profile??profileSchema.parse(profile??{});
-  const last=previous.history.at(-1);
-  const energy=!requireRestProof&&last?.action==='rest'&&last.status==='verified'&&!last.rest&&location==='home'
-    ? Math.min(100,previous.energy+40):previous.energy;
-  const state={...previous,profile:traits,energy};
+  const state={...recoverAfterRest(previous,location,requireRestProof),profile:traits};
   const {day,calls,actions}=opportunities(state,minute,location,finance,traits);
   const ranked=evaluate(state,actions,minute,finance);
   const choice=ranked[0].action;
@@ -31,8 +28,8 @@ export function coordinate(pair, minute) {
   const choices=[null,null];
   let first=Math.floor(minute/1440)%2;
   // Give the less recently served resident priority on a recurring conflict.
-  const resources=proposal=>!proposal?[]:proposal.action?.startsWith('use:')?resourcesOf(proposal.action):proposal.resource?[proposal.resource]:[];
-  const shared=resources(proposals[0]).find(resource=>resources(proposals[1]).includes(resource));
+  const [left,right]=proposals.map(p=>resourcesOf(p?.action));
+  const shared=left.find(resource=>right.includes(resource));
   if(shared){
     const [a,b]=pair.map(({state})=>state.history.findLast(e=>
       e.status==='verified'&&resourcesOf(e.action).includes(shared))?.minute??-1);
@@ -41,10 +38,10 @@ export function coordinate(pair, minute) {
   for(const index of [first,1-first]){
     const {ready,intent}=pair[index];
     if(!ready)continue;
-    const selected=intent.ranked.find(x=>!x.mutual&&resources(x).every(resource=>!reserved.has(resource)));
+    const selected=intent.ranked.find(x=>!x.mutual&&resourcesOf(x.action).every(resource=>!reserved.has(resource)));
     if(!selected)continue;
     choices[index]=selected.action;
-    for(const resource of resources(selected))reserved.add(resource);
+    for(const resource of resourcesOf(selected.action))reserved.add(resource);
   }
   return choices;
 }

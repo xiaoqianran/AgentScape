@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import {districtLocations} from './lifeDistrictLayout.js';
+import {districtBounds,districtLocations} from './lifeDistrictLayout.js';
 export {districtLocations} from './lifeDistrictLayout.js';
 
 export function createLifeDistrict() {
@@ -34,6 +34,6 @@ export function createLifeDistrict() {
   screen.userData.navigationIgnore=true;root.add(screen);
   root.add(new THREE.HemisphereLight(0xfff8e7,0x657479,2));
   const sun=new THREE.DirectionalLight(0xffffff,2.4);sun.position.set(-8,12,12);root.add(sun);
-  return {id:'life-district',root,floor,colliders,displaySurfaces:Object.freeze({creation_studio_display:screen}),layout:{bounds:{min:[-18,-7],max:[18,7]},groundY:0,margin:1},
+  return {id:'life-district',root,floor,colliders,displaySurfaces:Object.freeze({creation_studio_display:screen}),layout:{bounds:structuredClone(districtBounds),groundY:0,margin:1},
     camera:{position:[1,23,31],target:[0,0,0]},rendering:{background:0xe8eee6,exposure:1},dispose(){}};
 }

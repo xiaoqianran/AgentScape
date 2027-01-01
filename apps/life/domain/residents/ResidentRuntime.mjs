@@ -1,10 +1,12 @@
-import {commitmentsSchema,residentGrowthSchema,residentGrowthChoice,advanceResidentGrowth} from './ResidentCommitments.mjs';
+import {commitmentsSchema,residentGrowthSchema,advanceResidentGrowth} from './ResidentCommitments.mjs';
+import {advanceExploration,explorationSchema,explorationView,journeySchema} from './ResidentExploration.mjs';
+import {procedureReceipt} from './ResidentProcedures.mjs';
 export {withResidentGrowth,assertResidentGrowthScope} from './ResidentCommitments.mjs';
-import {behavior,profileSchema,bondSchema} from './ResidentPlanner.mjs';
+import {behavior,profileSchema,bondSchema,needsRecovery} from './ResidentPlanner.mjs';
 import {rankActions} from './ResidentUtility.mjs';
 import {residentPolicyHistory} from './ResidentPerception.mjs';
 import {skillSchema,lesson} from '../music/Practice.mjs';
-import {dailyPlan,memorySchema,stageMemory,useKey,useEvidence,isUse} from './ResidentMemory.mjs';
+import {dailyPlan,recentMemory,memorySchema,stageMemory,useKey,useEvidence,isUse} from './ResidentMemory.mjs';
 import * as z from 'zod/v4';
 import {destinations} from '../../district.js';
 import {trades,tradeOpportunities,actionEffects} from '../../districtActivities.js';
@@ -19,23 +21,33 @@ const restEvidence=z.strictObject({targetId:z.string().min(1).max(128),mode:z.en
 }).refine(r=>r.entry===(r.mode==='sit'?'seated':'lying')&&new Set(r.jobs).size===3&&r.points.some(p=>p.bone==='hips'&&p.supportId===r.targetId)&&
   (r.mode!=='lie'||r.points.length===6&&r.points.every(p=>p.supportId===r.targetId)));
 const places=destinations.map(([id])=>id);
-export {trades};
-const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest']),useKey]);
+const action=z.union([z.enum([...places,...trades,'meet_peer','practice_piano','stroll','wait','rest','explore','experiment']),useKey]);
+const historyEntry=z.strictObject({
+  minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),
+  use:useEvidence.optional(),rest:restEvidence.optional(),journey:journeySchema.optional(),procedure:procedureReceipt.optional()
+}).refine(e=>isUse(e.action)?!!e.use&&e.use.verified===(e.status==='verified'):e.use===undefined)
+  .refine(e=>e.rest===undefined||e.action==='rest'&&e.status==='verified')
+  .refine(e=>e.action==='experiment'?e.source==='model'&&!!e.procedure&&!!e.procedure.jobs===(e.status==='verified'):e.procedure===undefined)
+  .refine(e=>e.action==='explore'?e.source==='model'&&e.journey?.status===e.status:e.journey===undefined);
 export const residentState=z.strictObject({
+  exploration:explorationSchema.optional(),
   goal:z.strictObject({action:z.enum(['practice_piano','meet_peer']),days:count.max(3),target:z.literal(3),lastDay:count.optional()}).optional(),
   commitments:commitmentsSchema.optional(),growth:residentGrowthSchema.optional(),profile:profileSchema.optional(),bond:bondSchema.optional(),
   piano:skillSchema.optional(),
   memory:memorySchema(action).optional(),
   totals:z.strictObject({verified:count,blocked:count}).optional(),
   paused:z.boolean(),energy:count.max(100),enjoyment:count.max(100),next:count,
-  calls:count,day:count,history:z.array(z.strictObject({
-    minute:count,action,source:z.enum(['rule','model','fallback']),status:z.enum(['verified','blocked']),use:useEvidence.optional(),rest:restEvidence.optional()
-  }).refine(e=>isUse(e.action)?!!e.use&&e.use.verified===(e.status==='verified'):e.use===undefined).refine(e=>e.rest===undefined||e.action==='rest'&&e.status==='verified')).max(8)
+  calls:count,day:count,history:z.array(historyEntry).max(8)
 });
 export const initial=()=>({paused:false,energy:85,enjoyment:45,next:0,calls:0,day:0,history:[]});
-export function opportunities(state,minute,location,finance,profile){
+export function recoverAfterRest(state,location,requireRestProof){
+  const last=state.history.at(-1);
+  return !requireRestProof&&last?.action==='rest'&&last.status==='verified'&&!last.rest&&location==='home'
+    ?{...state,energy:Math.min(100,state.energy+actionEffects.rest.recovery)}:state;
+}
+export function opportunities(state,minute,location,finance,profile,allowRepeat=false){
   const day=Math.floor(minute/1440),calls=day===state.day?state.calls:0;
-  const tired=state.energy<=25;
+  const tired=needsRecovery(state);
   const actions=tired?[location==='home'?'rest':'home']:
     [...places.filter(p=>p!==location),'stroll','wait',...(location==='home'&&state.energy<90?['rest']:[])];
   const lastDay=state.memory?.days.at(-1);
@@ -46,17 +58,26 @@ export function opportunities(state,minute,location,finance,profile){
   const recent=state.history.slice(-3).map(h=>h.action);
   // Break repeated idle behaviour without suppressing required rest or a sole action.
   const last=recent.at(-1);
-  if(actions.length>1&&last===recent.at(-2)&&['stroll','wait'].includes(last)){
+  if(!allowRepeat&&actions.length>1&&last===recent.at(-2)&&['stroll','wait'].includes(last)){
     const index=actions.indexOf(last);
     if(index>=0)actions.splice(index,1);
   }
   return {day,calls,actions};
 }
 
-export function plan(state,minute,location,finance,profile){
-  const {day,calls,actions}=opportunities(state,minute,location,finance,profile);
+export function plan(state,minute,location,finance,profile,open){
+  const {day,calls,actions}=opportunities(state,minute,location,finance,profile,!!open);
+  const context={day,piano:lesson(state.piano),minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,
+    history:residentPolicyHistory(state.history,{exploration:!!open})};
+  // No district agenda, idle suppression or automatic preference in an open
+  // round. Recovery retains its single required action and needs no model.
+  if(open&&!needsRecovery(state)){
+    const exploration=explorationView(state,open.scope,open.position);
+    if(open.canSubmit&&actions.includes('creation_studio'))exploration.workshop='creation_studio';
+    return {day,calls,choice:'wait',agenda:[],view:{...context,actions,exploration,memory:recentMemory(state,day)}};
+  }
   const {allowed,preferred,agenda,carried,avoid,memory}=dailyPlan(state,minute,finance,actions);
-  const view={day,piano:lesson(state.piano),agenda,preferred,carried,avoid,memory,minute,finance,location,energy:state.energy,enjoyment:state.enjoyment,history:residentPolicyHistory(state.history),actions:allowed};
+  const view={...context,agenda,preferred,carried,avoid,memory,actions:allowed};
   if(profile){
     const route=behavior(view,profile,state.bond,state.goal);
     return {day,calls,choice:route[0],agenda:route,view:{...view,agenda:route,preferred:route[0]}};
@@ -64,73 +85,7 @@ export function plan(state,minute,location,finance,profile){
   const choice=preferred ?? rankActions(view)[0].action;
   return {day,calls,choice,agenda,view};
 }
-export const defaultPolicyTimeoutMs=25000;
-export const validPolicyTimeout=ms=>Number.isSafeInteger(ms)&&ms>=1&&ms<=60000;
-
-// A stopped wait is not proof that the callback's actual transport stopped.
-// Reserve one flight per configured callback (including same-process reopen),
-// and retain it until the underlying promise settles, even after cancellation.
-const policyFlights=new WeakMap();
-export function reservePolicyTransport(policy){
-  if(typeof policy!=='function'||policyFlights.has(policy))return null;
-  let started=false,finished=false;
-  const finish=()=>{
-    if(finished)return;finished=true;
-    if(policyFlights.get(policy)===lease)policyFlights.delete(policy);
-  };
-  const lease=Object.freeze({
-    start(view,signal,screenObservations){
-      if(started||finished)throw Error('LIFE_POLICY_LEASE_INVALID');
-      started=true;
-      const task=Promise.resolve().then(()=>{
-        signal.throwIfAborted();
-        // Project once, synchronously in the last delivery turn. A revoke
-        // after the local proof read must not leak a detached caption.
-        if(screenObservations)view.screenObservations=screenObservations();
-        return policy(view,signal);
-      });
-      task.then(finish,finish); // Consume late rejection; never release on timeout alone.
-      return task;
-    },
-    release(){if(!started)finish();}
-  });
-  policyFlights.set(policy,lease);
-  return lease;
-}
-export async function choose(plan,policy,signal,{timeoutMs=defaultPolicyTimeoutMs,reservation,screenObservations}={}){
-  const {choice,view,calls}=plan;
-  if(!validPolicyTimeout(timeoutMs))throw Error('LIFE_POLICY_TIMEOUT_INVALID');
-  if(signal?.aborted)return null;
-  if(policy==='utility')return {action:rankActions(view,plan.utility)[0].action,source:'rule'};
-  if(!policy||view.actions.length===1||calls>=24)return {action:choice,source:'rule'};
-  const lease=reservation===undefined?reservePolicyTransport(policy):reservation;
-  const fallback={action:choice,source:'fallback'};
-  if(!lease)return fallback; // A previous noncooperative flight still owns the slot.
-  const request=new AbortController();
-  let interrupt;
-  const stopped=new Promise(resolve=>{interrupt=resolve;});
-  const stop=()=>{interrupt();request.abort();};
-  signal?.addEventListener('abort',stop,{once:true});
-  const timer=setTimeout(stop,timeoutMs);
-  try{
-    if(signal?.aborted){stop();return null;}
-    // Keep history and approved choices host-owned. Race the actual transport
-    // even when the callback never observes its abort signal.
-    const value=await Promise.race([lease.start(structuredClone(view),request.signal,screenObservations),stopped]);
-    if(signal?.aborted)return null;
-    const action=value?.actionId;
-    if(!request.signal.aborted&&value&&Object.keys(value).length===1&&view.actions.includes(action))
-      return {action,source:'model'};
-    if(!request.signal.aborted&&value&&Object.keys(value).length===2&&view.actions.includes(action)){
-      const goal=residentGrowthChoice(plan.growth,value.goal);
-      if(goal)return {action,source:'model',goal};
-    }
-  }catch{/* Transport failure never grants a new action. */}
-  finally{
-    clearTimeout(timer);signal?.removeEventListener('abort',stop);lease.release();
-  }
-  return signal?.aborted?null:fallback;
-}
+export {choose} from './ResidentPolicy.mjs';
 export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const {action,source}=decision;
   const clamp=n=>Math.max(0,Math.min(100,n));
@@ -147,12 +102,17 @@ export function advance(state,minute,decision,ok,agenda=[],delta=0,scope){
   const effect=ok&&isUse(action)&&use?.verified===true?settleResidentEffect(decision.use,{
     action,scope,minute,before:state.enjoyment}):undefined;
   if(effect)use.effect=effect;
-  const event={minute,action,source,status:ok?'verified':'blocked',...(use?{use}:{}),...(ok&&decision.rest?{rest:decision.rest}:{})};
+  const event={minute,action,source,status:ok?'verified':'blocked',...(use?{use}:{}),...(ok&&decision.rest?{rest:decision.rest}:{}),
+    ...(decision.journey?{journey:decision.journey}:{}),...(decision.receipt?{procedure:decision.receipt}:{})};
   const totals={verified:0,blocked:0,...state.totals};
   totals[event.status]++;
   const growth=advanceResidentGrowth(state,decision,ok,scope);
-  return residentState.parse({...state,totals,...(growth?{growth}:{}),...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),
+  const exploration=advanceExploration(state,decision,event,scope);
+  const next={...state,totals,...(growth?{growth}:{}),...(bond?{bond}:{}),memory:stageMemory(state,event,agenda,delta,scope),next:minute+(ok?60:10),
     energy:clamp(state.energy-(ok?(actionEffects[action]?.energy??12):0)+(event.rest?actionEffects.rest.recovery:0)),
     enjoyment:isUse(action)?(effect?.after??state.enjoyment):clamp(state.enjoyment+(ok?(actionEffects[action]?.enjoyment??-3):-3)),
-    history:[...state.history.slice(-7),event]});
+    history:[...state.history.slice(-7),event]};
+  if(exploration)next.exploration=exploration;
+  else delete next.exploration;
+  return residentState.parse(next);
 }

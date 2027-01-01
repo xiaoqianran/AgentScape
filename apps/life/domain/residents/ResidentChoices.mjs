@@ -1,11 +1,17 @@
 // The district describes consequences. The ranking algorithm knows neither
 // resident identities nor a daily itinerary. Unannotated places remain usable.
-import {useResource,useResources} from './ResidentAffordances.mjs';
+import {isUse} from './ResidentMemory.mjs';
 import {explorationNovelty} from './ResidentUtility.mjs';
 import {actionEffects as effects,incomeScore} from '../../districtActivities.js';
 
-export const resourceOf=action=>useResource(action)??effects[action]?.resource;
-export const resourcesOf=action=>useResources(action).length?useResources(action):resourceOf(action)?[resourceOf(action)]:[];
+export function resourcesOf(action){
+  if(isUse(action)){
+    const [,target,,...others]=action.split(':');
+    return [target,...others].map(id=>'object:'+id);
+  }
+  const resource=effects[action]?.resource;
+  return resource?[resource]:[];
+}
 
 export function evaluate(state, actions, minute, finance) {
   const day=Math.floor(minute/1440);
@@ -34,7 +40,6 @@ export function evaluate(state, actions, minute, finance) {
       idle:effect.idle?-12:0,
       commitment:goal?.action===action&&goal.days<goal.target&&goal.lastDay!==day?30:0
     };
-    return {action,reasons,score:Object.values(reasons).reduce((sum,x)=>sum+x,0),
-      resource:effect.resource,mutual:!!effect.mutual};
+    return {action,reasons,score:Object.values(reasons).reduce((sum,x)=>sum+x,0),mutual:!!effect.mutual};
   }).sort((a,b)=>b.score-a.score);
 }

@@ -193,7 +193,7 @@ it.each([1,2])('chooses and verifies all distinct members of a visible multi-obj
     // Keep a detached fresh fixture for the midway-revocation trial.
     const beforeUse=(await scene.save()).value;
     const ranked=candidate(),selected=ranked[0];
-    expect(selected.action).toBe(action);
+    expect(selected).toMatchObject({action,resource:'object:'+first});
     const pair=[
       {ready:true,state:{history:[]},intent:{ranked:[selected]}},
       {ready:true,state:{history:[]},intent:{ranked:[{action:'use:'+second+':another@1.0.0',resource:'object:'+second},{action:'rest'}]}}

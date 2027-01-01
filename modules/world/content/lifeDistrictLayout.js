@@ -1,4 +1,5 @@
 // Shared data for geometry, navigation and room labels. Existing M2 room IDs and positions remain unchanged.
+export const districtBounds=Object.freeze({min:Object.freeze([-18,-7]),max:Object.freeze([18,7])});
 export const districtLocations=Object.freeze([
   {id:'music_hall',label:'音乐厅',x:-14,tint:0xceb5c6},
   {id:'home',label:'住宅',x:-7,tint:0xd8c3b0},

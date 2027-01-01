@@ -11,7 +11,7 @@ const key='[A-Za-z][A-Za-z0-9_-]{0,63}',version='\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}'
 export const useKey=z.string().regex(new RegExp('^use:'+key+':'+key+'@'+version+'(?::'+key+'){0,7}$'))
   .refine(action=>{const parts=action.split(':'),targets=[parts[1],...parts.slice(3)];return new Set(targets).size===targets.length;});
 export const isUse=action=>typeof action==='string'&&dynamic(action);
-const jobId=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+export const jobId=/^job_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const effect=z.strictObject({kind:z.literal('resident-game-rule'),policyId:z.string().regex(new RegExp('^'+key+'$')),
   policySha256:z.string().regex(/^[a-f0-9]{64}$/),recipeSha256:z.string().regex(/^[a-f0-9]{64}$/),
   requiredCheck:z.string().min(1).max(80),jobId:z.string().regex(jobId),worldRevision:count,worldTick:count,
@@ -168,10 +168,19 @@ function recall(state){
   return memory;
 }
 
-export function dailyPlan(state,minute,finance,actions){
-  const memory=recall(state),day=dayOf(minute);
+function recentDays(memory,day){
   const today=memory.days.find(r=>r.day===day);
   const yesterday=memory.days.find(r=>r.day===day-1);
+  return {today,yesterday,lastSuccess:memory.milestones};
+}
+
+export function recentMemory(state,day){
+  return recentDays(recall(state),day);
+}
+
+export function dailyPlan(state,minute,finance,actions){
+  const memory=recall(state),day=dayOf(minute);
+  const recent=recentDays(memory,day),{today,yesterday}=recent;
   const agenda=districtAgenda(state,day,finance,actions,today);
   const carried=memory.pending.filter(a=>agenda.includes(a));
   const recentBlocks=new Set();
@@ -193,7 +202,7 @@ export function dailyPlan(state,minute,finance,actions){
     if(agenda.some(a=>row.blocked[a]||row.done[a]))relevant.unshift(row);
   }
   return {agenda,carried,preferred,allowed,avoid,
-    memory:{today,yesterday,relevant,lastSuccess:memory.milestones}};
+    memory:{...recent,relevant}};
 }
 
 function recordOutcome(memory,event,agenda,delta,scope){

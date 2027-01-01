@@ -1,22 +1,18 @@
 import * as z from 'zod/v4';
-import {profileSchema,residentInterestLevel} from './ResidentPlanner.mjs';
+import {defaultProfile,needsRecovery,residentInterestLevel} from './ResidentPlanner.mjs';
 import {markResidentGrowthUse} from './ResidentCommitments.mjs';
 import {explorationNovelty} from './ResidentUtility.mjs';
 import {readSceneSurfaceWetness,observeSceneSurfaceWetness} from '../../../../application/scene/SceneSurfaceAcoustics.js';
 import {observeScenePlanterWater} from '../../../../application/scene/ScenePlanters.js';
 import {managedHostWorld} from '../../../../application/scene/ManagedHostBindings.js';
-import {describePerceivedPurpose,currentPurposeIncarnation} from './ResidentPerception.mjs';
+import {describePerceivedPurpose,currentPurposeIncarnation,residentSight as perceived} from './ResidentPerception.mjs';
 import {RESIDENT_ARTICULATION} from '../../../../modules/world/runtime/interaction/ResidentArticulationAccess.js';
 import {compileSkillRecipe,inspectSkillRecipeCriteria,runSkillRecipe} from '../../../../application/skills/SkillRecipe.js';
 import {compileResidentEffects,stageResidentEffect} from './ResidentEffects.mjs';
 
-import {isUse,useKey,lastUseEpisode} from './ResidentMemory.mjs';
-export {useKey,useEvidence,isUse} from './ResidentMemory.mjs';
-export const useResources=action=>isUse(action)?[action.split(':')[1],...action.split(':').slice(3)].map(id=>'object:'+id):[];
-export const useResource=action=>useResources(action)[0];
+import {useKey,lastUseEpisode} from './ResidentMemory.mjs';
 const ref=p=>p.recipe+'@'+p.version;
 const denied=reason=>({verified:false,reason});
-const defaultProfile=profileSchema.parse({});
 const key=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 // Trusted host configuration only, attached to a concrete target/recipe.
 // No authored callback, remote reference or cross-object sensor is accepted.
@@ -62,11 +58,6 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     return wetness!==null&&wetness<=condition.maxWetness;
   };
   const allowed=(actor,target,request=null)=>authorize({actor,target,request})===true;
-  function perceived(scene,actor){
-    const perception=scene.observeAgents({actorIds:[actor],view:'actor'}).observations?.[0];
-    if(perception?.actorId!==actor||perception.view!=='actor'||perception.status!=='observed')return [];
-    return perception.observations??[];
-  }
   // Group hints select candidate bindings, not grants. Use only the current
   // actor-visible, already-authorized descriptions; never enumerate owner state.
   const offers=new WeakMap(),demonstrations=new WeakMap();
@@ -88,6 +79,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     return null;
   }
   function discover(scene,actor){
+    if(!catalog.size)return [];
     const out=[], groups=new Map();
     const supports=(entry,compiled,slot,multi)=>compiled.recipe.steps.filter(s=>s.slot===slot).every(s=>{
       const caps=(multi?entry.item.roleHints:entry.item.capabilities).filter(c=>c.source===s.source&&c.name===s.name&&
@@ -168,7 +160,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
     let byActor=offers.get(scene);
     if(!byActor)offers.set(scene,byActor=new Map());
     const leases=new Map();byActor.set(actor,leases);
-    if(state.energy<=25)return []; // The base planner requires recovery; plugins cannot override it.
+    if(needsRecovery(state))return []; // The base planner requires recovery; plugins cannot override it.
     return (entries??discover(scene,actor)).flatMap(entry=>{
       const value=needLevel(state,entry.need,minute,emergence);
       // A blocked retry cools down on the resident's own committed experience.
@@ -183,8 +175,10 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
       const scopedConditions=conditionsFor(entry);
       if(emergence||entry.members.length>1||entry.trial)leases.set(entry.action,{members:entry.members.map(m=>m.item.incarnation),
         actor:(entry.trial||emergence)?managedHostWorld(scene).store.get(actor):null,mode:entry.trial,emergence});
-      return [{action:entry.action,need:entry.need,approach:entry.approach,
-        ...(entry.trial?{hypothesis:entry.trial}:{}),score:pressureScore-distanceCost,resource:useResource(entry.action),
+      // ProcessWorld uses the primary object's resource to locate its control.
+      // Paired scheduling independently reserves every slot of the action.
+      return [{action:entry.action,need:entry.need,approach:entry.approach,resource:'object:'+entry.target,
+        ...(entry.trial?{hypothesis:entry.trial}:{}),score:pressureScore-distanceCost,
         ...(novelInterest?{pairScore:pressureScore+explorationNovelty(state.profile.curiosity,0)-(entry.approach?distanceCost:0)}:{}),
         ...(scopedConditions.length?{knowledge:last?.use?.reason==='OBJECT_PURPOSE_OBSERVED_WET'
           &&scopedConditions.some(c=>c.kind==='surface-wetness')?{status:'historical',value:'wet',minute:last.minute}:{status:'unknown'}}:{}),
@@ -271,7 +265,7 @@ export function residentAffordances({recipes,authorize,needLevel=pressure,availa
   // Re-discover the candidate bindings and read only authorized targets now.
   // A missing reading is not a zero and a stored hint cannot enable execution.
   async function actOnObservation(scene,actor,state,minute,waitJob,scope){
-    const entries=state.energy<=25?[]:discover(scene,actor),visible=new Map(entries.map(e=>[e.action,e]));
+    const entries=needsRecovery(state)?[]:discover(scene,actor),visible=new Map(entries.map(e=>[e.action,e]));
     const ranked=rankedEntries(scene,actor,state,minute,scope,entries);
     for(const {action} of ranked){
       const entry=visible.get(action),list=entry?conditionsFor(entry):[];
@@ -295,14 +289,14 @@ export function withResidentOffers(intent,offers){
       b.score-a.score||Number(b.pairScore!==undefined&&b.approach===false)-Number(a.pairScore!==undefined&&a.approach===false));
     return {...intent,ranked,choice:ranked[0].action,agenda:[ranked[0].action]};
   }
-  const {view}=intent;
+  const view={...intent.view,actions:[...intent.view.actions,...offers.map(o=>o.action)],
+    offers:offers.map(({action,need,approach,experience,knowledge,hypothesis})=>({action,need,approach,...(hypothesis?{hypothesis}:{}),...(experience?{experience}:{}),...(knowledge?{knowledge}:{})}))};
+  if(view.exploration)return {...intent,view};
   const prefer=offers[0].score>60;
   const choice=prefer?offers[0].action:intent.choice;
   const agenda=prefer?[choice,...intent.agenda].slice(0,5):intent.agenda;
   // Utility compares live need and approach cost with the original goals.
   // Keep the fallback agenda for rule/model policies out of that comparison.
   const utility={preferred:view.preferred,agenda:view.agenda,scores:new Map(offers.map(o=>[o.action,o.score]))};
-  return {...intent,choice,agenda,utility,view:{...view,agenda,preferred:prefer?choice:view.preferred,
-    actions:[...view.actions,...offers.map(o=>o.action)],
-    offers:offers.map(({action,need,approach,experience,knowledge,hypothesis})=>({action,need,approach,...(hypothesis?{hypothesis}:{}),...(experience?{experience}:{}),...(knowledge?{knowledge}:{})}))}};
+  return {...intent,choice,agenda,utility,view:{...view,agenda,preferred:prefer?choice:view.preferred}};
 }

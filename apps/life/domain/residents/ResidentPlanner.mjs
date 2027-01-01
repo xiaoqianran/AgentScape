@@ -7,6 +7,7 @@ export const profileSchema = z.strictObject({
   music:level.default(55), sociability:level.default(45), curiosity:level.default(50)
 });
 export const defaultProfile=Object.freeze(profileSchema.parse({}));
+export const needsRecovery=state=>state.energy<=25;
 export function residentInterestLevel(state,need,minute){
   const row=state.growth?.interests.find(x=>x.need===need);
   if(!row||!Number.isSafeInteger(minute)||row.minute>minute)return null;

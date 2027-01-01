@@ -88,7 +88,7 @@ A trusted embedded host may set `autonomy: {policy, policyTimeoutMs: 25000}`
 (or use the existing default rule/utility/goap/duo modes without a callback).
 The callback has a 25-second wall-clock decision deadline by default, bounded
 to 1–60000 ms when explicitly configured. The host sends a detached planning
-view and accepts only one available action ID. A failed connection, malformed
+view and by default accepts one available action ID. A failed connection, malformed
 reply or timeout may select the current plan's local fallback; pause, close,
 or stale world/clock revision **discards** the old decision instead.
 A normal admitted physical job still runs through the original serialized
@@ -125,6 +125,71 @@ transport/wage/purchase receipts, late rejected and valid old replies, an actual
 24-call cancellation budget and next-day recovery, a calendar-only stale
 revision, and a delayed healthy choice that physically navigates to Studio.
 No paid external model is used.
+
+## Open-ended resident policy
+
+Pass `autonomy: {openEnded:true, policy}` to `withResidentShiftHost`.
+The callback receives A's view and an abort signal. It can return one JSON
+proposal each turn. Existing hybrid, rule, utility, GOAP and duo modes keep
+their previous planning logic. A mandatory return home or rest skips the
+callback. At other times the open policy has no preferred activity or fixed
+agenda. Invalid proposals, timeouts and exhausted budgets fall back to waiting.
+
+The `exploration` view uses horizontal `[x,z]` coordinates for the current
+position, forward direction and landmarks. When available, `sight` gives
+the radius in metres and horizontal angle in degrees. `ambient` reports the
+scene's public weather, daylight and optional temperature. The host limits
+`visible` to 16 authorized objects in the actor's current field of view.
+An absent object may simply be out of sight.
+
+| Proposal | Meaning |
+| --- | --- |
+| `{"actionId":"wait","intention":{"goal":"Find a quiet spot","note":"Try the west side"}}` | Pick an eligible action and set or revise a private objective. |
+| `{"moveTo":[-8.25,4.6],"rememberAs":"Lookout"}` | Navigate to a point in `exploration.bounds` in horizontal metres. Save the name only on verified arrival. |
+| `{"returnTo":"Lookout"}` | Navigate again to a previous waypoint. Recheck the path and the actual position. |
+| `{"trySteps":[{"target":"west","name":"open","partName":"lift"}],"learnAs":"Raise"}` | Try a sequence assembled from `exploration.visible[].operations` and remember it on success. |
+| `{"repeat":"Raise","targets":["east"]}` | Bind each numbered slot of a saved procedure to one distinct currently visible object. |
+| `{"actionId":"creation_studio","brief":"Make a signal visible from afar"}` | If `exploration.workshop` is offered, request a design trial after verified arrival. |
+
+Every form can include `intention`. Omission preserves the current objective.
+Use `null` to drop it. Goal and note are single lines of up to 240 and 360
+characters respectively. Statements of intent have no effect on rewards,
+ownership or verification. A separate catalogue growth goal uses its original
+listed-action format in a different proposal.
+
+The host saves up to 12 named places and 8 procedures for the same world and
+actor. Reusing a name replaces its entry after success. The most recent
+physical trial in the policy's history includes its proposed steps by slot.
+Failed attempts are rolled back before the next decision. Job IDs stay with
+the host. The operator and the configured open policy see the private journal.
+Changing to hybrid hides it from the callback and preserves it on disk.
+
+### Optional operations and trials
+
+The ordinary CLI supplies public district landmarks and visible fixtures.
+To enable mechanical experiments, supply `autonomy.affordances` with
+`objects`, `recipes` (possibly empty), `authorize({actor,target,request})`
+and `allowPart({actor,target,name,partName})`. Both grants must synchronously
+return true. A null request checks visibility and each exact invocation is
+checked separately. Only visible, unlabelled, actor-accessible articulated
+parts qualify. A proposal has up to 16 steps on 8 distinct objects.
+The host compiles the slot sequence with its own checks and requires a new
+verified physical job for every step. A stored procedure contains no object
+IDs, code or grants. See the [runnable example](../../../../examples/open-resident/demo.mjs).
+
+For design trials, set `autonomy.invention` to
+`{acceptBrief:true, propose, onResult}` with a trusted
+`createLifeStudioCreator` adapter and independent test cases. The one-line
+brief of up to 360 characters goes to the creator with the visit identity.
+The resident's private notes and history stay out of this request.
+It consumes the existing one-claim-per-resident-per-day allowance.
+The journal records the brief and review status. An interruption after the
+claim leaves it consumed and marks the missing result `unavailable` on reopen.
+Publication and installation still require independent approval.
+
+Run `npx vitest run tests/server/life-open-resident.test.js` for headless
+round trips and `npx playwright test tests/browser/life-open-resident.spec.js`
+for the loopback CLI and operator/player views. Both run without a paid model.
 
 ## Content-bound resident work
 
