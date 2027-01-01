@@ -81,7 +81,7 @@ export async function openProcessWorld(report,{expectedDigest,authorize,allowUse
           for(const [id] of latched)release(id,'SENSOR_UNAVAILABLE');
           return;
         }
-        for(const [need,field] of Object.entries(fields)){
+        for(const field of Object.values(fields)){
           const [min,max]=maintenance.band[field],v=value[field];
           if(v<min||v>max)maintenance.allWithin=false;
         }

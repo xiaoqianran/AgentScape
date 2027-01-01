@@ -36,7 +36,7 @@ export function normalizeInteractionInvocation(intent){
 
 export function compileInteractionIntent(intent,{worldRevisionId=null}={}){
   if(!intent||typeof intent!=='object'||Array.isArray(intent)) throw new TypeError('Interaction intent must be an object');
-  const id=clean(intent.id); const targetId=clean(intent.targetId); const supportId=clean(intent.supportId); const capability=clean(intent.capability).toUpperCase();
+  const id=clean(intent.id),targetId=clean(intent.targetId),capability=clean(intent.capability).toUpperCase();
   if(!id||!capability) throw new TypeError('Interaction intent requires id and capability');
   const invocation=normalizeInteractionInvocation(intent);
   if((invocation||capability!=='PLACE')&&!targetId)throw new TypeError(`${capability} interaction intent requires targetId`);

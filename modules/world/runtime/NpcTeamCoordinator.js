@@ -129,7 +129,7 @@ export class NpcTeamCoordinator {
     // Permanent for this policy: deleted/recreated IDs and explicit takeover
     // cannot silently acquire the old assignment.
     this.release(actorId,'NPC_TEAM_MEMBER_RETIRED');
-    for(const [leaderId,leader] of this.teams()){
+    for(const [,leader] of this.teams()){
       const {goal}=leader.npc.config,p=leader.npc.teamProgress;
       if(!teamMembers(goal).includes(actorId))continue;
       if(!p.retiredActors.includes(actorId))p.retiredActors.push(actorId);

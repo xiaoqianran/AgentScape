@@ -16,7 +16,7 @@ export function compileInteractionContract(manifest){
   const contracts=[];
   const parts=manifest.parts||{};
   for(const action of manifest.actions||[]){
-    const candidates=Object.entries(parts).filter(([partName,part])=>part?.actions?.includes(action)&&Number.isFinite(part?.targets?.[action]));
+    const candidates=Object.entries(parts).filter(([,part])=>part?.actions?.includes(action)&&Number.isFinite(part?.targets?.[action]));
     if(requiredPartTargets.has(action)&&!candidates.length) throw new TypeError(`Action ${action} has no executable part target`);
     for(const [partName,part] of candidates){
       const target=assertFinite(part.targets[action]);

@@ -220,7 +220,7 @@ export class SceneGraph {
       for (const box of zones) if (box) addRelationBound(id, box);
     }
 
-    const deriveDirected = (subjectId, subject, targetId, target) => {
+    const deriveDirected = (subjectId, subject, targetId) => {
       for (const support of surfaces.get(targetId)) {
         if (!mayRestOn(subject.box,support)) continue;
         const status = this.spatial.supportGeometry(subjectId,targetId,{surfaceId:support.id,snapshot:spatialSnapshot});
@@ -330,8 +330,8 @@ export class SceneGraph {
     for (const pair of candidates) {
       const [id, otherId] = pair.split('\0');
       const a = spatialSnapshot.get(id), b = spatialSnapshot.get(otherId);
-      deriveDirected(id, a, otherId, b);
-      deriveDirected(otherId, b, id, a);
+      deriveDirected(id, a, otherId);
+      deriveDirected(otherId, b, id);
     }
 
     this.index = {spatialSnapshot,surfaces,containmentBounds,relationBounds,relationGrid,cells,overflow};
