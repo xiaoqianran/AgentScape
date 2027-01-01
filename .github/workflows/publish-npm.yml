@@ -141,7 +141,7 @@ jobs:
         run: |
           npm --version
           node -e 'const [major,minor,patch]=require("node:child_process").execFileSync("npm",["--version"],{encoding:"utf8"}).trim().split(".").map(Number);if(major<11||(major===11&&(minor<5||(minor===5&&patch<1))))process.exit(1)'
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.verify.outputs.artifact_id }}
           run-id: ${{ needs.verify.outputs.artifact_run_id }}
